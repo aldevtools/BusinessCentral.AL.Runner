@@ -1352,7 +1352,7 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else {
-                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                        self.record_value_out(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {

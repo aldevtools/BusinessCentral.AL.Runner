@@ -19,6 +19,12 @@
       "name": "Install Clock Neighbors Dep",
       "publisher": "alrunner",
       "version": "1.0.0.0"
+    },
+    {
+      "id": "5e8d2c47-6a1f-4b93-8c70-3f9b1d6e2a85",
+      "name": "InstallClockNeighborsTwo",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
     }
   ],
   "features": []

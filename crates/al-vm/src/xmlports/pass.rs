@@ -495,7 +495,7 @@ impl Session {
         // group of its own. Every other port keeps the replacing SetRange.
         let anded = link_group(schema, n);
         for &(own, other) in &n.link_fields {
-            let v = parent.borrow().fields[other].clone();
+            let v = self.record_value_out(&parent, other);
             self.ret_used = false;
             let group = rec.borrow().filter_group;
             if let Some(anded) = anded {

@@ -114,6 +114,7 @@ impl Session {
             install_scope: _,
             company_build: _,
             opening_company: _,
+            stamp_scan: _,
             company_open_assumed: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,

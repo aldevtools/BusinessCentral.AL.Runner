@@ -84,8 +84,9 @@ impl Session {
                 }
                 let rec = self.page_rec(st);
                 // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
-                let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
-                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
+                let table = rec.borrow().table;
+                let shown = (st.borrow().client_row.as_ref()).map(|row| self.value_out(table, row, pos));
+                let v = shown.unwrap_or_else(|| self.record_value_out(&rec, pos));
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
@@ -1563,7 +1564,7 @@ impl Session {
                 let Some(i) = table.fields.iter().position(|f| f.name.eq_ignore_ascii_case(name)) else {
                     return unsupported(format!("DataCaptionFields names `{name}`, not a field of the table"));
                 };
-                let v = rec.borrow().fields[i].clone();
+                let v = self.record_value_out(&rec, i);
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }

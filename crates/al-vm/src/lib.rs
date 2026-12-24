@@ -1165,6 +1165,8 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The last search for stamps of install code (install_facts.rs).
+    stamp_scan: Option<install_facts::StampScan>,
     /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
     /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
     pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
@@ -1528,7 +1530,6 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
         let event_stats = hostvalues::new_event_stats(&host);
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
@@ -1556,7 +1557,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
-            backed_companies,
+            backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
@@ -1691,6 +1692,7 @@ impl Session {
             tx_model: TxModel::default(),
             in_test_codeunit: false,
             opening_company: false,
+            stamp_scan: None,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),

@@ -1,12 +1,12 @@
 //! What install code leaves that the runtime cannot know (ADR-046), per table: the facts `al-testrun` `install.rs`
 //! works out once per program and `Engine::install_facts` holds. And the mark of a read of a stamp install code wrote
-//! (assumption `install-logs-in-before-tests`: `Session::note_install_stamp`, and two forms for reads of many rows).
+//! (assumption `install-logs-in-before-tests`): `Session::value_out`, which every reader of a record's field takes the value
+//! from, and two forms for reads of many rows (a query or FlowField, and a record method's filters and key).
 
 use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT, datetime_of_unix_millis};
 use crate::{OpenedByOthers, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_data::memory::MemStore;
 use al_data::{AccessContext, Scan, Store, TableDef};
@@ -30,6 +30,9 @@ pub struct InstallFacts {
     /// an install routine whose order against another one of its app and part is not pinned. A read of one of them of a
     /// row install code wrote is refused.
     pub stamp_order: std::collections::HashMap<usize, String>,
+    /// The tables an app with two or more install routines in one part writes, the dependency apps included: a stamp of
+    /// their install rows also rests on the time of its statement (`Session::mark_install_stamp`). It refuses nothing.
+    pub several_routines: std::collections::HashSet<usize>,
     /// The tables the install run copied rows into with `DataTransfer.CopyRows`; the baseline's file keeps them.
     pub copied_into: Arc<std::sync::Mutex<std::collections::BTreeSet<u32>>>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
@@ -61,6 +64,16 @@ impl InstallFacts {
     pub fn add_copied_tables(&self, objects: impl IntoIterator<Item = u32>) {
         self.copied_into.lock().expect("one thread").extend(objects);
     }
+}
+
+/// The last answer of [`holds_install_stamp`] for a record method: whether the rows of table object `object`, as of
+/// `version` (`MemStore::table_stamp`), hold a stamp of install code in one of `fields`.
+#[derive(Debug)]
+pub(crate) struct StampScan {
+    object: u32,
+    version: u64,
+    fields: Vec<usize>,
+    found: bool,
 }
 
 /// Whether field `pos` of `t` is SystemCreatedAt or SystemModifiedAt.
@@ -118,7 +131,7 @@ impl Session {
         let Some(facts) = self.engine.install_facts.get() else {
             return;
         };
-        let several = facts.row_order.contains_key(&(object as usize));
+        let several = facts.several_routines.contains(&(object as usize));
         if several || facts.copied_into.lock().expect("one thread").contains(&object) {
             self.assume_of_install(Assumption::InstallStampsAtTheStatement);
         }
@@ -129,10 +142,27 @@ impl Session {
         (self.events.event_stats.login.get().install_run).filter(|_| !self.install_scope)
     }
 
-    /// Marks a read of field `pos` of a record of table `table` (`fields`, its values) that hands out a stamp of install
-    /// code. The value decides, not the row: a row the test modified and a temporary copy keep the stamp.
-    pub(crate) fn note_install_stamp(&self, table: u32, pos: usize, fields: &[Value]) {
-        let (Some(run), Some(at @ Value::DateTime(_))) = (self.install_run_before(), fields.get(pos)) else {
+    /// The value of field `pos` of a record of table `table` (`fields`, its values) as it leaves the record. Every reader
+    /// that hands a stored value on takes it here (an AL expression, a FieldRef, a page control, an export, a link, a
+    /// formula condition), so a stamp of install code carries its mark on every route.
+    pub(crate) fn value_out(&self, table: u32, fields: &[Value], pos: usize) -> Value {
+        let value = fields[pos].clone();
+        if matches!(value, Value::DateTime(_)) {
+            self.note_install_stamp(table, pos, &value);
+        }
+        value
+    }
+
+    /// [`Self::value_out`] of field `pos` of `rec`.
+    pub(crate) fn record_value_out(&self, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>, pos: usize) -> Value {
+        let r = rec.borrow();
+        self.value_out(r.table, &r.fields, pos)
+    }
+
+    /// Marks `at`, the value of field `pos` of table `table`, when it is a stamp of install code. The value decides, not
+    /// the row: a row the test modified and a temporary copy keep the stamp.
+    fn note_install_stamp(&self, table: u32, pos: usize, at: &Value) {
+        let Some(run) = self.install_run_before() else {
             return;
         };
         let t = self.engine.tables.get(table as usize).and_then(|t| t.as_ref());
@@ -162,24 +192,38 @@ impl Session {
         }
     }
 
-    /// What a record method on `rec` marks of what install code left: the assumptions of the table's install rows, and
-    /// the stamps its filters and its key read.
-    pub(crate) fn note_install_left(
-        &mut self,
-        method: RecordOp,
-        t: &TableDef,
-        rec: &std::rc::Rc<std::cell::RefCell<RecordState>>,
-    ) {
-        if !rec.borrow().temporary {
-            self.install_assumed(t.object);
+    /// The same for query `def`: of each dataitem its columns, its table filter and the links on both sides.
+    pub(crate) fn note_install_stamps_of_query(&self, def: &al_ir::Query) {
+        if self.install_run_before().is_none() {
+            return;
         }
-        if method != RecordOp::Next {
-            self.note_install_stamps_scanned(t, rec);
+        for (i, item) in def.items.iter().enumerate() {
+            let columns = def.columns.iter().filter(|c| c.item == i).filter_map(|c| c.field);
+            let filtered = item.table_filter.iter().map(|c| c.field);
+            let own_links = item.link.iter().map(|l| l.0);
+            let links_to_it = def.items.iter().flat_map(|below| {
+                let of_pair = |k: usize| below.link_items.get(k).copied().or(below.parent);
+                let pairs = below.link.iter().enumerate();
+                pairs.filter(move |(k, _)| of_pair(*k) == Some(i)).map(|(_, l)| l.1)
+            });
+            let t = self.engine.tables[item.table].as_ref().expect("table");
+            let read = columns.chain(filtered).chain(own_links).chain(links_to_it);
+            self.note_install_stamps_read(&self.cx, t, read);
         }
     }
 
+    /// What a record method on `rec` marks of what install code left: the assumptions of the table's install rows, and
+    /// the stamps its filters and its key read.
+    pub(crate) fn note_install_left(&mut self, t: &TableDef, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>) {
+        if !rec.borrow().temporary {
+            self.install_assumed(t.object);
+        }
+        self.note_install_stamps_scanned(t, rec);
+    }
+
     /// The same for a record method over the rows of `rec`: its filters and its key decide which rows it finds, and in
-    /// which order.
+    /// which order. `Next` too: AL may set them after the last positioning call. The answer is kept per version of the
+    /// table's rows ([`StampScan`]), so a loop over a stamp filter looks for the stamps once.
     fn note_install_stamps_scanned(&mut self, t: &TableDef, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>) {
         let Some(run) = self.install_run_before() else {
             return;
@@ -193,10 +237,22 @@ impl Session {
         if stamps.is_empty() {
             return;
         }
-        if let Ok(cx) = self.cx_for(rec, t)
-            && holds_install_stamp(self.store_of(rec).0, &cx, t, &stamps, run)
-        {
+        let Ok(cx) = self.cx_for(rec, t) else {
+            return;
+        };
+        let version = self.store_of(rec).0.table_stamp(&cx, t);
+        let known = (self.stamp_scan.as_ref())
+            .filter(|s| (s.object, s.version, &s.fields) == (t.object, version, &stamps))
+            .map(|s| s.found);
+        let found = known.unwrap_or_else(|| holds_install_stamp(self.store_of(rec).0, &cx, t, &stamps, run));
+        if found {
             self.mark_install_stamp(t.object);
         }
+        self.stamp_scan = Some(StampScan {
+            object: t.object,
+            version,
+            fields: stamps,
+            found,
+        });
     }
 }

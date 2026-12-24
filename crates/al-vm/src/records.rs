@@ -595,7 +595,6 @@ impl Session {
         pos: usize,
         fields: &[Value],
     ) -> Option<String> {
-        self.note_install_stamp(table, pos, fields);
         if temporary || self.install_scope {
             return None;
         }

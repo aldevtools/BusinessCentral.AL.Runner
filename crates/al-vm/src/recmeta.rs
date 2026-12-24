@@ -220,9 +220,9 @@ impl Session {
     fn format_record_fields(&self, rec: &Rc<RefCell<RecordState>>, only: Option<usize>) -> Result<String, Signal> {
         const SYSTEM_FIELD_BASE: u32 = 2_000_000_000;
         let t = self.table(rec)?;
-        let fields = rec.borrow().fields.clone();
+        let (table, fields) = (rec.borrow().table, rec.borrow().fields.clone());
         let one = |pos: usize| -> Result<String, Signal> {
-            let value = &fields[pos];
+            let value = &self.value_out(table, &fields, pos);
             match (&t.fields[pos].ty, value) {
                 (al_builtins::value::RtType::Option(_), Value::Option(o, _)) => {
                     let Some((_, members)) = self.members_of_field(&t, pos)? else {
@@ -1294,7 +1294,7 @@ impl Session {
         let pos = arg_pos(args, 0)?;
         let (current, row) = {
             let r = rec.borrow();
-            (r.fields[pos].clone(), r.fields.clone())
+            (self.value_out(r.table, &r.fields, pos), r.fields.clone())
         };
         let caption = self.field_caption(t, pos);
         let table = self.caption(t);
@@ -2793,6 +2793,7 @@ impl Session {
             .unwrap_or(al_builtins::native::ErrorTextForm::Other);
         let pos = arg_pos(args, 0)?;
         let row = rec.borrow().fields.clone();
+        let value = self.record_value_out(rec, pos);
         let mut parts = Vec::new();
         for &i in &t.keys[0] {
             parts.push(format!(
@@ -2823,9 +2824,9 @@ impl Session {
         .filter(|w| !w.is_empty());
         let given_text = what.is_some();
         let info_given = info.is_some();
-        let blank_value = is_blank(&row[pos])?
+        let blank_value = is_blank(&value)?
             && matches!(
-                row[pos],
+                value,
                 Value::Text(_) | Value::Code(_) | Value::Date(..) | Value::DateTime(_)
             );
         let name = self.error_field_name(t, pos);
@@ -2834,13 +2835,13 @@ impl Session {
             None if blank_value => format!("You must specify {name} in {} {key}.", self.caption(t)),
             None => format!(
                 "{name} must not be {} in {} {key}.",
-                self.message_value(&row[pos])?,
+                self.message_value(&value)?,
                 self.caption(t)
             ),
         };
         let shape = crate::field_error_flag::Shape {
-            value: &row[pos],
-            filled: !is_blank(&row[pos])?,
+            value: &value,
+            filled: !is_blank(&value)?,
             given_text,
         };
         // Before the copy gets the full text as its Message.

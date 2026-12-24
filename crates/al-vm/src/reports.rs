@@ -1808,7 +1808,7 @@ impl Session {
                     continue;
                 }
                 let ty = table.fields[own].ty.clone();
-                let v = ops::convert(parent.borrow().fields[other].clone(), &ty)?;
+                let v = ops::convert(self.record_value_out(&parent, other), &ty)?;
                 let mut t = rec.borrow_mut();
                 t.filters.retain(|f| !(f.group == LINK_GROUP && f.field == own));
                 let range = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));

@@ -31,3 +31,19 @@ IC Clean Tests::OneRoutineTable_SortOnCreatedAt	ASSUMED install-logs-in-before-t
 IC Clock Tests::CopyRowsAlone_FilteredByStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
 IC Clock Tests::CopyRowsAlone_RowsOfOneCallShareTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
 IC Clock Tests::CopyRowsAlone_StampsAreSet	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+# Every route a stamp of an install row leaves its record by, Next over a stamp key or filter, and a table two install routines of a
+# dependency app write: the value is main's, or older than the login; head marks it.
+IC Route Tests::DependencyTableOfTwoRoutines_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::FieldError_OfTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::FlowField_ConditionOnTheHostsStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::Format_OfTheFieldRef	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::Next_OverAStampFilterSetAfterFind	ASSUMED install-logs-in-before-tests
+IC Route Tests::Next_OverAStampKeySetAfterGet	ASSUMED install-logs-in-before-tests
+IC Route Tests::PageControl_ShowsTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::PagePart_LinkedToTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::Query_LinkByTheOwnStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::Query_LinkToTheParentsStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::Report_LinkToTheParentsStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::TableRelation_ConditionOnTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::TestField_OfTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Route Tests::XmlPort_ExportsTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement

@@ -159,7 +159,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
-        self.note_install_left(method, &t, rec);
+        self.note_install_left(&t, rec);
         // A table declared ObsoleteState = Moved is not in the runtime app: AllObj has no row for it and RecordRef.Open
         // fails (metadata/platform-tables/AwTests.al:413-442). What a record of it does is not pinned.
         if self.engine.object_facts.get(t.object as usize).is_some_and(|f| f.moved) {
