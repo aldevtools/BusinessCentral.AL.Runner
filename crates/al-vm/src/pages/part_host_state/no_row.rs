@@ -11,6 +11,11 @@
 //! 72669, corpus PR 2615; the Editable() reads also PartUnderGroupRowState.al, codeunit 81132, corpus PR 2588):
 //! - a ListPart shows no row and no call reaches one from the table, neither a line that matches the link nor another one;
 //!   a move between the lines the test made reads the line again, which shows the part blank;
+//! - on a ListPart a value typed on that line, or a line `New()` started, is a line of its own: `step_on` says what
+//!   each step then does with it. Whether the part page declares OnAfterGetCurrRecord decides what Last() does with a
+//!   typed line, and GoToKey with a `KeyedNew` one. Chains of steps that still differ from BC: issue 11459;
+//! - a typed line below a typed row that cannot be saved raises at `Close()`. At the end of a test method its error
+//!   takes the place of the test's own; a test without an error passes (`holds_typed_line_below_without_link`);
 //! - a CardPart shows no row either; First() and Last() answer No (First() reads the blank record again, Last() does
 //!   nothing), Next() and GoToKey read any line of the table;
 //! - CurrPage.Update saves what was typed and opens the part again;
