@@ -9,8 +9,8 @@ SWM Tests::SubscriberWithoutTheParameterBeside	ASSUMED var-option-heard-memberle
 SWM Tests::HopLocalWrite	PINNED corpus:"OVN Direct Callers Tests"/Hop_MemberlessLocal_MembersPublisher (main passed it flagged, behind a refused test)
 SWM Tests::HopGlobalField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Hop_GlobalRecordField_MembersPublisher
 SWM Tests::HopSameCaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Hop_SameCaptionField_MembersPublisher
-SWM Tests::ManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
-SWM Tests::ManualBoundThenUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+SWM Tests::ManualNeverBound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+SWM Tests::ManualBoundThenUnbound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 SWM Tests::ByValueCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::CaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::HopCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)

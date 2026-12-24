@@ -3,14 +3,14 @@ MLN Tests::StaticLocalWrite	ASSUMED var-option-heard-memberless-publisher (corpu
 MLN Tests::StaticWritePast	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::StaticWriteNegative	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::SubscriberWithoutTheParameter	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
-MLN Tests::ManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ManualNeverBound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 MLN Tests::ManualBound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
-MLN Tests::ManualBoundThenUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ManualBoundThenUnbound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 MLN Tests::ManualBoundTwice	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::StaticAndManualBound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::StaticAndManualUnbound	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::ByValueTwice	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
-MLN Tests::ByValueManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::ByValueManualNeverBound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 MLN Tests::ByValueNotTaken	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::GlobalWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::VarParamWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
@@ -20,7 +20,7 @@ MLN Tests::LocalElementWrite	ASSUMED var-option-heard-memberless-publisher (corp
 MLN Tests::GlobalFieldWrite	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::GlobalFieldWritePast	ASSUMED var-option-heard-memberless-publisher (corpus probe of issue 11408)
 MLN Tests::ErrorAfterWrite	ASSUMED subscriber-error-keeps-var-writes,var-option-heard-memberless-publisher (corpus pull request 2748; corpus probe of issue 11408)
-MLN Tests::PublisherWithMembersOtherListManualUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+MLN Tests::PublisherWithMembersOtherListManualUnbound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring, then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 MLE Tests::BigIntegerKept	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2748)
 MLE Tests::BooleanKept	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2748)
 MLE Tests::BusinessPublisher	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2748)

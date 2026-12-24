@@ -951,9 +951,10 @@ impl crate::Session {
     }
 
     /// Whether event publisher `routine` of `object` has a subscriber that can run (a static one, or a `Manual` one while
-    /// an instance of its codeunit is bound: one never bound, or bound and unbound again, hears nothing, so the call is one
-    /// no subscriber hears; al-runner issue 11408, `ByValueManualNeverBound` of the 11408 neighbor app), or one the run
-    /// cannot raise (`Registry::is_heard`).
+    /// an instance of its codeunit is bound), or one the run cannot raise (`Registry::is_heard`). A `Manual` subscriber
+    /// never bound, or unbound again, hears nothing (corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire,
+    /// corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring), so the call is one of a publisher no
+    /// subscriber hears (corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers).
     fn publisher_heard(&self, object: usize, routine: usize) -> bool {
         let events = &self.engine.events;
         events
