@@ -187,3 +187,22 @@ fn objectname_of_a_report_without_caption_is_its_name() {
         other => panic!("{other:?}"),
     }
 }
+
+/// No cell handed an Excel file of a report with ExcelLayoutMultipleDataSheets to a merger: refused, and only there.
+#[test]
+fn an_excel_file_of_a_multiple_data_sheets_report_is_not_handed_to_a_merger() {
+    let excel = "Ok := Report.SaveAs(Report::\"CL Report\", '', ReportFormat::Excel, O);";
+    let sheets = |save: &str| {
+        let property = "Caption = 'CL Caption';\n    ExcelLayoutMultipleDataSheets = true;";
+        run_src(fixtures("", save).replace("Caption = 'CL Caption';", property))
+    };
+    match sheets(excel) {
+        Err(Signal::Unsupported(why)) => assert!(why.to_string().contains("handed to a custom layout merger"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        matches!(run_save("", excel), Ok(Value::Text(_))),
+        "without the property"
+    );
+    assert!(matches!(sheets(STATIC_SAVE), Ok(Value::Text(_))), "another format");
+}
