@@ -10,6 +10,9 @@
 //! (`after_open_attempt`, `close`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
 //! `get_table_variant_not_record`, `keyref_unassigned_measured`.
+//!
+//! `Page.Run(Card, V)` with a Variant that holds a RecordRef that is not open, where corpus:"LT RUO Page Run Tests" (73482)
+//! measures it: `page_run_of_unopened_ref`, called from `pages/pageops.rs`.
 
 use crate::Session;
 use crate::ir::{Arg, Expr, Place};
