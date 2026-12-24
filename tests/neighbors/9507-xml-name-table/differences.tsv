@@ -153,3 +153,5 @@ XNT Refused::SetAttribute_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.
 XNT Refused::CollectionSet_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
 XNT Refused::CollectedTable_Array_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
 XNT Refused::CollectedTable_ArrayElement_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_ClearedInProcedure	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_ClearedAndReadInProcedure	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole

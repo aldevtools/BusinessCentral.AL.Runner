@@ -3350,6 +3350,38 @@ codeunit 50102 "XNT Refused"
     end;
 
     [Test]
+    procedure CollectedTable_ArrayElement_ClearedInProcedure()
+    var
+        Held: Codeunit "XNT Held";
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Held.ClearIt(Tables[1]);
+        Got := Format(Tables[1].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayElement_ClearedAndReadInProcedure()
+    var
+        Held: Codeunit "XNT Held";
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Held.ClearAndRead(Tables[1]);
+        Got := Format(Tables[1].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
     procedure CollectedTable_Array_Cleared()
     var
         NT: XmlNameTable;
@@ -3631,6 +3663,20 @@ codeunit 50103 "XNT Held"
     begin
         Own := Table;
         exit(Format(Own.Get(Name, Found)) + '|' + Found);
+    end;
+
+    procedure ClearIt(var Table: XmlNameTable)
+    begin
+        Clear(Table);
+    end;
+
+    procedure ClearAndRead(var Table: XmlNameTable)
+    var
+        Found: Text;
+    begin
+        Clear(Table);
+        if Table.Get('abc', Found) then
+            Error('the cleared table holds abc');
     end;
 
     procedure ReadArray(Tables: array[2] of XmlNameTable; Name: Text): Text

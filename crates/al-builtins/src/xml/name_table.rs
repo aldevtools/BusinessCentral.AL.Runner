@@ -34,7 +34,7 @@ pub struct NameTable {
     /// or a manager's own table that a manager has, `Add` put a name into the table of a document or a manager, its manager
     /// removed a declaration or opened a scope, or its variable was cleared.
     probed: bool,
-    /// Whether `Clear`, or `NameTable()` of a document or a manager, just gave it back. The first `:=` after that is no copy of a variable
+    /// Whether `NameTable()` of a document or a manager just gave it back. The first `:=` after that is no copy of a variable
     /// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`).
     fresh: bool,
     /// Whether it went where no test reads it: into a List or a Dictionary, itself or with a manager that has it, or through a
@@ -42,6 +42,8 @@ pub struct NameTable {
     collected: bool,
     /// Whether it is the table of array elements nobody assigned (`array_elements`), which only `Get` reads.
     element: bool,
+    /// Whether it is the table a `Clear` left.
+    cleared: bool,
 }
 
 impl NameTable {
@@ -54,6 +56,7 @@ impl NameTable {
             fresh: false,
             collected: false,
             element: false,
+            cleared: false,
         }
     }
 
@@ -111,7 +114,7 @@ pub(super) fn managers_own() -> Handle {
 pub(crate) fn cleared() -> Handle {
     let mut table = NameTable::new([""], true);
     table.probed = true;
-    table.fresh = true;
+    table.cleared = true;
     cell_of(table)
 }
 
@@ -128,12 +131,14 @@ fn with_table<R>(h: &Handle, f: impl FnOnce(&mut NameTable) -> R) -> Result<R, S
 }
 
 /// `v` is stored, by `:=` (`assign`) or as what a builtin leaves in its argument. `:=`: unless `NameTable()` just gave it back, a
-/// variable has the table already, and the two share it. No test reads an array element (`element`) after its `Clear`.
+/// variable has the table already, and the two share it. No test reads an array element (`element`) that gets a cleared table, by `Clear` or from a
+/// `var` parameter that was cleared.
 pub fn note_stored(v: &Value, assign: bool, element: bool) {
+    if let (true, Value::Library(LibraryKind::XmlNameTable, h)) = (element, v) {
+        let _ = with_table(h, |t| t.collected |= t.cleared);
+    }
     if assign {
         mark_shared(v, true);
-    } else if let (true, Value::Library(LibraryKind::XmlNameTable, h)) = (element, v) {
-        let _ = with_table(h, |t| t.collected |= t.fresh);
     }
 }
 
