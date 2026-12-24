@@ -98,7 +98,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let origins = std::mem::take(&mut self.events.var_origins);
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
-        let decimal_fields = std::mem::take(&mut self.events.next_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.next_bound_fields);
         let engine = self.engine.clone();
         let p = &engine.events.publishers[&(object, routine)];
         // The origin marks reach the subscribers only under the event contract of OptionVarMembersBatch.al (corpus PR 1569):
@@ -247,7 +247,7 @@ impl Session {
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
         self.events.publisher_option_carried = carried;
-        self.events.publisher_decimal_fields = self.publisher_decimal_fields(decimal_fields, p);
+        self.events.publisher_bound_fields = self.publisher_bound_fields(bound_fields, p);
         let raised = self.raise(&call, &mut values);
         self.events.publisher_option_carried.clear();
         self.events.sender_refused = None;
@@ -368,7 +368,7 @@ impl Session {
         let captions = std::mem::take(&mut self.events.publisher_captions);
         self.show_captions(&captions, args);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
-        let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.publisher_bound_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
         // through its parameter, or through the sender) changes what the next subscriber receives and what the publisher's caller sees.
         let refresh = |args: &mut [Value]| {
@@ -482,8 +482,8 @@ impl Session {
                     .collect();
             }
             // Called for every subscriber: it marks the publisher parameters this one reaches written.
-            self.events.next_decimal_fields =
-                self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
+            self.events.next_bound_fields =
+                self.subscriber_bound_fields(bound_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), object, &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
