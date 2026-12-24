@@ -32,6 +32,7 @@ pub use files::{Format, outside_format, placeholder_pdf};
 use crate::report_save::{AfterRun, Plan, Renders};
 use crate::reports::{SaveTarget, Schema};
 use crate::{Session, Signal};
+use al_builtins::stream_borrowed::{Route, write_routed};
 
 /// What a rendering save writes.
 #[derive(Clone, Debug)]
@@ -59,7 +60,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         use al_builtins::assumptions::{Assumption, assume};
         match (output, target) {
-            (SaveOutput::Dataset, SaveTarget::Stream(blob)) => al_builtins::stream::write_bytes(&blob, dataset),
+            (SaveOutput::Dataset, SaveTarget::Stream(blob)) => write_routed(&blob, dataset, Route::Stays),
             (SaveOutput::Dataset, SaveTarget::File(name)) => self.write_save_file(&name, dataset)?,
             (SaveOutput::Rendered(plan), target) => {
                 let (renders, selected, rgba, html_cell) = match self.save_after_run(&plan, schema, dataset, rows)? {
@@ -78,7 +79,7 @@ impl Session {
                     && let Some(inputs) = &render
                     && let Some(html) = self.rendered_html(html_cell, schema, renders, dataset, inputs)?
                 {
-                    al_builtins::stream::write_bytes(blob, &html);
+                    write_routed(blob, &html, Route::Unmeasured);
                     return Ok(true);
                 }
                 let layout_kind = match renders {
@@ -95,7 +96,7 @@ impl Session {
                 self.placeholder_files.saved(&mark, layout_kind);
                 match target {
                     SaveTarget::Stream(blob) => {
-                        al_builtins::stream::write_bytes(&blob, &format.bytes());
+                        write_routed(&blob, &format.bytes(), Route::Unmeasured);
                         let mut buf = blob.borrow_mut();
                         buf.put_mark(mark.clone());
                         buf.saved_output = (!buf.file).then_some(mark);
