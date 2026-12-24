@@ -73,6 +73,14 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
         "a view, of a page or added by a page extension or page customization of a page of the same app or of a List page of another app, with a `layout` section and SharedLayout absent or `true` (alcodes/page_views.rs; cases 4717, 4718, 4720-4729, 4750, 4767-4771, 4773 and 4774 of corpus pull request 2009, assumption `page-member-rules`; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992))",
     ),
     (
+        "AL0404",
+        "`Clustered` or `Unique` on a key, `AutoIncrement` or `SqlTimestamp` on a field that a table extension adds, set to `true` or `false` (alcodes/table_extension_properties.rs; cases 1415, 1491 and 1498; the forms they do not hold: assumption `table-extension-property-forms`; not in an app in which member order finds an error or one of the four has its name in quotes)",
+    ),
+    (
+        "AL0246",
+        "only `AutoIncrement` or `SqlTimestamp` in the `modify` of a table extension, set to `true` or `false`, on a field the app sees (alcodes/table_extension_properties.rs; assumption `table-extension-property-forms`; not in an app that has an AL0404, a member order error or one of the names in quotes)",
+    ),
+    (
         "AL0172",
         "unary minus on an Enum or Option variable or field, unary minus or plus on a Duration (check/infer.rs; cases 0584, 0585, 1531, 1532, 1728, 2268)",
     ),
@@ -122,7 +130,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0124",
-        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; `analysisviews` before any other member but properties on the oldest supported major, which reads it as a property (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049; assumption `section-order`); a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and the AL0124 cases of corpus pull request 2009 that assumption `page-member-rules` lists; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992)); none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; cases 4641-4644, 4654 and 4655, assumption `property-after-section`)",
+        "app.json key `assemblyProbingPaths` of a Cloud app at runtime 15.0, 16.0, 16.1, 17.0, 17.1 and 18.0; the property OrderBy on a query data item; the property AutoCalcField on an xmlport table element; a property the object type does not have (any outside the 16 codeunit properties, SourceTable and others on a table, Editable on a report, TableNo on a page, ...); InitValue on a page field; `analysisviews` before any other member but properties on the oldest supported major, which reads it as a property (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049; assumption `section-order`); a property another member of a page's layout takes and the area, group, repeater, cue group, fixed, grid, field, part, system part, label or user control holding it does not (alcodes/page_layout_properties.rs; pinned cases 1091 and 2785, and the AL0124 cases of corpus pull request 2009 that assumption `page-member-rules` lists; not in an app in which member order finds an error (cases 4389, 4438-4462 and 4908 of corpus pull request 1992)); `Clustered`, `Unique`, `AutoIncrement` or `SqlTimestamp` with its name in quotes on a key or field a table extension adds, the last two in its `modify` too (alcodes/table_extension_properties.rs; assumption `table-extension-property-forms`); none for a property alc reads as a variable declaration after a var section or skips after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; cases 4641-4644, 4654 and 4655, assumption `property-after-section`)",
     ),
     (
         "AL0132",
@@ -321,7 +329,8 @@ pub fn not_checked_reason(code: &str) -> Option<&'static str> {
 }
 
 /// Why an expected diagnostic `code` with text `text` is not checked, if it is not: [`not_checked_reason`], and AL0301 for any
-/// list but a Label declaration's, and AL0112 for any attribute but `[Scope(@'Cloud')]` (`scope_verbatim`). AL0301 is decided
+/// list but a Label declaration's, AL0112 for any attribute but `[Scope(@'Cloud')]` (`scope_verbatim`), and AL0246 for any
+/// property but the two a table extension's `modify` does not take (`table_extension_properties`). AL0301 is decided
 /// only for a trailing comma after a Label property (must-not-compile 2330, 2331, corpus branch al-runtime-rs-staging-y12: "A
 /// list must end with a member; not a separator ,."); alc's AL0301 from its recovery elsewhere (0357: "... separator ;.") is
 /// not reproduced.
@@ -331,6 +340,9 @@ pub fn not_checked_reason_for(code: &str, text: &str) -> Option<&'static str> {
     }
     if code == "AL0112" && text != scope_verbatim::SCOPE_CLOUD_VERBATIM_TEXT {
         return Some("AL0112 is decided only for `[Scope(@'Cloud')]`");
+    }
+    if code == "AL0246" && !table_extension_properties::is_decided_al0246(text) {
+        return Some("AL0246 is decided only for AutoIncrement and SqlTimestamp in the modify of a table extension");
     }
     not_checked_reason(code)
 }
@@ -737,6 +749,9 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             page_views::check(ws, oi, &ws.object_ast(oi), &mut out);
         }
     }
+    let judged = |oi: &usize| ws.kinds[ws.objects[*oi].app] != AppKind::Dependency;
+    let judged = (first..ws.objects.len()).filter(judged);
+    table_extension_properties::check(ws, judged, &misordered, &unreads, &mut out);
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();
     crate::property_values::check(ws, &unreads, &mut after);
@@ -2752,5 +2767,6 @@ mod permissions_property;
 mod scope_verbatim;
 mod subscriber_publisher_id;
 mod subscriber_var_param;
+mod table_extension_properties;
 #[cfg(test)]
 mod tests;

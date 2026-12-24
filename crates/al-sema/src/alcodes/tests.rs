@@ -2750,6 +2750,7 @@ mod option_values_operands;
 mod scope;
 mod scope_verbatim;
 mod subscriber_var_param;
+mod table_extension_properties;
 mod views_and_layout_properties;
 
 // al-runner issue 7803, alc 18.0.39.10160: `::In` (the keyword `in`, unquoted) after an option field, an option variable
