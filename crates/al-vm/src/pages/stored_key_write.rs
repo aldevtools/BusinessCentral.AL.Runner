@@ -36,6 +36,8 @@ impl Session {
             self.save_unsaved_host_first(st)?;
             self.save_sibling_parts(st)?;
         }
+        // A stored host's pending edit, or a part's pending row under a host key, is saved as before any write.
+        self.save_before_host_edit(st)?;
         Ok(true)
     }
 

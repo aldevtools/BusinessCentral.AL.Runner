@@ -1159,6 +1159,25 @@ codeunit 50715 "NB Tests"
     end;
 
     [Test]
+    procedure PendingHostThenPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Part Host";
+        Shown: Text;
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        Shown := P.Lines.IdCtl.Value();
+        P.NameCtl.SetValue('typed');
+        P.Lines.IdCtl.SetValue('K');
+        R.Get('H');
+        if R.Name <> 'typed' then
+            Error('name %1, part %2', R.Name, Shown);
+    end;
+
+    [Test]
     procedure SiblingPendingPartKey()
     var
         R: Record "NB Code";
