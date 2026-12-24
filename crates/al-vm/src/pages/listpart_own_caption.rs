@@ -48,8 +48,8 @@
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
 //! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field on a
-//!   new line; a write on the line OpenEdit over no row stands on; the line of New() or of OpenEdit over no row after a sort, or after a call
-//!   no cell makes there (`note_new_line_call`: a filter after New()); a SetValue that leaves a stored row changed
+//!   new line; a write on the line OpenEdit over no row stands on; the line of New() or of OpenEdit over no row after a sort, a filter that
+//!   follows a move or New(), or another call no cell makes there (`note_new_line_call`); a SetValue that leaves a stored row changed
 //!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
 //!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
 //!   the caption alone, as main does);
@@ -174,24 +174,28 @@ impl Session {
     }
 }
 
-/// Notes `call` of the test on page `s`, before it runs: after a sort, or a call on a new line that no caption cell makes
-/// there, neither of the two new lines of `Shape::NewAfterOpenEdit` and `Shape::OpenEditOverNoRow` is served until the page
-/// is opened again (a stored row and the OpenNew line are, as before). The cells make value reads, writes, Caption reads,
-/// New and the moves on those lines, and a filter only before New(); no cell sorts.
+/// Notes `call` of the test on page `s`, before it runs: after a sort, a filter that follows a move or New(), or a call on
+/// a new line that no caption cell makes there, neither of the two new lines of `Shape::NewAfterOpenEdit` and
+/// `Shape::OpenEditOverNoRow` is served until the page is opened again (a stored row and the OpenNew line are, as before).
+/// The cells make value reads, writes, Caption reads, New and the moves on those lines, and a filter only before any move
+/// or New(); no cell sorts.
 pub(super) fn note_new_line_call(s: &mut PageState, call: TestCall) {
+    let filter = matches!(call, TestCall::Page(M::Filter) | TestCall::Other(M::SetFilter));
     let sort = matches!(call, TestCall::Other(M::Ascending | M::SetCurrentKey));
-    if !sort && !(s.draft && s.cursor == Cursor::NewLine) {
-        return;
-    }
-    let measured = match call {
-        TestCall::Read | TestCall::Write(_) | TestCall::Other(M::AssertEquals) => true,
-        TestCall::Page(M::Caption | M::New | M::First | M::Last | M::Next | M::Previous) => true,
-        TestCall::Page(M::GoToKey | M::GoToRecord) => true,
-        TestCall::Page(M::FindFirstField | M::FindNextField | M::FindPreviousField) => true,
-        TestCall::Page(M::Filter) | TestCall::Other(M::SetFilter) => !s.draft_from_new,
-        _ => false,
-    };
-    s.unmeasured_new_line_call |= !measured;
+    let moves = matches!(
+        call,
+        TestCall::Page(M::New | M::First | M::Last | M::Next | M::Previous | M::GoToKey | M::GoToRecord)
+            | TestCall::Page(M::FindFirstField | M::FindNextField | M::FindPreviousField)
+    );
+    let measured_on_the_line = moves
+        || filter
+        || matches!(
+            call,
+            TestCall::Read | TestCall::Write(_) | TestCall::Page(M::Caption) | TestCall::Other(M::AssertEquals)
+        );
+    let on_new_line = s.draft && s.cursor == Cursor::NewLine;
+    s.unmeasured_new_line_call |= sort || (filter && s.moved_since_open) || (on_new_line && !measured_on_the_line);
+    s.moved_since_open |= moves;
 }
 
 /// The shape the state of page `s` puts it in, whatever its objects declare.

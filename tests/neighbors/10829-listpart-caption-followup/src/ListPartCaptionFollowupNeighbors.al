@@ -730,6 +730,31 @@ codeunit 70330 "NB LF Tests"
     end;
 
     [Test]
+    procedure NewThenFirstThenFilterNoRow_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        if P.First() then;
+        P.Filter.SetFilter(Description, 'NONE');
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure LastThenFilterNoRow_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        if P.Last() then;
+        P.Filter.SetFilter(Description, 'NONE');
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
     procedure OpenEditOverNoRow_First_Measured()
     var
         P: TestPage "NB LF Lines";
