@@ -29,6 +29,7 @@ pub struct SharedBaseline {
     full_copies: Vec<String>,
     restamped_rows: Vec<crate::state::RestampedRows>,
     followed: std::sync::Arc<crate::records::RestoredBatches>,
+    table_marks: al_builtins::assumptions::HitBits,
     origin: u64,
     /// `Baseline::to_bytes` of the frozen baseline, to check at the end of a run that nothing wrote to it.
     bytes: Vec<u8>,
@@ -86,6 +87,7 @@ impl Baseline {
             full_copies: copy.full_copies,
             restamped_rows: copy.restamped_rows,
             followed: copy.followed,
+            table_marks: copy.table_marks,
             origin: self.origin,
             bytes,
         })
@@ -117,6 +119,7 @@ impl SharedBaseline {
             full_copies: self.full_copies.clone(),
             restamped_rows: self.restamped_rows.clone(),
             followed: std::sync::Arc::clone(&self.followed),
+            table_marks: self.table_marks,
             origin: self.origin,
         };
         match engine {

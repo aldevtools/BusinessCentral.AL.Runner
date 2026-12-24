@@ -67,6 +67,9 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
+    /// The marks of the assumed tables (`ir::Program::assumed_tables`) used by the code that made the data: every test that
+    /// starts from it carries them ([`Session::kept_table_marks`]), because a row it reads can hold what that use gave.
+    table_marks: al_builtins::assumptions::HitBits,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -103,9 +106,10 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
+/// Layout 15: the marks of the assumed tables at the end.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -250,6 +254,12 @@ impl Baseline {
                 put_i64(&mut out, *last);
             }
         }
+        // By id: the bit of an assumption is its place in the registry of one build.
+        let marks = al_builtins::assumptions::listed(self.table_marks);
+        put_u32(&mut out, marks.len() as u32);
+        for a in marks {
+            put_str(&mut out, a.info().id);
+        }
         Some(out)
     }
 
@@ -372,6 +382,10 @@ impl Baseline {
                 .collect::<Option<Vec<_>>>()?;
             followed.push(((table, company), batches));
         }
+        let mut table_marks = al_builtins::assumptions::HitBits::EMPTY;
+        for _ in 0..r.u32()? {
+            table_marks = table_marks.with(al_builtins::assumptions::by_id(&r.str()?)?);
+        }
         if !r.is_empty() {
             return None;
         }
@@ -395,6 +409,7 @@ impl Baseline {
             full_copies,
             restamped_rows,
             followed: followed.into(),
+            table_marks,
             install_rows: None,
             origin: new_origin(),
         })
@@ -445,6 +460,7 @@ impl Baseline {
     pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
         Baseline {
             store: start.store.clone(),
+            table_marks: self.table_marks | start.table_marks,
             origin: new_origin(),
             ..self.clone()
         }
@@ -520,6 +536,7 @@ impl Session {
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
+            table_marks: self.table_marks_now(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -811,6 +828,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
+        self.table_marks = self.table_marks | b.table_marks;
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -906,6 +924,8 @@ mod tests {
                 ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
             ]
             .into(),
+            table_marks: al_builtins::assumptions::HitBits::EMPTY
+                .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
             install_rows: None,
             origin: new_origin(),
         }
@@ -915,7 +935,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -928,7 +948,8 @@ mod tests {
             b.company_unknown,
             b.full_copies,
             b.restamped_rows,
-            b.followed
+            b.followed,
+            b.table_marks
         )
     }
 

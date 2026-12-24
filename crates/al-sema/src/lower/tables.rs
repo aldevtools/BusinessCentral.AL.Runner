@@ -64,20 +64,6 @@ impl Lowerer<'_> {
             .flatten()
     }
 
-    /// The assumption a where() value `text` rests on when it holds `Database::` and the name of a Moved table bound over a
-    /// table of an app that is not seen (`Workspace::moved_number_over_unseen`): the condition compares its number.
-    fn table_number_assumed(&self, file: usize, text: &str) -> Option<al_builtins::assumptions::Assumption> {
-        let over_unseen = |name: &str| {
-            let parts = crate::types::property_object_parts(name.trim());
-            matches!(self.ws.resolve_ref(file, ObjKind::Table, &parts), Resolution::Found(t)
-                if self.ws.objects[t].id.is_some_and(|id| self.ws.moved_number_over_unseen(self.ws.files[file].app, id)))
-        };
-        text.split('|')
-            .filter_map(|term| term.split_once("::"))
-            .any(|(q, name)| q.trim().trim_matches('"').eq_ignore_ascii_case("Database") && over_unseen(name))
-            .then_some(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)
-    }
-
     /// The filter text of a where() value written with `::`. `Database::"X"` / `Report::"X"` etc. is the object's id, as for a
     /// CalcFormula const (corpus:table:"CDC Owner"); `"Enum"::Member` on a field of that enum names the member as
     /// `const(Member)` does; `filter(A | B)` of such terms is each term joined by `|` (al-runner issue 6999,
@@ -154,7 +140,7 @@ impl Lowerer<'_> {
                             field: pos,
                             value: ir::Const::Text(numbers),
                             filter: true,
-                            assumes: self.table_number_assumed(file, raw_text),
+                            assumes: None,
                         });
                         continue;
                     }
@@ -223,7 +209,7 @@ impl Lowerer<'_> {
                     field: pos,
                     value,
                     filter: false,
-                    assumes: assumes.or_else(|| self.table_number_assumed(file, raw_text)),
+                    assumes,
                 });
             }
             // The whole path names a table, or all but the last part do and the last is a field.
@@ -1156,9 +1142,6 @@ impl Lowerer<'_> {
         let mut conds = Vec::new();
         let mut assumes = Vec::new();
         for c in &f.conds {
-            if let CondValue::Const(raw) | CondValue::Filter(raw) = &c.value {
-                assumes.extend(self.table_number_assumed(file, raw));
-            }
             let pos = src_pos(&c.field)?;
             let decl = src_fields[pos].declared_in.map_or(file, |d| self.ws.objects[d].file);
             // `"ALT Status"::Active` and `Type::Item` read as the member (`shared::unqualified_member`).

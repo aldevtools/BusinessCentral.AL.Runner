@@ -462,7 +462,7 @@ codeunit 50623 "NB Mark Subscriber"
     local procedure OnInsert() begin end;
 }
 permissionset 50624 "NB Mark Set" { Assignable = true; Permissions = tabledata "NB Mark Row" = R; }
-codeunit 50625 "NB Mark Lists"
+codeunit 50625 "NB Mark Subscriptions"
 {
     Subtype = Test;
     [Test]
@@ -472,6 +472,10 @@ codeunit 50625 "NB Mark Lists"
         Sub.SetRange("Publisher Object ID", 50600);
         if not Sub.FindFirst() then Error('no subscription');
     end;
+}
+codeunit 50626 "NB Mark Metadata Permissions"
+{
+    Subtype = Test;
     [Test]
     procedure MetadataPermissionRows()
     var Perm: Record "Metadata Permission";
@@ -479,6 +483,10 @@ codeunit 50625 "NB Mark Lists"
         Perm.SetRange("Role ID", 'NB MARK SET');
         if not Perm.FindFirst() then Error('no permission');
     end;
+}
+codeunit 50627 "NB Mark Expanded Permissions"
+{
+    Subtype = Test;
     [Test]
     procedure ExpandedPermissionRows()
     var Perm: Record "Expanded Permission";
@@ -500,7 +508,11 @@ codeunit 50630 "NB Mark After"
 "#;
 
 /// Runs every test of `apps` (all of them workspace apps) with the platform's symbols.
-fn run_marks(mut apps: Vec<AppSource>) -> CorpusRuntime {
+fn run_marks(apps: Vec<AppSource>) -> CorpusRuntime {
+    run_marks_with(apps, None, &RunOptions::default())
+}
+
+fn run_marks_with(mut apps: Vec<AppSource>, target: Option<&al_version::Target>, opts: &RunOptions) -> CorpusRuntime {
     let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
         .expect("System.app reads")
         .1;
@@ -518,10 +530,10 @@ fn run_marks(mut apps: Vec<AppSource>) -> CorpusRuntime {
         kinds,
         &manifests,
         &Default::default(),
-        None,
+        target,
         Default::default(),
         &[SuiteRun::everything()],
-        &RunOptions::default(),
+        opts,
     )
     .expect("the run starts")
 }
@@ -603,11 +615,16 @@ codeunit 50640 "NB Left Disabled"
 
 fn assert_left_marks(writer: &str, tests: usize) {
     let platform = al_sema::workspace::PLATFORM_APP_ID;
-    let rt = run_marks(vec![
+    let apps = vec![
         app("live", &[], MARK_LIVE),
         app("stub", &["live"], MARK_STUB),
         app("main", &["live", "stub", platform], &format!("{writer}{LEFT_PLAIN}")),
-    ]);
+    ];
+    let opts = RunOptions {
+        required_isolation: true,
+        ..Default::default()
+    };
+    let rt = run_marks_with(apps, None, &opts);
     assert_marks(&rt, "moved-table-stub-of-dependency", tests);
 }
 
@@ -621,6 +638,51 @@ fn rows_install_code_left_carry_the_assumption_of_the_moved_table_it_read() {
 #[test]
 fn rows_a_disabled_codeunit_left_carry_the_assumption_of_the_moved_table_it_read() {
     assert_left_marks(LEFT_BY_DISABLED, 2);
+}
+
+/// The source of the data rows reads the moved table before the first test starts.
+const DATA_DRIVEN: &str = r#"
+interface ITestContext { }
+interface ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text];
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext;
+}
+codeunit 50650 "NB Data Case" implements ITestContext { }
+codeunit 50651 "NB Data Source" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var Row: Record "NB Mark Row"; Cases: List of [Text];
+    begin
+        Cases.Add(Format(Row.Count()));
+        exit(Cases);
+    end;
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var TestCase: Codeunit "NB Data Case";
+    begin
+        exit(TestCase);
+    end;
+}
+codeunit 50652 "NB Data Driven"
+{
+    Subtype = Test;
+    [TestDataSource(50651, 'Set')]
+    procedure DataRow(Context: Interface ITestContext) begin end;
+}
+"#;
+
+/// The names of the data rows come from `ListTestCases`: what it read marks the rows.
+#[test]
+fn a_data_row_carries_the_assumption_of_the_moved_table_its_source_read() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], DATA_DRIVEN),
+    ];
+    let rt = run_marks_with(apps, Some(&target), &RunOptions::default());
+    assert_marks(&rt, "moved-table-stub-of-dependency", 1);
 }
 
 /// A table of the name in an app that `main` does not see: `mid` does not propagate it.

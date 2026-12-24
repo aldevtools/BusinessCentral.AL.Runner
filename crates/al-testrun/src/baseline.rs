@@ -491,8 +491,8 @@ pub fn run_traced_halting(
     let workspace_installs = crate::runtime::run_install_codeunits(lowered, &mut session, perturb.install_order);
     let company_triggers_marks = crate::company_open_marks::OtherOpens::finish(engine, lowered, perturb.install_order);
     // The baseline is not a test, so no test carries its marks; the run says what the shared start relied on (the
-    // apps under test's install code included).
-    for a in al_builtins::assumptions::take_hits() {
+    // apps under test's install code included). Those of an assumed table go on with the data (`capture_baseline`).
+    for a in session.take_test_marks() {
         notes.push(format!(
             "{ASSUMPTION_NOTE}`{}` (--list-assumptions describes it)",
             a.info().id

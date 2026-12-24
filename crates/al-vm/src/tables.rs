@@ -3,8 +3,9 @@
 //! `Tables` is the one place where a table's object index becomes its definition, so the assumption of
 //! `ir::Program::assumed_tables` is marked here: a relation, a FlowField, a query, a rename and a RecordRef all look
 //! the definition up. A record state is made without that look-up, so `Session::fresh_record` calls `Tables::mark` itself.
-//! Entry points: `Index`, `Tables::get`, `Tables::mark`,
-//! `Session::keep_table_marks`.
+//! A mark is never dropped while the data lives: the session keeps it for its later tests, and a `Baseline` made from its
+//! data (`Baseline::table_marks`) gives it to every session that starts from it.
+//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::keep_table_marks`.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, HitBits, assume, hit_bits, take_hits};
@@ -62,7 +63,8 @@ impl Tables {
 }
 
 impl Session {
-    /// `marks` are what a part of the test codeunit marked, given back. A record of an assumed table can stay in a global of
+    /// `marks` are what a part of the run marked, given back: the runner takes its marks between two parts only through this.
+    /// A record of an assumed table can stay in a global of
     /// the codeunit or of a single instance, and a later read of its fields looks no definition up: the marks of such a table
     /// stay for the later tests ([`Session::kept_table_marks`]) and move with the single instances.
     pub fn keep_table_marks(&mut self, marks: HitBits) -> HitBits {
@@ -74,6 +76,11 @@ impl Session {
     pub fn take_test_marks(&mut self) -> Vec<Assumption> {
         self.keep_table_marks(hit_bits());
         take_hits()
+    }
+
+    /// The marks of every assumed table the session used so far: what its data rests on.
+    pub(crate) fn table_marks_now(&self) -> HitBits {
+        self.table_marks | self.engine.tables.own(hit_bits())
     }
 
     /// The marks a later test of the session starts with.

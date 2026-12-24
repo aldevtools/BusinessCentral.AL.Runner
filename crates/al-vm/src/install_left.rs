@@ -275,8 +275,7 @@ impl Session {
             // and the test session does not see the install run's SingleInstance state (al-testrun `install.rs`). So the
             // new session's `Sources::default()` is exact after any install code (issue 9227).
             blob_sources: _,
-            // Of records only, and none of the install run's reaches the new session; what the rows it left rest on is on every
-            // test (al-testrun `app_install_marks`).
+            // Carried: `Baseline::table_marks`.
             table_marks: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
