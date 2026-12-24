@@ -4,6 +4,7 @@
 //! every supported major), served under assumption `host-validate-writes-part-rows` until its pull request (corpus PR 2430) is pinned.
 //!
 //! Owner of: the reads (`PartRead`, `run_part_read`, `reread_part_in_place`).
+use super::state::row_block::load_size;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -244,8 +245,8 @@ impl Session {
 
     /// Part `child` reads its rows from the row its Rec stands on: OnFindRecord(`which`), the row found and the rows after it,
     /// the row found again, the rows before it (and the row found once more), OnFindRecord(`=`), the row found, then
-    /// OnAfterGetCurrRecord. Nothing found: the part shows no row, and OnAfterGetCurrRecord runs on the blank one, twice in a
-    /// host that runs modal.
+    /// OnAfterGetCurrRecord; one load down and one load up (Full_25RowsHidden_V, _L_V). Nothing found: the part shows no row,
+    /// and OnAfterGetCurrRecord runs on the blank one, twice in a host that runs modal.
     pub(super) fn read_part_from_its_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
         {
             let mut c = child.borrow_mut();
@@ -256,7 +257,9 @@ impl Session {
             c.stale = false;
         }
         let rec = self.page_rec(child);
-        if !self.nav_find(child, which)? {
+        // A view with no row from the standing one on is asked a second time (Full_1RowsShown_X).
+        let found = self.nav_find(child, which)? || (which == "=>" && self.nav_find(child, "=><")?);
+        if !found {
             let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
             child.borrow_mut().cursor = Cursor::None;
@@ -271,7 +274,7 @@ impl Session {
         let mut eof = true;
         while self.nav_next(child, 1)? {
             rows.push(self.read_window_row(child)?);
-            if rows.len() == PART_LOAD {
+            if rows.len() == load_size() {
                 eof = false;
                 break;
             }
@@ -282,7 +285,7 @@ impl Session {
             self.populate_current(child)?;
         }
         let mut above = Vec::new();
-        while above.len() < PART_LOAD && self.nav_next(child, -1)? {
+        while above.len() < load_size() && self.nav_next(child, -1)? {
             above.push(self.read_window_row(child)?);
         }
         if !above.is_empty() {
@@ -302,6 +305,7 @@ impl Session {
             c.window.set_rows(above);
             c.window.from_start = true;
             c.window.eof = eof;
+            c.window.read_to_end = eof;
         }
         self.part_current_record_triggers(child)
     }

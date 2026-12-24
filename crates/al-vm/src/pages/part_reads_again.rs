@@ -22,8 +22,10 @@ use super::parts::LINK_GROUP;
 use super::*;
 use crate::state::{TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::filter::key_cmp;
+use al_builtins::filter::{FieldFilter, key_cmp};
 use al_builtins::value::WriteLogMark;
+
+const READ_ENTRY: Assumption = Assumption::HostValidatePartReads;
 
 /// One statement that changed rows of a table in a SetValue (the rows a ModifyAll or DeleteAll wrote are not listed).
 #[derive(Clone)]
@@ -51,8 +53,8 @@ pub(super) struct ValidateStart {
     pub(super) mark: WriteLogMark,
     /// The fields of the record of the page whose control is set (empty without a source table).
     host_row: Vec<Value>,
-    /// The parts whose Visible expression reads false (control, part).
-    hidden: Vec<(usize, St)>,
+    /// The parts whose Visible expression reads false, each with the filters it holds (`held_part_view`).
+    hidden: Vec<(St, Option<Vec<FieldFilter>>)>,
 }
 
 /// Why one part reads again after the validate.
@@ -247,10 +249,15 @@ impl Session {
         } else {
             Vec::new()
         };
+        let mut hidden = Vec::new();
+        for (_, part) in self.parts_shown_as(st, false)? {
+            let held = self.held_part_view(&part);
+            hidden.push((part, held));
+        }
         Ok(ValidateStart {
             mark: self.tx.write_log_mark(),
             host_row,
-            hidden: self.parts_shown_as(st, false)?,
+            hidden,
         })
     }
 
@@ -597,20 +604,23 @@ impl Session {
     }
 
     /// Reason 1: a part whose Visible expression the validate turned from false to true reads its rows from the row it stands
-    /// on, under the view it opened with: a filter the code set on Rec is gone.
+    /// on, under the view it held before the validate: a filter the code set on Rec without an Update is gone
+    /// (corpus-prNNNN:"LT PRV Part Reads Again Tests"/Full_4RowsHidden_VF, Full_4RowsHidden_X_V).
     pub(super) fn read_parts_turned_visible(&mut self, host: &St, start: &ValidateStart) -> Result<(), Signal> {
         if start.hidden.is_empty() {
             return Ok(());
         }
         for (control, part) in self.parts_shown_as(host, true)? {
-            if start.hidden.iter().any(|(_, p)| Rc::ptr_eq(p, &part)) {
-                let code_view = self.page_rec(&part).borrow().filters.clone();
-                self.part_view_as_opened(host, control, &part)?;
-                self.read_part_from_its_row(&part, "=><")?;
-                // The part's own Update in the same validate reads the code's view after this read.
-                if part.borrow().refresh.asked_by_update() {
-                    self.page_rec(&part).borrow_mut().filters = code_view;
-                }
+            let Some((_, held)) = start.hidden.iter().find(|(p, _)| Rc::ptr_eq(p, &part)) else {
+                continue;
+            };
+            assume(READ_ENTRY);
+            let code_view = self.page_rec(&part).borrow().filters.clone();
+            self.part_view_as_held(host, control, &part, held.clone())?;
+            self.read_part_from_its_row(&part, "=><")?;
+            // The part's own Update in the same validate reads the code's view after this read.
+            if part.borrow().refresh.asked_by_update() {
+                self.page_rec(&part).borrow_mut().filters = code_view;
             }
         }
         Ok(())
@@ -639,6 +649,7 @@ impl Session {
                 } else {
                     "=><"
                 };
+                assume(READ_ENTRY);
                 part.borrow_mut().refresh.cancel();
                 self.read_part_from_its_row(&part, which)?;
             }
@@ -646,8 +657,10 @@ impl Session {
         Ok(())
     }
 
-    /// The parts the cells of reasons 1 and 2 measure: a ListPart over a stored table on a top-level ListPlus, Card or Document
-    /// opened for edit that stands on a stored row, with both row triggers, no extension and no subscriber, no unsaved edit.
+    /// The parts the cells of reasons 1 and 2 measure: an open ListPart over a stored table, with OnAfterGetRecord and
+    /// OnAfterGetCurrRecord and both or none of OnFindRecord and OnNextRecord, no part of its own, no Provider link, no extension,
+    /// no subscriber and no unsaved edit; its host is a top-level ListPlus, Card or Document in edit mode that stands on a stored
+    /// row. The part itself may stand on a row or on none.
     fn reads_whole_view(&mut self, host: &St, control: usize, part: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let page = page_of(&engine, part);

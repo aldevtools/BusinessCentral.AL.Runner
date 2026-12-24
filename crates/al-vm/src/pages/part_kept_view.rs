@@ -262,11 +262,25 @@ impl Session {
         (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
     }
 
-    /// Part `child` (control `control` of `host`) takes the view it opened with and the link of the host's row
+    /// The filters outside the link of the view part `child` reads with when its host shows it: the view its own Update kept
+    /// last, else the one it opened with.
+    pub(super) fn held_part_view(&self, child: &St) -> Option<Vec<FieldFilter>> {
+        let c = child.borrow();
+        let held = c.part_kept_view.kept().or(c.part_kept_view.opened())?;
+        Some(held.filters.clone())
+    }
+
+    /// Part `child` (control `control` of `host`) takes `held` (`held_part_view`) and the link of the host's row
     /// (`part_reads_again.rs` `read_parts_turned_visible`).
-    pub(super) fn part_view_as_opened(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
-        if let Some(opened) = self.opened_view_if_changed(child) {
-            self.set_part_view(child, opened);
+    pub(super) fn part_view_as_held(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+        held: Option<Vec<FieldFilter>>,
+    ) -> Result<(), Signal> {
+        if let Some(held) = held {
+            self.set_part_view(child, held);
         }
         let engine = self.engine();
         if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
