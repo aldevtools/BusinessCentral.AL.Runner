@@ -26,6 +26,7 @@ mod clear_table_filter;
 mod companies;
 mod count_into_biginteger;
 mod crm_connection;
+mod crm_triggers;
 mod date_filter_short;
 mod date_formula_operator_date;
 mod datetime_filter_empty_text;

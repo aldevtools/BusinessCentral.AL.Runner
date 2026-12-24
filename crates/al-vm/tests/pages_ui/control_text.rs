@@ -354,14 +354,16 @@ codeunit 69992 C {
     );
 }
 
-/// A bare name that is also a procedure of the page, or of the source table, or a page variable, could mean either; which one
-/// BC binds is not pinned: the page is refused.
+/// A bare name that is also a procedure of the page or of the source table could mean either; which one BC binds is not
+/// pinned: the page is refused. So is one that is also a page variable, outside the shapes corpus:"PCV VarField Tests"
+/// measures (there BC binds the field): a variable of another type than those, or of a `protected var` section.
 #[test]
 fn a_bare_control_source_that_names_two_things_is_refused() {
     let shapes = [
         ("", "procedure Cde(): Code[30] begin exit('P'); end;", ""),
         ("procedure Cde(): Code[30] begin exit('T'); end;", "", ""),
-        ("", "", "var Cde: Code[30];"),
+        ("", "", "var Cde: Integer;"),
+        ("", "", "protected var Cde: Code[30];"),
     ];
     for (table_proc, page_proc, page_var) in shapes {
         let src = format!(

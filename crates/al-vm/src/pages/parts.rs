@@ -2255,6 +2255,14 @@ impl Session {
             let h = host.borrow();
             h.open && h.host.is_none() && h.dirty && !h.draft && h.cursor == Cursor::Row
         };
+        // No cell calls a second part after a served call (PR 2646). The mark stays when the host saves in between, so a later
+        // edit is refused the same way.
+        if edited && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
+            return unsupported(
+                "a first call on a second part without a source table while its host holds a typed, unsaved edit (whether \
+                 the host saves is not measured)",
+            );
+        }
         if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
             return Ok(());
         }
