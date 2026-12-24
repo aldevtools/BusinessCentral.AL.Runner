@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="en-US" original="Translation Unit Per Text">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 285150521 - Field 1108642615 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit first,Unit second</source>
+          <target>US first,US second</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Row - Field Opt Unit - Property OptionCaption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

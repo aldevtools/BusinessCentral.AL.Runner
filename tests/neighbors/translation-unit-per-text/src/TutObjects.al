@@ -1,0 +1,102 @@
+// The de-DE and en-US files of this app hold units only for the texts whose name says "unit".
+table 52100 "TUT Row"
+{
+    Caption = 'TUT Row caption';
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Plain; Text[30]) { Caption = 'Plain caption'; }
+        field(3; "With Unit"; Text[30]) { Caption = 'With unit caption'; }
+        field(4; ML; Text[30]) { CaptionML = ENU = 'ML English', DEU = 'ML Deutsch'; }
+        field(5; Opt; Option) { OptionMembers = One,Two; OptionCaption = 'First,Second'; }
+        field(6; "Opt Unit"; Option) { OptionMembers = One,Two; OptionCaption = 'Unit first,Unit second'; }
+        field(7; Tf; TableFilter) { }
+        field(8; "ML Unit"; Text[30]) { CaptionML = ENU = 'ML unit English', DEU = 'ML unit Deutsch'; }
+    }
+    keys { key(PK; "Entry No.") { } }
+}
+
+table 52101 "TUT Row Unit"
+{
+    Caption = 'Row unit caption';
+
+    fields { field(1; "Entry No."; Integer) { } }
+    keys { key(PK; "Entry No.") { } }
+}
+
+enum 52100 "TUT Enum"
+{
+    value(0; One) { Caption = 'Enum one'; }
+    value(1; Two) { Caption = 'Enum two unit'; }
+}
+
+tableextension 52100 "TUT Base Row Ext" extends "TUT Base Row"
+{
+    fields { field(52100; Extra; Text[30]) { Caption = 'Extra caption'; } }
+}
+
+enumextension 52100 "TUT Base Enum Ext" extends "TUT Base Enum"
+{
+    value(52100; Three) { Caption = 'Added three'; }
+}
+
+enumextension 52101 "TUT Base Enum Unit Ext" extends "TUT Base Enum Unit"
+{
+    value(52101; Four) { Caption = 'Added four unit'; }
+}
+
+page 52100 "TUT Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    Caption = 'TUT card caption';
+
+    layout
+    {
+        area(Content)
+        {
+            field(Plain; Rec.Plain) { ApplicationArea = All; }
+            field(WithUnit; Rec."With Unit") { ApplicationArea = All; }
+            field(Own; Rec."Entry No.") { ApplicationArea = All; Caption = 'Own control caption'; }
+            field(ClassText; Rec.Opt) { ApplicationArea = All; CaptionClass = '3,Class caption'; }
+            field(MlField; Rec.ML) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 52101 "TUT Card Unit"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    Caption = 'Card unit caption';
+
+    layout { area(Content) { field(Own; Rec.Plain) { ApplicationArea = All; Caption = 'Own control unit caption'; CaptionClass = '3,Class unit caption'; } } }
+}
+
+page 52102 "TUT Card ML"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    CaptionML = ENU = 'Card ML English', DEU = 'Card ML Deutsch';
+
+    layout { area(Content) { field(Plain; Rec.Plain) { ApplicationArea = All; } } }
+}
+
+page 52103 "TUT Ext Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    Caption = 'Ext card caption';
+
+    layout { area(Content) { field(Own; Rec.Plain) { ApplicationArea = All; Caption = 'Ext own control'; } field(Other; Rec.Opt) { ApplicationArea = All; Caption = 'Ext other control'; } } }
+}
+
+pageextension 52100 "TUT Ext Card Ext" extends "TUT Ext Card"
+{
+    layout
+    {
+        modify(OWN) { Caption = 'Modified control'; }
+        addlast(Content) { field(Added; Rec."Entry No.") { ApplicationArea = All; Caption = 'Added control'; } }
+    }
+}

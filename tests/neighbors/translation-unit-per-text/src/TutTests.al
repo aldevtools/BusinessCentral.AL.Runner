@@ -1,0 +1,340 @@
+// A text without a unit in the file of the language reads as it does without a file.
+codeunit 52100 "TUT Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FieldCaption_NoUnit()
+    var
+        R: Record "TUT Row";
+        Ref: RecordRef;
+        A: Text;
+        B: Text;
+    begin
+        Ref.GetTable(R);
+        GlobalLanguage(1031);
+        A := R.FieldCaption(Plain);
+        B := Ref.Field(2).Caption();
+        Same('Plain caption|Plain caption', A + '|' + B);
+    end;
+
+    [Test]
+    procedure FieldCaption_NoUnit_OtherCulture()
+    var
+        R: Record "TUT Row";
+        A: Text;
+    begin
+        GlobalLanguage(3079);
+        A := R.FieldCaption(Plain);
+        Same('Plain caption', A);
+    end;
+
+    [Test]
+    procedure FieldCaption_WithUnit()
+    var
+        R: Record "TUT Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption("With Unit");
+        Same('Mit Einheit', A);
+    end;
+
+    [Test]
+    procedure TableCaption_NoUnit()
+    var
+        R: Record "TUT Row";
+        Ref: RecordRef;
+        A: Text;
+    begin
+        Ref.GetTable(R);
+        GlobalLanguage(1031);
+        A := R.TableCaption() + '|' + Ref.Caption();
+        Same('TUT Row caption|TUT Row caption', A);
+    end;
+
+    [Test]
+    procedure TableCaption_WithUnit()
+    var
+        R: Record "TUT Row Unit";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.TableCaption();
+        Same('Zeile mit Einheit', A);
+    end;
+
+    [Test]
+    procedure TableCaption_ForeignExtension_NoUnit()
+    var
+        R: Record "TUT Base Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.TableCaption() + '|' + R.FieldCaption(Plain) + '|' + R.FieldCaption(Extra);
+        Same('Base row caption|Base plain caption|Extra caption', A);
+    end;
+
+    [Test]
+    procedure OptionCaption_NoUnit()
+    var
+        R: Record "TUT Row";
+        Ref: RecordRef;
+        A: Text;
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        Ref.GetTable(R);
+        Ok := Evaluate(R.Opt, 'Second');
+        A := Ref.Field(5).OptionCaption() + '|' + Format(R.Opt) + '|' + Format(Ok, 0, 9);
+        R.SetFilter(Opt, 'Second');
+        A += '|' + R.GetFilter(Opt);
+        Same('First,Second|Second|true|Second', A);
+    end;
+
+    [Test]
+    procedure VariantOfOptionField_1033_NoUnit()
+    var
+        R: Record "TUT Row";
+        V: Variant;
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        R.Opt := R.Opt::Two;
+        V := R.Opt;
+        A := Format(V);
+        Same('Second', A);
+    end;
+
+    [Test]
+    procedure Enum_NoUnit()
+    var
+        E: Enum "TUT Enum";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(E::One) + '|' + Format(E::Two);
+        Same('Enum one|Aufzaehlung zwei', A);
+    end;
+
+    [Test]
+    procedure Enum_ForeignExtension_NoUnit()
+    var
+        E: Enum "TUT Base Enum";
+        A: Text;
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(E, 'Added three');
+        A := Format(E::One) + '|' + Format(E) + '|' + Format(Ok, 0, 9);
+        Same('Base one|Added three|true', A);
+    end;
+
+    [Test]
+    procedure Enum_ForeignExtension_UnitOfAnotherValue()
+    var
+        E: Enum "TUT Base Enum Unit";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(E::One);
+        Same('Base unit one', A);
+    end;
+
+    [Test]
+    procedure PageCaption_NoUnit()
+    var
+        P: TestPage "TUT Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('TUT card caption', A);
+    end;
+
+    [Test]
+    procedure ControlCaptions_NoUnit()
+    var
+        P: TestPage "TUT Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Plain.Caption() + '|' + P.Own.Caption() + '|' + P.WithUnit.Caption();
+        P.Close();
+        Same('Plain caption|Own control caption|Mit Einheit', A);
+    end;
+
+    [Test]
+    procedure ControlCaptionClass_NoUnit()
+    var
+        P: TestPage "TUT Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.ClassText.Caption();
+        P.Close();
+        Same('Class caption', A);
+    end;
+
+    [Test]
+    procedure ExtendedPage_NoUnit()
+    var
+        P: TestPage "TUT Ext Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption() + '|' + P.Other.Caption() + '|' + P.Added.Caption();
+        P.Close();
+        Same('Ext card caption|Ext other control|Added control', A);
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        GlobalLanguage(1033);
+        if Expected <> Actual then
+            Error('Expected <%1>, actual <%2>', Expected, Actual);
+    end;
+}
+
+// Reads the runner refuses, on main and on head: in a codeunit of their own, so that no test above runs after one.
+codeunit 52101 "TUT Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FieldCaptionML_NoUnit()
+    var
+        R: Record "TUT Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(ML);
+        Same('ML Deutsch', A);
+    end;
+
+    [Test]
+    procedure ControlOfCaptionMLField_NoUnit()
+    var
+        P: TestPage "TUT Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.MlField.Caption();
+        P.Close();
+        Same('ML Deutsch', A);
+    end;
+
+    [Test]
+    procedure PageCaptionML_NoUnit()
+    var
+        P: TestPage "TUT Card ML";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Card ML Deutsch', A);
+    end;
+
+    [Test]
+    procedure PageCaption_WithUnit()
+    var
+        P: TestPage "TUT Card Unit";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Karte mit Einheit', A);
+    end;
+
+    [Test]
+    procedure ControlCaptionClass_WithUnit()
+    var
+        P: TestPage "TUT Card Unit";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Own.Caption();
+        P.Close();
+        Same('Class unit caption', A);
+    end;
+
+    [Test]
+    procedure ModifyInAnotherCase_NoUnit()
+    var
+        P: TestPage "TUT Ext Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Own.Caption();
+        P.Close();
+        Same('Modified control', A);
+    end;
+
+    [Test]
+    procedure Enum_ForeignExtension_WithUnit()
+    var
+        E: Enum "TUT Base Enum Unit";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(E::Four);
+        Same('Vier mit Einheit', A);
+    end;
+
+    [Test]
+    procedure VariantOfOptionField_1033_WithUnit()
+    var
+        R: Record "TUT Row";
+        V: Variant;
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        R."Opt Unit" := R."Opt Unit"::Two;
+        V := R."Opt Unit";
+        A := Format(V);
+        Same('Two', A);
+    end;
+
+    [Test]
+    procedure TableFilterName_CaptionML_NoUnit()
+    var
+        R: Record "TUT Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(R.Tf, 'TUT Row: ML Deutsch=X');
+        Same('true', Format(Ok, 0, 9));
+    end;
+
+    [Test]
+    procedure TableFilterName_CaptionML_WithUnit()
+    var
+        R: Record "TUT Row";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(R.Tf, 'TUT Row: ML unit Deutsch=X');
+        Same('true', Format(Ok, 0, 9));
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        GlobalLanguage(1033);
+        if Expected <> Actual then
+            Error('Expected <%1>, actual <%2>', Expected, Actual);
+    end;
+}
