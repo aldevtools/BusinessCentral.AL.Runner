@@ -1,0 +1,14 @@
+# key	entry
+PNE Tests::CardNoHost_Error	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::CountsAfterOpen_Error	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::ErrorsGoneAfterHostStep	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::NextPastLast_FailingGet	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::NextToEmptyRow_Error	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::NextToEmptyRow_FieldError	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::OpenEmptyPart_Error	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::OpenEmptyPart_ErrorInfo	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::OpenEmptyPart_FailingGet	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::OpenEmptyPart_FieldError	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::PartNew_Error	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::PartNew_FailingGet	ASSUMED part-new-record-error (corpus PR 2595)
+PNE Tests::GetValidationError_Refused	REFUSED GetValidationError after an error of a part's OnNewRecord

@@ -4,17 +4,21 @@
 //! `Error`, and GetLastErrorText reads the text. FieldError and TestField keep failing the step. Every other shape keeps
 //! main's answer, the raised error.
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::AlError;
 
 /// The control index of a page-level validation error whose text no cell reads.
-pub(super) const UNREAD_TEXT: usize = usize::MAX - 1;
+const UNREAD_TEXT: usize = usize::MAX - 1;
 
 impl Session {
     /// The part `st` and its host are the shape of the cells: an editable List or Card host opened by the test (OpenEdit or
     /// RunModal), a ListPart with one field link, no extension and no subscriber on either page.
     fn part_new_record_shape(&self, st: &St) -> Option<St> {
-        let (host, control) = st.borrow().host.as_ref().and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))?;
+        let (host, control) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))?;
         let measured = {
             let h = host.borrow();
             let kind = &self.engine.object_facts[h.object as usize].page_type;
@@ -36,9 +40,7 @@ impl Session {
     /// part of the shape. A List host on its new line (no row, or Next past the last row) keeps main's answer for `Error`:
     /// without rows Business Central's client timed out, and past the last row the host goes back, which is not built.
     pub(super) fn part_new_record(&mut self, st: &St, measured: bool) -> Result<Option<Box<AlError>>, Signal> {
-        let (run, origin) = self.traced(st, |s| {
-            s.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])
-        });
+        let (run, origin) = self.traced(st, |s| s.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]));
         let e = match run {
             Ok(_) => return Ok(None),
             Err(Signal::Error(e)) if measured && origin.as_deref() == Some("onnewrecord") => e,
@@ -62,6 +64,14 @@ impl Session {
             }
             _ => Err(Signal::Error(e)),
         }
+    }
+
+    /// GetValidationError of a page holding an error of a part's OnNewRecord: no cell reads the text.
+    pub(super) fn refuse_unread_error_text(st: &St) -> Result<(), Signal> {
+        if st.borrow().errors.iter().any(|(c, _)| *c == UNREAD_TEXT) {
+            return unsupported("GetValidationError after an error of a part's OnNewRecord (the text is not pinned)");
+        }
+        Ok(())
     }
 
     /// The part reads again with its host: the validation errors of the line it left are gone from both pages.
@@ -106,7 +116,11 @@ impl Session {
     /// After an `Error` the part reads its host's rows again; after a failing Get it stays on the blank line.
     pub(super) fn after_part_new_error(&mut self, st: &St, e: &AlError) -> Result<(), Signal> {
         if e.code == "Dialog" {
-            let host = st.borrow().host.as_ref().and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
+            let host = st
+                .borrow()
+                .host
+                .as_ref()
+                .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)));
             if let Some((host, control)) = host {
                 self.sync_part(&host, control, st)?;
             }
