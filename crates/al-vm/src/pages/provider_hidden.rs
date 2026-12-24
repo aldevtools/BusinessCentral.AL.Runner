@@ -144,12 +144,14 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
-    /// Refuses a part linked through a read-only CardPart Provider that the host page declares in `area(FactBoxes)` and
-    /// that shows no row: there BC runs the Provider's blank record triggers, which the runner does not serve (refusal
-    /// plumbing: main's refusal and text, kept for this shape; runner branch cardpart-provider-triggers).
+    /// Refuses part `control` linked through a read-only CardPart Provider that shows no row, in two placements (refusal
+    /// plumbing: main's refusal and text, kept for them). A Provider the host page declares in `area(FactBoxes)`: there BC
+    /// runs its blank record triggers, which the runner does not serve (runner branch cardpart-provider-triggers). A
+    /// Provider a page extension added, unless it and the linked part are both in `area(FactBoxes)`: no probe measures that.
     pub(super) fn refuse_read_only_card_provider_without_row(
         &self,
         host: &St,
+        control: usize,
         link: &ir::PartLink,
         provider: &St,
     ) -> Result<(), Signal> {
@@ -158,11 +160,16 @@ impl Session {
         };
         let (object, part) = (host.borrow().object as usize, provider.borrow().object as usize);
         let engine = self.engine();
-        let control = &page_of(&engine, host).controls[at];
+        let page = page_of(&engine, host);
+        let (from, to) = (&page.controls[at], &page.controls[control]);
+        let refused_placement = if from.owner.is_none_or(|o| o == object) {
+            from.factbox
+        } else {
+            !(from.factbox && to.factbox)
+        };
         if provider.borrow().cursor == Cursor::None
             && self.engine.object_facts[part].page_type_lower() == "cardpart"
-            && control.factbox
-            && control.owner.is_none_or(|o| o == object)
+            && refused_placement
             && self.says_editable_false(provider)
         {
             return unsupported(NO_ROW_CARD_PROVIDER_REFUSAL);

@@ -195,3 +195,37 @@ fn a_read_only_cardpart_provider_without_a_row_is_refused() {
         "{why}"
     );
 }
+
+/// The same Provider added by a page extension is refused too, as main refuses it, with the linked part in
+/// `area(Content)` and the Provider in either area: no probe measures it (refusal plumbing).
+#[test]
+fn an_extension_added_read_only_cardpart_provider_is_refused() {
+    let list = "PageType = ListPart; SourceTable = \"PF Line\";";
+    let repeater = "layout { area(Content) { repeater(R) { field(LineNo; Rec.\"Line No.\") { } } } }";
+    let lines = "part(Lines; \"PF Lines\") { SubPageLink = \"Doc No.\" = field(\"No.\"); }";
+    let detail = "part(Detail; \"PF Details\") { Provider = Lines; SubPageLink = \"Line Ref\" = field(\"Line No.\"); }";
+    let src = list_details(SOURCE);
+    assert!([list, repeater, lines, detail].iter().all(|t| src.contains(t)));
+    let src = read_only_details(&src)
+        .replace(
+            list,
+            "PageType = CardPart; SourceTable = \"PF Line\"; Editable = false;",
+        )
+        .replace(
+            repeater,
+            "layout { area(Content) { field(LineNo; Rec.\"Line No.\") { } } }",
+        )
+        .replace(lines, "")
+        .replace(detail, "");
+    for area in ["Content", "FactBoxes"] {
+        let src = format!(
+            "{src}\npageextension 69978 \"PF Host Ext\" extends \"PF Host\" {{ layout {{ \
+             addlast({area}) {{ {lines} }} addlast(Content) {{ {detail} }} }} }}"
+        );
+        let why = refusal(run(&src, "EmptyProvider"));
+        assert!(
+            why.contains("a part linked through a Provider part that shows no row"),
+            "{area}: {why}"
+        );
+    }
+}
