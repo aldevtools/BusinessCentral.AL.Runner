@@ -928,7 +928,7 @@ pub struct InState {
     /// A read already found the stream at its end: the next typed read there raises (corpus:"LT StT Streams"/ReadPastEnd against
     /// corpus:"LT P102 Read Typed" `pastend`: the first one answers 0).
     pub hit_end: bool,
-    /// `HttpContent.WriteFrom` took the stream: only `EOS` is pinned afterwards (see [`hand_to_content`]).
+    /// `HttpContent.WriteFrom` took the stream, which is on no Blob field: only `EOS` is pinned afterwards (see [`hand_to_content`]).
     pub handed_to_content: bool,
     /// The local that owned the stream's bytes went out of scope: only `Length`, `EOS` and `ReadText` are pinned afterwards
     /// (see [`owner_out_of_scope`]).
@@ -1600,13 +1600,19 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 }
 
 /// `HttpContent.WriteFrom(InStream)`: the bytes the stream has left, and the stream stays where it was, not at its end
-/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). What a read, `Length`, `Position` or `ResetPosition` of it gives
-/// afterwards is not pinned: they are refused.
+/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). A stream on a Blob field goes on as if nothing happened: `EOS`,
+/// `Length`, `Position`, `ReadText` and `ResetPosition` answer from where it stands, also after the content was read
+/// (corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh, corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead,
+/// corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_ContentRead), and another content takes the same bytes
+/// (corpus:"LT HtT Content WriteStream Sh"/S8_StreamAlreadyGivenToAnotherContent). The
+/// content keeps the bytes it took when the stream is read to its end and reset before the first `ReadAs`
+/// (S9_StreamAfterWrite_PartlyRead, `content|body`). Every other reader follows as a chain: the write leaves the place and the bytes, and the read is the one any Blob stream at that place
+/// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| {
         let pos = s.pos;
         let bytes = s.with_data(|d| d.get(pos..).map(<[u8]>::to_vec).unwrap_or_default());
-        s.handed_to_content = true;
+        s.handed_to_content = !s.on_blob_field;
         Ok(bytes)
     })
 }
