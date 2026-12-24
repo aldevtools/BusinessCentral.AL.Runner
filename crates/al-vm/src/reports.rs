@@ -1387,6 +1387,7 @@ impl Session {
         self.report.region_property = outer_property;
         self.report.curr_report_language = outer_language;
         self.report.report_preview_pinned.pop();
+        self.ext_close_run_ended(inst, &ran)?;
         ran.map(|_| ())
     }
 
@@ -1571,6 +1572,8 @@ impl Session {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
+        let given = execute_parameters.is_some() || save_as.is_some_and(|x| !x.is_empty());
+        self.refuse_ext_saved_values_start(inst, shows_page, given)?;
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {

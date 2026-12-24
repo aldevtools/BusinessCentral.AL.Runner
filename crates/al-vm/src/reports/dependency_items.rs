@@ -249,7 +249,9 @@ impl Session {
         }
         let inst = self.extension_instance(ext, base);
         base.borrow_mut().exts.push((ext as u32, inst.clone()));
-        self.watch_ext_writes(&inst);
+        if self.object_saves_values(base.borrow().object as usize) {
+            self.watch_ext_writes(&inst);
+        }
         inst
     }
 }

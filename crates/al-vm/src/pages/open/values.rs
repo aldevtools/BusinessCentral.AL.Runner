@@ -2,6 +2,16 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RtType;
 
+use crate::caller_writes::{ExtWrite, ExtWrites};
+use std::rc::Weak;
+
+/// A request page that closed with stored values of a reportextension in play, and how.
+pub(crate) struct ExtClose {
+    pub(crate) inst: Weak<RefCell<Instance>>,
+    /// The handler raised, in a RunModal.
+    raised_modal: bool,
+}
+
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
 /// it before an OK (al-runner issue 6065). The copy is a value of an earlier run, so it holds no CRM table connection: a record that takes
@@ -35,9 +45,24 @@ fn ext_type_measured(ty: &RtType) -> bool {
     )
 }
 
+/// The `close` of `refuse_ext_save_values_close` for a handler that raised.
+pub(in crate::pages) const HANDLER_ERROR: &str = "a handler error";
+
+/// What `writes` says of variable `slot` of extension `ext`.
+fn ext_write_of(writes: &[(usize, Option<ExtWrites>)], ext: usize, slot: usize) -> ExtWrite {
+    writes
+        .iter()
+        .find(|(e, _)| *e == ext)
+        .and_then(|(_, w)| w.as_ref())
+        .map_or(ExtWrite::Nothing, |w| w.of(slot))
+}
+
 impl Session {
     pub(in crate::pages) fn save_values(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
+        self.object_saves_values(st.borrow().object as usize)
+    }
+
+    pub(crate) fn object_saves_values(&self, object: usize) -> bool {
         self.engine.program.objects[object]
             .properties
             .iter()
@@ -97,14 +122,23 @@ impl Session {
         let engine = self.engine();
         let o = &engine.program.objects[st.borrow().object as usize];
         let changing = o.report.as_ref().map_or(&[][..], |r| r.extensions.as_slice());
-        for c in o.page.iter().flat_map(|p| &p.controls) {
+        let controls = || o.page.iter().flat_map(|p| &p.controls);
+        let app_of = |e: usize| engine.program.objects[e].app;
+        let fielded: Vec<usize> = controls()
+            .filter(|c| matches!(c.binding, ir::Binding::Var(_)))
+            .filter_map(|c| c.owner.filter(|e| changing.contains(e)))
+            .collect();
+        let one_app = fielded.iter().all(|e| app_of(*e) == app_of(fielded[0]));
+        for c in controls() {
             let Some(ext) = c.owner.filter(|e| changing.contains(e)) else {
                 continue;
             };
             let served = match c.binding {
                 ir::Binding::None => c.kind != ir::ControlKind::Field,
                 ir::Binding::Caption | ir::Binding::Expr(_) => true,
-                ir::Binding::Var(slot) => self.ext_close_served(st, changing, (ext, slot), close == "OK"),
+                ir::Binding::Var(slot) => {
+                    one_app && self.ext_close_served(st, changing, (ext, slot), close == "OK")
+                }
                 ir::Binding::BaseVar(_) => {
                     close == "OK"
                         && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
@@ -115,6 +149,88 @@ impl Session {
                 return unsupported(format!(
                     "a SaveValues request page that a reportextension changing the run extends, closed by {close} (not pinned)"
                 ));
+            }
+        }
+        if let Some(inst) = st.borrow().instance.as_ref().filter(|_| !fielded.is_empty()) {
+            self.report.ext_closes.push(ExtClose {
+                inst: Rc::downgrade(inst),
+                raised_modal: close == HANDLER_ERROR && self.report.run_modal,
+            });
+        }
+        Ok(())
+    }
+
+    /// The run of `inst` ended with `ran`. A RunModal whose handler raised leaves the variable fresh: the next RunModal shows the
+    /// stored values, and what the caller writes between the two stays (assumption `report-ext-save-values`, corpus pull request
+    /// 2736, "RPT SVX Matrix Tests" SameVariable_AfterError_*).
+    pub(crate) fn ext_close_run_ended<T>(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        ran: &Result<T, Signal>,
+    ) -> Result<(), Signal> {
+        let of = Rc::as_ptr(inst);
+        let failed = matches!(ran, Err(Signal::Error(_)));
+        self.report.ext_closes.retain(|c| failed || c.inst.as_ptr() != of);
+        if failed && self.report.ext_closes.iter().any(|c| c.inst.as_ptr() == of && c.raised_modal) {
+            assume(Assumption::ReportExtSaveValues);
+            self.report_clear(inst)?;
+        }
+        Ok(())
+    }
+
+    /// A start of report variable `inst`, refused where nobody measured what a reportextension's request page variables hold:
+    /// - after a run that failed when its page had closed, except a RunModal after a RunModal whose handler raised
+    ///   (`ext_close_run_ended`);
+    /// - without a request page and without parameters (`given`), where a stored value differs from the one the variable holds and
+    ///   no code wrote that one. A SaveAs reads the stored values there (corpus pull request 2736, "RPT SVX Close Tests"
+    ///   Caller_SaveAs_AfterSaveAsXml and Caller_SaveAs_BranchNotTaken); the runner does not yet, for a report's own variables
+    ///   neither (al-runner issue 11667).
+    pub(crate) fn refuse_ext_saved_values_start(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        shows_page: bool,
+        given: bool,
+    ) -> Result<(), Signal> {
+        let of = Rc::as_ptr(inst);
+        self.report.ext_closes.retain(|c| c.inst.strong_count() > 0);
+        if let Some(at) = self.report.ext_closes.iter().position(|c| c.inst.as_ptr() == of) {
+            let last = self.report.ext_closes.swap_remove(at);
+            if !(last.raised_modal && self.report.run_modal && shows_page) {
+                return unsupported(
+                    "a second run of a report variable after an error in its run, with stored request page values of a reportextension (not pinned)",
+                );
+            }
+        }
+        if shows_page || given {
+            return Ok(());
+        }
+        let engine = self.engine();
+        let object = inst.borrow().object;
+        let changing = engine.program.objects[object as usize]
+            .report
+            .as_ref()
+            .map_or(&[][..], |r| r.extensions.as_slice());
+        let stored = self.pages.saved_values.get(&object).cloned().unwrap_or_default();
+        let exts = inst.borrow().exts.clone();
+        let writes: Vec<(usize, Option<ExtWrites>)> = exts
+            .iter()
+            .map(|(e, i)| (*e as usize, self.take_ext_writes(i)))
+            .collect();
+        for (owner, slot, v) in stored {
+            let Some(ext) = owner.filter(|e| changing.contains(e)) else {
+                continue;
+            };
+            let global = &engine.program.objects[ext].globals[slot];
+            let held = match exts.iter().find(|(e, _)| *e as usize == ext) {
+                Some((_, i)) => i.borrow().globals[slot].clone(),
+                None => self.slot_default(global),
+            };
+            let written = ext_write_of(&writes, ext, slot) == ExtWrite::Written;
+            let same = Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(&v));
+            if ext_type_measured(&global.ty) && !written && !same {
+                return unsupported(
+                    "a run without its request page, where an earlier run stored another value of a reportextension's request page field (not supported yet)",
+                );
             }
         }
         Ok(())
@@ -130,7 +246,7 @@ impl Session {
         let objects = &engine.program.objects;
         let ty = &objects[ext].globals[slot].ty;
         let app = objects[ext].app;
-        if !ext_type_measured(ty) || changing.iter().any(|e| objects[*e].app != app) {
+        if !ext_type_measured(ty) {
             return false;
         }
         let boolean = matches!(ty, RtType::Boolean);
@@ -165,13 +281,9 @@ impl Session {
     }
 
     /// The variables of the page's extensions that were written before the page opened; their writes are not noted any more.
-    fn ext_written(&mut self, st: &St) -> Vec<(usize, usize)> {
+    fn ext_written(&mut self, st: &St) -> Vec<(usize, Option<ExtWrites>)> {
         let exts = st.borrow().ext_instances.clone();
-        let mut written = Vec::new();
-        for (e, inst) in exts {
-            written.extend(self.take_ext_writes(&inst).into_iter().map(|slot| (e, slot)));
-        }
-        written
+        exts.iter().map(|(e, inst)| (*e, self.take_ext_writes(inst))).collect()
     }
 
     /// Stores what the page's variable-bound controls hold; a request page also asks for or notes its Object Options row
@@ -244,11 +356,22 @@ impl Session {
             if let Some(e) = owner {
                 // What was really written before the run stays over the stored value, a default value too (corpus pull request
                 // 2736, "RPT SVX Types Tests" Caller_RunModal_AfterOk_AllTypes, _TypeDefaults and _OneType).
-                if ext_written.contains(&(e, slot)) && ext_type_measured(&self.engine().program.objects[e].globals[slot].ty) {
-                    assume(Assumption::ReportExtSaveValues);
-                    continue;
-                }
                 let ext = self.owner_instance(st, owner);
+                if ext_type_measured(&self.engine().program.objects[e].globals[slot].ty) {
+                    let held = ext.borrow().globals[slot].clone();
+                    match ext_write_of(&ext_written, e, slot) {
+                        ExtWrite::Written => {
+                            assume(Assumption::ReportExtSaveValues);
+                            continue;
+                        }
+                        ExtWrite::Unsure if !Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(&v)) => {
+                            return unsupported(
+                                "a reportextension's request page variable that a var argument or a builtin gave the value it held, before a run with another stored value (not pinned)",
+                            );
+                        }
+                        ExtWrite::Unsure | ExtWrite::Nothing => {}
+                    }
+                }
                 ext.borrow_mut().globals[slot] = detached(&v);
                 continue;
             }

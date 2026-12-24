@@ -497,7 +497,7 @@ impl Session {
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
                         self.marked_wrote(inst);
-                        self.single_wrote(inst, *g);
+                        self.single_wrote_by_var(inst, *g, &finals[i]);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
                     }

@@ -376,6 +376,15 @@ impl Session {
         self.single_wrote_slow(inst, g, true);
     }
 
+    /// [`Session::single_wrote`] for the value `v` that a `var` parameter hands back to global `g` of `inst`.
+    #[inline]
+    pub(crate) fn single_wrote_by_var(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) {
+        self.note_ext_write_back(inst, g, v);
+        if self.si_track.is_some() && inst.borrow().single {
+            self.single_wrote_slow(inst, g, true);
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn single_wrote_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, replaces: bool) {

@@ -189,7 +189,7 @@ impl Session {
                     f.locals[i] = shared;
                     Ok(())
                 }
-                ir::Place::Global(g) => self.put_global(g, shared, f, true),
+                ir::Place::Global(g) => self.put_global(g, shared, f, crate::var_option::Store::Assign),
                 _ => unreachable!("a measured target is a local or a global"),
             };
         }

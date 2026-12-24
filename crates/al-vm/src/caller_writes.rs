@@ -10,6 +10,26 @@ use std::rc::{Rc, Weak};
 pub(crate) struct ExtWrites {
     pub(crate) inst: Weak<RefCell<Instance>>,
     slots: HashSet<usize>,
+    /// Slots that got back the value they held, from a `var` argument or a builtin: nobody sees whether code wrote it.
+    unsure: HashSet<usize>,
+}
+
+/// What the runner knows of the writes on one variable before the run.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum ExtWrite {
+    Written,
+    Unsure,
+    Nothing,
+}
+
+impl ExtWrites {
+    pub(crate) fn of(&self, slot: usize) -> ExtWrite {
+        match (self.slots.contains(&slot), self.unsure.contains(&slot)) {
+            (true, _) => ExtWrite::Written,
+            (false, true) => ExtWrite::Unsure,
+            (false, false) => ExtWrite::Nothing,
+        }
+    }
 }
 
 impl Session {
@@ -58,6 +78,7 @@ impl Session {
         self.report.ext_writes.push(ExtWrites {
             inst: Rc::downgrade(inst),
             slots: HashSet::new(),
+            unsure: HashSet::new(),
         });
     }
 
@@ -66,36 +87,41 @@ impl Session {
     #[inline]
     pub(crate) fn note_ext_write(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
         if !self.report.ext_writes.is_empty() {
-            self.note_ext_write_slow(inst, g);
+            self.note_ext_write_slow(inst, g, None);
         }
     }
 
-    /// `note_ext_write` for a builtin's write-back: the value the global already holds is no write.
+    /// `note_ext_write` where only the value `v` that comes back is seen: a procedure's or a subscriber's `var` parameter, a
+    /// builtin's write-back. Another value than the global holds is a write; the same value may be one (`ExtWrite::Unsure`).
     #[inline]
     pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) {
         if !self.report.ext_writes.is_empty() {
-            let held = inst.borrow().globals[g].clone();
-            if !Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(v)) {
-                self.note_ext_write_slow(inst, g);
-            }
+            self.note_ext_write_slow(inst, g, Some(v));
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
+    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, back: Option<&Value>) {
         let of = Rc::as_ptr(inst);
-        if let Some(w) = self.report.ext_writes.iter_mut().find(|w| w.inst.as_ptr() == of) {
+        let Some(w) = self.report.ext_writes.iter_mut().find(|w| w.inst.as_ptr() == of) else {
+            return;
+        };
+        let same = back.is_some_and(|v| {
+            let held = inst.borrow().globals[g].clone();
+            Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(v))
+        });
+        if same {
+            w.unsure.insert(g);
+        } else {
             w.slots.insert(g);
         }
     }
 
-    /// The slots written on `inst` so far; its writes are not noted any more.
-    pub(crate) fn take_ext_writes(&mut self, inst: &Rc<RefCell<Instance>>) -> HashSet<usize> {
+    /// The writes on `inst` so far; they are not noted any more.
+    pub(crate) fn take_ext_writes(&mut self, inst: &Rc<RefCell<Instance>>) -> Option<ExtWrites> {
         let of = Rc::as_ptr(inst);
-        match self.report.ext_writes.iter().position(|w| w.inst.as_ptr() == of) {
-            Some(at) => self.report.ext_writes.swap_remove(at).slots,
-            None => HashSet::new(),
-        }
+        let at = self.report.ext_writes.iter().position(|w| w.inst.as_ptr() == of)?;
+        Some(self.report.ext_writes.swap_remove(at))
     }
 }

@@ -1043,6 +1043,9 @@ pub(crate) struct ReportState {
     /// The writes that ran on the variables of a reportextension before the run restores its stored request page values
     /// (`caller_writes.rs`).
     pub(crate) ext_writes: Vec<crate::caller_writes::ExtWrites>,
+    /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
+    /// (`pages/open/values.rs`).
+    pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
     /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
     /// run it again.
     pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
