@@ -282,6 +282,7 @@ mod refusal_reason_texts;
 mod relation_lookup_close_places;
 mod relation_lookup_close_shape;
 mod rename_blank_key_page_close;
+mod rendered_text_controls;
 mod report_global_blob_column;
 mod report_handler;
 mod report_object_options_rows;

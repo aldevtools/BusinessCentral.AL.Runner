@@ -1,13 +1,46 @@
-//! A page field that shows rendered content (ADR-040 amendment 2026-11-12, P11): `TestField.Value()` of a control whose source
-//! is a page variable of an unbounded Text and that shows the text unchanged gives the same text. Every other reader of the
-//! control's text refuses (AssertEquals, the As* methods: A6, a test never fails with the mark in its message). Every other control refuses:
-//! a format, an OptionCaption, `ExtendedDatatype` (RichContent is not measured), `MultiLine` and any other property that could
-//! change what the control shows wait for probe (4) of the amendment's A9.
+//! A page field that shows rendered content (ADR-040 amendment 2026-11-12, P11): which controls show it in a way that is
+//! measured. `TestField.Value()` of such a control over a page variable of an unbounded Text gives what `control_text_for` gives for
+//! any text: the text itself, the empty text under `HideValue`, ten bullets under `ExtendedDatatype = Masked`. Every other reader of
+//! the control's text refuses (AssertEquals, the As* methods: A6, a test never fails with the mark in its message), and so does
+//! every other control: a format, an OptionCaption and any property or value the lists below do not name.
 
+use super::auto_format_writer_cell::ControlRead;
 use super::*;
 
-/// The properties a control may have and still show a text unchanged: they name, describe or place it.
-const SHOWS_UNCHANGED: &[&str] = &["applicationarea", "caption", "tooltip"];
+/// The properties a control may have, with any value: the probe (assumption `report-html-rendered-text`) and
+/// corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody read the body unchanged from a plain and from a MultiLine control with each of
+/// them. `HideValue` empties the text (`control_text_for`).
+const MEASURED: &[&str] = &[
+    "abouttext",
+    "abouttitle",
+    "applicationarea",
+    "assistedit",
+    "caption",
+    "captionclass",
+    "columnspan",
+    "description",
+    "drilldown",
+    "editable",
+    "enabled",
+    "hidevalue",
+    "importance",
+    "instructionaltext",
+    "lookup",
+    "multiline",
+    "notblank",
+    "quickentry",
+    "rowspan",
+    "showcaption",
+    "showmandatory",
+    "style",
+    "styleexpr",
+    "tooltip",
+    "visible",
+    "width",
+];
+
+/// The values of `ExtendedDatatype` with the same evidence. `Masked` shows ten bullets (`control_text_for`).
+const MEASURED_DATATYPES: &[&str] = &["none", "url", "email", "masked", "richcontent"];
 
 impl Session {
     /// The rendered content `v` holds, if it is a Text that holds some.
@@ -20,41 +53,35 @@ impl Session {
         }
     }
 
-    /// The text `TestField.Value()` of control `idx` gives for `v`: rendered content by the rule of this module, any other
-    /// value as the control shows it (`control_text`).
-    pub(super) fn field_value_text(&mut self, st: &St, idx: usize, v: &Value) -> Result<String, Signal> {
-        match self.rendered_field_value(st, idx, v) {
-            Some(shown) => shown,
-            None => self.control_text_for(st, idx, v, super::auto_format_writer_cell::ControlRead::Value),
+    /// Whether control `idx` shows `v` to `read` in a way that is known: always, unless `v` holds rendered content.
+    pub(super) fn rendered_text_shows(&self, st: &St, idx: usize, v: &Value, read: ControlRead) -> Result<(), Signal> {
+        let Some(t) = Self::rendered(v) else {
+            return Ok(());
+        };
+        if read != ControlRead::Value {
+            return Err(al_builtins::rendered_text::refusal(
+                t,
+                "the text a page control shows, read by anything but TestField.Value()",
+            ));
         }
-    }
-
-    /// What `TestField.Value()` of control `idx` gives for `v` when `v` holds rendered content; `None` for any other value.
-    fn rendered_field_value(&self, st: &St, idx: usize, v: &Value) -> Option<Result<String, Signal>> {
-        let t = Self::rendered(v)?;
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let plain = matches!(v, Value::Text(_))
+        let measured = matches!(v, Value::Text(_))
             && matches!(ctl.binding, ir::Binding::Var(_))
             && matches!(self.control_type(st, idx, v), Some(RtType::Text(None)))
-            && ctl.props.iter().all(|(n, _)| SHOWS_UNCHANGED.contains(&n.as_str()));
-        if !plain {
-            return Some(Err(al_builtins::rendered_text::refusal(
+            && ctl.props.iter().all(|(name, value)| match (name.as_str(), value) {
+                ("extendeddatatype", ir::PropVal::Lit(datatype)) => {
+                    MEASURED_DATATYPES.contains(&datatype.trim().to_ascii_lowercase().as_str())
+                }
+                (name, _) => MEASURED.contains(&name),
+            });
+        if !measured {
+            return Err(al_builtins::rendered_text::refusal(
                 t,
-                "a page control other than a plain field over a Text variable",
-            )));
+                "a page control other than a field over a Text variable with measured properties",
+            ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHtmlRenderedText);
-        Some(Ok(t.to_string()))
-    }
-
-    /// The refusal of any other reader of a control's shown text (`control_text`: AssertEquals, the As* methods, a lookup, a
-    /// request page's parameters) when `v` holds rendered content; `None` for any other value.
-    pub(super) fn rendered_field_refusal(v: &Value) -> Option<Signal> {
-        let t = Self::rendered(v)?;
-        Some(al_builtins::rendered_text::refusal(
-            t,
-            "the text a page control shows, read by anything but TestField.Value()",
-        ))
+        Ok(())
     }
 }

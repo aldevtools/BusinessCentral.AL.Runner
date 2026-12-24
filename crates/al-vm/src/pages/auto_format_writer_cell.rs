@@ -6,7 +6,7 @@ use super::*;
 /// Which read of a control's text asks for its format.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ControlRead {
-    /// `TestField.Value()` (`field_value_text`).
+    /// `TestField.Value()`.
     Value,
     /// Any other read or entry (SetValue, AssertEquals, a filter text, ...).
     Other,

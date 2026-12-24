@@ -329,6 +329,19 @@ codeunit 50960 "RPP Read Tests"
         exit(Format(InS.Length() > 0) + '|' + Format(InS.Length = 0) + '|' + Format(N <> 0));
     end;
 
+    // Every comparison that "at least 1" decides, from both sides.
+    procedure StreamLengthAgainstOne(): Text
+    var R: Record "RPP Row" temporary; InS: InStream; Zero: BigInteger;
+    begin
+        Open(R, InS);
+        exit(Format(InS.Length() < 1) + '|' + Format(InS.Length() <= Zero) + '|' + Format(InS.Length() >= 1) + '|' + Format(InS.Length() > 0) + '|' +
+          Format(InS.Length() = 0) + '|' + Format(InS.Length() <> 0) + '|' + Format(1 > InS.Length()) + '|' + Format(1 <= InS.Length()));
+    end;
+
+    procedure StreamLengthBelowTwo(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() < 2); end;
+    procedure StreamLengthAboveOne(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() > 1); end;
+    procedure StreamLengthIsOne(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() = 1); end;
+
     procedure StreamLengthOverAThousand(): Boolean
     var R: Record "RPP Row" temporary; InS: InStream;
     begin
@@ -458,12 +471,21 @@ fn report_pdf_placeholder_the_format_of_the_size_is_the_size_text() {
     }
 }
 
-// The length of a stream answers only a comparison with 0 (ADR-040 amendment 2026-12-23).
+// ADR-040 amendment 2026-12-23: the length of a stream is a whole number of at least 1.
+#[test]
+fn report_pdf_placeholder_the_length_of_a_stream_answers_what_at_least_one_decides() {
+    assert_eq!(al_testkit::text(reads("StreamLengthAgainstOne")), "No|No|Yes|Yes|No|Yes|No|Yes");
+}
+
+// The length of a stream answers only a comparison that "at least 1" decides (ADR-040 amendment 2026-12-23).
 #[test]
 fn report_pdf_placeholder_the_size_as_a_number_is_refused() {
     for p in [
         "StreamLengthAsANumber",
         "StreamLengthOverAThousand",
+        "StreamLengthBelowTwo",
+        "StreamLengthAboveOne",
+        "StreamLengthIsOne",
         "StreamLengthPlusOne",
         "StreamLengthRounded",
         "StreamLengthDecidesABranch",

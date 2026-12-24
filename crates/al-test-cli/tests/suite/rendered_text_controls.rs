@@ -1,0 +1,143 @@
+//! A page control that shows rendered content (al-vm `pages/rendered_field.rs`), read by `TestField.Value()`: one control per
+//! property, plain and MultiLine, on a page a test opens and on a page a handler gets. The probe of assumption
+//! `report-html-rendered-text` measured the cells. The body stays unknown, so a test sees only that the text is not empty; the
+//! corpus case says that it is the same text.
+
+use al_testrun::Outcome;
+
+/// Controls that show the body itself: the name of the cell in the probe and the properties.
+const SAME: &[(&str, &str)] = &[
+    ("Lone", ""),
+    ("EditExprYes", "Editable = not Flag; trigger OnValidate() begin Hits += 1; end;"),
+    ("EditExprNo", "Editable = Flag;"),
+    ("EnabledFalse", "Enabled = false;"),
+    ("VisTrue", "Visible = true;"),
+    ("VisExprYes", "Visible = not Flag;"),
+    ("ImpPromoted", "Importance = Promoted; ShowCaption = false;"),
+    ("StyleOn", "Style = Attention; StyleExpr = true;"),
+    ("Mandatory", "ShowMandatory = true; NotBlank = true; QuickEntry = false;"),
+    ("AboutT", "AboutTitle = 'a'; AboutText = 'b'; InstructionalText = 'x'; Description = 'x'; ToolTip = 'x';"),
+    ("Span", "ColumnSpan = 2; RowSpan = 2; Width = 10; CaptionClass = 'x';"),
+    ("AssistNo", "AssistEdit = false; DrillDown = false; Lookup = false;"),
+    ("HideNo", "HideValue = false;"),
+    ("HideExprNo", "HideValue = Flag;"),
+    ("ExtNone", "ExtendedDatatype = None;"),
+    ("ExtUrl", "ExtendedDatatype = Url;"),
+    ("ExtMail", "ExtendedDatatype = EMail;"),
+];
+
+/// Controls that show another text, and that text.
+const OTHER: &[(&str, &str, &str)] = &[
+    ("HideYes", "HideValue = true;", ""),
+    ("HideExprYes", "HideValue = not Flag;", ""),
+    ("ExtMasked", "ExtendedDatatype = Masked;", "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}"),
+];
+
+/// Controls no probe measured with rendered content.
+const NOT_MEASURED: &[(&str, &str)] = &[
+    ("ExtPhone", "ExtendedDatatype = PhoneNo;"),
+    ("ExtRatio", "ExtendedDatatype = Ratio;"),
+    ("ValuesAllowed", "ValuesAllowed = 'A', 'B';"),
+    ("TableRel", "TableRelation = \"RTC Row\";"),
+];
+
+const FLAVORS: [(&str, &str); 2] = [("P", ""), ("M", "MultiLine = true; ")];
+
+fn source() -> String {
+    let mut fields = String::new();
+    let mut facts = String::new();
+    let mut refused = String::new();
+    let other = OTHER.iter().map(|&(name, props, shown)| (name, props, Some(shown)));
+    let unmeasured = NOT_MEASURED.iter().map(|&(name, props)| (name, props, None));
+    for (flavor, multiline) in FLAVORS {
+        for (name, props) in SAME {
+            fields += &format!("field({flavor}{name}; BodyTxt) {{ ApplicationArea = All; {multiline}{props} }}\n");
+            facts += &format!("if P.{flavor}{name}.Value() = '' then Error('{flavor}{name} is empty');\n");
+        }
+        for (name, props, shown) in other.clone().chain(unmeasured.clone()) {
+            fields += &format!("field({flavor}{name}; BodyTxt) {{ ApplicationArea = All; {multiline}{props} }}\n");
+            if let Some(shown) = shown {
+                facts += &format!("Shown := P.{flavor}{name}.Value(); if Shown <> '{shown}' then Error('{flavor}{name}: %1', Shown);\n");
+            } else {
+                refused += &format!(
+                    "[Test] procedure Refused_{flavor}{name}() var P: TestPage \"RTC Card\"; Shown: Text; begin Render(); P.OpenEdit(); Shown := P.{flavor}{name}.Value(); end;\n"
+                );
+            }
+        }
+    }
+    SRC.replace("//FIELDS", &fields).replace("//FACTS", &facts).replace("//REFUSED", &refused)
+}
+
+const SRC: &str = r#"
+table 50970 "RTC Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Data; Blob) { } }
+    keys { key(PK; Id) { } }
+}
+report 50971 "RTC Word"
+{
+    UsageCategory = None; DefaultRenderingLayout = WordOne;
+    dataset { dataitem(T; "RTC Row") { column(Id; Id) { } } }
+    rendering { layout(WordOne) { Type = Word; LayoutFile = 'RtcWord.docx'; } }
+}
+codeunit 50972 "RTC Keep"
+{
+    SingleInstance = true;
+    var Kept: Text;
+    procedure Put(T: Text) begin Kept := T; end;
+    procedure Get(): Text begin exit(Kept); end;
+}
+page 50973 "RTC Card"
+{
+    PageType = Card;
+    layout { area(Content) { group(G) {
+//FIELDS
+    } } }
+    trigger OnOpenPage() var K: Codeunit "RTC Keep"; begin BodyTxt := K.Get(); end;
+    var BodyTxt: Text; Flag: Boolean; Hits: Integer;
+}
+codeunit 50974 "RTC Tests"
+{
+    Subtype = Test;
+
+    local procedure Render()
+    var R: Record "RTC Row"; Tmp: Record "RTC Row" temporary; K: Codeunit "RTC Keep"; Out: OutStream; I: InStream; T: Text;
+    begin
+        R.DeleteAll(); R.Id := 1; R.Insert();
+        Tmp.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"RTC Word", '', ReportFormat::Html, Out);
+        Tmp.Insert();
+        Tmp.Data.CreateInStream(I);
+        I.Read(T);
+        K.Put(T);
+    end;
+    local procedure Facts(var P: TestPage "RTC Card") var Shown: Text;
+    begin
+//FACTS
+    end;
+    [Test] procedure OpenEdit() var P: TestPage "RTC Card"; begin Render(); P.OpenEdit(); Facts(P); P.Close(); end;
+    [Test] procedure OpenView() var P: TestPage "RTC Card"; begin Render(); P.OpenView(); Facts(P); P.Close(); end;
+    [Test] [HandlerFunctions('ModalCard')] procedure Modal() var P: Page "RTC Card"; begin Render(); P.RunModal(); end;
+    [Test] [HandlerFunctions('RunCard')] procedure Run() var P: Page "RTC Card"; begin Render(); P.Run(); end;
+    [ModalPageHandler] procedure ModalCard(var P: TestPage "RTC Card") begin Facts(P); P.OK().Invoke(); end;
+    [PageHandler] procedure RunCard(var P: TestPage "RTC Card") begin Facts(P); P.Close(); end;
+    [Test] procedure Refused_AssertEquals() var P: TestPage "RTC Card"; begin Render(); P.OpenEdit(); P.PLone.AssertEquals('x'); end;
+//REFUSED
+}
+"#;
+
+#[test]
+fn rendered_text_controls_show_what_the_probe_measured() {
+    let all = al_testkit::outcomes_in(&source(), "RTC Tests");
+    let refused = FLAVORS.len() * NOT_MEASURED.len() + 1;
+    assert_eq!(all.len(), 4 + refused, "{all:?}");
+    let wrong: Vec<_> = all
+        .iter()
+        .filter(|(name, outcome)| match outcome {
+            Outcome::Pass => name.starts_with("Refused_"),
+            Outcome::NotRun(why) => !name.starts_with("Refused_") || !why.contains("rendered content of report RTC Word"),
+            _ => true,
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

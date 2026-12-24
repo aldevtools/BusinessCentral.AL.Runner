@@ -846,11 +846,8 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<String, Signal> {
-        // Rendered content is shown only to `TestField.Value()` (`rendered_field_value`): every other reader of a control's
-        // text compares, parses or prints it.
-        if let Some(refusal) = Self::rendered_field_refusal(v) {
-            return Err(refusal);
-        }
+        // Rendered content is shown only to `TestField.Value()`: every other reader of a control's text compares, parses or prints it.
+        self.rendered_text_shows(st, idx, v, read)?;
         // A placeholder's size shows its digits (ADR-040 amendment 2026-11-12b, point 4).
         al_builtins::placeholder_output::size_read(v, "a page control showing the value")?;
         // A Media control shows the id of its media, a MediaSet control the id of the first media
