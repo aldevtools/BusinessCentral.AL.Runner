@@ -299,6 +299,7 @@ impl Session {
         self.engine.program.objects[ext].report_ext.as_ref().is_some_and(|x| {
             x.on_pre.is_none()
                 && x.on_post.is_none()
+                && x.on_pre_rendering.is_none()
                 && x.added.is_empty()
                 && x.adds.is_empty()
                 && x.labels.is_empty()
