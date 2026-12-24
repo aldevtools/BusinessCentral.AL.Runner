@@ -409,3 +409,32 @@ query 50124 "NCF Count Flow Without"
         }
     }
 }
+
+query 50125 "NCF Two Elements"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            filter(GrpF; Grp) { ColumnFilter = GrpF = const(9); }
+            filter(ContactF; Contact) { ColumnFilter = ContactF = const('C1'); }
+        }
+    }
+}
+
+query 50126 "NCF First Column"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Kind; Kind) { ColumnFilter = Kind = filter(> 1 & < 4); }
+            filter(GrpF; Grp) { ColumnFilter = GrpF = const(0); }
+        }
+    }
+}

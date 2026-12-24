@@ -900,14 +900,30 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure AssumedGetter_OneFieldTwice()
+    procedure Removed_TwoElements()
     var
-        Q: Query "NCF Integer Filter";
+        Q: Query "NCF Two Elements";
     begin
         Seed();
-        Q.SetRange(Kind);
-        Q.SetRange(Id, 2);
-        Same('Id: 2, Id: 2', Q.GetFilters());
+        Q.SetRange(GrpF);
+        Q.Open();
+        Q.Read();
+        Same('1', Format(Q.Id));
+        Q.Read();
+        Same('2', Format(Q.Id));
+        if Q.Read() then
+            Error('a third row');
+    end;
+
+    [Test]
+    procedure AssumedGetter_TwoElements()
+    var
+        Q: Query "NCF Two Elements";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Q.SetRange(GrpF, 1);
+        Same('Contact: C1, Id: 1, Grp: 1', Q.GetFilters());
     end;
 
     [Test]
@@ -921,16 +937,6 @@ codeunit 50100 "NCF Tests"
         Same('Id: 2, Grp: 1, Kind: >1&<4', Q.GetFilters());
         Q.SetRange(Id, 3);
         Same('Grp: 1, Id: 3, Kind: >1&<4', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure AssumedGetter_ElementWithAnotherFilter()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(Id, 2);
-        Same('Id: 2, Id: 2, Kind: >1&<4', Q.GetFilters());
     end;
 
     [Test]
@@ -1157,6 +1163,36 @@ codeunit 50100 "NCF Tests"
     begin
         Q.SetFilter(Contact, 'C3');
         Q.SetRange(Contact);
+    end;
+
+    [Test]
+    procedure RefusedGetter_PlainColumnOverTheElementsField_ColumnFilterRemoved()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind);
+        Q.SetRange(Id, 2);
+        Same('Id: 2, Id: 2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_PlainColumnOverTheElementsField()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Id, 2);
+        Same('Id: 2, Id: 2, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_ColumnFilterOnTheFirstColumnBesideAnElement()
+    var
+        Q: Query "NCF First Column";
+    begin
+        Seed();
+        Same('Kind: >1&<4, Grp: 0', Q.GetFilters());
     end;
 }
 

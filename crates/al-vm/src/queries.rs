@@ -1636,7 +1636,7 @@ impl Session {
         }
         if plain_static {
             let applying = out.len() - runtime;
-            return Ok(Self::plain_static_in_text_order(def, out, applying, filter_replaced));
+            return Self::plain_static_in_text_order(def, out, applying, filter_replaced);
         }
         if out.len() > runtime && out.len() > 1 {
             return unsupported(
@@ -1664,13 +1664,36 @@ impl Session {
         mut filters: Vec<(usize, FilterExpr)>,
         applying: usize,
         filter_replaced: bool,
-    ) -> Vec<(usize, FilterExpr)> {
+    ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
         let order: Vec<usize> = filters.iter().map(|(c, _)| *c).collect();
+        if !Self::print_order_measured(def, &order) {
+            return unsupported(
+                "GetFilters of a query with a static ColumnFilter and one field filtered twice, or a filter() element beside a ColumnFilter on the first column (not pinned)",
+            );
+        }
         if !Self::print_order_pinned(def, &order, filter_replaced) {
             assume_column_filter_removal();
         }
         filters.rotate_right(applying);
-        Self::placed_in_text_order(def, &filters)
+        Ok(Self::placed_in_text_order(def, &filters))
+    }
+
+    /// Whether the corpus or corpus PR 2645 measures where the filters on the columns `order` print. One field filtered
+    /// twice is measured only where both columns have a ColumnFilter
+    /// (corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrSetFilter_ColumnAndFilterElementOverSameField_ChangesOnlyItsOwnFilter),
+    /// and in every measured query with a filter() element the first column has no ColumnFilter.
+    fn print_order_measured(def: &ir::Query, order: &[usize]) -> bool {
+        let columns: Vec<&ir::QueryColumn> = order.iter().map(|&c| &def.columns[c]).collect();
+        let plain_twice = columns.iter().enumerate().any(|(i, a)| {
+            columns[i + 1..].iter().any(|b| {
+                (a.item, a.field) == (b.item, b.field) && (a.static_filter.is_none() || b.static_filter.is_none())
+            })
+        });
+        let first = def.columns.iter().position(|c| !c.filter_element);
+        let first_with_column_filter = order
+            .iter()
+            .any(|&c| Some(c) == first && def.columns[c].static_filter.is_some());
+        !plain_twice && !(first_with_column_filter && columns.iter().any(|c| c.filter_element))
     }
 
     /// Whether codeunit 75102 reads `GetFilters` of the pinned corpus in this state (`order`: the runtime
