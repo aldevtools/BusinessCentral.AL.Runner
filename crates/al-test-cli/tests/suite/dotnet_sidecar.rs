@@ -1813,6 +1813,22 @@ fn stream_write_appends_to_a_stream_and_stream_read_returns_the_whole_memory_str
     sess.close();
 }
 
+/// The default `array_write` over an array .NET holds (`GZipStream.Read`, al-vm `dotnet/gzip_read.rs`).
+#[test]
+fn array_write_changes_the_array_a_memory_stream_reads() {
+    let Some(h) = host() else { return };
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    let four = vec![arg(DotNetValue::Str("AQIDBA==".into()))];
+    let convert = DotNetTarget::Static(ty("System.Convert"));
+    let array = sess.invoke(convert, "FromBase64String", four).unwrap();
+    let stream = sess
+        .construct(&ty("System.IO.MemoryStream"), vec![arg(array.value.clone())])
+        .unwrap();
+    sess.array_write(handle_of(&array), 1, &[8, 9]).unwrap();
+    assert_eq!(sess.stream_read(handle_of(&stream), None).unwrap(), [1, 8, 9, 4]);
+    sess.close();
+}
+
 #[test]
 fn stream_ops_refuse_a_handle_that_is_not_a_stream_and_a_read_of_a_stream_that_is_not_a_memory_stream() {
     let Some(h) = host() else { return };

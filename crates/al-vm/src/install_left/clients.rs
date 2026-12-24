@@ -222,6 +222,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        database_writes,
         failed_asks,
     } = e;
     let crate::platform::EventStats {
@@ -293,6 +294,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
         reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
+        reads::elsewhere(database_writes.is_empty(), "events.database_writes", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
