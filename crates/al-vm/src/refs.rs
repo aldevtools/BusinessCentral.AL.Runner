@@ -198,7 +198,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (temporary, read_isolation) = {
             let r = rec.borrow();
-            (r.temporary, r.read_isolation)
+            (r.temporary, r.read_isolation.assigned())
         };
         let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
         self.lock_table_wait_check(t, temporary, args, via)?;
@@ -1222,7 +1222,7 @@ impl Session {
                 group1 = Some((rec.clone(), use_));
             }
         }
-        let new_ref_tried = crate::unopened_refs::open_attempt_on_new_ref(method, &lib.borrow());
+        let unopened_tried = crate::unopened_refs::open_attempt_on_unopened_ref(method, &lib.borrow());
         let trace = self.relation_field_no_trace_step(method, &lib.borrow(), args);
         let r = match group1 {
             Some((rec, use_)) => self.with_group1(&rec, use_, |s| s.recordref_op_inner(method, lib, args)),
@@ -1232,8 +1232,8 @@ impl Session {
         if let (Ok(_), LibraryValue::RecordRef(rec), Some(op)) = (&r, &*lib.borrow(), RecordOp::from_name(method)) {
             self.note_filter_writer(op, rec, args);
         }
-        if new_ref_tried {
-            crate::unopened_refs::after_open_attempt(method, lib, &r);
+        if unopened_tried {
+            crate::unopened_refs::after_open_attempt(method, lib, args, &r);
         }
         // What the ref read or wrote is what IsDirty compares with. A read that found nothing leaves the buffer alone.
         let snapshot = match (&r, method) {
@@ -1277,7 +1277,7 @@ impl Session {
             // Close and Clear leave the ref unusable; closing an unopened ref is harmless. A closed ref is kept apart from one
             // never opened (`unopened_refs.rs`).
             "Close" => {
-                *lib.borrow_mut() = LibraryValue::ClosedRecordRef;
+                crate::unopened_refs::close(lib);
                 return Ok(Value::Null);
             }
             // Doc (RecordRef.GetTable): the ref takes the record variable's table, buffer and
@@ -1651,12 +1651,14 @@ impl Session {
         ))
     }
 
-    /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
-    /// writes, `filter_generation`).
+    /// `RecordRef.SetTable`: the record variable took the ref's filters and order, a write of both (the page's filter
+    /// reading and the part's order reset count writes, `filter_generation`).
     fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
         let set = self.rr_set_table(rec, lib, args);
         if let Some(Value::Record(dst)) = args.first() {
-            dst.borrow_mut().filter_generation.bump();
+            let mut d = dst.borrow_mut();
+            d.filter_generation.bump();
+            d.filter_generation.bump_order();
         }
         set
     }

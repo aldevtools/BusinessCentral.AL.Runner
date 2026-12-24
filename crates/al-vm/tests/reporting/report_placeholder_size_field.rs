@@ -452,8 +452,16 @@ fn placeholder_size_in_a_field_is_refused_by_calcsums_and_flowfields() {
 }
 
 #[test]
-fn placeholder_size_in_a_field_is_refused_by_format_and_fieldref() {
-    assert_reads_refused(&["FormatField", "FormatFieldRef", "FieldRefIntoText"]);
+fn placeholder_size_in_a_field_is_refused_by_fieldref_into_text() {
+    assert_reads_refused(&["FieldRefIntoText"]);
+}
+
+// `Format` of the value is the size text, which refuses where it is seen (al-runner issue 11423).
+#[test]
+fn placeholder_size_in_a_field_formats_to_the_size_text() {
+    for p in ["FormatField", "FormatFieldRef"] {
+        assert_eq!(al_testkit::text(run(p)), "\u{FDD5}", "{p}");
+    }
 }
 
 #[test]

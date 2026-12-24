@@ -188,7 +188,16 @@ pub(super) fn request_set_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         return no(c, "HttpRequestMessage.SetCookie");
     }
     let headers = request_headers(r)?;
-    set(&mut headers.borrow_mut(), &name, &value)?;
+    let mut b = headers.borrow_mut();
+    set(&mut b, &name, &value)?;
+    note_step(
+        &mut b,
+        if a.len() == 1 {
+            Step::SetCookieObject
+        } else {
+            Step::SetCookie
+        },
+    );
     Ok(if c.ret_used() {
         Value::Boolean(true)
     } else {
@@ -244,6 +253,7 @@ pub(super) fn request_remove_cookie(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let removed = match list.iter().position(|(n, _)| *n == name && !name.is_empty()) {
         Some(i) => {
             list.remove(i);
+            note_step(&mut b, Step::RemoveCookie);
             if find(&b.items, COOKIE).is_some_and(|h| h.secret) {
                 rewrite(&mut b, &list);
             } else {
