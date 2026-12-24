@@ -3,7 +3,7 @@
 //! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
-use super::platform_close::{Dropped, VariableForm};
+use super::platform_close::VariableForm;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -115,61 +115,39 @@ impl Session {
 
     /// A setting of a variable whose form is gone (an error cleared it, or a run released it), and a read of its LookupMode,
     /// Caption or Editable, makes the next form first: OnInit runs before the setting applies, and the setting wins. The
-    /// assumption is the one that took the form (`modal-handler-error-close-outside-lookup`, passed by
-    /// [`Self::construct_page`], or `dialog-close-refused`). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page
-    /// themselves.
+    /// assumption is the one that took the form, passed by [`Self::construct_page`]. `SetRecord`, `GetRecord` and
+    /// `SetSelectionFilter` build the page themselves.
     pub(super) fn build_next_form(&mut self, st: &St) -> Result<(), Signal> {
-        let released = st.borrow().variable_form == VariableForm::Released;
-        if (released || st.borrow().cleared_by_error) && self.declares_or_ext_declares(st, "oninit") {
-            if released {
-                assume(Assumption::DialogCloseRefused);
-            }
+        let cleared = st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit");
+        if cleared || self.is_released(st) {
             self.construct_page(st)?;
         }
         Ok(())
     }
 
+    /// A run released the form of the variable (`platform_close.rs`) and nothing has used it since.
+    pub(super) fn is_released(&self, st: &St) -> bool {
+        matches!(st.borrow().variable_form, VariableForm::Released(_))
+    }
+
     /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
     /// for a run. On a variable an error cleared ([`Self::clear_failed_page_var`]) that answer is the assumption's.
     pub(crate) fn note_cleared_read(&self, st: &St) {
-        self.note_released_read(st);
         if st.borrow().cleared_by_error {
             assume(Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
 
-    /// The page a `P.Proc()` of routine `routine` of `object` runs on. Where a release dropped only page variables, a procedure
-    /// of the page that reads none of them and calls nothing answers as on main's kept form, and they stay unread. OnInit would
-    /// run on the new form only, so such a page is not one of them.
+    /// The page a `P.Proc()` of routine `routine` of `object` runs on.
     pub(crate) fn construct_for_call(
         &mut self,
         st: &St,
         object: usize,
         routine: usize,
     ) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
-        let unread = self
-            .takes_nothing_dropped(st, object, routine)
-            .then(|| st.borrow_mut().dropped.take());
-        if unread.is_none() {
-            self.note_released_read(st);
-        }
         let instance = self.construct_page(st)?;
-        if let Some(dropped) = unread {
-            st.borrow_mut().dropped = dropped;
-        }
         self.note_cleared_call(st, object, routine);
         Ok(instance)
-    }
-
-    fn takes_nothing_dropped(&self, st: &St, object: usize, routine: usize) -> bool {
-        let s = st.borrow();
-        let Some(Dropped::Globals(changed)) = &s.dropped else {
-            return false;
-        };
-        let body = self.engine.program.objects[object].routines[routine].body.stmts();
-        object == s.object as usize
-            && !self.declares_or_ext_declares(st, "oninit")
-            && globals_mentioned(body, None, None).is_some_and(|read| changed.iter().all(|slot| !read.contains(slot)))
     }
 
     /// `P.Proc()` of routine `routine` of `object` on a variable an error cleared: a routine that names no global but `CurrPage` and calls on nothing reads

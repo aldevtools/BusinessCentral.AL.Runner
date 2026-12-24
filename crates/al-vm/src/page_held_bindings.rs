@@ -121,7 +121,6 @@ impl Session {
 
     /// A Page variable's `Run` or `RunModal` (`modal`) shows `st`, with the record `SetRecord` gave it.
     pub(crate) fn run_page_var(&mut self, st: &St, modal: bool) -> Result<Value, Signal> {
-        let same_row = self.take_same_row_run(st, modal);
         self.note_cleared_read(st);
         self.raise_registered_form(st, modal)?;
         let record = st.borrow().set_record.clone();
@@ -135,12 +134,7 @@ impl Session {
         } else {
             st.borrow_mut().page_run = None;
         }
-        let r = self.run_page_ui(st, record, modal);
-        // A trigger of the run may have written the table.
-        if same_row.is_some_and(|row| !self.is_only_stored_row(&row)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
-        }
-        let r = r?;
+        let r = self.run_page_ui(st, record, modal)?;
         if variable_run {
             self.end_variable_run(st)?;
         }

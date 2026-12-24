@@ -5,7 +5,6 @@
 //! TV_GetRecord_AfterLookupCancel_FilteredToNoRow, a filter on Grp gives `grp=`). A Page-typed handler, which opens no page,
 //! hands back the blank record (corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupCancel_NoRow_NonEditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_EditableList, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_NoRow_Card, corpus:"LT Y68 Pg Tests"/Q3_PageHandler_LookupOK_RowsInView_NonEditableList).
 
-use super::platform_close::VariableForm;
 use super::*;
 use crate::records::WholeWriter;
 
@@ -17,7 +16,7 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
         // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
-        if st.borrow().variable_form == VariableForm::Released {
+        if self.is_released(st) {
             self.construct_page(st)?;
         }
         if st.borrow().cleared_by_error && !st.borrow().ran {

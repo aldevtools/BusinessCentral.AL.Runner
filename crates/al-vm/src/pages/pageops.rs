@@ -1096,6 +1096,7 @@ impl Session {
                     s.set_record = Some(copy);
                     s.set_view = false;
                     drop(s);
+                    self.mark_released_row(st, false);
                     self.seed_unopened_rec(st);
                     Ok(Value::Null)
                 }
@@ -1112,11 +1113,11 @@ impl Session {
                 }
                 // A Page variable that never ran and has no OnInit is built here for its blank record (the blank-row path below;
                 // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned, except on a
-                // variable a failed RunModal cleared, whose OnInit runs again (`page_var_view.rs`).
+                // variable a failed RunModal cleared or a run released, whose OnInit runs again (`page_var_view.rs`).
                 if st.borrow().instance.is_none()
                     && self.never_ran_page_var(st)
                     && matches!(args.first(), Some(Value::Record(_)))
-                    && (st.borrow().cleared_by_error || !self.declares(st, "oninit"))
+                    && (st.borrow().cleared_by_error || self.is_released(st) || !self.declares(st, "oninit"))
                 {
                     self.construct_page(st)?;
                 }

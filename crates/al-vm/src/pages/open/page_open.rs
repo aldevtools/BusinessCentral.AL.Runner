@@ -1,3 +1,4 @@
+use super::super::platform_close::Evidence;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -100,9 +101,7 @@ impl Session {
         if let Some(i) = st.borrow().instance.clone() {
             return Ok(i);
         }
-        // The next use after a run released the form.
-        self.note_released_read(st);
-        st.borrow_mut().variable_form = crate::pages::platform_close::VariableForm::Own;
+        let released = self.take_released_form(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -138,6 +137,9 @@ impl Session {
         st.borrow_mut().ext_instances = exts;
         st.borrow_mut().instance = Some(inst.clone());
         self.note_page_instance(st);
+        if released == Some(Evidence::RowAssumed) {
+            self.mark_released_row(st, true);
+        }
         self.seed_unopened_rec(st);
         Ok(inst)
     }
