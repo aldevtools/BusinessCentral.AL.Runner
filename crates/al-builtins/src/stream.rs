@@ -1195,7 +1195,8 @@ impl InState {
     /// Whether a live buffer shows nothing from the read position on: read there by the stream or a `CopyStream`, never loaded
     /// or cleared.
     pub(crate) fn nothing_left(&self) -> bool {
-        self.live_blob().is_some_and(|b| b.borrow().visible().len() <= self.pos.get())
+        self.live_blob()
+            .is_some_and(|b| b.borrow().visible().len() <= self.pos.get())
     }
 
     /// Takes the bytes from the read position on and moves to the end.
