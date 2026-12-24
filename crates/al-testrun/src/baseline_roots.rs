@@ -158,7 +158,7 @@ impl RootRun<'_> {
                 let at = crate::explain::site_suffix(&self.lowered.program, session.fault_site());
                 Some((reason.clone(), format!("{reason}{at}")))
             }
-            Err(Signal::Error(e)) => {
+            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                 let text = format!("failed with an error: {}", e.message);
                 Some((text.clone(), text))
             }
