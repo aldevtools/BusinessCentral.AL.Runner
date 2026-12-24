@@ -225,8 +225,12 @@ pub trait Ctx: FormatCtx {
     }
     fn set_last_error(&mut self, e: AlError);
     /// Adds `a` to the marks the readers of the last error set (`AlError::read_hits`). The error stays as it is and nothing is
-    /// caught, unlike with [`Ctx::set_last_error`].
-    fn mark_last_error(&mut self, a: crate::assumptions::Assumption);
+    /// caught; a context that counts caught errors in [`Ctx::set_last_error`] sets the mark itself.
+    fn mark_last_error(&mut self, a: crate::assumptions::Assumption) {
+        let mut e = self.last_error();
+        e.read_hits = e.read_hits.with(a);
+        self.set_last_error(e);
+    }
     /// Whether the run has the newer behaviour of `gate` (ADR-015 3.4); a context with no target has every gate.
     fn gate(&self, _gate: al_version::Gate) -> bool {
         true
