@@ -116,11 +116,13 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             // past the 12 bytes, no text, nothing to copy elsewhere).
             let end = out.borrow().visible().len() + if start.detached { bytes.len() } else { 0 };
             if let LibraryValue::InStream(s) = &mut *in_state(Some(&mut a[1]))? {
-                s.pos = end;
+                crate::stream_borrowed::move_to(s, end);
             }
         }
         None => {
+            let ahead = out.borrow().dotnet_ahead;
             write_bytes(&out, &bytes);
+            crate::stream_borrowed::cut_after_copy(&out, ahead);
             crate::stream_call_stack::carry(&out, call_stack, &bytes);
         }
     }

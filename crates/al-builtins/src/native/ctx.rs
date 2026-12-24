@@ -692,6 +692,10 @@ pub trait Ctx: FormatCtx {
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
     }
+    /// `al_version::to_base64_leaves_dotnet_in_place` for the run's target.
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        true
+    }
     /// The app name and object name of the AL routine that made the current call.
     fn calling_object(&self) -> Option<(String, String)> {
         None

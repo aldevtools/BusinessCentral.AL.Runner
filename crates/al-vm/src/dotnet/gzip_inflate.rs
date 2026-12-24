@@ -391,8 +391,10 @@ impl Reader {
 
 /// Whether a cell shows what a Read that raises leaves in the array, for the member `inf` stands in: a wrong trailer or corrupt
 /// data in a first or later member with a plain header or with FNAME (corpus PR 2641, GZipDotNet_Read_RaiseArray_Trailer,
-/// GZipDotNet_Read_RaiseArray_Data), a header error (GZipDotNet_Read_RaiseArray_Header; it leaves nothing, so where `CopyTo` is
-/// measured to raise, the Read gives the same) and a stream shorter than a header that `CopyTo` is measured to reject.
+/// GZipDotNet_Read_RaiseArray_Data; how many bytes behind the data the call writes over depends on the processor of the server, so the
+/// cells compare the data only), a header error, which leaves nothing (GZipDotNet_Read_RaiseArray_Header and the eight
+/// GZipDotNet_Read_Shapes_* tests, every family of stream `CopyTo` is measured to raise for) and a stream shorter than a header
+/// (GZipDotNet_Read_Shapes_ShortStreams, GZipDotNet_Read_Shapes_ShortTails).
 fn read_raise_measured(inf: &Inflater, stream: &[u8]) -> bool {
     if stream.len() < HEADER_LEN {
         return short_stream(stream);

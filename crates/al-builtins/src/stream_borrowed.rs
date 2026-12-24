@@ -6,20 +6,25 @@
 //! - A call on any `InStream` of the Blob, and a new `GZipStream` on it, puts it where that stream stands after the call
 //!   (GZipDotNet_CopyToOutStream_AfterALUsedTheInStream, .._AnotherInStreamUsed, .._AnotherInStreamThenTheFirst).
 //! - `Position := n` and `ResetPosition` put it where the stream stood before them (.._AfterPositionSet, .._AfterResetPosition).
-//! - An AL write of at least one byte puts it at the end of the written bytes (.._BlobWrittenThenAUse, .._AUseThenBlobWritten). `Modify`,
-//!   `CalcFields` and `CreateOutStream` alone leave it (.._BlobFieldStoredAndLoaded).
+//! - A call that reads the stream to its end without moving it (a media import, a hash, `HttpContent.WriteFrom`, `ReadFrom` of XML and
+//!   JSON) puts it at the end (.._AfterMediaHashAndHttp, .._AfterXmlPortXmlAndJson, .._AfterAFailedParse); `ToBase64` does so on some
+//!   versions only (.._AfterToBase64, [`read_by_base64`]).
+//! - A write puts it at the end of the written bytes, also a write of nothing and one by .NET (.._BlobWrittenThenAUse,
+//!   .._AUseThenBlobWritten, .._AfterAWriteOfNothing, .._AfterDotNetWroteTheBlob). `Modify`, `CalcFields`, `CreateOutStream` and
+//!   `Blob.Import` alone leave it (.._BlobFieldStoredAndLoaded, .._AfterBlobImport).
 //!
 //! `CreateInStream` into the same variable leaves the `GZipStream` with the stream it was made on (GZipDotNet_InStreamCreatedAgain).
 //!
 //! An `OutStream`: `CopyTo` writes at AL's position and leaves it, so the next write goes over the copied bytes
-//! (GZipDotNet_CopyToOutStream_TargetInUse).
+//! (GZipDotNet_CopyToOutStream_TargetInUse). Where the stream stands after that write depends on the writer ([`Route`]); a writer no
+//! cell measures goes on after the copied bytes, as on main ([`past_the_copy`]).
 //!
 //! Only streams of a Blob are measured: an `InStream` that reads none and the streams of a `File` are not [`open`]ed.
 //!
-//! Entry points: `open`, `Lent::untouched`, `Lent::rest`, `Lent::took`, `left`, `write_in_place`.
+//! Entry points: `open`, `Lent::untouched`, `Lent::rest`, `Lent::took`, `left`, `read_to_end_of`, `write_in_place`, `write_routed`.
 
 use crate::assumptions::{Assumption, assume};
-use crate::native::Signal;
+use crate::native::{Ctx, Signal};
 use crate::stream::{BlobBuf, BlobCell, BlobRef, InState, out_buf, render_pending_error, with_in, write_bytes_at_pos};
 use crate::value::{LibraryValue, Value};
 use std::sync::{Arc, Weak};
@@ -72,6 +77,51 @@ pub fn left(buf: &mut BlobBuf, at: usize) {
 pub fn left_in(s: &InState) {
     if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
         left(&mut blob.borrow_mut(), s.pos);
+    }
+}
+
+/// Moves the stream to byte `at` outside `with_in`: .NET stands there too.
+pub fn move_to(s: &mut InState, at: usize) {
+    s.pos = at;
+    left_in(s);
+}
+
+/// `Base64Convert.ToBase64` reads the `InStream` `v` with `read`: which byte .NET stands at then depends on the BC version
+/// (GZipDotNet_CopyToOutStream_AfterToBase64).
+pub(crate) fn read_by_base64<T>(
+    c: &dyn Ctx,
+    v: &mut Value,
+    read: impl FnOnce(&mut Value) -> Result<T, Signal>,
+) -> Result<T, Signal> {
+    let before = in_state_of(v, |s| s.pos);
+    let done = read(v)?;
+    in_state_of(v, |s| {
+        if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
+            match before.filter(|_| c.to_base64_leaves_dotnet_in_place()) {
+                Some(at) => put_at(&mut blob.borrow_mut(), at),
+                None => read_to_end(s),
+            }
+        }
+    });
+    Ok(done)
+}
+
+/// The stream's bytes were read to the end while its position stayed (`stream::hand_to_content`, the `ReadFrom` of JSON and XML): .NET
+/// stands at the end.
+pub(crate) fn read_to_end_of(v: &Value) {
+    in_state_of(v, |s| read_to_end(s));
+}
+
+/// [`read_to_end_of`] for the state itself.
+pub(crate) fn read_to_end(s: &InState) {
+    read_up_to(s, s.len());
+}
+
+/// A call read the stream up to byte `at`, which is not where main leaves the stream: .NET stands there (`BigText.Read` up to a zero
+/// byte, GZipDotNet_CopyToOutStream_AfterBigTextUpToAZeroByte).
+pub(crate) fn read_up_to(s: &InState, at: usize) {
+    if let Some(blob) = s.live_blob() {
+        put_at(&mut blob.borrow_mut(), at);
     }
 }
 
@@ -169,9 +219,9 @@ impl Lent {
         })
     }
 
-    /// The bytes from the .NET position on, with the byte they start at; `None` when the variable holds another stream and the
+    /// The byte .NET stands at and what `f` makes of the bytes from there on; `None` when the variable holds another stream and the
     /// Blob is gone or replaced. The position itself moves with [`Lent::took`].
-    pub fn rest(&self, v: &mut Value) -> Result<Option<(usize, Vec<u8>)>, Signal> {
+    pub fn rest<T>(&self, v: &mut Value, f: impl FnOnce(&[u8]) -> T) -> Result<Option<(usize, T)>, Signal> {
         let own = self.on_own(v, |s| {
             crate::stream_live_view::settle(s);
             let stand = s.live_blob().and_then(|b| b.borrow().live_view.dotnet.clone());
@@ -193,12 +243,10 @@ impl Lent {
             }
             buf.line_breaks.in_uses += 1;
             let at = buf.live_view.dotnet.as_ref().map_or(0, |s| s.at);
-            return Ok(Some((at, buf.visible().get(at..).unwrap_or_default().to_vec())));
+            return Ok(Some((at, f(buf.visible().get(at..).unwrap_or_default()))));
         };
         // The read goes through `with_in` for its refusals and is no use by AL.
-        let rest = with_in(Some(v), |s| {
-            Ok(s.with_data(|d| d.get(at..).unwrap_or_default().to_vec()))
-        })?;
+        let rest = with_in(Some(v), |s| Ok(s.with_data(|d| f(d.get(at..).unwrap_or_default()))))?;
         in_state_of(v, |s| {
             s.borrowed = borrowed;
             if let Some(blob) = s.live_blob() {
@@ -224,6 +272,89 @@ impl Lent {
     }
 }
 
+/// How a write that is not `OutStream.Write` goes on after a `CopyTo(OutStream)` ([`write_routed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    /// Over the copied bytes, and AL's position stays: a query (Xml, Csv), `Media.ExportStream`, a report as Xml, `FromBase64`, an
+    /// `XmlDocument` (GZipDotNet_CopyToOutStream_ThenQuery, .._ThenMedia, .._ThenReport, .._ThenCopyStreamAndBase64, .._ThenXml).
+    Stays,
+    /// Over the copied bytes, and AL's position goes to the end of the Blob: an XMLport (.._ThenXmlPort).
+    ToTheEnd,
+    /// No cell measures it: main's answer, after the copied bytes.
+    Unmeasured,
+}
+
+/// Writes `bytes` to the stream position of `blob` as `route` does after a `CopyTo(OutStream)`; without one it is `write_bytes`.
+pub fn write_routed(blob: &BlobRef, bytes: &[u8], route: Route) {
+    let (ahead, at) = {
+        let buf = blob.borrow();
+        (buf.dotnet_ahead, buf.write_pos)
+    };
+    if route == Route::Unmeasured {
+        past_the_copy(blob);
+    }
+    crate::stream::write_bytes(blob, bytes);
+    let mut buf = blob.borrow_mut();
+    match route {
+        Route::Stays if ahead => {
+            buf.write_pos = at;
+            buf.dotnet_ahead = true;
+        }
+        Route::ToTheEnd if ahead => {
+            buf.write_pos = buf.bytes.len();
+            buf.dotnet_ahead = false;
+        }
+        _ => {}
+    }
+}
+
+/// The Blob of `stream` when a `CopyTo(OutStream)` left it in front of the copied bytes and `measured` holds for the write that comes;
+/// for any other write the position goes [`past_the_copy`].
+pub(crate) fn over_the_copy(
+    stream: &Value,
+    measured: impl FnOnce() -> Result<bool, Signal>,
+) -> Result<Option<BlobRef>, Signal> {
+    let Value::Library(_, h) = stream else { return Ok(None) };
+    let blob = match &*h.borrow() {
+        LibraryValue::OutStream(blob, ..) if blob.borrow().dotnet_ahead => blob.clone(),
+        _ => return Ok(None),
+    };
+    if measured()? {
+        return Ok(Some(blob));
+    }
+    past_the_copy(&blob);
+    Ok(None)
+}
+
+/// [`write_routed`] into the `OutStream` `stream`.
+pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -> Result<(), Signal> {
+    let (blob, _) = out_buf(Some(stream))?;
+    write_routed(&blob, bytes, route);
+    Ok(())
+}
+
+/// The position goes behind the bytes of the last `CopyTo(OutStream)`, where main leaves it: for a write no cell measures there.
+pub fn past_the_copy(blob: &BlobRef) {
+    let mut buf = blob.borrow_mut();
+    if std::mem::take(&mut buf.dotnet_ahead) {
+        assume(Assumption::GZipReadContent);
+        buf.write_pos = buf.live_view.copied_end.clamp(buf.write_pos, buf.bytes.len());
+    }
+}
+
+/// `CopyStream` of the rest of a stream ended in `out`: a Blob a `GZipStream` wrote or reads ends there too, so nothing is left behind
+/// the copied bytes (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64, .._AfterAWriteOfNothing). `written` is
+/// [`BlobBuf::dotnet_ahead`] before the copy.
+pub fn cut_after_copy(out: &BlobRef, written: bool) {
+    let mut buf = out.borrow_mut();
+    let end = buf.write_pos;
+    if end < buf.bytes.len() && (written || buf.live_view.dotnet.is_some()) {
+        assume(Assumption::GZipReadContent);
+        buf.bytes.truncate(end);
+        buf.dotnet_ahead = false;
+    }
+}
+
 /// `CopyTo(OutStream)`: `bytes` go to the stream's position, over what is there, and the position stays. The stream of a `File` is
 /// not measured and moves on, as main's.
 pub fn write_in_place(target: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
@@ -234,6 +365,7 @@ pub fn write_in_place(target: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
     if !buf.file && !bytes.is_empty() {
         buf.write_pos = end - bytes.len();
         buf.dotnet_ahead = true;
+        buf.live_view.copied_end = end;
     }
     Ok(())
 }

@@ -634,9 +634,7 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     if end == buf.bytes.len() {
         buf.dotnet_ahead = false;
     }
-    if !bytes.is_empty() {
-        crate::stream_borrowed::put_at(&mut buf, end);
-    }
+    crate::stream_borrowed::put_at(&mut buf, end);
     (appended, buf.write_pos)
 }
 
@@ -1628,12 +1626,14 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 /// (S9_StreamAfterWrite_PartlyRead, `content|body`). Every other reader follows as a chain: the write leaves the place and the bytes, and the read is the one any Blob stream at that place
 /// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
-    with_in(Some(v), |s| {
+    let bytes = with_in(Some(&mut *v), |s| {
         let pos = s.pos;
         let bytes = s.with_data(|d| d.get(pos..).map(<[u8]>::to_vec).unwrap_or_default());
         s.handed_to_content = !s.on_blob_field;
         Ok(bytes)
-    })
+    })?;
+    crate::stream_borrowed::read_to_end_of(v);
+    Ok(bytes)
 }
 
 pub fn drain_in(v: &mut Value) -> Result<Vec<u8>, Signal> {
@@ -1887,6 +1887,13 @@ pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
             return unsupported("BigText.Read of a stream that was read part way (not pinned)");
         }
         let bytes = s.drain();
+        // .NET stands behind the first zero byte then (corpus PR 2641, GZipDotNet_CopyToOutStream_AfterBigTextUpToAZeroByte: the default
+        // and a Windows stream).
+        if matches!(enc, Encoding::MsDos | Encoding::Windows)
+            && let Some(zero) = bytes.iter().position(|b| *b == 0)
+        {
+            crate::stream_borrowed::read_up_to(s, pos + zero + 1);
+        }
         let body: &[u8] = match enc {
             Encoding::Utf8 if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) => &bytes[3..],
             Encoding::Utf16 if bytes.starts_with(&[0xFF, 0xFE]) => &bytes[2..],
@@ -2538,11 +2545,10 @@ pub fn write_raw_bytes_fresh(stream: &mut Value, bytes: &[u8]) -> Result<(), Sig
     write_raw_bytes_rewinding(stream, bytes)
 }
 
-/// Writes bytes to an `OutStream` argument whatever its encoding (the caller pins the bytes).
+/// Writes bytes to an `OutStream` argument whatever its encoding (the caller pins the bytes). After a DotNet
+/// `GZipStream.CopyTo` they go behind the copied bytes (`stream_borrowed::Route::Unmeasured`).
 pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
-    let (b, _) = out_buf(Some(stream))?;
-    write_bytes(&b, bytes);
-    Ok(())
+    crate::stream_borrowed::write_raw_routed(stream, bytes, crate::stream_borrowed::Route::Unmeasured)
 }
 
 /// Takes what remains of an `InStream` argument as text, for a parser that reads bytes (JSON
@@ -2552,14 +2558,13 @@ pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
 /// UTF-8 are refused. A NUL character stays in the text: the parser decides (`json::parse::parse_at`). The stream does
 /// not move.
 pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal> {
-    with_in(Some(stream), |st| {
-        let bytes = st.rest();
-        let text = String::from_utf8(bytes)
-            .map_err(|_| Signal::Unsupported("reading bytes that are not UTF-8 from an InStream as text".into()))?;
-        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
-        // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
-        Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
-    })
+    let bytes = with_in(Some(&mut *stream), |st| Ok(st.rest()))?;
+    crate::stream_borrowed::read_to_end_of(stream);
+    let text = String::from_utf8(bytes)
+        .map_err(|_| Signal::Unsupported("reading bytes that are not UTF-8 from an InStream as text".into()))?;
+    // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
+    // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
+    Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
 }
 
 /// The bytes of an `InStream` from its position on; the stream does not move (`ReadFromYaml`, corpus PR 1549

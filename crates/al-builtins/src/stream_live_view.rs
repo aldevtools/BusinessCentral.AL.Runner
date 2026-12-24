@@ -40,6 +40,8 @@ pub struct LiveView {
     reloads: u32,
     /// Where the DotNet `GZipStream`s made on this Blob stand. No part of a stored form: they end with their session.
     pub(crate) dotnet: Option<crate::stream_borrowed::Stand>,
+    /// The end of the bytes a DotNet `GZipStream.CopyTo` wrote last (`stream_borrowed::write_in_place`).
+    pub(crate) copied_end: usize,
 }
 
 /// A copy of a buffer stands in no view: it replaced nothing and nothing replaced it.

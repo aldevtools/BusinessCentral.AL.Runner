@@ -17,6 +17,10 @@ dotnet
         type("System.IO.Compression.GZipStream"; NgzGZipStream) { }
         type("System.IO.Compression.CompressionMode"; NgzCompressionMode) { }
     }
+    assembly("System.Xml")
+    {
+        type("System.Xml.XmlDocument"; NgzXmlDocument) { }
+    }
 }
 
 table 78630 "Neighbors GZip Blob"
@@ -25,10 +29,37 @@ table 78630 "Neighbors GZip Blob"
     {
         field(1; Id; Integer) { }
         field(2; Data; Blob) { }
+        field(3; Picture; Media) { }
     }
     keys
     {
         key(PK; Id) { }
+    }
+}
+
+query 78630 "Neighbors GZip Query"
+{
+    elements
+    {
+        dataitem(Row; "Neighbors GZip Blob")
+        {
+            column(Id; Id) { }
+        }
+    }
+}
+
+xmlport 78630 "Neighbors GZip Port"
+{
+    Direction = Export;
+    schema
+    {
+        textelement(Rows)
+        {
+            tableelement(Row; "Neighbors GZip Blob")
+            {
+                fieldelement(Id; Row.Id) { }
+            }
+        }
     }
 }
 
@@ -758,7 +789,7 @@ codeunit 78631 "Neighbors GZip Read Tests"
         G.CopyTo(OutS);
         M := M.MemoryStream(Encoding.UTF8.GetBytes('XY'));
         CopyStream(OutS, M);
-        Same(TextOf(Back), 'XYcdefghijkl');
+        Same(TextOf(Back), 'XY');
     end;
 
     [Test]
@@ -1015,6 +1046,238 @@ codeunit 78631 "Neighbors GZip Read Tests"
         Back.Data.CreateOutStream(OutS);
         asserterror G.CopyTo(OutS);
         Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenQueryXml_PositionStays()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Query.SaveAsXml(Query::"Neighbors GZip Query", OutS);
+        OutS.WriteText('Z');
+        Same(CopyStr(TextOf(Back), 1, 1), 'Z');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenQueryJson()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        Rows: Query "Neighbors GZip Query";
+        InS: InStream;
+        OutS: OutStream;
+    // No cell measures this writer after a copy: it goes on after the copied bytes, as on main.
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Rows.SaveAsJson(OutS);
+        Same(CopyStr(TextOf(Back), 1, 12), Pattern(12));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenXmlPort_PositionAtTheEnd()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        Last: Byte;
+        Code: Integer;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Xmlport.Export(Xmlport::"Neighbors GZip Port", OutS);
+        OutS.WriteText('Z');
+        Back.Data.CreateInStream(InS);
+        while not InS.EOS do
+            InS.Read(Last);
+        Code := Last;
+        Same(Format(Code), Format(90));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenXmlElement()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    // No cell measures this writer after a copy: it goes on after the copied bytes, as on main.
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        XmlElement.Create('a').WriteTo(OutS);
+        Same(CopyStr(TextOf(Back), 1, 12), Pattern(12));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenCopyStreamFromDotNet_Count()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        M: DotNet NgzMemoryStream;
+        InS: InStream;
+        OutS: OutStream;
+    // No cell measures this writer after a copy: it goes on after the copied bytes, as on main.
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        M := M.MemoryStream(Encoding.UTF8.GetBytes('XY'));
+        CopyStream(OutS, M, 1);
+        Same(CopyStr(TextOf(Back), 1, 12), Pattern(12));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenGZipCompress()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        Mode: DotNet NgzCompressionMode;
+        InS: InStream;
+        OutS: OutStream;
+    // No cell measures this writer after a copy: it goes on after the copied bytes, as on main.
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        G := G.GZipStream(OutS, Mode.Compress);
+        CopyStream(G, InS);
+        G.Dispose();
+        Same(CopyStr(TextOf(Back), 1, 12), Pattern(12));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterMediaImport()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Picture.ImportStream(InS, 'x', 'text/plain');
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), '');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterJsonReadFrom()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        J: JsonObject;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Z.Data.CreateOutStream(OutS);
+        OutS.WriteText('{"a":1}');
+        Open(Z, InS, G);
+        Same(Format(J.ReadFrom(InS)), Format(true));
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), '');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterXmlReadFrom()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        X: XmlDocument;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Same(Format(XmlDocument.ReadFrom(InS, X)), Format(false));
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), '');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterDotNetLoadedAnotherInStream()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        X: DotNet NgzXmlDocument;
+        InS2: InStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Z.Data.CreateOutStream(OutS);
+        OutS.WriteText('<a>b</a>');
+        Open(Z, InS, G);
+        Z.Data.CreateInStream(InS2);
+        X := X.XmlDocument();
+        X.Load(InS2);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), '');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterBigTextRead()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        Big: BigText;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Big.Read(InS);
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterAnEmptyText()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Z.Data.CreateOutStream(OutS);
+        OutS.WriteText('');
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(12));
     end;
 
     [Test]

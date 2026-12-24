@@ -3,7 +3,7 @@
 //! and the `MemoryStream` are objects of the .NET host.
 //!
 //! What corpus:"GZip DotNet Bad Trailer" does not pin runs through the assumption `gzip-read-content` (corpus PR 2641, which
-//! adds 43 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
+//! adds 80 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
 //! end, a raise or `Dispose`, a compressing stream, the target's position, and where .NET and AL stand in the wrapped `InStream`
 //! (`stream_borrowed`).
 //!
@@ -82,16 +82,22 @@ fn reading<T>(this: &DotNetObject, f: impl FnOnce(&mut Reader) -> Result<T, Sign
             return unsupported(USED);
         }
         if !p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
-            let Some((from, rest)) = lent.rest(source)? else {
-                return unsupported(USED);
-            };
             match &p.reader {
-                None => p.reader = Some((Reader::new(rest), from)),
-                // Another GZipStream moved the stream. One that has nothing left to read does not see it.
-                Some((r, base)) if base + r.taken() != from && !(r.took_all() && rest.is_empty()) => {
-                    return unsupported(NOT_KNOWN);
+                None => {
+                    let Some((from, rest)) = lent.rest(source, <[u8]>::to_vec)? else {
+                        return unsupported(USED);
+                    };
+                    p.reader = Some((Reader::new(rest), from));
                 }
-                Some(_) => {}
+                Some((r, base)) => {
+                    let Some((from, at_end)) = lent.rest(source, <[u8]>::is_empty)? else {
+                        return unsupported(USED);
+                    };
+                    // Another GZipStream moved the stream. One that has nothing left to read does not see it.
+                    if base + r.taken() != from && !(r.took_all() && at_end) {
+                        return unsupported(NOT_KNOWN);
+                    }
+                }
             }
         }
         let (reader, base) = p.reader.as_mut().expect("made above");
@@ -132,7 +138,7 @@ fn copy_whole(p: &mut Progress, source: &mut Value, buffer: usize) -> Result<Cop
     }
     // Main reads the stream now in the variable, from AL's position (corpus PR 2641: BC does neither,
     // GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob).
-    let Some((from, rest)) = lent.rest(source)? else {
+    let Some((from, rest)) = lent.rest(source, <[u8]>::to_vec)? else {
         return unsupported(NO_POSITION);
     };
     let copied = if p.fed && !gzip_inflate::starts_member(&rest) {

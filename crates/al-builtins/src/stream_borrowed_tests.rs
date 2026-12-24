@@ -34,7 +34,7 @@ fn marked() -> bool {
 
 /// A .NET call that reads to the end.
 fn read_all(lent: &mut Lent, v: &mut Value) -> Vec<u8> {
-    let (from, rest) = lent.rest(v).expect("served").expect("a Blob");
+    let (from, rest) = lent.rest(v, |b| b.to_vec()).expect("served").expect("a Blob");
     lent.took(v, from + rest.len());
     rest
 }
@@ -111,7 +111,7 @@ fn a_stream_created_again_leaves_the_reader_its_own() {
     // The Blob is gone.
     drop(b);
     assert!(!lent.untouched(&v));
-    assert!(lent.rest(&mut v).expect("served").is_none());
+    assert!(lent.rest(&mut v, |b| b.to_vec()).expect("served").is_none());
     clear_hits();
 }
 
@@ -132,8 +132,8 @@ fn a_change_of_the_blob_is_seen() {
     crate::stream::write_bytes(&b, b"");
     assert_eq!(
         read_all(&mut lent, &mut v),
-        Vec::<u8>::new(),
-        "no bytes leave .NET at the end"
+        b"abc".to_vec(),
+        "a write of nothing puts .NET where the writer stands"
     );
     crate::stream::write_bytes(&b, b"x");
     assert!(!lent.untouched(&v));
@@ -182,6 +182,33 @@ fn a_copy_leaves_the_position_of_a_blob_and_moves_the_one_of_a_file() {
         // A write that reaches the end leaves nothing in front.
         crate::stream::write_bytes(&b, b"zzzzz");
         assert!(!b.borrow().dotnet_ahead);
+    }
+    clear_hits();
+}
+
+#[test]
+fn a_write_after_a_copy_goes_where_its_route_says() {
+    for (route, bytes, position) in [
+        (Route::Stays, &b"XYcd"[..], 0),
+        (Route::ToTheEnd, &b"XYcd"[..], 4),
+        (Route::Unmeasured, &b"abcdXY"[..], 6),
+    ] {
+        clear_hits();
+        let b = new_blob();
+        let state = LibraryValue::OutStream(b.clone(), Encoding::default(), None, None, Default::default());
+        let mut out = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(state)));
+        write_in_place(&mut out, b"abcd").expect("served");
+        write_routed(&b, b"XY", route);
+        assert_eq!(
+            (&b.borrow().bytes[..], b.borrow().write_pos),
+            (bytes, position),
+            "{route:?}"
+        );
+        assert!(marked(), "{route:?}");
+        // Without a copy in front every route is the plain write.
+        let plain = blob(b"");
+        write_routed(&plain, b"XY", route);
+        assert_eq!((&plain.borrow().bytes[..], plain.borrow().write_pos), (&b"XY"[..], 2));
     }
     clear_hits();
 }

@@ -29,6 +29,7 @@ mod one_accessor;
 mod pinned_exceptions;
 pub mod policy;
 mod pure;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use pure::CONSTRUCT;
 mod business_chart_data;
 mod image_handler;
@@ -153,7 +154,7 @@ impl Bridge {
     /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
     fn append(&mut self, bytes: &[u8]) {
         let unchanged = self.blob.borrow().content_edits == self.edits;
-        al_builtins::stream::write_bytes(&self.blob, bytes);
+        write_routed(&self.blob, bytes, Route::Unmeasured);
         if unchanged {
             self.edits = self.blob.borrow().content_edits;
         }
@@ -1419,8 +1420,8 @@ impl Session {
                 let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
                 stream_failure(&clr_type, session.stream_write(handle, &bytes))?;
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = st.len();
-                    al_builtins::stream_borrowed::left_in(st);
+                    let end = st.len();
+                    al_builtins::stream_borrowed::move_to(st, end);
                 }
                 self.close_temporary_entry_stream(out)
             }
@@ -1442,7 +1443,13 @@ impl Session {
                 let session = self.dotnet.session.as_mut().expect("opened by dotnet_ready");
                 let max = count.map(|n| n as usize);
                 let bytes = stream_failure(&clr_type, session.stream_read(handle, max))?;
-                al_builtins::stream::write_bytes(&blob, &bytes);
+                if count.is_some() {
+                    write_routed(&blob, &bytes, Route::Unmeasured);
+                } else {
+                    let ahead = blob.borrow().dotnet_ahead;
+                    al_builtins::stream::write_bytes(&blob, &bytes);
+                    al_builtins::stream_borrowed::cut_after_copy(&blob, ahead);
+                }
                 self.close_temporary_entry_stream(src)
             }
             (None, None) => unsupported("CopyStream without a DotNet stream reached the DotNet path"),
@@ -1663,7 +1670,8 @@ impl Session {
         for (idx, n) in &reply.streams.consumed {
             if let Some((_, h, base)) = book.ins.iter().find(|(i, _, _)| i == idx) {
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
-                    st.pos = (base + n).min(st.len());
+                    let at = (base + n).min(st.len());
+                    al_builtins::stream_borrowed::move_to(st, at);
                 }
             }
         }

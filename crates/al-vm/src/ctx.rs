@@ -430,6 +430,10 @@ impl al_builtins::native::Ctx for Session {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
     }
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::to_base64_leaves_dotnet_in_place(target))
+    }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
         let o = &self.engine.program.objects[obj];

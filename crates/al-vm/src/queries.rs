@@ -17,6 +17,7 @@ use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
@@ -507,7 +508,12 @@ impl Session {
             .map(|r: &QueryRow| cols.iter().map(|&c| &r.columns[c]).collect())
             .collect();
         let bytes = crate::query_save_as::render(method, &columns, &rows, method == "SaveAsJson")?;
-        al_builtins::stream::write_bytes(&blob, &bytes);
+        let route = if method == "SaveAsJson" {
+            Route::Unmeasured
+        } else {
+            Route::Stays
+        };
+        write_routed(&blob, &bytes, route);
         Ok(Value::Boolean(true))
     }
 
@@ -721,7 +727,7 @@ impl Session {
             }
             blob.borrow_mut().write_pos = 0;
         }
-        al_builtins::stream::write_bytes(&blob, out.as_bytes());
+        write_routed(&blob, out.as_bytes(), Route::Stays);
         let len = blob.borrow().bytes.len();
         self.report.csv_written = Some((blob.clone(), len));
         Ok(Value::Boolean(true))
