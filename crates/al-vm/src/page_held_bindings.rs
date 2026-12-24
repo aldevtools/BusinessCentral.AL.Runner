@@ -57,8 +57,9 @@ enum Holder {
     Page,
     /// The page instance, but whether that still holds it is not pinned: an event that would reach the binding is refused.
     Unknown,
-    /// The test session: OnQueryClosePage refused the close of the run, so the form and all it holds stay, whoever ran it and
-    /// whatever becomes of the variable (P7_*_r, P7_*_r_next).
+    /// The test session: OnQueryClosePage refused the close, so the form and all it holds stay, whoever showed it and whatever
+    /// becomes of the variable (P7_*_r, P7_*_r_next, P8B_TestPage_r). Business Central ends it with the test codeunit, but for a
+    /// Run the platform closed, whose binding the next test codeunit of the session still sees (P8B_SeesTheFirst).
     Session(#[expect(dead_code, reason = "keeps the bound instance, and with it the binding, alive")] Inst),
     /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a). Kept while the variable lives, for the mark of an
     /// event that does not reach it.
@@ -107,6 +108,8 @@ enum Fate {
     Gone,
     /// As `Gone`, by the end of a Page variable's Run while the variable lives (assumption `dialog-close-refused`).
     Released,
+    /// Its close was refused: the form stays, and with it every binding it holds.
+    Refused,
     /// Not pinned.
     Unknown,
 }
@@ -210,25 +213,8 @@ impl Session {
         st.borrow_mut().run_answering = true;
         let answered = self.answer_page(st, handler, modal);
         st.borrow_mut().run_answering = false;
-        if !self.events.page_held.is_empty() {
-            self.end_run_bindings(st);
-        }
-        answered
-    }
-
-    /// The run of `st` returns: what its close leaves of the bindings the page holds.
-    fn end_run_bindings(&mut self, st: &St) {
-        if self.run_end_measured(st) && st.borrow().close.refused() {
-            for h in &mut self.events.page_held {
-                if h.page.as_ptr() == Rc::as_ptr(st)
-                    && matches!(h.holder, Holder::Page | Holder::Unknown)
-                    && let Some(inst) = h.instance.upgrade()
-                {
-                    h.holder = Holder::Session(inst);
-                }
-            }
-        }
         self.prune_page_held();
+        answered
     }
 
     /// Ends every binding that only a gone page held, and marks the ones whose fate is not pinned.
@@ -261,6 +247,12 @@ impl Session {
                 Fate::Lives => {
                     h.holder = Holder::Page;
                     keep.push(h);
+                }
+                Fate::Refused => {
+                    if let Some(inst) = h.instance.upgrade() {
+                        h.holder = Holder::Session(inst);
+                        keep.push(h);
+                    }
                 }
                 Fate::Unknown => {
                     h.holder = Holder::Unknown;
@@ -308,6 +300,9 @@ impl Session {
         let (answering, measured) = (s.run_answering, self.run_end_measured(st));
         if answering && measured {
             return Fate::Lives;
+        }
+        if measured && s.close.refused() {
+            return Fate::Refused;
         }
         if var_run {
             return match (outside, measured) {
