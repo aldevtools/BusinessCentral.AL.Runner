@@ -591,9 +591,10 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
         let mut ws = Workspace::load_apps(apps, kinds, &Default::default());
         ws.set_propagate_dependencies(propagate.iter().map(|&(id, p)| (id.to_string(), p)).collect());
         let marked = ws.moved_tables_bound_over_unseen();
-        // The Moved table is marked, never the table of the app that `main` does not see.
+        // The Moved table is marked, and the table of `main` whose relation names it; never the table of the app that `main`
+        // does not see.
         assert!(
-            marked.iter().all(|&t| ws.apps[ws.objects[t].app].id == "lib"),
+            (marked.iter()).all(|&t| ["lib", "main"].contains(&ws.apps[ws.objects[t].app].id.as_str())),
             "{marked:?}"
         );
         !marked.is_empty()

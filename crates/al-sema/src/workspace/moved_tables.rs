@@ -444,7 +444,11 @@ impl Workspace {
             .iter()
             .enumerate()
             .filter(|(_, f)| f.app == from)
-            .any(|(fi, _)| self.written_in(self.text(fi), table, by_id).nth(usize::from(fi == declared_in)).is_some())
+            .any(|(fi, _)| {
+                self.written_in(self.text(fi), table, by_id)
+                    .nth(usize::from(fi == declared_in))
+                    .is_some()
+            })
     }
 
     /// The places of `text` that hold the name of table `table` (its id when `by_id`), folded, overlapping matches
@@ -520,7 +524,9 @@ impl Workspace {
                 return Vec::new();
             }
             let binding: Vec<usize> = (0..self.apps.len())
-                .filter(|&from| self.bound_over_unseen(from, moved, by_id, group) && self.names_table(from, moved, by_id))
+                .filter(|&from| {
+                    self.bound_over_unseen(from, moved, by_id, group) && self.names_table(from, moved, by_id)
+                })
                 .collect();
             let own = binding.first().map(|_| moved);
             own.into_iter()

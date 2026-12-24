@@ -752,10 +752,7 @@ impl Providers {
         self.session_table_read(kind)?;
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
-            return Ok(Listed::Own(Rc::new(self.mat(
-                t,
-                reports::layout_list_rows(self, t),
-            ))));
+            return Ok(Listed::Own(Rc::new(self.mat(t, reports::layout_list_rows(self, t)))));
         }
         // The rows are pinned in session language 1033 (corpus:"LT AD Plat Rows Language" runs in it), and are the same rows,
         // Names included, in 1031, 1036 and 1030 (corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1031, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1036, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1030). Another
@@ -1341,7 +1338,7 @@ mod tests {
     }
 
     fn some_mat() -> mat::Mat {
-        self.mat(&some_def(), Vec::new())
+        mat::Mat::new(&some_def(), Vec::new())
     }
 
     #[test]
@@ -1475,7 +1472,7 @@ mod tests {
             stored: true,
             code_storage: Default::default(),
         });
-        let with_handle = || self.mat(&t, vec![mat::Entry::ok(vec![Value::List(Default::default())])]);
+        let with_handle = || mat::Mat::new(&t, vec![mat::Entry::ok(vec![Value::List(Default::default())])]);
         assert!(shared.listing(&engine(), Virtual::Field, with_handle).is_none());
     }
 
