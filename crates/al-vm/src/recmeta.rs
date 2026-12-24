@@ -15,9 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{
-    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
-};
+use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -1775,7 +1773,7 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
     /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
     /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
-    /// (corpus PR 2026) or transferfields-removed-text-code (corpus PR 2067). Any other shape with a removed field keeps
+    /// (corpus PR 2026), transferfields-removed-text-code (corpus PR 2067) or transferfields-removed-state (corpus PR 2309 and PR 2629). Any other shape with a removed field keeps
     /// main's answer where that answer cannot depend on the removed field (a skip, or a copy into a removed target field,
     /// which no reader sees) and is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1827,10 +1825,14 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        let state = MoveState {
-            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
-            target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
-        };
+        let pending = self.field_obsolete_state_is(t, dp, "Pending");
+        let state = MoveState::of(
+            (from, &cx.src.borrow()),
+            (t, &cx.rec.borrow()),
+            cx.src_fields,
+            (&self.tx, &self.store),
+            pending,
+        );
         if let Some(entry) =
             removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
         {

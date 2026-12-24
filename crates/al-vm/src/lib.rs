@@ -168,6 +168,7 @@ mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
+mod query_getter_pins;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
