@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +44,18 @@ class T(unittest.TestCase):
     def test_crate_decides_between_equal_names(self):
         hits = co.owners(self.entries, "crates/al-two/src/parse.rs")
         self.assertEqual([(h[1], h[2]) for h in hits], [("al-two", "parse.rs")])
+
+    def test_maps_reads_the_index_and_every_crate_file(self):
+        with tempfile.TemporaryDirectory() as top:
+            os.makedirs(os.path.join(top, "docs", "codemap"))
+            for name, text in (("docs/codemap.md", "# Code map\n"), ("docs/codemap/al-two.md", MAP)):
+                with open(os.path.join(top, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            found = co.maps(top)
+        self.assertEqual([name for name, _ in found], ["docs/codemap.md", "docs/codemap/al-two.md"])
+        entries = [e for name, text in found for e in co.parse(text, name)]
+        hits = co.owners(entries, "crates/al-two/src/parse.rs")
+        self.assertEqual([h[4] for h in hits], ["docs/codemap/al-two.md"])
 
 
 if __name__ == "__main__":
