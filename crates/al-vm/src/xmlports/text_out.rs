@@ -36,8 +36,9 @@ impl TextOut {
         self.end(record_separator, table_separator);
     }
 
-    pub(super) fn finish(self) -> String {
-        self.text
+    /// The text written so far, without the pending separator.
+    pub(super) fn text(&self) -> &str {
+        &self.text
     }
 
     /// Leaves `separator` pending; a pending `replaced` is dropped for it.

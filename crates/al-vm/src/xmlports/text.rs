@@ -337,14 +337,16 @@ impl Session {
             && tables.len() > 1
         {
             // Pinned for the pair a LinkTable ties together when neither has a record: the text is the table separator alone
-            // (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
+            // (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader), with
+            // separators of two texts.
             let no_header = ends.iter().all(|e| e.0 == RowsRead::NoRecord)
-                && linked_pair(schema, &[tables[0].node, tables[1].node]);
+                && linked_pair(schema, &[tables[0].node, tables[1].node])
+                && out.text() == assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
             if !no_header && (first.0 == RowsRead::Broken || ends.iter().any(|(_, wrote)| !wrote)) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
             }
         }
-        let text = out.finish();
+        let text = out.text();
         // An encoding the program set wins over the declared one (corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export:
         // UTF16 72 bytes, MSDos and Windows 35 without a byte order mark, UTF8 38 with one; corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export m121 set in OnAfterGetRecord).
         let (utf8, encoding) = match assigned::set_in_run(inst) {
@@ -366,7 +368,7 @@ impl Session {
         } else if variable && encoding == Some("utf16") {
             // UTF-16 little endian after FF FE (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding; XpTEncoding.al:135, 31 characters in 64 bytes).
             let mut out = vec![0xFF, 0xFE];
-            out.extend(Encoding::Utf16.encode(&text));
+            out.extend(Encoding::Utf16.encode(text));
             Ok(out)
         } else if variable && encoding == Some("windows") {
             // Code page 1252, `?` for a character it lacks (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding `E9`; corpus:"LT XpT Encoding"/Encoding_CsvWindowsLength `ü` and `ß`, corpus:"LT XpT Encoding"/Encoding_CsvWindowsEuroLength
@@ -376,17 +378,17 @@ impl Session {
                     "a VariableText export with TextEncoding = WINDOWS of a character outside the basic plane (not pinned)",
                 );
             }
-            Ok(Encoding::Windows.encode(&text))
+            Ok(Encoding::Windows.encode(text))
         } else if text.is_ascii() {
-            Ok(text.into_bytes())
+            Ok(text.as_bytes().to_vec())
         } else if variable
             && matches!(encoding, None | Some("msdos"))
             && !text.contains('€')
-            && Encoding::MsDos.encode_pinned(&text)
+            && Encoding::MsDos.encode_pinned(text)
         {
             // Code page 437, also without a TextEncoding (corpus:"W7 XmlPort Probes"/XmlPortExport_BytesPerDeclaredEncoding, `é` as 82; corpus:"LT XpT Encoding"/Encoding_CsvMsDosLength
             // `ü` and `ß`). The euro sign and a character the code page lacks are not pinned for an xmlport.
-            Ok(Encoding::MsDos.encode(&text))
+            Ok(Encoding::MsDos.encode(text))
         } else {
             unsupported(
                 "a VariableText or FixedText export with characters beyond ASCII and no TextEncoding (not pinned)",
@@ -396,12 +398,15 @@ impl Session {
 
     // ---------------------------------------------------------------- export
 
-    /// One column of an export row: a field element passes through `xp_field_pass`; a leaf text element writes the text its
-    /// OnBeforePassVariable left in the variable, wrapped as a field is (XpTextTableMixedChildrenAndMinOnce.al:206
-    /// XTM_VariableText_TextElementInTableElement: `FieldDelimiter = '<None>'`, TextType Text, MinOccurs default, a value set in
-    /// OnBeforePassVariable, the column after a field element). Every other state of the text element is the assumption
-    /// `xmlport-text-column-states` (corpus PR 2016, XpTextTableDelimiterAndStates.al:449-569). Skip, Break and Quit in that trigger
-    /// and a delimiter of two or more characters are not measured.
+    /// One column of an export row. Skip in its trigger leaves it out of the record, Break leaves it out and ends the record
+    /// (a field element: corpus:"LT P112 Csv Tests"/P112_Export_Skip, corpus:"LT P112 Csv Tests"/P112_Export_Break, idBefore2 and
+    /// nameBefore2; a text element: assumption `xmlport-text-column-flow`).
+    ///
+    /// A leaf text element writes the text its OnBeforePassVariable left in the variable, wrapped as a field is
+    /// (XpTextTableMixedChildrenAndMinOnce.al:206 XTM_VariableText_TextElementInTableElement: `FieldDelimiter = '<None>'`, TextType
+    /// Text, MinOccurs default, a value set in OnBeforePassVariable, the column after a field element). Every other state of the text
+    /// element is the assumption `xmlport-text-column-states` (corpus PR 2016, XpTextTableDelimiterAndStates.al:449-569). A delimiter
+    /// of two or more characters is not measured.
     pub(super) fn xp_column_pass(
         &mut self,
         inst: &Inst,
@@ -410,24 +415,31 @@ impl Session {
         (fdelim, after_field): (&str, bool),
     ) -> Result<FieldPass, Signal> {
         let n = schema.node(node);
-        if n.kind != ir::XmlNodeKind::Text {
-            return self.xp_field_pass(inst, schema, node);
-        }
-        if fdelim.chars().count() > 1 {
+        let text = n.kind == ir::XmlNodeKind::Text;
+        if text && fdelim.chars().count() > 1 {
             return unsupported(
                 "a VariableText export of a text element column with a FieldDelimiter of two or more characters (not pinned)",
             );
         }
-        let refused = || {
-            unsupported(
-                "Skip, Break or Quit in OnBeforePassVariable of a text element column of a VariableText export (not pinned)",
-            )
-        };
-        let value = match self.xp_pass_variable(inst, schema, node) {
-            Err(Signal::Exit(None)) if Self::xp_flow(inst).is_some() => return refused(),
-            Ok(_) if Self::xp_flow(inst).is_some() => return refused(),
-            other => other?,
-        };
+        let trigger = if text { "onbeforepassvariable" } else { "onbeforepassfield" };
+        let flow = self.xp_site(inst, schema, node, trigger);
+        if text && (matches!(flow, Ok(Some(_))) || Self::xp_quit(inst)) {
+            if matches!(flow, Ok(Some(Flow::Unbound))) {
+                return unsupported(
+                    "BreakUnbound in OnBeforePassVariable of a text element column of a VariableText export (not pinned)",
+                );
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnFlow);
+        }
+        match flow? {
+            Some(Flow::Skip) => return Ok(FieldPass::Omit),
+            Some(Flow::Break) => return Ok(FieldPass::Stop),
+            _ => {}
+        }
+        if !text {
+            return Ok(FieldPass::Value(self.xp_field_value_text(inst, schema, node)?));
+        }
+        let value = Self::xp_variable_text(inst, schema, node)?;
         let delimiter_set_in_run = inst.borrow().xp_text.iter().any(|(k, _)| *k == 0);
         let pinned = schema.xp().field_delimiter.as_deref() == Some("<None>")
             && !delimiter_set_in_run
@@ -524,14 +536,26 @@ impl Session {
     ) -> Result<bool, Signal> {
         let variable = schema.xp().format == ir::XmlFormat::VariableText;
         let fdelim = &seps.delimiter;
+        // An omitted column is pinned beside no nested table element (`xp_column_pass`).
+        let omitted = || {
+            if seps.table.is_some() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+            }
+        };
         for (i, &f) in table.fields.iter().enumerate() {
             // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
             let after_field = i > 0 && schema.node(table.fields[i - 1]).kind == ir::XmlNodeKind::Field;
             // A Quit in a field leaves what was written, the record cut short (P112_Export_Quit, nameBefore2).
             let v = match self.xp_column_pass(inst, schema, f, (fdelim, after_field))? {
                 FieldPass::Value(v) => v,
-                FieldPass::Omit => continue,
-                FieldPass::Stop => return Ok(true),
+                FieldPass::Omit => {
+                    omitted();
+                    continue;
+                }
+                FieldPass::Stop => {
+                    omitted();
+                    return Ok(true);
+                }
             };
             if variable {
                 out.write(&format!("{fdelim}{v}{fdelim}"));

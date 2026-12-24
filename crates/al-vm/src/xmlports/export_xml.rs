@@ -809,6 +809,11 @@ impl Session {
     /// (corpus:"Test XmlPort Advanced"/XmlPort_TextVariableTriggers_ExportManipulatesTextAndAttributes).
     pub(super) fn xp_pass_variable(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         self.xp_run_trigger(inst, schema, node, "onbeforepassvariable")?;
+        Self::xp_variable_text(inst, schema, node)
+    }
+
+    /// The text of the variable of text node `node`.
+    pub(super) fn xp_variable_text(inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         let slot = schema.node(node).slot.expect("text nodes have a slot");
         let text = match &inst.borrow().globals[slot] {
             Value::Text(s) | Value::Code(s) => s.to_string(),
@@ -839,17 +844,6 @@ impl Session {
     pub(super) fn xp_field_text(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
         self.xp_site(inst, schema, node, "onbeforepassfield")?;
         self.xp_field_value_text(inst, schema, node)
-    }
-
-    /// The field of a text-format export: Skip leaves it out of the record, Break leaves it out and ends the record
-    /// (corpus:"LT P112 Csv Tests"/P112_Export_Skip, corpus:"LT P112 Csv Tests"/P112_Export_Break, idBefore2 and nameBefore2).
-    pub(super) fn xp_field_pass(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<FieldPass, Signal> {
-        match self.xp_site(inst, schema, node, "onbeforepassfield")? {
-            Some(Flow::Skip) => return Ok(FieldPass::Omit),
-            Some(Flow::Break) => return Ok(FieldPass::Stop),
-            _ => {}
-        }
-        Ok(FieldPass::Value(self.xp_field_value_text(inst, schema, node)?))
     }
 
     pub(super) fn xp_field_value_text(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<String, Signal> {
