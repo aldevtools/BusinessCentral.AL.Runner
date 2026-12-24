@@ -1605,6 +1605,7 @@ impl Session {
         // `af172`); a multi-dimensional destination with a one-dimensional source is not pinned. A row of a two-dimensional array as
         // the destination is a copy that is written back (corpus:"LT ARR Tests"/TwoDim_CopyArrayRow).
         let mut copy_array_row_back = None;
+        let mut copy_array_own = None;
         if site.id == al_builtins::builtin_id::ids::SYSTEM_COPYARRAY_1 {
             let multi = |s: &mut Self, p: &ir::Place, f: &mut Frame| matches!(s.place_type(p, f), al_builtins::value::RtType::Array(d, _) if d.len() > 1);
             let src_multi = match site.args.get(1) {
@@ -1631,6 +1632,14 @@ impl Session {
             {
                 copy_array_row_back = Some(v.clone());
             }
+            if let (Some(ir::Arg::Ref(p)), Some(Value::Array(a))) = (site.args.first(), values.first()) {
+                // The type of a row is the one of its elements (`place_type`).
+                let element = match self.place_type(p, f) {
+                    al_builtins::value::RtType::Array(_, element) => *element,
+                    element => element,
+                };
+                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+            }
         }
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         let result = self.run_native(
@@ -1650,6 +1659,9 @@ impl Session {
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
             self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
+        }
+        if let (Some((into, own, element)), Ok(_)) = (copy_array_own, &result) {
+            self.copyarray_elements(&into, own, &element)?;
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;
