@@ -46,6 +46,20 @@ def parse(text, name="docs/codemap.md"):
     return out
 
 
+def search(files, word):
+    """[(path, line number, line)] that contain the word, in crate order: the index head first. The head of a crate
+    file (above its "### " heading) is about the map, not about a module, so it is not searched."""
+    found = []
+    for name, text in files:
+        crate = ""
+        for n, line in enumerate(text.splitlines(), 1):
+            if line.startswith("### "):
+                crate = line[4:].strip()
+            if (crate or name == "docs/codemap.md") and word.lower() in line.lower():
+                found.append((crate, name, n, line))
+    return [hit[1:] for hit in sorted(found, key=lambda hit: hit[0])]
+
+
 def split_path(path):
     """(crate, path inside src) of crates/<crate>/src/<rest>; crate is '' when the path does not say it."""
     m = re.match(r"^(?:\./)?crates/([^/]+)/(?:src/)?(.*)$", path)
@@ -112,8 +126,7 @@ def main(argv):
                 if f is None:
                     print("  (file not found here: no header)")
         else:
-            found = [(name, i, l) for name, text in files for i, l in enumerate(text.splitlines(), 1)
-                     if q.lower() in l.lower()]
+            found = search(files, q)
             for name, i, l in found[:15]:
                 print(f"{q}: {name}:{i} {l[:300]}")
             if not found:
