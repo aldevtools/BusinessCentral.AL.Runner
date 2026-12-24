@@ -89,7 +89,7 @@ const PAGE_PROPERTIES: [&str; 3] = ["pagetype", "sourcetable", "usagecategory"];
 fn taken_as_is(ty: &RtType, v: &Value) -> bool {
     match (ty, v) {
         (RtType::Text(n) | RtType::Code(n), Value::Text(s) | Value::Code(s)) => {
-            !s.is_empty() && n.is_some_and(|n| s.chars().count() <= n as usize)
+            !s.trim().is_empty() && n.is_some_and(|n| s.chars().count() <= n as usize)
         }
         (RtType::Integer, Value::Integer(i)) => *i != 0,
         _ => false,

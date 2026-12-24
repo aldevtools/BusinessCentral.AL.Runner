@@ -1597,4 +1597,20 @@ codeunit 51613 "NB NSI Tests"
         Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
     end;
+
+    [Test]
+    procedure Refused_Card_PartNoteAssignedAfterTyped()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        P.Lines.Note.Value := 'x';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
 }

@@ -2232,7 +2232,13 @@ impl Session {
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
         // The cells read a part field with Value() and write no part field: any other reader is in none.
         let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
-        if m == PageMethod::SetValue && host.borrow().typed_new_row != TypedRow::None {
+        // `.Value :=` arrives as Value with an argument. A save since the insert leaves nothing pending.
+        let writes = m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty());
+        let pending = {
+            let h = host.borrow();
+            h.typed_new_row == TypedRow::Dropped || (h.typed_new_row != TypedRow::None && h.dirty)
+        };
+        if writes && pending {
             return unsupported(
                 "a write into a part after the SetValue that inserted the new row (no corpus cell has one)",
             );

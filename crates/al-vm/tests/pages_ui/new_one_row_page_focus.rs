@@ -175,6 +175,14 @@ codeunit 52825 C
         P.Name.SetValue('N1');
         P.Lines.Note.SetValue(PadStr('', 31, 'x'));
     end;
+    procedure PartNoteAssignedAfterTyped()
+    var P: TestPage "NRF Card Lines";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Lines.Note.Value := 'x';
+    end;
     procedure PartTypedGetterAfterEnabled(): Integer
     var P: TestPage "NRF Card Lines"; b: Boolean;
     begin
@@ -751,8 +759,10 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
 /// No cell writes into a part after the typed insert; the host's dropped-edit rule never answers for a part control.
 #[test]
 fn a_part_write_after_the_typed_new_row_is_refused() {
-    let e = al_testkit::run_in(SRC, "C", "TooLongPartNoteAfterTyped").unwrap_err();
-    assert!(format!("{e:?}").contains("no corpus cell"), "{e:?}");
+    for routine in ["TooLongPartNoteAfterTyped", "PartNoteAssignedAfterTyped"] {
+        let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
+        assert!(format!("{e:?}").contains("no corpus cell"), "{routine}: {e:?}");
+    }
 }
 
 /// No cell reads a part with a typed getter, or restores a Code field to blank.

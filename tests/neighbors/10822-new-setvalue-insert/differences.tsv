@@ -1,5 +1,6 @@
 # key	entry
 NB NSI Tests::Kept_Card_NewTypedNew	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
+NB NSI Tests::Refused_Card_PartNoteAssignedAfterTyped	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
 NB NSI Tests::Refused_Card_PartReadAfterEnabled	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
 NB NSI Tests::Refused_Card_PartTooLongNoteAfterTyped	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
 NB NSI Tests::Refused_Card_PartTypedGetterAfterEnabled	ASSUMED new-row-focus-stays-in-row (corpus PR 2241)
