@@ -696,7 +696,7 @@ pub struct PageState {
     pub modify_vetoed: Option<Vec<Value>>,
     /// The key of a row that the validation wrote before its `Error('')` ended a `SetValue` quietly: the page still holds
     /// the row as before, so its next save of that row is refused (`empty_table_error.rs` `note_row_written_under_page`)
-    /// until the page reads a row again (`rows.rs` `current_record_trigger`).
+    /// until the page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).
     pub row_written_under_page: Option<Vec<Value>>,
     /// A new line of this part was inserted before a host action: the part's refresh after the action stays on it
     /// (pages/actions/Y45SaveBeforeAction.al:1748 Doc_Existing_NewLine_Action `...;C H1;lC 30000`).

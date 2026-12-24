@@ -6,6 +6,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value_codec;
 
 /// The page's own Modify of a stored row in `Session::save_row_outcome`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -467,14 +468,9 @@ impl Session {
                 .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
     }
 
-    /// Whether two images read from the store hold the same row: `same_values`, with a Blob compared by its bytes. A value
-    /// `ops::compare` gives no answer for counts as changed.
+    /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
     pub(super) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter().zip(b).all(|(x, y)| match (x, y) {
-                (Value::Blob(p), Value::Blob(q)) => p.borrow().bytes == q.borrow().bytes,
-                _ => ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false),
-            })
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| value_codec::same_stored(x, y))
     }
 
     /// `same_values`, where a Blob of `rec` that no stream wrote since it was read counts as unchanged.

@@ -141,6 +141,12 @@ impl Session {
         (self.store_for(&rec)?.get(&cx, &table, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))
     }
 
+    /// The page has read the current row from the store, so a validation's write is no longer under it
+    /// (`note_row_written_under_page`).
+    pub(super) fn drop_row_written_under_page(st: &St) {
+        st.borrow_mut().row_written_under_page = None;
+    }
+
     /// Notes a current row that the validation wrote (`Rec.Modify`) before its `Error('')`. The stored row keeps the write
     /// and the page holds the row as before, so BC refuses the page's next save of it, "... some information on the page is
     /// not up-to-date" (probe cells `*_tab_Flag_mod_Stored_Edit`, which save again after the error, run on a local BC for

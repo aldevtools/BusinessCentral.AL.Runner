@@ -1198,7 +1198,7 @@ impl Session {
             self.set_xrec_fields(st, prev);
         }
         // The page has read the row it arrives on: a write under the page before this is no longer under it.
-        st.borrow_mut().row_written_under_page = None;
+        Self::drop_row_written_under_page(st);
         let r = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
         self.set_xrec(st);
         r?;
