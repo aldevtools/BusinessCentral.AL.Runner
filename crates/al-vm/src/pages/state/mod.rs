@@ -1181,6 +1181,9 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
+    /// the host keeps the mark.
+    pub served_unsaved: bool,
     /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,
