@@ -49,7 +49,7 @@ OVR Cells First::da_first_rec_setrange_v	ASSUMED translated-option-fieldref-valu
 OVR Cells First::da_first_strsubstno	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_first_text_param	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_nounit_assign_text	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells First::da_nounit_format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
+OVR Cells First::da_nounit_format	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_nounit_rec_field_setrange_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_nounit_rec_setfilter_two	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_nounit_rec_setrange_const	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
