@@ -2,7 +2,6 @@
 //! (al-runner issue 7382). The captions are pinned by corpus:"HC CaptionClass Plain Tests" (BC 27.5, 28.5 and
 //! 29.0), which is their test; here are shapes the corpus cannot reach.
 
-use al_builtins::native::Signal;
 use al_testkit::text;
 
 const OBJECTS: &str = r#"
