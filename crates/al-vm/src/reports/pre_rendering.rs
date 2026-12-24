@@ -227,10 +227,8 @@ fn combine(each: impl Iterator<Item = Verdict>) -> Verdict {
 enum Kind {
     Text(String),
     Integer(i64),
-    /// `whole`: no fraction.
-    Decimal {
-        whole: bool,
-    },
+    /// A Decimal, whole or not.
+    Decimal,
     Boolean,
     Null,
     Array(Vec<Kind>),
@@ -263,9 +261,7 @@ fn kind(value: &Handle) -> Kind {
             // A number read from text is a BigInteger, one added by AL is an Integer.
             Value::Integer(i) => Kind::Integer(i64::from(*i)),
             Value::BigInteger(i) => Kind::Integer(*i),
-            Value::Decimal(d) => Kind::Decimal {
-                whole: d.fract().is_zero(),
-            },
+            Value::Decimal(_) => Kind::Decimal,
             Value::Boolean(_) => Kind::Boolean,
             _ => Kind::Other,
         },
@@ -284,14 +280,13 @@ fn string(k: &Kind) -> Verdict {
     }
 }
 
-/// A member Business Central reads as an enum: a 32-bit number, as a number or as text, or a comma-separated list of names
-/// in any letter case, spaces around each part and one trailing comma allowed.
+/// A member Business Central reads as an enum: a 32-bit integer, as a number or as text, or a comma-separated list of names
+/// in any letter case, spaces around each part and one trailing comma allowed. A Decimal raises, a whole one too, and so
+/// does a number in a list (corpus:"PRV Value Tests"/Matrix_X_format, the Numbers_ procedures).
 fn enumeration(k: &Kind, names: &[&str]) -> Verdict {
     let fits = |ok: bool| if ok { Verdict::Accepted } else { Verdict::Rejected };
     match k {
         Kind::Integer(i) => fits(i32::try_from(*i).is_ok()),
-        // A whole decimal added by AL was not observed (read from text, `1.0` and `1e2` raise).
-        Kind::Decimal { whole: true } => Verdict::Unmeasured,
         Kind::Text(t) => {
             if t.trim().parse::<i32>().is_ok() {
                 return Verdict::Accepted;

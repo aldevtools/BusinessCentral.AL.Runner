@@ -88,7 +88,9 @@ codeunit 50314 "N2 4"
     begin
         Log.Init('{"saveformat":1.0}');
         Buffer.Data.CreateOutStream(Out);
-        Report.SaveAs(Report::"N2 Val", '', ReportFormat::Xml, Out);
+        asserterror Report.SaveAs(Report::"N2 Val", '', ReportFormat::Xml, Out);
+        if GetLastErrorText() <> 'Unable to deserialize report rendering payload.' then
+            Error(GetLastErrorText());
     end;
 }
 
