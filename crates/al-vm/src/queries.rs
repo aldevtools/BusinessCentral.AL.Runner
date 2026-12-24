@@ -13,6 +13,7 @@
 use crate::Session;
 use crate::query_getter_pins;
 use crate::query_reopen::ReopenCall;
+use crate::query_opening::SaveRead;
 use al_builtins::collation;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -29,7 +30,7 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 use std::sync::Arc;
 
-type Qs = Rc<RefCell<QueryState>>;
+pub(crate) type Qs = Rc<RefCell<QueryState>>;
 /// One row of each dataitem's table, in dataitem order.
 type JoinedRow = Vec<Vec<Value>>;
 /// (table object, version) of each table a query reads.
@@ -171,7 +172,7 @@ const NO_MATCH: Vec<Value> = Vec::new();
 
 /// The query object a run reads, and whether a static `Query.SaveAsCsv` or `Query.SaveAsXml` runs it (`Session::query_rows`).
 #[derive(Clone, Copy)]
-struct QueryReader {
+pub(crate) struct QueryReader {
     object: usize,
     static_save: bool,
 }
@@ -214,21 +215,22 @@ impl Session {
         inst
     }
 
-    /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`.
-    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<(), Signal> {
+    /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`; `true` when it
+    /// ran.
+    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<bool, Signal> {
         let engine = self.engine.clone();
         let Some(ri) = engine.program.objects[object]
             .routines
             .iter()
             .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnBeforeOpen"))
         else {
-            return Ok(());
+            return Ok(false);
         };
         let inst = self.query_instance(object, qs.clone());
         qs.borrow_mut().in_before_open = true;
         let r = self.call(object, ri, inst, Vec::new());
         qs.borrow_mut().in_before_open = false;
-        r.map(|_| ())
+        r.map(|_| true)
     }
 
     pub(crate) fn query_op(
@@ -477,11 +479,7 @@ impl Session {
                 }
             }
             "SaveAsXml" | "SaveAsJson" => self.query_save_as(def, &qs, method, args),
-            "SaveAsCsv" => {
-                let filters = qs.borrow().filters.clone();
-                let top = qs.borrow().top.unwrap_or(def.top);
-                self.query_save_csv(QueryReader::instance(object), def, &filters, top, args)
-            }
+            "SaveAsCsv" => self.query_save_csv(QueryReader::instance(object), def, &qs, args),
             other => unsupported(format!("Query.{other}")),
         }
     }
@@ -490,18 +488,15 @@ impl Session {
     /// (corpus:"Probe Query Outer Desc SaveAs"/Query_SaveAsXml_And_SaveAsJson_Output); the bytes are
     /// `query_save_as.rs`.
     fn query_save_as(&mut self, def: &ir::Query, qs: &Qs, method: &str, args: &[Value]) -> Result<Value, Signal> {
-        let filters = qs.borrow().filters.clone();
-        let top = qs.borrow().top.unwrap_or(def.top);
         let object = qs.borrow().object as usize;
-        self.query_save_as_with(QueryReader::instance(object), def, &filters, top, method, args.first())
+        self.query_save_as_with(QueryReader::instance(object), def, qs, method, args.first())
     }
 
     fn query_save_as_with(
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        filters: &[(usize, ColumnFilterState)],
-        top: i32,
+        qs: &Qs,
         method: &str,
         stream: Option<&Value>,
     ) -> Result<Value, Signal> {
@@ -520,13 +515,17 @@ impl Session {
             .iter()
             .map(|&c| (def.columns[c].name.as_str(), &def.columns[c].ty))
             .collect();
-        let (rows, _) = self.query_rows(run, def, filters)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs)?;
         let rows: Vec<Vec<&Value>> = rows
             .iter()
             .take(if top > 0 { top as usize } else { usize::MAX })
             .map(|r: &QueryRow| cols.iter().map(|&c| &r.columns[c]).collect())
             .collect();
-        let bytes = crate::query_save_as::render(method, &columns, &rows, method == "SaveAsJson")?;
+        let mut bytes = crate::query_save_as::render(method, &columns, &rows, method == "SaveAsJson")?;
+        if failed.is_some() && method == "SaveAsJson" {
+            // A JSON save that raises holds the opening bracket only, 1 byte.
+            bytes.truncate(1);
+        }
         let route = if method == "SaveAsJson" {
             Route::Unmeasured
         } else {
@@ -537,7 +536,7 @@ impl Session {
             _ => &bytes,
         };
         write_routed(&blob, bytes, route);
-        Ok(Value::Boolean(true))
+        self.query_save_answer(failed)
     }
 
     /// The query object of a static `Query.SaveAsXml` or `Query.SaveAsCsv` with the id `id`: `Some` for a compiled query,
@@ -588,14 +587,8 @@ impl Session {
             al_builtins::assumptions::assume(*a);
         }
         self.refuse_query_read_while_deferred(def, "SaveAsXml")?;
-        self.query_save_as_with(
-            QueryReader::static_save(object),
-            def,
-            &[],
-            def.top,
-            "SaveAsXml",
-            args.get(1),
-        )
+        let qs = Self::static_save_variable(object);
+        self.query_save_as_with(QueryReader::static_save(object), def, &qs, "SaveAsXml", args.get(1))
     }
 
     /// `Query.SaveAsCsv(Number, OutStream)`: the query of that id with no filters. An id no query has writes nothing and
@@ -614,7 +607,8 @@ impl Session {
             al_builtins::assumptions::assume(*a);
         }
         self.refuse_query_read_while_deferred(def, "SaveAsCsv")?;
-        self.query_save_csv(QueryReader::static_save(object), def, &[], def.top, &args[1..])
+        let qs = Self::static_save_variable(object);
+        self.query_save_csv(QueryReader::static_save(object), def, &qs, &args[1..])
     }
 
     /// A read of query `def` by `method` (Open, Read, SaveAsXml, SaveAsJson or SaveAsCsv, of an instance or static) while an
@@ -633,8 +627,7 @@ impl Session {
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        filters: &[(usize, ColumnFilterState)],
-        top: i32,
+        qs: &Qs,
         args: &[Value],
     ) -> Result<Value, Signal> {
         // Format 0 answers No and writes nothing; formats 1 and 2 with an empty FormatArgument write the default file, and
@@ -680,7 +673,7 @@ impl Session {
                 ));
             }
         }
-        let (rows, _) = self.query_rows(run, def, filters)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs)?;
         // The file of corpus:"W7 Query Lifecycle"/SaveAsCsv_NonIntegerColumns (a Date column and a text with an accent) is 83 bytes
         // where this writes 81; which of the two accounts for the difference is not pinned, so neither is written.
         if rows.iter().any(|r| {
@@ -754,7 +747,7 @@ impl Session {
         write_routed(&blob, out.as_bytes(), Route::Stays);
         let len = blob.borrow().bytes.len();
         self.report.csv_written = Some((blob.clone(), len));
-        Ok(Value::Boolean(true))
+        self.query_save_answer(failed)
     }
 
     /// The value of column `column` in the row `Read` returned last.
@@ -1151,7 +1144,7 @@ impl Session {
     /// Execute permission and table reads are checked (the check of Query.Open, corpus:"LT Y24 Perm Execute"/Y24_P20_ExecuteTableDataOnly). What a static
     /// SaveAs of a query the set denies raises is not pinned: refused (docs/probes-needed.md, "Static Query.SaveAs under a
     /// set that denies the query").
-    fn query_rows(
+    pub(crate) fn query_rows(
         &mut self,
         run: QueryReader,
         def: &ir::Query,
