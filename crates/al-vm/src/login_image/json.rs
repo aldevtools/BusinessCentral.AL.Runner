@@ -25,6 +25,7 @@ pub(crate) struct JsonFrozen {
     unpinned: Option<&'static str>,
     unassigned_null: bool,
     added_scalar: bool,
+    left_behind: bool,
 }
 
 impl JsonFrozen {
@@ -42,6 +43,7 @@ impl JsonFrozen {
             unpinned: None,
             unassigned_null: false,
             added_scalar: false,
+            left_behind: false,
         }
     }
 }
@@ -134,6 +136,7 @@ impl Walker<'_> {
             unpinned: c.unpinned,
             unassigned_null: c.unassigned_null,
             added_scalar: c.added_scalar,
+            left_behind: c.left_behind,
         })
     }
 
@@ -252,6 +255,7 @@ impl Maker<'_> {
             unpinned: j.unpinned,
             unassigned_null: j.unassigned_null,
             added_scalar: j.added_scalar,
+            left_behind: j.left_behind,
         })
     }
 }

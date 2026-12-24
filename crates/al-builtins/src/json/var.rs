@@ -12,10 +12,10 @@
 //!   objects on the old node and its container keep it.
 //! - **A container holds the node** of a variable `Add`, `Insert`, `Set` or `Replace` gives it (`json.rs` `attachable`; a
 //!   node that is in a container already is copied). For a scalar, [`note_added`] records it: the place of the variable
-//!   ([`place_read`]) and what its other objects see after a write ([`before_repoint`]) are then the model's result.
+//!   ([`place_read`]) and what its other objects read after a write ([`repoint`]) are then the model's result.
 //!
-//! Measured: assumption `json-variable-object-and-node`. A step whose result is the one the pinned corpus has (no second
-//! object on the node, no second name on a container member) does not pass the assumption: see [`before_repoint`].
+//! Measured: assumption `json-variable-object-and-node`. A step whose result is the one the pinned corpus has does not
+//! pass it: a write whose left-behind objects nothing reads stays clean ([`repoint`], `note_read`).
 //!
 //! Entry points: `handle_of`, `node_handle`, `object_on`, `before_read`, `repoint`, `array_element_copy`.
 
@@ -30,9 +30,18 @@ use std::rc::Rc;
 
 /// The node the variable cell `cell` points at; a cell of another kind is answered as it is.
 pub fn node_handle(cell: &Handle) -> Handle {
-    match &*cell.borrow() {
+    let node = match &*cell.borrow() {
         LibraryValue::JsonVar(node) => node.clone(),
         _ => cell.clone(),
+    };
+    note_read(&node);
+    node
+}
+
+/// An object reads `node`: one a write left behind ([`repoint`]) holds the model's result.
+fn note_read(node: &Handle) {
+    if matches!(node.try_borrow().as_deref(), Ok(LibraryValue::Json(c)) if c.left_behind) {
+        assume(Assumption::JsonVariableObjectAndNode);
     }
 }
 
@@ -63,6 +72,7 @@ fn first_use(kind: &LibraryKind) -> Result<LibraryValue, Signal> {
         unpinned: None,
         unassigned_null: unassigned_null::on_first_use(kind),
         added_scalar: false,
+        left_behind: false,
     }))
 }
 
@@ -96,6 +106,7 @@ pub(super) fn handle_of(v: &Value) -> Result<Handle, Signal> {
         }
         None => return unsupported(format!("{kind} handle holding {}", cell.borrow().describe())),
     };
+    note_read(&node);
     match &*node.borrow() {
         LibraryValue::Json(JsonCell {
             unpinned: Some(why), ..
@@ -147,14 +158,17 @@ pub(super) struct Repoint {
     pub(super) in_container: bool,
     /// No other object and no container holds the old node: a write into it is the same result as a new node.
     pub(super) sole: bool,
+    /// Other objects stay on the old node, where only the model measures what they read.
+    leaves_objects: bool,
 }
 
 /// Looks at the object of `v` before a `ReadFrom` or `SetValue`. The pinned corpus has two results: a variable alone on
 /// its node shows the new content (every `ReadFrom` of the corpus), and a variable whose node sits in a container takes a
 /// node of its own while the container keeps what it holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken;
 /// corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`). The model adds what a second holder
-/// sees, so the assumption is passed when there is one: another object on a node outside a container or on a scalar a
-/// variable added (it keeps the old node), or another name of the object on a node inside a container (it follows).
+/// sees. Another name of the object on a node inside a container follows, and the write passes the assumption. Another
+/// object on a node outside a container, or on a scalar a variable added, keeps the old node: the assumption is passed
+/// when one reads it ([`repoint`]).
 pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
     let old = handle_of(v)?;
     let Value::Library(_, cell) = v else {
@@ -163,17 +177,12 @@ pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
     let in_container = in_container(&old);
     // The object's cell holds one strong reference to the node, `old` here is a second, a container holds a third.
     let other_objects = Rc::strong_count(&old) > 2 + usize::from(in_container);
-    let other_names = Rc::strong_count(cell) > RECEIVER_HOLDERS;
-    let only_the_model_measures = if in_container {
-        other_names || (other_objects && is_added_scalar(&old))
-    } else {
-        other_objects
-    };
-    if only_the_model_measures {
+    if in_container && Rc::strong_count(cell) > RECEIVER_HOLDERS {
         assume(Assumption::JsonVariableObjectAndNode);
     }
     Ok(Repoint {
         sole: !in_container && !other_objects,
+        leaves_objects: other_objects && (!in_container || is_added_scalar(&old)),
         in_container,
         old,
     })
@@ -196,8 +205,14 @@ pub(super) fn before_read(v: &Value) -> Result<Option<Repoint>, Signal> {
 }
 
 /// Gives the object of `v` the node `new`: every name of the object shows it, the other objects on the old node and its
-/// container keep the old one.
-pub(super) fn repoint(v: &Value, new: Handle) {
+/// container keep the old one. `before` is what [`before_repoint`] found, `None` for a variable never used.
+pub(super) fn repoint(v: &Value, before: Option<&Repoint>, new: Handle) {
+    if let Some(b) = before
+        && b.leaves_objects
+        && let LibraryValue::Json(c) = &mut *b.old.borrow_mut()
+    {
+        c.left_behind = true;
+    }
     if let Value::Library(_, cell) = v {
         *cell.borrow_mut() = LibraryValue::JsonVar(new);
     }

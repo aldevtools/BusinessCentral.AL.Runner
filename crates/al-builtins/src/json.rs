@@ -56,6 +56,9 @@ pub struct JsonCell {
     pub unassigned_null: bool,
     /// A scalar a variable holds and a container took as it is (`var::note_added`, the owner).
     pub added_scalar: bool,
+    /// A write moved one object off this node and left other objects on it, so what one of those reads here is only the
+    /// model's result ([`var`]).
+    pub left_behind: bool,
 }
 
 #[derive(Debug)]
@@ -107,6 +110,7 @@ pub fn unpinned_object(why: &'static str) -> Value {
         unpinned: Some(why),
         unassigned_null: false,
         added_scalar: false,
+        left_behind: false,
     })));
     object_on("JsonObject", h)
 }
@@ -118,6 +122,7 @@ fn new_handle(node: JsonNode) -> Handle {
         unpinned: None,
         unassigned_null: false,
         added_scalar: false,
+        left_behind: false,
     })))
 }
 
@@ -1285,7 +1290,7 @@ fn read_text_into(
         Some(b) if b.in_container => {}
         Some(b) => unassigned_null::copied(&b.old, &parsed),
     }
-    var::repoint(var, parsed);
+    var::repoint(var, before.as_ref(), parsed);
     Ok(Value::Boolean(true))
 }
 
@@ -1447,7 +1452,7 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
     if !before.in_container {
         unassigned_null::copied(&before.old, &fresh);
     }
-    var::repoint(v, fresh.clone());
+    var::repoint(v, Some(&before), fresh.clone());
     Ok(fresh)
 }
 

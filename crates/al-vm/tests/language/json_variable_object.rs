@@ -65,6 +65,20 @@ codeunit 50100 Marks {
         O.ReadFrom('{"a":1}'); G[1].ReadFrom('{"a":2}');
         exit(Format(O) + Format(G[1]));
     end;
+    procedure WriteWithATokenNobodyReads(): Text
+    var V: JsonValue; T: JsonToken;
+    begin
+        V.SetValue('b'); T := V.AsToken(); V.SetValue('m');
+        exit(Format(V));
+    end;
+    procedure WriteThroughTheLoopVariable(): Text
+    var A: JsonArray; T: JsonToken;
+    begin
+        A.ReadFrom('[{"n":1},{"n":2}]');
+        foreach T in A do
+            T.ReadFrom('"x"');
+        exit(Format(A));
+    end;
     local procedure TextOf(T: JsonToken) Out: Text
     begin
         T.WriteTo(Out);
@@ -115,4 +129,13 @@ fn the_pinned_writes_stay_clean() {
     let clean = |out: &str| (out.to_string(), false);
     assert_eq!(run("AddTwiceWithASet"), clean(r#""m"{"g":"b","h":"m"}"#));
     assert_eq!(run("WriteThroughAMemberToken"), clean(r#""m"g{"g":"b"}"#));
+}
+
+/// The result only the model measures is what the token left behind reads (corpus:"LT JsT Value Setters"/ValueAsToken writes
+/// with such a token, corpus:"W4 Xml Options Tests"/ForeachJsonArray_ReassignTheLoopVariable through a `foreach`).
+#[test]
+fn a_write_whose_result_nothing_left_behind_reads_stays_clean() {
+    let clean = |out: &str| (out.to_string(), false);
+    assert_eq!(run("WriteWithATokenNobodyReads"), clean(r#""m""#));
+    assert_eq!(run("WriteThroughTheLoopVariable"), clean(r#"[{"n":1},{"n":2}]"#));
 }

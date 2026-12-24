@@ -728,7 +728,9 @@ impl Session {
             }
         }
         let item = match &f.locals[site.items as usize] {
-            Value::Array(items) => items.borrow().get(i as usize).cloned(),
+            // The snapshot gives its item away, so that a Json loop variable is not counted as a second name of the object
+            // (al-builtins `json/var.rs`).
+            Value::Array(items) => (items.borrow_mut().get_mut(i as usize)).map(|v| std::mem::replace(v, Value::Null)),
             _ => None,
         };
         let Some(item) = item else { return Ok(false) };
