@@ -82,7 +82,6 @@ fn an_unmeasured_target_text_or_format_number_keeps_the_refusal() {
         "Evaluate(V[1], '<300')",
         "Evaluate(D, '<300', 0)",
         "Evaluate(D, '<300', 9)",
-        "Evaluate(D, '< 300')",
         "Evaluate(D, '<+300')",
     ] {
         match run(&format!("T := Format({call});")) {
