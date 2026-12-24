@@ -267,15 +267,20 @@ impl Session {
         if !self.rec_view_is(host, 0) {
             return Ok(None);
         }
+        let shaped = |o: &&Open| o.route == route && o.asks == asks;
+        let possible: Vec<&'static Cell> = (CELLS.iter())
+            .filter(|c| {
+                (c.read == OpenRead::HostOwn) == host_own
+                    && c.opens.iter().any(|o| shaped(&o))
+                    && self.cell_objects_are(host, part, c)
+            })
+            .collect();
+        if possible.is_empty() {
+            return Ok(None);
+        }
         let host_rec = self.page_rec(host);
         let rows = self.stored_rows_passing(&host_rec, Vec::new())?;
-        Ok(CELLS.iter().find(|c| {
-            (c.read == OpenRead::HostOwn) == host_own
-                && c.opens
-                    .iter()
-                    .any(|o| o.route == route && o.asks == asks && o.rows == rows)
-                && self.cell_objects_are(host, part, c)
-        }))
+        Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows == rows)))
     }
 
     /// Whether the host's and the part's pages, their tables and the procedures they call read as `cell`'s.
