@@ -433,3 +433,41 @@ fn own_area_expression_open_whose_runs_leave_nothing_is_not_flagged() {
         "{hits:?}"
     );
 }
+
+/// `FieldCaption` of a literal class without a comma that no subscriber answers is in no corpus case: the read carries the
+/// assumption (`field_caption_checked` in al-vm's translations/class_field.rs).
+#[test]
+fn a_field_caption_of_a_literal_class_without_a_comma_is_flagged() {
+    let source = r#"
+codeunit 42 "Caption Class" { [IntegrationEvent(false, false)] procedure OnResolveCaptionClass(CaptionArea: Text; CaptionExpr: Text; Language: Integer; var Caption: Text; var Resolved: Boolean) begin end; }
+
+table 50411 "No Comma Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Named; Decimal) { CaptionClass = 'TSTNC'; }
+    }
+}
+
+codeunit 50415 T
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Read()
+    var
+        Row: Record "No Comma Row";
+    begin
+        Error('cap=%1', Row.FieldCaption(Named));
+    end;
+}
+"#;
+    assert_measured(
+        source,
+        "Read",
+        Outcome::Fail("cap=TSTNC".into()),
+        true,
+        "a literal without a comma",
+    );
+}
