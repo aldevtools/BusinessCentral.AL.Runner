@@ -22,6 +22,7 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
+use al_builtins::read_isolation::ReadIsolation;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::{Store, TableDef};
@@ -561,8 +562,16 @@ impl Session {
         match args.first() {
             None => {
                 let r = rec.borrow();
-                let i = if is_iso {
-                    r.read_isolation
+                let i = if is_iso && r.read_isolation.found_for_update() {
+                    // A FindSet(true) on a database table answers UpdLock from then on, whatever level was assigned before
+                    // (corpus PR 2060, record/filters/ByValueHandOnView.al `A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`).
+                    // A record whose assigned level is UpdLock answers it without the assumption.
+                    if r.read_isolation.assigned() != ISOLATION_UPDLOCK {
+                        assume(Assumption::FindsetForUpdateReadIsolation);
+                    }
+                    ISOLATION_UPDLOCK
+                } else if is_iso {
+                    r.read_isolation.assigned()
                 } else {
                     r.security_filtering_read()?
                 };
@@ -571,8 +580,8 @@ impl Session {
             Some(Value::Option(i, _)) => {
                 let mut r = rec.borrow_mut();
                 if is_iso {
-                    let before = r.read_isolation;
-                    r.read_isolation = *i;
+                    let before = r.read_isolation.assigned();
+                    r.read_isolation = ReadIsolation::level(*i);
                     // The ASSIGNMENT of UpdLock or RepeatableRead on a database table opens the write transaction, the
                     // read under it does not (corpus:"Test Codeunit Run Write Tx"/RN_ReadIsolation_WriteTransactionState `updlock_set`,
                     // corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockRead, corpus:"Test Codeunit Run Write Tx"/RN_GuardedRun_AfterUpdLockSetWithoutRead; corpus PR 896 corpus:"LT NP4 Misc Tests" Y9_UpdLock_SetAfterCommit_FirstRead,
@@ -810,7 +819,7 @@ impl Session {
                 let temporary = rec.borrow().temporary;
                 self.lock_table_wait_check(t, temporary, args, crate::lock_table_wait::LockVia::Record)?;
                 // LockTable sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                rec.borrow_mut().read_isolation = 0;
+                rec.borrow_mut().read_isolation = Default::default();
                 // On a database table it starts the write transaction, on a temporary one not
                 // (corpus:"Test Codeunit Run Write Tx"/RN_LockTable_WriteTransactionState, corpus:"Test Codeunit Run Write Tx"/RN_LockTable_Temporary_WriteTransactionState RN_LockTable_WriteTransactionState, _Temporary_).
                 if !rec.borrow().temporary {
@@ -1709,7 +1718,13 @@ impl Session {
         let mut r = rec.borrow_mut();
         let same_table = src_table == t.object as usize;
         if init_pk && same_table {
+            // The version comes over, not the SystemId of its row: BC compares Rec's with the one of the row the buffer held
+            // before, and with none when the source holds no version (corpus PR 2555, not yet pinned: `GetTfKey`,
+            // `InsTfKey`, `TfKeyGet`, `GetTfKeyFresh`).
+            let version = crate::version_entry::row_version(t, &src_fields);
+            let row_id = (r.row_id.filter(|_| version != 0)).map(|(_, id)| (version, id));
             r.take_buffer_marks(&src.borrow());
+            r.row_id = row_id;
         }
         crate::platform::relation_field_no_readers::transferred(
             &engine,
@@ -2025,135 +2040,6 @@ impl Session {
             .and_then(|f| f.declared_in)
             .map_or(t.object as usize, |o| o as usize);
         objects[declared].app
-    }
-
-    fn transfer_type_mismatch(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: &[(usize, Value)],
-    ) -> Option<Signal> {
-        let objects = &self.engine.program.objects;
-        if objects[t.object as usize].app != objects[from.object as usize].app {
-            return None;
-        }
-        let name = |ty: &RtType| match ty {
-            RtType::Integer => Some("Integer"),
-            RtType::Decimal => Some("Decimal"),
-            RtType::BigInteger => Some("BigInteger"),
-            RtType::Code(_) => Some("Code"),
-            RtType::Text(_) => Some("Text"),
-            RtType::Boolean => Some("Boolean"),
-            RtType::Option(_) => Some("Option"),
-            RtType::Date => Some("Date"),
-            RtType::DateTime => Some("DateTime"),
-            _ => None,
-        };
-        let (to_ty, from_ty) = (name(&t.fields[dp].ty)?, name(&from.fields[sp].ty)?);
-        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText.
-        // Boolean or Integer into Decimal, Option into Integer, Date into DateTime, Decimal into Boolean:
-        // corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal S1, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p33, p40, p42, p44, p45.
-        if !matches!(
-            (to_ty, from_ty),
-            ("Integer" | "BigInteger", "Decimal")
-                | ("Code", "Integer")
-                | ("Text", "Boolean")
-                | ("Boolean", "Text")
-                | ("Decimal", "Boolean" | "Integer")
-                | ("Integer", "Option")
-                | ("DateTime", "Date")
-                | ("Boolean", "Decimal")
-                // Two extension fields of one app: corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp (corpus master 3eb812ed).
-                | ("Code", "Boolean")
-        ) {
-            return None;
-        }
-        let caption_is_name = |o: usize| {
-            let obj = &objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return None;
-        }
-        let mut r = rec.borrow_mut();
-        // The fields before the one that fails are copied (`load-fields-written`).
-        if !updates.is_empty() {
-            crate::partial::note_buffer_write(&mut r);
-        }
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        Some(crate::transactions::al_error_code(
-            &format!(
-                "The following fields must have the same type:\\\\Field: {to} <-- {src}\\Table: {} <-- {}\\Type: {to_ty} <-- {from_ty}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        ))
-    }
-
-    /// A Text or Code value longer than the target Text field: DB:TypeMisMatch with the size text, the target field keeps its value,
-    /// and the fields copied before it stay copied (record/crud/P130TransferTypes.al:424-480
-    /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; :366 for the text; record/transferfields-cross-app/
-    /// corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
-    /// whose caption differs is not pinned.
-    fn transfer_too_small(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: Vec<(usize, Value)>,
-    ) -> Signal {
-        let caption_is_name = |o: usize| {
-            let obj = &self.engine.program.objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return Signal::Unsupported(
-                "the TransferFields size error of a field or table whose caption is not its name (not pinned)".into(),
-            );
-        }
-        let mut r = rec.borrow_mut();
-        // The fields before the one that fails are copied (`load-fields-written`).
-        if !updates.is_empty() {
-            crate::partial::note_buffer_write(&mut r);
-        }
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
-        let kind = |ty: &RtType| match ty {
-            RtType::Text(Some(n)) => format!("Text{n}"),
-            RtType::Code(Some(n)) => format!("Code{n}"),
-            _ => "Text0".into(),
-        };
-        let (from_len, to_len) = (kind(&from.fields[sp].ty), kind(&t.fields[dp].ty));
-        crate::transactions::al_error_code(
-            &format!(
-                "The contents of the {src} field cannot be copied to the {to} field because the size of the {to} field is too small.\\\\Type: {to_len} <-- {from_len}\\Field: {to} <-- {src}\\Table: {} <-- {}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        )
     }
 
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is
@@ -2502,6 +2388,8 @@ impl Session {
             let copy = {
                 let r = rec.borrow();
                 RecordState {
+                    row_id: (self.engine.tables[r.table as usize].as_deref())
+                        .and_then(|t| crate::version_entry::held_row(t, &row)),
                     fields: row.into(),
                     // The caller's filters and current key stay: the Rec and xRec of the modify events show them (corpus
                     // corpus:"LT K12 XRec Modify Event"/Y7408_Matrix_ModifyFalse_ModifyAll_Rename#'ModifyAll(true) under a filter' `ModifyAll(true) under a filter`, al-runner issue 7408).
@@ -2881,6 +2769,14 @@ impl Session {
 pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;
+
+/// FindSet(ForUpdate = true) on a database table, also one that finds nothing: `ReadIsolation()` answers from it.
+pub(crate) fn note_find_for_update(rec: &RefCell<RecordState>, method: RecordOp, args: &[Value]) {
+    let mut r = rec.borrow_mut();
+    if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) && !r.temporary {
+        r.read_isolation.note_find_for_update();
+    }
+}
 
 /// What a table field's caption read gives for field `pos` (see `Session::field_caption_written`).
 pub(crate) enum WrittenCaption {
