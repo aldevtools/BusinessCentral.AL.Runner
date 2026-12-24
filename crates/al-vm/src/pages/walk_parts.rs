@@ -4,7 +4,7 @@
 //!
 //! what a host's parts read at each row a GoToKey or GoToRecord walk passes: a Document host's parts
 //! (corpus:"LT QJ Part Propagation Tests"), the empty part of a List host in a cell of corpus pull request 1378,
-//! and the part of a Card host at a repeated GoToRecord (corpus:"PG PRC Tests")
+//! and the part of a Card host at a GoToRecord to a later row and at its repeat (corpus:"PG PRC Tests")
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `rows.rs` `page_go_to_key`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).
@@ -21,7 +21,7 @@ pub(super) enum WalkParts {
     /// A top-level List host whose ListPart showed no row and landed in a cell of a host with the page triggers of probe 1378, at
     /// a GoToRecord that is the test's first call since the open (`Session::passed_row_cell`).
     TriggerCellList,
-    /// The logging cells' cards at a GoToRecord onto a later host row, where the host stands already
+    /// The logging cells' cards at a second GoToRecord onto a later host row, where the host stands then
     /// (`part_kept_view.rs` `goto_walk_reads_parts`): their part follows each row the walk passes.
     GoToRecordAgain,
     /// The same cards at the GoToRecord that first walks from the first row to that row.

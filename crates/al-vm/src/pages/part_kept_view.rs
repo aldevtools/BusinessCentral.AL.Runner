@@ -395,6 +395,14 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(host);
+        // Every cell's host view was in the primary key, ascending, not MarkedOnly.
+        let plain = {
+            let r = rec.borrow();
+            r.key == 0 && r.ascending && !r.marked_only
+        };
+        if !plain {
+            return Ok(None);
+        }
         let table = self.table(&rec)?;
         let used = self.ret_used;
         let rows = self.view_rows(&rec, usize::MAX);

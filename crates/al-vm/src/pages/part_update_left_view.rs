@@ -263,11 +263,14 @@ impl Session {
         target: Option<&ControlTarget>,
         field_read: bool,
     ) -> Result<(), Signal> {
-        if !(field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals)) {
-            st.borrow_mut().left_view_row_held = false;
-        } else if self.read_right_after_host_step(st, m, target)? {
+        if (field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals))
+            && self.read_right_after_host_step(st, m, target)?
+        {
             assume(Assumption::PartLeftViewTestFilter);
             return Ok(());
+        }
+        if !field_read {
+            st.borrow_mut().left_view_row_held = false;
         }
         let waits = {
             let s = st.borrow();
