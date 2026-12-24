@@ -175,6 +175,30 @@ fn a_form_the_corpus_does_not_measure_stays_refused() {
     assert!(!out.contains("Page.Update"), "{out}");
 }
 
+/// A report's data item and an XMLport's elements are globals of the object that no `var` section declares.
+#[test]
+fn an_implicit_variable_of_a_report_or_xmlport_stays_refused() {
+    let report = "report 50100 P { dataset { dataitem(Item; T) { } }";
+    let xmlport = "xmlport 50100 P { schema { textelement(Root) { tableelement(Item; T) { } } }";
+    for (object, statement, served) in [
+        (report, "Item.Get := 2", false),
+        (report, "Item.FindSet := true", false),
+        (report, "Run1.Run := Item", false),
+        (report, "Own.Get := 2", true),
+        (report, "Run1.Run := Own", true),
+        (xmlport, "Item.Get := 2", false),
+        (xmlport, "Root.Split := ','", false),
+        (xmlport, "Own.Get := 2", true),
+    ] {
+        let (ws, l) = lower_src(&format!(
+            "{OBJECTS} {object} var Own: Record T; Run1: Codeunit Runner; procedure Q() begin {statement}; end; }}"
+        ));
+        let out = routine(&ws, &l, "P", "Q");
+        assert_eq!(!out.starts_with("REFUSED"), served, "{statement}: {out}");
+        assert!(served || out.contains("is not assignable"), "{statement}: {out}");
+    }
+}
+
 /// The diagnostics of `statement` in a codeunit's procedure, without their places.
 fn diagnostics(statement: &str) -> Vec<String> {
     let src = format!("{OBJECTS} codeunit 50100 C {{ procedure P() var {VARS} begin {statement}; end; }}");

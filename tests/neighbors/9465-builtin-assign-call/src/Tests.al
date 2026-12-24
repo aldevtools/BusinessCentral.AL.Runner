@@ -474,6 +474,23 @@ codeunit 50113 "NB AC Kept"
     end;
 
     [Test]
+    procedure Get_ReportDataItem()
+    begin
+        Seed();
+        Report.Run(Report::"NB AC Data Item");
+    end;
+
+    [Test]
+    procedure Split_XmlPortElement()
+    var
+        Row: Record "NB AC Blob Row";
+        Out: OutStream;
+    begin
+        Row.Data.CreateOutStream(Out);
+        Xmlport.Export(Xmlport::"NB AC Element", Out);
+    end;
+
+    [Test]
     procedure RunRec_TableProcedure()
     var
         Row: Record "NB AC Row";

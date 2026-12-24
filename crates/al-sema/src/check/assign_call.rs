@@ -132,12 +132,16 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `node`, which is typed and is the target's receiver or the right side, is the name of a variable or parameter
-    /// (no field, element, call result or `this`), or the implicit `Rec` or `xRec` where the forms are measured.
+    /// Whether `node`, which is typed and is the target's receiver or the right side, is the name of a declared variable or
+    /// parameter (no field, element, call result or `this`), or the implicit `Rec` or `xRec` where the forms are measured.
     fn measured_variable(&self, sc: &Scope, node: &SyntaxNode, receiver: &str, method: &str) -> bool {
         let Some(own) = self.own_record(sc, node) else {
             return node.kind() == SyntaxKind::NameRef
-                && matches!(self.res_at(sc, node), Some(Res::Local(_) | Res::Global(_)));
+                && match self.res_at(sc, node) {
+                    Some(Res::Local(_)) => true,
+                    Some(Res::Global(name)) => self.declares_variable(sc, name),
+                    _ => false,
+                };
         };
         // Corpus PR 2737, the `RecTarget_`, `XRecTarget_` and `RunTarget_` tests of codeunit 69451.
         matches!(
@@ -150,6 +154,15 @@ impl Checker<'_> {
             ) | ("xrec", "Record", "Get", ObjKind::Table | ObjKind::Page)
                 | ("rec", "Codeunit", "Run", ObjKind::Page)
         )
+    }
+
+    /// Whether the object's own `var` sections declare `name` (lower case). The other globals are implicit: a report's data
+    /// item, an XMLport's element, a request page's variable. Nothing measures the forms on them.
+    fn declares_variable(&self, sc: &Scope, name: &str) -> bool {
+        self.ws
+            .object_ast(sc.oi)
+            .var_decls()
+            .any(|v| v.names().iter().any(|n| n.to_lowercase() == name))
     }
 
     /// `rec` or `xrec` when `node` is the implicit record of the object's code.

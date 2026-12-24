@@ -96,6 +96,22 @@ table 50103 "NB AC XRec Row"
     end;
 }
 
+table 50104 "NB AC Blob Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Data; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
 codeunit 50104 "NB AC Own Get Runner"
 {
     TableNo = "NB AC Row";
@@ -458,6 +474,45 @@ pageextension 50102 "NB AC Own Rec Ext" extends "NB AC Own Rec Card"
                 trigger OnAction()
                 begin
                     Rec.Get := 2;
+                end;
+            }
+        }
+    }
+}
+
+// A data item and an XMLport's elements are variables that no var section declares.
+report 50100 "NB AC Data Item"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Item; "NB AC Row")
+        {
+            trigger OnAfterGetRecord()
+            begin
+                Item.Get := 2;
+                CurrReport.Break();
+            end;
+        }
+    }
+}
+
+xmlport 50100 "NB AC Element"
+{
+    Direction = Export;
+
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(Line)
+            {
+                trigger OnBeforePassVariable()
+                begin
+                    Line := 'a,b';
+                    Line.Split := ',';
                 end;
             }
         }
