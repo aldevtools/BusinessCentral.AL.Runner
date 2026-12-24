@@ -23,3 +23,7 @@ GCS Tests::RecZ_Descending_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start 
 GCS Tests::NoRec_TableNo_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start TableNo codeunit without a record
 GCS Tests::NoRec_InTryFunction_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start inside a TryFunction
 GCS Tests::RecRefZ_DbMarkHeld_Ends	ASSUMED guarded-run-consistent-start Variant holding a RecordRef
+GCS Tests::NoRec_InTryFunction_ThenCommit_Ends	ASSUMED guarded-run-consistent-start BC 29 keeps the mark after a start inside a TryFunction, 27 and 28 leave none
+GCS Tests::NoRec_UnusedTryFunction_ThenCommit_Ends	ASSUMED guarded-run-consistent-start the error leaves the TryFunction, the rollback clears the mark
+GCS Tests::NoRec_InTryFunction_ThenRun_Ends	ASSUMED guarded-run-consistent-start a second run after the start inside a TryFunction
+GCS Tests::OuterRun_InnerTryRaises_Ends	ASSUMED guarded-run-consistent-start the outer run ends after its inner start inside a TryFunction

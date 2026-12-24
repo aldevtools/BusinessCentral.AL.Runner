@@ -1,6 +1,7 @@
 //! What a Consistent(false) mark that is still held does to a guarded `Codeunit.Run` as it starts, and to a Commit.
 //!
-//! A guarded run raises DB:TableInConsistent before OnRun, naming the table marked first; no mark is left
+//! A guarded run raises DB:TableInConsistent before OnRun, naming the table marked first; no mark is left, except
+//! inside a TryFunction on the versions `al_version::try_used_run_keeps_held_mark` gives, where it stays held
 //! (errors/ConsistentGuardedRunRecArg.al, codeunit 99574 "GRA Tests": NoRec_CallerMarks_Ends :3378,
 //! RecZTwo_CallerMarks_Fails :1944; assumption `guarded-run-consistent-start` for the starts only corpus PR 2622 measures).
 //! Keeps main's answer (the end check of `guarded_run_end_marks`): a page background worker, install and upgrade code, and a
@@ -12,7 +13,7 @@
 use super::page_args::ArgFields;
 use super::{ConsistentMark, MarkState};
 use crate::Session;
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_builtins::builtin_id::ids;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
@@ -99,10 +100,19 @@ impl Session {
             assume(Assumption::GuardedRunConsistentStart);
         }
         let error = self.inconsistent_error(table);
-        self.tx.open.inconsistent.clear();
+        if !self.start_error_keeps_marks() {
+            self.tx.open.inconsistent.clear();
+        }
         // The run begins and ends here.
         self.note_sequence_tx_run(true, true);
         Err(error)
+    }
+
+    /// Whether the marks stay held after that error: inside a TryFunction, on the versions whose BC keeps them (corpus PR 2622,
+    /// GCMStart.Codeunit.al T_tryused_*; assumption `guarded-run-consistent-start`, which every such start runs through).
+    fn start_error_keeps_marks(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        self.tx.try_depth > 0 && inherited_in(target, al_version::try_used_run_keeps_held_mark(target))
     }
 
     /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After

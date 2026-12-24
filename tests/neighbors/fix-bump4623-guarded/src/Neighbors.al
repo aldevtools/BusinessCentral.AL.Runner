@@ -143,6 +143,30 @@ codeunit 50149 "GCS Outer Marks"
     end;
 }
 
+// Marks GCS X, then runs GCS Inner N guarded inside a TryFunction whose result is used.
+codeunit 50155 "GCS Outer Try"
+{
+    trigger OnRun()
+    var
+        L: Codeunit "GCS Log";
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        L.Log('outer');
+        X.Consistent(false);
+        Ok := TryInner();
+        L.Log('try=' + Format(Ok));
+    end;
+
+    [TryFunction]
+    local procedure TryInner()
+    var
+        Ok: Boolean;
+    begin
+        Ok := Codeunit.Run(Codeunit::"GCS Inner N");
+    end;
+}
+
 codeunit 50150 "GCS Tests"
 {
     Subtype = Test;
@@ -550,6 +574,71 @@ codeunit 50150 "GCS Tests"
         Ok: Boolean;
     begin
         Ok := RunN();
+    end;
+
+    // After a start inside a TryFunction: what a later Commit and run find (BC 29 keeps the mark).
+    [Test]
+    procedure NoRec_InTryFunction_ThenCommit_Ends()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        Ok := TryRunN();
+        Msg := 'try=' + Format(Ok) + ' ' + Outcome();
+        asserterror
+        begin
+            Commit();
+            Error('COMMITTED');
+        end;
+        Msg += ' | commit ' + GetLastErrorCode() + ' ' + CopyStr(GetLastErrorText(), 1, 80);
+        Error(Msg);
+    end;
+
+    [Test]
+    procedure NoRec_UnusedTryFunction_ThenCommit_Ends()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        asserterror TryRunN();
+        Msg := Outcome();
+        asserterror
+        begin
+            Commit();
+            Error('COMMITTED');
+        end;
+        Msg += ' | commit ' + GetLastErrorCode() + ' ' + CopyStr(GetLastErrorText(), 1, 80);
+        Error(Msg);
+    end;
+
+    [Test]
+    procedure NoRec_InTryFunction_ThenRun_Ends()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        Ok := TryRunN();
+        asserterror Ok := RunN();
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    [Test]
+    procedure OuterRun_InnerTryRaises_Ends()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Outer Try");
+        Msg := Outcome();
+        Error(Msg);
     end;
 
     // A Variant that holds a RecordRef of the argument's table.
