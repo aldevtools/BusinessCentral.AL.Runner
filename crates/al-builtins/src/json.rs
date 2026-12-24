@@ -1228,11 +1228,7 @@ fn read_text_into(
     };
     // A variable never used takes the node that was read as its first content; a text that does not read leaves it with
     // the empty content of a first use, as any other method does.
-    let before = if var::never_used(var) {
-        None
-    } else {
-        Some(var::before_repoint(var)?)
-    };
+    let before = var::before_read(var)?;
     let syntax = match parse_by(text, reader, Some(ReadInto::of(want))) {
         Ok(syntax) => syntax,
         Err(e) => {

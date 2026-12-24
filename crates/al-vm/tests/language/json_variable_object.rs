@@ -43,6 +43,28 @@ codeunit 50100 Marks {
         R.ReadFrom('{"g":"b"}'); R.Get('g', T); Same := T; T.ReadFrom('"m"');
         exit(TextOf(T) + TextOf(Same) + Format(R));
     end;
+    procedure ReadIntoACopyOfAnUnusedElement(): Text
+    var G: array[2] of JsonObject; L: array[2] of JsonObject;
+    begin
+        CopyArray(L, G, 1); L[1].ReadFrom('{"a":1}');
+        exit(Format(G[1]) + Format(L[1]));
+    end;
+    procedure ReadIntoAnUnusedElementPassedByValue(): Text
+    var G: array[2] of JsonObject;
+    begin
+        exit(ReadInCallee(G) + Format(G[1]));
+    end;
+    local procedure ReadInCallee(A: array[2] of JsonObject): Text
+    begin
+        A[1].ReadFrom('{"a":1}');
+        exit(Format(A[1]));
+    end;
+    procedure ReadIntoAnUnusedVariable(): Text
+    var G: array[2] of JsonObject; O: JsonObject;
+    begin
+        O.ReadFrom('{"a":1}'); G[1].ReadFrom('{"a":2}');
+        exit(Format(O) + Format(G[1]));
+    end;
     local procedure TextOf(T: JsonToken) Out: Text
     begin
         T.WriteTo(Out);
@@ -72,6 +94,19 @@ fn a_write_to_a_member_that_two_names_share_is_flagged() {
 #[test]
 fn the_path_of_an_added_value_is_flagged() {
     assert_eq!(run("PathOfAdded"), ("g".into(), true));
+}
+
+/// The copy and the source are two objects on a node without content, so the one that is not read into keeps it.
+#[test]
+fn a_read_into_one_of_two_objects_on_an_unused_node_is_flagged() {
+    let flagged = |out: &str| (out.to_string(), true);
+    assert_eq!(run("ReadIntoACopyOfAnUnusedElement"), flagged(r#"{}{"a":1}"#));
+    assert_eq!(run("ReadIntoAnUnusedElementPassedByValue"), flagged(r#"{"a":1}{}"#));
+}
+
+#[test]
+fn a_read_into_a_variable_alone_on_its_node_stays_clean() {
+    assert_eq!(run("ReadIntoAnUnusedVariable"), (r#"{"a":1}{"a":2}"#.into(), false));
 }
 
 /// corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime; corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken.

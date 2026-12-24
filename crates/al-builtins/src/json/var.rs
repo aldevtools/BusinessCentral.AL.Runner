@@ -17,7 +17,7 @@
 //! Measured: assumption `json-variable-object-and-node`. A step whose result is the one the pinned corpus has (no second
 //! object on the node, no second name on a container member) does not pass the assumption: see [`before_repoint`].
 //!
-//! Entry points: `handle_of`, `node_handle`, `object_on`, `repoint`, `array_element_copy`.
+//! Entry points: `handle_of`, `node_handle`, `object_on`, `before_read`, `repoint`, `array_element_copy`.
 
 use super::{Handle, JsonCell, JsonNode, Scalar, unassigned_null};
 use crate::assumptions::{Assumption, assume};
@@ -177,6 +177,22 @@ pub(super) fn before_repoint(v: &Value) -> Result<Repoint, Signal> {
         in_container,
         old,
     })
+}
+
+/// [`before_repoint`] for a `ReadFrom`, which a variable never used takes as its first content: `None` for such a
+/// variable. `CopyArray` or an array passed by value put a second object on its node ([`array_element_copy`]), which keeps
+/// that node, so the assumption is passed.
+pub(super) fn before_read(v: &Value) -> Result<Option<Repoint>, Signal> {
+    if !never_used(v) {
+        return before_repoint(v).map(Some);
+    }
+    if let Value::Library(_, cell) = v
+        && let LibraryValue::JsonVar(node) = &*cell.borrow()
+        && Rc::strong_count(node) > 1
+    {
+        assume(Assumption::JsonVariableObjectAndNode);
+    }
+    Ok(None)
 }
 
 /// Gives the object of `v` the node `new`: every name of the object shows it, the other objects on the old node and its
