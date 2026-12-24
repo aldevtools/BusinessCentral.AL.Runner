@@ -67,13 +67,16 @@ impl PartControl {
             && !self.extension
     }
 
-    /// An unlinked part with a literal `Editable = true` on a Card without a source table (Ctl_Empty_OpenEdit `CardTrue`).
-    fn unlinked_true_cells(&self) -> bool {
-        self.card_host
-            && !self.host_has_source
+    /// A part whose CardPart without a row reads `Editable()` No, beside the `const(..)` ones: unlinked with a literal
+    /// `Editable = true` on a Card that stands on no record or has no source table (the A cells with EDT, a Provider or not;
+    /// Ctl_Empty_OpenEdit `CardTrue`), or linked by `filter(..)` only on a Card without a source table (the BF cells).
+    fn no_row_reads_no_cells(&self) -> bool {
+        let unlinked = self.card_host
             && self.link == Link::None
             && self.props == Props::EditableTrue
             && !self.extension
+            && (!self.host_has_source || self.host.borrow().cursor == Cursor::None);
+        unlinked || (self.link == Link::Filter && !self.host_has_source && self.fixed_link_cells())
     }
 }
 
@@ -84,7 +87,7 @@ impl Session {
         self.part_without_link(child).is_some()
     }
 
-    fn part_without_link(&self, child: &St) -> Option<PartControl> {
+    pub(super) fn part_without_link(&self, child: &St) -> Option<PartControl> {
         self.part_with_cells(child)
             .filter(|pc| pc.host.borrow().cursor == Cursor::None)
     }
@@ -119,11 +122,8 @@ impl Session {
             (_, [] | [("deleteallowed", "false")] | [("delayedinsert", "true")]) => true,
             (true, [("autosplitkey", "true"), ("delayedinsert", "true")]) => true,
             (false, [("insertallowed", "false")]) => true,
-            // Only the page's own triggers can fill the table: what a procedure fills after the open reads otherwise (TMPH).
-            (_, [("sourcetabletemporary", "true")]) => page
-                .page
-                .as_ref()
-                .is_some_and(|p| p.extensions.is_empty() && p.triggers.len() == page.routines.len()),
+            // Whoever fills the table, a trigger, a subscriber or a procedure of the page (TRG, S, M and PRC cells).
+            (_, [("sourcetabletemporary", "true")]) => page.page.as_ref().is_some_and(|p| p.extensions.is_empty()),
             _ => false,
         }
     }
@@ -507,7 +507,7 @@ impl Session {
             && st.borrow().cursor == Cursor::None
             && (self.part_without_link(st).is_some_and(|pc| !pc.list_part)
                 || self.measured_host_part(st, false).is_some_and(|pc| {
-                    !pc.list_part && (self.const_part_with_cells(&pc, st) || pc.unlinked_true_cells())
+                    !pc.list_part && (self.const_part_with_cells(&pc, st) || pc.no_row_reads_no_cells())
                 }))
     }
 }

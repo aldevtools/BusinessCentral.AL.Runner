@@ -45,6 +45,7 @@
 //! Every other host, route, part, link, part control or area keeps the earlier answer: a FactBox part reads every field No
 //! on BC (CardPartNoRowNeighbours.al `FactBox NYNNNNN`, al-runner issue 10797), which the runner does not serve.
 
+mod find_without_link;
 mod held_lines;
 mod no_row;
 pub(crate) use held_lines::HeldLines;
@@ -62,6 +63,8 @@ enum Link {
     Const,
     /// `const(..)` entries together with `filter(..)` entries.
     ConstAndFilter,
+    /// `filter(..)` entries only.
+    Filter,
     Other,
 }
 
@@ -101,6 +104,15 @@ impl PartControl {
     /// A part control with neither Editable nor Enabled, not added by a page extension.
     fn plain(&self) -> bool {
         self.props == Props::None && !self.extension
+    }
+
+    /// A part of a Card linked by `const(..)` or `filter(..)` entries, without a property or with the literal `Editable = true`,
+    /// not added by a page extension (the BC, BCF, BZ and BF cells).
+    fn fixed_link_cells(&self) -> bool {
+        self.card_host
+            && matches!(self.link, Link::Const | Link::ConstAndFilter | Link::Filter)
+            && matches!(self.props, Props::None | Props::EditableTrue)
+            && !self.extension
     }
 
     /// A part of a Card with a source table, linked by `field(..)` entries, not added by a page extension, opened with
@@ -204,7 +216,8 @@ impl Session {
             return Ok(false);
         };
         let part_control = (matches!(pc.link, Link::None | Link::Const) && pc.plain())
-            || ((pc.card_host || pc.document_host) && pc.link == Link::None && !pc.extension && pc.matrix_props());
+            || ((pc.card_host || pc.document_host) && pc.link == Link::None && !pc.extension && pc.matrix_props())
+            || pc.fixed_link_cells();
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()
@@ -294,7 +307,8 @@ fn link_of(control: &ir::Control) -> Link {
         (false, false) if fields => Link::Field,
         (false, true) if fields => Link::FieldWithView,
         (false, false) if consts => Link::Const,
-        (false, false) if fixed && !l.consts.is_empty() => Link::ConstAndFilter,
+        (false, false) if fixed && l.consts.is_empty() => Link::Filter,
+        (false, false) if fixed => Link::ConstAndFilter,
         _ => Link::Other,
     }
 }

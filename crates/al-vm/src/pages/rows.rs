@@ -2370,6 +2370,9 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
+        if let Some(answer) = self.find_field_without_link(st, how, idx, &wanted)? {
+            return Ok(answer);
+        }
         let origin = self.row_key(&self.page_rec(st))?;
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
