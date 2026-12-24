@@ -9,15 +9,24 @@ use al_testrun::Outcome;
 /// `M<name>` (plain and MultiLine), read as `same` by a standalone probe app (assumption `report-html-rendered-text`).
 const SAME: &[(&str, &str)] = &[
     ("Lone", ""),
-    ("EditExprYes", "Editable = not Flag; trigger OnValidate() begin Hits += 1; end;"),
+    (
+        "EditExprYes",
+        "Editable = not Flag; trigger OnValidate() begin Hits += 1; end;",
+    ),
     ("EditExprNo", "Editable = Flag;"),
     ("EnabledFalse", "Enabled = false;"),
     ("VisTrue", "Visible = true;"),
     ("VisExprYes", "Visible = not Flag;"),
     ("VisExprNo", "Visible = Flag;"),
     ("ImpPromoted", "Importance = Promoted; ShowCaption = false;"),
-    ("Mandatory", "ShowMandatory = true; NotBlank = true; QuickEntry = false;"),
-    ("AboutT", "AboutTitle = 'a'; AboutText = 'b'; InstructionalText = 'x'; Description = 'x'; ToolTip = 'x';"),
+    (
+        "Mandatory",
+        "ShowMandatory = true; NotBlank = true; QuickEntry = false;",
+    ),
+    (
+        "AboutT",
+        "AboutTitle = 'a'; AboutText = 'b'; InstructionalText = 'x'; Description = 'x'; ToolTip = 'x';",
+    ),
     ("Span", "ColumnSpan = 2; RowSpan = 2; CaptionClass = 'x';"),
     ("AssistNo", "AssistEdit = false; DrillDown = false; Lookup = false;"),
     ("HideNo", "HideValue = false;"),
@@ -31,7 +40,11 @@ const SAME: &[(&str, &str)] = &[
 const OTHER: &[(&str, &str, &str)] = &[
     ("HideYes", "HideValue = true;", ""),
     ("HideExprYes", "HideValue = not Flag;", ""),
-    ("ExtMasked", "ExtendedDatatype = Masked;", "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}"),
+    (
+        "ExtMasked",
+        "ExtendedDatatype = Masked;",
+        "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}",
+    ),
 ];
 
 /// Controls with rendered content that refuse: no accepted cell. `Width`, `Style` and `StyleExpr` are the nearest neighbors.
@@ -64,7 +77,9 @@ fn source() -> String {
         for (name, props, shown) in other.clone().chain(unmeasured.clone()) {
             fields += &format!("field({flavor}{name}; BodyTxt) {{ ApplicationArea = All; {multiline}{props} }}\n");
             if let Some(shown) = shown {
-                facts += &format!("Shown := P.{flavor}{name}.Value(); if Shown <> '{shown}' then Error('{flavor}{name}: %1', Shown);\n");
+                facts += &format!(
+                    "Shown := P.{flavor}{name}.Value(); if Shown <> '{shown}' then Error('{flavor}{name}: %1', Shown);\n"
+                );
             } else {
                 refused += &format!(
                     "[Test] procedure Refused_{flavor}{name}() var P: TestPage \"RTC Card\"; Shown: Text; begin Render(); P.OpenEdit(); Shown := P.{flavor}{name}.Value(); end;\n"
@@ -84,7 +99,9 @@ fn source() -> String {
              [Test] procedure Refused_FormatVariant{name}() var V: Variant; Shown: Text; begin Render(); V := Body(); Shown := Format(V, {args}); end;\n"
         );
     }
-    SRC.replace("//FIELDS", &fields).replace("//FACTS", &facts).replace("//REFUSED", &refused)
+    SRC.replace("//FIELDS", &fields)
+        .replace("//FACTS", &facts)
+        .replace("//REFUSED", &refused)
 }
 
 const SRC: &str = r#"
@@ -180,7 +197,9 @@ fn rendered_text_controls_show_what_the_probe_measured() {
         .iter()
         .filter(|(name, outcome)| match outcome {
             Outcome::Pass => name.starts_with("Refused_"),
-            Outcome::NotRun(why) => !name.starts_with("Refused_") || !why.contains("rendered content of report RTC Word"),
+            Outcome::NotRun(why) => {
+                !name.starts_with("Refused_") || !why.contains("rendered content of report RTC Word")
+            }
             _ => true,
         })
         .collect();

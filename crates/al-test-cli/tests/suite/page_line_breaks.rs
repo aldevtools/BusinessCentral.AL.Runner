@@ -75,6 +75,9 @@ codeunit 50962 "PLB Tests"
 fn a_plain_page_field_over_a_text_variable_shows_a_line_break_run_as_one_space() {
     let all = al_testkit::outcomes_in(SRC, "PLB Tests");
     assert_eq!(all.len(), 8, "{all:?}");
-    let wrong: Vec<_> = all.iter().filter(|(_, outcome)| !matches!(outcome, Outcome::Pass)).collect();
+    let wrong: Vec<_> = all
+        .iter()
+        .filter(|(_, outcome)| !matches!(outcome, Outcome::Pass))
+        .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

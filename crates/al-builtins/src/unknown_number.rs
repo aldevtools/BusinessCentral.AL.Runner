@@ -331,7 +331,10 @@ mod tests {
         for stream in [false, true] {
             let n = a_size(stream);
             assert_eq!(order(&n, &n.clone()), Some(Ordering::Equal));
-            assert_eq!(answers(&n, &n.clone()), [true, false, false, true, false, true].map(Some));
+            assert_eq!(
+                answers(&n, &n.clone()),
+                [true, false, false, true, false, true].map(Some)
+            );
             assert_eq!(order(&n, &a_size(stream)), None);
             assert_eq!(answers(&n, &a_size(stream)), [None; 6]);
         }

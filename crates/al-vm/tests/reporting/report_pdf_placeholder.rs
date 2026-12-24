@@ -475,7 +475,10 @@ fn report_pdf_placeholder_the_format_of_the_size_is_the_size_text() {
 // ADR-040 amendment 2026-12-23: the length of a stream is a whole number of at least 1.
 #[test]
 fn report_pdf_placeholder_the_length_of_a_stream_answers_what_at_least_one_decides() {
-    assert_eq!(al_testkit::text(reads("StreamLengthAgainstOne")), "No|No|Yes|Yes|No|Yes|No|Yes");
+    assert_eq!(
+        al_testkit::text(reads("StreamLengthAgainstOne")),
+        "No|No|Yes|Yes|No|Yes|No|Yes"
+    );
 }
 
 // The length of a stream answers only a comparison that "at least 1" decides (ADR-040 amendment 2026-12-23).
