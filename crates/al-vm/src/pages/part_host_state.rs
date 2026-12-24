@@ -47,8 +47,8 @@
 
 mod find_without_link;
 mod held_lines;
-mod typed_line;
 mod no_row;
+mod typed_line;
 pub(crate) use held_lines::HeldLines;
 
 use super::page_run_close::PageRunCall;

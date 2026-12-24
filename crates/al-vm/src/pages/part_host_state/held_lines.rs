@@ -158,7 +158,11 @@ impl<R> HeldLines<R> {
             self.lines.retain(|line| !line.is_typed());
         }
         // After CurrPage.Update such a line is not stored at once (`KL_UpdKyLastKzSet`).
-        let reached = if self.updated { Reached::LastAfterUpdate } else { Reached::Read };
+        let reached = if self.updated {
+            Reached::LastAfterUpdate
+        } else {
+            Reached::Read
+        };
         self.land(shown.unwrap_or(0), reached);
         Moved::new(shown.is_some(), runs)
     }
