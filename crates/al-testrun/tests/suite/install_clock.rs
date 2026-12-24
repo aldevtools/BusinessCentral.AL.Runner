@@ -10,7 +10,8 @@ use al_testrun::runtime::CorpusRuntime;
 const SRC: &str = r#"
 table 50210 "IK Seen"
 {
-    fields { field(1; Id; Integer) { } field(2; Login; DateTime) { } field(3; "Login Time"; Time) { } field(4; "Last Active"; DateTime) { } }
+    fields { field(1; Id; Integer) { } field(2; Login; DateTime) { } field(3; "Login Time"; Time) { } field(4; "Last Active"; DateTime) { }
+        field(5; "Ended At"; DateTime) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
 
@@ -21,14 +22,15 @@ codeunit 50211 "IK Install"
     trigger OnInstallAppPerCompany()
     var Seen: Record "IK Seen"; ActiveSession: Record "Active Session"; OwnSession: Record Session; Instance: Record "Server Instance";
     begin
-        ActiveSession.Get(ServiceInstanceId(), SessionId());
-        OwnSession.Get(SessionId());
+        ActiveSession.FindFirst();
+        OwnSession.FindFirst();
         Instance.Get(ServiceInstanceId());
         Seen.Login := ActiveSession."Login Datetime";
         Seen."Login Time" := OwnSession."Login Time";
         Seen."Last Active" := Instance."Last Active";
-        Seen.Insert();
         Sleep(WAIT);
+        Seen."Ended At" := CurrentDateTime();
+        Seen.Insert();
     end;
 }
 
@@ -42,8 +44,8 @@ codeunit 50212 "IK Tests"
     begin
         Seen.Get(0);
         ActiveSession.Get(ServiceInstanceId(), SessionId());
-        if ActiveSession."Login Datetime" - Seen.Login < 3600000 then
-            Error('%1 after %2', ActiveSession."Login Datetime", Seen.Login);
+        if (ActiveSession."Login Datetime" < Seen."Ended At") or (Seen.Login > Seen."Ended At") then
+            Error('login %1, install code from %2 to %3', ActiveSession."Login Datetime", Seen.Login, Seen."Ended At");
     end;
 
     [Test]
@@ -52,8 +54,8 @@ codeunit 50212 "IK Tests"
     begin
         Seen.Get(0);
         OwnSession.Get(SessionId());
-        if OwnSession."Login Time" - Seen."Login Time" < 3600000 then
-            Error('%1 after %2', OwnSession."Login Time", Seen."Login Time");
+        if (OwnSession."Login Time" < DT2Time(Seen."Ended At")) or (Seen."Login Time" > DT2Time(Seen."Ended At")) then
+            Error('login %1, install code from %2 to %3', OwnSession."Login Time", Seen."Login Time", Seen."Ended At");
     end;
 
     [Test]
@@ -62,8 +64,8 @@ codeunit 50212 "IK Tests"
     begin
         Seen.Get(0);
         Instance.Get(ServiceInstanceId());
-        if Instance."Last Active" - Seen."Last Active" < 3600000 then
-            Error('%1 after %2', Instance."Last Active", Seen."Last Active");
+        if (Instance."Last Active" < Seen."Ended At") or (Seen."Last Active" > Seen."Ended At") then
+            Error('active %1, install code from %2 to %3', Instance."Last Active", Seen."Last Active", Seen."Ended At");
     end;
 
     [Test]
@@ -88,44 +90,25 @@ codeunit 50212 "IK Tests"
 }
 "#;
 
-/// The platform tables that show a login, as the System app declares them.
-const PLATFORM: &str = r#"
-table 2000000009 Session
-{
-    fields { field(1; "Connection ID"; Integer) { } field(2; "User ID"; Text[132]) { } field(3; "My Session"; Boolean) { }
-        field(5; "Login Time"; Time) { } field(6; "Login Date"; Date) { } field(16; "Database Name"; Text[128]) { }
-        field(17; "Application Name"; Text[80]) { } field(18; "Login Type"; Option) { OptionMembers = ,,"Username and Password"; }
-        field(19; "Host Name"; Text[250]) { } }
-    keys { key(PK; "Connection ID") { } }
-}
-table 2000000110 "Active Session"
-{
-    fields { field(1; "User SID"; Guid) { } field(2; "Server Instance ID"; Integer) { } field(3; "Session ID"; Integer) { }
-        field(4; "Server Computer Name"; Text[250]) { } field(5; "Server Instance Name"; Text[250]) { }
-        field(6; "User ID"; Text[132]) { } field(7; "Client Type"; Option) { OptionMembers = "Windows Client",,,,,Background,,"Web Client"; }
-        field(9; "Login Datetime"; DateTime) { } field(10; "Database Name"; Text[250]) { } field(11; "Session Unique ID"; Guid) { } }
-    keys { key(PK; "Server Instance ID", "Session ID") { } }
-}
-table 2000000112 "Server Instance"
-{
-    fields { field(1; "Server Instance ID"; Integer) { } field(2; "Service Name"; Text[250]) { }
-        field(3; "Server Computer Name"; Text[250]) { } field(4; "Last Active"; DateTime) { }
-        field(5; "Server Instance Name"; Text[250]) { } field(6; "Server Port"; Integer) { }
-        field(7; "Management Port"; Integer) { } field(8; Status; Option) { OptionMembers = Started,Stopped; }
-        field(9; "Last Tenant Config Version"; BigInteger) { } }
-    keys { key(PK; "Server Instance ID") { } }
-}
-"#;
-
-/// Per test its outcome and whether it carries the mark, over install code that sleeps for `wait` milliseconds.
+/// Per test its outcome and whether it carries the mark, over install code that sleeps for `wait` milliseconds. The tables
+/// that show a login come from the System app.
 fn run(wait: i64) -> Vec<(String, Outcome, bool)> {
-    let apps = vec![AppSource {
-        id: "11111111-1111-1111-1111-111111111041".into(),
-        name: "IK".into(),
-        dependencies: Vec::new(),
-        files: vec![("f.al".into(), format!("{PLATFORM}{}", SRC.replace("WAIT", &wait.to_string())))],
-    }];
-    let kinds = vec![al_sema::AppKind::Workspace];
+    let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
+        .expect("System.app reads")
+        .1;
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let app = |id: &str, name: &str, dependencies: &[&str], files| AppSource {
+        id: id.into(),
+        name: name.into(),
+        dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
+        files,
+    };
+    let own = vec![("main.al".into(), SRC.replace("WAIT", &wait.to_string()))];
+    let apps = vec![
+        app("main", "IK", &[platform], own),
+        app(platform, "System", &[], system),
+    ];
+    let kinds = vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency];
     let rt = CorpusRuntime::run_for_apps(apps, kinds, &[], &Default::default(), None, Default::default());
     let marked = |ids: &[Assumption]| ids.contains(&Assumption::InstallLogsInBeforeTests);
     (rt.results().iter())
