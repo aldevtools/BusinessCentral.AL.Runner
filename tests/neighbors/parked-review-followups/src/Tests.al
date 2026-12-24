@@ -364,6 +364,27 @@ page 50804 "NHL Route Doc"
     }
 }
 
+page 50808 "NHL Off Enabled Part"
+{
+    PageType = Card;
+    SourceTable = "NHL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Off)
+            {
+                Editable = false;
+                part(Lines; "NHL Lines") { SubPageLink = Head = field("No."); Enabled = Flag; }
+            }
+        }
+    }
+
+    var
+        Flag: Boolean;
+}
+
 page 50805 "NHL Group Forms"
 {
     PageType = Card;
@@ -1866,6 +1887,17 @@ codeunit 50790 "NHL Tests"
         TP.OpenView();
         if TP.Const1.Quantity.Editable() then
             Error('Keep_View_Card_ConstOff_Record: got Yes, want No');
+    end;
+
+    [Test]
+    procedure Keep_View_OffGroup_FalseEnabledPart()
+    var
+        TP: TestPage "NHL Off Enabled Part";
+    begin
+        Init();
+        TP.OpenView();
+        if TP.Lines.Quantity.Editable() then
+            Error('Keep_View_OffGroup_FalseEnabledPart: got Yes, want No');
     end;
 
     [PageHandler]

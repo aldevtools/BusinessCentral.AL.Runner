@@ -146,17 +146,11 @@ impl PartControl {
                 && !self.host.borrow().editable_off)
     }
 
-    /// Asked for a record field of a part in view mode: whether it reads `Editable()` No without any rule of this
-    /// module. So on a host with a source table. On one without: where the part control is not read as opened for edit,
-    /// and, under a false host group or page `Editable = false` (`edit_blocked`), only a part control without a property
-    /// or with an Editable expression (the control-property gate may refuse the others there).
-    fn view_reads_no_already(&self, edit_blocked: bool) -> bool {
-        let no_without_rule = if edit_blocked {
-            self.plain() || self.editable_expression
-        } else {
-            !self.reads_as_edit_whatever_its_row(true, false)
-        };
-        self.host_has_source || no_without_rule
+    /// Asked for a record field of a CardPart on no row in view mode: whether it reads `Editable()` No without this
+    /// module's rule. So on a host with a source table, and on one without where the part control is not read as opened
+    /// for edit.
+    fn view_reads_no_already(&self) -> bool {
+        self.host_has_source || !self.reads_as_edit_whatever_its_row(true, false)
     }
 
     /// The routes measured for a CardPart on no row linked by `const(..)` or behind a literal true: OpenEdit and OpenView
@@ -200,9 +194,8 @@ impl Session {
         let in_view = editable && record_field && st.borrow().mode == PageMode::View;
         if editable && self.sourceless_says_editable_false(st) {
             if in_view
-                && self
-                    .measured_host_part(st, true)
-                    .is_some_and(|pc| pc.view_reads_no_already(true))
+                && let Some(pc) = self.measured_host_part(st, true)
+                && self.blocked_view_no_stands(&pc)?
             {
                 return Ok(false);
             }
@@ -213,7 +206,7 @@ impl Session {
             return Ok(false);
         };
         if self.host_group_says_false(&pc, editable)? {
-            if in_view && pc.view_reads_no_already(true) {
+            if in_view && self.blocked_view_no_stands(&pc)? {
                 return Ok(false);
             }
             let measured = matches!(pc.link, Link::None | Link::Field)
@@ -238,12 +231,24 @@ impl Session {
                 && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue)
                 && !pc.new_record
                 && pc.literal_true_route_measured()
-                && !(in_view && pc.view_reads_no_already(false)));
+                && !(in_view && pc.view_reads_no_already()));
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// For a record field of a part in view mode under a false host group or page `Editable = false`: whether the
+    /// control-property gate answers No with no rule of this module, and cannot refuse. So without a property, behind a
+    /// literal true on a host with a source table, and behind an Editable expression that is true now. An Enabled
+    /// expression, or one that is false, keeps this module's answer (the gate refuses some of them).
+    fn blocked_view_no_stands(&mut self, pc: &PartControl) -> Result<bool, Signal> {
+        Ok(match pc.props {
+            Props::None => pc.host_has_source || pc.plain(),
+            Props::EditableTrue | Props::EnabledTrue => pc.host_has_source,
+            _ => pc.editable_expression && self.prop_bool_now(&pc.host, pc.idx, "editable", true)?,
+        })
     }
 
     /// Past the unlinked and field-linked shapes: under a group that says false every field read No on every link, part
