@@ -58,29 +58,36 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     if ctx.company_build()
         && let Some(mark) = carried_mark_of_in(&a[1])
     {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
+        let out = copy_target(&mut a[0])?;
         mark_carried(&out, mark);
         return Ok(Value::Boolean(true));
     }
     // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
     if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
-        let (out, _) = out_buf(Some(&mut a[0]))?;
-        let bytes = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => s.drain_placeholder(),
+        let out = copy_target(&mut a[0])?;
+        // A source that shows nothing (drained, never loaded, cleared) gives nothing, and the target is no output and takes
+        // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
+        // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
+        let (nothing, bytes) = match &mut *in_state(Some(&mut a[1]))? {
+            LibraryValue::InStream(s) if s.nothing_left() => (true, Vec::new()),
+            LibraryValue::InStream(s) => (false, s.drain_placeholder()),
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);
+        if nothing {
+            return Ok(Value::Boolean(true));
+        }
         // Another mark the target holds refuses more than this one and stays.
         let mut buf = out.borrow_mut();
         if crate::rendered_text::is_written(&mark) {
             // A copy of a text with rendered content is that text only when it was appended (`rendered_text::mark_written`).
             crate::rendered_text::mark_written(&mut buf, mark, appended);
         } else if buf.render_pending.is_none() {
-            buf.render_pending = Some(mark);
+            buf.put_mark(mark);
         }
         return Ok(Value::Boolean(true));
     }
-    let (out, _) = out_buf(Some(&mut a[0]))?;
+    let out = copy_target(&mut a[0])?;
     let mut call_stack = false;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
         let start = crate::stream_self_copy::shared_start(&out, s);
@@ -127,6 +134,13 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     Ok(Value::Boolean(true))
 }
 
+/// The buffer a `CopyStream` writes into: what it holds from now on came through a copy (`BlobBuf::saved_mark`).
+fn copy_target(out: &mut Value) -> Result<BlobRef, Signal> {
+    let (out, _) = out_buf(Some(out))?;
+    out.borrow_mut().saved_output = None;
+    Ok(out)
+}
+
 /// `CopyStream(OutStream, InStream, BytesToRead)` (corpus:"LT StT CopyStream"): a count the source still holds copies that many
 /// bytes, moves the source on and answers true (corpus:"LT StT CopyStream"/CopyWithLength `copied` Yes, `source-pos` 5; corpus:"LT StT CopyStream"/CopyFromMidPosition copies `ab`); 0 copies nothing and
 /// answers true (corpus:"LT StT CopyStream"/CopyZeroAndNegativeLength `copied0`, `pos0` 1); from an empty source it answers false and writes nothing (corpus:"LT StT CopyStream"/CopyFromEmpty, corpus:"LT StT CopyStream"/CopyFromMidPosition). A count
@@ -144,7 +158,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
     }
     let used = ctx.ret_used();
-    let (out, _) = out_buf(Some(&mut a[0]))?;
+    let out = copy_target(&mut a[0])?;
     let mut detached = false;
     let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
