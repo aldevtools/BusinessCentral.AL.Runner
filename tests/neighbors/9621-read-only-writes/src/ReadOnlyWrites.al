@@ -1716,7 +1716,7 @@ codeunit 77215 "NB RO Tests"
     procedure OtherCompany_Insert()
     var
         Row: Record "NB RO Plain";
-        Object: Record AllObj;
+        Company: Record Company;
     begin
         Company.Name := 'NB Other Co';
         Company.Insert();
