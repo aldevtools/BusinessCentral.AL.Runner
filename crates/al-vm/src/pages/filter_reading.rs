@@ -22,7 +22,7 @@
 //!   filter). A read serves `held` only while Rec's counter is the one recorded, and the check at an action's start puts the
 //!   page back to `Main` for good when it is not: any other writer (a table trigger, a subscriber, a field or row trigger,
 //!   `CopyFilter` into Rec, `SetRecFilter`, a RecordRef) bumped it, so an identical rewrite is told apart too. An OnInit that
-//!   wrote Rec's filters keeps `Main` (`init_wrote_filters`).
+//!   wrote Rec's filters keeps `Main` (`init_wrote_filters`), unless a handed record's filters replaced them (`page_oninit`).
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
 //!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
 //!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
