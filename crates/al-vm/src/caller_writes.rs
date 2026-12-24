@@ -5,6 +5,9 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+/// In the caller-written set of a reportextension: a procedure's writes could not be followed, so every global is in the set.
+pub(crate) const UNFOLLOWED: usize = usize::MAX;
+
 impl Session {
     /// A procedure the caller runs on a report variable before its run: the globals it can write win over the saved request page
     /// values (`restore_page_values`). A write that cannot be followed is refused rather than guessed.
@@ -23,7 +26,7 @@ impl Session {
             // Only the restore of a stored value asks for these (`restore_page_values`): a write that cannot be followed may
             // reach every global.
             let slots = crate::pages::written_by_routine(&o.routines, object, routine)
-                .unwrap_or_else(|| (0..o.globals.len()).collect());
+                .unwrap_or_else(|| (0..o.globals.len()).chain([UNFOLLOWED]).collect());
             self.add_caller_writes(inst, slots);
             return Ok(());
         }

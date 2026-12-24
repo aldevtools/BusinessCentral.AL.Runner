@@ -1,4 +1,5 @@
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::RtType;
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
@@ -19,6 +20,27 @@ fn detached(v: &Value) -> Value {
 /// Whether the OK close of a request page stores an own variable of type `ty` of a reportextension that changes the run, and the
 /// next run's page and triggers read it: Boolean and Text (corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun).
 fn ext_ok_stores(ty: &RtType) -> bool {
+    matches!(ty, RtType::Boolean | RtType::Text(_))
+}
+
+/// The value types of a reportextension's variable whose SaveValues closes are measured (assumption `report-ext-save-values`).
+fn ext_close_measured(ty: &RtType) -> bool {
+    ext_ok_stores(ty)
+        || matches!(
+            ty,
+            RtType::Integer
+                | RtType::Decimal
+                | RtType::Date
+                | RtType::DateTime
+                | RtType::Option(_)
+                | RtType::Enum(_)
+                | RtType::Code(_)
+                | RtType::Guid
+        )
+}
+
+/// The value types for which a value a reportextension's procedure sets before the run is measured to win over the stored one.
+fn ext_caller_measured(ty: &RtType) -> bool {
     matches!(ty, RtType::Boolean | RtType::Text(_))
 }
 
@@ -75,8 +97,10 @@ impl Session {
     /// A SaveValues request page that a reportextension changing the run extends: the close by SaveAsXml stores the values of the
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error, a page left open)
-    /// is served where every control of such an extension has a measured OK close (`ext_ok_stores`) or shows a value whose store
-    /// nothing can see (`ext_store_unseen`). A control without a variable (a group, a label, an expression) holds nothing to store.
+    /// is served where every control of such an extension has a pinned OK close (`ext_ok_stores`), shows a value whose store
+    /// nothing can see (`ext_store_unseen`), or has a measured type on the measured shape (`ext_save_values_measured`: OK stores,
+    /// an error and a page left open store nothing). A control without a variable (a group, a label, an expression) holds nothing
+    /// to store.
     pub(in crate::pages) fn refuse_ext_save_values_close(&mut self, st: &St, close: &str) -> Result<(), Signal> {
         if !self.save_values(st) {
             return Ok(());
@@ -92,8 +116,15 @@ impl Session {
                 ir::Binding::None => c.kind != ir::ControlKind::Field,
                 ir::Binding::Caption | ir::Binding::Expr(_) => true,
                 ir::Binding::Var(slot) => {
-                    close == "OK" && ext_ok_stores(&engine.program.objects[e].globals[slot].ty)
-                        || self.ext_store_unseen(st, e, slot)
+                    let ty = &engine.program.objects[e].globals[slot].ty;
+                    if close == "OK" && ext_ok_stores(ty) || self.ext_store_unseen(st, e, slot) {
+                        true
+                    } else if self.ext_save_values_measured(st, e) && ext_close_measured(ty) {
+                        assume(Assumption::ReportExtSaveValues);
+                        true
+                    } else {
+                        false
+                    }
                 }
                 ir::Binding::BaseVar(_) => {
                     close == "OK"
@@ -108,6 +139,14 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The extension shape corpus pull request 2736 measured: `ext` is the one reportextension that changes the run, and it
+    /// belongs to the report's own app.
+    fn ext_save_values_measured(&self, st: &St, ext: usize) -> bool {
+        let engine = self.engine();
+        let report = &engine.program.objects[st.borrow().object as usize];
+        report.report.as_ref().is_some_and(|r| r.extensions == [ext]) && engine.program.objects[ext].app == report.app
     }
 
     /// Whether the next request page shows the same value of the variable `slot` of extension `ext` if this close stores it and
@@ -178,7 +217,7 @@ impl Session {
         // A request page's variables that the caller set before the run (`SetParameters`) keep those values: corpus
         // corpus:"RXP Precompiled DataItems" (Base Application's "Get Demand To Reserve"
         // has SaveValues and an earlier run confirmed another demand type; the later run still goes by the one
-        // `SetParameters` gave, `All` included). Which one wins in BC is assumed.
+        // `SetParameters` gave, `All` included).
         let caller_set = self.is_request_page(st)
             && self
                 .report
@@ -189,9 +228,18 @@ impl Session {
         for (owner, slot, v) in saved {
             // A page extension's variable, or the page's protected one an extension binds: restored as the page's own
             // (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen).
-            if owner.is_some() {
+            if let Some(e) = owner {
                 let ext = self.owner_instance(st, owner);
-                if self.is_request_page(st) && self.caller_written(&ext).contains(&slot) {
+                let written = self.caller_written(&ext);
+                if self.is_request_page(st) && written.contains(&slot) {
+                    // The caller's value stays over the stored one, as for the report's own variables.
+                    if !written.contains(&crate::caller_writes::UNFOLLOWED)
+                        && self.ext_save_values_measured(st, e)
+                        && ext_caller_measured(&self.engine().program.objects[e].globals[slot].ty)
+                    {
+                        assume(Assumption::ReportExtSaveValues);
+                        continue;
+                    }
                     return unsupported(
                         "a stored request page value of a reportextension's variable that a procedure of the extension, called before the run, writes (not measured)",
                     );

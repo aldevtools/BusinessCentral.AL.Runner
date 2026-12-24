@@ -62,6 +62,7 @@ reportextension 50867 "SVX Saved Ext" extends "SVX Saved"
                     field(Flag; Flag) { ApplicationArea = All; }
                     field(Note; Note) { ApplicationArea = All; }
                     field(Quantity; Quantity) { ApplicationArea = All; }
+                    field(At; At) { ApplicationArea = All; }
                 }
             }
         }
@@ -79,10 +80,16 @@ reportextension 50867 "SVX Saved Ext" extends "SVX Saved"
         Flag := NewFlag;
     end;
 
+    procedure SetQuantity(NewQuantity: Decimal)
+    begin
+        Quantity := NewQuantity;
+    end;
+
     var
         Flag: Boolean;
         Note: Text[30];
         Quantity: Decimal;
+        At: Time;
 }
 
 codeunit 50867 "SVX Tests"
@@ -92,7 +99,7 @@ codeunit 50867 "SVX Tests"
 
     var
         Log: Codeunit "SVX Log";
-        Mode: Option Read,SetMeasured,SetQuantity,SetThenError,ErrorOnly,SetThenLeave,LeaveOnly,Clean;
+        Mode: Option Read,SetMeasured,SetQuantity,SetThenError,ErrorOnly,SetThenLeave,LeaveOnly,Clean,SetTime;
 
     local procedure RunWith(NewMode: Option)
     begin
@@ -141,9 +148,22 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_Ok_DecimalSet()
+    procedure Ok_DecimalSet_NextRunReadsIt()
     begin
+        RunWith(Mode::Clean);
         RunWith(Mode::SetQuantity);
+        Log.Take();
+        RunWith(Mode::Read);
+        Same('false//2.5;');
+        RunWith(Mode::Clean);
+    end;
+
+    // Time is a type the probe does not measure.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Refuses_Ok_TimeSet()
+    begin
+        RunWith(Mode::SetTime);
     end;
 
     [Test]
@@ -157,9 +177,13 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_HandlerError_FlagSet()
+    procedure HandlerError_FlagSet_KeepsTheStoredValue()
     begin
+        RunWith(Mode::Clean);
         asserterror RunWith(Mode::SetThenError);
+        Log.Take();
+        RunWith(Mode::Read);
+        Same('false//0;');
     end;
 
     [Test]
@@ -173,19 +197,41 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_LeftOpen_FlagSet()
+    procedure LeftOpen_FlagSet_KeepsTheStoredValue()
     begin
+        RunWith(Mode::Clean);
         RunWith(Mode::SetThenLeave);
+        Log.Take();
+        RunWith(Mode::Read);
+        Same('false//0;');
     end;
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_ProcedureOfTheExtension_OverAStoredValue()
+    procedure ProcedureOfTheExtension_WinsOverTheStoredValue()
     var
         Saved: Report "SVX Saved";
     begin
         RunWith(Mode::SetMeasured);
         Saved.SetFlag(false);
+        Commit();
+        Log.Take();
+        Mode := Mode::Read;
+        Saved.RunModal();
+        RunWith(Mode::Read);
+        Same('false/x/0;false/x/0;');
+        RunWith(Mode::Clean);
+    end;
+
+    // A Decimal that a procedure sets before the run is a value the probe does not measure.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Refuses_ProcedureOfTheExtension_OverAStoredDecimal()
+    var
+        Saved: Report "SVX Saved";
+    begin
+        RunWith(Mode::SetQuantity);
+        Saved.SetQuantity(1);
         Commit();
         Mode := Mode::Read;
         Saved.RunModal();
@@ -204,9 +250,12 @@ codeunit 50867 "SVX Tests"
                 begin
                     RequestPage.Flag.SetValue(false);
                     RequestPage.Note.SetValue('');
+                    RequestPage.Quantity.SetValue(0);
                 end;
             Mode::SetQuantity:
                 RequestPage.Quantity.SetValue(2.5);
+            Mode::SetTime:
+                RequestPage.At.SetValue(120000T);
             Mode::SetThenError, Mode::SetThenLeave:
                 RequestPage.Flag.SetValue(true);
         end;
