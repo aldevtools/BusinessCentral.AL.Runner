@@ -5,7 +5,6 @@
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
-use crate::translations::literal_caption_only;
 
 impl Session {
     /// The value a control shows: its binding, read now.

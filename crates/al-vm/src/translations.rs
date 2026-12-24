@@ -599,8 +599,8 @@ impl Session {
     /// reads the merged unit `Enum <enum> - EnumValue <value>` of that app, never its `EnumExtension` unit; an enum with a
     /// same-app extension runs through the assumption `xliff-enum-ext-same-app-merged-unit`. `None` keeps the step 1
     /// refusal: an enum app that does not translate into the language (`only_foreign_translating_extensions_enum` decides
-    /// those), an extension app in a second app whose files cannot be listed or read, and one whose file has a unit of the
-    /// extended enum itself (not measured).
+    /// those), an extension app in a second app whose files cannot be listed or read, and one whose file has a unit of this
+    /// value under the enum's name (not measured).
     fn extended_enum_unit(&self, o: &al_ir::Object, ordinal: i32, name: &str) -> Option<(usize, String)> {
         let p = &self.engine.program;
         let language = al_builtins::format::FormatCtx::language(self);
