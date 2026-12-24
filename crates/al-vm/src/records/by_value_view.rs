@@ -71,7 +71,7 @@
 use crate::Session;
 use crate::events::{EventKind, Subscriber};
 use crate::records::{FLOWFIELD_KEY, Rec};
-use crate::reports::ITEM_VIEW_GROUP;
+use crate::reports::item_view::ITEM_VIEW_APART_GROUP;
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
@@ -359,13 +359,13 @@ fn reads_no_view(method: RecordOp) -> bool {
 /// record of the table in the session (`ByValue_Group1Filter_OtherInstance`), which the runtime does not model.
 /// `state_dropped`: what else the caller's record holds is a state the copy drops, a SetAutoCalcFields
 /// [`Session::measured_auto_calc`] names or a SetLoadFields and a read `load_read` in [`Session::by_value_view`] names.
-/// `item_view`: the filters in group [`ITEM_VIEW_GROUP`] are the data item's own `DataItemTableView`, handed from its
+/// `item_view`: the filters in group [`ITEM_VIEW_APART_GROUP`] are the data item's own `DataItemTableView`, handed from its
 /// `OnAfterGetRecord` (`Session::own_item_view_handed`), which BC does not hand either (corpus PR 1450,
 /// record/filters/ByValueRecordView.al:1675 and :1690; al-runner issue 8838).
 fn measured_view(s: &RecordState, state_dropped: bool, item_view: bool) -> bool {
     s.filters
         .iter()
-        .all(|f| matches!(f.group, -1 | 0 | 2 | 4) || (item_view && f.group == ITEM_VIEW_GROUP))
+        .all(|f| matches!(f.group, -1 | 0 | 2 | 4) || (item_view && f.group == ITEM_VIEW_APART_GROUP))
         && matches!(s.filter_group, 0 | 2)
         && s.field_descending == 0
         && (measured_state(s) || state_dropped)
@@ -436,12 +436,12 @@ fn group0_declared_view(s: &RecordState) -> bool {
     declared_view(s, false)
 }
 
-/// [`group0_declared_view`]; `item_view`: a filter in group [`ITEM_VIEW_GROUP`] is the data item's own `DataItemTableView`
+/// [`group0_declared_view`]; `item_view`: a filter in group [`ITEM_VIEW_APART_GROUP`] is the data item's own `DataItemTableView`
 /// (`Session::own_item_view_handed`; cells `DataItem_Loaded_Key` and `DataItem_Loaded_UpdLock_Key`).
 fn declared_view(s: &RecordState, item_view: bool) -> bool {
     s.filters
         .iter()
-        .all(|f| f.group == 0 || (item_view && f.group == ITEM_VIEW_GROUP))
+        .all(|f| f.group == 0 || (item_view && f.group == ITEM_VIEW_APART_GROUP))
         && s.filter_group == 0
         && s.adhoc.is_none()
         && s.ascending
@@ -585,13 +585,13 @@ fn cell_subscriber_attribute(a: &ir::Attribute) -> bool {
 /// record/filters/ByValueTriggerHandlerScopePage.al `Report_RunModal_Handler` and `Report_Run_Plain`, item `key=Value asc=Yes
 /// g0={Attribute ID: 1, ID: >0} g2={Blocked: No}`), and of Base Application's report 5708 "Create Warehouse Shipment", each
 /// by equality: filters on Normal fields only, in filter group 0 (a SetTableView) and in the group of the
-/// `DataItemTableView` (`ITEM_VIEW_GROUP`), the record in filter group 0; the key `item_key` the run put in force, a secondary
+/// `DataItemTableView` (`ITEM_VIEW_APART_GROUP`), the record in filter group 0; the key `item_key` the run put in force, a secondary
 /// key, ascending; no ad hoc key or field sorted by SetAscending; no marks and MarkedOnly off; no SetLoadFields,
 /// SetAutoCalcFields or ReadIsolation; not temporary.
 fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<usize>) -> bool {
     s.filters
         .iter()
-        .all(|f| matches!(f.group, 0 | crate::reports::ITEM_VIEW_GROUP) && normal_field(table, f.field))
+        .all(|f| matches!(f.group, 0 | ITEM_VIEW_APART_GROUP) && normal_field(table, f.field))
         && s.filter_group == 0
         && matches!((s.key, s.ascending), (1.., true))
         && item_key == Some(s.key)
@@ -899,14 +899,16 @@ impl Session {
     /// A run by Execute, Print or a SaveAs keeps main's answer.
     pub(crate) fn item_row_handed(&self, rec: &Rec) -> bool {
         let by_run = self.report.report_running.last().is_some_and(|run| run.by_run);
-        let s = rec.borrow();
+        let held = rec.borrow();
+        let apart = self.item_view_apart(rec);
+        let s = apart.as_ref().unwrap_or(&held);
         let table = self
             .engine
             .program
             .objects
             .get(s.table as usize)
             .and_then(|o| o.table.as_ref());
-        by_run && self.own_item_view_handed(rec) && item_row_view(table, &s, self.item_view_key(rec))
+        by_run && self.own_item_view_handed(rec) && item_row_view(table, s, self.item_view_key(rec))
     }
 
     /// The publisher of one raise (`publisher`: the routine `publish` raises; `None` for an event the platform raises) and
@@ -1499,7 +1501,9 @@ impl Session {
     /// - Else, with no mark on `source`, the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a read of its view
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
-        let s = source.borrow();
+        let held = source.borrow();
+        let apart = self.item_view_apart(source);
+        let s = apart.as_ref().unwrap_or(&held);
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())
             && !s.temporary;
@@ -1509,16 +1513,16 @@ impl Session {
         if call.dispatch == Dispatch::Subscriber {
             // A page's or report's event keeps main where the record is of another company (ChangeCompany), of a CRM table
             // or holds a page link: the caller's view, unmarked. No cell has that shape.
-            if call.event_arg(index) == EventArg::PublisherByValueOther && !session_table_view(&s) {
+            if call.event_arg(index) == EventArg::PublisherByValueOther && !session_table_view(s) {
                 return;
             }
             let table = self.engine.program.objects[s.table as usize].table.as_ref();
-            let pinned = event_view_measured(table, &s);
-            let cell = self.cell_record(&s);
-            subscriber_view(&s, &mut copy.borrow_mut(), call.event_arg(index), pinned, cell);
+            let pinned = event_view_measured(table, s);
+            let cell = self.cell_record(s);
+            subscriber_view(s, &mut copy.borrow_mut(), call.event_arg(index), pinned, cell);
             return;
         }
-        if !session_table_view(&s) {
+        if !session_table_view(s) {
             return;
         }
         let measured = self.measured_callee(call, param, source, index);
@@ -1534,7 +1538,7 @@ impl Session {
         // `by-value-report-procedure`, also for a codeunit callee, whose other cells are pinned.
         let item_view = measured.is_some()
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report)
-            && s.filters.iter().any(|f| f.group == ITEM_VIEW_GROUP)
+            && s.filters.iter().any(|f| f.group == ITEM_VIEW_APART_GROUP)
             && self.own_item_view_handed(source);
         let measured = if item_view {
             Some(Evidence::Assumed(Assumption::ByValueReportProcedure))
@@ -1544,7 +1548,7 @@ impl Session {
         // `measured_callee` pins every codeunit's procedure called by name; a data item view turns that into an assumption.
         let pinned_codeunit = measured.is_some() && callee_kind == ObjKind::Codeunit;
         // Where no rule above names the callee, the caller or the source (`fresh_call`).
-        let fresh_call = self.fresh_call(call, source, &s);
+        let fresh_call = self.fresh_call(call, source, s);
         let measured = measured.or(fresh_call.then_some(Evidence::Assumed(Assumption::ByValueCalleeView)));
         let plain_view =
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
@@ -1572,7 +1576,7 @@ impl Session {
         // record/filters/ByValueCopyIsolation.al `DataItem_Own_Loaded_Key`, `DataItem_OtherInstance_Loaded_Key` and
         // `DataItem_Nested_Own_Loaded_Key`).
         let load_row =
-            s.unpinned_buffer.is_none() && load_after_read(&s) && fetched_row(&s) && declared_view(&s, item_view);
+            s.unpinned_buffer.is_none() && load_after_read(s) && fetched_row(s) && declared_view(s, item_view);
         let auto_calc_caller = from_codeunit
             || (measured == Some(Evidence::Assumed(Assumption::ByValueTableProcOtherTable)) && from_third_table_insert);
         // No SetAutoCalcFields cell hands the record to a report's procedure, and those with a SetLoadFields hand it to a
@@ -1582,7 +1586,7 @@ impl Session {
             && callee_kind != ObjKind::Report
             && s.unpinned_buffer.is_none()
             && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
-            && self.measured_auto_calc(&s);
+            && self.measured_auto_calc(s);
         let load_read =
             load_row && (pinned_codeunit || fresh_call || item_view) && (s.auto_calc.is_empty() || auto_calc_dropped);
         let load_dropped = (measured.is_some() && load_pending) || load_read;
@@ -1592,9 +1596,9 @@ impl Session {
         // `key=Id ... amount loaded=Yes name loaded=Yes`).
         let load_key_measured = measured.is_some()
             && from_codeunit
-            && measured_state(&s)
+            && measured_state(s)
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
-        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
+        let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, s);
         let mut c = copy.borrow_mut();
         if auto_calc_dropped {
             c.auto_calc.clear();
@@ -1634,7 +1638,7 @@ impl Session {
                 c.load.list.replace(None);
                 c.view_assumptions = [Assumption::ByValueReportProcedure].into();
             }
-            None if measured.is_some() && measured_view(&s, auto_calc_dropped || load_read, item_view) => {
+            None if measured.is_some() && measured_view(s, auto_calc_dropped || load_read, item_view) => {
                 fresh_copy(&mut c);
                 // Every step of the chain: the view's and, with a load request, the loaded state's.
                 c.view_assumptions = load_read

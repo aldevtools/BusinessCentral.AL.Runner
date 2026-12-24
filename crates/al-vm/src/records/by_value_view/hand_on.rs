@@ -114,7 +114,9 @@ impl Session {
             return None;
         }
         let view = |origin| {
-            self.hand_on_view(&source.borrow(), HandOn::OwnRec(origin))
+            let held = source.borrow();
+            let apart = self.item_view_apart(source);
+            self.hand_on_view(apart.as_ref().unwrap_or(&held), HandOn::OwnRec(origin))
                 .then_some(origin)
         };
         // The hand-on of a Validate statement: the row of Rec and of the record handed on came from a source the cells have, and

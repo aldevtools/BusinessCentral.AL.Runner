@@ -380,6 +380,11 @@ impl Session {
         // corpus: .
         let mut t = target.borrow_mut();
         t.filters = v.filters.clone();
+        // The filters a data item's DataItemTableView gave the record stand in the group of an element's own view, as before
+        // al-runner issue 9960: how an XmlPort treats them is not measured.
+        for f in t.filters.iter_mut().filter(|f| self.item_view_gave(view, f)) {
+            f.group = XP_VIEW_GROUP;
+        }
         t.filter_group = v.filter_group;
         t.key = v.key;
         t.adhoc = v.adhoc.clone();
@@ -683,8 +688,9 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// Whether text element `c` inside table element `table` is a container of table elements linked to it and nothing else,
 /// declared last in the table element: the shape corpus:xmlport:"LT QR XP Containers" pins
 /// (`<lines>` in `<head>`, exported once per row, also when empty: QR_Export_OneHead_NoLines, QR_Export_TwoHeads_LinesOnSecond).
-/// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
-const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
+/// The filter group of a table element's SourceTableView: its own, apart from the caller's. Which number BC gives it is not
+/// pinned.
+pub(crate) const XP_VIEW_GROUP: i32 = 5;
 
 /// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
 /// the caller's.

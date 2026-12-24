@@ -1,0 +1,11 @@
+{
+  "id": "5b0f4e52-7c1d-4a86-9d35-99600a0b0c01",
+  "name": "Neighbors 9960 data item view filter group",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70960, "to": 70989 }],
+  "dependencies": []
+}

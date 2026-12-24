@@ -1,0 +1,45 @@
+# key	entry
+# Main shows a DataItemTableView filter in group 5, the head in group 2. Tests without a row keep the result of main.
+NFG Tests::Plain	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
+NFG Tests::Setview	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view of group 0 replaces group 0 only
+NFG Tests::Var	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the same record by var
+NFG Tests::Codeunit	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the same record as Rec of a codeunit
+NFG Tests::Assign	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the assigned record holds no filters, as on main
+NFG Tests::Xmlport	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
+NFG Tests::Nested	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
+NFG Tests::XmlportCopy	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
+NFG Tests::Modify	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; xRec is as on main
+NFG Tests::ModifyUnderGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; xRec is as on main
+NFG Tests::Setrecfilter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view stays in group 2
+NFG Tests::Modifyall	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the rows changed are main's
+NFG Tests::Getview	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the view text is main's
+NFG Tests::Refind	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the row found is main's
+NFG Tests::SetTableViewGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the shape of the cell
+NFG Tests::RunTwicePlain	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
+NFG Tests::RunTwiceOther	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the second run starts without the filter code set, as on main
+NFG Tests::LinkedChildAndFlowFilter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the link stays in group 4
+NFG Tests::TemporaryItem	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view of a temporary data item
+NFG Tests::RequestRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
+NFG Tests::RequestParametersThenRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view is in force once; main holds it twice
+NFG Tests::AddedItem	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain a data item of a report extension
+NFG Tests::Page	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
+NFG Tests::Pagevar	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
+NFG Tests::Second	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the first report; in the second the filter it hands over and the view on the same field both count, as on main
+NFG Tests::Narrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain and corpus:"LT RcA FilterInfo"/FilterGroup_Values_And_Isolation: SetRange in the group replaces its filter on the field
+NFG Tests::Clear	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange without a value clears the filter of the current group
+NFG Tests::RunTwiceNarrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange in the group replaces its filter on the field
+NFG Tests::Reset	PINNED corpus:"LT RcA FilterInfo"/FilterGroup_Reset_Clears_All_Groups the view is in group 2 before the Reset
+NFG Tests::Copy	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups Copy hands all groups, as CopyFilters
+NFG Tests::Copyfilters	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups
+NFG Tests::Ref	PINNED corpus:"LT PnE Record Misc"/RecordRef_FilterGroup_ThroughGetTableAndSetTable
+NFG Tests::Viewpage	PINNED corpus:"LT PRG2 Page Run Filters"/P197_RunGrpView_Group2SameField_Overlapping the page's view on the same field replaces the group 2 filter of the record
+NFG Tests::Other	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey two filters in group 2 on different fields
+NFG Tests::SetTableViewGroup2OtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
+NFG Tests::ProcedureGroup2OtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
+NFG By Value Tests::Value	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
+NFG By Value Tests::OtherValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
+NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
+NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is replaced by one that code set in group 2
+NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
+NFG By Value Tests::CopyValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter a record variable with a filter in group 2
+NFG By Value Tests::NestedCopy	REFUSED XmlPort export of table element Row (no LinkTable, below another table element): filters at the start of a pass
