@@ -122,6 +122,12 @@ impl Session {
     }
 
     pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
+        self.caption_refusal(object, false)
+    }
+
+    /// [`Self::caption_refused`]; `ml_entry_read`: the reader takes the CaptionML entry of the session language itself, so a
+    /// CaptionML without a unit is served like a Caption without one (`table_filter_captions::table`).
+    pub(crate) fn caption_refusal(&self, object: usize, ml_entry_read: bool) -> Option<String> {
         let o = &self.engine.program.objects[object];
         // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
         // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
@@ -143,8 +149,8 @@ impl Session {
             return None;
         }
         let what = || format!("the caption of {} {}", o.kind.label(), o.name);
-        // A CaptionML keeps the per-file refusal: which entry a reader of it takes beside a file is not measured.
-        if o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")) {
+        // Any other reader of a CaptionML keeps the per-file refusal: the plain read is its ENU entry.
+        if !ml_entry_read && o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")) {
             return self.translated_read_refusal(object, what);
         }
         self.translated_text_refusal(object, &al_ir::xliff_part("Property", "Caption"), what)

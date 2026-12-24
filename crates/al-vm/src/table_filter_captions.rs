@@ -37,7 +37,7 @@ pub(crate) fn table(s: &Session, t: &TableDef) -> Option<String> {
             .map(|(_, v)| v.as_str())
     };
     let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
-    if ext_over_own || prop("Caption").is_some() || s.caption_refused(t.object as usize).is_some() {
+    if ext_over_own || prop("Caption").is_some() || s.caption_refusal(t.object as usize, true).is_some() {
         return None;
     }
     entry(s, prop("CaptionML")?)
