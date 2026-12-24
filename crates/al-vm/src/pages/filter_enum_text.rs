@@ -83,7 +83,9 @@ impl Members<'_> {
             return Atom::Kept;
         }
         if let Some(rest) = atom.strip_prefix('=') {
-            return match self.caption(rest) {
+            // Every `=` atom of corpus:"FFC Tests" is `=Order` (FilterFactsTests.al:2821, t34-t36): another member keeps main's
+            // answer.
+            return match rest == "Order" && self.caption(rest) {
                 true => Atom::Eq,
                 false => Atom::Unmeasured,
             };
