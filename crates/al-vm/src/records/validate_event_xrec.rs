@@ -7,7 +7,6 @@ use crate::records::{Rec, ValidateRun, ValidateSite};
 use al_ir::ObjKind;
 
 impl Session {
-
     /// Whether the record `rc` is as the Validate `run` found it: no record method ran on it since, its fields are those it had
     /// when the Validate's triggers started, and its buffer came from no TransferFields. Also read by `cell_facts` in
     /// `running_call_xrec.rs`.

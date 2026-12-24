@@ -29,9 +29,9 @@
 //! ([`CopyPlace::ExtProcedure`]), read under the same assumption as the trigger's own xRec. Every other chain keeps main's
 //! answer (`running_call_xrec.rs`).
 
+use crate::Session;
 use crate::records::Rec;
 use crate::records::nested_validate::ValidateSite;
-use crate::Session;
 use std::rc::Rc;
 
 impl Session {
