@@ -68,20 +68,20 @@ codeunit 97697 "NBR Image Tests"
         Util: Codeunit "NBR Util";
 
     [Test]
-    procedure ExtImgImageProperty_Run()
-    var
-        Seen: Codeunit "NBR Seen";
-    begin
-        if Util.RunLog(Report::"NBR ExtImg Image On") <> 'Pre,Row,Row,Post,' then
-            Error('log %1', Util.RunLog(Report::"NBR ExtImg Image On"));
-    end;
-
-    [Test]
     procedure ExtImgImageNoProperty_Run()
     var
         Seen: Codeunit "NBR Seen";
     begin
         if Util.RunLog(Report::"NBR ExtImg Image Off") <> 'Pre,Row,Row,Post,' then
             Error('log %1', Util.RunLog(Report::"NBR ExtImg Image Off"));
+    end;
+
+    [Test]
+    procedure ExtImgImageProperty_Run()
+    var
+        Seen: Codeunit "NBR Seen";
+    begin
+        if Util.RunLog(Report::"NBR ExtImg Image On") <> 'Pre,Row,Row,Post,' then
+            Error('log %1', Util.RunLog(Report::"NBR ExtImg Image On"));
     end;
 }
