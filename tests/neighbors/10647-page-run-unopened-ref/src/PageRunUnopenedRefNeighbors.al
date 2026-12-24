@@ -1,0 +1,628 @@
+// Neighbors of Page.Run(card, V), V a Variant that holds a RecordRef that is not open (al-runner issue 10647, al-vm
+// unopened_refs.rs `page_run_of_unopened_ref`). The Measured_ tests have the shape of a cell of corpus codeunit
+// "LT RUO Page Run Tests"; every other test changes one fact the gate reads and keeps main's answer. The tests stand in this
+// order: shapes main answers, measured shapes, refused shapes, because a refused step can flag the tests that run after it.
+
+namespace NB.PR;
+
+table 70700 "NB PR Row"
+{
+    DataClassification = SystemMetadata;
+    LookupPageId = "NB PR List";
+
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+    }
+
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 70700 "NB PR Card"
+{
+    PageType = Card;
+    SourceTable = "NB PR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 70701 "NB PR List"
+{
+    PageType = List;
+    SourceTable = "NB PR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows) { field("No."; Rec."No.") { ApplicationArea = All; } }
+        }
+    }
+}
+
+page 70702 "NB PR No Type"
+{
+    SourceTable = "NB PR Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 70703 "NB PR No Source"
+{
+    PageType = Card;
+    ApplicationArea = All;
+    UsageCategory = None;
+}
+
+page 70704 "NB PR Temp Card"
+{
+    PageType = Card;
+    SourceTable = "NB PR Row";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 70701 "NB PR Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Seen: Text;
+        Kept: Variant;
+
+    [PageHandler]
+    procedure CardHandler(var Card: TestPage "NB PR Card")
+    begin
+        Seen += 'card:' + Card."No.".Value() + ';';
+    end;
+
+    [MessageHandler]
+    procedure MessageHandler(Text: Text[1024])
+    begin
+    end;
+
+    [TryFunction]
+    local procedure TryRun(PageId: Integer; var V: Variant)
+    begin
+        Page.Run(PageId, V);
+    end;
+
+    [TryFunction]
+    local procedure TryRunModal(PageId: Integer; var V: Variant)
+    begin
+        Page.RunModal(PageId, V);
+    end;
+
+    [TryFunction]
+    local procedure TryRunField(PageId: Integer; var V: Variant)
+    begin
+        Page.Run(PageId, V, 1);
+    end;
+
+    [TryFunction]
+    local procedure TryRunName(var V: Variant)
+    begin
+        Page.Run('NB.PR.NB PR Card', V);
+    end;
+
+    [TryFunction]
+    local procedure TryOpen(var R: RecordRef; TableId: Integer)
+    begin
+        R.Open(TableId);
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB PR Row";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'A';
+        Row.Insert();
+        Seen := '';
+        ClearLastError();
+    end;
+
+    local procedure IsConversion()
+    var
+        Got: Text;
+    begin
+        Got := GetLastErrorText() + '|' + GetLastErrorCode();
+        if Got <> 'Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavRecordRef to Microsoft.Dynamics.Nav.Runtime.INavRecordHandle.|Conversion' then
+            Error('got %1', Got);
+        if Seen <> '' then
+            Error('a page opened: %1', Seen);
+    end;
+
+    local procedure RunByValue(V: Variant)
+    begin
+        Page.Run(Page::"NB PR Card", V);
+    end;
+
+    local procedure NewRef(): RecordRef
+    var
+        R: RecordRef;
+    begin
+        exit(R);
+    end;
+
+    local procedure RunOn(PageId: Integer; var R: RecordRef)
+    var
+        V: Variant;
+    begin
+        V := R;
+        if TryRun(PageId, V) then
+            Error('Page.Run raised nothing');
+        IsConversion();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure Main_OpenRef_OpensTheCard()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Row");
+        R.FindFirst();
+        V := R;
+        Page.Run(Page::"NB PR Card", V);
+        if Seen <> 'card:A;' then
+            Error('got %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure Main_ClosedAfterAssignment_OpensTheCard()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Row");
+        R.FindFirst();
+        V := R;
+        R.Close();
+        Page.Run(Page::"NB PR Card", V);
+        if Seen <> 'card:A;' then
+            Error('got %1', Seen);
+    end;
+
+    [Test]
+    procedure Main_VariantInteger_Conversion()
+    var
+        V: Variant;
+    begin
+        Seed();
+        V := 5;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        if GetLastErrorCode() <> 'Conversion' then
+            Error('got %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Measured_NeverOpened()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Measured_OpenZero()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(0);
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Measured_Closed()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Row");
+        R.Close();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Measured_GetBlank()
+    var
+        R: RecordRef;
+        Id: RecordId;
+    begin
+        Seed();
+        if R.Get(Id) then
+            Error('found');
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Measured_GetMissing()
+    var
+        R: RecordRef;
+        Row: Record "NB PR Row";
+        Id: RecordId;
+    begin
+        Seed();
+        Row."No." := 'GONE';
+        Id := Row.RecordId();
+        if R.Get(Id) then
+            Error('found');
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Chain_AssertError()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_GlobalVariant()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        Kept := R;
+        asserterror Page.Run(Page::"NB PR Card", Kept);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_VariantByValue()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        asserterror RunByValue(V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure State_Cleared()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Row");
+        Clear(R);
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_ClosedTemporary()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Row", true);
+        R.Close();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_CloseOfNeverOpened()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Close();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_CloseThenOpenZero()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Close();
+        R.Open(0);
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_OpenZeroTemporary()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(0, true);
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_OpenOfMissingTable()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        if TryOpen(R, 99999999) then
+            Error('opened');
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure State_ClosedThenGetMissing()
+    var
+        R: RecordRef;
+        Row: Record "NB PR Row";
+        Id: RecordId;
+    begin
+        Seed();
+        Row."No." := 'GONE';
+        Id := Row.RecordId();
+        R.Open(Database::"NB PR Row");
+        R.Close();
+        if R.Get(Id) then
+            Error('found');
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Call_RunModal()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        if TryRunModal(Page::"NB PR Card", V) then
+            Error('raised nothing');
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Call_FieldNumber()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        if TryRunField(Page::"NB PR Card", V) then
+            Error('raised nothing');
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Call_PageByName()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        if TryRunName(V) then
+            Error('raised nothing');
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Call_UnassignedVariant()
+    var
+        V: Variant;
+    begin
+        Seed();
+        if TryRun(Page::"NB PR Card", V) then
+            Error('raised nothing');
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Page_PageZero()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(0, R);
+    end;
+
+    [Test]
+    procedure Page_List()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR List", R);
+    end;
+
+    [Test]
+    procedure Page_NoPageType()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR No Type", R);
+    end;
+
+    [Test]
+    procedure Page_NoSourceTable()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR No Source", R);
+    end;
+
+    [Test]
+    procedure Page_SourceTableTemporary()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR Temp Card", R);
+    end;
+
+    [Test]
+    procedure Page_MissingPage()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(70739, R);
+    end;
+
+    [Test]
+    procedure Record_VariantHoldsRecordId()
+    var
+        H: RecordId;
+        V: Variant;
+    begin
+        Seed();
+        V := H;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_VariantHoldsKeyRef()
+    var
+        H: KeyRef;
+        V: Variant;
+    begin
+        Seed();
+        V := H;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_VariantHoldsFieldRef()
+    var
+        H: FieldRef;
+        V: Variant;
+    begin
+        Seed();
+        V := H;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_VariantHoldsJsonObject()
+    var
+        H: JsonObject;
+        V: Variant;
+    begin
+        Seed();
+        V := H;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_ArrayElementDirect()
+    var
+        R: array[2] of RecordRef;
+    begin
+        Seed();
+        asserterror Page.Run(Page::"NB PR Card", R[1]);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_CallResultDirect()
+    begin
+        Seed();
+        asserterror Page.Run(Page::"NB PR Card", NewRef());
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_VariantArrayElement()
+    var
+        R: RecordRef;
+        V: array[2] of Variant;
+    begin
+        Seed();
+        V[1] := R;
+        asserterror Page.Run(Page::"NB PR Card", V[1]);
+        IsConversion();
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::None)]
+    procedure Test_TransactionModelNone()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        V := R;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure Test_PageHandlerBound()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Test_MessageHandlerBound()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        RunOn(Page::"NB PR Card", R);
+    end;
+
+    [Test]
+    procedure Test_TrapPending()
+    var
+        R: RecordRef;
+        Card: TestPage "NB PR Card";
+    begin
+        Seed();
+        Card.Trap();
+        RunOn(Page::"NB PR Card", R);
+    end;
+}

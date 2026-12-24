@@ -665,6 +665,11 @@ impl<'a> Compiler<'a> {
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
+                let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| match p {
+                    ir::Place::Local(i) => self.locals_ty.get(*i),
+                    ir::Place::Global(i) => self.program.objects[self.object].globals.get(*i).map(|g| &g.ty),
+                    _ => None,
+                });
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -673,7 +678,7 @@ impl<'a> Compiler<'a> {
                 }
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
-                let plain = plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
+                let plain = !page_run_variant && plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
                 let stream_local = native.and(stream_local(
                     *id,
                     receiver_reg,
@@ -695,6 +700,7 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
+                    page_run_variant,
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });

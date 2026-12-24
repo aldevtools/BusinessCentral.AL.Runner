@@ -559,6 +559,8 @@ pub(crate) struct BuiltinSite {
     pub stream_local: Option<u16>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
+    /// A static `Page.Run` whose record is written as a Variant (`unopened_refs::page_run_names_variant`). Never `plain`.
+    pub page_run_variant: bool,
 }
 
 pub(crate) enum AuxSite {

@@ -1,0 +1,10 @@
+# key	entry
+# Every other test keeps main's answer and differs only if the gate in al-vm unopened_refs.rs widens.
+NB PR Tests::Measured_NeverOpened	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened
+NB PR Tests::Measured_OpenZero	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterOpenZero
+NB PR Tests::Measured_Closed	PINNED corpus:"LT RUO Page Run Tests"/Card_Closed
+NB PR Tests::Measured_GetBlank	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterGetEmpty
+NB PR Tests::Measured_GetMissing	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterGetMissing
+NB PR Tests::Chain_AssertError	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with the error caught by asserterror
+NB PR Tests::Chain_GlobalVariant	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a global
+NB PR Tests::Chain_VariantByValue	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a by-value parameter

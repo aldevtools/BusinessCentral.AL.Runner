@@ -36,6 +36,9 @@ pub(crate) fn variant_not_initialized() -> Signal {
 pub(crate) struct VariantRefs {
     /// The `RecordRef.GetTable` that runs was given a Variant (refs.rs `ref_op`).
     pub(crate) get_table: bool,
+    /// The `Page.Run` that starts was given its record as a variable of type Variant (`unopened_refs.rs`
+    /// `page_run_names_variant`), read once by the static run (`pages/pageops.rs`).
+    pub(crate) page_run_record: bool,
     /// Live typed RecordRef handles copied by assignment or by an event argument, with how the pair was made.
     typed_aliases: Vec<(WeakLib, WeakLib, PairMade)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
@@ -162,11 +165,12 @@ impl VariantRefs {
     pub(crate) fn as_new(&self) -> bool {
         let VariantRefs {
             get_table,
+            page_run_record,
             typed_aliases,
             variant_held,
             handed_back,
         } = self;
-        !get_table && typed_aliases.is_empty() && variant_held.is_empty() && handed_back.is_empty()
+        !get_table && !page_run_record && typed_aliases.is_empty() && variant_held.is_empty() && handed_back.is_empty()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -176,11 +180,13 @@ impl VariantRefs {
     pub(crate) fn holds_no_live_handle(&self) -> bool {
         let VariantRefs {
             get_table,
+            page_run_record,
             typed_aliases,
             variant_held,
             handed_back,
         } = self;
         !get_table
+            && !page_run_record
             && typed_aliases
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
