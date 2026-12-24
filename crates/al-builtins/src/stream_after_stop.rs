@@ -19,6 +19,8 @@ pub struct AfterStop {
     pub pos: u32,
     /// The position the Blob's streams share (`stream_self_copy`), when main's last writer carried it.
     pub shared: Option<u32>,
+    /// A [`measured`] writer went on from the stop.
+    pub went_on: bool,
     /// [`BlobBuf::content_edits`] this belongs to: any other edit of the Blob ends it.
     pub edits: u32,
 }
@@ -35,12 +37,12 @@ impl AfterStop {
 }
 
 /// Takes the state out of `buf`, when it still belongs to what the Blob holds.
-fn take(buf: &mut BlobBuf) -> Option<AfterStop> {
+fn take(buf: &mut BlobBuf) -> Option<Box<AfterStop>> {
     let edits = buf.content_edits;
     buf.line_breaks.after_stop.take().filter(|s| s.edits == edits)
 }
 
-fn put_back(buf: &mut BlobBuf, mut s: AfterStop) {
+fn put_back(buf: &mut BlobBuf, mut s: Box<AfterStop>) {
     s.edits = buf.content_edits;
     buf.line_breaks.after_stop = Some(s);
 }
@@ -76,6 +78,7 @@ pub(crate) fn measured<T>(
     let done = write()?;
     if let (Some(mut s), Some((bytes, carries))) = (state, on_main) {
         s.write(bytes, carries);
+        s.went_on = true;
         put_back(&mut b.borrow_mut(), s);
     }
     Ok(done)
@@ -167,7 +170,8 @@ pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {
     let same = std::sync::Arc::ptr_eq(from, out);
     let served = same || (src.pos == 0 && from.borrow().loaded);
     let mut buf = out.borrow_mut();
-    if served && goes_on(&buf, enc) && buf.write_pos == 0 {
+    let right_after = buf.line_breaks.after_stop.as_ref().is_some_and(|s| !s.went_on);
+    if served && right_after && goes_on(&buf, enc) {
         assume(Assumption::XmlWriteToAfterStop);
         buf.line_breaks.after_stop = None;
         if !same {
@@ -191,10 +195,12 @@ pub(crate) fn put(s: Option<&AfterStop>, out: &mut Vec<u8>) {
         bytes,
         pos,
         shared,
+        went_on,
         edits,
     } = s.cloned().unwrap_or_default();
     put_u8(out, u8::from(s.is_some()));
     put_u8(out, u8::from(shared.is_some()));
+    put_u8(out, u8::from(went_on));
     put_bytes(out, &bytes);
     for n in [pos, shared.unwrap_or(0), edits] {
         put_u32(out, n);
@@ -202,14 +208,16 @@ pub(crate) fn put(s: Option<&AfterStop>, out: &mut Vec<u8>) {
 }
 
 /// What [`put`] wrote; the outer `None` for bytes it did not write.
-pub(crate) fn read(r: &mut Reader) -> Option<Option<AfterStop>> {
-    let (on, shares) = (r.u8()? == 1, r.u8()? == 1);
+pub(crate) fn read(r: &mut Reader) -> Option<Option<Box<AfterStop>>> {
+    let (on, shares, went_on) = (r.u8()? == 1, r.u8()? == 1, r.u8()? == 1);
     let bytes = r.bytes()?.to_vec();
     let (pos, shared, edits) = (r.u32()?, r.u32()?, r.u32()?);
-    Some(on.then_some(AfterStop {
+    let state = AfterStop {
         bytes,
         pos,
         shared: shares.then_some(shared),
+        went_on,
         edits,
-    }))
+    };
+    Some(on.then(|| Box::new(state)))
 }

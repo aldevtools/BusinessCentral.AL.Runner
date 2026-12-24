@@ -93,6 +93,10 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
         crate::stream_after_stop::before_whole_copy(&out, enc, s);
         cuts = crate::stream_borrowed::copy_cuts(&out, s);
+        if cuts {
+            // The cut goes by the stream's position, main's unless the copy is measured after a stop.
+            crate::stream_after_stop::before_other_writer(&out);
+        }
         let start = crate::stream_self_copy::shared_start(&out, s);
         call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).

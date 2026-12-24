@@ -141,7 +141,7 @@ pub struct LineBreakHistory {
     /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
     pub xml_main_after_stop: Option<Vec<u8>>,
     /// A `WriteTo` stopped where the next write is main's or measured on its own (`stream_after_stop`).
-    pub after_stop: Option<crate::stream_after_stop::AfterStop>,
+    pub after_stop: Option<Box<crate::stream_after_stop::AfterStop>>,
 }
 
 /// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
@@ -272,7 +272,7 @@ impl LineBreakHistory {
         }
         crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
         crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
-        crate::stream_after_stop::put(after_stop.as_ref(), out);
+        crate::stream_after_stop::put(after_stop.as_deref(), out);
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.

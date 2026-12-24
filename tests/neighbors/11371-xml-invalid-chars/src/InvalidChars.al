@@ -1059,4 +1059,24 @@ codeunit 78624 "NB XI AfterStop"
         CopyStream(OutS, InS);
         L.Same(Head8 + '<a>x#1;y</a>py', L.Bytes(Row));
     end;
+
+    // An XML write and a new OutStream leave the position at 0 too, but the copy is measured only right after the stop.
+    [Test]
+    procedure Kept_CopyAfterMeasuredWriter()
+    var
+        Again: OutStream;
+        InS: InStream;
+    begin
+        Stop(true);
+        XmlElement.Create('b').WriteTo(OutS);
+        Source('copy', InS);
+        CopyStream(OutS, InS);
+        L.Same(Head8 + '<a>x#1;y</a>#239;#187;#191;<b />copy', L.Bytes(Row));
+        Stop(true);
+        OutS.WriteText('t');
+        Row.Body.CreateOutStream(Again);
+        Source('copy', InS);
+        CopyStream(Again, InS);
+        L.Same('copy?xml version="1.0" encoding="utf-8"?><a>x#1;y</a>t', L.Bytes(Row));
+    end;
 }
