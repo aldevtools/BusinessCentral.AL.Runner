@@ -416,8 +416,7 @@ report 51831 "RX Grants B X"
     UseRequestPage = false;
     DefaultRenderingLayout = L;
     InherentPermissions = X;
-    Permissions = tabledata "RX Row" = mi, tabledata "RX Log" = dr,
-        tabledata "RX Row" = rimd;
+    Permissions = tabledata "RX Row" = mi, tabledata "RX Log" = dr;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
@@ -440,17 +439,6 @@ report 51833 "RX Grants Up X"
     DefaultRenderingLayout = L;
     InherentPermissions = X;
     Permissions = tabledata "RX Row" = RIMD;
-    dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
-    rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
-    trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
-}
-
-report 51834 "RX Grants Let X"
-{
-    UseRequestPage = false;
-    DefaultRenderingLayout = L;
-    InherentPermissions = X;
-    Permissions = tabledata "RX Row" = rx;
     dataset { dataitem(Row; "RX Row") { column(Id; Id) { } } }
     rendering { layout(L) { Type = RDLC; LayoutFile = './src/Rx.rdlc'; } }
     trigger OnPreReport() var Log: Record "RX Log"; begin Log.Name := 'x'; Log.Insert(); end;
@@ -1086,8 +1074,6 @@ codeunit 51620 "RX Cell"
                 Result := Report.SaveAs(Report::"RX Grants Obj X", '', ReportFormat::Xml, OutS);
             193:
                 Result := Report.SaveAs(Report::"RX Grants Up X", '', ReportFormat::Xml, OutS);
-            194:
-                Result := Report.SaveAs(Report::"RX Grants Let X", '', ReportFormat::Xml, OutS);
             195:
                 Result := Report.SaveAs(Report::"RX Grants Empty X", '', ReportFormat::Xml, OutS);
             196:
@@ -1303,7 +1289,6 @@ codeunit 52010 "RX V190" { Subtype = Test; TestPermissions = Disabled; [Test] pr
 codeunit 52011 "RX V191" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_LettersOutOfOrder_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(191); end; }
 codeunit 52012 "RX V192" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_ObjectGrant_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(192); end; }
 codeunit 52013 "RX V193" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_Uppercase_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(193); end; }
-codeunit 52014 "RX V194" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_OtherLetter_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(194); end; }
 codeunit 52015 "RX V195" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Grants_EmptyEntry_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(195); end; }
 codeunit 52016 "RX V196" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH')] procedure C1_RunIdFalse_X_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(196); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; }
 codeunit 52017 "RX V197" { Subtype = Test; TestPermissions = Disabled; [Test] [HandlerFunctions('MsgH')] procedure C1_RunIdFalse_E_Unr() var Cell: Codeunit "RX Cell"; begin Cell.Unrestricted(197); end; [MessageHandler] procedure MsgH(Msg: Text[1024]) begin end; }
@@ -1715,13 +1700,12 @@ fn the_single_feature_rdlc_reports_of_round_6_are_served() {
 /// The `Permissions` property of the report decides nothing without lowered permissions, whatever its grants are.
 #[test]
 fn the_permissions_of_the_report_decide_nothing_without_lowered_permissions() {
-    // An object grant and an empty entry are no cases: a real BC 28.5 compiler rejects both (AL0104, AL0301; standalone probe
-    // 11413-r2, object-grant-compile-error.log and empty-entry-compile-error.log).
+    // An object grant, an empty entry, a letter outside rimd and a table named twice are no cases: a real BC 28.5 compiler rejects
+    // them (AL0104, AL0301, AL0195, AL0393; standalone probes 11413-r2 and 11413-r3).
     for test in [
         "Grants_Several_Unr",
         "Grants_LettersOutOfOrder_Unr",
         "Grants_Uppercase_Unr",
-        "Grants_OtherLetter_Unr",
     ] {
         served(test);
     }

@@ -286,7 +286,7 @@ fn kinds() -> Vec<Kind> {
             key: "K10e",
             page: false,
             body: leak(format!(
-                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ requestpage {{ layout {{ area(Content) {{ field(ExtF; ExtF) {{ ApplicationArea = All; }} }} }} }} var ExtF: Text;"
+                "UseRequestPage = false; DefaultRenderingLayout = L; {{L}} {ITEM} {RDLC} {LOG} }} reportextension {{XID}} \"{{NAME}} Ext\" extends \"{{NAME}}\" {{ requestpage {{ layout {{ addlast(Content) {{ field(ExtF; ExtF) {{ ApplicationArea = All; }} }} }} }} var ExtF: Text;"
             )),
         },
         Kind {
@@ -393,19 +393,10 @@ const FORMS: &[Form] = &[
     Form { name: "DefaultLayoutVar", page: false, body: "Ans := Format(V.DefaultLayout());" },
     Form { name: "LanguageVar", page: false, body: "V.Language(1031); Ans := Format(V.Language());" },
     Form { name: "FormatRegionVar", page: false, body: "V.FormatRegion('de-DE'); Ans := V.FormatRegion();" },
-    // Every builtin on a variable of a declaring report (the builtins the runner does not implement refuse in the dispatch, before the report).
-    Form { name: "VarBreak", page: false, body: "V.Break();" },
-    Form { name: "VarSkip", page: false, body: "V.Skip();" },
-    Form { name: "VarQuit", page: false, body: "V.Quit();" },
-    Form { name: "VarPageNo", page: false, body: "Ans := Format(V.PageNo());" },
-    Form { name: "VarNewPage", page: false, body: "V.NewPage();" },
-    Form { name: "VarShowOutput", page: false, body: "Bl := V.ShowOutput();" },
-    Form { name: "VarCreateTotals", page: false, body: "V.CreateTotals(Row.Id);" },
-    Form { name: "VarTotalsCausedBy", page: false, body: "Ans := Format(V.TotalsCausedBy());" },
+    // The other builtins on a variable of a declaring report that AL code can call. Break, Skip, Quit, PageNo, NewPage, ShowOutput,
+    // CreateTotals, TotalsCausedBy, Preview and PaperSource are no forms: BC 28.5 compiles none of them outside the report (AL0161).
     Form { name: "VarPrintOnlyIfDetail", page: false, body: "Bl := V.PrintOnlyIfDetail();" },
     Form { name: "VarIsReadOnly", page: false, body: "Bl := V.IsReadOnly();" },
-    Form { name: "VarPreview", page: false, body: "Bl := V.Preview();" },
-    Form { name: "VarPaperSource", page: false, body: "Ans := Format(V.PaperSource(1));" },
     Form { name: "VarSaveAsPdfFile", page: false, body: "V.SaveAsPdf('a.pdf');" },
     Form { name: "StaticSaveAsPdfFile", page: false, body: "Report.SaveAsPdf({R}, 'a.pdf');" },
     Form { name: "VarSaveAsExcelFile", page: false, body: "V.SaveAsExcel('a.xlsx');" },
@@ -423,9 +414,6 @@ const PROCEDURE_FORMS: &[&str] = &[
     "VarProcThenUrpTrueRun",
 ];
 
-/// One served row: the kind, the start form, and the cells that ran it (ReportInherentTwins.al at 7dd3814e1d, the lines of the X, E and
-/// B tests). Every row holds for X, E and B. Every (kind, form) not listed is refused.
-#[rustfmt::skip]
 /// The twin N and the letters of every kind.
 const LETTERS: [(char, &str); 4] = [
     ('X', "InherentPermissions = X;"),
