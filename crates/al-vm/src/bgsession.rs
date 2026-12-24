@@ -353,8 +353,13 @@ impl Session {
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        let served = shape
-            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        // Without a Record, the `Error` cells were read on fewer majors than the rest.
+        let majors = if no_record && !uncatchable {
+            al_version::failed_session_no_record_error_measured(target)
+        } else {
+            al_version::failed_session_rollback_measured(target)
+        };
+        let served = shape && al_builtins::assumptions::measured_in(target, majors);
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
             for key in &notes.taken {
