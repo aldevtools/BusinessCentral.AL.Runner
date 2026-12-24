@@ -33,7 +33,7 @@ EA List Tests::LD_t44	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, Filter
 EA List Tests::LD_t46	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::HostFindTrigger_LowerCase	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::PartWithTrigger_LowerCase	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
-EA Next Tests::PartWithoutTrigger_EqAtom	PINNED corpus:"WOE Tests"/HistPlain_EqText_OpenEdit
+EA Next Tests::PartWithoutTrigger_EqAtom	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t01	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t02	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t03	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
@@ -60,20 +60,20 @@ EA Tests::WT_t26	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFacts
 EA Tests::WT_t27	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t28	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t29	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
-EA Tests::WT_t34	PINNED corpus:"WOE Tests"/HistPlain_EqText_OpenEdit
+EA Tests::WT_t34	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t35	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t36	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t43	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t44	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Tests::WT_t46	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
-EA Next Tests::EqCaptionTwice	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
+EA Next Tests::EqCaptionTwice	ASSUMED testfilter-enum-text-atoms,ran-after-refused-step (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::HostFindTrigger_EqSecondAtom	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EB Eq Tests::WT_Eq0	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Eq Tests::WT_Eq1	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Eq Tests::WT_Eq2	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Tests::Hist_EqCaption	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Tests::Hist_EqNeCaption	REFUSED TestPage.Filter.SetFilter: a call of the test on a temporary Worksheet it opened
-EB Tests::Hist_NeCaption	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
+EB Tests::Hist_NeCaption	PINNED corpus:"WOE Tests"/HistPlain_EqText_OpenEdit
 EB Tests::LD_EB_00	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Tests::LD_EB_02	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)
 EB Tests::LD_EB_03	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, EnumBlankCaptionTextAtoms.al)

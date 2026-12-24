@@ -49,6 +49,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '1');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure NoControl_LowerCase()
     var
@@ -63,6 +64,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '2');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure PageFilter_LowerCase()
     var
@@ -76,6 +78,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '2');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure OwnFilter_LowerCase()
     var
@@ -91,6 +94,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '2');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure Card_EqAtom()
     var
@@ -104,6 +108,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '2');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure Card_LowerCase()
     var
@@ -117,6 +122,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '2');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The checks hold main's answer.
     [Test]
     procedure Trap_LowerCase()
     var
@@ -200,6 +206,7 @@ codeunit 50151 "EA Next Tests"
         Check(P.IdCtl.Value(), '1');
     end;
 
+    // BC 28.5 reads another value here than the runner: al-runner issue 11655. The runner refuses this case.
     [Test]
     procedure PageFilter_EqAtom()
     var
