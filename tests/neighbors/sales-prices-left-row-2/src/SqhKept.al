@@ -1,4 +1,4 @@
-// local object: probe shape of its own (an OnInit filter of a shape BC has not measured: SetFilter, then taken away)
+// local object: probe shape of its own (an OnInit SetFilter that OnAfterGetCurrRecord takes away again)
 page 50988 "NB SQH List"
 {
     PageType = List;
@@ -56,7 +56,8 @@ codeunit 50988 "NB SQH Kept Filter Tests"
 {
     Subtype = Test;
 
-    // Main answers this SetValue: the runner keeps this filter (not a measured shape) and does not refuse the page.
+    // Main answers this SetValue, so the page must not be refused. The test open drops the OnInit filter
+    // (assumption page-open-drops-oninit-view), so the SetRange above has nothing left to take away.
     [Test]
     procedure SQ_H_KeptFilterTakenAway()
     var
