@@ -10,9 +10,6 @@ use super::{Parsed, Place};
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal};
 
-/// The most digits a part of a number was measured with.
-const MOST_DIGITS: usize = 100;
-
 const OPERATORS: [&str; 6] = ["<=", ">=", "<>", "<", ">", "="];
 
 /// `read`, the answer of the number reader for `text`; where that reader refuses a measured filter text, the rejection BC gives.
@@ -58,9 +55,9 @@ fn measured(text: &str) -> bool {
         .any(|operator| text.strip_prefix(operator).is_some_and(number))
 }
 
-/// A whole or a decimal number, with or without a minus sign, of 1 to [`MOST_DIGITS`] ASCII digits on each side of the point.
+/// A whole or a decimal number, with or without a minus sign, of one or more ASCII digits on each side of the point.
 fn number(text: &str) -> bool {
-    let digits = |s: &str| (1..=MOST_DIGITS).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     match unsigned.split_once('.') {
         Some((whole, fraction)) => digits(whole) && digits(fraction),
@@ -70,7 +67,7 @@ fn number(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_DIGITS, measured, pinned};
+    use super::{measured, pinned};
 
     #[test]
     fn the_pinned_texts_are_measured() {
@@ -83,7 +80,7 @@ mod tests {
 
     #[test]
     fn the_texts_of_the_probe_are_measured_and_not_pinned() {
-        let nines = "9".repeat(MOST_DIGITS);
+        let nines = "9".repeat(1000);
         for n in [
             "0",
             "5",
@@ -109,7 +106,6 @@ mod tests {
 
     #[test]
     fn neighbors_of_the_measured_texts_are_not() {
-        let long = "9".repeat(MOST_DIGITS + 1);
         for t in [
             "",
             "<-",
@@ -146,14 +142,6 @@ mod tests {
             "#300",
         ] {
             assert!(!measured(t), "{t:?}");
-        }
-        for t in [
-            format!("<{long}"),
-            format!("<1.{long}"),
-            format!("{long}*"),
-            format!(">-{long}.5"),
-        ] {
-            assert!(!measured(&t), "{t:?}");
         }
     }
 }

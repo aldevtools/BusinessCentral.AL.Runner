@@ -445,6 +445,12 @@ codeunit 50102 "EFT Tests"
     end;
 
     [Test]
+    procedure Text_HundredAndOneDigits()
+    begin
+        Rejected('<' + PadStr('', 101, '9'));
+    end;
+
+    [Test]
     procedure Text_PastTheTypes()
     begin
         Rejected('<2147483648');
@@ -557,12 +563,6 @@ codeunit 50102 "EFT Tests"
         Ok := Evaluate(D, '<300');
         GlobalLanguage(Before);
         Same('No', Format(Ok));
-    end;
-
-    [Test]
-    procedure Text_HundredAndOneDigits()
-    begin
-        RejectedDecimal('<' + PadStr('', 101, '9'));
     end;
 
     [Test]
