@@ -34,9 +34,20 @@ pub enum VariableForm {
     Own,
     /// A RunModal whose close OnQueryClosePage refused: the form stays registered, its variables keep their values.
     Registered,
-    /// The form is gone, the variable is as a declared one; the next use of any kind makes a new form. `dropped`: the old one held
-    /// a variable, a record, a view, lookup mode, a Caption or an Editable.
-    Released { dropped: bool },
+    /// The form is gone, the variable is as a declared one; the next use of any kind makes a new form.
+    Released,
+}
+
+/// What a release dropped that a statement can still tell from main, which keeps the form (`PageState::dropped`).
+#[derive(Debug, Clone)]
+pub enum Dropped {
+    /// Only the record SetRecord gave.
+    Record(Rc<RefCell<al_builtins::value::RecordState>>),
+    /// Only these variables of the page, after a `Run()` over a temporary source, whose Rec is blank in both
+    /// (corpus:"PNL Page Var Open Row"/TempPick_Empty_VariableRun_HandlerTypesRow).
+    Globals(Vec<usize>),
+    /// Anything else.
+    Any,
 }
 
 /// The runs of a Page variable so far (`PageState::variable_runs`; it outlives the form, `release_page_variable`).
@@ -90,7 +101,7 @@ impl EndedRun {
     /// A RunModal whose close the platform was refused leaves the form registered; one that closed is the variable's own.
     fn leaves(&self) -> VariableForm {
         match (self.modal, self.by_handler, self.refused) {
-            (RUN, ..) | (MODAL, true, _) => VariableForm::Released { dropped: false },
+            (RUN, ..) | (MODAL, true, _) => VariableForm::Released,
             (MODAL, false, true) => VariableForm::Registered,
             (MODAL, false, false) => VariableForm::Own,
         }
@@ -133,18 +144,40 @@ impl Session {
     /// The form of `st` is gone: the variable starts again as a declared one, without the record, the view and the lookup mode
     /// it was given (R3_row_*_vr_*, R3_next_*_vk_*), and without its Caption and Editable (R3_prop_*).
     fn release_page_variable(&mut self, st: &St) {
-        let given = {
+        let changed = self.changed_globals(st);
+        let only_rows = self.only_unfiltered_rows(st, &changed);
+        let dropped = {
             let s = st.borrow();
-            s.lookup
-                || s.caption.is_some()
-                || s.editable_preset.is_some()
-                || !self.temporary_source(st) && (s.set_record.is_some() || s.set_view)
+            let temporary = self.temporary_source(st);
+            let other = s.lookup || s.caption.is_some() || s.editable_preset.is_some() || !temporary && s.set_view;
+            let record = s.set_record.clone().filter(|_| !temporary);
+            match (other, record, changed.is_empty()) {
+                (false, None, true) => None,
+                (false, Some(record), _) if only_rows => Some(Dropped::Record(record)),
+                (false, None, false) if temporary && s.variable_runs.last_modal == Some(false) => {
+                    Some(Dropped::Globals(changed))
+                }
+                _ => Some(Dropped::Any),
+            }
         };
-        let dropped = given || self.holds_state(st);
         let mut fresh = PageState::closed(st.borrow().object);
-        fresh.variable_form = VariableForm::Released { dropped };
+        fresh.variable_form = VariableForm::Released;
+        fresh.dropped = dropped;
         fresh.variable_runs = st.borrow().variable_runs;
         *st.borrow_mut() = fresh;
+    }
+
+    /// Every slot of `changed` is the page's Rec or xRec, without filters: the row a run stands on, which the next run sets.
+    fn only_unfiltered_rows(&self, st: &St, changed: &[usize]) -> bool {
+        let Some(inst) = st.borrow().instance.clone() else {
+            return true;
+        };
+        let object = &self.engine.program.objects[st.borrow().object as usize];
+        let inst = inst.borrow();
+        changed.iter().all(|&slot| {
+            [object.rec_slot, object.xrec_slot].contains(&Some(slot))
+                && matches!(&inst.globals[slot], Value::Record(r) if r.borrow().filters.is_empty())
+        })
     }
 
     /// The Rec of a page over a temporary source is pinned blank and without rows after a Run (PageVarOpenRow.al:738).
@@ -152,10 +185,10 @@ impl Session {
         self.page_property_true(st, "SourceTableTemporary")
     }
 
-    /// Whether a variable of the page, or its Rec, differs from a new instance's: what a release can be seen by.
-    fn holds_state(&mut self, st: &St) -> bool {
+    /// The variables of the page, and its Rec, that differ from a new instance's: what a release can be seen by.
+    fn changed_globals(&mut self, st: &St) -> Vec<usize> {
         let Some(inst) = st.borrow().instance.clone() else {
-            return false;
+            return Vec::new();
         };
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -167,9 +200,10 @@ impl Session {
             .then(|| engine.program.objects[object].rec_slot)
             .flatten();
         let mut seen = Vec::new();
-        (globals.iter().zip(&new).enumerate()).any(|(slot, (now, new))| {
+        let changed = (globals.iter().zip(&new).enumerate()).filter(|&(slot, (now, new))| {
             slot != curr_page && Some(slot) != pinned && self.differs_from_new(now, new, &mut seen)
-        })
+        });
+        changed.map(|(slot, _)| slot).collect()
     }
 
     /// `seen`: the codeunit instances already compared (they can hold each other). A SingleInstance codeunit outlives the form.
@@ -218,7 +252,7 @@ impl Session {
         self.empty_temp_rec_after_variable_run(st)?;
         let run = self.ended_run(st, false);
         let ended = !st.borrow().open && st.borrow().instance.is_some();
-        if ended && run.measured() && matches!(run.leaves(), VariableForm::Released { .. }) {
+        if ended && run.measured() && run.leaves() == VariableForm::Released {
             self.release_page_variable(st);
         }
         Ok(())
@@ -226,9 +260,48 @@ impl Session {
 
     /// A statement reads the variable or makes its next form: an answer that differs from the released one's is the assumption's.
     pub(crate) fn note_released_read(&self, st: &St) {
-        if st.borrow().variable_form == (VariableForm::Released { dropped: true }) {
+        if st.borrow_mut().dropped.take().is_some() {
             assume(Assumption::DialogCloseRefused);
         }
+    }
+
+    /// A `Run()` after a `Run()` that released only the record SetRecord gave, on a page main runs twice (no variables of its
+    /// own, corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable): while that record is the table's only row, the new form
+    /// opens on it as main's kept one does, so the run reads nothing that differs. Takes the record; the caller asks
+    /// [`Self::is_only_stored_row`] again after the run.
+    pub(crate) fn take_same_row_run(
+        &mut self,
+        st: &St,
+        modal: bool,
+    ) -> Option<Rc<RefCell<al_builtins::value::RecordState>>> {
+        let Some(Dropped::Record(record)) = st.borrow().dropped.clone() else {
+            return None;
+        };
+        let runs = st.borrow().variable_runs;
+        let main_runs =
+            !modal && runs.last_modal == Some(false) && !runs.closed_in_handler && !self.has_own_globals(st);
+        let same = main_runs && self.is_only_stored_row(&record);
+        same.then(|| {
+            st.borrow_mut().dropped = None;
+            record
+        })
+    }
+
+    pub(crate) fn is_only_stored_row(&mut self, rec: &Rec) -> bool {
+        if rec.borrow().company.is_some() {
+            return false;
+        }
+        let Ok(t) = self.table(rec) else {
+            return false;
+        };
+        let Ok(cx) = self.cx_for(rec, &t) else {
+            return false;
+        };
+        let Ok(store) = self.store_for(rec) else {
+            return false;
+        };
+        let key = t.primary_key(&rec.borrow().fields);
+        store.count(&cx, &t, &[]).ok() == Some(1) && matches!(store.get(&cx, &t, &key), Ok(Some(_)))
     }
 
     /// The next Run or RunModal of the form a RunModal left the variable shows the same one, without OnInit

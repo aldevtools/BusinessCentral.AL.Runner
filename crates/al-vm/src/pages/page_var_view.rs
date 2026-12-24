@@ -3,7 +3,7 @@
 //! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
-use super::platform_close::VariableForm;
+use super::platform_close::{Dropped, VariableForm};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -119,7 +119,7 @@ impl Session {
     /// [`Self::construct_page`], or `dialog-close-refused`). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page
     /// themselves.
     pub(super) fn build_next_form(&mut self, st: &St) -> Result<(), Signal> {
-        let released = matches!(st.borrow().variable_form, VariableForm::Released { .. });
+        let released = st.borrow().variable_form == VariableForm::Released;
         if (released || st.borrow().cleared_by_error) && self.declares_or_ext_declares(st, "oninit") {
             if released {
                 assume(Assumption::DialogCloseRefused);
@@ -138,11 +138,45 @@ impl Session {
         }
     }
 
-    /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
+    /// The page a `P.Proc()` of routine `routine` of `object` runs on. Where a release dropped only page variables, a procedure
+    /// of the page that reads none of them and calls nothing answers as on main's kept form, and they stay unread. OnInit would
+    /// run on the new form only, so such a page is not one of them.
+    pub(crate) fn construct_for_call(
+        &mut self,
+        st: &St,
+        object: usize,
+        routine: usize,
+    ) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
+        let unread = self
+            .takes_nothing_dropped(st, object, routine)
+            .then(|| st.borrow_mut().dropped.take());
+        if unread.is_none() {
+            self.note_released_read(st);
+        }
+        let instance = self.construct_page(st)?;
+        if let Some(dropped) = unread {
+            st.borrow_mut().dropped = dropped;
+        }
+        self.note_cleared_call(st, object, routine);
+        Ok(instance)
+    }
+
+    fn takes_nothing_dropped(&self, st: &St, object: usize, routine: usize) -> bool {
+        let s = st.borrow();
+        let Some(Dropped::Globals(changed)) = &s.dropped else {
+            return false;
+        };
+        let body = self.engine.program.objects[object].routines[routine].body.stmts();
+        object == s.object as usize
+            && !self.declares_or_ext_declares(st, "oninit")
+            && globals_mentioned(body, None, None).is_some_and(|read| changed.iter().all(|slot| !read.contains(slot)))
+    }
+
+    /// `P.Proc()` of routine `routine` of `object` on a variable an error cleared: a routine that names no global but `CurrPage` and calls on nothing reads
     /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves. Where
     /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too, and so
     /// is `Rec.GetFilters()` on a page without `SourceTableView`, whose blank `Rec` has no filter.
-    pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
+    fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
         if !st.borrow().cleared_by_error {
             return;
         }

@@ -17,7 +17,7 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
         // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
-        if matches!(st.borrow().variable_form, VariableForm::Released { .. }) {
+        if st.borrow().variable_form == VariableForm::Released {
             self.construct_page(st)?;
         }
         if st.borrow().cleared_by_error && !st.borrow().ran {
