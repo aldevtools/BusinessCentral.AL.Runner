@@ -47,3 +47,8 @@ SVX Tests::ProcedureOfTheExtension_NothingStored_RunReadsIt	PINNED corpus:"LT CH
 # The next two set nothing. Their mark is from the Refuses_ tests that run before them in the codeunit; their answer reads no stored value.
 SVX Tests::HandlerError_NothingSet_ReachesTheTest	ASSUMED ran-after-refused-step
 SVX Tests::LeftOpen_NothingSet_RunsNothing	ASSUMED ran-after-refused-step
+SVX Tests::Ok_DecimalSet_NextRunReadsIt	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Tests::HandlerError_FlagSet_KeepsTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::LeftOpen_FlagSet_KeepsTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::ProcedureOfTheExtension_WinsOverTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::Refuses_ProcedureOfTheExtension_OverAStoredDecimal	REFUSED a stored request page value of a reportextension's variable that a procedure

@@ -17,15 +17,17 @@ fn detached(v: &Value) -> Value {
     }
 }
 
-/// Whether the OK close of a request page stores an own variable of type `ty` of a reportextension that changes the run, and the
-/// next run's page and triggers read it: Boolean and Text (corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun).
-fn ext_ok_stores(ty: &RtType) -> bool {
+/// Boolean and Text: the OK close of a request page stores such a variable of a reportextension that changes the run, and the
+/// next run reads it (corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun, pinned). They are also the types for which
+/// a value the extension's procedure sets before the run is measured to win over the stored one (assumption
+/// `report-ext-save-values`).
+fn ext_bool_or_text(ty: &RtType) -> bool {
     matches!(ty, RtType::Boolean | RtType::Text(_))
 }
 
 /// The value types of a reportextension's variable whose SaveValues closes are measured (assumption `report-ext-save-values`).
 fn ext_close_measured(ty: &RtType) -> bool {
-    ext_ok_stores(ty)
+    ext_bool_or_text(ty)
         || matches!(
             ty,
             RtType::Integer
@@ -37,11 +39,6 @@ fn ext_close_measured(ty: &RtType) -> bool {
                 | RtType::Code(_)
                 | RtType::Guid
         )
-}
-
-/// The value types for which a value a reportextension's procedure sets before the run is measured to win over the stored one.
-fn ext_caller_measured(ty: &RtType) -> bool {
-    matches!(ty, RtType::Boolean | RtType::Text(_))
 }
 
 impl Session {
@@ -97,7 +94,7 @@ impl Session {
     /// A SaveValues request page that a reportextension changing the run extends: the close by SaveAsXml stores the values of the
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error, a page left open)
-    /// is served where every control of such an extension has a pinned OK close (`ext_ok_stores`), shows a value whose store
+    /// is served where every control of such an extension has a pinned OK close (`ext_bool_or_text`), shows a value whose store
     /// nothing can see (`ext_store_unseen`), or has a measured type on the measured shape (`ext_save_values_measured`: OK stores,
     /// an error and a page left open store nothing). A control without a variable (a group, a label, an expression) holds nothing
     /// to store.
@@ -117,7 +114,7 @@ impl Session {
                 ir::Binding::Caption | ir::Binding::Expr(_) => true,
                 ir::Binding::Var(slot) => {
                     let ty = &engine.program.objects[e].globals[slot].ty;
-                    if close == "OK" && ext_ok_stores(ty) || self.ext_store_unseen(st, e, slot) {
+                    if close == "OK" && ext_bool_or_text(ty) || self.ext_store_unseen(st, e, slot) {
                         true
                     } else if self.ext_save_values_measured(st, e) && ext_close_measured(ty) {
                         assume(Assumption::ReportExtSaveValues);
@@ -235,7 +232,7 @@ impl Session {
                     // The caller's value stays over the stored one, as for the report's own variables.
                     if !written.contains(&crate::caller_writes::UNFOLLOWED)
                         && self.ext_save_values_measured(st, e)
-                        && ext_caller_measured(&self.engine().program.objects[e].globals[slot].ty)
+                        && ext_bool_or_text(&self.engine().program.objects[e].globals[slot].ty)
                     {
                         assume(Assumption::ReportExtSaveValues);
                         continue;
