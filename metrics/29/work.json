@@ -1,23 +1,6 @@
 {
   "bc_build": "29.0.54011.56262",
   "passes": {
-    "extra apps: ": {
-      "baseline_rows": 4784,
-      "cache_layers_built": 0,
-      "cache_layers_hit": 0,
-      "compiles": 1,
-      "dependency_apps": 9,
-      "dependency_apps_from_cache": 0,
-      "dependency_apps_from_source": 9,
-      "dependency_objects_lowered": 0,
-      "dependency_routines_lowered": 0,
-      "objects_from_cache": 0,
-      "objects_from_kept": 34228,
-      "objects_loaded": 34232,
-      "objects_lowered": 4,
-      "routines_lowered": 23,
-      "tests_run": 4
-    },
     "extra apps: ; dirs: al-language-implied-a, al-language-implied-b, al-language-implied-d, al-language-implied-e, al-language-implied-e4, al-language-implied-c, al-language-implied-e5, al-language-implied-p, al-language-implied-e5p, al-language-implied-h, al-language-implied-e6, al-language-implied-e8, al-language-implied-e2a, al-language-implied-e2b, al-language-implied-h4, al-language-implied-p4": {
       "baseline_rows": 5073,
       "cache_layers_built": 0,
@@ -102,6 +85,23 @@
       "objects_lowered": 22,
       "routines_lowered": 141,
       "tests_run": 33
+    },
+    "suite: install-session": {
+      "baseline_rows": 4784,
+      "cache_layers_built": 0,
+      "cache_layers_hit": 0,
+      "compiles": 1,
+      "dependency_apps": 9,
+      "dependency_apps_from_cache": 0,
+      "dependency_apps_from_source": 9,
+      "dependency_objects_lowered": 0,
+      "dependency_routines_lowered": 0,
+      "objects_from_cache": 0,
+      "objects_from_kept": 34228,
+      "objects_loaded": 34232,
+      "objects_lowered": 4,
+      "routines_lowered": 23,
+      "tests_run": 4
     },
     "total": {
       "baseline_rows": 28072,

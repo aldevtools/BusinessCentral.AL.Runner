@@ -78,7 +78,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049); `',' expected` for an event subscriber whose publisher is `Codeunit::<id>`, `Database::<id>` or `Page::<id>` beside the object type of the same kind (alcodes/subscriber_publisher_id.rs; cases 3216-3218)",
     ),
     (
         "AL0198",
@@ -649,6 +649,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             page_customization_variables(ws, oi, &obj, &mut out);
         }
         subscriber_publishers(ws, oi, &obj, &mut out);
+        subscriber_publisher_id::check(ws, oi, &obj, &mut out);
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
@@ -1233,14 +1234,7 @@ fn subscriber_publishers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut
                 continue;
             };
             // `ObjectType::Codeunit, Codeunit::"Name"`: two scope expressions.
-            let scope = |n: &SyntaxNode| {
-                let mut k = n.children();
-                match (n.kind(), k.next(), k.next()) {
-                    (SyntaxKind::ScopeExpr, Some(l), Some(r)) if l.kind() == SyntaxKind::NameRef => Some((l, r)),
-                    _ => None,
-                }
-            };
-            let (Some((kl, kr)), Some((pl, pr))) = (scope(&kind), scope(&publisher)) else {
+            let (Some((kl, kr)), Some((pl, pr))) = (scoped(&kind), scoped(&publisher)) else {
                 continue;
             };
             if !kl.text_string().eq_ignore_ascii_case("ObjectType")
@@ -1273,6 +1267,15 @@ fn subscriber_publishers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut
                 format!("The name '{}' does not exist in the current context.", pr.text()),
             );
         }
+    }
+}
+
+/// The two sides of `Left::Right`, where `Left` is a plain name.
+fn scoped(n: &SyntaxNode) -> Option<(SyntaxNode, SyntaxNode)> {
+    let mut k = n.children();
+    match (n.kind(), k.next(), k.next()) {
+        (SyntaxKind::ScopeExpr, Some(l), Some(r)) if l.kind() == SyntaxKind::NameRef => Some((l, r)),
+        _ => None,
     }
 }
 
@@ -2752,6 +2755,7 @@ mod page_layout_properties;
 mod page_views;
 mod permissions_property;
 mod scope_verbatim;
+mod subscriber_publisher_id;
 mod subscriber_var_param;
 #[cfg(test)]
 mod tests;
