@@ -10,7 +10,6 @@
 use super::nested_validate::{Touch, ValidateSite};
 use crate::Session;
 use crate::records::Rec;
-use al_builtins::assumptions::{self, Assumption};
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_ir::{ObjKind, Routine};
@@ -25,9 +24,6 @@ pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
 /// committed version, the read.
 pub(super) type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
-
-/// The origin of a Get of a row the open transaction wrote (`AfterGet`, corpus:"XTC XRec Through Cu Tests"/AfterGet).
-pub(super) const AFTER_GET: OriginFacts = (true, true, false, false, false, al_builtins::value::ReadBy::Get);
 
 /// An insert, modify or delete trigger running on a record (`Session::write_trigger_runs`, pushed by `Session::run_trigger`): the
 /// record's handle, the depth of `call_stack` the trigger runs at, the record's fields when it started, and whether a record
@@ -170,13 +166,6 @@ impl Session {
         sub.params == publisher.params && (0..publisher.params).all(|i| sub.by_var.get(i) == publisher.by_var.get(i))
     }
 
-    /// Whether object `o` is a codeunit that is no test codeunit, as the codeunit between the two
-    /// triggers of [`Self::renamed_by_nested_trigger`].
-    fn measured_codeunit(&self, o: usize) -> bool {
-        let ob = &self.engine.program.objects[o];
-        ob.kind == ObjKind::Codeunit && !Self::is_test_codeunit(ob)
-    }
-
     /// Whether `publisher` is marked exactly `[IntegrationEvent(false, false)]` (no sender, not global, not isolated): the
     /// publisher corpus:"XRS Tests" measured, and the one of probe Subscriber_Codeunit
     /// (`missing_object.rs`). Each caller decides what the form means for it.
@@ -212,121 +201,6 @@ impl Session {
                 && !self.routine_at(d).1.is_trigger
                 && !self.plain_proc_xrec.iter().any(|(_, depth, _)| *depth == d + 1)
         })
-    }
-
-    /// Whether the buffer of `rc` was `AfterGet` when the Validate whose trigger runs in frame `trigger` started, and the Rename of
-    /// the nested trigger is the one write since then, as record/validate/XRecValidateSteps.al `Inner_Rename` :442 and
-    /// `Inner_Rename_NoWrite` :494 have it (the table :24-93, the codeunit :218-225), each fact by equality:
-    /// - at the start: not temporary, the origin `AFTER_GET`, every store write noted, the open transaction inserted the row of
-    ///   the key and wrote nothing to it before the mark (`ValidateRun::at_start`); the table has one key field and the outer
-    ///   field is not it;
-    /// - the touches of the Validate are exactly a `Record.Validate` with a value of another field by the codeunit procedure in
-    ///   frame `c`, then, called by that field's OnValidate trigger of the table (not as an event), the `Rename` of the record;
-    /// - the writes since the mark are exactly that Rename, noted as one write of the row (`TxWriteKind::Rename`: nothing else
-    ///   written during it), of the row of the start key.
-    fn only_that_rename(&self, rc: &Rec, trigger: usize, c: usize) -> bool {
-        use crate::state::TxWriteKind;
-        use al_builtins::record_op::RecordOp;
-        let handle = Rc::as_ptr(rc) as usize;
-        let r = rc.borrow();
-        let (Some(run), Some(t), Some(outer_field)) = (
-            self.validate_sites
-                .iter()
-                .find(|v| v.handle == handle && v.depth == trigger),
-            self.engine.tables.get(r.table as usize).and_then(|t| t.as_deref()),
-            self.routine_at(trigger).1.field,
-        ) else {
-            return false;
-        };
-        let (mark, origin) = run.at_start;
-        let (Some([write]), [validate, touch], [key_field]) =
-            (self.tx.writes_since(mark), run.touches.as_slice(), t.keys[0].as_slice())
-        else {
-            return false;
-        };
-        let before = &self.tx.open.writes[..self.tx.open.writes.len() - 1];
-        let key = t.primary_key(&run.entered);
-        let codeunit = (self.frames[c], self.call_stack[c].routine, false);
-        let Some(inner_field) = Self::al_validate_of(validate, c + 1, codeunit) else {
-            return false;
-        };
-        let by_inner_trigger = touch.depth == c + 2
-            && touch.caller.is_some_and(|(o, routine, event)| {
-                let r = &self.engine.program.objects[o].routines[routine];
-                (o, event, r.is_trigger, r.field) == (self.frames[trigger], false, true, Some(inner_field))
-                    && r.name.eq_ignore_ascii_case("OnValidate")
-            });
-        let that_rename = (touch.op, touch.run_trigger, write.kind)
-            == (Some(RecordOp::Rename), false, TxWriteKind::Rename)
-            && write.by.is_none();
-        (r.temporary, origin) == (false, Some(AFTER_GET))
-            && *key_field != outer_field
-            && inner_field != outer_field
-            && by_inner_trigger
-            && that_rename
-            && (write.table, &write.company) == (t.object, &r.company)
-            && super::stale_rule::same_key(&write.pk, &key)
-            && self.stale_writes_noted()
-            && super::write_notes::inserted_unwritten(before, t.object, &r.company, &key)
-    }
-
-    /// The field of `touch` when it is a `Record.Validate` from AL code with a value, called at `depth` by `caller`.
-    fn al_validate_of(touch: &Touch, depth: usize, caller: (usize, usize, bool)) -> Option<usize> {
-        let (field, site, with_value) = touch.validate?;
-        let measured = touch.op == Some(RecordOp::Validate)
-            && touch.depth == depth
-            && touch.caller == Some(caller)
-            && site == Some(ValidateSite::AlRecordValidate)
-            && with_value;
-        measured.then_some(field)
-    }
-
-    /// The end of a successful `Rename` of `rc`, whose xRec was `xrec` (`Session::renamed`): when the nested field OnValidate
-    /// trigger in the top frame called it ([`Self::renamed_by_nested_trigger`]), that trigger reads `xrec` as its own xRec for the
-    /// rest of its run (assumption `xrec-after-nested-write`, record/validate/XRecValidateSteps.al `Inner_Rename` :442 and
-    /// `Inner_Rename_NoWrite` :494, `N2 x=L1/NO1/1/MID`). The nested Validate's end puts the outer trigger's xRec back
-    /// (`Session::leave_record`; `P`, `S` and `T2` read `L1/OLDNO/1/MID`). Every other caller keeps main's xRec.
-    pub(super) fn rename_in_nested_trigger(&mut self, rc: &Rec, xrec: &Rec) {
-        let table = rc.borrow().table as usize;
-        // Only a read of the xRec shows the answer: a table whose code never names xRec flags nothing (as `AtCall::xrec_named`).
-        let Some(slot) = self.engine.program.objects[table]
-            .xrec_slot
-            .filter(|_| self.table_code_names_xrec(table))
-        else {
-            return;
-        };
-        if self.renamed_by_nested_trigger(rc, table)
-            && assumptions::hit(Assumption::XrecAfterNestedWrite)
-            && let Some(inst) = rc.borrow().globals.instance(table as u32)
-        {
-            inst.borrow_mut().globals[slot] = Value::Record(xrec.clone());
-        }
-    }
-
-    /// Whether the nested field OnValidate trigger of table `table` in the top frame called the Rename of `rc` that just ended, as
-    /// the two cells have it: a procedure of a codeunit (a plain one or its `OnRun`, no event subscriber, not through an
-    /// interface) in the frame below validated the field, and the table's outer field OnValidate below that called it; the outer
-    /// and the nested Validate are the only two of `rc`, both from AL. A table procedure or another object between the triggers is
-    /// not measured.
-    fn renamed_by_nested_trigger(&self, rc: &Rec, table: usize) -> bool {
-        let n = self.frames.len();
-        if n < 3
-            || self.call_stack.len() != n
-            || !self.two_validates_from_al_at(Rc::as_ptr(rc) as usize, (n - 3, n - 1))
-        {
-            return false;
-        }
-        let c = n - 2;
-        let (cu, frame) = (self.frames[c], self.call_stack[c]);
-        let callee = &self.engine.program.objects[cu].routines[frame.routine];
-        let on_run = callee.is_trigger && callee.name.eq_ignore_ascii_case("OnRun");
-        self.measured_codeunit(cu)
-            && !frame.event
-            && !self.iface_frames.contains(&c)
-            && !Self::has_attribute(callee, "EventSubscriber")
-            && callee.is_trigger == on_run
-            && self.field_on_validate_at(table, c - 1)
-            && self.only_that_rename(rc, c - 1, c)
     }
 
     /// The facts of a buffer's origin that tell the measured buffers apart: own write, read in the write transaction, lock rule,

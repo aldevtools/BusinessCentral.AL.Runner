@@ -122,6 +122,11 @@ pub(crate) struct RunningOp {
 }
 
 impl RunningOp {
+    /// Whether a cell measures the xRec of the operation; not in a row of a `DeleteAll(false)` ([`Session::begin_delete_all_row`]).
+    pub(crate) fn xrec_measured(&self) -> bool {
+        self.facts.method != RecordOp::DeleteAll || self.facts.run_trigger
+    }
+
     /// The record handle the operation runs on, as `WriteCall::handle` names it.
     pub(crate) fn handle(&self) -> usize {
         self.rec.as_ptr() as usize
@@ -176,6 +181,34 @@ impl Session {
             };
             self.begin_operation(rec, facts)
         })
+    }
+
+    /// A row of a `DeleteAll` starts on the record `rec` that holds it: an operation on that record for `innermost_operation.rs`,
+    /// with the row as read as its xRec, whatever the number of rows and also on a temporary record
+    /// (corpus-pr2671:"LT XMX Tests"/All_OD_CU_4_Temp). With RunTrigger false no cell reads it: a read refuses. For every other
+    /// rule it is a `DeleteAll`, as its statement. `None`: `rec` is the record of a `Delete` statement, which is noted already.
+    pub(crate) fn begin_delete_all_row(&self, rec: &Rec, run_trigger: bool) -> Option<RunningOpGuard> {
+        let (handle, depth) = (Rc::as_ptr(rec) as usize, self.frames.len());
+        let statement = (self.running_ops.borrow().iter())
+            .any(|o| o.handle() == handle && o.depth == depth && o.facts.method == RecordOp::Delete);
+        if statement || !self.table_code_names_xrec(rec.borrow().table as usize) {
+            return None;
+        }
+        let facts = OpFacts {
+            method: RecordOp::DeleteAll,
+            run_trigger,
+            of_al: false,
+            guarded: self.ret_used,
+            record_ok: false,
+            outside_try: self.tx.try_depth == 0,
+        };
+        let row = self.begin_operation(rec, facts);
+        let xrec = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
+        if !run_trigger {
+            xrec.borrow_mut().unpinned_buffer = Some(super::XREC_OF_RUNNING_CALL);
+        }
+        *row.op.xrec.borrow_mut() = Some(xrec);
+        Some(row)
     }
 
     /// Records the operation that now runs on `rec`, once, at the entry every `Insert`, `Modify`, `Rename`, `Delete` and

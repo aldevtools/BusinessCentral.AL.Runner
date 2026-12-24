@@ -1076,6 +1076,7 @@ impl Session {
         set_rule: Option<&StatementMedia>,
     ) -> Result<Value, Signal> {
         let of_al = self.take_write_of_al(crate::state::WriteOfAl::Delete) || delete_all.is_some();
+        let _row = self.begin_delete_all_row(rec, run);
         let cx = self.cx_for(rec, t)?;
         // The row's key and stored version when the statement begins (`before_row_write`).
         let mut entry = (Vec::new(), None, self.store.change_counter());

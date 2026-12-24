@@ -121,13 +121,6 @@ pub(crate) struct ValidateRun {
     /// The touches and whole writes of the record while no Validate of it nested in this one ran: what this Validate's own
     /// level did, each nested Validate seen only as its own touch (`Session::validated_by_codeunit_steps`, xrec_route_cells.rs).
     pub(crate) own_level: OwnLevel,
-    /// The end of the write log and the facts of the buffer's origin (`Session::origin_facts`) when the Validate started: what
-    /// the buffer was then, asked only when a table procedure reads xRec after a nested trigger wrote the row
-    /// (`Session::after_nested_write`, running_call_xrec.rs).
-    pub(crate) at_start: (
-        crate::state::WriteLogMark,
-        Option<super::running_call_xrec::OriginFacts>,
-    ),
 }
 
 /// What a running Validate's own level did to the record (`ValidateRun::own_level`), every touch kept in order.
@@ -277,7 +270,6 @@ impl Session {
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
             raises: Vec::new(),
             own_level: OwnLevel::default(),
-            at_start: (self.tx.write_log_mark(), Self::origin_facts(&rec.borrow())),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -355,16 +347,6 @@ impl Session {
         self.frames
             .iter()
             .any(|&o| self.engine.program.objects[o].kind == ObjKind::Page)
-    }
-
-    /// Whether exactly two Validates of the record at `handle` run now, both a `Record.Validate` AL code called, the outer one's
-    /// trigger in frame `outer` and the nested one's in frame `inner` (record/validate/XRecValidateSteps.al `Inner_Rename` :442,
-    /// corpus PR 1885: the nested trigger's Rename, `Session::rename_in_nested_trigger`).
-    pub(super) fn two_validates_from_al_at(&self, handle: usize, (outer, inner): (usize, usize)) -> bool {
-        (self.validate_sites.iter())
-            .filter(|v| v.handle == handle)
-            .map(|v| matches!(v.site, Some(ValidateSite::AlRecordValidate)).then_some(v.depth))
-            .eq([Some(outer), Some(inner)])
     }
 
     /// [`Session::sole_validate_from_al_at`] for the Validate of a TestPage control on the line of a trapped static list
