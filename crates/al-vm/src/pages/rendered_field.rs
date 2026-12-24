@@ -10,7 +10,7 @@ use super::*;
 /// The properties a control may have, with any value: the probe (assumption `report-html-rendered-text`) and
 /// corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody read the body unchanged from a plain and from a MultiLine control with each of
 /// them. `HideValue` empties the text (`control_text_for`).
-const MEASURED: &[&str] = &[
+pub(super) const MEASURED: &[&str] = &[
     "abouttext",
     "abouttitle",
     "applicationarea",

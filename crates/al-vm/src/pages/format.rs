@@ -953,7 +953,7 @@ impl Session {
         // A DateTime control writes a plain space before AM / PM on every version (the corpus re-pinned it for the newer
         // service image: corpus:"LT P82 TestField" `dt-value`, pages/parts/
         // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Values; the older pin with a narrow no-break space is gone).
-        Ok(text)
+        Ok(self.line_breaks_shown(st, idx, v, read, text))
     }
 
     /// The type of the value a control holds.

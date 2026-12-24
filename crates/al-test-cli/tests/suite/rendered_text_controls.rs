@@ -13,6 +13,7 @@ const SAME: &[(&str, &str)] = &[
     ("EnabledFalse", "Enabled = false;"),
     ("VisTrue", "Visible = true;"),
     ("VisExprYes", "Visible = not Flag;"),
+    ("VisExprNo", "Visible = Flag;"),
     ("ImpPromoted", "Importance = Promoted; ShowCaption = false;"),
     ("StyleOn", "Style = Attention; StyleExpr = true;"),
     ("Mandatory", "ShowMandatory = true; NotBlank = true; QuickEntry = false;"),
@@ -92,7 +93,10 @@ page 50973 "RTC Card"
     PageType = Card;
     layout { area(Content) { group(G) {
 //FIELDS
-    } } }
+        field(HiddenControl; BodyTxt) { ApplicationArea = All; Visible = false; }
+    }
+    group(Hidden) { Visible = false; field(InHiddenGroup; BodyTxt) { ApplicationArea = All; } }
+    } }
     trigger OnOpenPage() var K: Codeunit "RTC Keep"; begin BodyTxt := K.Get(); end;
     var BodyTxt: Text; Flag: Boolean; Hits: Integer;
 }
@@ -123,6 +127,15 @@ codeunit 50974 "RTC Tests"
     [PageHandler] procedure RunCard(var P: TestPage "RTC Card") begin Facts(P); P.Close(); end;
     [Test] procedure Refused_AssertEquals() var P: TestPage "RTC Card"; begin Render(); P.OpenEdit(); P.PLone.AssertEquals('x'); end;
 //REFUSED
+    [Test] procedure HiddenByLiteral() var P: TestPage "RTC Card"; Shown: Text;
+    begin
+        Render();
+        P.OpenEdit();
+        asserterror Shown := P.HiddenControl.Value();
+        if GetLastErrorCode() <> 'TestFieldNotFound' then Error('control: %1', GetLastErrorCode());
+        asserterror Shown := P.InHiddenGroup.Value();
+        if GetLastErrorCode() <> 'TestFieldNotFound' then Error('group: %1', GetLastErrorCode());
+    end;
 }
 "#;
 
@@ -130,7 +143,7 @@ codeunit 50974 "RTC Tests"
 fn rendered_text_controls_show_what_the_probe_measured() {
     let all = al_testkit::outcomes_in(&source(), "RTC Tests");
     let refused = FLAVORS.len() * NOT_MEASURED.len() + 1;
-    assert_eq!(all.len(), 4 + refused, "{all:?}");
+    assert_eq!(all.len(), 5 + refused, "{all:?}");
     let wrong: Vec<_> = all
         .iter()
         .filter(|(name, outcome)| match outcome {
