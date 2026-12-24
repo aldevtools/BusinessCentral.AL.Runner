@@ -108,7 +108,10 @@ pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
             if data_items != DataItems::Other && (triggers, on_init) == (Triggers::None, false) {
                 continue;
             }
-            for (answer, call) in [(AnswerForm::Used, Call::StaticPlain), (AnswerForm::Statement, Call::StaticRecordRef)] {
+            for (answer, call) in [
+                (AnswerForm::Used, Call::StaticPlain),
+                (AnswerForm::Statement, Call::StaticRecordRef),
+            ] {
                 t.push(Cell {
                     rgba: true,
                     rgba_awaits: Some(Assumption::EmailBodyRgbaStatedProperties),
