@@ -1,11 +1,11 @@
 //! The cells of corpus PR 2309 (tests/al-language/record/transferfields-cross-app/TransferFieldsRemovedState.al, codeunit "REC TRS
-//! State Tests") and of corpus PR 2629 (TransferFieldsRemovedStateMore.al, codeunits "REC TRS State More Tests" and "REC TRS Key
-//! Shape Tests"), assumption transferfields-removed-state: TransferFields of a removed Code[10] source field into the live
+//! State Tests") and of corpus PR 2629 (TransferFieldsRemovedStateMore.al, codeunits "REC TRS State More Tests", "REC TRS Key
+//! Shape Tests" and "REC TRS Company ... Tests"), assumption transferfields-removed-state: TransferFields of a removed Code[10] source field into the live
 //! Code[20] field of the same number. No cell raised and no result depended on the history of a record, so the rule reads the
 //! types, the call form, the layout, Pending, the two primary keys and whether a partly loaded target keeps its key, never the
 //! method trail, how a row was read or whether a Commit followed (`Rows`, which the cells of corpus PR 2067 needed). The corpus CI
-//! measured the answers of 2309 on BC 27.5, 28.5 and 29.0; the expected values of 2629 are derived from them and its probe has
-//! not run on BC yet. Entry points: [`measured`], [`keys_measured`].
+//! measured the answers of 2309 and of 34 cells of 2629 on BC 27.5, 28.5 and 29.0; the source in another company (2629 :423) and
+//! the keys of :995-:1325 have not run on BC yet, their expected values are derived from the other cells. Entry points: [`measured`], [`keys_measured`].
 
 use super::{MoveState, TransferApps, layouts};
 use al_builtins::value::{RecordState, RtType, Value};
@@ -13,8 +13,8 @@ use al_data::TableDef;
 
 /// Whether the primary keys of the two records are of a measured shape. Both tables' keys have as many fields, each pair of
 /// fields is of measured types ([`key_field`]) and of the same field number (every cell copies the whole key), and a partly
-/// loaded target already holds the source's key (2629 `Target_PartiallyLoaded_LiveFieldKept` :240; one with another key is not
-/// measured; the long keys' cells are 2629 :992, :1090, :1180, :1262). `source` is the values TransferFields copies from, `target` the record before the call.
+/// loaded target already holds the source's key (2629 `Target_PartiallyLoaded_LiveFieldKept` :214; one with another key is not
+/// measured; the long keys' cells are 2629 :1055, :1153, :1243, :1325). `source` is the values TransferFields copies from, `target` the record before the call.
 pub(super) fn keys_measured((from, source): (&TableDef, &[Value]), (to, target): (&TableDef, &RecordState)) -> bool {
     let types = |t: &TableDef| t.keys[0].iter().map(|&f| t.fields[f].ty.clone()).collect::<Vec<_>>();
     let numbers = |t: &TableDef| t.keys[0].iter().map(|&f| t.fields[f].id).collect::<Vec<_>>();
@@ -34,8 +34,8 @@ fn key_types(source: &[RtType], target: &[RtType]) -> bool {
 fn key_field(source: &RtType, target: &RtType) -> bool {
     use RtType as T;
     match (source, target) {
-        // 2309: the Code[20] key of its tables and the Integer one (:4519). 2629 :464-:903 the others as single keys, a Code[10]
-        // also into a Code[20], and keys of two and three fields; :932-:1262 keys of four and six fields and two more orders.
+        // 2309: the Code[20] key of its tables and the Integer one (:4519). 2629 :527-:966 the others as single keys, a Code[10]
+        // also into a Code[20], and keys of two and three fields; :995-:1325 keys of four and six fields and two more orders.
         (T::Code(Some(10)), T::Code(Some(10 | 20)))
         | (T::Code(Some(20)), T::Code(Some(20)))
         | (T::Code(Some(50)), T::Code(Some(50)))
@@ -61,10 +61,10 @@ fn key_field(source: &RtType, target: &RtType) -> bool {
 ///   a by-value parameter (:2915-:3253, :3785-:4160), a report, an XMLport, a table extension, another subscriber (:4446-:4500);
 /// - the origins RecordRef, Page and Variant :4238-:4350, a caught error before the call :4372-:4421.
 ///
-/// The cells of 2629 "REC TRS State More Tests" add histories: a target read by FindFirst, FindLast, FindSet or Next
-/// (:119-:170), after Modify, Delete or Rename (:188-:223), partly loaded (:240), read before a Commit or another variable's
-/// write (:257, :275), in another company (:295, :316); a source read by GetBySystemId, a marked read, LockTable,
-/// ReadIsolation or in another company (:335-:420).
+/// The cells of 2629 "REC TRS State More Tests" and "REC TRS Company ... Tests" add histories: a target read by FindFirst, FindLast, FindSet or Next
+/// (:93-:144), after Modify, Delete or Rename (:162-:197), partly loaded (:214), read before a Commit or another variable's
+/// write (:231, :249), in another company (:365, :395); a source read by GetBySystemId, a marked read, LockTable,
+/// ReadIsolation (:269-:334) or in another company (:423).
 ///
 /// Only stored fields are asked: a FlowField or FlowFilter field of either side is no stored field and never reaches this rule
 /// (`transfer_fields` has its own rule for them).
