@@ -19,7 +19,7 @@ impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al, "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow):
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
-    /// asked from a host action, asked from a host action with `false`, the test's filter one value on a stored Code field finding one row, or
+    /// asked from a host action with `false`, the test's filter one value on a stored Code field finding one row, or
     /// cleared leaving two, no test write on the part and no call on it but First, Next, a value read and the filter's,
     /// neither page with a page trigger, a control trigger but the host's actions, an extension, a subscriber, a property
     /// but `SourceTableTemporary` or a control property but `ApplicationArea` (an action's `Caption` too), and the part's
@@ -45,6 +45,8 @@ impl Session {
             r.temporary
                 && r.key == 0
                 && r.ascending
+                && r.adhoc.is_none()
+                && r.field_descending == 0
                 && !r.marked_only
                 && r.filters.len() <= 1
                 // The filter is the one the test typed, on a stored Code field, not one the part's code wrote.
@@ -77,6 +79,7 @@ impl Session {
             page_of(&engine, page).controls.iter().all(|c| {
                 let action = c.kind == ir::ControlKind::Action;
                 (action || c.triggers.is_empty())
+                    && !c.factbox
                     && c.props
                         .iter()
                         .all(|(name, _)| name == "applicationarea" || (action && name == "caption"))
