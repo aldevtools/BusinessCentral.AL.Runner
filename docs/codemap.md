@@ -223,7 +223,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
+- `alcodes/` (21 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
