@@ -511,7 +511,7 @@ impl Session {
         let left_row = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain) && !st.borrow().draft;
         let mut reading = Vec::with_capacity(parts.len());
         for (i, child) in parts {
-            if !self.keeps_held_part(&child, left_row)? {
+            if !self.keeps_held_part(st, &child, left_row)? {
                 reading.push((i, child));
             }
         }

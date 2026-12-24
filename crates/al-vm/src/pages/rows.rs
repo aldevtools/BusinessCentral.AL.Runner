@@ -2924,7 +2924,8 @@ impl Session {
                 "TestCodeUnit",
             ));
         }
-        if st.borrow().open {
+        let left_open = st.borrow().open;
+        if left_open {
             let a = self.unattended_action(&st);
             // A save at close that raises: pages/modal_close_save_error.rs.
             self.close_modal_left_open(&st, a)?;
@@ -2955,6 +2956,9 @@ impl Session {
         if modal && !st.borrow().open && st.borrow().result.is_none() {
             let a = self.close_action(&st, "Cancel");
             st.borrow_mut().result = Some(a);
+        }
+        if modal {
+            self.modal_result_with_entry(&st, left_open);
         }
         let result = st.borrow().result.clone();
         st.borrow_mut().modal = false;

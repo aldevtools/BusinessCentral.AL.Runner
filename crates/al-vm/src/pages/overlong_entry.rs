@@ -32,6 +32,8 @@ struct HeldEntry {
 pub struct HeldEntries {
     entries: std::collections::BTreeMap<usize, HeldEntry>,
     failed: Option<FailedBy>,
+    /// The key of the host's row while a part holds the entry.
+    host_row: Option<Vec<Value>>,
 }
 
 impl HeldEntries {
@@ -84,13 +86,13 @@ impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, with the entry as the field
     /// would hold it, if it is one: a Text variable given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError),
     /// a table field's overlong text (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code entry is
-    /// upper-cased and trimmed before the check (corpus-pr2633:"LT OVL Tests"). A Code control of a key field or of a request page
+    /// upper-cased and trimmed before the check (corpus-pr2633:"LT OVL Tests"). A Code control of a request page
     /// is not measured and is checked by the conversion that follows.
     pub(super) fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Option<(String, String)> {
         let (max, t) = match (ty, parsed) {
             (RtType::Text(Some(max)), Value::Text(t)) => (*max as usize, t.to_string()),
             (RtType::Code(Some(max)), Value::Text(t) | Value::Code(t))
-                if self.global_record_code(st, idx, ty) || !self.overlong_unmeasured(st, idx) =>
+                if self.global_record_code(st, idx, ty) || !self.is_request_page(st) =>
             {
                 (*max as usize, t.trim().to_uppercase())
             }
@@ -119,11 +121,8 @@ impl Session {
         matches!(ty, RtType::Code(_)) && self.global_record_control(st, idx)
     }
 
-    /// A shape corpus-pr2633:"LT OVL Tests" does not measure: a request page, or a field of the primary key.
-    pub(super) fn overlong_unmeasured(&self, st: &St, idx: usize) -> bool {
-        if self.is_request_page(st) {
-            return true;
-        }
+    /// A control bound to a field of the primary key of the page's source table.
+    fn key_field_control(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let ir::Binding::Field(pos) = page_of(&engine, st).controls[idx].binding else {
             return false;
@@ -183,6 +182,57 @@ impl Session {
             })
         };
         listens(table, &[&field.name]) || listens(page_object, &[&ctl.name, &field.name])
+    }
+
+    /// Whether page `st` stands on a row not stored yet and holds an entry in its primary key, in another control than `idx`: the
+    /// row has no key, so nothing is inserted (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New, E_Key_Delay).
+    fn holds_key_of_new_row(&self, st: &St, idx: Option<usize>) -> bool {
+        if !st.borrow().draft || !Self::holds_unsaved(st) {
+            return false;
+        }
+        let held: Vec<usize> = st.borrow().held_entries.entries.keys().copied().collect();
+        held.into_iter().any(|i| Some(i) != idx && self.key_field_control(st, i))
+    }
+
+    fn is_confirmation_dialog(&self, st: &St) -> bool {
+        self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "confirmationdialog"
+    }
+
+    /// Closes ConfirmationDialog `st`, whose entry its close raises (corpus-pr2633:"LT OVH Shape Tests"/E_Conf_Close).
+    fn closed_with_entry(&mut self, st: &St, message: &str) -> Signal {
+        self.mark_closed(st);
+        error_code(format!("{}\\\\{message}", super::relation_lookup_close::CLOSING_ERRORS), "TestWrapped")
+    }
+
+    /// Yes and No on a ConfirmationDialog that holds an entry: Yes leaves it open, No closes it and raises the entry
+    /// (corpus-pr2633:"LT OVH Shape Tests"/E_Conf_Yes, E_Conf_No, "LT OVH Modal Tests"/G_Conf_Yes, G_Conf_No).
+    fn dialog_action_with_entry(&mut self, st: &St, name: &str) -> Option<Result<Value, Signal>> {
+        let message = st.borrow().held_entries.unsaved()?;
+        match name {
+            "Yes" => {
+                assume(Assumption::OverlongEntryHeldForSave);
+                Some(Ok(Value::Null))
+            }
+            "No" => {
+                assume(Assumption::OverlongEntryHeldForSave);
+                let raised = self.closed_with_entry(st, &message);
+                st.borrow_mut().result = Some("No".into());
+                Some(Err(raised))
+            }
+            _ => None,
+        }
+    }
+
+    /// RunModal answers None for a page tree that held an entry to its end, but LookupCancel after a Cancel in the handler
+    /// (corpus-pr2633:"LT OVH Modal Tests"/G_Card_OK, G_CardLookup_Cancel, G_CardLookup_Close). A ConfirmationDialog keeps its action.
+    pub(super) fn modal_result_with_entry(&self, st: &St, left_open: bool) {
+        let touched = |p: &St| !p.borrow().held_entries.is_untouched();
+        let cancelled = !left_open && st.borrow().result.as_deref() == Some("LookupCancel");
+        let tree = touched(st) || st.borrow().parts.iter().any(|(_, p)| touched(p));
+        if tree && !cancelled && !self.is_confirmation_dialog(st) {
+            assume(Assumption::OverlongEntryHeldForSave);
+            st.borrow_mut().result = Some("None".into());
+        }
     }
 
     /// Whether page `st` holds an entry its next save fails with.
@@ -265,6 +315,17 @@ impl Session {
             return Some(Ok(Value::Null));
         }
         let answer = self.failed_page_answer(st, name)?;
+        if failed.is_none() && self.is_confirmation_dialog(st) {
+            if name != PageMethod::Next {
+                return Some(unsupported(format!(
+                    "{name} on a ConfirmationDialog that holds an entry longer than its field (not pinned)"
+                )));
+            }
+            // The dialog saves nothing: it moves and the entry is gone (E_Conf_Next).
+            assume(Assumption::OverlongEntryHeldForSave);
+            st.borrow_mut().held_entries = HeldEntries::default();
+            return None;
+        }
         Some(self.fail_at_step(st).map(|()| answer))
     }
 
@@ -308,6 +369,10 @@ impl Session {
                     )),
                 }
             }
+            PageMethod::Invoke if unsaved && matches!(c.target, ControlTarget::BuiltIn(_)) && self.is_confirmation_dialog(st) => {
+                let ControlTarget::BuiltIn(name) = &c.target else { return None };
+                self.dialog_action_with_entry(st, name)
+            }
             // Edit() saves nothing (B_Edit); a modal page's built-in action closes it (`save_parts_at_close`).
             PageMethod::Invoke
                 if matches!(&c.target, ControlTarget::BuiltIn(n) if n.eq_ignore_ascii_case("Edit") || st.borrow().modal) =>
@@ -340,13 +405,24 @@ impl Session {
 
     /// The host of parts moved or its parts read their rows again: a part that holds an entry keeps its row and what it shows; its
     /// save fails when the host left the row, but not at New() (corpus-pr2633:"LT OVH Part Tests"/C_Host_Next, C_Host_First, C_Host_New).
-    pub(super) fn keeps_held_part(&mut self, child: &St, host_left_row: bool) -> Result<bool, Signal> {
+    /// First() on the first row leaves it held. Business Central has no answer for a move of the host once the part has failed.
+    pub(super) fn keeps_held_part(&mut self, host: &St, child: &St, saves_parts: bool) -> Result<bool, Signal> {
         if child.borrow().held_entries.is_untouched() {
             return Ok(false);
         }
-        if host_left_row {
-            self.fail_at_step(child)?;
+        if !saves_parts {
+            return Ok(true);
         }
+        let row = self.row_key(&self.page_rec(host))?;
+        let stayed = child.borrow().held_entries.host_row.as_ref().is_some_and(|r| Self::same_values(r, &row));
+        if stayed {
+            return Ok(true);
+        }
+        if child.borrow().held_entries.failed().is_some() {
+            return unsupported("a host move while a part of it has failed to save an entry longer than its field (not pinned)");
+        }
+        self.fail_at_step(child)?;
+        child.borrow_mut().held_entries.host_row = Some(row);
         Ok(true)
     }
 
@@ -355,22 +431,28 @@ impl Session {
     pub(super) fn host_edit_with_held_parts(
         &mut self,
         st: &St,
+        idx: Option<usize>,
         set: impl FnOnce(&mut Self) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
-        let held: Vec<(St, String)> = Self::parts_that_are_open(st)
-            .into_iter()
-            .filter_map(|p| p.borrow().held_entries.unsaved().map(|m| (p.clone(), m)))
-            .collect();
-        for (part, _) in &held {
+        let mut pages = Self::parts_that_are_open(st);
+        let mut fails = pages.iter().any(Self::holds_unsaved);
+        for part in &pages {
             self.fail_at_step(part)?;
         }
+        if self.holds_key_of_new_row(st, idx) {
+            // The SetValue inserts the row first (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New_Other).
+            fails = true;
+            self.fail_at_step(st)?;
+            pages.insert(0, st.clone());
+        }
         let value = set(self)?;
-        if held.is_empty() {
+        if !fails {
             return Ok(value);
         }
         // The host's own entry fails with them: its Close raises nothing (D_PartHost).
         self.fail_at_step(st)?;
-        let messages: Vec<String> = held.into_iter().map(|(_, m)| m).collect();
+        let messages: Vec<String> =
+            pages.iter().filter_map(|p| p.borrow().held_entries.first_message().map(str::to_string)).collect();
         Err(error_code(
             format!("Validation error for Field: ,  Message = '{}'", messages.join("\\")),
             "TestValidation",
@@ -384,7 +466,15 @@ impl Session {
     pub(super) fn close_held_entries(&mut self, st: &St) -> Result<(), Signal> {
         let parts = Self::parts_that_are_open(st);
         let failed = |p: &St| p.borrow().held_entries.failed().is_some();
-        if failed(st) || parts.iter().any(failed) {
+        let order: Vec<St> = std::iter::once(st.clone()).chain(parts.iter().cloned()).collect();
+        if let Some(first) = order.iter().position(failed) {
+            // The test's end raises the entry of a page after the failed one (D_TwoParts_Close, D_HostPart_Close); a modal
+            // page's end does not (G_Host_HostPart_Open).
+            if !st.borrow().modal && order[first..].iter().any(Self::holds_unsaved) {
+                return unsupported(
+                    "Close of a page whose save failed on an entry longer than its field while a later part holds another one (Business Central raises it when the test ends)",
+                );
+            }
             for p in &parts {
                 p.borrow_mut().held_entries.fail(FailedBy::Close);
             }
@@ -396,8 +486,12 @@ impl Session {
         let Some(message) = holder.borrow().held_entries.unsaved() else {
             return Ok(());
         };
+        if self.is_confirmation_dialog(st) {
+            assume(Assumption::OverlongEntryHeldForSave);
+            return Err(self.closed_with_entry(st, &message));
+        }
         if holder.borrow().draft {
-            if self.page_property_true(&holder, "DelayedInsert") {
+            if self.page_property_true(&holder, "DelayedInsert") || self.holds_key_of_new_row(&holder, None) {
                 holder.borrow_mut().draft = false;
             } else {
                 self.insert_draft(&holder)?;
@@ -435,13 +529,28 @@ impl Session {
             }
         }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
-        if validated || self.overlong_unmeasured(st, idx) {
+        if validated || self.is_request_page(st) {
             return Some(Err(refuse(message)));
         }
-        if from_text {
+        let key = self.key_field_control(st, idx);
+        if from_text || key {
             assume(Assumption::OverlongEntryHeldForSave);
         }
+        // The key of a stored row stays, without an error (corpus-pr2633:"LT OVH Shape Tests"/E_Key_Close, E_TextKey).
+        if key && !st.borrow().draft {
+            return Some(Ok(Value::Null));
+        }
+        let host = Self::top_page(st);
+        let host_row = if Rc::ptr_eq(&host, st) || !self.has_source(&host) {
+            None
+        } else {
+            match self.row_key(&self.page_rec(&host)) {
+                Ok(key) => Some(key),
+                Err(e) => return Some(Err(e)),
+            }
+        };
         let mut s = st.borrow_mut();
+        s.held_entries.host_row = host_row;
         s.held_entries.put(idx, text, message);
         s.dirty = true;
         Some(Ok(Value::Null))

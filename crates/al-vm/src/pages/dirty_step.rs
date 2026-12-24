@@ -474,7 +474,11 @@ impl Session {
             return answer;
         }
         if noted && m == PageMethod::SetValue && st.borrow().host.is_none() {
-            return self.host_edit_with_held_parts(st, |s| s.test_control_op(method, c, args));
+            let idx = match c.target {
+                ControlTarget::Control(i) => Some(i),
+                _ => None,
+            };
+            return self.host_edit_with_held_parts(st, idx, |s| s.test_control_op(method, c, args));
         }
         if m != PageMethod::Invoke || !matches!(c.target, ControlTarget::Control(_)) || st.borrow().host.is_some() {
             return self.test_control_op(method, c, args);
