@@ -159,59 +159,102 @@ fn a_trigger_that_raises_or_writes_the_key_or_changes_the_connection_is_refused(
 }
 
 /// The first write of a CRM table asks the subscribers of `Global Triggers` for its setup (`Mode`: what they do).
-const SETUP: &str = r#"table 50100 Row { TableType = CRM; fields { field(1; K; Guid) { } } keys { key(PK; K) { } }
-    trigger OnInsert() var L: Codeunit Log; begin L.Add('trigger'); end; }
+const SETUP: &str = r#"table 50100 Row { TableType = CRM; fields { field(1; K; Guid) { } field(2; Note; Text[50]) { } } keys { key(PK; K) { } }
+    trigger OnInsert() var L: Codeunit Log; begin Note := 'ran'; if L.GetMode() = 'trigger decides' then L.Add('t'); end; }
+table 50105 Quiet { TableType = CRM; fields { field(1; K; Guid) { } field(2; Note; Text[50]) { } } keys { key(PK; K) { } }
+    trigger OnInsert() begin Note := 'ran'; end; }
 table 50101 Wide { TableType = CRM; fields { field(1; K; Integer) { } } keys { key(PK; K) { } }
     trigger OnInsert() begin end; }
+table 50104 Ordinary { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
 codeunit 50102 Log { SingleInstance = true;
     var Text: Text; Mode: Text;
-    procedure Add(What: Text) begin Text += What + ';'; end;
+    procedure Add(What: Text) begin Text += What; end;
     procedure Get(): Text begin exit(Text); end;
     procedure SetMode(M: Text) begin Mode := M; end;
     procedure GetMode(): Text begin exit(Mode); end; }
 codeunit 50103 Sub {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-    var L: Codeunit Log;
+    var L: Codeunit Log; O: Record Ordinary;
     begin
-        if not (TableId in [Database::Row, Database::Wide]) then exit;
-        L.Add('setup');
-        case L.GetMode() of 'raise': Error('raised'); 'on': OnDatabaseInsert := true; end;
+        if not (TableId in [Database::Row, Database::Wide, Database::Quiet]) then exit;
+        case L.GetMode() of
+            'logs': L.Add('s');
+            'writes a row': O.Insert();
+            'commits': Commit();
+            'raises': Error('raised');
+            'turns on': OnDatabaseInsert := true;
+            'turns on another': OnDatabaseModify := true;
+            'reads a row': if O.FindFirst() then OnDatabaseModify := true;
+            'trigger decides': OnDatabaseModify := L.Get() <> '';
+        end;
     end; }
 codeunit 50100 C {
-    procedure Go(Mode: Text; Wide: Boolean): Text
+    procedure Go(Mode: Text; Wide: Boolean; Asked: Boolean): Text
     var R: Record Row; W: Record Wide; L: Codeunit Log;
     begin
         RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
         SetDefaultTableConnection(TableConnectionType::CRM, 'A');
+        if Asked then begin R.K := CreateGuid(); R.Insert(false); R.K := CreateGuid(); end;
         L.SetMode(Mode);
-        if Wide then asserterror W.Insert(true) else if Mode = '' then R.Insert(true) else asserterror R.Insert(true);
-        exit(L.Get());
+        if Wide then W.Insert(true) else R.Insert(true);
+        exit(R.Note);
+    end;
+    procedure Quiet(): Text
+    var Q: Record Quiet; L: Codeunit Log;
+    begin
+        RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'A');
+        L.SetMode('logs');
+        Q.K := CreateGuid(); Q.Insert(true);
+        exit(Q.Note + '|' + L.Get());
     end;
 }"#;
 
-fn setup(mode: &str, wide: bool) -> Result<Value, Signal> {
-    let args = vec![Value::Text(mode.into()), Value::Boolean(wide)];
+fn setup(mode: &str, wide: bool, asked: bool) -> Result<Value, Signal> {
+    let args = vec![Value::Text(mode.into()), Value::Boolean(wide), Value::Boolean(asked)];
     al_testkit::run_with(SETUP, "C", "Go", args).map(|(result, _)| result)
 }
 
-// Where an ordinary table asks it (globaltriggers.rs `global_trigger`); no CRM cell reads the order (docs/probes-needed.md, last section).
+// Whether the ask comes before or after the trigger is not pinned: served where no AL code can tell.
 #[test]
-fn the_database_event_setup_is_asked_after_the_trigger() {
-    match setup("", false) {
-        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "trigger;setup;"),
-        other => panic!("{other:?}"),
+fn a_setup_ask_that_leaves_nothing_runs_the_trigger() {
+    for (mode, asked) in [
+        ("", false),
+        ("reads a row", false),
+        ("turns on another", false),
+        ("logs", true),
+        ("trigger decides", true),
+    ] {
+        match setup(mode, false, asked) {
+            Ok(Value::Text(t)) => assert_eq!(t.as_str(), "ran", "{mode}"),
+            other => panic!("{mode}: {other:?}"),
+        }
+    }
+}
+
+// The trigger reads nothing the subscriber changed: the log holds the same in both orders.
+#[test]
+fn a_subscriber_that_logs_shows_no_order_to_a_trigger_that_does_not_read_the_log() {
+    match al_testkit::run_with(SETUP, "C", "Quiet", vec![]) {
+        Ok((Value::Text(t), _)) => assert_eq!(t.as_str(), "ran|s"),
+        other => panic!("{:?}", other.map(|(v, _)| v)),
     }
 }
 
 #[test]
-fn a_subscriber_that_raises_in_the_setup_hides_no_refusal() {
+fn a_setup_ask_that_could_show_its_order_is_refused() {
+    let order = "a subscriber to the setup of the database events whose order";
     for (mode, wide, fragment) in [
-        ("raise", true, "a primary key that is not one Guid field"),
-        ("raise", false, "a subscriber that raises an error"),
-        ("on", false, "whether the database trigger runs"),
+        ("logs", false, order),
+        ("writes a row", false, order),
+        ("commits", false, order),
+        ("trigger decides", false, order),
+        ("raises", false, "a subscriber that raises an error"),
+        ("raises", true, "a primary key that is not one Guid field"),
+        ("turns on", false, "whether the database trigger runs"),
     ] {
-        match setup(mode, wide) {
+        match setup(mode, wide, false) {
             Err(Signal::Unsupported(why)) => assert!(why.contains(fragment), "{mode}: {why}"),
             other => panic!("{mode}: expected a refusal, got {other:?}"),
         }

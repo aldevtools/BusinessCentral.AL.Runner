@@ -37,6 +37,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+mod setup_order;
 mod triggers;
 pub(crate) use triggers::XREC_OF_CRM_TRIGGER;
 

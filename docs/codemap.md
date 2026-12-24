@@ -399,6 +399,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
+- `setup_ask_left.rs`: Whether an ask of the database event setup left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.

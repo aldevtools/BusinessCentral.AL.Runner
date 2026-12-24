@@ -9,4 +9,4 @@ NCT Tests::Insert_ReadsName	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTr
 NCT Tests::Insert_ReadsPresetKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the pin covers the write route; the body of the trigger runs as any AL code: it reads the key the statement does not change
 NCT Tests::Modify_ReadsKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify the pin covers the write route; the body of the trigger runs as any AL code: it reads the key the statement does not change
 NCT Tests::Insert_WritesOrdinaryTable	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the pin covers the write route; the body of the trigger runs as any AL code: it writes an ordinary table
-NCT Tests::Insert_AsksSetup	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert an app that subscribes to the setup of the database events and leaves them off, as the corpus app does
+NCT Tests::Insert_SetupLogs	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert a first write whose setup ask changes a SingleInstance codeunit, as the subscribers of the corpus run do; the trigger does not read it

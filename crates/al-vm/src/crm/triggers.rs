@@ -13,7 +13,7 @@
 //! - the rows of CRM tables: whether they show the write already is not pinned.
 //!
 //! A trigger that raises, that writes the key or a system field, or that changes the default connection refuses when it ends.
-//! Then the setup of the database events is asked, as for an ordinary table; a subscriber that raises or turns the event on refuses.
+//! The first write of a table also asks the setup of the database events: `setup_order.rs`.
 //! Entry points: [`Session::crm_trigger_unpinned`], [`Session::run_crm_write_trigger`].
 
 use crate::Session;
@@ -21,7 +21,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
 use crate::records::appended_key::CRM_TRIGGER_KEY;
 use crate::state::WriteOfAl;
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 use al_data::{Store, TableDef};
@@ -125,6 +125,18 @@ impl Session {
             name.eq_ignore_ascii_case("OnInsert"),
             name.eq_ignore_ascii_case("OnRename"),
         );
+        let refuse = |why: &str| {
+            Signal::unsupported(format!(
+                "{name} of the TableType = CRM table {}: {why} is not pinned",
+                t.name
+            ))
+        };
+        let op = match name.to_ascii_lowercase().as_str() {
+            "oninsert" => GlobalOp::Insert,
+            "onmodify" => GlobalOp::Modify,
+            "ondelete" => GlobalOp::Delete,
+            _ => GlobalOp::Rename,
+        };
         let before = rec.borrow().fields.to_vec();
         let mut hidden: Vec<(usize, &str)> = Vec::new();
         for &i in &t.keys[0] {
@@ -143,45 +155,26 @@ impl Session {
         xrec.borrow_mut().unpinned_buffer = Some(XREC_OF_CRM_TRIGGER);
         let default = self.crm_default_id();
 
-        self.crm_stores.trigger_runs = true;
-        self.ext_xrec_triggers += 1;
-        let ran = self.call_on_record(object, routine, rec.clone(), Some(&xrec), Vec::new());
-        self.ext_xrec_triggers -= 1;
-        self.crm_stores.trigger_runs = false;
+        let ran = self.crm_trigger_with_setup(&t, op, &refuse, |s| {
+            s.crm_stores.trigger_runs = true;
+            s.ext_xrec_triggers += 1;
+            let ran = s.call_on_record(object, routine, rec.clone(), Some(&xrec), Vec::new());
+            s.ext_xrec_triggers -= 1;
+            s.crm_stores.trigger_runs = false;
+            ran
+        });
 
-        let refuse = |why: &str| {
-            unsupported(format!(
-                "{name} of the TableType = CRM table {}: {why} is not pinned",
-                t.name
-            ))
-        };
         match ran {
-            Err(Signal::Error(_)) => return refuse("a trigger that raises an error"),
+            Err(Signal::Error(_)) => return Err(refuse("a trigger that raises an error")),
             Err(other) => return Err(other),
             Ok(_) => {}
         }
-        // The setup of the database events is asked after the table's own trigger, where an ordinary table asks it (`global_trigger`); no
-        // CRM cell reads that order (docs/probes-needed.md, last section).
-        let op = match name.to_ascii_lowercase().as_str() {
-            "oninsert" => GlobalOp::Insert,
-            "onmodify" => GlobalOp::Modify,
-            "ondelete" => GlobalOp::Delete,
-            _ => GlobalOp::Rename,
-        };
-        match self.global_enabled(&t, op) {
-            Err(Signal::Error(_)) => {
-                return refuse("a subscriber that raises an error when the database events are set up");
-            }
-            Err(other) => return Err(other),
-            Ok(true) => return refuse("whether the database trigger runs"),
-            Ok(false) => {}
-        }
         if self.crm_default_id() != default {
-            return refuse("a trigger that changes the default table connection");
+            return Err(refuse("a trigger that changes the default table connection"));
         }
         for &(i, why) in &hidden {
             if !matches!(&rec.borrow().fields[i], Value::Unknown(w) if **w == *why) {
-                return refuse("a trigger that writes the key or a system field");
+                return Err(refuse("a trigger that writes the key or a system field"));
             }
             // Insert gives an empty key its Guid below the trigger (Crm_InsertTrue_EmptyGuid_RunsOnInsert reads only that it has one).
             let value = match insert && why == CRM_TRIGGER_KEY {
@@ -193,7 +186,7 @@ impl Session {
         let kept = |i: usize| hidden.iter().any(|h| h.0 == i) || before[i].identical(&rec.borrow().fields[i]);
         let system = (0..t.fields.len()).filter(|&i| t.fields[i].id >= SYSTEM_ID);
         if !t.keys[0].iter().copied().chain(system).all(kept) {
-            return refuse("a trigger that writes the key or a system field");
+            return Err(refuse("a trigger that writes the key or a system field"));
         }
         // After the trigger and the setup: a Commit in them does not commit this write.
         self.crm_note_write(rec);

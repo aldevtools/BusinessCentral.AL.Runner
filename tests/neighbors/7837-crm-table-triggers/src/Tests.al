@@ -61,13 +61,11 @@ codeunit 50910 "NCT Tests"
         Disconnect();
     end;
 
-    // The first write asks the setup of the database events; the order against the trigger is not pinned, so the test does not read it.
     [Test]
-    procedure Insert_AsksSetup()
-    var A: Record "NCT Asked"; Log: Codeunit "NCT Setup Log"; Seen: Text;
+    procedure Insert_SetupLogs()
+    var A: Record "NCT Asked"; Log: Codeunit "NCT Setup Log";
     begin
-        Connect(); A.K := CreateGuid(); if Log.Take() <> '' then; A.Insert(true); Seen := Log.Take();
-        Same(Format(Seen.Contains('trigger;') and Seen.Contains('setup;')), 'Yes'); Disconnect();
+        Connect(); A.K := CreateGuid(); A.Insert(true); Same(Log.Take(), 'setup;'); Disconnect();
     end;
 
     // Refused, on main too: what the cells do not measure.
@@ -102,6 +100,13 @@ codeunit 50910 "NCT Tests"
     [Test] procedure Insert_WritesOtherCrmTable() begin Stored('Insert', 'other CRM table', '1'); end;
     [Test] procedure Modify_Raises() begin Stored('Modify', 'raise', ''); end;
     [Test] procedure Insert_Unregisters() begin Stored('Insert', 'unregister', ''); end;
+
+    [Test]
+    procedure Insert_SetupAndTriggerLog()
+    var A: Record "NCT Asked And Logs"; Log: Codeunit "NCT Setup Log";
+    begin
+        Connect(); A.K := CreateGuid(); A.Insert(true); Same(Log.Take(), 'trigger;setup;'); Disconnect();
+    end;
 
     [Test]
     procedure Insert_IntegerKey_SetupRaises()

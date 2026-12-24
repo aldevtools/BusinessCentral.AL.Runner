@@ -94,8 +94,17 @@ codeunit 50905 "NCT Subscriber"
     local procedure AfterInsert(var Rec: Record "NCT Listened"; RunTrigger: Boolean) begin end;
 }
 
-// Two tables whose first write asks the setup of the database events; the key of the second is not a Guid.
+// Tables whose first write asks the setup of the database events: the subscriber logs for the first two, of which the second logs in its
+// trigger too, raises for the third, whose key is not a Guid, and leaves nothing behind for every other table.
 table 50907 "NCT Asked"
+{
+    TableType = CRM;
+    fields { field(1; K; Guid) { } }
+    keys { key(PK; K) { Clustered = true; } }
+    trigger OnInsert() begin end;
+}
+
+table 50912 "NCT Asked And Logs"
 {
     TableType = CRM;
     fields { field(1; K; Guid) { } }
@@ -130,7 +139,7 @@ codeunit 50911 "NCT Setup Subscriber"
         Log: Codeunit "NCT Setup Log";
     begin
         case TableId of
-            Database::"NCT Asked": Log.Add('setup;');
+            Database::"NCT Asked", Database::"NCT Asked And Logs": Log.Add('setup;');
             Database::"NCT Integer Key": Error('raised');
         end;
     end;
