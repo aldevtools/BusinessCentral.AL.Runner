@@ -24,3 +24,8 @@ G1R Tests::Setter_KeyField_ReaderFindFirst	ASSUMED group-one-filter-forms-other-
 G1R Tests::Reader_SetCurrentKeyThenCount	REFUSED SetCurrentKey on a record of a table with a filter in filter group 1
 G1R Tests::RecordRefReader_FindSet	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
 G1R Tests::Setter_RecordRef_ReaderIsEmpty	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583)
+G1R Tests::StaleCopy_Assign_AfterTakeBack	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1StaleCopy.Codeunit.al)
+G1R Tests::StaleCopy_CopyFilters_AfterTakeBack	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1StaleCopy.Codeunit.al)
+G1R Tests::StaleCopy_Copy_AfterTakeBack	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1StaleCopy.Codeunit.al)
+G1R Tests::StaleCopy_SetTable_AfterTakeBack	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1StaleCopy.Codeunit.al)
+G1R Tests::StaleCopy_Copy_ReadBeforeTakeBack	ASSUMED group-one-filter-forms-other-variable,ran-after-refused-step (corpus PR 2583, RECFG1StaleCopy.Codeunit.al)

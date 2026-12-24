@@ -383,4 +383,95 @@ codeunit 97963 "G1R Tests"
         Other.FilterGroup(0);
         Check(Format(Reader.Count()), '3');
     end;
+
+    [Test]
+    procedure StaleCopy_Copy_AfterTakeBack()
+    var
+        Setter: Record "G1R Row";
+        Holder: Record "G1R Row";
+        Count: Text;
+    begin
+        Seed();
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag, false);
+        Setter.FilterGroup(0);
+        Holder.Copy(Setter);
+        TakeBack();
+        Count := Format(Holder.Count());
+        Holder.FilterGroup(1);
+        Check(Count + ' g1={' + Holder.GetFilters() + '}', '5 g1={}');
+    end;
+
+    [Test]
+    procedure StaleCopy_Assign_AfterTakeBack()
+    var
+        Setter: Record "G1R Row";
+        Holder: Record "G1R Row";
+        Count: Text;
+    begin
+        Seed();
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag, false);
+        Setter.FilterGroup(0);
+        Holder := Setter;
+        TakeBack();
+        Count := Format(Holder.Count());
+        Holder.FilterGroup(1);
+        Check(Count + ' g1={' + Holder.GetFilters() + '}', '5 g1={}');
+    end;
+
+    [Test]
+    procedure StaleCopy_CopyFilters_AfterTakeBack()
+    var
+        Setter: Record "G1R Row";
+        Holder: Record "G1R Row";
+        Count: Text;
+    begin
+        Seed();
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag, false);
+        Setter.FilterGroup(0);
+        Holder.CopyFilters(Setter);
+        TakeBack();
+        Count := Format(Holder.Count());
+        Holder.FilterGroup(1);
+        Check(Count + ' g1={' + Holder.GetFilters() + '}', '5 g1={}');
+    end;
+
+    [Test]
+    procedure StaleCopy_SetTable_AfterTakeBack()
+    var
+        Setter: Record "G1R Row";
+        Holder: Record "G1R Row";
+        Ref: RecordRef;
+        Count: Text;
+    begin
+        Seed();
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag, false);
+        Setter.FilterGroup(0);
+        Ref.GetTable(Setter);
+        Ref.SetTable(Holder);
+        TakeBack();
+        Count := Format(Holder.Count());
+        Holder.FilterGroup(1);
+        Check(Count + ' g1={' + Holder.GetFilters() + '}', '5 g1={}');
+    end;
+
+    [Test]
+    procedure StaleCopy_Copy_ReadBeforeTakeBack()
+    var
+        Setter: Record "G1R Row";
+        Holder: Record "G1R Row";
+        Count: Text;
+    begin
+        Seed();
+        Setter.FilterGroup(1);
+        Setter.SetRange(Flag, false);
+        Setter.FilterGroup(0);
+        Holder.Copy(Setter);
+        Count := Format(Holder.Count());
+        Holder.FilterGroup(1);
+        Check(Count + ' g1={' + Holder.GetFilters() + '}', '3 g1={Flag: No}');
+    end;
 }
