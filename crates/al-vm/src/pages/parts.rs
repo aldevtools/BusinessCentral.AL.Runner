@@ -2242,8 +2242,8 @@ impl Session {
     /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
-    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245 and
-    /// 2508 measure (`save_host_edit_at_part_call`).
+    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
+    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2341,7 +2341,8 @@ impl Session {
         if !field_read {
             // The cells read a field: after another first call on the part, a later read is in none.
             Self::note_new_row_call_unmeasured(&host);
-            // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
+            // Kept, not pinned, only for shapes outside both part-call gates above (`save_host_edit_at_part_call`): a first
+            // New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
             // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).

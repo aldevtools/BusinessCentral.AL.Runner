@@ -2388,6 +2388,69 @@ codeunit 51740 "NB LPS Tests"
         Error('trace: %1', R);
     end;
 
+    [Test]
+    procedure Kept_Card_TwoStoredHosts()
+    var
+        Host: Record "NB LPS Host";
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        Host."No." := 'H2';
+        Host.Name := 'Other';
+        Host.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OpenNew_OtherHostStored()
+    var
+        Host: Record "NB LPS Host";
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        Host."No." := 'H2';
+        Host.Name := 'Other';
+        Host.Insert();
+        Log.Take();
+        P.OpenNew();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OpenEdit_BlankKeyHost()
+    var
+        Host: Record "NB LPS Host";
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        Host.Name := 'Stored';
+        Host.Insert();
+        Log.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
     local procedure InsertOther()
     var
         Other: Record "NB LPS Other";

@@ -17,7 +17,8 @@
 //! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
 //! and a matching row after OpenNew, where main refuses a new unsaved host whose part shows rows of the blank key.
 //!
-//! A blank value typed, or a property but ApplicationArea on a column of either page, is no cell and keeps main's path.
+//! A blank value typed, a property but ApplicationArea on a column of either page, a host table that does not hold exactly one
+//! row at the call, or a stored row with a blank key after OpenEdit is no cell and keeps main's path.
 //!
 //! The part's area decides: the same part in the FactBoxes saves nothing at Visible() and Close saves the edit
 //! (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is required by equality
@@ -46,7 +47,8 @@ impl Session {
     /// - the host: a ListPlus, a Card or a Document, opened by the test, not modally and not as a lookup; the calls on it and
     ///   its part since it opened are one SetValue of a field control, with no database write between the calls
     ///   (`measured_steps`); its edit is that one Text field outside the key,
-    ///   to a value that is not blank (`one_text_field_edited`); its Rec has no filter and no marks;
+    ///   to a value that is not blank (`one_text_field_edited`); its Rec has no filter and no marks; its table holds that one row
+    ///   at the call (`source_table_holds`), with a non-blank key after OpenEdit;
     /// - the two tables: line for line those of the probe, the trigger bodies and field properties included (`tables_are`);
     /// - the host page: no trigger, groups, fields of Rec without a trigger and this one part, no property but
     ///   ApplicationArea on a control (`part_pages_are`, `unlinked_controls_plain`);
@@ -146,6 +148,11 @@ impl Session {
             return Ok(false);
         }
         let linked = hrec.borrow().fields[host_key_field].clone();
+        // OpenEdit opens the stored row H1; a stored row with a blank key is no cell. OpenNew inserts the blank key.
+        let key_measured = mode == PageMode::New || matches!(&linked, Value::Code(k) if !k.is_empty());
+        if !key_measured || !self.source_table_holds(host, 1) {
+            return Ok(false);
+        }
         self.measured_rows(child, doc_field, &linked)
     }
 
