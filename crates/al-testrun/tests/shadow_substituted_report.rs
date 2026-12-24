@@ -298,7 +298,6 @@ fn a_declaring_report_answers_the_same_under_the_shadow_run() {
         "RunId_Measured",
         "RunIdFalse_Disabled",
     );
-    let refused = |o: &Outcome| matches!(o, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet");
     // A served run ends in the test's own error, which names the log rows.
     let served = |o: &Outcome| matches!(o, Outcome::Fail(m) if m.contains("entries=1"));
     let (saveas_off, measured_off) = (run(MAIN, saveas), run(MEASURED, measured));
@@ -310,9 +309,11 @@ fn a_declaring_report_answers_the_same_under_the_shadow_run() {
         let off = run(MEASURED, name);
         assert!(served(&off), "{name}: {off:?}");
     }
-    // A method that says `Restrictive` in a codeunit of another value stays refused (corpus PR 2136, cell 28).
+    // A method that says `Restrictive` in a `Disabled` codeunit ends as the `Disabled` method does. Measured on a real BC 28.5
+    // container with this source (standalone probe q1224-sh, result standalone-q1224-sh-e0bc56a13da5: both tests ended the
+    // same way; BC raised its empty-report error there for every case of this source, which the runner does not).
     let method_off = run(MEASURED, "RunIdFalse_MethodRestrictive");
-    assert!(refused(&method_off), "{method_off:?}");
+    assert!(served(&method_off), "{method_off:?}");
     al_builtins::permission_shadow::enable();
     assert_eq!(saveas_off, run(MAIN, saveas), "{saveas}");
     assert_eq!(measured_off, run(MEASURED, measured), "{measured}");
@@ -322,5 +323,5 @@ fn a_declaring_report_answers_the_same_under_the_shadow_run() {
         assert!(served(&on), "{name}: {on:?}");
     }
     let method_on = run(MEASURED, "RunIdFalse_MethodRestrictive");
-    assert!(refused(&method_on), "{method_on:?}");
+    assert!(served(&method_on), "{method_on:?}");
 }

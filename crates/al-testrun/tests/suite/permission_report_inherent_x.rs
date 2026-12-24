@@ -1715,13 +1715,13 @@ fn the_single_feature_rdlc_reports_of_round_6_are_served() {
 /// The `Permissions` property of the report decides nothing without lowered permissions, whatever its grants are.
 #[test]
 fn the_permissions_of_the_report_decide_nothing_without_lowered_permissions() {
+    // An object grant and an empty entry are no cases: a real BC 28.5 compiler rejects both (AL0104, AL0301; standalone probe
+    // 11413-r2, object-grant-compile-error.log and empty-entry-compile-error.log).
     for test in [
         "Grants_Several_Unr",
         "Grants_LettersOutOfOrder_Unr",
-        "Grants_ObjectGrant_Unr",
         "Grants_Uppercase_Unr",
         "Grants_OtherLetter_Unr",
-        "Grants_EmptyEntry_Unr",
     ] {
         served(test);
     }
