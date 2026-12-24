@@ -550,14 +550,15 @@ struct OtherTriggers {
     after_get_curr_record: bool,
 }
 
-/// A SubPageLink with entries, each `field()` or `const()`: no `filter()` form is measured.
-fn measured_link(link: &PartLink) -> bool {
-    !link.entries.is_empty()
+/// A SubPageLink with a `field()` entry, every other entry `field()` or, on a FactBox (`in_factbox`), `const()`: the Sib_*
+/// cells measure no other form.
+fn measured_link(link: &PartLink, in_factbox: bool) -> bool {
+    link.entries.iter().any(|e| matches!(e, LinkEntry::Field(..)))
         && link.view.is_none()
         && link.provider.is_none()
         && link.entries.iter().enumerate().all(|(at, entry)| match entry {
             LinkEntry::Field(..) => true,
-            LinkEntry::Filter(..) => link.consts.contains(&at),
+            LinkEntry::Filter(..) => in_factbox && link.consts.contains(&at),
             LinkEntry::FieldFilter(..) => false,
         })
 }
@@ -639,7 +640,12 @@ impl Session {
         }
         let host_page = page_of(&engine, host);
         let ext_declares = |name: &str| host_page.ext_triggers.iter().any(|(n, _, _)| n == name);
-        let ext_curr_rec = ext_declares("onaftergetcurrrecord");
+        let ext_curr_recs = host_page
+            .ext_triggers
+            .iter()
+            .filter(|(n, _, _)| n == "onaftergetcurrrecord")
+            .count();
+        let ext_curr_rec = ext_curr_recs > 0;
         let asked_in_host_agr = self
             .pages
             .trigger_kinds
@@ -672,7 +678,7 @@ impl Session {
         let sets = [host_agr, others.after_get_record, others.after_get_curr_record];
         let count = sets.iter().filter(|&&t| t).count();
         let measured_set = count == 3 || (count == 1 && (host_type, route) == ("document", Route::Edit));
-        if triggered && !(ext_curr_rec && measured_set) {
+        if triggered && !(ext_curr_recs == 1 && measured_set) {
             return false;
         }
         if hidden && !triggered && (host_type, route) != ("document", Route::Edit) {
@@ -723,7 +729,7 @@ impl Session {
                         && page_of(&engine, host).controls[*idx]
                             .part_link
                             .as_ref()
-                            .is_some_and(measured_link)
+                            .is_some_and(|link| measured_link(link, box_trigger))
                         && !page_of(&engine, p).ext_triggers.iter().any(|(n, _, _)| n == t)
                 }
                 _ => false,

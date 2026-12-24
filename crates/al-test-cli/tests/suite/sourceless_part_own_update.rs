@@ -410,6 +410,10 @@ fn unmeasured_row_trigger_routes_and_sets_are_refused() {
             ),
         ),
         (
+            "const() on the subform",
+            changed_in(SIBLINGS, "SubPageLink = \"No.\" = field(\"No.\");", "SubPageLink = \"No.\" = field(\"No.\"), Message = const('x');"),
+        ),
+        (
             "host's own OnAfterGetCurrRecord",
             changed_in(
                 SIBLINGS,
