@@ -565,7 +565,7 @@ impl Session {
             // Every trigger a set admits by name runs a measured body (`new_host_part_bodies.rs`).
             let bodies = |s: &Self| {
                 let (h, p) = (host.borrow().object as usize, child.borrow().object as usize);
-                let tables = [host, &child].map(|st| s.page_rec(st).borrow().table as usize);
+                let tables = [host, child].map(|st| s.page_rec(st).borrow().table as usize);
                 super::new_host_part_bodies::unlinked_trigger_bodies_are(&s.engine(), &tables, h, p)
             };
             // The part is a plain probe part page too (`unlinked_part_plain`).
