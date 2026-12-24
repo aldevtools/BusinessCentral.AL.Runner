@@ -850,18 +850,46 @@ impl Session {
         }
     }
 
-    /// The name `GetFilters` gives a column: its caption, but in a measured query a ColumnFilter on a FlowField column goes by
-    /// the caption of the field the FlowField sums (assumption `query-column-filter-removal`,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrBlankSetFilter_FlowFieldColumn_RemovesColumnFilter).
+    /// The name `GetFilters` gives a column: its caption, but a column over a sum FlowField goes by the caption of the field
+    /// the FlowField sums, with and without a ColumnFilter (assumption `query-column-filter-removal`,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FlowFieldColumnWithColumnFilter_NamesTheSummedField,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FlowFieldColumnWithoutColumnFilter_NamesTheSummedField).
+    /// Measured in a query of one dataitem without a DataItemTableFilter whose other columns are plain ones over normal fields.
     fn filter_caption(&self, def: &ir::Query, col: usize) -> Result<String, Signal> {
         let c = &def.columns[col];
-        let calc = self.query_source_field(def, c).and_then(|f| f.calc.as_ref());
-        match calc.and_then(|k| Some((k.table, k.field?))) {
-            Some((table, field)) if c.static_filter.is_some() && self.column_filter_shape(def).is_some() => {
+        let others_plain = || (0..def.columns.len()).all(|i| i == col || self.plain_column(def, &def.columns[i]));
+        let one_item = matches!(def.items.as_slice(), [item] if item.table_filter.is_empty());
+        let source = self.summed_field(def, c);
+        match source
+            .filter(|_| one_item && c.method.is_none() && !c.filter_element && !c.reverse_sign && others_plain())
+        {
+            Some((table, field)) => {
+                assume_column_filter_removal();
                 self.source_field_caption(c, table, field)
             }
-            _ => self.column_caption(def, col),
+            None => self.column_caption(def, col),
         }
+    }
+
+    /// Whether a column has no ColumnFilter and reads a normal field as it is.
+    fn plain_column(&self, def: &ir::Query, c: &ir::QueryColumn) -> bool {
+        let normal = self.query_source_field(def, c).is_some_and(|f| f.stored);
+        normal && c.static_filter.is_none() && c.method.is_none() && !c.filter_element && !c.reverse_sign
+    }
+
+    /// The table and field a column without a Caption sums, when it reads a FlowField of the measured kind: a sum, not
+    /// negated, of a Decimal field with one condition on a field of the row.
+    fn summed_field(&self, def: &ir::Query, c: &ir::QueryColumn) -> Option<(usize, usize)> {
+        let k = self.query_source_field(def, c)?.calc.as_ref()?;
+        let field = k.field?;
+        let summed = self.engine.program.objects[k.table].table.as_ref()?.fields.get(field)?;
+        let measured = c.caption.is_none()
+            && k.method == ir::CalcMethod::Sum
+            && !k.negate
+            && summed.stored
+            && summed.ty == RtType::Decimal
+            && matches!(k.conds.as_slice(), [on] if matches!(on.value, ir::CalcValue::Field(_)));
+        measured.then_some((k.table, field))
     }
 
     /// The table field a column reads.
@@ -1168,7 +1196,8 @@ impl Session {
         def: &ir::Query,
         runtime: &[(usize, ColumnFilterState)],
     ) -> Result<Vec<QueryRow>, Signal> {
-        let outer = outer_join_restored(def, runtime);
+        let measured = self.column_filter_shape(def).is_some();
+        let outer = measured.then(|| outer_join_restored(def, runtime)).flatten();
         let def = outer.as_ref().unwrap_or(def);
         let plan = self.query_plan(def, runtime)?;
         // The joined rows: one row of each dataitem's table.
@@ -1408,6 +1437,7 @@ impl Session {
 
     /// The measured kind of a query with static ColumnFilters; `None` for every other query. A column but the Count reads a
     /// normal field, unless the kind says FlowField; a column without a ColumnFilter is a plain one. `Assumed` is
+    /// - `filter` on an Integer column beside `const` on a filter() element over the same field,
     /// - `filter` on a Decimal column, alone or beside a DataItemTableFilter of one `const` on an Integer field,
     /// - `const` on a Text column,
     /// - `filter` on the Sum of a Decimal field,
@@ -1416,21 +1446,8 @@ impl Session {
     fn column_filter_shape(&self, def: &ir::Query) -> Option<ColumnFilterShape> {
         use ir::CalcValue::{Const, Filter};
         let normal = |c: &ir::QueryColumn| self.query_source_field(def, c).is_some_and(|f| f.stored);
-        let sum_flow = |c: &ir::QueryColumn| {
-            let calc = self.query_source_field(def, c).and_then(|f| f.calc.as_ref());
-            let decimal = |k: &ir::CalcFormula| {
-                let source = self.engine.program.objects[k.table].table.as_ref();
-                let field = source.zip(k.field).and_then(|(t, f)| t.fields.get(f));
-                field.is_some_and(|f| f.stored && f.ty == RtType::Decimal)
-            };
-            let one_field =
-                |k: &ir::CalcFormula| matches!(k.conds.as_slice(), [c] if matches!(c.value, ir::CalcValue::Field(_)));
-            c.caption.is_none()
-                && calc.is_some_and(|k| k.method == ir::CalcMethod::Sum && !k.negate && decimal(k) && one_field(k))
-        };
         let (with, without): (Vec<_>, Vec<_>) = def.columns.iter().partition(|c| c.static_filter.is_some());
-        let plain = |c: &&ir::QueryColumn| c.method.is_none() && !c.filter_element && normal(c);
-        if def.columns.iter().any(|c| c.reverse_sign) || !without.iter().all(plain) {
+        if with.iter().any(|c| c.reverse_sign) || !without.iter().all(|c| self.plain_column(def, c)) {
             return None;
         }
         let columns: Vec<_> = with
@@ -1468,13 +1485,21 @@ impl Session {
             [
                 (None, false, RtType::Integer, Some(Filter(_)), true),
                 (None, true, RtType::Integer, Some(Const(_)), true),
-            ] if with[0].field != with[1].field => ColumnFilterShape::ColumnAndElement,
+            ] => {
+                // corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrSetFilter_ColumnAndFilterElementOverSameField_ChangesOnlyItsOwnFilter
+                match with[0].field == with[1].field {
+                    true => ColumnFilterShape::Assumed,
+                    false => ColumnFilterShape::ColumnAndElement,
+                }
+            }
             [(Some(ir::QueryMethod::Count), false, _, Some(Filter(_)), _)] => ColumnFilterShape::Count,
             [(None, false, RtType::Text(_), Some(Const(_)), true)]
             | [(Some(ir::QueryMethod::Sum), false, RtType::Decimal, Some(Filter(_)), true)] => {
                 ColumnFilterShape::Assumed
             }
-            [(None, false, RtType::Decimal, Some(Filter(_)), false)] if sum_flow(with[0]) => ColumnFilterShape::Assumed,
+            [(None, false, RtType::Decimal, Some(Filter(_)), false)] if self.summed_field(def, with[0]).is_some() => {
+                ColumnFilterShape::Assumed
+            }
             _ => return None,
         };
         (!table_filter).then_some(shape)
@@ -1571,67 +1596,61 @@ impl Session {
     }
 
     /// The print order of the filters of a query with a static ColumnFilter on a column or filter element that is not
-    /// aggregated; `filters` holds `runtime` runtime filters in the order they were set, then the static ones that still
-    /// apply. The query is one `column_filter_shape` names. Two rules are measured, any other order refuses:
-    /// - without a filter element to print, column order, when no runtime filter of a column without a ColumnFilter follows a
-    ///   static filter that applies (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters; two ColumnFilters
-    ///   print at most two filters, assumption `query-column-filter-removal`);
-    /// - with one, the element first (`element_filter_order_measured`).
+    /// aggregated: the filter element first, then the columns in the order the query declares them, whatever the order of
+    /// the calls. `filters` holds `runtime` runtime filters in the order they were set, then the static ones that still
+    /// apply. The query is one `column_filter_shape` names.
+    ///
+    /// Pinned are the states of corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters and
+    /// corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement (`print_order_pinned`). The rest is assumption
+    /// `query-column-filter-removal` (corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ThreeColumns_ListsInDeclarationOrder,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_InnerJoin_ListsParentColumnsThenChildColumns,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnAndFilterElement_ListsFilterElementFirst). Not measured, so
+    /// refused: the filter element beside two columns or beside a column without a ColumnFilter over its field, and in a query of one dataitem a column after the one whose
+    /// ColumnFilter applies.
     fn plain_static_in_text_order(
         def: &ir::Query,
         mut filters: Vec<(usize, FilterExpr)>,
         runtime: usize,
         filter_replaced: bool,
     ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
+        let order: Vec<usize> = filters.iter().map(|(c, _)| *c).collect();
         let element = |c: usize| def.columns[c].filter_element;
-        let measured = if filters.iter().any(|(c, _)| element(*c)) {
-            let order: Vec<usize> = filters.iter().map(|(c, _)| *c).collect();
-            filters.sort_by_key(|(c, _)| !element(*c));
-            Self::element_filter_order_measured(def, &order, runtime, filter_replaced)
-        } else {
-            let first_static = filters.get(runtime).map(|(c, _)| *c);
+        filters.sort_by_key(|(c, _)| (!element(*c), *c));
+        let last = filters.last().map(|(c, _)| *c);
+        let measured = if order.iter().any(|c| element(*c)) {
+            let one_field = |a: usize, b: usize| def.columns[a].field == def.columns[b].field;
             let has_static = |c: usize| def.columns[c].static_filter.is_some();
-            let several = def.columns.iter().filter(|c| c.static_filter.is_some()).count() > 1;
-            filters.sort_by_key(|(c, _)| *c);
-            if several && first_static.is_some() {
-                assume_column_filter_removal();
+            match *order {
+                [_] => true,
+                [a, b] => !one_field(a, b) || (has_static(a) && has_static(b)),
+                _ => false,
             }
-            first_static.is_none_or(|first| {
-                (!several || filters.len() <= 2) && filters.iter().all(|(c, _)| *c <= first || has_static(*c))
-            })
+        } else {
+            def.items.len() == 2 || order.len() == runtime || last == order.last().copied()
         };
         if !measured {
             return Self::plain_static_filter_refused("GetFilters");
         }
+        if !Self::print_order_pinned(def, &order, filter_replaced) {
+            assume_column_filter_removal();
+        }
         Ok(filters)
     }
 
-    /// Whether `GetFilters` is measured for the columns `order` (`runtime` runtime filters in the order they were set, then
-    /// the static ones in column order), one of which is the filter element. Two filters are on two fields, each set at most once:
-    /// - the element static or set after the column with a ColumnFilter, which is not the query's first column
-    ///   (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement);
-    /// - the element alone, the element set beside that column's static filter, and the element static beside a filter set on
-    ///   the query's first column (assumption `query-column-filter-removal`).
-    fn element_filter_order_measured(def: &ir::Query, order: &[usize], runtime: usize, filter_replaced: bool) -> bool {
-        let element = |c: usize| def.columns[c].filter_element;
-        let filtered = |c: usize| c > 0 && !element(c) && def.columns[c].static_filter.is_some();
-        if matches!(order, [a, b] if def.columns[*a].field == def.columns[*b].field) {
-            return false;
-        }
-        match (order, runtime) {
-            ([column, last], _) if element(*last) && filtered(*column) => !filter_replaced,
-            ([_], _) => {
-                assume_column_filter_removal();
-                true
+    /// Whether codeunit 75102 reads `GetFilters` of the pinned corpus in this state (`order` as in
+    /// `plain_static_in_text_order`): nothing to print; without a filter element, one filter, or the query's first column
+    /// set before the one with the ColumnFilter; with one, the column that is not the query's first, set or static, before
+    /// the element, each filter set once.
+    fn print_order_pinned(def: &ir::Query, order: &[usize], filter_replaced: bool) -> bool {
+        let has_static = |c: usize| def.columns[c].static_filter.is_some();
+        let with_element = def.columns.iter().any(|c| c.filter_element);
+        match *order {
+            [] => true,
+            [_] => !with_element,
+            [first, last] if with_element => {
+                def.columns[last].filter_element && first > 0 && has_static(first) && !filter_replaced
             }
-            ([first, column], 1) if element(*first) && filtered(*column) => {
-                assume_column_filter_removal();
-                !filter_replaced
-            }
-            ([0, last], 1) if element(*last) => {
-                assume_column_filter_removal();
-                !filter_replaced
-            }
+            [first, last] => first == 0 && !has_static(first) && has_static(last),
             _ => false,
         }
     }
@@ -2086,22 +2105,23 @@ impl Session {
 }
 
 /// `def` with the left outer joins that a static ColumnFilter on their optional side made inner joins
-/// (`ir::QueryItem::inner_by_column_filter`) as written again, once no such filter is left there; `None` when that changes
-/// nothing. A parent without a child comes back (assumption `query-column-filter-removal`).
+/// (`ir::QueryItem::inner_by_column_filter`) as written again, once a call replaced or removed each such filter; `None` when
+/// that changes nothing. A runtime filter then acts on the joined rows: a parent without a child meets it with the default
+/// value (assumption `query-column-filter-removal`,
+/// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetFilter_LeftJoin_ChildColumn_KeepsParentWithoutChildWhenFilterAcceptsZero).
 fn outer_join_restored(def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Option<ir::Query> {
     let restored = |i: usize| {
-        let removed = |ci: usize| matches!(column_state(runtime, ci), Some(ColumnFilterState::Removed { .. }));
+        let mut columns = def.columns.iter().enumerate();
         def.items[i].inner_by_column_filter
-            && def
-                .columns
-                .iter()
-                .enumerate()
-                .all(|(ci, c)| c.item != i || c.static_filter.is_none() || c.method.is_some() || removed(ci))
+            && columns.all(|(ci, c)| {
+                c.item != i || c.static_filter.is_none() || c.method.is_some() || column_state(runtime, ci).is_some()
+            })
     };
     let items: Vec<usize> = (0..def.items.len()).filter(|&i| restored(i)).collect();
     if items.is_empty() {
         return None;
     }
+    assume_column_filter_removal();
     let mut out = def.clone();
     for i in items {
         out.items[i].left_outer = true;

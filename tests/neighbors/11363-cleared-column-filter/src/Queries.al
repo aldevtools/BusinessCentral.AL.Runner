@@ -366,3 +366,46 @@ query 50121 "NCF Integer Filter Group"
         }
     }
 }
+
+query 50122 "NCF One Field Twice"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Kind; Kind) { ColumnFilter = Kind = filter(> 1); }
+            filter(KindF; Kind) { ColumnFilter = KindF = const(3); }
+        }
+    }
+}
+
+query 50123 "NCF Flow Without"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Weight; Weight) { }
+        }
+    }
+}
+
+query 50124 "NCF Count Flow Without"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Links; Links) { }
+        }
+    }
+}

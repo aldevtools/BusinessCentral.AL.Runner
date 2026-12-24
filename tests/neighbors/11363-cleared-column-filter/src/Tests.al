@@ -203,6 +203,22 @@ codeunit 50100 "NCF Tests"
         Q.Close();
     end;
 
+    local procedure Rows(var Q: Query "NCF Flow Without") Result: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
+    end;
+
+    local procedure Rows(var Q: Query "NCF One Field Twice") Result: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
+    end;
+
     local procedure Rows(var Q: Query "NCF Left Join") Result: Text
     begin
         Q.Open();
@@ -488,6 +504,51 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Assumed_ColumnAndElementOverOneField()
+    var
+        Q: Query "NCF One Field Twice";
+    begin
+        Seed();
+        Q.SetRange(Kind, 1);
+        Q.SetRange(Kind);
+        Same('3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_RangeFromTo()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetRange(Contact, 'C1', 'C2');
+        Q.SetRange(Contact);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_LeftJoinChild_ZeroAcceptedAfterRemoval()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetRange(Contact);
+        Q.SetRange(Weight);
+        Q.SetFilter(Weight, '<1');
+        Same('4/0 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_LeftJoinChild_ReplacedByAFilterThatAcceptsZero()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2|C3');
+        Q.SetFilter(Weight, '>=0');
+        Same('1/1 2/1 3/2 4/0 ', Rows(Q));
+    end;
+
+    [Test]
     procedure Assumed_CountAlone_GetFilter()
     var
         Q: Query "NCF Count";
@@ -723,6 +784,26 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Kept_FlowFieldWithoutColumnFilter_Rows()
+    var
+        Q: Query "NCF Flow Without";
+    begin
+        Seed();
+        Q.SetRange(Weight, 9);
+        Same('3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_CountFlowFieldWithoutColumnFilter_GetFilters()
+    var
+        Q: Query "NCF Count Flow Without";
+    begin
+        Seed();
+        Q.SetRange(Links, 1);
+        Same('Links: 1', Q.GetFilters());
+    end;
+
+    [Test]
     procedure Getter_FreshCode()
     var
         Q: Query "NCF Code Const";
@@ -786,6 +867,78 @@ codeunit 50100 "NCF Tests"
         Same('Id: 2, Kind: 4', Q.GetFilters());
         Q.SetRange(IdF, 3);
         Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_FlowFieldWithoutColumnFilter()
+    var
+        Q: Query "NCF Flow Without";
+    begin
+        Seed();
+        Q.SetRange(Weight, 9);
+        Same('Load: 9', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_FlowFieldReplaced()
+    var
+        Q: Query "NCF Sum FlowField";
+    begin
+        Seed();
+        Q.SetRange(Weight, 9);
+        Same('Load: 9', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ColumnAndElementOverOneField()
+    var
+        Q: Query "NCF One Field Twice";
+    begin
+        Seed();
+        Same('Kind: 3, Kind: >1', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_JoinColumnBetween()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(LinkId, 1);
+        Q.SetRange(Weight);
+        Same('Contact: C1, Id: 1', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_JoinThreeFilters()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Same('Id: 1, Contact: C1, Load: >5', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ElementThenColumnSet()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 3);
+        Q.SetFilter(Kind, '4');
+        Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ColumnSetTwice()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Q.SetFilter(Kind, '3');
+        Same('Id: 2, Kind: 3', Q.GetFilters());
     end;
 
     [Test]
@@ -955,49 +1108,6 @@ codeunit 50100 "NCF Tests"
         Seed();
         Q.SetRange(Id, 2);
         Same('', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_ElementThenColumnSet()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(IdF, 3);
-        Q.SetFilter(Kind, '4');
-        Same('Id: 3, Kind: 4', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_ColumnSetTwice()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetFilter(Kind, '4');
-        Q.SetFilter(Kind, '3');
-        Same('Id: 2, Kind: 3', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_JoinThreeFilters()
-    var
-        Q: Query "NCF Inner Join";
-    begin
-        Seed();
-        Q.SetRange(Id, 1);
-        Same('Id: 1, Contact: C1, Load: >5', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_JoinColumnBetween()
-    var
-        Q: Query "NCF Inner Join";
-    begin
-        Seed();
-        Q.SetRange(LinkId, 1);
-        Q.SetRange(Weight);
-        Same('Contact: C1, Id: 1', Q.GetFilters());
     end;
 
     local procedure RemoveContact(var Q: Query "NCF Code Const")

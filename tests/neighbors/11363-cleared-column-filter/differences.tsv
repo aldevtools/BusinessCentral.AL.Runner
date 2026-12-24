@@ -3,11 +3,11 @@
 NCF Tests::Removed_AfterSetFilter	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
 NCF Tests::Removed_AfterSetRangeValue	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ThenBlank	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
-NCF Tests::Removed_AfterReadAndClose	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement the rows are read and the query closed before each removal
-NCF Tests::Removed_WhileOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SetRange while open, then Open reads with the filters set then (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead)
+NCF Tests::Removed_AfterReadAndClose	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the removal; the same call after reading and closing is measured in corpus PR 2645, Query_SetRange_WhileOpen_ReadFailsUntilOpen, step 'read and closed, SetRange(), Open'
+NCF Tests::Removed_WhileOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the removal; Open again then reads with the filters set then (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead), measured for this call in corpus PR 2645, Query_SetRange_WhileOpen_ReadFailsUntilOpen
 NCF Tests::Removed_InOnBeforeOpen	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ByACalledProcedure	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the same calls through a var parameter
-NCF Tests::Removed_ReadBySaveAsCsv	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SaveAsCsv reads the rows with the filters set then
+NCF Tests::Removed_ReadBySaveAsCsv	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the removal; SaveAsCsv writes the rows the filters leave (corpus:"Test Query Object"/Query_SaveAsCsv_OutStream_ExportsFilteredDataset), measured together in corpus PR 2645, Query_SaveAsCsv_AfterSetRangeOrBlankSetFilter_WritesRowsWithoutColumnFilter
 NCF Tests::Removed_IntegerColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
 NCF Tests::Removed_FilterElement	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
 NCF Tests::Removed_CountColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/CountColumnFilter_GetFilter
@@ -46,10 +46,19 @@ NCF Tests::Assumed_SetRangeTwice	ASSUMED query-column-filter-removal (corpus PR 
 NCF Tests::Assumed_LeftJoinChild_SetRangeTwice	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_IntegerColumn_BlankAfterRemoval	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_CountAlone_GetFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
-NCF Tests::RefusedGetter_JoinColumnBetween	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
-NCF Tests::RefusedGetter_JoinThreeFilters	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::RefusedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::AssumedGetter_FlowFieldNamedByTheSummedField	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_Holder_1_RemovesAndOpens	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_Holder_2_ALaterTestReads	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::AssumedGetter_HeldQuery	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_ColumnSetTwice	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_ElementThenColumnSet	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_JoinThreeFilters	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_JoinColumnBetween	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_LeftJoinChild_ReplacedByAFilterThatAcceptsZero	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_LeftJoinChild_ZeroAcceptedAfterRemoval	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_RangeFromTo	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_ColumnAndElementOverOneField	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_ColumnAndElementOverOneField	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_FlowFieldReplaced	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_FlowFieldWithoutColumnFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
