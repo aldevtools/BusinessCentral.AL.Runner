@@ -2,4 +2,3 @@
 MI Session Tests::Session_EndsAsWithAnError	ASSUMED module-info-read-after-failed-lookup,failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 1945, 2618)	27
 MI Session Tests::Session_EndsAsWithAnError	ASSUMED module-info-read-after-failed-lookup,failed-session-rolls-back (corpus PR 1945, 2618)	28
 MI Session Tests::Session_EndsAsWithAnError	ASSUMED module-info-read-after-failed-lookup,failed-session-rolls-back (corpus PR 1945, 2618)	29
-MI Session Tests::Session_NumberThenRead_Refused	REFUSED StartSession under Disabled test isolation: an error in the new session
