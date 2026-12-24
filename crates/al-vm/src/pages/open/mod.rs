@@ -12,6 +12,7 @@ mod close;
 mod empty_view_open;
 mod first_find_body;
 mod first_row_which;
+pub(crate) use first_row_which::FirstRowLanding;
 pub(in crate::pages) use first_row_which::Forward;
 mod handed_moved;
 mod landing;

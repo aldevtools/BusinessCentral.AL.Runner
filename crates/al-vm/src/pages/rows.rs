@@ -532,7 +532,7 @@ impl Session {
                 return self.read_rows_up_from_the_last(st, keys);
             }
             if let Some(first) = keys.first() {
-                rec.borrow_mut().fields = first.stored.clone().into();
+                self.put_first_row_back(st, &rec, first.stored.clone());
             }
             if self.open_read_reads_first_again(st, keys.len()) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -1018,9 +1018,11 @@ impl Session {
             st.borrow().host_refill,
             crate::pages::part_refill_from_host::HostRefill::Reading
         );
-        // A part whose first OnFindRecord the first-row rule asked `=>` and answered from the last row steps back over its
-        // rows (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow, `onopenpage-first-row-other-answers`).
-        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_forward_landing {
+        // A part whose first-row rule left Rec off the first row steps back over its rows: `=>` answered from the last row
+        // (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow), or the second ask's
+        // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
+        // (`onopenpage-first-row-other-answers`).
+        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );

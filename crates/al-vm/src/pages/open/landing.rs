@@ -319,7 +319,7 @@ impl Session {
         } else {
             self.find_at_open(st, which, forward)?
         };
-        if let Some(read_from_the_last) = found {
+        if let Some(landing) = found {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.
@@ -356,10 +356,10 @@ impl Session {
             }
             st.borrow_mut().cursor = Cursor::Row;
             st.borrow_mut().landing_first = true;
-            st.borrow_mut().first_row_forward_landing = read_from_the_last;
+            st.borrow_mut().first_row_landing = landing;
             let r = self.arrive(st);
             st.borrow_mut().landing_first = false;
-            st.borrow_mut().first_row_forward_landing = false;
+            st.borrow_mut().first_row_landing = Default::default();
             // An error of the rows a modal page reads when it opens comes out with the code of the client's abort (misc/
             // corpus:"LT PnG Page Close"/TeardownInHandlerReportsForNonLookupRunModal `af236`, `af260`, `af285`).
             let r = match r {

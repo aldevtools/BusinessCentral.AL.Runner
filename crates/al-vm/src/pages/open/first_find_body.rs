@@ -48,6 +48,8 @@ pub(super) struct Reads(u8);
 
 impl Reads {
     pub(super) const NONE: Reads = Reads(0);
+    // The reads cells run (corpus PR 2505 OpenFirstRowAnswers.al `Answer`): Find(Which) :222, FindLast :233, FindSet :240,
+    // Find('+') :242; `Get` with constants (corpus PR 2567 OpenFirstRowCombos.al mode M; 2630 OpenFirstRowSecondAsk.al:279).
     /// `Find` with the trigger's Which.
     pub(super) const WHICH: Reads = Reads(1);
     pub(super) const FIND_LAST: Reads = Reads(2);
@@ -374,6 +376,7 @@ impl Reader<'_> {
                 continue;
             }
             // `case Mode of ... exit(..) ... end; Error(..)`: the guard for a value no branch lists. The path ends there.
+            // Corpus PR 2505 OpenFirstRowAnswers.al:220-:248 (`Answer`).
             if let Some(global) = after_exiting_case
                 && is_error(st)
             {

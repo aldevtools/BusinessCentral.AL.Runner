@@ -2060,6 +2060,248 @@ page 79760 "NB FOA SysId Second FindLast"
     end;
 }
 
+page 79761 "NB FOA SysId Get Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        Rec.Get('R2');
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79762 "NB FOA SysId Filtered Get Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.SetRange("No.", 'R2', 'R3');
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        Rec.Get('R2');
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79763 "NB FOA SysId Db Get Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Rec.FindFirst();
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        Rec.Get('R2');
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79764 "NB FOA SysId Get Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA SysId Get Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79765 "NB FOA SysId Get Two Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA SysId Get Part") { ApplicationArea = All; }
+            part(Later; "NB FOA Later Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79766 "NB FOA SysId Filtered Get Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA SysId Filtered Get Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 79767 "NB FOA SysId Db Get Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA SysId Db Get Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -2584,13 +2826,59 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure SystemIdSecondAskFindLast_KeepsMain()
+    procedure SystemIdSecondAskFindLast_Served()
     var
         P: TestPage "NB FOA SysId Second FindLast";
     begin
         Initialize();
         P.OpenView();
-        CheckFirst('=><;', 'R3', P.NoCtl.Value());
+        CheckFirst('=>;=><;', 'R3', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SystemIdLonePartGet_Served()
+    var
+        P: TestPage "NB FOA SysId Get Host";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=>;=><;', 'R2', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SystemIdTwoPartsGet_KeepsMain()
+    var
+        P: TestPage "NB FOA SysId Get Two Host";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R2', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SystemIdFilteredPartGet_KeepsMain()
+    var
+        P: TestPage "NB FOA SysId Filtered Get Host";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R2', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SystemIdDbPartGet_KeepsMain()
+    var
+        P: TestPage "NB FOA SysId Db Get Host";
+        Row: Record "NB FOA Row";
+    begin
+        Initialize();
+        Log.InsertRows(Row);
+        P.OpenView();
+        CheckFirst('=><;', 'R2', P.Lines.NoCtl.Value());
         P.Close();
     end;
 }
