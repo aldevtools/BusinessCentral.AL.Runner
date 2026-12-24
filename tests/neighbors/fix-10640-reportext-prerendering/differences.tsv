@@ -1,8 +1,7 @@
 # key	entry
+# Refused on main and head, so no row: an unmeasured value of an extension. The report's own trigger alone with an
+# accepted or unmeasured payload is unchanged.
 # Main refused every report with a reportextension OnPreRendering trigger, and ignored the payload of the report's own trigger.
-# Refused on main and head, so no row: an accepted or unmeasured payload of an extension in a Run, an unmeasured value of an
-# extension in SaveAs Xml, and a used result of an extension report with a layout. Unchanged: the report's own trigger with an
-# accepted or unmeasured payload.
 NB PR 0 Ext_NoPayload_SaveAs::Ext_NoPayload_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderPlainExtensionSaveAsPdf
 NB PR 1 Ext_Unknown_SaveAsXm::Ext_Unknown_SaveAsXml	PINNED corpus:"LT AB Tests"/RenderSaveAsXml
 NB PR 2 Ext_Unknown_Variable::Ext_Unknown_Variable	PINNED corpus:"LT AB Tests"/RenderSaveAsXml the same call on a report variable
@@ -14,5 +13,7 @@ NB PR 8 Base_Unknown_SaveAsX::Base_Unknown_SaveAsXml	PINNED corpus:"LT AB Tests"
 NB PR 11 Proc_Ext_NoPayload_R::Proc_Ext_NoPayload_Run	PINNED corpus:"LT AB Tests"/RenderRunWithoutOutput
 NB PR 12 Proc_Ext_Unknown_Run::Proc_Ext_Unknown_Run	PINNED corpus:"LT AB Tests"/RenderRunWithoutOutput
 NB PR 16 Rdlc_Base_Unknown_St::Rdlc_Base_Unknown_Statement	PINNED corpus:"LT AB Tests"/RenderSaveAsPdf main ignored the payload, a false pass
-NB PR 17 Rdlc_Base_Unknown_Us::Rdlc_Base_Unknown_UsedResult	PINNED corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_NoRecordRef_LeavesDataItemUnfiltered main answered true, a false pass
+NB PR 17 Rdlc_Base_Unknown_Us::Rdlc_Base_Unknown_UsedResult	ASSUMED report-rendering-payload (corpus PR 2623) used result: false and the error held; main answered true
 NB PR 18 Rdlc_Ext_Unknown_Sta::Rdlc_Ext_Unknown_Statement	PINNED corpus:"LT AB Tests"/RenderSaveAsWord
+NB PR 13 Proc_Ext_Accepted_Ru::Proc_Ext_Accepted_Run	ASSUMED report-rendering-payload (corpus PR 2623)
+NB PR 19 Rdlc_Ext_Unknown_Use::Rdlc_Ext_Unknown_UsedResult	ASSUMED report-rendering-payload (corpus PR 2623)
