@@ -2629,11 +2629,11 @@ impl Session {
                 }
             }
             let r = self.answer_typed_page(&st, handler);
-            self.release_page_variable(&st, false);
             {
                 let mut s = st.borrow_mut();
-                // Pinned clean ("LT Y17 PH Tests"): no mark for the next use.
-                s.variable_form = crate::pages::platform_close::VariableForm::Own;
+                s.instance = None;
+                s.ext_instances.clear();
+                s.inited = false;
                 s.set_record = None;
                 s.set_view = false;
             }
@@ -2644,11 +2644,10 @@ impl Session {
         // corpus:"LT PgVar Tests"/PageVar_RunTwiceOnOneVariable `IOIO`); a second RunModal does not
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
-        let (released, after_refusal) = self.run_after_release(&st);
         let last = st.borrow_mut().last_run_modal.replace(modal);
         if let (false, Some(last)) = (trapped, last) {
             if last != modal {
-                if !after_refusal {
+                if !self.run_of_kept_form_measured(&st) {
                     return unsupported(
                         "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
                     );
@@ -2661,20 +2660,11 @@ impl Session {
                         .any(|n| g.name.eq_ignore_ascii_case(n))
                 });
                 if own_globals {
-                    // Only a variable whose calls began with a run is measured: nothing set before the first one.
-                    let run_first = matches!(
-                        st.borrow().code_calls.first(),
-                        Some(al_builtins::page_op::PageMethod::Run | al_builtins::page_op::PageMethod::RunModal)
+                    return unsupported(
+                        "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
                     );
-                    if !(released && run_first) {
-                        return unsupported(
-                            "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
-                        );
-                    }
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
-                } else if !released {
-                    st.borrow_mut().inited = false;
                 }
+                st.borrow_mut().inited = false;
             }
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };

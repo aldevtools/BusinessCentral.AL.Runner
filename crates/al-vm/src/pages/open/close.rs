@@ -35,6 +35,8 @@ impl Session {
         let variable_modal_list = self.variable_modal_list(st);
         let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
             action
+        } else if self.run_in_lookup_mode(st) {
+            "LookupCancel"
         } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part || variable_modal_list {
             "OK"
         } else {

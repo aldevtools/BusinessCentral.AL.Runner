@@ -3,9 +3,10 @@
 //! `closed_in_modal_handler` (by `answer_page`), `raise_registered_form` and `end_variable_run` (by `run_page_var`),
 //! `ask_held` (by `Clear` and `Close()`), `take_released_form` (by the next use).
 //!
-//! Measured in corpus PR 2634 (pages/refused-close-matrix) and 2412 (pages/dialog-close-refused/DialogCloseRefused.al), the
-//! cell names below. One rule (`EndedRun::leaves`) and one table of what is measured (`MEASURED`) serve every site; what the
-//! pinned corpus does not hold runs under the assumption `dialog-close-refused`, and a run outside the table keeps main's answer.
+//! Measured in corpus PR 2634 (pages/refused-close-matrix; the cell names below) and 2412
+//! (pages/dialog-close-refused/DialogCloseRefused.al). One rule (`EndedRun::leaves`) and one predicate (`EndedRun::measured`)
+//! serve every site; what the pinned corpus does not hold runs under the assumption `dialog-close-refused`, and a run outside
+//! the predicate keeps main's answer.
 
 use super::state::{ModalRun, veto_error};
 use super::*;
@@ -33,22 +34,18 @@ pub enum VariableForm {
     Own,
     /// A RunModal whose close OnQueryClosePage refused: the form stays registered, its variables keep their values.
     Registered,
-    /// The form is gone; the next use makes a new one. `dropped`: it held a variable or a Rec that was not blank.
-    /// `after_refusal`: a refused close came before; only then a run of the other kind is measured
-    /// (A_2nd_{D,C}_vr_thenmodal, A_2nd_{D,C}_vm_thenrun3).
-    Released { dropped: bool, after_refusal: bool },
-    /// A use after the release made the new form; the variable has not run since.
-    Renewed { after_refusal: bool },
+    /// The form is gone, the variable is as a declared one; the next use of any kind makes a new form. `dropped`: the old one held
+    /// a variable, a record, a view or lookup mode.
+    Released { dropped: bool },
 }
 
-/// A run of a page that ended: every fact the rule (`leaves`) and its evidence (`measured`) read.
+/// A run of a page that ended: every fact the rule (`leaves`), its evidence (`measured`) and the pins read.
 struct EndedRun {
     page: Option<PageType>,
     /// RunModal, not Run.
     modal: bool,
     /// By a Page variable, not by the page id.
     variable: bool,
-    lookup: bool,
     /// The handler called `TestPage.Close()`; otherwise the platform closed the page the handler left open.
     by_handler: bool,
     refused: bool,
@@ -58,86 +55,21 @@ struct EndedRun {
     plain: bool,
 }
 
-/// One row of measured cells; `None`: both values are measured.
-struct Cells {
-    pages: &'static [PageType],
-    modal: bool,
-    by_handler: Option<bool>,
-    refused: bool,
-    variable: bool,
-    others: Option<bool>,
-    lookup: Option<bool>,
-}
-
-const fn cells(pages: &'static [PageType], modal: bool, by_handler: Option<bool>, refused: bool) -> Cells {
-    Cells {
-        pages,
-        modal,
-        by_handler,
-        refused,
-        variable: true,
-        others: Some(false),
-        lookup: Some(false),
-    }
-}
-
 const RUN: bool = false;
 const MODAL: bool = true;
-const PLATFORM: Option<bool> = Some(false);
-const HANDLER: Option<bool> = Some(true);
-
-/// Corpus PR 2634, pages/refused-close-matrix. A new cell is a new value here, not a new arm at a site.
-#[rustfmt::skip]
-const MEASURED: &[Cells] = &[
-    // A_type_{D,C,L,F}_vr, A_type_{D,C,L,F}_pr, A_who_{DX,DS,CX,CS}_vr_none, A_2nd_{D,C}_vr_lookon
-    cells(&[StandardDialog, Card, List, ConfirmationDialog], RUN, PLATFORM, true),
-    Cells { variable: false, lookup: None, ..cells(&[StandardDialog, Card, List, ConfirmationDialog], RUN, PLATFORM, true) },
-    Cells { others: Some(true), ..cells(&[StandardDialog, Card], RUN, PLATFORM, true) },
-    Cells { lookup: Some(true), ..cells(&[StandardDialog, Card], RUN, PLATFORM, true) },
-    // A_h_{D,C,L}_vr_close, A_h_D_pr_close, A_who_{DX,DS,CX,CS}_vr_close
-    cells(&[StandardDialog, Card, List], RUN, HANDLER, true),
-    Cells { variable: false, lookup: None, ..cells(&[StandardDialog], RUN, HANDLER, true) },
-    Cells { others: Some(true), ..cells(&[StandardDialog, Card], RUN, HANDLER, true) },
-    // A_allow_{D,C,DX,DS,CX,CS}_vr_{none,close}
-    Cells { others: None, ..cells(&[StandardDialog, Card], RUN, None, false) },
-    // A_type_{D,C,L,F}_{vm,vl}, A_type_{D,C,L,F}_pm, A_who_{DX,DS,CX,CS}_vm_none
-    Cells { lookup: None, ..cells(&[StandardDialog, Card, List, ConfirmationDialog], MODAL, PLATFORM, true) },
-    Cells { variable: false, lookup: None, ..cells(&[StandardDialog, Card, List, ConfirmationDialog], MODAL, PLATFORM, true) },
-    Cells { others: Some(true), ..cells(&[StandardDialog, Card], MODAL, PLATFORM, true) },
-    // A_h_{D,C,L}_vm_close, A_look_{D,C,L}_close, A_h_D_pm_close, A_who_{DX,DS,CX,CS}_vm_close
-    Cells { lookup: None, ..cells(&[StandardDialog, Card, List], MODAL, HANDLER, true) },
-    Cells { variable: false, lookup: None, ..cells(&[StandardDialog], MODAL, HANDLER, true) },
-    Cells { others: Some(true), ..cells(&[StandardDialog, Card], MODAL, HANDLER, true) },
-    // A_allow_{D,C,DX,DS,CX,CS}_vm_close
-    Cells { others: None, ..cells(&[StandardDialog, Card], MODAL, HANDLER, false) },
-];
 
 impl EndedRun {
+    /// R3_one_*, R3_next_*: every run form, answer, participant (the page, an extension, a subscriber) and lookup mode of these
+    /// four page types is measured, so none of those is read here.
     fn measured(&self) -> bool {
-        let both = |cell: Option<bool>, fact: bool| cell.is_none_or(|c| c == fact);
-        self.plain
-            && self.page.as_ref().is_some_and(|page| {
-                MEASURED.iter().any(|c| {
-                    c.pages.contains(page)
-                        && c.modal == self.modal
-                        && c.refused == self.refused
-                        && c.variable == self.variable
-                        && both(c.by_handler, self.by_handler)
-                        && both(c.others, self.others)
-                        && both(c.lookup, self.lookup)
-                })
-            })
+        self.plain && matches!(self.page, Some(StandardDialog | Card | List | ConfirmationDialog))
     }
 
     /// The rule: a Run ends its form, however it closed; so does a RunModal whose handler closed the page, refused or not.
-    /// A RunModal whose close the platform was refused leaves the form registered. The page type, who refuses, lookup mode
-    /// and a static run change none of it.
+    /// A RunModal whose close the platform was refused leaves the form registered; one that closed is the variable's own.
     fn leaves(&self) -> VariableForm {
         match (self.modal, self.by_handler, self.refused) {
-            (RUN, ..) | (MODAL, true, _) => VariableForm::Released {
-                dropped: false,
-                after_refusal: self.refused,
-            },
+            (RUN, ..) | (MODAL, true, _) => VariableForm::Released { dropped: false },
             (MODAL, false, true) => VariableForm::Registered,
             (MODAL, false, false) => VariableForm::Own,
         }
@@ -158,7 +90,6 @@ impl Session {
                     .iter()
                     .any(|m| matches!(m, al_builtins::page_op::PageMethod::Run))
             },
-            lookup: s.lookup,
             by_handler,
             refused: s.close.refused(),
             others: self.modal_veto_unpinned(st),
@@ -178,22 +109,22 @@ impl Session {
             .all(|c| c.kind != ir::ControlKind::Part)
     }
 
-    /// The form of `st` is gone: the next use of the variable makes a new one, with blank variables, and runs OnInit.
-    pub(crate) fn release_page_variable(&mut self, st: &St, after_refusal: bool) {
-        let dropped = self.holds_state(st);
-        let rec = self.instance_rec(st);
-        let mut s = st.borrow_mut();
-        s.released_rec = rec;
-        s.instance = None;
-        s.ext_instances.clear();
-        s.inited = false;
-        s.variable_form = VariableForm::Released { dropped, after_refusal };
+    /// The form of `st` is gone: the variable starts again as a declared one, without the record, the view and the lookup mode
+    /// it was given (R3_row_*_vr_*, R3_next_*_vk_*).
+    fn release_page_variable(&mut self, st: &St) {
+        let given = {
+            let s = st.borrow();
+            s.lookup || !self.temporary_source(st) && (s.set_record.is_some() || s.set_view)
+        };
+        let dropped = given || self.holds_state(st);
+        let mut fresh = PageState::closed(st.borrow().object);
+        fresh.variable_form = VariableForm::Released { dropped };
+        *st.borrow_mut() = fresh;
     }
 
-    fn instance_rec(&self, st: &St) -> Option<Value> {
-        let s = st.borrow();
-        let slot = self.engine.program.objects[s.object as usize].rec_slot?;
-        s.instance.as_ref().map(|inst| inst.borrow().globals[slot].clone())
+    /// The Rec of a page over a temporary source is pinned blank and without rows after a Run (PageVarOpenRow.al:738).
+    fn temporary_source(&self, st: &St) -> bool {
+        self.page_property_true(st, "SourceTableTemporary")
     }
 
     /// Whether a variable of the page, or its Rec, differs from a new instance's: what a release can be seen by.
@@ -206,9 +137,14 @@ impl Session {
         let curr_page = page_of(&engine, st).curr_page_slot;
         let new = self.slot_defaults(&engine.program.objects[object].globals);
         let globals = inst.borrow().globals.clone();
+        let pinned = self
+            .temporary_source(st)
+            .then(|| engine.program.objects[object].rec_slot)
+            .flatten();
         let mut seen = Vec::new();
-        (globals.iter().zip(&new).enumerate())
-            .any(|(slot, (now, new))| slot != curr_page && self.differs_from_new(now, new, &mut seen))
+        (globals.iter().zip(&new).enumerate()).any(|(slot, (now, new))| {
+            slot != curr_page && Some(slot) != pinned && self.differs_from_new(now, new, &mut seen)
+        })
     }
 
     /// `seen`: the codeunit instances already compared (they can hold each other). A SingleInstance codeunit outlives the form.
@@ -242,7 +178,7 @@ impl Session {
         if st.borrow().variable_form != VariableForm::Registered {
             return Ok(());
         }
-        self.release_page_variable(st, true);
+        self.release_page_variable(st);
         assume(Assumption::DialogCloseRefused);
         Err(error_code(
             "A page with the identical handle has previously been registered.",
@@ -255,47 +191,52 @@ impl Session {
     pub(crate) fn end_variable_run(&mut self, st: &St) -> Result<(), Signal> {
         self.empty_temp_rec_after_variable_run(st)?;
         let run = self.ended_run(st, false);
-        if run.measured() && st.borrow().instance.is_some() {
-            self.release_page_variable(st, run.refused);
-            // GetRecord after a refused Run is not measured.
-            if run.refused {
-                st.borrow_mut().released_rec = None;
-            }
+        let ended = !st.borrow().open && st.borrow().instance.is_some();
+        if ended && run.measured() && matches!(run.leaves(), VariableForm::Released { .. }) {
+            self.release_page_variable(st);
         }
         Ok(())
     }
 
-    /// A use of `st` makes a new form: whether the last run released one that held state, and no use has made one since.
-    pub(crate) fn take_released_form(&self, st: &St) -> bool {
-        let mut s = st.borrow_mut();
-        let VariableForm::Released { dropped, after_refusal } = s.variable_form else {
-            return false;
-        };
-        s.variable_form = VariableForm::Renewed { after_refusal };
-        dropped
+    /// A statement reads the variable or makes its next form: an answer that differs from the released one's is the assumption's.
+    pub(crate) fn note_released_read(&self, st: &St) {
+        if st.borrow().variable_form == (VariableForm::Released { dropped: true }) {
+            assume(Assumption::DialogCloseRefused);
+        }
     }
 
-    /// The next run of `st`: whether the run before it released the form, and whether a refused close came before.
-    pub(super) fn run_after_release(&self, st: &St) -> (bool, bool) {
-        let mut s = st.borrow_mut();
-        let released = match s.variable_form {
-            VariableForm::Released { after_refusal, .. } => (true, after_refusal),
-            VariableForm::Renewed { after_refusal } => (true, after_refusal),
-            _ => return (false, false),
+    /// A RunModal that closed leaves the variable its form: a Run then shows the same one, without OnInit (R3_next_*_{vm,vl}_none_a_vr).
+    pub(super) fn run_of_kept_form_measured(&self, st: &St) -> bool {
+        self.ended_run(st, false).measured()
+    }
+
+    /// A Page variable's Run in lookup mode: OK is asked as LookupOK; Cancel, `TestPage.Close()` and the platform's close as
+    /// LookupCancel (R3_one_{D,C,L}*_vk_*). A ConfirmationDialog is asked with Cancel, as without lookup mode.
+    pub(super) fn run_in_lookup_mode(&self, st: &St) -> bool {
+        let shape = {
+            let s = st.borrow();
+            s.lookup && !s.modal && s.page_run.is_some()
         };
-        s.variable_form = VariableForm::Own;
-        released
+        let run = self.ended_run(st, false);
+        let hit = shape && run.measured() && run.page != Some(ConfirmationDialog);
+        if hit && self.runs_close_code(st) {
+            assume(Assumption::DialogCloseRefused);
+        }
+        hit
     }
 
     /// Clear(P) and P.Close() of a registered form ask OnQueryClosePage once more; its answer changes nothing.
     pub(crate) fn ask_held(&mut self, st: &St) -> Result<Value, Signal> {
         if st.borrow().variable_form == VariableForm::Registered {
-            // A_2nd_{D,C}_vm_{clear,close}
+            // R3_use_*_vm_none_r_then_{clear,close}_vm; a ConfirmationDialog is asked with No.
             if self.runs_close_code(st) {
                 assume(Assumption::DialogCloseRefused);
             }
-            let action = action_value(self.unattended_action(st));
-            self.query_close_answer(st, vec![action])?;
+            let action = match self.page_type(st) {
+                Some(ConfirmationDialog) => "No",
+                _ => self.unattended_action(st),
+            };
+            self.query_close_answer(st, vec![action_value(action)])?;
         }
         Ok(Value::Null)
     }
@@ -304,13 +245,7 @@ impl Session {
         if !st.borrow().open {
             return Ok(());
         }
-        let mut a = self.unattended_action(st);
-        // A StandardDialog run non-modal in lookup mode is asked with LookupCancel (A_2nd_D_vr_lookon).
-        let dialog = matches!(self.page_type(st), Some(StandardDialog));
-        if !modal && st.borrow().lookup && dialog && self.ended_run(st, false).plain && self.runs_close_code(st) {
-            assume(Assumption::DialogCloseRefused);
-            a = "LookupCancel";
-        }
+        let a = self.unattended_action(st);
         self.close_modal_left_open(st, a)?;
         if !st.borrow().open {
             return Ok(());
@@ -332,8 +267,7 @@ impl Session {
             self.last_error = veto_error();
         }
         self.mark_closed(st);
-        // A_2nd_{D,C,L}_vm_again: no second run of a ConfirmationDialog.
-        let registers = run.variable && run.measured() && run.page != Some(ConfirmationDialog);
+        let registers = run.variable && run.measured();
         let mut s = st.borrow_mut();
         if modal {
             s.result = Some("None".into());
@@ -405,14 +339,10 @@ impl Session {
             }
             assume(Assumption::DialogCloseRefused);
         }
-        let releases = run.variable && run.measured() && matches!(run.leaves(), VariableForm::Released { .. });
         st.borrow_mut().modal = false;
-        // Main blanks an allowed close's Rec, so only its variables are dropped by the release.
+        // RunModal raises, so the form goes with `clear_failed_page_var`.
         if !vetoed {
             self.blank_rec_after_close_in_handler(st);
-        }
-        if releases {
-            self.release_page_variable(st, vetoed);
         }
         let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
         Err(error_code(

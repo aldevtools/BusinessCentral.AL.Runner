@@ -16,36 +16,24 @@ impl Session {
         // the failed page stood on no row either, over an empty table and over one whose rows the view hides
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
+        // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
+        if matches!(st.borrow().variable_form, VariableForm::Released { .. }) {
+            self.construct_page(st)?;
+        }
         if st.borrow().cleared_by_error && !st.borrow().ran {
             self.construct_page(st)?;
             if !st.borrow().opened_on_no_row {
                 self.note_cleared_read(st);
             }
         }
-        let (released, kept, instance) = {
-            let s = st.borrow();
-            let released = matches!(
-                s.variable_form,
-                VariableForm::Released { .. } | VariableForm::Renewed { .. }
-            );
-            (released, s.released_rec.clone(), s.instance.clone())
-        };
-        if released && kept.is_none() {
-            return unsupported("Page.GetRecord after a Run whose close was refused (not pinned)");
-        }
-        let (Some(Value::Record(dst)), true) = (args.first(), released || instance.is_some()) else {
+        let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
             return unsupported("Page.GetRecord of a page that never ran (not pinned)");
         };
         let object = st.borrow().object as usize;
         let Some(slot) = self.engine.program.objects[object].rec_slot else {
             return unsupported("Page.GetRecord of a page without a source table (not pinned)");
         };
-        // After a release: the Rec of the instance that ran.
-        let src = match instance {
-            Some(inst) if !released => Some(inst.borrow().globals[slot].clone()),
-            _ => kept,
-        };
-        let Some(Value::Record(src)) = src else {
+        let Value::Record(src) = inst.borrow().globals[slot].clone() else {
             return unsupported("Page.GetRecord: the page's Rec is no record");
         };
         if src.borrow().table != dst.borrow().table {

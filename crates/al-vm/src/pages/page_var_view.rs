@@ -123,6 +123,7 @@ impl Session {
     /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
     /// for a run. On a variable an error cleared ([`Self::clear_failed_page_var`]) that answer is the assumption's.
     pub(crate) fn note_cleared_read(&self, st: &St) {
+        self.note_released_read(st);
         if st.borrow().cleared_by_error {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
         }

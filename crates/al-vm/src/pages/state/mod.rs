@@ -736,8 +736,6 @@ pub struct PageState {
     pub last_run_modal: Option<bool>,
     /// What the last run left of a Page variable's form (`platform_close.rs`).
     pub variable_form: crate::pages::platform_close::VariableForm,
-    /// The Rec of the instance a release dropped, for `GetRecord` until the next run (`platform_close.rs`).
-    pub released_rec: Option<Value>,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.
     pub expanded: Vec<Vec<Value>>,
     /// The rows a tree shows (its cut), by primary key, as last computed (`apply_tree_cut`).
