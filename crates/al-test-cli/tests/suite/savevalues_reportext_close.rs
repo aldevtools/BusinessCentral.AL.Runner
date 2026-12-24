@@ -12,7 +12,7 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
         &[],
         &include_str!("../fixtures/savevalues-reportext-close.al").replace("\"SVX Tests\"", "T"),
     );
-    assert_eq!(outcomes.len(), 18, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 24, "{outcomes:?}");
     for (name, outcome) in &outcomes {
         let refused = [
             ("_Ok_TimeSet", "closed by OK (not pinned)"),
@@ -30,6 +30,10 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
                 "a second run of a report variable after an error",
             ),
             ("_RunWithoutThePage_OverAStoredValue", "a run without its request page"),
+            ("_SaveAs_AfterABuiltinReadTheVariable", "a var argument or a builtin"),
+            ("_SaveAs_OverAStoredDataItemFilter", "or a filter (not pinned)"),
+            ("_SaveAs_OverAStoredDecimal", "a SaveAs of a report variable"),
+            ("_StaticSaveAs_OverAStoredValue", "a run without its request page"),
         ];
         match refused.iter().find(|(end, _)| name.ends_with(&format!("Refuses{end}"))) {
             Some((_, why)) => assert!(

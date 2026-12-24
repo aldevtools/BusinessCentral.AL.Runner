@@ -84,7 +84,7 @@ impl Session {
     fn save_as_takes(&self, inst: &Rc<RefCell<Instance>>, slot: usize, v: &Value) -> Result<bool, Signal> {
         let i = inst.borrow();
         let same = match v {
-            Value::Record(r) => r.borrow().filters.is_empty(),
+            Value::Record(r) => (r.borrow().filters.iter()).all(|f| f.group == crate::reports::ITEM_VIEW_GROUP),
             _ => Self::same_value(&i.globals[slot], v),
         };
         if same {
