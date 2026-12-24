@@ -262,6 +262,7 @@ impl Session {
         self.tx.phase = TxPhase::Fresh;
         self.keep_type_at_commit();
         self.moment_after_commit();
+        self.tx.open.calls = crate::transaction_type::TxCalls::started();
         Ok(())
     }
 
@@ -990,7 +991,7 @@ impl Session {
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
         // What the subscriber called says nothing about the calls that set the caller's phase.
-        self.tx.open.calls = crate::transaction_type::TxCalls::Other;
+        self.note_other_tx_call();
         self.note_restarts_rolled_back();
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }

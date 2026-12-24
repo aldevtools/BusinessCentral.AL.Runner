@@ -63,7 +63,7 @@ fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
         include_str!("../fixtures/outside-fb/TxTypeSetAfterCallProbe.al")
     );
     let o = run(&src, "TxS Set After Call");
-    assert_eq!(o.len(), 101, "{o:#?}");
+    assert_eq!(o.len(), 108, "{o:#?}");
     let wanted = |name: &str| -> Option<Vec<&str>> {
         let no: u32 = name[3..].split('_').next().unwrap().parse().unwrap();
         // A second company, which this run does not have.
@@ -81,6 +81,9 @@ fn the_probe_of_sets_after_a_database_call_passes_with_its_marks() {
             // IsolatedStorage.Get notes no database call.
             86 => vec![],
             36..=85 => vec![SET_AFTER],
+            // After a LockTable at UpdateNoLocks (`Session::set_after_lock`). At Update, and after a FindSet(true), the sets are
+            // refused (TxS103 to TxS105).
+            102 => vec!["transaction-type-set-after-locktable"],
             // Other calls at a type that does not write: refused, or (TxS99 to TxS101) not yet raised.
             _ => return None,
         })

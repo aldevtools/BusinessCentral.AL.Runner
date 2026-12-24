@@ -649,7 +649,6 @@ impl Session {
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
         }
-        self.tx.open.calls = crate::transaction_type::TxCalls::Other;
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {

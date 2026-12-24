@@ -14,15 +14,17 @@
 //     rolled back, and a set after it takes effect (TxS31 to TxS33). A temporary record writes (TxS35).
 //   * The kind of the call does not matter (al-runner issue 9621, review of al-runner pull request 11440). After one write of any other
 //     kind (Modify, Delete, DeleteAll, ModifyAll, both also of no row, Rename, Truncate, an Insert after a Get or as a condition, a write
-//     through a RecordRef or in another company, IsolatedStorage.Set and Delete) a set has the effect it has after an Insert (TxS36 to
-//     TxS69). After one read of any other kind (Get, GetBySystemId, Find, FindLast, FindSet, Next, Count, CountApprox, IsEmpty,
-//     CalcFields, CalcSums, a RecordRef, another company, IsolatedStorage.Get) a set to the same type has no effect (TxS70 to TxS86).
-//   * Rename, Truncate, a DeleteAll and a ModifyAll of no row, a write through a RecordRef or in another company, IsolatedStorage.Set,
-//     LockTable and FindSet(true) raise DB:TransActionIsReadOnly at Snapshot, Browse and Report too (TxS87 to TxS101).
+//     through a RecordRef or in another company, IsolatedStorage.Set and Delete), a LockTable or a FindSet(true) a set has the effect
+//     it has after an Insert (TxS36 to TxS69, TxS102 to TxS105). After one read of any other kind (Get, GetBySystemId, Find, FindLast,
+//     FindSet, Next, Count, CountApprox, IsEmpty, CalcFields, CalcSums, a RecordRef, another company, IsolatedStorage.Get) a set to the
+//     same type raises nothing and leaves the type (TxS70 to TxS86). These cells do not show whether the read started the transaction.
+//   * Rename, Truncate, a DeleteAll and a ModifyAll of no row, an Insert as a condition, a write through a RecordRef or in another
+//     company, IsolatedStorage.Set and Delete, LockTable and FindSet(true) raise DB:TransActionIsReadOnly at Snapshot, Browse and Report
+//     too, and leave the rows and the isolated storage as they were (TxS87 to TxS101, TxS106 to TxS108).
 //   Skipped: a set to another type after a read. Whether the read has started the transaction depends on whether the server
 //   answered it from its data cache: on one container the same read and set raised in one run and took effect in the next.
 //   Measured on a local BC 29.1 OnPrem w1 container (35/35 green, twice); BC 27.5, 28.5 and 29.0 are left to CI.
-//   TxS36 to TxS101 measured on a local BC 28.5 sandbox w1 container; BC 27.5 and 29.0 are left to CI.
+//   TxS36 to TxS108 measured on a local BC 28.5 sandbox w1 container; BC 27.5 and 29.0 are left to CI.
 // BC versions: 27, 28, 29
 table 97210 "TxS Row"
 {
@@ -786,6 +788,48 @@ codeunit 97211 "TxS Set After Call"
         CallAtReadOnlyTypes('FindSetUpdate');
     end;
 
+    [Test]
+    procedure TxS102_UpdateNoLocksLockTable_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'LockTable');
+    end;
+
+    [Test]
+    procedure TxS103_UpdateLockTable_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'LockTable');
+    end;
+
+    [Test]
+    procedure TxS104_UpdateNoLocksFindSetForUpdate_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'FindSetUpdate');
+    end;
+
+    [Test]
+    procedure TxS105_UpdateFindSetForUpdate_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'FindSetUpdate');
+    end;
+
+    [Test]
+    procedure TxS106_ReadOnlyTypes_InsertAsCondition_Raises()
+    begin
+        CallAtReadOnlyTypes('InsertIf');
+    end;
+
+    [Test]
+    procedure TxS107_ReadOnlyTypes_RecordRefDeleteAll_Raises()
+    begin
+        CallAtReadOnlyTypes('RefDeleteAll');
+    end;
+
+    [Test]
+    procedure TxS108_ReadOnlyTypes_IsolatedStorageDelete_Raises()
+    begin
+        CallAtReadOnlyTypes('StorageDelete');
+    end;
+
     // At Before, one write of the given kind has started the transaction; then a set to each type: at UpdateNoLocks a set to
     // Update or Snapshot raises, every other set has no effect.
     local procedure SetEachTypeAfterWrite(Before: TransactionType; Op: Text)
@@ -845,10 +889,12 @@ codeunit 97211 "TxS Set After Call"
                     OtherCompanyRow.Reset();
                     Assert.AreEqual(1, OtherCompanyRow.Count(), 'The rows in the other company after the call.');
                     OtherCompanyRow.FindFirst();
+                    Assert.AreEqual(3, OtherCompanyRow."Entry No.", 'The key in the other company after the call.');
                     Assert.IsFalse(OtherCompanyRow.Touched, 'The row in the other company after the call.');
                 end;
                 if Op = 'CompanyInsert' then
                     Assert.IsTrue(OtherCompanyRow.IsEmpty(), 'No row in the other company after the call.');
+                Assert.AreEqual(Op = 'StorageDelete', IsolatedStorage.Contains('TxS', DataScope::Module), 'The isolated storage key after the call.');
             end;
         CleanUp();
     end;
@@ -862,7 +908,7 @@ codeunit 97211 "TxS Set After Call"
         Types.Add(TransactionType::Report);
     end;
 
-    // Entry 1 is the only row, in another company too for the calls that need it there; the isolated storage key exists only for the
+    // Entry 1 is the only row, and entry 3 the only one in another company for the calls that need a row there; the isolated storage key exists only for the
     // calls that read or delete it. All committed, so the next set is made before any database call.
     local procedure Prepare(Op: Text)
     var
@@ -880,7 +926,7 @@ codeunit 97211 "TxS Set After Call"
         KindRow.Insert();
         KindRef.GetTable(KindRow);
         if Op in ['CompanyModify', 'CompanyDelete', 'CompanyDeleteAll', 'CompanyModifyAll', 'CompanyFindFirst'] then begin
-            OtherCompanyRow."Entry No." := 1;
+            OtherCompanyRow."Entry No." := 3;
             OtherCompanyRow.Insert();
         end;
         if Op in ['StorageGet', 'StorageDelete'] then
@@ -888,10 +934,11 @@ codeunit 97211 "TxS Set After Call"
         Commit();
     end;
 
+    // Ends at UpdateNoLocks, as Reset does: the next test method starts with the type this one leaves.
     local procedure CleanUp()
     begin
         Commit();
-        CurrentTransactionType(TransactionType::Update);
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
         KindRow.Reset();
         KindRow.DeleteAll();
         OtherCompanyRow.DeleteAll();
@@ -987,7 +1034,10 @@ codeunit 97211 "TxS Set After Call"
             'Get':
                 KindRow.Get(1);
             'GetMissing':
-                Found := KindRow.Get(9);
+                begin
+                    Found := KindRow.Get(9);
+                    Assert.IsFalse(Found, 'Get finds no row.');
+                end;
             'GetBySystemId':
                 KindRow.GetBySystemId(KindRow.SystemId);
             'Find':
@@ -1002,13 +1052,20 @@ codeunit 97211 "TxS Set After Call"
                 begin
                     KindRow.FindSet();
                     RowCount := KindRow.Next();
+                    Assert.AreEqual(0, RowCount, 'Next finds no other row.');
                 end;
             'Count':
-                RowCount := KindRow.Count();
+                begin
+                    RowCount := KindRow.Count();
+                    Assert.AreEqual(1, RowCount, 'Count.');
+                end;
             'CountApprox':
                 RowCount := KindRow.CountApprox();
             'IsEmpty':
-                Found := not KindRow.IsEmpty();
+                begin
+                    Found := not KindRow.IsEmpty();
+                    Assert.IsTrue(Found, 'IsEmpty finds the row.');
+                end;
             'CalcFields':
                 begin
                     ALTParent."Entry No." := 1;
@@ -1019,7 +1076,10 @@ codeunit 97211 "TxS Set After Call"
             'RefFindFirst':
                 KindRef.FindFirst();
             'RefCount':
-                RowCount := KindRef.Count();
+                begin
+                    RowCount := KindRef.Count();
+                    Assert.AreEqual(1, RowCount, 'Count of the RecordRef.');
+                end;
             'CompanyFindFirst':
                 OtherCompanyRow.FindFirst();
             'StorageGet':

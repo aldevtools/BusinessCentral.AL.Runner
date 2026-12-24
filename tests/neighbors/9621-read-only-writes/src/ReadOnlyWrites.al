@@ -338,6 +338,16 @@ page 77214 "NB RO Page"
     var
         Entry: Text;
 }
+table 77217 "NB RO Related"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; "Plain Id"; Integer) { TableRelation = "NB RO Plain"; }
+        field(3; "Plain Rows"; Integer) { FieldClass = FlowField; CalcFormula = count("NB RO Plain"); }
+    }
+    keys { key(PK; Id) { } }
+}
 query 77216 "NB RO Rows"
 {
     elements
@@ -850,6 +860,163 @@ codeunit 77215 "NB RO Tests"
         Row.Get(1);
         Helper.RaiseIsolated();
         CurrentTransactionType(TransactionType::Update);
+        Done();
+    end;
+
+    // The TableRelation check of the Validate reads the related table.
+    [Test]
+    procedure SetsAfterUpdateInsertThenValidateRelation()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        Related.Validate("Plain Id", 1);
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateValidateRelationThenInsert()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Related.Validate("Plain Id", 1);
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateInsertThenCalcFields()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        Related.CalcFields("Plain Rows");
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateNumberSequenceThenInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        if not NumberSequence.Exists('NBROSequence') then
+            NumberSequence.Insert('NBROSequence');
+        StartAt(Row, TransactionType::Update);
+        Row.Id := NumberSequence.Next('NBROSequence') + 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateInsertThenNumberSequence()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        if not NumberSequence.Exists('NBROSequence') then
+            NumberSequence.Insert('NBROSequence');
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        Row.Id := NumberSequence.Next('NBROSequence');
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    // The table has an AutoIncrement field.
+    [Test]
+    procedure SetsAfterUpdateNumberedInsert()
+    var
+        Row: Record "NB RO Plain";
+        Numbered: Record "NB RO Numbered";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Numbered.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstWithAutoCalcFields()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.SetAutoCalcFields("Plain Rows");
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstOfVirtualTable()
+    var
+        Row: Record "NB RO Plain";
+        Number: Record Integer;
+    begin
+        StartAt(Row, TransactionType::Report);
+        Number.SetRange(Number, 1, 3);
+        Number.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstOfAllObj()
+    var
+        Row: Record "NB RO Plain";
+        Object: Record AllObj;
+    begin
+        StartAt(Row, TransactionType::Report);
+        Object.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
         Done();
     end;
 
@@ -1549,7 +1716,7 @@ codeunit 77215 "NB RO Tests"
     procedure OtherCompany_Insert()
     var
         Row: Record "NB RO Plain";
-        Company: Record Company;
+        Object: Record AllObj;
     begin
         Company.Name := 'NB Other Co';
         Company.Insert();

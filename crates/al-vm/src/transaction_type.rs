@@ -54,32 +54,93 @@ pub(crate) struct TypeOrigin {
 }
 
 /// Which database calls ran in the open transaction (`OpenTx::calls`): whether a CurrentTransactionType set after them is the
-/// cell of corpus:"TxS Set After Call".
+/// cell of corpus:"TxS Set After Call". Only a transaction seen from its start to the set, with the one call of the cells and
+/// nothing else that may have reached the database, is [`TxCalls::Cell`]. Two things tell that something else ran: the count of
+/// store operations of the thread (`al_data::memory::store_ops`: a TableRelation check, the FlowFields of a read, a page), and a
+/// call of a builtin that needs the session, whatever it does (`Session::note_other_tx_call`: a number sequence, the isolated
+/// storage, a query).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum TxCalls {
-    /// None that was noted: a Record call (`Session::note_tx_call`), any IsolatedStorage call, a Query Open, Read or SaveAs. A lock is
-    /// read from `OpenTx::locks`.
+    /// Something else than the call of the cells ran, or the transaction's start was not seen.
     #[default]
-    Unknown,
-    /// The one call the cells write or read with: an Insert or a FindFirst statement without RunTrigger on a record variable of
-    /// the session's company (corpus:"TxS Set After Call"/SetAfterCall).
-    Cell,
-    /// Another call, or more than one.
     Other,
+    /// Nothing ran since the transaction began at this count of store operations: a Commit statement or a test's start.
+    Started(u64),
+    /// The call of the cells is running.
+    InCell,
+    /// The one call the cells write or read with ran, and ended at this count of store operations: an Insert or a FindFirst
+    /// statement without RunTrigger on a record variable of an application table and the session's company
+    /// (corpus:"TxS Set After Call"/SetAfterCall).
+    Cell(u64),
+}
+
+impl TxCalls {
+    /// A transaction that begins now.
+    pub(crate) fn started() -> TxCalls {
+        TxCalls::Started(al_data::memory::store_ops())
+    }
+
+    /// Whether the cells' one call is all that ran up to now.
+    fn is_cell_now(self) -> bool {
+        self == TxCalls::Cell(al_data::memory::store_ops())
+    }
 }
 
 impl Session {
+    /// Something that is not the call of the cells of corpus:"TxS Set After Call" ran and may have reached the database.
+    pub(crate) fn note_other_tx_call(&mut self) {
+        self.tx.open.calls = TxCalls::Other;
+    }
+
+    /// A record method begins (`record_op_inner`): answers the serial of the last routine call, for [`Self::tx_call_ends`].
+    pub(crate) fn tx_call_begins(&mut self) -> u64 {
+        if matches!(self.tx.open.calls, TxCalls::Started(ops) if ops != al_data::memory::store_ops()) {
+            self.note_other_tx_call();
+        }
+        self.calls_made
+    }
+
     /// Notes a database call of a record that is not temporary (`records/op_inner.rs`) before it sets the phase.
-    pub(crate) fn note_tx_call(&mut self, method: RecordOp, rec: &crate::records::Rec, args: &[Value]) {
+    pub(crate) fn note_tx_call(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+    ) {
         let cell = matches!(method, RecordOp::Insert | RecordOp::FindFirst)
             && args.is_empty()
             && !self.ret_used
-            && !self.through_recordref
-            && rec.borrow().company.is_none();
+            && self.tx.phase == TxPhase::Fresh
+            && rec.borrow().company.is_none()
+            && rec.borrow().auto_calc.is_empty()
+            && self.variable_of_application_table(t, rec);
         self.tx.open.calls = match self.tx.open.calls {
-            TxCalls::Unknown if cell && self.tx.phase == TxPhase::Fresh => TxCalls::Cell,
+            TxCalls::Started(_) if cell => TxCalls::InCell,
             _ => TxCalls::Other,
         };
+    }
+
+    /// The record method that began at the routine call `serial` ends: the call of the cells ran no AL code.
+    pub(crate) fn tx_call_ends(&mut self, serial: u64, done: bool) {
+        if self.tx.open.calls == TxCalls::InCell {
+            self.tx.open.calls = if done && self.calls_made == serial {
+                TxCalls::Cell(al_data::memory::store_ops())
+            } else {
+                TxCalls::Other
+            };
+        }
+    }
+
+    /// Whether `rec` is a record variable (no RecordRef) of an application table: not a system or virtual table, not one of a
+    /// table connection, and without an AutoIncrement field.
+    fn variable_of_application_table(&self, t: &al_data::TableDef, rec: &crate::records::Rec) -> bool {
+        let obj = &self.engine.program.objects[t.object as usize];
+        let auto_increment = obj
+            .table
+            .as_ref()
+            .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
+        !rec.borrow().crm && !self.through_recordref && obj.id.is_none_or(|id| id < 2_000_000_000) && !auto_increment
     }
 
     /// `Database.CurrentTransactionType`, read with no argument and set with one (corpus:"Probe System Enum Members":
@@ -276,7 +337,7 @@ impl Session {
         } else {
             new == from
         };
-        if probed && (self.tx.open.calls != TxCalls::Cell || self.tx.open.locks.any()) {
+        if probed && (!self.tx.open.calls.is_cell_now() || self.tx.open.locks.any()) {
             al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterStart);
             let origin = &mut self.tx.type_origin;
             origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);
@@ -465,16 +526,8 @@ impl Session {
         rec: &crate::records::Rec,
         args: &[Value],
     ) -> Result<bool, Signal> {
-        let obj = &self.engine.program.objects[t.object as usize];
-        let auto_increment = obj
-            .table
-            .as_ref()
-            .is_some_and(|s| s.fields.iter().any(|f| f.auto_increment));
         Ok(self.tx.try_depth == 0
-            && !rec.borrow().crm
-            && !self.through_recordref
-            && obj.id.is_none_or(|id| id < 2_000_000_000)
-            && !auto_increment
+            && self.variable_of_application_table(t, rec)
             && self.no_code_before_write(method, t, args)?)
     }
 
@@ -572,7 +625,7 @@ impl Session {
         self.start_test_transaction_type();
         self.tx.phase = TxPhase::Fresh;
         self.tx.open.locks = Default::default();
-        self.tx.open.calls = TxCalls::default();
+        self.tx.open.calls = TxCalls::started();
         self.moment_at_test_start();
     }
 
