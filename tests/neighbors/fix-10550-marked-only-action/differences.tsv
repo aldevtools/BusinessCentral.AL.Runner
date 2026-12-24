@@ -177,3 +177,4 @@ NB Rows::New_on_the_marked_view_then_First_keeps_main	REFUSED TestPage.First on 
 NB Rows::New_on_the_marked_view_then_action_keeps_main	REFUSED an action on a row New opened on the marked rows an action left
 NB Rows::Next_onto_new_line_unloaded_keeps_main	REFUSED TestPage.Next after an action turned MarkedOnly on
 NB Rows::Ok_after_set_value_and_plain_action_keeps_main	REFUSED TestPage.OK right after a GoToKey moved a list without OnAfterGetCurrRecord
+NB Rows::Rec_field_set_value_after_goto_reads_the_row	ASSUMED go-to-key-then-variable-set-value (corpus PR 2675)

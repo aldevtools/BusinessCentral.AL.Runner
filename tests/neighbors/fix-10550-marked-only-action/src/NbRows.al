@@ -485,6 +485,62 @@ page 64708 "NB Moves"
     end;
 }
 
+page 64709 "NB Rec Field"
+{
+    PageType = List;
+    SourceTable = "MOA Int";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec.No) { ApplicationArea = All; }
+                field(Alt; Rec.Alt)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                    end;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 5 do begin
+            Rec.No := i;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
 codeunit 64710 "NB Rows"
 {
     Subtype = Test;
@@ -664,5 +720,18 @@ codeunit 64710 "NB Rows"
         P.Mark.SetValue(true);
         P.Noop.Invoke();
         P.OK().Invoke();
+    end;
+
+    // SetValue on a field of the record with an OnValidate after a GoToKey, on a list without marked rows (`h5_none_Show_Val`).
+    [Test]
+    procedure Rec_field_set_value_after_goto_reads_the_row()
+    var
+        P: TestPage "NB Rec Field";
+    begin
+        P.OpenEdit();
+        P.GoToKey(3);
+        P.Alt.SetValue(500);
+        P.Noop.Invoke();
+        P.Close();
     end;
 }
