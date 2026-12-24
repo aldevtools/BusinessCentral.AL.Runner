@@ -29,13 +29,10 @@ impl Session {
     ) -> Option<(Vec<String>, Vec<String>)> {
         let objects = &self.engine.program.objects;
         let (table, o) = (&objects[t.object as usize], &objects[id as usize]);
-        let field = table.table.as_ref()?.fields.get(pos)?;
-        let own_field = field.declared_in.is_none_or(|by| by as usize == t.object as usize);
         if table.app != o.app
-            || !own_field
             || self.is_flowfield(t, pos)
             || objects.enum_extended(id as usize)
-            || !self.measured_field_captions(t, pos)
+            || !self.measured_field(t, pos)
         {
             return None;
         }

@@ -81,6 +81,7 @@ table 70340 "NM Row"
             CalcFormula = lookup("NM Row".Kind where(Id = field(Id)));
         }
         field(15; Numbered; Option) { OptionMembers = M0,M1,M2; }
+        field(16; MlNumbered; Option) { OptionMembers = M0,M1,M2; CaptionML = ENU = 'Ml Numbered', DAN = 'Ml Nummer'; }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -91,6 +92,8 @@ tableextension 70341 "NM Row Ext" extends "NM Row"
     fields
     {
         field(70341; ExtKind; Enum "NM Kind") { }
+        field(70342; ExtOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(70343; ExtNumbered; Option) { OptionMembers = M0,M1,M2; }
     }
 }
 
@@ -536,6 +539,120 @@ codeunit 70340 "NM Tests"
     begin
         asserterror Row.SetFilter(ExtKind, 'Purple');
         Verify(English('Purple', 'ExtKind', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionOptionDanish()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(ExtOpt, 'Delta');
+        Verify(Danish('Delta', 'ExtOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionOptionDanishNotEqual()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(ExtOpt, '<>Delta');
+        Verify(Danish('<>Delta', 'ExtOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionOptionDanishNegative()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(ExtOpt, '-1');
+        Verify(Danish('-1', 'ExtOpt', '-1', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionOptionLettersThenDigit()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ExtNumbered, 'M9');
+        Verify(English('M9', 'ExtNumbered', 'M9', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_OptionLettersThenDigitWithCaptionML()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(MlNumbered, 'M9');
+        Verify(English('M9', 'Ml Numbered', 'M9', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionFieldRefStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(70342);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'ExtOpt', '*', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionFieldRefQuestion()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(70342);
+        asserterror Ref.SetFilter('?');
+        Verify(English('?', 'ExtOpt', '?', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_ExtensionFieldRefMemberStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(70342);
+        asserterror Ref.SetFilter('Alpha*');
+        Verify(English('Alpha*', 'ExtOpt', 'Alpha*', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Same_ExtensionOption()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ExtOpt, 'Delta');
+        Verify(English('Delta', 'ExtOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Same_ExtensionOptionNegative()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ExtOpt, '-1');
+        Verify(English('-1', 'ExtOpt', '-1', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Same_ExtensionFieldRefAtMember()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(70342);
+        Ref.SetFilter('@Alpha');
+        Shown(Ref.GetFilter(), 'Alpha');
     end;
 
     [Test]

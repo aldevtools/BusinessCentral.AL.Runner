@@ -57,7 +57,7 @@ impl Session {
         let form_measured = match self.global_language() {
             // The assumed shapes measure the word alone (OptionEnumTextConversion.al:958, :984, :1010).
             1033 => form == Form::Alone || !assumed,
-            1030 => !assumed && no_caption && t.fields[pos].stored && self.measured_field_captions(t, pos),
+            1030 => !assumed && no_caption && t.fields[pos].stored && self.measured_field(t, pos),
             _ => false,
         };
         let letters = word.bytes().all(|b| b.is_ascii_alphabetic());
@@ -66,7 +66,8 @@ impl Session {
             && no_caption
             && form == Form::Alone
             && self.global_language() == 1033
-            && numbered_as_the_members(word, members);
+            && numbered_as_the_members(word, members)
+            && self.measured_field(t, pos);
         let word_measured = letters || numbered || words && al_builtins::filter::words_of_letters(word);
         // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned on an Option field.
         if !form_measured || !word_measured || super::non_member_filter::starts_a_member(word, members, &shown) {
@@ -95,7 +96,7 @@ impl Session {
             && self.option_without_captions(t, pos)
             && match self.global_language() {
                 1033 => true,
-                1030 => t.fields[pos].stored && self.measured_field_captions(t, pos),
+                1030 => t.fields[pos].stored && self.measured_field(t, pos),
                 _ => false,
             };
         measured

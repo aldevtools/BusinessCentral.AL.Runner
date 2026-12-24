@@ -144,7 +144,7 @@ impl Session {
             RtType::Option(members)
                 if members.iter().all(|m| !m.trim().is_empty())
                     && self.option_without_captions(t, pos)
-                    && self.measured_field_captions(t, pos) =>
+                    && self.measured_field(t, pos) =>
             {
                 members.to_vec()
             }
@@ -158,15 +158,22 @@ impl Session {
         self.not_an_option_error(t, pos, call.text, value, &names)
     }
 
-    /// Whether the captions the error names field `pos` and its table by are of a measured kind. Under 1033: a `Caption` or
-    /// none (corpus:"LT RfT Field Filters"/SetFilter_Errors shows a table's Caption). Under another language: none, the names
+    /// Whether field `pos` is of the kind the measured cells use: the table itself declares it (a field of a tableextension
+    /// is not measured), and the captions the error names it and its table by are measured. Under 1033: a `Caption` or none
+    /// (corpus:"LT RfT Field Filters"/SetFilter_Errors shows a table's Caption). Under another language: none, the names
     /// (every 1030 and 2067 cell). A `CaptionML` and a `CaptionClass` are not measured.
-    pub(super) fn measured_field_captions(&self, t: &TableDef, pos: usize) -> bool {
-        let table = &self.engine.program.objects[t.object as usize].properties;
+    pub(super) fn measured_field(&self, t: &TableDef, pos: usize) -> bool {
+        let object = &self.engine.program.objects[t.object as usize];
+        let own = object
+            .table
+            .as_ref()
+            .and_then(|x| x.fields.get(pos))
+            .is_some_and(|f| f.declared_in.is_none_or(|by| by as usize == t.object as usize));
+        let table = &object.properties;
         let declares = |name: &str| {
             self.field_property(t, pos, name).is_some() || table.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
         };
-        !declares("CaptionML")
+        own && !declares("CaptionML")
             && !declares("CaptionClass")
             && (self.global_language() == 1033 || !declares("Caption") && self.source_caption(t) == t.name)
     }
