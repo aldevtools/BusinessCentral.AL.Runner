@@ -57,7 +57,9 @@ use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
 pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
-pub(crate) use facts::{Declares, AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
+pub(crate) use facts::{
+    AnswerForm, Call, DataItems, Decl, Declares, Extensions, Facts, Kind, Selection, Stored, Target,
+};
 
 /// A save that runs: its facts, to look up again after the run.
 #[derive(Clone, Debug)]
@@ -230,6 +232,13 @@ impl Session {
     ) -> Result<BeforeRun, Signal> {
         let mut plan = self.save_facts(schema, format, how, answer, custom)?;
         let facts = plan.facts;
+        // Before every row of the table: no layout of the kind the company's row selects. A static save whose result is used runs
+        // OnInitReport first on BC, which this answer does not, so a report with that trigger keeps the table's answer.
+        if schema.report().on_init.is_none()
+            && let Some(e) = self.company_row_without_layout(schema)?
+        {
+            return Ok(BeforeRun::False(e));
+        }
         let table: &[Cell] = &cells::CELLS;
         match lookup::before_run(table, &facts) {
             lookup::Before::Answer(row) => {

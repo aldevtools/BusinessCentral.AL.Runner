@@ -394,13 +394,13 @@ impl Session {
         }
         ext != Ext::None
             && matches!(
-            (call.format, base, ext),
-            ("Xml", Base::NoLayout | Base::RdlcFile, _)
-                | ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns)
-                | ("Xml", Base::Word, Ext::None)
-                | ("Pdf" | "Excel" | "Word", Base::RdlcFile, _)
-                | ("Pdf" | "Excel" | "Word", Base::NoLayout, Ext::RdlcLayout)
-        )
+                (call.format, base, ext),
+                ("Xml", Base::NoLayout | Base::RdlcFile, _)
+                    | ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns)
+                    | ("Xml", Base::Word, Ext::None)
+                    | ("Pdf" | "Excel" | "Word", Base::RdlcFile, _)
+                    | ("Pdf" | "Excel" | "Word", Base::NoLayout, Ext::RdlcLayout)
+            )
     }
 
     /// Whether the cells measure the unwrapped operator error (BC 27): Report.SaveAs of the plain static call as Xml, of a report with

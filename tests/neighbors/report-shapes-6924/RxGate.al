@@ -185,6 +185,66 @@ codeunit 98773 "RX Gate Tests"
     end;
 
     [Test]
+    procedure None_WordRow_Run_NoPage()
+    begin
+        Seed(98771, 'CW', '');
+        asserterror Report.Run(98771, false);
+        Assert.AreEqual('Report 98771 does not have a layout of type Word.', GetLastErrorText(), 'text');
+        Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
+    procedure None_RdlcRow_RunModal()
+    begin
+        Seed(98771, 'CR', '');
+        asserterror Report.RunModal(98771, true);
+        Assert.AreEqual('Report 98771 does not have a layout of type Rdlc.', GetLastErrorText(), 'text');
+        Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
+    procedure None_WordRow_Execute()
+    begin
+        Seed(98771, 'CW', '');
+        asserterror Report.Execute(98771, '');
+        Assert.AreEqual('Report 98771 does not have a layout of type Word.', GetLastErrorText(), 'text');
+        Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
+    procedure None_RdlcRow_SaveAsPdf_Text()
+    begin
+        Seed(98771, 'CR', '');
+        Assert.IsTrue(not Save(98771, ReportFormat::Pdf), 'saved');
+        Assert.AreEqual('Report 98771 does not have a layout of type Rdlc.', GetLastErrorText(), 'text');
+        Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
+    procedure None_WordRow_SaveAsXml_ReadsNoRow()
+    begin
+        Seed(98771, 'CW', '');
+        Assert.IsTrue(Save(98771, ReportFormat::Xml), GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('HNoneCancel')]
+    procedure None_WordRow_RunRequestPage_ReadsNoRow()
+    begin
+        Seed(98771, 'CW', '');
+        Assert.AreEqual('', Report.RunRequestPage(98771), 'parameters');
+    end;
+
+    [Test]
+    procedure NoFile_RdlcRow_RunModal()
+    begin
+        Seed(98772, 'CR', '');
+        asserterror Report.RunModal(98772, false);
+        Assert.AreEqual('Report 98772 does not have a layout of type Rdlc.', GetLastErrorText(), 'text');
+        Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
     procedure NoFile_SaveAsPdf_Code()
     begin
         Seed(98772, '', '');
@@ -196,5 +256,11 @@ codeunit 98773 "RX Gate Tests"
     procedure HNone(var P: TestRequestPage "RX Gate None")
     begin
         P.SaveAsXml(TemporaryPath() + 'g1.xml', TemporaryPath() + 'g2.xml');
+    end;
+
+    [RequestPageHandler]
+    procedure HNoneCancel(var P: TestRequestPage "RX Gate None")
+    begin
+        P.Cancel().Invoke();
     end;
 }

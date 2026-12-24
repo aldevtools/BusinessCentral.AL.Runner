@@ -36,6 +36,9 @@
 
 use std::sync::Arc;
 
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::AlError;
+
 use super::Schema;
 use super::facts::{Declares, Selection, Stored};
 use crate::tenant_layouts::{TENANT_REPORT_LAYOUT, WORD};
@@ -253,6 +256,50 @@ impl Session {
             }
         }
         Ok((worst, kind.filter(|_| rows == 1)))
+    }
+
+    /// The error of a start of a report whose company row selects a built-in RDLC or Word layout while neither the report nor
+    /// an extension declares a layout of that kind: a Run, RunModal or Execute (every form, with and without the request page)
+    /// raises it after OnInitReport and before the request page, and a save as another format than Xml answers it
+    /// (assumption `report-company-row-without-layout`; an Xml save and RunRequestPage do not read the row). `None`: the start
+    /// goes on. A shape that is not measured (a layout kind the runtime does not know, a user-defined layout of the report)
+    /// goes on too, as before.
+    pub(crate) fn company_row_without_layout(&mut self, schema: &Schema) -> Result<Option<Box<AlError>>, Signal> {
+        if schema.report().processing_only
+            || self.report_management_subscriber("selectedbuiltinlayouttype").is_none()
+            || self.design_time_selection().is_some()
+        {
+            return Ok(None);
+        }
+        let Some(kind) = self.selection_fact(schema, None)?.row_kind else {
+            return Ok(None);
+        };
+        let report = schema.report();
+        let mut declared = (report.layout_properties.iter())
+            .chain(report.rendering_layouts.iter().map(|l| &l.kind))
+            .chain(&report.extension_layouts);
+        if declared.any(|k| **k == *kind || !matches!(k.as_str(), "rdlc" | "word" | "excel" | "custom"))
+            || self.has_user_layout(schema)?
+        {
+            return Ok(None);
+        }
+        assume(Assumption::ReportCompanyRowWithoutLayout);
+        Ok(Some(Box::new(super::errors::no_layout_of_type(
+            self.object_id_of(schema.object as u32)?,
+            &kind,
+        ))))
+    }
+
+    /// Whether a Tenant Report Layout row (a user-defined layout) of the report exists.
+    fn has_user_layout(&self, schema: &Schema) -> Result<bool, Signal> {
+        let id = self.report_id(schema)?;
+        let Some(t) = self.table_def(TENANT_REPORT_LAYOUT) else {
+            return Ok(false);
+        };
+        Ok(self
+            .all_rows(&self.cx.clone(), &t)?
+            .iter()
+            .any(|row| of_report(&t, row, id)))
     }
 
     /// ReportManagement's answer to SelectedBuiltinLayoutType for the report (entry LayoutType None). None when the program

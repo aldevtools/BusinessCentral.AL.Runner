@@ -1548,6 +1548,11 @@ impl Session {
         let execute_parameters = self.report.execute_parameters.take();
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
+        if save_as.is_none()
+            && let Some(e) = self.company_row_without_layout(schema)?
+        {
+            return Err(Signal::Error(e));
+        }
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
