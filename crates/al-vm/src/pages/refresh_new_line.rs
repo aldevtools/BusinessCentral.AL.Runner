@@ -269,7 +269,11 @@ impl Session {
     /// `R:A;...;R:F;R:A;R:A;C:A`, a page with both row triggers); the page of `get_record_only_from_blank_row` stands on the
     /// last row. `false` when the view holds no row to stand on.
     pub(super) fn row_from_blank_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        let which = if self.get_record_only_from_blank_row(st)? { "+" } else { "-" };
+        let which = if self.get_record_only_from_blank_row(st)? {
+            "+"
+        } else {
+            "-"
+        };
         self.ret_used = true;
         if !matches!(
             self.record_op(RecordOp::Find, rec, &mut [Value::Text(which.into())])?,
