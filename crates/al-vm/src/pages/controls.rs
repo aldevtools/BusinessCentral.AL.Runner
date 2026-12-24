@@ -1378,6 +1378,12 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();
+        let write = matches!(m, PageMethod::SetValue | PageMethod::Value) && !args.is_empty();
+        if (field_read || write)
+            && let Some(blank) = self.control_without_line(st, write)?
+        {
+            return Ok(blank);
+        }
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
         self.guard_blank_part_host_control(c, m, field_read)?;
         // After a GoToKey that moved a list without OnAfterGetCurrRecord a Value read and SetValue read nothing, and the action

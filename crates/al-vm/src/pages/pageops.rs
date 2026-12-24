@@ -421,6 +421,9 @@ impl Session {
             self.refuse_unpinned_state(st)?;
         }
         if method.recv() == PageRecv::TestPart {
+            if name == PageMethod::New {
+                self.new_denied_by_header(st)?;
+            }
             self.first_part_access(st, name, None, false, &[])?;
         } else if st.borrow().new_host_part_rows
             && st.borrow().host.is_none()

@@ -242,55 +242,14 @@ impl Session {
         } else {
             None
         };
-        // A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
-        // (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist
-        // `part_description=[]`, a part linked by SubPageLink over a stored table), but for the measured unlinked parts that
-        // read as on a host with a row (`unlinked_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
-        // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
-        // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
-        // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
         // The open's own read is the first read of the page; a later one follows a test filter (`blank_record.rs` `Cause`).
         let cause = if st.borrow().before_first_open_row {
             Cause::Open
         } else {
             Cause::Filter
         };
-        let engine = self.engine();
-        let part_temporary = self.page_rec(st).borrow().temporary;
-        let host_shows_no_row_as = |view: bool| {
-            st.borrow()
-                .host
-                .as_ref()
-                .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
-                .is_some_and(|(h, c)| {
-                    let hb = h.borrow();
-                    let mode_ok = if view {
-                        hb.mode == PageMode::View
-                    } else {
-                        // Pinned for a part linked by a field to the host's table, over a table of its own (the R6920 pages);
-                        // an unlinked or temporary part of such a host keeps what it was handed, as before.
-                        hb.no_row() != NoRow::Off
-                            && !part_temporary
-                            && page_of(&engine, &h).controls[c]
-                                .part_link
-                                .as_ref()
-                                .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
-                    };
-                    hb.host.is_none()
-                        && mode_ok
-                        && hb.cursor == Cursor::None
-                        && match self.engine.object_facts[hb.object as usize].page_type {
-                            Some(al_ir::PageType::Document | al_ir::PageType::Card) => true,
-                            // Opened for view, a ListPlus host behaves the same (corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartTriggers
-                            // _PartTriggers, _PartInGroup, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartFirst _PartFirst `No`, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_HiddenPart _HiddenPart; issue 6953).
-                            Some(al_ir::PageType::ListPlus) => view,
-                            _ => false,
-                        }
-                })
-        };
-        let edit_host_no_row = host_shows_no_row_as(false);
-        let view_host_no_row = host_shows_no_row_as(true);
-        drop(engine);
+        let edit_host_no_row = self.part_host_shows_no_row(st, false);
+        let view_host_no_row = self.part_host_shows_no_row(st, true);
         // The measured unlinked ListParts read their rows on such a host (`unlinked_part.rs`; corpus PR 2072
         // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al); opened for edit they are not served.
         let unlinked_reads = (view_host_no_row || edit_host_no_row) && self.unlinked_part_reads(st)?;
@@ -602,6 +561,49 @@ impl Session {
 }
 
 impl Session {
+    /// Whether part `st` shows no stored row because its host stands on none, the host opened for view (`view`) or for edit.
+    /// A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
+    /// (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist `part_description=[]`, a part linked by
+    /// SubPageLink over a stored table), but for the measured unlinked parts that read as on a host with a row
+    /// (`unlinked_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
+    /// (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
+    /// R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
+    /// `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
+    pub(in crate::pages) fn part_host_shows_no_row(&self, st: &St, view: bool) -> bool {
+        let Some((h, c)) = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
+        else {
+            return false;
+        };
+        let engine = self.engine();
+        let hb = h.borrow();
+        let mode_ok = if view {
+            hb.mode == PageMode::View
+        } else {
+            // Pinned for a part linked by a field to the host's table, over a table of its own (the R6920 pages);
+            // an unlinked or temporary part of such a host keeps what it was handed, as before.
+            hb.no_row() != NoRow::Off
+                && !self.page_rec(st).borrow().temporary
+                && page_of(&engine, &h).controls[c]
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
+        };
+        hb.host.is_none()
+            && mode_ok
+            && hb.cursor == Cursor::None
+            && match self.engine.object_facts[hb.object as usize].page_type {
+                Some(al_ir::PageType::Document | al_ir::PageType::Card) => true,
+                // Opened for view, a ListPlus host behaves the same (corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartTriggers
+                // _PartTriggers, _PartInGroup, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_PartFirst _PartFirst `No`, corpus:"LT R6953 Tests"/ListPlusHost_OpenView_NoRow_HiddenPart _HiddenPart; issue 6953).
+                Some(al_ir::PageType::ListPlus) => view,
+                _ => false,
+            }
+    }
+
     /// The page is a Worksheet over a temporary source.
     pub(in crate::pages) fn is_temp_worksheet(&self, st: &St) -> bool {
         self.page_rec(st).borrow().temporary
