@@ -127,12 +127,64 @@ enum Ext {
     RdlcLayout,
 }
 
+/// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
+fn reads_only(e: &ir::Expr) -> bool {
+    fn place(p: &ir::Place) -> bool {
+        use ir::Place;
+        match p {
+            Place::Local(_) | Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) => true,
+            Place::RecGlobal(p, ..) | Place::Field(p, _) => place(p),
+            Place::Index(p, at) => place(p) && at.iter().all(reads_only),
+        }
+    }
+    match e.unconverted() {
+        ir::Expr::Const(_) => true,
+        ir::Expr::Load(p) => place(p),
+        _ => false,
+    }
+}
+
 impl Session {
+    /// Evaluates the AutoFormatExpression of column `c` for a Decimal value, right after the column's source: BC does it once per
+    /// value, whatever the expression calls, and its error is the column's, whatever the source is (corpus-pr2670:"RX AFP Tests",
+    /// open: the assumption). An expression that only reads leaves nothing to see, so it is assumed only when it fails.
+    /// What it answers is not used yet (`column_formatter.rs`).
+    pub(super) fn evaluate_column_format(
+        &mut self,
+        c: &ir::ReportColumn,
+        name: &str,
+        object: usize,
+        format: usize,
+        owner: &Inst,
+    ) -> Result<(), Signal> {
+        let silent = self.engine.program.objects[object].routines[format]
+            .body
+            .read(|stmts| matches!(stmts, [ir::Stmt::Exit(Some(e))] if reads_only(e)));
+        if !silent {
+            assume(Assumption::ReportColumnFormatProcedure);
+        }
+        match self.call(object, format, owner.clone(), Vec::new()) {
+            Ok(_) => Ok(()),
+            Err(Signal::Error(e)) => {
+                assume(Assumption::ReportColumnFormatProcedure);
+                Err(self.column_source_error(c, name, true, e))
+            }
+            Err(other) => Err(other),
+        }
+    }
+
     /// What a failed column source leaves: the conversion error wrapped as pinned, any other error of a source that calls a
     /// procedure wrapped under the assumption (a fresh error: only the text and the code are measured, not the exception, the
     /// origin or the frames of the wrapped error), the error of an operator of the arguments left as it is on a BC major that does not wrap it, and
     /// an error with no message other than `Error('')` refused.
-    pub(super) fn column_source_error(&mut self, c: &ir::ReportColumn, name: &str, mut e: Box<AlError>) -> Signal {
+    /// `measured`: the expression that failed is a source that calls a procedure, or a format expression (`evaluate_column_format`).
+    pub(super) fn column_source_error(
+        &mut self,
+        c: &ir::ReportColumn,
+        name: &str,
+        measured: bool,
+        mut e: Box<AlError>,
+    ) -> Signal {
         let wrap = |message: &str| {
             format!("The SourceExpr for report control '{name}' is not valid. The following error occurred: {message}")
         };
@@ -141,7 +193,7 @@ impl Session {
             e.code = "ReportSourceExpression".into();
             return Signal::Error(e);
         }
-        if !c.source_calls_procedure {
+        if !measured {
             return Signal::unsupported(format!(
                 "report column {}: an error in its source expression ({}): only a conversion error and the error of a source that \
                  calls a procedure are pinned",

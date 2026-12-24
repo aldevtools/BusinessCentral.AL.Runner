@@ -101,6 +101,12 @@ pub fn resolved_auto_format_type(kind: &str) -> bool {
     matches!(kind.trim(), "1" | "2" | "4" | "5" | "10" | "11")
 }
 
+/// Whether a report column that states AutoFormatType `kind` has BC evaluate its AutoFormatExpression for a Decimal value: every
+/// type other than 0 (open: assumption `report-column-format-procedure`, which names the measured types).
+pub fn column_format_is_evaluated(kind: &str) -> bool {
+    kind.trim().parse::<u32>().is_ok_and(|n| n != 0)
+}
+
 /// `1234567.891` with (2, 2) as `1,234,567.89`: half away from zero, thousands separators.
 pub fn decimal_text(d: &Decimal, places: (u32, u32)) -> String {
     let (min, max) = places;

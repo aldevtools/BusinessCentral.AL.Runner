@@ -12,7 +12,6 @@ use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
@@ -3415,20 +3414,11 @@ impl Session {
         // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
         // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, c.source_calls_procedure, e)),
             r => r?,
         };
-        // A column that itself states AutoFormatType 1, 2, 4, 5, 10 or 11 with an AutoFormatExpression that calls a procedure:
-        // BC calls it once per Decimal value, right after the source, and its error is the column's; no call for no type, 0,
-        // a type only the table field states, an Integer or a Text value (corpus-pr2670:"RX AFP Tests",
-        // open: the assumption). A procedure the runner refuses leaves the column as it is without the call.
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
-            assume(Assumption::ReportColumnFormatProcedure);
-            match self.call(object, format, owner.clone(), Vec::new()) {
-                Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
-                Ok(_) | Err(Signal::Unsupported(..)) => {}
-                Err(other) => return Err(other),
-            }
+            self.evaluate_column_format(c, &name, object, format, owner)?;
         }
         let t = self.engine.tables[table].clone();
         if c.include_caption {

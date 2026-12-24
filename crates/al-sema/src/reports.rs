@@ -1070,12 +1070,12 @@ impl<'a> Owner<'a> {
         let format_names: HashMap<String, usize> = (0..column_starts.len())
             .map(|i| (crate::pages::column_format_name(i), i))
             .collect();
-        let mut format_nodes = Vec::new();
+        let mut format_routines = HashMap::default();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = format_names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
-                    format_nodes.push((ordinal, idx, r.clone()));
+                    format_routines.insert(ordinal, idx);
                 }
             }
             if let Some(&ordinal) = names.get(&r.name()) {
@@ -1123,30 +1123,6 @@ impl<'a> Owner<'a> {
                 })
             })
             .map(|(&ordinal, _)| ordinal)
-            .collect();
-        // The tables of the data items, by lower-case item name: a format expression names them as records.
-        let item_tables: HashMap<String, usize> = ast::sections_in(obj.syntax())
-            .into_iter()
-            .filter(|s| s.name().eq_ignore_ascii_case("dataitem"))
-            .filter_map(|s| {
-                let name = s.arg_name_parts(0)?.pop()?.to_lowercase();
-                match ws.resolve_ref(file, ObjKind::Table, &s.arg_name_parts(1)?) {
-                    Resolution::Found(t) => Some((name, t)),
-                    _ => None,
-                }
-            })
-            .collect();
-        let own = |name: &str| has_procedure(oi, name) || item_tables.values().any(|&t| has_procedure(t, name));
-        let member = |var: &str, name: &str| {
-            let var = var.to_lowercase();
-            let receiver = procedure_globals.get(&var).or_else(|| item_tables.get(&var));
-            receiver.is_some_and(|&t| has_procedure(t, name))
-        };
-        // Evaluating an expression that calls no procedure changes nothing a test can see: no routine for it.
-        let format_routines = format_nodes
-            .iter()
-            .filter(|(_, _, r)| mentions_procedure(r, &own, &member))
-            .map(|&(ordinal, idx, _)| (ordinal, idx))
             .collect();
         Owner {
             ws,
@@ -1354,19 +1330,6 @@ fn source_calls_procedure(
             Some(s)
         };
         callee.is_some_and(|n| names_procedure(&n, own_procedure, global_procedure))
-    })
-}
-
-/// Whether any name in the body of a format routine is a procedure (`names_procedure`), however deep it stands
-/// (`CopyStr(Fmt(..), 1, 10)`).
-fn mentions_procedure(
-    r: &ast::Routine,
-    own_procedure: &dyn Fn(&str) -> bool,
-    member_procedure: &dyn Fn(&str, &str) -> bool,
-) -> bool {
-    r.body().is_some_and(|b| {
-        b.descendants()
-            .any(|n| names_procedure(&n, own_procedure, member_procedure))
     })
 }
 

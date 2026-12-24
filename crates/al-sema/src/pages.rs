@@ -887,8 +887,8 @@ fn expansion(src: &str, parse: &al_syntax::Parse) -> Option<Vec<(usize, String)>
 }
 
 /// The expression of a dataset column that BC evaluates for each Decimal value it writes: the `AutoFormatExpression` of a
-/// column that itself states an `AutoFormatType` of `resolved_auto_format_type` (a type the table field declares does not
-/// count). A literal has nothing to run.
+/// column that itself states an `AutoFormatType` of `column_format_is_evaluated` (a type the table field declares does not
+/// count). A literal has nothing to run; every other expression is kept, whatever it calls.
 fn column_format_expression(sec: &ast::Section) -> Option<String> {
     let property = |name: &str| {
         sec.properties()
@@ -897,7 +897,7 @@ fn column_format_expression(sec: &ast::Section) -> Option<String> {
     };
     let kind = property("AutoFormatType")?;
     let expr = property("AutoFormatExpression")?;
-    (al_builtins::pagefmt::resolved_auto_format_type(&kind) && !is_literal(PropType::Text, &expr)).then_some(expr)
+    (al_builtins::pagefmt::column_format_is_evaluated(&kind) && !is_literal(PropType::Text, &expr)).then_some(expr)
 }
 
 /// The synthetic routines of the `ordinal`-th column: its source, and its format expression (`column_format_expression`).
@@ -908,7 +908,7 @@ fn column_routine_text(ordinal: usize, sec: &ast::Section, expr: &str) -> String
     );
     if let Some(format) = column_format_expression(sec) {
         text.push_str(&format!(
-            "\nprocedure {}(): Text begin exit({format}); end;",
+            "\nprocedure {}(): Text[80] begin exit({format}); end;",
             column_format_name(ordinal)
         ));
     }
