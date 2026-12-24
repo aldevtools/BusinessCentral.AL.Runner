@@ -6,6 +6,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value_codec;
 
 /// The page's own Modify of a stored row in `Session::save_row_outcome`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +16,8 @@ pub(super) struct PageModify {
     /// The store's change counter just before the Modify, after OnModifyRecord and OnModifyRecordEvent.
     pub changes_before: u64,
 }
+
+const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
 
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
@@ -465,6 +468,11 @@ impl Session {
                 .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
     }
 
+    /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
+    pub(super) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| value_codec::same_stored(x, y))
+    }
+
     /// `same_values`, where a Blob of `rec` that no stream wrote since it was read counts as unchanged.
     pub(super) fn same_but_unwritten_blobs(rec: &[Value], xrec: &[Value]) -> bool {
         rec.len() == xrec.len()
@@ -784,6 +792,12 @@ impl Session {
             }
             return unsupported("a page saves an edit after an OnModifyRecordEvent subscriber vetoed one (not pinned)");
         }
+        let written = st.borrow().row_written_under_page.clone();
+        if let Some(key) = written {
+            if Self::same_key(&key, &self.row_key(&rec)?) {
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
+            }
+        }
         if !self.page_event(st, "onmodifyrecordevent", Some(true), None)? {
             st.borrow_mut().modify_vetoed = Some(rec.borrow().fields.to_vec());
             return Ok(None);
@@ -800,9 +814,7 @@ impl Session {
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
             if e.code == "DB:RecordChanged" {
-                return unsupported(
-                    "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)",
-                );
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
             }
             // A changed row that is no longer stored (an asserterror rolled its insert back, code deleted it): real BC closes a
             // list in that state without an error (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
@@ -1036,6 +1048,9 @@ impl Session {
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
         self.refuse_delayed_blank_not_blank_key(st)?;
         let rec = self.page_rec(st);
+        // The new row holds no row version, also after the page stood on a stored row: a `Modify` in its `OnInsert` finds no
+        // row, also with another row's SystemId assigned (corpus PR 2555, not yet pinned, `SidTriggerActs_Page*`).
+        rec.borrow_mut().row_id = None;
         // A part line whose host is a new, unsaved record with a blank link key: BC saves the host first (its OnInsert numbers it)
         // and links the line to it. Which order the triggers run in, and what the line's key holds, are not pinned: refused.
         let host_unsaved = st

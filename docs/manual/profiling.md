@@ -166,7 +166,7 @@ Each entry has:
   key) with `ascending` (false when the record or a key field runs descending),
   `loadFields` (`SetLoadFields`; `null` means all fields), `calcFields` (CalcFields,
   CalcSums), `forUpdate` (`FindSet(true)`), `readIsolation`, `runTrigger` (Insert, Modify,
-  Delete, ModifyAll; `false` when not given) and `modifyAllField`.
+  Delete, ModifyAll, DeleteAll; `false` when not given) and `modifyAllField`.
 - `rows`: the rows the calls returned or changed, where the call tells. Get, Find,
   FindFirst, FindLast, Insert, Modify, Delete and Rename count one row when they answered
   true, Next one row when it moved, Count its answer. `null` for FindSet, ModifyAll,

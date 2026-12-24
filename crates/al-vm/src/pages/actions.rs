@@ -1,10 +1,9 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
-use super::empty_after_action::SettledRow;
 use super::relation_lookup::{table_page, table_property};
-use super::validate_left_row::LeftSettle;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use std::ops::ControlFlow;
 
 impl Session {
     /// An action with no `OnAction` trigger (its own or a page extension's) and no `RunObject` is not
@@ -805,7 +804,7 @@ impl Session {
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
-        let r = self.action_invoke_body(st, idx);
+        let r = self.moved_rec_action_around(st, idx);
         st.borrow_mut().view_before_action = outer_view;
         let r = match r {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
@@ -863,7 +862,7 @@ impl Session {
         }
     }
 
-    fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+    pub(super) fn action_invoke_body(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         // An actionref invokes the action it stands for.
         let idx = match page_of(&self.engine(), st).controls[idx].action_ref.clone() {
             None => idx,
@@ -2569,49 +2568,17 @@ impl Session {
         if self.stored_row(&rec)?.is_none() || (by_update && self.refresh_temp_ws_preloaded(st)?) {
             return Ok(());
         }
-        // A list whose filters no longer hold the row it stands on, when CurrPage.Update asked for the refresh: which row it
-        // settles on, and what a move reads then, is pinned only after an action (`read_list_again_from_row`,
-        // corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain). Tests-SCM 137831
-        // BinContentsPage_CanSwitchLocationFilterWithoutRenamingRecord reaches it: Bin Contents (page 7374) filters to a location
-        // without rows in a control's OnValidate.
-        // On a page without the row triggers, the list settles on the next row of the view after the old key, else the one
-        // before it, as after an action (the file header of corpus:"LT RZ Update From Validate": the same row on the Worksheet
-        // and the List, with and without OnFindRecord and OnNextRecord; without the row triggers nothing else is seen). The pages
-        // with the row triggers go through `refresh_after_validate_filter`; there, or with a view left without rows, it stays refused.
-        let mut left_row_window_first = None;
-        if by_update && self.is_list(st) && !st.borrow().dirty {
-            let refused = || {
-                unsupported(
-                    "CurrPage.Update on a list whose filters left the row it stands on, outside an action (which row it shows then is not pinned)",
-                )
-            };
-            let settled = match self.settled_row(&rec)? {
-                SettledRow::InView => None,
-                SettledRow::Moved(fields) => {
-                    match self.settles_left_row(st, validate_start.as_ref(), without_curr, &rec, &fields)? {
-                        Some(settle) => Some((fields, settle)),
-                        None => return refused(),
-                    }
-                }
-                SettledRow::NoRow => {
-                    if self.refresh_left_row_empty(st, validate_start.as_ref(), without_curr, &rec)? {
-                        return Ok(());
-                    }
-                    return refused();
-                }
-            };
-            if let Some((fields, settle)) = settled {
-                rec.borrow_mut().fields = fields;
-                if let LeftSettle::Cell { first } = settle {
-                    left_row_window_first = Some(first);
-                }
-            }
-        }
+        let ControlFlow::Continue(left_row_window_first) =
+            self.settle_list_off_its_row(st, &rec, by_update, validate_start.as_ref(), without_curr)?
+        else {
+            return Ok(());
+        };
         if !st.borrow().dirty {
             self.ret_used = true;
             let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
             self.record_op(RecordOp::Get, &rec, &mut pk)?;
         }
+        self.moved_rec_row_before_host_refresh(st)?;
         let r = (|| {
             self.populate_current(st)?;
             if without_curr {
@@ -2628,7 +2595,7 @@ impl Session {
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:
         // "host.Action;host.AGCR(2);part.AGCR(2);", and no part OnOpenPage).
-        if !without_parts && !(by_update && self.host_update_keeps_part_row(st)?) {
+        if !without_parts && !(by_update && self.host_update_keeps_part_row(st)?) && !self.moved_rec_host_reread(st)? {
             self.sync_parts_after_update(st)?;
         }
         Ok(())
