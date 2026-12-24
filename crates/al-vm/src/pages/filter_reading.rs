@@ -334,6 +334,54 @@ impl Session {
         }
     }
 
+    /// A request page's open ended (after OnOpenPage): keeps the group-0 filters each data item's record holds from
+    /// SetRange or SetFilter, the ones `request_filter_number_text` may read as numbers.
+    pub(super) fn request_reading_opened(&mut self, st: &St) {
+        let engine = self.engine();
+        let controls = page_of(&engine, st).controls.len();
+        let mut held = Vec::new();
+        for idx in 0..controls {
+            let Ok(rec) = self.request_item_record(st, idx) else {
+                continue;
+            };
+            held.extend(
+                measured_filters(&rec)
+                    .into_iter()
+                    .filter(|f| f.group == 0)
+                    .map(|f| (idx, f)),
+            );
+        }
+        st.borrow_mut().request_opened_filters = held;
+    }
+
+    /// `TestRequestPage.<data item>.GetFilter` of a Boolean, Option or Enum filter the item's record had when the page
+    /// opened (OnOpenPage, SetTableView), one value or `a..b`: the number (corpus PR 2443, RptFilters.al, not yet pinned:
+    /// assumption request-page-filter-number). `None` for main's text: a filter written since, an Option with a caption.
+    pub(super) fn request_filter_number_text(
+        &self,
+        st: &St,
+        idx: usize,
+        table: &TableDef,
+        first: &FieldFilter,
+    ) -> Option<String> {
+        let measured = match self.reading_kind(table, first.field) {
+            Kind::Boolean | Kind::Enum => true,
+            Kind::Option => self.field_property(table, first.field, "OptionCaption").is_none(),
+            _ => false,
+        };
+        let opened = st
+            .borrow()
+            .request_opened_filters
+            .iter()
+            .any(|(i, f)| *i == idx && f.identical(first));
+        if !measured || !opened || !matches!(first.expr, FilterExpr::Eq(_) | FilterExpr::Range(Some(_), Some(_))) {
+            return None;
+        }
+        let text = number_text(&first.expr)?;
+        assume(Assumption::RequestPageFilterNumber);
+        Some(text)
+    }
+
     /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
     pub(super) fn filter_reading_text(&self, st: &St, table: &TableDef, first: &FieldFilter) -> Option<String> {
         if !st.borrow().still_as_opened() {

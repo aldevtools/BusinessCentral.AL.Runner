@@ -332,6 +332,7 @@ closed_check! {
     ext_instances: ext_instances.is_empty(),
     parameters_wanted: !*parameters_wanted,
     request_seed: request_seed.is_none(),
+    request_opened_filters: request_opened_filters.is_empty(),
     areas: areas.is_empty(),
     permission_roles: permission_roles.is_empty(),
     hidden_flowfields: hidden_flowfields.is_empty(),
