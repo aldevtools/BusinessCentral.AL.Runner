@@ -532,4 +532,39 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R1');
     end;
+
+    [Test]
+    procedure Main_Document_WriteWithGlobalModifyOn()
+    var
+        Row: Record "NSS Modify Row";
+        Host: TestPage "NSS Doc Modify On";
+        Number: Integer;
+    begin
+        for Number := 1 to 3 do begin
+            Row."No." := Number;
+            Row.Note := 'R' + Format(Number);
+            Row.Insert();
+        end;
+        Host.OpenEdit();
+        Host.Note.SetValue('W');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_TrappedOptionAsInteger()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Row.Get(1);
+        Host.Trap();
+        Page.Run(Page::"NSS Types Document", Row);
+        Check(Format(Host.Msg.OptionShown.AsInteger()), '1');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.OptionShown.Value(), 'Three');
+    end;
 }

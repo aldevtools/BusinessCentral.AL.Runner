@@ -621,6 +621,8 @@ codeunit 79954 "NSS Global Setup"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
+        if TableId = Database::"NSS Modify Row" then
+            OnDatabaseModify := true;
     end;
 }
 
@@ -628,6 +630,37 @@ page 79955 "NSS Doc Seeded"
 {
     PageType = Document;
     SourceTable = "NSS Seeded Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+table 79956 "NSS Modify Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Note; Text[100]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+page 79957 "NSS Doc Modify On"
+{
+    PageType = Document;
+    SourceTable = "NSS Modify Row";
 
     layout
     {

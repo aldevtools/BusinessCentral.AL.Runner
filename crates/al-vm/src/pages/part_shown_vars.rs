@@ -1,7 +1,8 @@
 //! What a part without a source table shows after its host moved: the values its page variables had before the move. BC's
 //! client shows a part's text as of its last refresh. A host move is none, so a global a host row trigger sets without the
 //! part's `CurrPage.Update` is not shown (al-runner issue 11165; corpus PR 2524, testpage/parts/NoSrcPartStaleText.al,
-//! codeunit 64180 "TP NSS Tests", and the NST cells of NoSrcPartOwnUpdate.al, PR 2427). Served under assumption
+//! codeunit 64180 "TP NSS Tests", the NST cells of NoSrcPartOwnUpdate.al, PR 2427, and the other variable types and table-extension
+//! saves of NoSrcPartStaleVars.al, PR 2667). Served under assumption
 //! `sourceless-part-text-kept-at-host-move`.
 //!
 //! The values are noted at each refresh: the end of the test's open and of a host action (`shown_vars_refreshed`, from
@@ -55,7 +56,7 @@ impl Session {
             _ if nested => Self::forget_shown_vars(&host, true),
             TestCall::Read => {}
             TestCall::Other(PageMethod::Visible | PageMethod::Enabled) if part.is_some() => {}
-            TestCall::Other(m) if part.is_some() && Self::read_as_measured(st, m, control) => {}
+            TestCall::Other(m) if part.is_some() && self.read_as_measured(st, m, control) => {}
             TestCall::Page(PageMethod::Close) => {}
             TestCall::Page(PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::Trap) => {
                 Self::forget_shown_vars(&host, false)
@@ -77,23 +78,24 @@ impl Session {
         }
     }
 
-    /// Whether `m` reads the control's noted value as the cells read it: `AsInteger`, `AsBoolean` and `AsDecimal` on their own
-    /// type and `AssertEquals` on a Text. The other types are measured through `Value` alone.
-    fn read_as_measured(st: &St, m: PageMethod, control: Option<&ControlTarget>) -> bool {
+    /// Whether `m` reads the variable of the control on part `st` as the cells read it: `AsInteger`, `AsBoolean` and
+    /// `AsDecimal` on their own type and `AssertEquals` on a Text. The other types are measured through `Value` alone.
+    fn read_as_measured(&self, st: &St, m: PageMethod, control: Option<&ControlTarget>) -> bool {
         let Some(&ControlTarget::Control(i)) = control else {
             return false;
         };
-        let state = st.borrow();
-        let kept = state.shown_vars.kept.iter().find(|(c, _)| *c == i).map(|(_, v)| v);
+        let engine = self.engine();
+        let Some((slot, owner, element)) = Self::control_var(page_of(&engine, st), i) else {
+            return false;
+        };
+        let inst = self.owner_instance(st, owner);
+        let v = Self::var_or_element(&inst.borrow().globals[slot], element);
         matches!(
-            (m, kept),
-            (
-                PageMethod::AsInteger | PageMethod::AsBoolean | PageMethod::AsDecimal | PageMethod::AssertEquals,
-                None
-            ) | (PageMethod::AsInteger, Some(Value::Integer(_)))
-                | (PageMethod::AsBoolean, Some(Value::Boolean(_)))
-                | (PageMethod::AsDecimal, Some(Value::Decimal(_)))
-                | (PageMethod::AssertEquals, Some(Value::Text(_)))
+            (m, v),
+            (PageMethod::AsInteger, Value::Integer(_))
+                | (PageMethod::AsBoolean, Value::Boolean(_))
+                | (PageMethod::AsDecimal, Value::Decimal(_))
+                | (PageMethod::AssertEquals, Value::Text(_))
         )
     }
 
@@ -202,7 +204,8 @@ impl Session {
         !set("editable", "false") && !set("sourcetabletemporary", "true") && !engine.events.any_subscriber_of(object)
     }
 
-    /// A SetValue of a non-key field of a stored row on a Document whose save runs no code (`Doc_GoTo_HostSetValue_GoTo`).
+    /// A SetValue of a non-key field of a stored row on a Document (`Doc_GoTo_HostSetValue_GoTo`). Its save may run the
+    /// table extension triggers corpus PR 2667 measures, and no other code.
     fn plain_document_write(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
