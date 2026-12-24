@@ -326,7 +326,7 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 16] = [
+    let changes: [(&str, &str, String); 21] = [
         ("card", "PageType = Document;", "PageType = Card;".into()),
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
@@ -358,6 +358,11 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
             "        area(FactBoxes)\n        {\n",
             "        area(FactBoxes)\n        {\n            part(Quiet; \"NSP Quiet Part\") { ApplicationArea = All; }\n".into(),
         ),
+        ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),
+        ("temporary subform", "PageType = ListPart;", "PageType = ListPart;\n    SourceTableTemporary = true;".into()),
+        ("UpdatePropagation on the subform", LINES_LINK, format!("{LINES_LINK};\n                UpdatePropagation = Both")),
+        ("UpdatePropagation without const()", BOX_LINK, format!("{BOX_LINK};\n                UpdatePropagation = Both")),
+        ("const() without UpdatePropagation", BOX_LINK, format!("{BOX_LINK}, Message = const('x')")),
         ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
     ];
     for (label, from, to) in changes {
