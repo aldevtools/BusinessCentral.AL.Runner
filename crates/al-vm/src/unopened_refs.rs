@@ -317,8 +317,8 @@ fn attempt_on_new_ref(method: &str, args: &[Value], r: &Result<Value, Signal>) -
     }
 }
 
-/// `RecordRef.Close`: the ref is not open, and [`ClosedBy`] says what it was before. `ClosedBy::Close` is the probe's: a RecordRef
-/// open on a stored table of the session's company (corpus:"LT RUO Probe"/MakeState `Closed`).
+/// `RecordRef.Close`: the ref is not open, and [`ClosedBy`] says what it was before. The probe closed one that `Open(table)`
+/// opened (corpus:"LT RUO Probe"/MakeState `Closed`); one that was temporary or named a company is `ClosedBy::Other`.
 pub(crate) fn close(lib: &std::cell::RefCell<LibraryValue>) {
     let by = match &*lib.borrow() {
         LibraryValue::RecordRef(r) if !r.borrow().temporary && r.borrow().company.is_none() => ClosedBy::Close,

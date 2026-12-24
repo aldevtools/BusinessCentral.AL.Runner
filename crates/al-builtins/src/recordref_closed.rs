@@ -14,7 +14,8 @@ use crate::value::{EmptiedRef, LibraryValue};
 /// `unopened_refs.rs` serves a member only in the states it was measured in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClosedBy {
-    /// `Close` of a RecordRef that was open on a stored table of the session's company.
+    /// `Close` of an open RecordRef that was not temporary and named no company, whatever table it held and however it was
+    /// opened (`Open`, `GetTable`, `Get`): `Close` drops all of that.
     Close,
     /// `Close` of a RecordRef never opened.
     CloseOfNeverOpened,
