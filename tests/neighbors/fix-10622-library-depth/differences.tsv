@@ -127,24 +127,24 @@ NB Frame Test::TwoTableProceduresSameRecord	ASSUMED clear-all-uncalled-register-
 CNP Session Kind Test::SameSession_Library	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_Library	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_Library	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_Library	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_Library	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
 CNP Session Kind Test::SameSession_TableExt	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_TableExt	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_TableExt	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_TableExt	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_TableExt	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
 CNP Session Kind Test::SameSession_ErrorInWorker	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_ErrorInWorker	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_ErrorInWorker	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_ErrorInWorker	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_ErrorInWorker	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
 CNP Session Kind Test::SameSession_LibraryNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_LibraryNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_LibraryNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_LibraryNoCommit	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_LibraryNoCommit	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
 CNP Session Kind Test::SameSession_TableExtNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_TableExtNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_TableExtNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_TableExtNoCommit	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_TableExtNoCommit	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
 CNP Session Kind Test::SameSession_ErrorInWorkerNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)
 CNP Session Kind Test::StartSession_ErrorInWorkerNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	28
 CNP Session Kind Test::StartSession_ErrorInWorkerNoCommit	ASSUMED clear-all-uncalled-register-tree (corpus PR 2628)	29
-CNP Session Kind Test::StartSession_ErrorInWorkerNoCommit	REFUSED: this series runs no StartSession from a test, RequiredTestIsolation has no effect there (codeunits/run-onrun/RqIsolationModes.al RQ_D03)	27
+CNP Session Kind Test::StartSession_ErrorInWorkerNoCommit	PINNED corpus:"LT RQ Disabled A"/RQ_D03_StartSession the 27 series runs no StartSession from a test	27
