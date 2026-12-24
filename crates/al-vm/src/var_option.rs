@@ -21,16 +21,14 @@
 //! called directly with another member list that a subscriber hears only for the event contract
 //! (`heard_contract`) and places (`heard_place`) the probe measured, through `heard_publisher_caller`
 //! (assumption var-option-heard-publisher, al-runner issue 8384; a parameter with members, a number a
-//! subscriber leaves outside it `heard_finals`; the call refuses when it ends in an error,
-//! `heard_publisher_error`), and refuses every other place. A publisher parameter without members is
-//! heard the same way for a codeunit publisher: its subscribers see the caller's members
-//! (`memberless_publisher_place`, assumption var-option-heard-memberless-publisher). A publisher that
+//! subscriber leaves outside it `heard_finals`), and refuses every other place. A subscriber without members, under a
+//! codeunit publisher with or without them, shows what the handed variable shows: one rule, `shown_members`, kept
+//! through a procedure's `var` parameter in `Frame::option_shown` and handed to the raise as `Captions` when it is a
+//! field's captions (assumptions var-option-heard-memberless-publisher and var-option-heard-memberless-subscriber).
+//! A write stays after an error in a subscriber (`error_write_kept`). A publisher that
 //! no subscriber hears (a `Manual` one counts only while bound) changes nothing:
 //! for the places `unheard_publisher_caller` names it returns the arguments whose write-back
-//! `interp.rs::write_backs` skips, and refuses every other place; and a memberless subscriber under a
-//! publisher with members unless the argument is a procedure's `var` parameter its caller handed a
-//! measured variable (`option_hops_of`, kept per frame in `Frame::option_hops`) or a measured variable
-//! handed directly (`memberless_subscriber_direct`). A memberless `var`
+//! `interp.rs::write_backs` skips, and refuses every other place. A memberless `var`
 //! parameter handed on to a `var` parameter with members: `carried.rs`. The static side is al-sema
 //! `lower/var_option_arg.rs`.
 
