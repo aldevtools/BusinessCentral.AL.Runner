@@ -463,6 +463,7 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
@@ -579,6 +580,11 @@ impl Session {
         }
         if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
+        }
+        drop(r);
+        match result {
+            Ok(_) => self.shown_vars_refreshed(st, method),
+            Err(_) => self.shown_vars_unmeasured(st),
         }
     }
 

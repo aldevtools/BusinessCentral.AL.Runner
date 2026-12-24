@@ -438,6 +438,7 @@ impl Session {
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
             today: Some(self.today_day_number()),
+            language: Some(self.global_language()),
             ..self.control_format(st, idx)?
         };
         let mut arg = args.first().cloned().unwrap_or(Value::Null);
@@ -448,6 +449,7 @@ impl Session {
         if from_variant && matches!(ty, RtType::Enum(_) | RtType::Option(_)) {
             self.variant_choice_text(st, idx, &ty, &mut arg)?;
         }
+        self.typed_date_entry(&ty, &arg, from_variant)?;
         // An Integer on an Enum control selects the value of that ordinal, also when its caption is blank (all spaces), although
         // that caption trims to '' and the empty text is refused: on a card with a row, for a control bound to a table field
         // and one bound to a page variable (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank
@@ -806,20 +808,8 @@ impl Session {
                         "a refused entry on a control bound to an expression of a page with no source table, of a type other than Decimal (the text is not pinned)",
                     );
                 }
-                // The message names an entry of up to 19 characters whole (pages/parts/
-                // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Card, corpus:"W2 Value Tests"/Duration_MoreOtherSpellings); an Enum entry of 25 keeps its first and last 8 around `...`
-                // (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`). Other lengths are not pinned.
-                let n = text.chars().count();
-                let named: String = if n <= 19 {
-                    text.to_string()
-                } else if n == 25 && matches!(ty, RtType::Enum(_)) {
-                    let chars: Vec<char> = text.chars().collect();
-                    format!(
-                        "{}...{}",
-                        chars[..8].iter().collect::<String>(),
-                        chars[n - 8..].iter().collect::<String>()
-                    )
-                } else {
+                let Some(named) = al_builtins::pagefmt::refused_entry_name(&text, &ty, &fmt) else {
+                    let n = text.chars().count();
                     return unsupported(format!(
                         "a refused entry of {n} characters (how the message shortens it is not pinned)"
                     ));
@@ -855,9 +845,9 @@ impl Session {
                     ));
                 }
                 // A DateTime adds that the date is not valid (corpus:"LT P106 TestField AsDateTime":
-                // P106_AsDateTime_Card, an ISO text on a table field).
+                // P106_AsDateTime_Card, an ISO text on a table field) or that the text is no DateTime (`typed_datetime.rs`).
                 if matches!(ty, RtType::DateTime) {
-                    msg.push_str(" The date is not valid.");
+                    msg.push_str(&format!(" {}", al_builtins::pagefmt::datetime_refusal(&text, &fmt)));
                 }
                 // A control bound to a variable raises TestValidation (corpus:"W2 Value Tests"/Date_IsoSpellings,
                 // Enum_VariableControl_*); one bound to a table field keeps the empty code.
