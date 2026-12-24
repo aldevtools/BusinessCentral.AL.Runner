@@ -1,2 +1,15 @@
 # key	entry
 # Review round 2 of issue 10640: the value matrix.
+N2 0::TextNumberFormat	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 1::EnumNameFormat	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 2::UnknownTextFormat	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 3::WideNumberFormat	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 6::BoolDocument	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 7::BoolProtection	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 8::NullAttachments	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 9::AttachmentName	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 10::AttachmentUnknown	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 11::AttachmentRelationship	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 12::AttachmentBadRelationship	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 14::ExcelUnknownMember	ASSUMED report-rendering-payload (corpus PR 2623)
+N2 15::PrintOnlyIfDetail	ASSUMED report-rendering-payload (corpus PR 2623)
