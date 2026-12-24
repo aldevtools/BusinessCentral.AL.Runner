@@ -12,10 +12,10 @@ use super::*;
 use crate::Frame;
 use crate::exec::BuiltinSite;
 use crate::globaltriggers::GlobalOp;
-use crate::hostvalues::{SYSTEM_ID, position_of};
 use crate::state::WriteOfAl;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::stream_cleared::{ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
+use al_builtins::value::DirtyBase;
 use al_ir as ir;
 
 /// Whether builtin `id` reads its Media or MediaSet receiver through [`Session::read_media_receiver`].
@@ -67,7 +67,8 @@ impl Session {
             return Ok(None);
         };
         let blank = matches!(recv, Some(Value::Guid(g)) if *g == [0; 16]);
-        // The probe's records are local variables.
+        // The probe's records are local variables. A `var` parameter is a local too: it is the caller's variable itself, a
+        // measured step of its own (corpus:"REC Audit Assign Tests"/Seed inserts the row its callers go on with).
         let into = match &**rec {
             ir::Place::Local(_) => self.imported_into(&r)?,
             _ => None,
@@ -93,16 +94,24 @@ impl Session {
     fn imported_into(&mut self, rec: &Rec) -> Result<Option<ImportedInto>, Signal> {
         let t = self.table(rec)?;
         let store_changes = self.store_changes(rec);
+        let initial = self.initial_fields(t.object as usize);
+        // Asked only after the variable's own Insert, which asked the global triggers of the table itself.
+        let own_row = !rec.borrow().temporary && rec.borrow().own_read.0.is_some();
+        let insert_ran_code = own_row && self.write_runs_code(&t, RecordOp::Insert)?;
         let r = rec.borrow();
         if !crate::assigned_audit::default_variable(&r) || r.position.is_some() || r.unpinned_buffer.is_some() {
             return Ok(None);
         }
-        // An Insert under way has given its record the SystemId.
-        let no_system_id =
-            position_of(&t, SYSTEM_ID).is_some_and(|i| matches!(&r.fields[i], Value::Guid(g) if *g == [0; 16]));
-        let never_stored = !r.inserted && r.row_origin.is_none() && no_system_id;
-        // Nothing but the variable's own `Insert()`: no other record method, Commit or write to the store after it.
+        // Only the key is assigned: every other field holds its initial value (the SystemId too, which an Insert under way
+        // has given its record).
+        let key = &t.keys[0];
+        let only_key = (0..r.fields.len()).all(|i| key.contains(&i) || r.fields[i].identical(&initial[i]));
+        let never_stored = !r.inserted && r.row_origin.is_none() && only_key;
+        // Nothing but the variable's own `Insert()`, which ran no AL code: no other record method, field write, Commit or write
+        // to the store after it.
         let own_insert = r.inserted
+            && !insert_ran_code
+            && matches!(r.is_dirty_base, DirtyBase::Synced)
             && r.own_read
                 .0
                 .as_ref()
@@ -113,6 +122,22 @@ impl Session {
             (true, true, false) => Some(ImportedInto::Temporary),
             _ => None,
         })
+    }
+
+    /// Whether no Commit ran and nothing was written to the store of `rec`'s table since `import`.
+    fn nothing_since_import(&mut self, rec: &Rec, import: &UncreatedImport) -> bool {
+        import.commits == self.commits && import.store_changes == self.store_changes(rec)
+    }
+
+    /// Whether an `Insert()` or `Modify()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
+    /// global trigger. Any other method: true.
+    fn write_runs_code(&mut self, t: &TableDef, method: RecordOp) -> Result<bool, Signal> {
+        let (global, before, after) = match method {
+            RecordOp::Insert => (GlobalOp::Insert, "onbeforeinsertevent", "onafterinsertevent"),
+            RecordOp::Modify => (GlobalOp::Modify, "onbeforemodifyevent", "onaftermodifyevent"),
+            _ => return Ok(true),
+        };
+        Ok(self.listened(t, before, None)? || self.listened(t, after, None)? || self.global_enabled(t, global)?)
     }
 
     /// The Media or MediaSet value at `place`, the receiver of builtin `id` ([`reads_imported_media`]): the field an import
@@ -127,16 +152,15 @@ impl Session {
             return self.read(place, f);
         };
         let record = self.read(base, f)?;
-        let marked = match &record {
-            Value::Record(r) => {
-                let s = r.borrow();
-                let measured = s.unpinned_buffer == Some(UNCREATED_IMPORT_BUFFER)
-                    && (s.uncreated_import.0).is_some_and(|i| i.field == *field && i.measures_read(id));
-                measured.then(|| r.clone())
+        let noted = match &record {
+            Value::Record(r) if r.borrow().unpinned_buffer == Some(UNCREATED_IMPORT_BUFFER) => {
+                r.borrow().uncreated_import.0.map(|i| (r.clone(), i))
             }
             _ => None,
         };
-        let Some(r) = marked else {
+        let Some((r, _)) =
+            noted.filter(|(r, i)| i.field == *field && i.measures_read(id) && self.nothing_since_import(r, i))
+        else {
             return self.read_record_field(record, *field);
         };
         r.borrow_mut().unpinned_buffer = None;
@@ -158,17 +182,9 @@ impl Session {
         let Some(import) = std::mem::take(&mut rec.borrow_mut().uncreated_import).0 else {
             return Ok(None);
         };
-        let (of_al, global, events) = match method {
-            RecordOp::Insert => (
-                WriteOfAl::Insert,
-                GlobalOp::Insert,
-                ["onbeforeinsertevent", "onafterinsertevent"],
-            ),
-            RecordOp::Modify => (
-                WriteOfAl::Modify,
-                GlobalOp::Modify,
-                ["onbeforemodifyevent", "onaftermodifyevent"],
-            ),
+        let of_al = match method {
+            RecordOp::Insert => WriteOfAl::Insert,
+            RecordOp::Modify => WriteOfAl::Modify,
             _ => return Ok(None),
         };
         let statement = args.is_empty()
@@ -176,15 +192,11 @@ impl Session {
             && !self.through_recordref
             && self.tx.write_of_al == Some(of_al)
             && self.tx.try_depth == 0;
-        let nothing_between = import.commits == self.commits && import.store_changes == self.store_changes(rec);
-        if !import.measures_write(method) || !statement || !nothing_between {
+        if !import.measures_write(method) || !statement || !self.nothing_since_import(rec, &import) {
             return Ok(None);
         }
         let t = self.table(rec)?;
-        if self.listened(&t, events[0], None)?
-            || self.listened(&t, events[1], None)?
-            || self.global_enabled(&t, global)?
-        {
+        if self.write_runs_code(&t, method)? {
             return Ok(None);
         }
         let mark = rec.borrow_mut().unpinned_buffer.take();

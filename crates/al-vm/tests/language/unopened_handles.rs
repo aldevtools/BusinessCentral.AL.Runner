@@ -236,6 +236,16 @@ fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse()
             "GR.Id := 1; G := GR.Pic.ImportStream(InS, 'icon');",
             "B := GR.Pic.HasValue();",
         ),
+        (
+            "R.Id := 1; R.Insert(); R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("T.Name := 'x'; G := T.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
+        ("R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');", "R.Insert();"),
         // The three argument form is measured for its answer only, on a new record.
         (
             "G := R.Pic.ImportStream(InS, 'icon', 'image/png');",
@@ -265,6 +275,9 @@ fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse()
         (new, "R.Insert(); B := R.Pic.HasValue();"),
         (inserted, "R.Modify(); B := R.Pic.HasValue();"),
         (new, "R.Name := 'x'; R.Insert();"),
+        (new, "Commit(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); R.Insert();"),
         (new, "Commit(); R.Insert();"),
         (inserted, "Commit(); R.Modify();"),
         (inserted, "R.Modify(); R.Modify();"),
