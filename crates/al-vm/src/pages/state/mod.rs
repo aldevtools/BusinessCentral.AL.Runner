@@ -511,6 +511,12 @@ pub struct PageState {
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
+    /// The test made a call on a new line that the caption cells of a standalone ListPart do not make there
+    /// (`listpart_own_caption.rs` `note_new_line_call`); an open clears it.
+    pub unmeasured_new_line_call: bool,
+    /// The test moved on this page or called New() since it opened: a filter after that is unmeasured there
+    /// (`listpart_own_caption.rs` `note_new_line_call`).
+    pub moved_since_open: bool,
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
@@ -1652,6 +1658,8 @@ impl PageState {
         self.object_opened_before = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.unmeasured_new_line_call = false;
+        self.moved_since_open = false;
         self.first_last_stay = false;
         self.hand_on_move = Default::default();
         self.hand_on_invokes = 0;
