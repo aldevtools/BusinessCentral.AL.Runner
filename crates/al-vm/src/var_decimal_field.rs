@@ -428,8 +428,9 @@ impl Session {
 
     /// The bindings of the parameters of subscriber `subscriber` of a raise whose bound publisher parameters are `publisher`
     /// ([`Session::publisher_bound_fields`]); `map` gives the publisher parameter of each subscriber parameter. The record of
-    /// each parameter by reference goes to every subscriber. The Decimal bindings are measured for a subscriber in a codeunit, with the one attribute `EventSubscriber`, and the `var` Decimal parameter (codeunit 73115,
-    /// one subscriber per event). Each keeps the field's value of the publisher's binding.
+    /// each parameter by reference goes to every subscriber. The Decimal bindings are measured for a subscriber in a
+    /// codeunit, with the one attribute `EventSubscriber`, and the `var` Decimal parameter (codeunit 73115, one subscriber
+    /// per event). Each keeps the field's value of the publisher's binding.
     /// Called for every subscriber of the raise: each publisher parameter it reaches is marked written, so a later
     /// subscriber keeps main's store (the earlier one may have written it).
     pub(crate) fn subscriber_bound_fields(

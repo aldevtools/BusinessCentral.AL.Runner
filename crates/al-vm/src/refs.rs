@@ -2000,7 +2000,7 @@ impl Session {
                         kind,
                     )?;
                     crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
-                    r.load.write_mark = al_builtins::value::WriteMark::Written;
+                    crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2133,7 +2133,7 @@ impl Session {
                 }
                 self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
-                rec.borrow_mut().load.write_mark = al_builtins::value::WriteMark::Written;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 Ok(Value::Boolean(true))
             }
             "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),

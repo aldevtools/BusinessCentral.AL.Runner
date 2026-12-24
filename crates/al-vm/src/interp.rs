@@ -1844,7 +1844,7 @@ impl Session {
         r.touched = true;
         r.assigned |= written;
         if written {
-            r.load.write_mark = al_builtins::value::WriteMark::Written;
+            crate::partial::note_buffer_write(&mut r);
         } else {
             r.load.write_mark.handed_back();
         }
