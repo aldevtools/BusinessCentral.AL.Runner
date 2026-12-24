@@ -1941,3 +1941,17 @@ fn a_query_filter_keeps_the_call_that_set_it() {
         }
     }
 }
+
+#[test]
+fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
+    let mut f = fx();
+    f.run("FillTemps");
+    record_of(f.get("T1"))
+        .borrow_mut()
+        .fields
+        .set_value_mark(Some((0, al_builtins::assumptions::Assumption::CdsTableObjectSubtype)));
+    match refused(&mut f) {
+        NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
+        other => panic!("{other:?}"),
+    }
+}

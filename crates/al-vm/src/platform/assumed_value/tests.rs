@@ -67,3 +67,30 @@ fn a_freed_table_takes_its_marks_along() {
     assert!(marks.rows(1).is_empty());
     assert_eq!(marks.get(2, &key(11)), Some((2, WITHOUT_FIELD)));
 }
+
+/// The platform table is known by its object id: an app's own table of the same name has no assumed column, with or without
+/// a field of the platform table's Object Subtype number.
+#[test]
+fn an_apps_own_table_named_like_a_platform_table_has_no_assumed_column() {
+    let l = al_testkit::compile(
+        r#"
+table 50100 AllObjWithCaption
+{
+    fields { field(1; "Object Type"; Integer) { } field(30; "Object Subtype"; Text[30]) { } }
+}
+table 50101 Field { fields { field(1; TableNo; Integer) { } field(22; RelationFieldNo; Integer) { } } }
+"#,
+    );
+    let own: Vec<_> = l
+        .program
+        .objects
+        .heads()
+        .iter()
+        .filter(|o| matches!(o.id, Some(50100 | 50101)))
+        .collect();
+    assert_eq!(own.len(), 2);
+    for o in own {
+        assert!(o.table.is_some(), "{}", o.name);
+        assert_eq!(assumed_column_of(o), None, "{}", o.name);
+    }
+}
