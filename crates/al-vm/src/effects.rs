@@ -22,7 +22,7 @@ use std::collections::HashSet;
 
 mod open_risk;
 mod table_write;
-pub(crate) use table_write::{root, touches_rec};
+pub(crate) use table_write::{Writes, root, touches_rec};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -169,7 +169,7 @@ struct Walk<'a> {
     /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
     dialog: Option<String>,
     /// The walk of [`Engine::row_code_writes`] (`table_write.rs`): the table whose rows it watches.
-    watch: Option<table_write::Watch>,
+    watch: Option<table_write::Watch<'a>>,
 }
 
 impl<'a> Walk<'a> {
@@ -488,6 +488,7 @@ impl Walk<'_> {
                 self.expr(e, at, inst)
             }
             Stmt::Expr(e) => self.expr(e, at, inst),
+            Stmt::If(Expr::Load(Place::Global(g)), _, b) if self.switched_off(at.0, *g) => self.stmts(b, at, inst),
             Stmt::If(c, a, b) => {
                 self.expr(c, at, inst)?;
                 let guarded = !self.strict && at == self.top && self.reads_rec_and_constants_only(c, at.0);

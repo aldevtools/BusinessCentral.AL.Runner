@@ -39,9 +39,9 @@
 //!   second block (2580 Act99_block_ins, Act99_block_flip), leaving as many rows or one more, and holds the row the action
 //!   inserted; from row 2 of 30 rows leaving 30 rows (2190 Actions30_FlipEdit); and a 30-row tree from row 1 leaving 30 rows
 //!   after its OnAfterGetCurrRecord (TreeAction30_FlipEdit). Every other refresh keeps main's rows
-//!   (`leave_the_rows_read_on_to_main`), and so does the refresh of a page whose row trigger writes the source table;
-//! - OnAfterGetRecord's Insert, Modify, Delete and DeleteAll on another table, direct and through a codeunit, run for every row
-//!   read, repeats included, after OpenEdit and after Last (2509 OtherTable_Insert_Direct30, OtherTable_Insert_Callee60,
+//!   (`leave_the_rows_read_on_to_main`), and so does the refresh of a page whose row trigger writes any table;
+//! - on a flat list, the page's own OnAfterGetRecord's Insert, Modify, Delete and DeleteAll on another table, direct and
+//!   through a codeunit, run for every row read, repeats included, after OpenEdit and after Last (2509 OtherTable_Insert_Direct30, OtherTable_Insert_Callee60,
 //!   OtherTable_Modify_Direct60, OtherTable_Modify_Callee60, OtherTable_Delete_Direct60, OtherTable_Delete_Callee60,
 //!   OtherTable_DeleteAll_Direct60, OtherTable_DeleteAll_Callee60);
 //! - writes of the source table by the page's OnAfterGetRecord leave the number of runs as it is, rows read after the write
@@ -67,7 +67,9 @@
 //! modal or lookup page, and an open after other calls keep main's read. So do the shapes no measured page has
 //! (`page_facts_as_measured`, `row_triggers`): Editable, DelayedInsert or AutoSplitKey on the page, an Editable
 //! repeater, a FlowField in it, a control of a page extension on a tree, and a row trigger, a procedure it calls or a
-//! subscriber that moves or changes Rec or may change the source table (`effects/table_write.rs`).
+//! subscriber that moves or changes Rec or may change the source table other than as measured (`effects/table_write.rs`), a
+//! tree whose row triggers write a table, OnAfterGetCurrRecord, an extension or a subscriber that writes one, and a List of the
+//! shape main grows one block on (`grow_block.rs`).
 //! Entry points: `open_reads_on_flat` (by `populate_window_in_view`), `open_reads_on_tree` (by
 //! `page_first_row_from`), `last_after_one_block_read_on` and `next_onto_the_last_row_held` (by `move_in_client_rows`),
 //! `read_on_after_the_refresh` (by `read_list_again_from_row_in_view`) and `tree_reads_on_after_the_refresh` (by `run_refresh`).
@@ -77,7 +79,7 @@ use super::pinned_shape::TestCall;
 use super::state::OpenReadOn;
 use super::state::row_block::{is_a_load, load_size};
 use super::*;
-use crate::effects::{root, touches_rec};
+use crate::effects::{Writes, root, touches_rec};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -143,10 +145,17 @@ impl Session {
         }
         match self.row_triggers(st) {
             RowTriggers::Unmeasured => return Ok(false),
-            // Writes of the source table are measured on a flat list the test opened, in its primary key, ascending and
-            // unfiltered (corpus PR 2580 DirectMod30_OpenLast); a tree, a filter and any other view keep main's read.
+            // Writes of another table are measured on flat lists (corpus PR 2509), writes of the source table on a flat list the
+            // test opened, in its primary key, ascending and unfiltered (corpus PR 2580 DirectMod30_OpenLast); a tree, a filter
+            // and any other view keep main's read.
+            RowTriggers::WritesOther if !flat => return Ok(false),
             RowTriggers::WritesSource if !flat || !self.reads_the_whole_table_as_opened(st) => return Ok(false),
-            RowTriggers::WritesSource | RowTriggers::Reads => {}
+            RowTriggers::WritesOther | RowTriggers::WritesSource | RowTriggers::Reads => {}
+        }
+        // A List of the shape main grows one block on keeps main's rows: only a StyleExpr can make such a page read on, and
+        // none was measured there (`grow_block.rs` `page_grows_one_block`).
+        if self.page_grows_one_block(st)? {
+            return Ok(false);
         }
         // The view of a flat list: in any key, either order, filtered in group 0 on a field of the primary key or not at all
         // (corpus PR 2180 ViewedRange, ViewedDescending, ViewedRankKey `open`, Flat60_Filter `filter`); the cut of a tree is its
@@ -274,9 +283,10 @@ impl Session {
     /// OnAfterGetCurrRecordEvent subscribers. The read on steps from the row such a trigger leaves
     /// (`read_on_from_the_last_row_held`), so a trigger that calls a method of Rec other than `Validate`, writes it, hands it on
     /// by `var`, runs ClearAll or raises an event of its own someone subscribes to is `Unmeasured`, and so is anything reachable
-    /// from those triggers that the walk cannot follow (`effects/table_write.rs`). The measured writes of the source table
-    /// (corpus PR 2580) are the page's own OnAfterGetRecord's: from OnAfterGetCurrRecord, an extension or a subscriber they are
-    /// `Unmeasured` too.
+    /// from those triggers that the walk cannot follow (`effects/table_write.rs`). The measured writes (corpus PR 2509 of
+    /// another table, PR 2580 of the source table) are the page's own OnAfterGetRecord's: from OnAfterGetCurrRecord, an
+    /// extension or a subscriber they are `Unmeasured` too. A write behind a switch that is off now is none (the trace the
+    /// pinned trees log to, corpus PR 2147).
     fn row_triggers(&self, st: &St) -> RowTriggers {
         let code = self.row_code(st, &["onaftergetrecord", "onaftergetcurrrecord"]);
         let engine = self.engine();
@@ -311,16 +321,19 @@ impl Session {
             .filter(|(n, _)| n.as_str() == "onaftergetrecord")
             .map(|(_, r)| (object, *r))
             .collect();
+        let off = |o: usize, g: usize| matches!(self.single_global(o, g), None | Some(Value::Boolean(false)));
+        let writes = |o: usize, r: usize| engine.row_code_writes(o, r, source, &off);
         let mut found = RowTriggers::Reads;
         for &(o, r) in code.page_side.iter().chain(&code.subscribers) {
-            match engine.row_code_writes(o, r, source) {
+            match writes(o, r) {
                 None => return RowTriggers::Unmeasured,
-                Some(false) => {}
-                Some(true) => found = RowTriggers::WritesSource,
+                Some(w) if w.source => found = RowTriggers::WritesSource,
+                Some(w) if w.other && found == RowTriggers::Reads => found = RowTriggers::WritesOther,
+                Some(_) => {}
             }
         }
         // A write is served only when the page's own OnAfterGetRecord is what reaches it.
-        if found == RowTriggers::WritesSource {
+        if found != RowTriggers::Reads {
             let others = self.row_code(st, &["onaftergetcurrrecord"]);
             let ext = page_of(&engine, st)
                 .ext_triggers
@@ -334,7 +347,7 @@ impl Session {
                 .chain(&code.subscribers)
                 .copied()
                 .chain(ext)
-                .any(|(o, r)| engine.row_code_writes(o, r, source) != Some(false));
+                .any(|(o, r)| writes(o, r) != Some(Writes::default()));
             if writes_elsewhere || page_agr.is_empty() {
                 return RowTriggers::Unmeasured;
             }
@@ -645,10 +658,12 @@ impl Session {
 
     /// Before the refresh after an action reads the rows again: a list whose open read on gets main's rows first when the refresh
     /// is not one the cells measure (`read_on_after_the_refresh`), so main's code reads them as main does. Measured: a Worksheet
-    /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose view the action left as it was, on
-    /// row 1 (Code '10', `M10`) of 60 rows of which it holds the 40 its open read, after inserting 1 row (corpus PR 2190 Actions60_InsertBefore, Actions60_InsertAmong,
-    /// Actions60_InsertAfter), on row 2 (Code '20', `M20`) of 30 rows leaving 30 rows (Actions30_FlipEdit), and a 30-row tree with
-    /// TreeInitialState ExpandAll on row 1 (Code '10', `M10`) leaving 30 rows (TreeAction30_FlipEdit).
+    /// with OnAfterGetCurrRecord, without OnFindRecord and OnNextRecord, not a part, whose row triggers write no row and whose
+    /// view the action left as it was:
+    /// - on row 1 of 60 rows (right after the open, after a second block or after Last) or of 99 rows (after a second block),
+    ///   leaving as many rows or one more (corpus PR 2190 Actions60_InsertBefore; PR 2580 Act60_block_flip, Act99_block_ins);
+    /// - on row 2 of 30 rows leaving 30 rows (PR 2190 Actions30_FlipEdit);
+    /// - a 30-row tree with TreeInitialState ExpandAll on row 1 leaving 30 rows (PR 2190 TreeAction30_FlipEdit).
     pub(super) fn leave_an_unmeasured_refresh_to_main(&mut self, st: &St) -> Result<(), Signal> {
         if st.borrow().open_read_on == OpenReadOn::No {
             return Ok(());
@@ -693,7 +708,7 @@ impl Session {
                     }
                 }
         };
-        // A row trigger that writes the source table together with an action is not measured (corpus PR 2580).
+        // A row trigger that writes a table together with an action is not measured (corpus PR 2509, PR 2580).
         let measured = on_a_measured_row
             && self.row_triggers(st) == RowTriggers::Reads
             && st.borrow().host.is_none()
@@ -855,6 +870,7 @@ fn noted_if_it_ends_with_an_error(read: Result<(), Signal>) -> Result<(), Signal
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RowTriggers {
     Reads,
+    WritesOther,
     WritesSource,
     Unmeasured,
 }

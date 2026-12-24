@@ -9,31 +9,78 @@
 //! whose handler runs, a subscribed event, a routine without a body) is not followed.
 
 use super::open_risk::RECORD_CAPTION_READ;
-use super::{Inst, Walk, collection_read, plain_builtin};
+use super::{Inst, Walk, collection_read, plain_builtin, stmts_keep_local};
 use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
 
-/// The table a walk watches, and whether it met a measured write of its rows.
-pub(crate) struct Watch {
+/// The table a walk watches, and what it met.
+pub(crate) struct Watch<'a> {
     source: u32,
-    wrote: bool,
+    writes: Writes,
+    /// Whether global `g` of SingleInstance codeunit `o` is a switch that is off now: `if <it> then` runs nothing.
+    off: &'a dyn Fn(usize, usize) -> bool,
+    /// The switches the walk left a branch out for, as (object, global).
+    skipped: Vec<(usize, usize)>,
+}
+
+/// The measured writes a run may make: of rows of the watched table, and of rows of another table.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Writes {
+    pub source: bool,
+    pub other: bool,
 }
 
 impl Engine {
-    /// Whether a run of routine `routine` of object `object` writes rows of table `source`, by the measured writes only
-    /// (`Some(false)`: it writes none); `None` when it may do anything else to them or runs code this walk cannot follow.
-    /// Writes to variables are not rows and count for nothing here.
-    pub(crate) fn row_code_writes(&self, object: usize, routine: usize, source: u32) -> Option<bool> {
+    /// The rows a run of routine `routine` of object `object` writes, by the measured writes only, table `source` apart from
+    /// every other; `None` when it may do anything else to them or runs code this walk cannot follow. Writes to variables are
+    /// not rows and count for nothing here. A branch behind a switch `off` reports is left out (the trace of the pinned trees,
+    /// corpus PR 2147, inserts its row only when switched on), unless the run itself may set that switch.
+    pub(crate) fn row_code_writes(
+        &self,
+        object: usize,
+        routine: usize,
+        source: u32,
+        off: &dyn Fn(usize, usize) -> bool,
+    ) -> Option<Writes> {
         let mut w = Walk::new(self, false, (object, routine));
-        w.watch = Some(Watch { source, wrote: false });
+        w.watch = Some(Watch {
+            source,
+            writes: Writes::default(),
+            off,
+            skipped: Vec::new(),
+        });
         w.routine(object, routine, Inst::Transient).ok()?;
-        w.watch.map(|watch| watch.wrote)
+        let watch = w.watch?;
+        let sets_a_switch = watch.skipped.iter().any(|&(object, global)| {
+            let is_switch = |p: &Place| matches!(root(p), Place::Global(g) if *g == global);
+            w.seen.iter().filter(|(o, _, _)| *o == object).any(|&(o, r, _)| {
+                let body = self.program.objects[o].routines[r].body.stmts();
+                !stmts_keep_local(body, &is_switch) || super::call_may_write_global(body, &is_switch)
+            })
+        });
+        (!sets_a_switch).then_some(watch.writes)
     }
 }
 
 impl Walk<'_> {
+    /// Whether the watching walk leaves out the `then` branch of `if <global>`: a switch of a SingleInstance codeunit that is
+    /// off now.
+    pub(super) fn switched_off(&mut self, object: usize, global: usize) -> bool {
+        if !self.single_instance(object) {
+            return false;
+        }
+        let Some(watch) = self.watch.as_mut() else {
+            return false;
+        };
+        let off = (watch.off)(object, global);
+        if off {
+            watch.skipped.push((object, global));
+        }
+        off
+    }
+
     /// A builtin of the watching walk: let through, noted as a write of the watched table, or `Err`.
     pub(super) fn watched_builtin(
         &mut self,
@@ -73,30 +120,31 @@ impl Walk<'_> {
             return refused();
         }
         let watched = Some(table) == source;
-        let writes = match id.name() {
+        let (writes_source, writes_other) = match id.name() {
             // Another table: Insert, Modify, Delete and DeleteAll without arguments (2509 OtherTable_Insert_Direct30,
             // OtherTable_Insert_Callee60, OtherTable_Modify_Direct60, OtherTable_Modify_Callee60, OtherTable_Delete_Direct60,
             // OtherTable_Delete_Callee60, OtherTable_DeleteAll_Direct60, OtherTable_DeleteAll_Callee60).
             "Record.Insert#1" | "Record.Modify#1" | "Record.Delete#1" | "Record.DeleteAll#1"
                 if !watched && args.is_empty() =>
             {
-                false
+                (false, true)
             }
             // The watched table: Modify (2580 DirectMod30_OpenLast, DirectMod60_OpenLast), DeleteAll from a codeunit
             // (RunIdDelAll30_OpenLast, RunIdWipe30_OpenLast) and Truncate (TruncLater30_OpenLast, TruncAll30_OpenLast).
-            "Record.Modify#1" if watched && args.is_empty() => true,
+            "Record.Modify#1" if watched && args.is_empty() => (true, false),
             "Record.DeleteAll#1"
                 if watched && args.is_empty() && self.engine.program.objects[at.0].kind == ObjKind::Codeunit =>
             {
-                true
+                (true, false)
             }
-            "Record.Truncate#1" if watched && args.is_empty() => true,
+            "Record.Truncate#1" if watched && args.is_empty() => (true, false),
             // Validate of the watched table's own OnValidate (2580 ValidateMod30_OpenLast).
             "Record.Validate#1" if watched => return self.on_validate(table, args).map_or_else(refused, Ok),
             _ => return refused(),
         };
         if let Some(watch) = self.watch.as_mut() {
-            watch.wrote |= writes;
+            watch.writes.source |= writes_source;
+            watch.writes.other |= writes_other;
         }
         Ok(())
     }
@@ -163,8 +211,8 @@ impl Walk<'_> {
         }
     }
 
-    /// Walks the OnValidate the field runs: a field in no key, without table extension triggers, whose own trigger calls no
-    /// procedure and leaves its Rec as it is. `None` for any other.
+    /// Walks the OnValidate the field runs: a field in no key, without table extension triggers, whose own trigger modifies a
+    /// row of the table (2580 ValidateMod30_OpenLast), calls no procedure and leaves its Rec as it is. `None` for any other.
     fn on_validate(&mut self, table: u32, args: &[Arg]) -> Option<()> {
         let Some(Arg::Value(Expr::Const(Const::FieldPos(pos)))) = args.first() else {
             return None;
@@ -181,10 +229,18 @@ impl Walk<'_> {
         let (object, routine) = field.on_validate?;
         let o = &self.engine.program.objects[object];
         let body = o.routines.get(routine)?.body.stmts();
-        let mut calls = false;
-        al_ir::types::for_each_expr_post(body, &mut |e| calls |= matches!(e, Expr::Call { .. }));
+        let (mut calls, mut modifies) = (false, false);
+        al_ir::types::for_each_expr_post(body, &mut |e| match e {
+            Expr::Call { .. } => calls = true,
+            Expr::Builtin { id, receiver, args, .. } if id.name() == "Record.Modify#1" && args.is_empty() => {
+                modifies |= receiver
+                    .as_deref()
+                    .is_some_and(|r| self.record_table(r, (object, routine)) == Some(table));
+            }
+            _ => {}
+        });
         let own_rec = |p: &Place| matches!(p, Place::Global(g) if Some(*g) == o.rec_slot);
-        if calls || touches_rec(body, &own_rec, false) {
+        if calls || !modifies || touches_rec(body, &own_rec, false) {
             return None;
         }
         self.routine(object, routine, Inst::Transient).ok()
@@ -195,7 +251,7 @@ impl Walk<'_> {
 /// it, hands it or a field of it on by `var`, or runs ClearAll. `but_validate`: `Validate` on it is left to the watching walk.
 pub(crate) fn touches_rec(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool, but_validate: bool) -> bool {
     let rooted = |p: &Place| is_rec(root(p));
-    if !super::stmts_keep_local(body, &rooted) {
+    if !stmts_keep_local(body, &rooted) {
         return true;
     }
     let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if rooted(p));
