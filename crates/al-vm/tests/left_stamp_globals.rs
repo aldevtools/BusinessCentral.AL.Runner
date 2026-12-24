@@ -51,8 +51,18 @@ report 50103 Rep
     end;
 }
 
+table 50106 Row
+{
+    fields { field(1; Id; Integer) { } }
+}
+
 page 50105 Pg
 {
+    SourceTable = Row;
+
+    procedure Hello()
+    begin
+    end;
 }
 
 codeunit 50102 Memo
@@ -68,6 +78,8 @@ codeunit 50102 Memo
         Tp: TestPage Pg;
         TpAlias: TestPage Pg;
         Refs: array[2] of RecordRef;
+        Pv: Page Pg;
+        PvAlias: Page Pg;
 
     procedure Touch()
     begin
@@ -114,6 +126,28 @@ codeunit 50102 Memo
     begin
         TpAlias := Tp;
     end;
+
+    procedure CallPageVar()
+    begin
+        Pv.Hello();
+    end;
+
+    procedure LookupPageVar()
+    begin
+        Pv.LookupMode(true);
+    end;
+
+    procedure ViewPageVar()
+    var
+        Row: Record Row;
+    begin
+        Pv.SetTableView(Row);
+    end;
+
+    procedure SharePageVar()
+    begin
+        PvAlias := Pv;
+    end;
 }
 
 codeunit 50104 Driver
@@ -127,6 +161,10 @@ codeunit 50104 Driver
     procedure ShareRef() var M: Codeunit Memo; begin M.ShareRef(); end;
     procedure OpenPage() var M: Codeunit Memo; begin M.OpenPage(); end;
     procedure SharePage() var M: Codeunit Memo; begin M.SharePage(); end;
+    procedure CallPageVar() var M: Codeunit Memo; begin M.CallPageVar(); end;
+    procedure LookupPageVar() var M: Codeunit Memo; begin M.LookupPageVar(); end;
+    procedure ViewPageVar() var M: Codeunit Memo; begin M.ViewPageVar(); end;
+    procedure SharePageVar() var M: Codeunit Memo; begin M.SharePageVar(); end;
 }
 "#;
 
@@ -215,13 +253,31 @@ fn a_never_opened_record_ref_global_is_no_change_unless_shared() {
 }
 
 // A TestPage the SingleInstance codeunit holds and never opened is what the variable was declared as: no change
-// (corpus:CrmTableTriggers.al:126-139). One that was opened, or that a second variable holds, is a change.
+// (at corpus ae228e042, CrmTableTriggers.al:126-139 runs beside the `TestPage` global of FailedInsertDatabaseHookEffects.al:98).
+// One that was opened, or that a second variable holds, is a change.
 #[test]
 fn a_never_opened_test_page_global_is_no_change_unless_opened_or_shared() {
     for made in [true, false] {
         assert!(memo_change("Touch", made).is_empty(), "made before: {made}");
         assert!(memo_change("OpenPage", made).contains(&5), "made before: {made}");
         assert!(memo_change("SharePage", made).contains(&6), "made before: {made}");
+    }
+}
+
+// A `Page` variable holds the same value as a `TestPage` one (al-builtins `value.rs`): one no call has touched is what was
+// declared (at corpus ae228e042, CrmTableTriggers.al:126-139 measures it beside a `TestPage` global). A procedure call, a
+// setting, a table view or a second holder is a change.
+#[test]
+fn an_untouched_page_variable_global_is_no_change_until_a_call_or_a_second_holder() {
+    for watched in [false, true] {
+        for made in [true, false] {
+            let changed = |routine| memo_left_in(routine, made, watched).0;
+            let touch = changed("Touch");
+            assert!(!touch.contains(&8) && !touch.contains(&9), "made {made}, watched {watched}");
+            for routine in ["CallPageVar", "LookupPageVar", "ViewPageVar", "SharePageVar"] {
+                assert!(changed(routine).contains(&8), "{routine}: made {made}, watched {watched}");
+            }
+        }
     }
 }
 

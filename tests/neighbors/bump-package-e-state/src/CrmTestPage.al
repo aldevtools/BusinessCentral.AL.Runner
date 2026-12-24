@@ -175,3 +175,39 @@ codeunit 50135 "NB CRM Control Tests"
     end;
 }
 
+
+codeunit 50125 "NB Holder PageVariable"
+{
+    SingleInstance = true;
+
+    var
+        Held: Page "NB Empty";
+
+    procedure Touch()
+    begin
+    end;
+}
+
+codeunit 50129 "NB CRM PageVariable Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CrmInsert_PageVariableNeverUsed()
+    var
+        T: Record "NB CRM Thing";
+        Holder: Codeunit "NB Holder PageVariable";
+    begin
+        Holder.Touch();
+        if HasTableConnection(TableConnectionType::CRM, 'nb') then
+            UnregisterTableConnection(TableConnectionType::CRM, 'nb');
+        RegisterTableConnection(TableConnectionType::CRM, 'nb', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'nb');
+        T.ThingId := CreateGuid();
+        T.Insert(true);
+        UnregisterTableConnection(TableConnectionType::CRM, 'nb');
+        if T.Note <> 'insert trigger' then
+            Error('note %1', T.Note);
+    end;
+}

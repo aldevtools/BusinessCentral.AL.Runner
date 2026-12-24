@@ -302,18 +302,20 @@ const SUBSCRIBER_ROW_TABLES: [SubscriberRowTable; 2] = [
     // `SalesHeader_DeleteAll_SubscriberAssigns` :2557, `SalesHeader_DeleteAll_SubscriberValidates` :2574,
     // `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51| x=XOV51|XOVA1|`, the row as read.
     SubscriberRowTable { table: 36, acts: true },
-    // Purchase Header: `PurchaseHeader_DeleteAll` :395 (`PH.INC r=XOV51| x=XOV51|XOVA1|` :411) runs beside a subscriber of
-    // another app that does nothing to Rec there: tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042. One
-    // that only reads a field of Rec is served as that one, a chain of two measured steps: reading is no act on Purchase
-    // Header (`PurchaseHeader_Delete_True_SubReadsField`, XRecMsTablesTests.al:2862, a `Delete(true)`), and a reading
-    // subscriber in a `DeleteAll` leaves the row as read (`SalesHeader_DeleteAll_SubscriberReads`,
+    // Purchase Header: `PurchaseHeader_DeleteAll` :395 (`PH.INC r=XOV51| x=XOV51|XOVA1|` :411) runs beside a subscriber
+    // outside Microsoft's apps (the cell's is in another app) that does nothing to Rec there:
+    // tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042. One that only reads a field of Rec is served
+    // as that one, a chain of two measured steps: reading is no act on Purchase Header
+    // (`PurchaseHeader_Delete_True_SubReadsField`, XRecMsTablesTests.al:2862 at corpus ae228e042, a `Delete(true)`),
+    // and a reading subscriber in a `DeleteAll` leaves the row as read (`SalesHeader_DeleteAll_SubscriberReads`,
     // XRecOwnValidateTests.al:2594, Sales Header).
     SubscriberRowTable { table: 38, acts: false },
 ];
 
 /// The filters of the caller of a `DeleteAll` in the cells of XRecOwnValidateTests.al that run on a table the corpus
 /// app's `OnBeforeDeleteEvent` subscriber ("LT XOV Del Subs", XRecOwnValidateObjects.al:1732-1876) subscribes to: "LT XOV
-/// T0", T1, TV, TV1, S0, S1 and Sales Header, and on Purchase Header, where another app's runs
+/// T0", T1, TV, TV1, S0, S1 and Sales Header, and on Purchase Header, where one outside
+/// Microsoft's apps runs (the cell's is in another app, XsvXbSubs.al:169-177)
 /// ([`SUBSCRIBER_ROW_TABLES`], [`subscriber_caller`]). Every other caller keeps main's answer where such a subscriber runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SubscriberCaller {
@@ -1218,7 +1220,9 @@ impl Session {
         let as_t_cells = t_layout && !c.temporary;
         // An OnBeforeDeleteEvent subscriber outside Microsoft's apps: the corpus app's ("LT XOV Del Subs",
         // XRecOwnValidateObjects.al:1732-1876) runs on every row of the T0, T1, TV, TV1, S0,
-        // S1 and Sales Header cells (another app's on Purchase Header, `SUBSCRIBER_ROW_TABLES`), doing nothing to Rec
+        // S1 and Sales Header cells (a subscriber outside
+        // Microsoft's apps on Purchase Header, `SUBSCRIBER_ROW_TABLES`; the cell's is in another app,
+        // XsvXbSubs.al:169-177), doing nothing to Rec
         // outside the SB cells: under the callers of `SubscriberCaller`,
         // also on a temporary record (`T0_DeleteAll_Range_Temporary` :1012) and in a row that entered with an earlier
         // row's view (`TV_DeleteAll_SetFilterInTrigger` :1718, row 2). Its acts on Rec (`write_call_xrec.rs`

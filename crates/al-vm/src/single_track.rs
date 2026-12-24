@@ -125,7 +125,7 @@ enum Start {
     Handle(std::rc::Weak<dyn std::any::Any>),
 }
 
-/// The handle of `v`, held weakly, for the kinds whose holders are counted.
+/// The handle of `v`, held weakly, for every kind `at_declared` counts.
 fn weak_handle(v: &Value) -> Option<std::rc::Weak<dyn std::any::Any>> {
     fn weak<T: 'static>(rc: &Rc<T>) -> std::rc::Weak<dyn std::any::Any> {
         let weak: std::rc::Weak<T> = Rc::downgrade(rc);

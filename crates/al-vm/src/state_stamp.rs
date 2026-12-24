@@ -341,9 +341,10 @@ impl Session {
                         (fp, left)
                     }
                 };
-                // A value with no arm of its own in `at_declared` (not a record, codeunit, array or library value) and a
-                // comparable fingerprint holds what the fresh one holds exactly when the two fingerprints are equal, and
-                // takes its own fingerprint either way (`left_fp` of a value with a comparable fingerprint is that one).
+                // A value with no arm of its own in `at_declared` (not a record, codeunit, array or library value; a
+                // page has an arm and no comparable fingerprint, so it goes there too) and a comparable fingerprint
+                // holds what the fresh one holds exactly when the two fingerprints are equal, and takes its own
+                // fingerprint either way (`left_fp` of a value with a comparable fingerprint is that one).
                 let own = (!matches!(
                     v,
                     Value::Record(_) | Value::Codeunit(_) | Value::Array(_) | Value::Library(..)
@@ -412,8 +413,8 @@ impl Session {
     /// for a record also the same view (key, sort order, filter group, load and calculated fields, read isolation, security
     /// filtering, company, marks) and nothing read or written through it, and for a temporary record, which has no
     /// fingerprint, a table nothing wrote or shares and the rest of the record state alike (`untouched_temp`); a RecordRef
-    /// never opened that nothing shares; an array without a fingerprint element by element (never one of codeunits); for a
-    /// codeunit the same of each of its globals. A
+    /// never opened that nothing shares, and so a TestPage or Page; an array without a fingerprint element by element
+    /// (never one of codeunits); for a codeunit the same of each of its globals. A
     /// codeunit variable whose instance a call made (`ensure_initialized`) and a fresh one nothing used yet hold the same when
     /// each global of the instance holds its declared value: AL code cannot tell them apart, `Clear` gives both a fresh
     /// instance and `ClearAll` resets both in place (open corpus PR 1560, codeunits/clear-instance/ClearSharedCodeunit.al,
@@ -485,7 +486,10 @@ impl Session {
                 let empty = |l: &LibraryValue| matches!(l, LibraryValue::Empty);
                 !made && empty(&x) && empty(&y) && held_by_global_alone(a)
             }
-            // A TestPage never opened that no other variable holds: what a declared one is (corpus:CrmTableTriggers.al:126-139).
+            // A TestPage or Page never opened (both are a `Value::TestPage`) that no other variable holds: what a
+            // declared one is. At corpus ae228e042, CrmTableTriggers.al:126-139 runs beside the `TestPage` global of
+            // codeunit 69692 (FailedInsertDatabaseHookEffects.al:98). The `Page` cell is CrmSingleInstancePageGlobal.al (open corpus
+            // PR 2764).
             // Two holders: the global and the clone read here, and the weak notes of the session. It has no fingerprint.
             (Value::TestPage(page), Value::TestPage(_)) => {
                 !made && crate::pages::state::never_opened_with(page, 2, self.start_notes(v)).is_some()
