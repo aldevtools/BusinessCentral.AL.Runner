@@ -349,10 +349,26 @@ impl Session {
             return Ok(false);
         }
         let s = self.global_setup(t)?;
-        if s.delete_mask && matches!(op, GlobalOp::Modify | GlobalOp::Rename) {
+        let unmeasured = match op {
+            GlobalOp::Modify | GlobalOp::Rename => true,
+            GlobalOp::Insert => !self.through_recordref,
+            GlobalOp::Delete => false,
+        };
+        if s.delete_mask && unmeasured {
             return Err(Self::unmeasured_delete_mask(t));
         }
         Ok(s.raises(op))
+    }
+
+    /// [`Self::global_enabled`] for a write that the permissions deny: no corpus test denies a write of a table under the
+    /// mask 4.
+    pub(crate) fn global_enabled_for_denied(&mut self, t: &TableDef, op: GlobalOp) -> Result<bool, Signal> {
+        let on = self.global_enabled(t, op)?;
+        let setup = self.events.global_setups.get(&(t.object as usize));
+        if setup.is_some_and(|s| s.delete_mask) {
+            return Err(Self::unmeasured_delete_mask(t));
+        }
+        Ok(on)
     }
 
     /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or

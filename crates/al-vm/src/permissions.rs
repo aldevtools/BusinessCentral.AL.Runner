@@ -1665,7 +1665,7 @@ impl Session {
             R::Insert if self.row_exists(rec)? => {
                 let t = self.table(rec)?;
                 let triggers = !matches!(args, [] | [Value::Boolean(false)]);
-                let global = self.global_enabled(&t, GlobalOp::Insert)?;
+                let global = self.global_enabled_for_denied(&t, GlobalOp::Insert)?;
                 self.row_state_write_denial(access, caller, triggers || global)?;
             }
             // Rename's arguments are the new key: it has no RunTrigger.
@@ -1677,7 +1677,7 @@ impl Session {
                     R::Delete => GlobalOp::Delete,
                     _ => GlobalOp::Rename,
                 };
-                let global = self.global_enabled(&t, op)?;
+                let global = self.global_enabled_for_denied(&t, op)?;
                 self.row_state_write_denial(access, caller, triggers || global)?;
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
@@ -1703,7 +1703,10 @@ impl Session {
                             "on an empty table with triggers, through a RecordRef or with the object's Permissions",
                         );
                     }
-                    if triggers || self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)? {
+                    if triggers
+                        || self.bulk_goes_by_row(&t, method, triggers)
+                        || self.global_enabled_for_denied(&t, op)?
+                    {
                         assume(Assumption::InherentPermissionsLowerCaseLetters);
                     }
                     return Ok(());
@@ -1714,7 +1717,9 @@ impl Session {
                 // A bulk write that goes row by row reads first, so over no row it raises a denied read and nothing
                 // else: a subscriber of the table's events (also an unbound manual one), the table's trigger with
                 // RunTrigger, or database events on (corpus PR 2487).
-                if matching == 0 && (self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled(&t, op)?) {
+                if matching == 0
+                    && (self.bulk_goes_by_row(&t, method, triggers) || self.global_enabled_for_denied(&t, op)?)
+                {
                     self.row_state_write_denial(access, caller, false)?;
                     let read = self.permission_gate_record(R::Count, rec, &[], caller);
                     // In a TryFunction whose result is used, no cell says whether this raises the read denial or the
