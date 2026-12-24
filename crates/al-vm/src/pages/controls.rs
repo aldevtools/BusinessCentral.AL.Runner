@@ -1113,35 +1113,9 @@ impl Session {
                 // An error of the write through an expression source (a text too long for the field) is a TestValidation
                 // error, as for a variable (corpus:"LT PnG Temp Control"/SetValueTooLongAndInvalid).
                 // The text goes into a TestValidation error or the page's error list.
-                // An error with an empty text (`Error('')`) out of a card control's own OnValidate ends the SetValue quietly: the
-                // test goes on, the entry does not stay, the last error has the empty text and code NSValidateField:Dialog, and
-                // the rows the trigger wrote stay (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror
-                // QI_EE_EmptyValidate_NoAsserterror). The same on a List and a Worksheet page opened on its own, and on a card part
-                // of a card (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet, :248
-                // _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
-                // or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
-                // Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
-                // are not pinned. An error of Rec.Validate of another field inside the control's own OnValidate is this case too
-                // and carries no mark: BC is quiet on it (corpus PR 2605 TableValidateEmptyErrorCells.al, `*_via_Via_*`).
+                // Out of the control's own OnValidate (`empty_control_error_allowed`).
                 if from_page_trigger.get() && e.message.is_empty() {
-                    let own = &engine.object_facts[st.borrow().object as usize].page_type;
-                    let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
-                    let pinned_list = match host {
-                        None => matches!(own, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)),
-                        Some(Some(h)) => {
-                            matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
-                                && matches!(
-                                    engine.object_facts[h.borrow().object as usize].page_type,
-                                    Some(al_ir::PageType::Card | al_ir::PageType::Document)
-                                )
-                        }
-                        Some(None) => false,
-                    };
-                    if self.is_list(st) && !pinned_list {
-                        return unsupported(
-                            "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
-                        );
-                    }
+                    self.empty_control_error_allowed(st)?;
                     return self.end_set_value_quietly(*e);
                 }
                 if e.message.is_empty()

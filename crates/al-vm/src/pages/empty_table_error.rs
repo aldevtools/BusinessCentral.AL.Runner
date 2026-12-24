@@ -1,5 +1,6 @@
-//! An `Error('')` out of the table's validation during a `TestPage` `SetValue` (al-runner issue 10010): the page shapes and
-//! value types on which the `SetValue` ends quietly. Entry: `Session::empty_table_error_ends_quietly`.
+//! An `Error('')` during a `TestPage` `SetValue` (al-runner issue 10010): the page shapes and value types on which the
+//! `SetValue` ends quietly. Entries: `Session::empty_control_error_allowed` (the control's own trigger) and
+//! `Session::empty_table_error_ends_quietly` (the validation around it).
 
 use super::*;
 
@@ -12,6 +13,39 @@ pub(super) fn measured_value_type(v: &Value) -> bool {
 }
 
 impl Session {
+    /// An error with an empty text (`Error('')`) out of a card control's own OnValidate ends the SetValue quietly: the
+    /// test goes on, the entry does not stay, the last error has the empty text and code NSValidateField:Dialog, and
+    /// the rows the trigger wrote stay (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror
+    /// QI_EE_EmptyValidate_NoAsserterror). The same on a List and a Worksheet page opened on its own, and on a card part
+    /// of a card (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet, :248
+    /// _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
+    /// or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
+    /// Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
+    /// are not pinned. An error of Rec.Validate of another field inside the control's own OnValidate is this case too
+    /// and carries no mark: BC is quiet on it (corpus PR 2605 TableValidateEmptyErrorCells.al, `*_via_Via_*`).
+    pub(super) fn empty_control_error_allowed(&mut self, st: &St) -> Result<(), Signal> {
+        let engine = self.engine();
+        let own = &engine.object_facts[st.borrow().object as usize].page_type;
+        let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
+        let pinned_list = match host {
+            None => matches!(own, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)),
+            Some(Some(h)) => {
+                matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
+                    && matches!(
+                        engine.object_facts[h.borrow().object as usize].page_type,
+                        Some(al_ir::PageType::Card | al_ir::PageType::Document)
+                    )
+            }
+            Some(None) => false,
+        };
+        if self.is_list(st) && !pinned_list {
+            return unsupported(
+                "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// Whether an `Error('')` of a `SetValue` on a control bound to a field of `Rec`, raised outside the control's own
     /// trigger, ends the `SetValue` quietly. `measured_raiser`: the validation raised it (the table, a validate event
     /// subscriber, a page extension trigger) and the value's type is a measured one (`measured_value_type`).
@@ -23,10 +57,10 @@ impl Session {
     /// corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
     /// later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
     /// The other shapes of such an error (table trigger, validate event subscriber of the table or the page, extension
-    /// trigger): with
-    /// a control OnValidate, and on a Worksheet, a Document, a ListPart in a Document and a CardPart in a Card
+    /// trigger): with a
+    /// control OnValidate, and on a Worksheet, a Document, a ListPart in a Document and a CardPart in a Card
     /// (assumption `table-validate-empty-error`). Not served: a Document or CardPart row that New() started and no key was
-    /// typed on. BC has inserted it before the validation and the runner has not (al-runner's own issue for that insert).
+    /// typed on. BC has inserted it before the validation and the runner has not (al-runner issue 11425).
     pub(super) fn empty_table_error_ends_quietly(
         &mut self,
         st: &St,
