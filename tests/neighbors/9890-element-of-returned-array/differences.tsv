@@ -61,14 +61,14 @@ R Tests::JsonAddElementLive	ASSUMED returned-array-element (corpus PR 2556, Retu
 R Tests::TwoIndexCallsMethodOrder	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, two index calls run left to right before a method on the element)
 R Tests::RecordElementMethodCopied	ASSUMED returned-array-element (al-runner issue 11229: CopyArray copies a record element; corpus PR 2570, ReturnedArrayByValueParam.al, a table procedure on an element of a named result filled by CopyArray leaves the global record)
 R Tests::IntegerOfByValueParameter	ASSUMED returned-array-element (corpus PR 2570, ReturnedArrayByValueParam.al, an Integer element of a returned by-value parameter reads normally)
-R Refused Tests::ByValueParamCopyArrayToLocal	REFUSED CopyArray from an array that holds the elements of a by-value array parameter whose procedure returned
+R Refused Tests::ByValueParamCopyArrayToLocal	REFUSED an element of an array whose owning procedure returned
 # By-value parameter arrays: BC 28.5 ends the test with "Unexpected CLR exception thrown.: System.NullReferenceException"
 # (ArgumentNullException, parameter fromRecord, for CopyArray of records), which no AL code catches (corpus PR 2570).
-R Refused Tests::ByValueParamCodeunit	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamInterface	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamRecord	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamRecordDirect	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamRecordNamed	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamRecordPublic	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamVariant	REFUSED an element of an array that holds the elements of a by-value array parameter
-R Refused Tests::ByValueParamRecordCopyEcho	REFUSED CopyArray from an array that holds the elements of a by-value array parameter
+R Refused Tests::ByValueParamCodeunit	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamInterface	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecord	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordDirect	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordNamed	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordPublic	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamVariant	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordCopyEcho	REFUSED an element of an array whose owning procedure returned
