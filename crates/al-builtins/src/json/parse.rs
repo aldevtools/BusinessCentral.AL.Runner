@@ -351,14 +351,14 @@ impl Parser<'_> {
             }
         }
         let text = std::str::from_utf8(&self.s[start..self.i]).map_err(|_| ParseError::Invalid)?;
-        let v = if is_int {
+        let scalar = if is_int {
             match text.parse::<i64>() {
-                Ok(n) => Value::BigInteger(n),
+                Ok(n) => Scalar::Val(Value::BigInteger(n)),
                 // An integer beyond a BigInteger keeps its digits when written back (corpus:"Probe Json Contracts":
                 // JsonObject_ReadFrom_NumbersKeepTheirWrittenForm, 12345678901234567890; ExponentNumbers_ReadAndWrite, `f`),
                 // while a Decimal set from AL is cut at 18 significant digits (WriteTo_NumberForms). A read as a Decimal
                 // parses the digits.
-                Err(_) => return Ok(new_handle(JsonNode::Scalar(Scalar::Raw(text.to_string())))),
+                Err(_) => Scalar::Raw(text.to_string()),
             }
         } else {
             // A number with a fraction or an exponent is read as a double and written back the
@@ -389,13 +389,12 @@ impl Parser<'_> {
             if !written.contains('.') {
                 written.push_str(".0");
             }
-            Value::Decimal(
-                written
-                    .parse::<Decimal>()
-                    .map_err(|_| ParseError::Unsupported("number outside the Decimal range"))?,
-            )
+            let written = written
+                .parse::<Decimal>()
+                .map_err(|_| ParseError::Unsupported("number outside the Decimal range"))?;
+            Scalar::Double(written)
         };
-        Ok(new_handle(JsonNode::Scalar(Scalar::Val(v))))
+        Ok(new_handle(JsonNode::Scalar(scalar)))
     }
 }
 
