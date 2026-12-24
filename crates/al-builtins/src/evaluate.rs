@@ -692,6 +692,12 @@ fn byte_or_char(target: &Value, text: &str) -> Result<Parsed, Signal> {
     ))
 }
 
+/// The year a year of one or two digits names: 20yy below 50 and 19yy from 50 on
+/// (corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50).
+pub(crate) fn two_digit_year(yy: i32) -> i32 {
+    if yy < 50 { 2000 + yy } else { 1900 + yy }
+}
+
 /// Number 0: the inverse of `Format(Date)` as the runtime formats it (`MM/DD/YY`,
 /// docs/probes-needed.md); a two-digit year below 50 is 20yy and from 50 on 19yy. Number 9: ISO `yyyy-MM-dd`.
 /// `today` is the host's current day, for the text `T`.
@@ -731,7 +737,7 @@ fn date_month_first(text: &str, today: Option<i32>) -> Option<Result<Parsed, Sig
     let year_of = |ys: &str| -> Result<Option<i32>, Signal> {
         let n: i32 = ys.parse().unwrap_or(0);
         match ys.len() {
-            1 | 2 => Ok(Some(if n < 50 { 2000 + n } else { 1900 + n })),
+            1 | 2 => Ok(Some(two_digit_year(n))),
             3 | 4 if n >= 1 => Ok(Some(n)),
             _ => unsupported(format!("Evaluate into a Date of a year written `{ys}` (not pinned)")),
         }
@@ -964,13 +970,7 @@ fn date(text: &str, number: i64, today: Option<i32>, work: Option<i32>, month_fi
             parts[2].parse().unwrap(),
         );
         // corpus:"Probe Format Eval Text"/Evaluate_Date_TwoDigitYear_PivotsAt50.
-        let y = if parts[2].len() == 4 {
-            yy
-        } else if yy < 50 {
-            2000 + yy
-        } else {
-            1900 + yy
-        };
+        let y = if parts[2].len() == 4 { yy } else { two_digit_year(yy) };
         let valid = (1..=12).contains(&m) && d >= 1 && {
             let first = day_from_civil(y, m, 1);
             let next = if m == 12 {
@@ -1622,8 +1622,8 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value,
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
         return translated_caption::field(c, a, named);
     }
-    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members reads as captions do, every
-    // other text as a field without these captions (`option_text::same_as_names_number`).
+    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members, below 0 or
+    // that is itself a member name reads as captions do, every other text as a field without these captions (`option_text::same_as_names_number`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
         && !option_text::same_as_names_number(c, a, direct)
     {

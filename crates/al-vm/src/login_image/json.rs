@@ -12,6 +12,7 @@ use super::thaw::Maker;
 use al_builtins::json::{Handle, JsonCell, JsonNode, Scalar};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::value::LibraryValue;
+use rust_decimal::Decimal;
 use std::collections::HashMap;
 use std::mem::size_of;
 use std::rc::Rc;
@@ -49,6 +50,8 @@ enum Shape {
     Array(Vec<NodeId>),
     /// A typed AL value (`Scalar::Val`).
     Value(Frozen),
+    /// A number read as a double (`Scalar::Double`).
+    Double(Decimal),
     Null,
     Undefined,
     Raw(String),
@@ -107,6 +110,7 @@ impl Walker<'_> {
                 Shape::Array(out)
             }
             JsonNode::Scalar(Scalar::Val(v)) => Shape::Value(self.value(v, path)?),
+            JsonNode::Scalar(Scalar::Double(d)) => Shape::Double(*d),
             JsonNode::Scalar(Scalar::Null) => Shape::Null,
             JsonNode::Scalar(Scalar::Undefined) => Shape::Undefined,
             JsonNode::Scalar(Scalar::Raw(r)) => Shape::Raw(r.clone()),
@@ -149,7 +153,7 @@ impl JsonFrozen {
                 Shape::Array(items) => items.len() * size_of::<NodeId>(),
                 Shape::Value(v) => super::size::all(std::slice::from_ref(v)),
                 Shape::Raw(r) => r.len(),
-                Shape::Null | Shape::Undefined | Shape::Infinite { .. } => 0,
+                Shape::Double(_) | Shape::Null | Shape::Undefined | Shape::Infinite { .. } => 0,
             }
     }
 }
@@ -227,6 +231,7 @@ impl Maker<'_> {
             ),
             Shape::Array(items) => JsonNode::Array(items.iter().map(|id| self.json_handle(*id)).collect()),
             Shape::Value(v) => JsonNode::Scalar(Scalar::Val(self.value(v))),
+            Shape::Double(d) => JsonNode::Scalar(Scalar::Double(*d)),
             Shape::Null => JsonNode::Scalar(Scalar::Null),
             Shape::Undefined => JsonNode::Scalar(Scalar::Undefined),
             Shape::Raw(r) => JsonNode::Scalar(Scalar::Raw(r.clone())),
