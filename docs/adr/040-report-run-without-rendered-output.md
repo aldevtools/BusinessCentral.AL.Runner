@@ -1332,5 +1332,5 @@ How the code reads it:
 
 - "Cannot raise": the positive list in al-vm `exec/open_branch.rs`. A division, `div` or `mod` qualifies only by a constant 1 or a constant with an absolute value of 2 or more.
 - A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
-- A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size.
+- A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).
 

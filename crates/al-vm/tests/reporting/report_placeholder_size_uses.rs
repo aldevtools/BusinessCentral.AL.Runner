@@ -161,6 +161,26 @@ codeunit 50992 "RPS Tests"
     begin
         Att.Txt := StrSubstNo('size %1', PdfSizeThroughField());
     end;
+    // A Variant keeps the size itself (accepted 2026-12-24): every read of its value out of the Variant refuses.
+    local procedure Held(): Variant var V: Variant; N: Integer; begin N := Size(); V := N; exit(V); end;
+    procedure VarFormatCompared(): Boolean var T: Text; begin T := Format(Held()); exit(T = '93'); end;
+    procedure VarFormatMessage() var T: Text; begin T := Format(Held()); Message(T); end;
+    procedure VarFormatMessageValue() begin Message('%1', Format(Held())); end;
+    procedure VarMessage() begin Message('%1', Held()); end;
+    procedure VarEqualNumber(): Boolean var V: Variant; begin V := Held(); exit(V = 93); end;
+    procedure VarGreaterNumber(): Boolean var V: Variant; begin V := Held(); exit(V > 93); end;
+    procedure VarEqualVariant(): Boolean var V: Variant; W: Variant; begin V := Held(); W := 93; exit(V = W); end;
+    procedure VarToInteger(): Boolean var N: Integer; begin N := Held(); exit(N = 93); end;
+    procedure VarToDecimal(): Boolean var D: Decimal; begin D := Held(); exit(D < 93); end;
+    procedure VarToText(): Boolean var T: Text; V: Variant; begin V := Held(); T := V; exit(T = '93'); end;
+    procedure VarEvaluate(): Boolean var N: Integer; begin Evaluate(N, Format(Held())); exit(N = 93); end;
+    procedure VarAboveZero(): Boolean var V: Variant; begin V := Held(); exit(V > 0); end;
+    procedure VarPassedOn(): Boolean begin exit(ReadThere(Held())); end;
+    local procedure ReadThere(V: Variant): Boolean var N: Integer; begin N := V; exit(N = 93); end;
+    procedure VarPassedOnCompared(): Boolean begin exit(CompareThere(Held())); end;
+    local procedure CompareThere(V: Variant): Boolean begin exit(V = 93); end;
+    procedure VarPassedOnFormatted(): Boolean begin exit(FormatThere(Held())); end;
+    local procedure FormatThere(V: Variant): Boolean begin exit(Format(V) = '93'); end;
     procedure SubstOrdinary(): Text begin exit(StrSubstNo('size %1', 5)); end;
 
     // Neighbors that keep their answers: an ordinary number in the same filter and List after a size was made, the size against
@@ -230,6 +250,40 @@ fn report_placeholder_size_is_refused_as_a_dotnet_argument() {
     match run("DotNetArgument") {
         Err(Signal::Unsupported(why)) => assert!(why.contains(SIZE), "{why}"),
         other => panic!("expected the size to be refused, got {other:?}"),
+    }
+}
+
+#[test]
+fn report_placeholder_size_in_a_variant_gives_no_value() {
+    // Not a read of the number: the same type error as for any Integer in a Variant. 0 is the one value the size is compared with.
+    match run("VarToText") {
+        Err(Signal::Error(e)) => assert_eq!(e.code, "TypeConversion"),
+        other => panic!("VarToText: {other:?}"),
+    }
+    assert!(matches!(run("VarAboveZero"), Ok(Value::Boolean(true))));
+}
+
+#[test]
+fn report_placeholder_size_in_a_variant_is_refused_at_every_read() {
+    for p in [
+        "VarFormatCompared",
+        "VarFormatMessage",
+        "VarFormatMessageValue",
+        "VarMessage",
+        "VarEqualNumber",
+        "VarGreaterNumber",
+        "VarEqualVariant",
+        "VarToInteger",
+        "VarToDecimal",
+        "VarEvaluate",
+        "VarPassedOn",
+        "VarPassedOnCompared",
+        "VarPassedOnFormatted",
+    ] {
+        match run(p) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains(SIZE), "{p}: {why}"),
+            other => panic!("{p}: expected the size to be refused, got {other:?}"),
+        }
     }
 }
 
