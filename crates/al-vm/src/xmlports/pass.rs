@@ -355,10 +355,7 @@ impl Session {
             }
         }
         if read_ahead && rows_read > 0 {
-            // One step: the port calls Next() on its record as the body left it (ROR_Write_W6b: Next in the body, then the read ahead,
-            // gives post C3; W3, W5: it reads the table as the body left it). The body's filters, key, direction, key values and
-            // Rename are record states Next() serves through its own owner (`RecordOp::Next`), not a second copy here.
-            self.record_op(RecordOp::Next, &rec, &mut [])?;
+            self.xp_step(&rec)?;
         }
         if let Some(row) = ends_on {
             self.load(&rec, row)?;
@@ -700,16 +697,14 @@ pub(super) enum RowsRead {
     Broken,
     /// No record was found.
     NoRecord,
-    /// The one record of a `MaxOccurs = Once` element was skipped.
-    OnceSkipped,
     Read,
 }
 
 /// Runs `body` on each row of a text-format export's table element `node`.
 ///
-/// `MaxOccurs = Once` takes the first record only, a skipped one too, and a table element that is not nested then holds the
-/// second record, which a table element linked to it reads; after a Break it holds the first (assumption
-/// `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
+/// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after
+/// a Skip; a Break ends the reading. With `MaxOccurs = Once` it stops after that first step, so it holds the second record
+/// afterwards (assumption `xmlport-text-once-element`, corpus-pr2678:"LT XTM Once Tests").
 pub(super) fn for_each_row(
     me: &mut Session,
     inst: &Inst,
@@ -717,43 +712,36 @@ pub(super) fn for_each_row(
     node: usize,
     mut body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
 ) -> Result<RowsRead, Signal> {
-    let mut rows = Vec::new();
+    use al_builtins::assumptions::{Assumption, assume};
     if me.xp_site(inst, schema, node, "onprexmlitem")? == Some(Flow::Break) {
         return Ok(RowsRead::Broken);
     }
     let once = schema.node(node).max_unbounded == Some(false);
-    // A second record tells what a Once element holds afterwards; an Integer root over `Number = filter(1 ..)` ends there too.
+    // The rows as the table holds them now: a row a trigger changed since is told from them. A Once element needs two, which also
+    // ends the read of an Integer element over `Number = filter(1 ..)`.
+    let mut rows = Vec::new();
     me.xp_rows_upto(inst, schema, node, &mut rows, if once { 2 } else { usize::MAX })?;
     let rec = me.xp_record(inst, schema.node(node))?;
-    let second = if once && rows.len() > 1 {
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextOnceElement);
-        rows.pop()
-    } else {
-        None
-    };
-    let mut read = if rows.is_empty() {
-        RowsRead::NoRecord
-    } else {
-        RowsRead::Read
-    };
-    for row in rows {
-        me.load(&rec, row)?;
-        match me.xp_site(inst, schema, node, "onaftergetrecord")? {
+    let mut rows = rows.into_iter();
+    let Some(first) = rows.next() else { return Ok(RowsRead::NoRecord) };
+    me.load(&rec, first)?;
+    loop {
+        let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
-            Some(Flow::Skip) => {
-                if once {
-                    read = RowsRead::OnceSkipped;
-                }
-                continue;
-            }
-            _ => {}
+            flow => flow == Some(Flow::Skip),
+        };
+        if !skipped {
+            body(me, inst, schema)?;
         }
-        body(me, inst, schema)?;
+        let more = me.xp_step(&rec)?;
+        let as_before = rows.next();
+        if once && (more || skipped) || more != as_before.is_some() || as_before.is_some_and(|r| rec.borrow().fields != r) {
+            assume(Assumption::XmlportTextOnceElement);
+        }
+        if once || !more {
+            return Ok(RowsRead::Read);
+        }
     }
-    if let Some(row) = second.filter(|_| !nested_table(schema, node)) {
-        me.load(&rec, row)?;
-    }
-    Ok(read)
 }
 
 /// Whether node `node` or a node below it has a trigger an export runs.
@@ -769,6 +757,14 @@ pub(super) fn export_triggers_below(schema: &Schema, node: usize) -> bool {
 }
 
 impl Session {
+    /// One step of an export's table element after a record: the port calls Next() on its record as the triggers left it
+    /// (XpRootTableOnceZeroRows.al ROR_Write_W6b: Next in the body, then the read ahead, gives post C3; W3, W5: it reads the table as
+    /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
+    /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
+    fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        Ok(self.record_op(RecordOp::Next, rec, &mut [])? != Value::Integer(0))
+    }
+
     /// The FlowFields a table element's `CalcFields` lists, calculated on the row an export just read, before its
     /// OnAfterGetRecord (corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_RealTable, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_NestedLinkedTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement, corpus:"LT Y68 XP Tests"/Q4_CalcFields_Export_TemporaryTableElement_NoProperty: `CalcFields = Total` gives `total=3.5
     /// cnt=0` there, also on a temporary table element whose rows OnPreXmlItem copied).
