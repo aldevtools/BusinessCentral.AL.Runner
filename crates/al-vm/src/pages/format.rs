@@ -83,7 +83,9 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                let v = rec.borrow().fields[pos].clone();
+                // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
+                let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
+                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());

@@ -23,9 +23,10 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
 use super::*;
-use crate::pages::state::PreviousOnTopRow;
+use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -495,7 +496,22 @@ impl Session {
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
+        self.moved_rec_unmark_row_one(st, &root, call, control);
         let nested = root.borrow().host.is_some();
+        let validated = match call {
+            TestCall::Write(i) => self.moved_rec_validated_write(st, i),
+            _ => None,
+        };
+        let plain_write = match call {
+            TestCall::Write(i) => self.runs_only_the_write(st, i) || validated.is_some(),
+            _ => false,
+        };
+        let served = match (call, control) {
+            (TestCall::Write(_), _) if validated.is_some_and(WriteCode::calls_part) => Served::PartCall,
+            (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
+            (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
+            _ => Served::No,
+        };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -519,8 +535,18 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+        let kind = Self::after_open_call(part.is_some(), call, control, plain_write, served);
+        // A part the host's OnValidate moved Rec of shows its client row until a call that is no value read or Close
+        // (`moved_rec_actions.rs` `moved_rec_after_part_call`).
+        if !matches!(kind, AfterOpenCall::Read | AfterOpenCall::Close) {
+            for (_, p) in &r.parts {
+                p.borrow_mut().client_row = None;
+            }
+        }
+        if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
+            r.calls_after_open.leave_steps();
+        }
+        r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
