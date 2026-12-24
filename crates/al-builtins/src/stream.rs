@@ -1768,7 +1768,12 @@ fn with_in_of<T>(
     handed_ok: bool,
     f: impl FnOnce(&mut InState) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    with_in_core(r, handed_ok, false, handed_ok, f)
+    with_in_core(r, handed_ok, handed_ok, handed_ok, |s| {
+        if handed_ok {
+            crate::stream_line_breaks::refuse_look_after_call(s)?;
+        }
+        f(s)
+    })
 }
 
 /// A use that may reach a stream whose position a `ToBase64(InStream, true ...)` call left unknown: the call itself, and
