@@ -40,8 +40,7 @@ impl Session {
             }
             return self.save_row(st);
         }
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for part in parts {
+        for (_, part) in self.parts_to_save(st) {
             if part.borrow().open && part.borrow().dirty {
                 let new_line = part.borrow().draft;
                 self.save_row(&part)?;

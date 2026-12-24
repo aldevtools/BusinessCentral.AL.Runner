@@ -905,6 +905,21 @@ impl Session {
         }
     }
 
+    /// The parts of page `st` whose typed row a save may take, in control order: the shown ones, and a part a `Visible`
+    /// expression hid as the page opened once it holds one. BC's test client edits that part like a shown one, also one
+    /// that never turns visible (corpus:"LT Part Hidden Save Tests").
+    pub(super) fn parts_to_save(&self, st: &St) -> Vec<(usize, St)> {
+        let s = st.borrow();
+        let typed: Vec<_> = s.hidden_parts.iter().filter(|(_, c)| c.borrow().open && c.borrow().dirty).cloned().collect();
+        let mut parts = s.parts.clone();
+        if !typed.is_empty() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HiddenPartTypedRowSaved);
+            parts.extend(typed);
+            parts.sort_by_key(|(i, _)| *i);
+        }
+        parts
+    }
+
     /// A write into part `child` moves the focus out of its sibling parts: a row typed into one of them is saved first
     /// (pages/parts/PagePartLinkUnsavedHost.al:242, the line typed into LinesG is stored once LinesH is
     /// written, LinesH's own line is not).
@@ -912,11 +927,10 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        let siblings: Vec<St> = host
-            .borrow()
-            .parts
-            .iter()
-            .map(|(_, c)| c.clone())
+        let siblings: Vec<St> = self
+            .parts_to_save(&host)
+            .into_iter()
+            .map(|(_, c)| c)
             .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty)
             .collect();
         for sibling in siblings {
@@ -2094,7 +2108,7 @@ impl Session {
     /// A host control is about to take a value: the open parts that hold a typed row that is not saved save it first
     /// (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue on a Document host; other hosts: assumption part-row-saved-before-host-set-value).
     pub(super) fn save_parts_before_host_edit(&mut self, st: &St) -> Result<(), Signal> {
-        let parts = st.borrow().parts.clone();
+        let parts = self.parts_to_save(st);
         for (_, child) in parts {
             let pending = {
                 let c = child.borrow();
@@ -2644,7 +2658,7 @@ impl Session {
 
     /// Saves what was typed into the rows the parts stand on.
     pub(super) fn save_parts(&mut self, st: &St) -> Result<(), Signal> {
-        let parts = st.borrow().parts.clone();
+        let parts = self.parts_to_save(st);
         for (_, child) in parts {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).
