@@ -1371,7 +1371,7 @@ impl Session {
             }
             let field = c.field.expect("a column over a field");
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
-            if expr.has_wildcard() {
+            if holds_wildcard(&expr) {
                 plan.wildcard.push(ci);
             }
             if c.filter_element && schema.flow_filter {
@@ -2218,6 +2218,18 @@ impl Session {
             out.push(QueryRow { columns, key: sort });
         }
         Ok((out, blanks))
+    }
+}
+
+/// Whether a `*` or `?` pattern is part of a filter.
+fn holds_wildcard(filter: &FilterExpr) -> bool {
+    match filter {
+        FilterExpr::Like(..) | FilterExpr::NotLike(..) => true,
+        FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(holds_wildcard),
+        FilterExpr::NumCode(inner) | FilterExpr::UnpinnedMatch(inner, _) | FilterExpr::UnpinnedText(inner) => {
+            holds_wildcard(inner)
+        }
+        _ => false,
     }
 }
 

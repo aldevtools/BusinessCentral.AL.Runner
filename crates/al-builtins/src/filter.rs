@@ -183,18 +183,6 @@ impl FilterExpr {
         }
     }
 
-    /// Whether a `*` or `?` pattern is part of the filter.
-    pub fn has_wildcard(&self) -> bool {
-        match self {
-            FilterExpr::Like(..) | FilterExpr::NotLike(..) => true,
-            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(FilterExpr::has_wildcard),
-            FilterExpr::NumCode(inner) | FilterExpr::UnpinnedMatch(inner, _) | FilterExpr::UnpinnedText(inner) => {
-                inner.has_wildcard()
-            }
-            _ => false,
-        }
-    }
-
     /// The mark of a placeholder's size the filter holds as a value (`placeholder_output::size`): a filter built from a field
     /// that holds one (a `field(...)` condition of a CalcFormula or a TableRelation). A store refuses a read through it
     /// (ADR-040 amendment 2026-11-12b, point 4): the size answers only a comparison with 0.
