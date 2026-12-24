@@ -25,3 +25,4 @@ NBR Tests::RdlcExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
 NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcAndWord_Rows	ASSUMED report-layout-list-property-rows
 NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcExtWord_Rows	ASSUMED report-layout-list-property-rows
 NBR Unserved Rows Tests::UNSERVED_WordExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Next Tests::ExtImgImageProperty_Run	ASSUMED report-enable-external-images-inert

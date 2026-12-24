@@ -5,7 +5,7 @@ ReportExtensionLayoutProperties => {
     probe: "Cells ReportExtension_* of \"LT RLP Render Tests\", corpus pull request 2510 (merged, not in the pinned corpus yet).",
     awaiting: Awaiting {
         issues: &[10990, 10994],
-        cases: &["no-open-probe:LtRlpRenderTestsExtension"],
+        cases: &[r#"corpus-pr2510:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder"#, r#"corpus-pr2510:"LT RLP Render Tests"/ReportExtension_WordLayoutOnly_NoLayoutExceptXml"#, r#"corpus-pr2510:"LT RLP Render Tests"/ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml"#, r#"corpus-pr2510:"LT RLP Render Tests"/ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves"#, r#"corpus-pr2510:"LT RLP Render Tests"/ReportExtension_TwoRdlcExtensions_BothTriggersRun"#],
         since: "2026-12-20",
     },
 }
