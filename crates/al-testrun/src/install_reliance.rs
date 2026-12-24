@@ -13,7 +13,7 @@
 //!
 //! A routine with a call edge the walk does not see (what a page, report or xmlport variable drives), or that names the
 //! variable of another object's instance, counts whole: every table it writes. The tables are those
-//! `baseline::tables_written` counts for the routine.
+//! `write_reach::tables_written` counts for the routine.
 
 use crate::install::{Closure, closure};
 use al_builtins::value::RtType;
@@ -81,7 +81,7 @@ pub(crate) fn relying_writes(
 /// What the routine's own body writes and calls.
 #[derive(Default)]
 struct Census {
-    /// Per table, the writes of the body (`baseline::is_record_write`).
+    /// Per table, the writes of the body (`write_reach::is_record_write`).
     writes: BTreeMap<u32, usize>,
     /// The routines the body calls.
     targets: BTreeSet<(usize, usize)>,
@@ -216,7 +216,7 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
     /// whether it can stop on a tainted condition.
     fn call(&mut self, at: (usize, usize), inputs: bool, places: &[&Place]) -> (bool, bool) {
         self.seen.targets.insert(at);
-        let written = crate::baseline::tables_written(self.lowered, at.0, at.1);
+        let written = crate::write_reach::tables_written(self.lowered, at.0, at.1);
         self.seen.callee_writes.extend(written.iter().copied());
         let (reaches, state) = {
             let (sources, objects) = (self.sources, &self.objects);
@@ -394,10 +394,10 @@ impl<F: Fn(u32) -> bool> Walk<'_, F> {
             (t, s) = (t || ta, s || sa);
         }
         let method = id.method();
-        let table = (id.name().starts_with("Record.") && crate::baseline::is_record_write(method, false))
+        let table = (id.name().starts_with("Record.") && crate::write_reach::is_record_write(method, false))
             .then(|| receiver.and_then(Self::arg_place))
             .flatten()
-            .and_then(|p| crate::baseline::record_table(self.locals, self.globals, p));
+            .and_then(|p| crate::write_reach::record_table(self.locals, self.globals, p));
         if let Some(table) = table {
             *self.seen.writes.entry(table).or_default() += 1;
             if t || ctl {

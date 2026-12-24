@@ -2165,7 +2165,7 @@ pub struct Slot {
     pub label: bool,
     /// A local variable declared `Record X temporary`. `ty` cannot tell it apart from a local of a `TableType = Temporary`
     /// table declared without `temporary`: both lower to a temporary record (al-sema `convert`). Read by al-vm
-    /// `temp_blob_impl_field` (assumption `base-convert-line-breaks-temporary-table-blob` measures the record without it).
+    /// `temp_blob_impl_field` (the repro of al-runner issue 9322 declares the record without it).
     #[serde(default)]
     pub declared_temporary: bool,
 }
