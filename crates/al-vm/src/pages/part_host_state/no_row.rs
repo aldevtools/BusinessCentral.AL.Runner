@@ -41,6 +41,19 @@ const SEES_NO_ROW: [&str; 7] = [
     "onclosepage",
 ];
 
+/// The page properties that decide what a page does with its lines, each with the value it has where the page does not say it.
+const LINE_PROPERTIES: [(&str, &str); 9] = [
+    ("autosplitkey", "false"),
+    ("delayedinsert", "false"),
+    ("deleteallowed", "true"),
+    ("editable", "true"),
+    ("insertallowed", "true"),
+    ("modifyallowed", "true"),
+    ("multiplenewlines", "false"),
+    ("sourcetabletemporary", "false"),
+    ("sourcetableview", ""),
+];
+
 impl PartControl {
     /// The part controls the `const` cells have: a Card or a Document, without a property or with a literal
     /// `Editable = true` or `Enabled = true`, not added by a page extension.
@@ -76,7 +89,40 @@ impl Session {
     /// The control of part `child`, where the cells of this file cover it.
     fn part_with_cells(&self, child: &St) -> Option<PartControl> {
         self.host_part(child, false)
-            .filter(|pc| pc.const_cells() && pc.host_has_source && !self.part_is_provider(&pc.host, pc.idx))
+            .filter(|pc| pc.host_has_source && self.const_part_with_cells(pc, child))
+    }
+
+    /// Whether part `child` of control `pc` is linked by `const(..)` as the cells have it: its control, its page, and no other
+    /// part links through it.
+    fn const_part_with_cells(&self, pc: &PartControl, child: &St) -> bool {
+        pc.const_cells() && self.page_with_cells(child, pc.list_part) && !self.part_is_provider(&pc.host, pc.idx)
+    }
+
+    /// Whether the page of part `child` is in a state where every cell is BC's (props cells BASE, NUM, DEF, DLI, DLAL, INFC,
+    /// TMPO, TMPE). Every other state keeps its link: issue 11459 has their cells.
+    fn page_with_cells(&self, child: &St, list_part: bool) -> bool {
+        let engine = self.engine();
+        let page = &engine.program.objects[child.borrow().object as usize];
+        let says: Vec<(&str, String)> = LINE_PROPERTIES
+            .iter()
+            .filter_map(|(name, unsaid)| {
+                let (_, value) = page.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))?;
+                let value = value.trim().to_ascii_lowercase();
+                (value != *unsaid).then_some((*name, value))
+            })
+            .collect();
+        let says: Vec<(&str, &str)> = says.iter().map(|(name, value)| (*name, value.as_str())).collect();
+        match (list_part, says.as_slice()) {
+            (_, [] | [("deleteallowed", "false")] | [("delayedinsert", "true")]) => true,
+            (true, [("autosplitkey", "true"), ("delayedinsert", "true")]) => true,
+            (false, [("insertallowed", "false")]) => true,
+            // Only the page's own triggers can fill the table: what a procedure fills after the open reads otherwise (TMPH).
+            (_, [("sourcetabletemporary", "true")]) => page
+                .page
+                .as_ref()
+                .is_some_and(|p| p.extensions.is_empty() && p.triggers.len() == page.routines.len()),
+            _ => false,
+        }
     }
 
     /// Whether part `child` still stands without its link on a host that has its first record now: it applies the link and
@@ -437,8 +483,8 @@ impl Session {
         record_field
             && st.borrow().cursor == Cursor::None
             && (self.part_without_link(st).is_some_and(|pc| !pc.list_part)
-                || self
-                    .measured_host_part(st, false)
-                    .is_some_and(|pc| !pc.list_part && (pc.const_cells() || pc.unlinked_true_cells())))
+                || self.measured_host_part(st, false).is_some_and(|pc| {
+                    !pc.list_part && (self.const_part_with_cells(&pc, st) || pc.unlinked_true_cells())
+                }))
     }
 }
