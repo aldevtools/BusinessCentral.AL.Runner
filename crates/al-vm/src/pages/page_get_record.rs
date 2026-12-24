@@ -16,6 +16,7 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
         // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
+        self.note_unpinned_next_use(st);
         if self.is_released(st) {
             self.construct_page(st)?;
         }

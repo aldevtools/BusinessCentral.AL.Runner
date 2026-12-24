@@ -1066,6 +1066,7 @@ impl Session {
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
+                    self.note_unpinned_next_use(st);
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
                     // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
                     if !st.borrow().typed_handler && !st.borrow().open {
@@ -1119,6 +1120,7 @@ impl Session {
                     && matches!(args.first(), Some(Value::Record(_)))
                     && (st.borrow().cleared_by_error || self.is_released(st) || !self.declares(st, "oninit"))
                 {
+                    self.note_unpinned_next_use(st);
                     self.construct_page(st)?;
                 }
                 let (Some(Value::Record(dst)), Some(inst)) = (args.first(), st.borrow().instance.clone()) else {
@@ -1250,7 +1252,10 @@ impl Session {
             // (corpus:"Probe Page Close Selection"/SetSelectionFilter_OnAListPositionedOnARow_FiltersToThatRow, corpus:"Probe Page Close Selection"/PickRowTwoHandler, corpus:"Probe Page Close Selection"/CancelOnRowThreeHandler, corpus:"Probe Page Close Selection"/GetRecord_AfterOk_IsThePickedRow).
             PageMethod::GetRecord => self.page_get_record(st, args),
             PageMethod::SetTableView => match args.first() {
-                Some(Value::Record(r)) => self.page_var_set_table_view(st, r),
+                Some(Value::Record(r)) => {
+                    self.note_unpinned_next_use(st);
+                    self.page_var_set_table_view(st, r)
+                }
                 other => unsupported(format!("Page.SetTableView with {}", other.describe())),
             },
             PageMethod::EnqueueBackgroundTask => {

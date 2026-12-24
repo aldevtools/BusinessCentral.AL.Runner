@@ -151,7 +151,8 @@ impl Session {
         *st.borrow_mut() = fresh;
     }
 
-    /// What is pinned of a form that is gone after a `Run()`, whatever uses the variable next: a Card or List whose close was
+    /// What is pinned of a form that is gone after a `Run()` for a next use [`Session::note_unpinned_next_use`] lets
+    /// through: a Card or List whose close was
     /// allowed, not in lookup mode, without a Caption, Editable or view of the variable, without an extension, whose own
     /// variables are of the types below: corpus:"W2 Init Tests"/PageVariable_RunThenGetter and
     /// PageVariable_RunTwice (Integer), corpus:"PNL Page Var Open Row"/TempPick_Empty_VariableRun_HandlerTypesRow (Text, a

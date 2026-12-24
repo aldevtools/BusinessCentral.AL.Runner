@@ -146,6 +146,9 @@ impl Session {
     pub(crate) fn run_page_var(&mut self, st: &St, modal: bool) -> Result<Value, Signal> {
         self.note_cleared_read(st);
         self.raise_registered_form(st, modal)?;
+        if modal {
+            self.note_unpinned_next_use(st);
+        }
         let record = st.borrow().set_record.clone();
         self.note_page_var_run(st, !modal);
         // `CurrPage.Run()` runs from the page's own code; a Page variable's `Run()` from other code.

@@ -119,10 +119,20 @@ impl Session {
     /// `SetSelectionFilter` build the page themselves.
     pub(super) fn build_next_form(&mut self, st: &St) -> Result<(), Signal> {
         let cleared = st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit");
+        self.note_unpinned_next_use(st);
         if cleared || self.is_released(st) {
             self.construct_page(st)?;
         }
         Ok(())
+    }
+
+    /// Of the next uses of a released variable the corpus measures a procedure call and a `Run()`
+    /// (corpus:"W2 Init Tests"/PageVariable_RunThenGetter, PageVariable_RunTwice). Every other use comes here before it
+    /// makes the next form, or before it applies to the variable, and runs under the assumption (corpus PR 2701).
+    pub(crate) fn note_unpinned_next_use(&self, st: &St) {
+        if self.is_released(st) {
+            assume(Assumption::DialogCloseRefused);
+        }
     }
 
     /// A run released the form of the variable (`platform_close.rs`) and nothing has used it since.
