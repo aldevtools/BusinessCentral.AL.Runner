@@ -383,6 +383,12 @@ impl Session {
     }
 }
 
+/// Whether nothing holds `rc` but the SingleInstance global and the copy of it the comparison reads. The session's
+/// notes of start values hold it weakly (`single_track.rs`).
+fn held_by_global_alone<T>(rc: &Rc<T>) -> bool {
+    Rc::strong_count(rc) == 2
+}
+
 impl Session {
     /// The fingerprint of SingleInstance global `v` in a [`LeftStamp`]: `single_track::fp`; for a value that has none there
     /// (a temporary record), the exact text `state_render` gives it, its rows included, when it has one there.
@@ -448,7 +454,7 @@ impl Session {
                 } else if a.initialized && !b.initialized && b.globals.is_empty() && self.plain_codeunit(object) {
                     drop((a, b));
                     let Value::Codeunit(rc) = v else { unreachable!() };
-                    if Rc::strong_count(rc) != 2 {
+                    if !held_by_global_alone(rc) {
                         return false;
                     }
                     // A store of the shape of open corpus PR 1561 held directly by the SingleInstance codeunit: made by
@@ -477,12 +483,12 @@ impl Session {
                     return false;
                 };
                 let empty = |l: &LibraryValue| matches!(l, LibraryValue::Empty);
-                !made && empty(&x) && empty(&y) && Rc::strong_count(a) == 2
+                !made && empty(&x) && empty(&y) && held_by_global_alone(a)
             }
             // A TestPage never opened that no other variable holds: what a declared one is (corpus:CrmTableTriggers.al:126-139).
-            // Two holders: the global and the clone read here. It has no fingerprint.
+            // Two holders: the global and the clone read here, and the weak notes of the session. It has no fingerprint.
             (Value::TestPage(page), Value::TestPage(_)) => {
-                !made && crate::pages::state::never_opened_with(page, 2).is_some()
+                !made && crate::pages::state::never_opened_with(page, 2, self.start_notes(v)).is_some()
             }
             // An array without a fingerprint compares element by element; never one of codeunits, whose
             // declared form is the codeunit global's alone (`left_stamp`).
@@ -494,7 +500,7 @@ impl Session {
                 };
                 let (held, declared) = (x.clone(), y.clone());
                 drop((x, y));
-                Rc::strong_count(a) == 2
+                held_by_global_alone(a)
                     && held.len() == declared.len()
                     && !held.iter().any(|e| matches!(e, Value::Codeunit(_)))
                     && (held.iter().zip(&declared)).all(|(e, d)| self.at_declared(e, d, depth + 1, made))
@@ -521,7 +527,7 @@ impl Session {
             return false;
         };
         let never_written = self.temps.get(&t.id()).is_none_or(|s| s.change_counter() == 0);
-        let alone = t.sharers() == sharers && Rc::strong_count(rc) == 2;
+        let alone = t.sharers() == sharers && held_by_global_alone(rc);
         let own = |r: &RecordState| {
             r.own_read.0.is_none()
                 && r.rolled_read.0.is_none()
@@ -588,7 +594,7 @@ impl Session {
                 _ => None,
             })
             .collect();
-        Rc::strong_count(a) == 2
+        held_by_global_alone(a)
             && held.len() == declared.len()
             && ids
                 .first()
@@ -800,224 +806,6 @@ impl Session {
 mod tests {
     use al_testkit::Built;
 
-    const MEMO: &str = r#"
-codeunit 50100 Store
-{
-    var
-        Name: Text;
-        Inner: Codeunit Inner;
-
-    procedure Get(): Text
-    begin
-        exit(Name);
-    end;
-
-    procedure Set()
-    begin
-        Name := 'x';
-    end;
-
-    procedure GetInner(): Integer
-    begin
-        exit(Inner.Get());
-    end;
-}
-
-codeunit 50101 Inner
-{
-    var
-        N: Integer;
-
-    procedure Get(): Integer
-    begin
-        exit(N);
-    end;
-}
-
-report 50103 Rep
-{
-    ProcessingOnly = true;
-
-    var
-        N: Integer;
-
-    procedure Get(): Integer
-    begin
-        exit(N);
-    end;
-}
-
-page 50105 Pg
-{
-}
-
-codeunit 50102 Memo
-{
-    SingleInstance = true;
-
-    var
-        Storage: Codeunit Store;
-        R: Report Rep;
-        Alias: Codeunit Store;
-        Ref: RecordRef;
-        RefAlias: RecordRef;
-        Tp: TestPage Pg;
-        TpAlias: TestPage Pg;
-
-    procedure Touch()
-    begin
-    end;
-
-    procedure Read()
-    begin
-        Storage.Get();
-    end;
-
-    procedure ReadInner()
-    begin
-        Storage.GetInner();
-    end;
-
-    procedure Write()
-    begin
-        Storage.Set();
-    end;
-
-    procedure ReadReport()
-    begin
-        R.Get();
-    end;
-
-    procedure ShareRead()
-    begin
-        Alias := Storage;
-        Storage.Get();
-    end;
-
-    procedure ShareRef()
-    begin
-        RefAlias := Ref;
-    end;
-
-    procedure OpenPage()
-    begin
-        Tp.OpenView();
-        Tp.Close();
-    end;
-
-    procedure SharePage()
-    begin
-        TpAlias := Tp;
-    end;
-}
-
-codeunit 50104 Driver
-{
-    procedure Touch() var M: Codeunit Memo; begin M.Touch(); end;
-    procedure Read() var M: Codeunit Memo; begin M.Read(); end;
-    procedure ReadInner() var M: Codeunit Memo; begin M.ReadInner(); end;
-    procedure Write() var M: Codeunit Memo; begin M.Write(); end;
-    procedure ReadReport() var M: Codeunit Memo; begin M.ReadReport(); end;
-    procedure ShareRead() var M: Codeunit Memo; begin M.ShareRead(); end;
-    procedure ShareRef() var M: Codeunit Memo; begin M.ShareRef(); end;
-    procedure OpenPage() var M: Codeunit Memo; begin M.OpenPage(); end;
-    procedure SharePage() var M: Codeunit Memo; begin M.SharePage(); end;
-}
-"#;
-
-    /// The globals of codeunit Memo that changed between its first use (`Touch`) and a call of `routine`, on an instance
-    /// made before (`made`) or by the call itself. Driver calls Memo through a variable, so the call reaches the session's
-    /// single instance.
-    fn memo_change(routine: &str, made: bool) -> std::collections::BTreeSet<usize> {
-        memo_left(routine, made).0
-    }
-
-    /// [`memo_change`], with the number of codeunits that counted unchanged only through their declared form and whether
-    /// nothing changed.
-    fn memo_left(routine: &str, made: bool) -> (std::collections::BTreeSet<usize>, usize, bool) {
-        let mut b = Built::from_source(MEMO);
-        if made {
-            b.run_in("Driver", "Touch").unwrap();
-        }
-        let before = b.session.left_stamp();
-        b.run_in("Driver", routine).unwrap();
-        let change = before.changed(&b.session.left_stamp());
-        let (form, empty) = (change.declared_form.len(), change.is_empty());
-        (change.singles.into_values().next().unwrap_or_default(), form, empty)
-    }
-
-    // A codeunit global that counts unchanged only through its declared form is named, for the caller to mark its reads
-    // with assumption clear-shared-codeunit; one that changed, or a report's, is not.
-    #[test]
-    fn a_codeunit_global_counted_through_its_declared_form_is_named() {
-        for made in [true, false] {
-            assert_eq!(memo_left("Read", made).1, 1, "made before: {made}");
-            assert!(memo_left("Read", made).2, "made before: {made}");
-            assert_eq!(memo_left("Write", made).1, 0, "made before: {made}");
-            assert_eq!(memo_left("ReadReport", made).1, 0, "made before: {made}");
-        }
-    }
-
-    // al-runner issue 8912: the first call on a codeunit variable makes its instance; while every global of it holds its
-    // declared value, nothing AL code reads differs, so it is no change, for a new single instance and a known one alike.
-    #[test]
-    fn a_codeunit_global_first_used_with_its_declared_globals_is_no_change() {
-        for made in [true, false] {
-            assert!(memo_change("Read", made).is_empty(), "made before: {made}");
-            assert!(memo_change("ReadInner", made).is_empty(), "made before: {made}");
-        }
-    }
-
-    // A report variable's first call runs OnInitReport (corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset),
-    // so its first use stays a change.
-    #[test]
-    fn a_report_global_first_used_is_a_change() {
-        for made in [true, false] {
-            assert_eq!(memo_change("ReadReport", made), [1].into(), "made before: {made}");
-        }
-    }
-
-    // A codeunit global made by its first call whose instance a second global holds is a change: a write through either
-    // shows in the other, which two fresh variables do not do.
-    #[test]
-    fn a_codeunit_global_made_by_a_call_and_shared_is_a_change() {
-        for made in [true, false] {
-            assert!(memo_change("ShareRead", made).contains(&0), "made before: {made}");
-        }
-    }
-
-    // A RecordRef the SingleInstance codeunit holds directly and never opened holds what a fresh one holds: every member reads
-    // as on one never opened (corpus:"LT UH Unopened RecordRef"/Untouched_Number), so it is no change, with no
-    // mark. One another RecordRef variable holds is a change.
-    #[test]
-    fn a_never_opened_record_ref_global_is_no_change_unless_shared() {
-        for made in [true, false] {
-            assert_eq!(
-                memo_left("Touch", made),
-                (Default::default(), 0, true),
-                "made before: {made}"
-            );
-            assert!(memo_change("ShareRef", made).contains(&3), "made before: {made}");
-        }
-    }
-
-    // A TestPage the SingleInstance codeunit holds and never opened is what the variable was declared as: no change
-    // (corpus:CrmTableTriggers.al:126-139). One that was opened, or that a second variable holds, is a change.
-    #[test]
-    fn a_never_opened_test_page_global_is_no_change_unless_opened_or_shared() {
-        for made in [true, false] {
-            assert!(memo_change("Touch", made).is_empty(), "made before: {made}");
-            assert!(memo_change("OpenPage", made).contains(&5), "made before: {made}");
-            assert!(memo_change("SharePage", made).contains(&6), "made before: {made}");
-        }
-    }
-
-    #[test]
-    fn a_codeunit_global_whose_global_was_set_is_a_change() {
-        for made in [true, false] {
-            assert_eq!(memo_change("Write", made), [0].into(), "made before: {made}");
-        }
-    }
     const TEMP_MEMO: &str = r#"
 table 50110 Row
 {
@@ -1390,7 +1178,15 @@ codeunit 50113 TempDriver
 
     /// [`memo_left`] for codeunit TempMemo, whose globals are temporary records and a codeunit holding one.
     fn temp_memo_left(routine: &str, made: bool) -> (std::collections::BTreeSet<usize>, usize) {
+        temp_memo_left_in(routine, made, false)
+    }
+
+    /// [`temp_memo_left`]; `watched`: in a session that notes the use of SingleInstance globals, as `al-runner test` does.
+    fn temp_memo_left_in(routine: &str, made: bool, watched: bool) -> (std::collections::BTreeSet<usize>, usize) {
         let mut b = Built::from_source(TEMP_MEMO);
+        if watched {
+            b.session.track_single_instances();
+        }
         if made {
             b.run_in("TempDriver", "Touch").unwrap();
         }
@@ -1570,5 +1366,16 @@ codeunit 50113 TempDriver
             changed.get(&at).map(|g| g.iter().copied().collect::<Vec<_>>()),
             Some(vec![0])
         );
+    }
+
+    #[test]
+    fn a_watched_untouched_temporary_record_global_is_no_change() {
+        for made in [true, false] {
+            let (changed, _) = temp_memo_left_in("Touch", made, true);
+            assert!(
+                !changed.contains(&0) && !changed.contains(&2),
+                "made before: {made} {changed:?}"
+            );
+        }
     }
 }

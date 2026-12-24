@@ -303,7 +303,11 @@ const SUBSCRIBER_ROW_TABLES: [SubscriberRowTable; 2] = [
     // `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51| x=XOV51|XOVA1|`, the row as read.
     SubscriberRowTable { table: 36, acts: true },
     // Purchase Header: `PurchaseHeader_DeleteAll` :395 (`PH.INC r=XOV51| x=XOV51|XOVA1|` :411) runs beside a subscriber of
-    // another app that does nothing to Rec there: tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042.
+    // another app that does nothing to Rec there: tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042. One
+    // that only reads a field of Rec is served as that one, a chain of two measured steps: reading is no act on Purchase
+    // Header (`PurchaseHeader_Delete_True_SubReadsField`, XRecMsTablesTests.al:2862, a `Delete(true)`), and a reading
+    // subscriber in a `DeleteAll` leaves the row as read (`SalesHeader_DeleteAll_SubscriberReads`,
+    // XRecOwnValidateTests.al:2594, Sales Header).
     SubscriberRowTable { table: 38, acts: false },
 ];
 
