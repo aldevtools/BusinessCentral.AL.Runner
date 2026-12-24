@@ -105,6 +105,7 @@ codeunit 64751 "NBM Tests 64751"
 
     var
         Opens: Codeunit "NBM Opens";
+        Shown: Text;
 
     local procedure Seed(Rows: Integer; InsertOnSecondOpen: Boolean)
     var
@@ -143,8 +144,12 @@ codeunit 64751 "NBM Tests 64751"
         Seed(2, false);
         Row.Get(2);
         P.SetRecord(Row);
+        Shown := '';
         P.Run();
         P.Run();
+        // Business Central shows row 2, then row 1 (BC 28.5, probe cell P6_Co_2).
+        if Shown <> '2;1;' then
+            Error('shows %1', Shown);
     end;
 
     [Test]
@@ -232,8 +237,7 @@ codeunit 64751 "NBM Tests 64751"
     [PageHandler]
     procedure HCardShows(var P: TestPage "NBM Card")
     begin
-        if P.Id.AsInteger() <> 2 then
-            Error('shows %1', P.Id.Value());
+        Shown += P.Id.Value() + ';';
     end;
 
     [PageHandler]

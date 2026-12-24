@@ -235,6 +235,7 @@ mod page_object_id;
 mod page_open_record;
 mod page_placeholder_size;
 mod page_run_close;
+mod page_var_released_row;
 mod page_run_field_arg;
 mod page_run_fqn_handlers;
 mod page_trigger_errors;
