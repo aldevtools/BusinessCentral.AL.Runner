@@ -582,13 +582,15 @@ impl Session {
         Ok(())
     }
 
+    fn shown_and_hidden_parts(host: &St) -> Vec<(usize, St)> {
+        let h = host.borrow();
+        h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
+    }
+
     /// The open parts of `host`, in control order, that a Visible expression shows (`shown`) or hides now, in the shape
     /// `reads_whole_view` admits.
     fn parts_shown_as(&mut self, host: &St, shown: bool) -> Result<Vec<(usize, St)>, Signal> {
-        let mut parts: Vec<(usize, St)> = {
-            let h = host.borrow();
-            h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
-        };
+        let mut parts = Self::shown_and_hidden_parts(host);
         parts.sort_by_key(|(control, _)| *control);
         let mut out = Vec::new();
         for (control, part) in parts {
@@ -640,12 +642,10 @@ impl Session {
         asked.sort_unstable();
         asked.dedup();
         for control in asked {
-            let part = {
-                let h = host.borrow();
-                let mut parts = h.parts.iter().chain(h.hidden_parts.iter());
-                parts.find(|(i, _)| *i == control).map(|(_, c)| c.clone())
+            let mut parts = Self::shown_and_hidden_parts(host).into_iter();
+            let Some((_, part)) = parts.find(|(i, _)| *i == control) else {
+                continue;
             };
-            let Some(part) = part else { continue };
             if part.borrow().refresh.asked_by_update() && self.reads_whole_view(host, control, &part)? {
                 let which = if part.borrow().cursor == Cursor::Row {
                     "=>"

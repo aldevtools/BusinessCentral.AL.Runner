@@ -158,12 +158,7 @@ impl Session {
             assume(QUIET_ENTRY);
             self.set_part_view(child, opened);
         }
-        let rec = self.page_rec(child);
-        let mut r = rec.borrow_mut();
-        r.filters
-            .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-        r.filters.extend(fresh);
-        drop(r);
+        self.replace_link_filters(child, &fields, fresh);
         self.kept_view_link_first(child);
         Ok(())
     }
@@ -285,14 +280,19 @@ impl Session {
         let engine = self.engine();
         if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
             let (fresh, fields) = self.link_filters(host, control, child, link)?;
-            let rec = self.page_rec(child);
-            let mut r = rec.borrow_mut();
-            r.filters
-                .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-            r.filters.extend(fresh);
+            self.replace_link_filters(child, &fields, fresh);
         }
         self.kept_view_link_first(child);
         Ok(())
+    }
+
+    /// Part `child`'s link filters on `fields` become `fresh`.
+    pub(super) fn replace_link_filters(&self, child: &St, fields: &[usize], fresh: Vec<FieldFilter>) {
+        let rec = self.page_rec(child);
+        let mut r = rec.borrow_mut();
+        r.filters
+            .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
+        r.filters.extend(fresh);
     }
 
     /// Part `child`'s filters outside the link become `filters`.

@@ -1228,10 +1228,7 @@ impl Session {
                     return Ok(());
                 }
             }
-            let mut r = rec.borrow_mut();
-            r.filters
-                .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-            r.filters.extend(fresh);
+            self.replace_link_filters(child, &fields, fresh);
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
         // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
