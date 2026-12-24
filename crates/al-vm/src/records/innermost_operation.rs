@@ -75,7 +75,7 @@ impl Session {
     /// own field: corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst,
     /// corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec;
     /// in the others: standalone cells of corpus PR 2671. `None`: other code starts it, or no such operation runs; a nested
-    /// Validate in a Rename is not measured.
+    /// Validate in a Rename is not measured, and an operation whose xRec refuses every read hands nothing on.
     /// While a write trigger of a CRM table runs on `rec`, an xRec whose reads refuse: no cell reads one there (`crm/triggers.rs`).
     pub(crate) fn nested_validate_xrec(&self, rec: &Rec) -> Option<Rec> {
         let table = rec.borrow().table as usize;
@@ -85,7 +85,8 @@ impl Session {
         }
         let own = (self.call_stack.len().checked_sub(1)).is_some_and(|d| self.runs_on_variable(d, rec));
         let op = own.then(|| self.operations_on(rec))??.pop()?;
-        (op.method != RecordOp::Rename).then_some(op.xrec)
+        let refused = op.xrec.borrow().unpinned_buffer.is_some();
+        (op.method != RecordOp::Rename && !refused).then_some(op.xrec)
     }
 
     /// A Validate of `rec` starts that hands `x` to its triggers; true when it is nested in the operation whose handle `x` is and
