@@ -78,7 +78,7 @@ pub enum PartStep {
 /// What a page lets through after a rule pinned for one scenario ran (`PageState::pinned_end`): with `close` Close of the page, with
 /// `reads` a read of a control's value or an `AssertEquals`, with `part_reads` a value read of a part's control, with
 /// `one_action` one action's Invoke, with `first_ends` a `First`, which ends the limit, with `part_visible` the `Visible` of a
-/// part, with `part_moves` the moves of a part and with `next` one `Next`, as the scenario makes them. With `no_writes` every
+/// part, and with `next` one `Next`, as the scenario makes them. With `no_writes` every
 /// call is refused once the calls no longer tell what the page shows (`PageState::tree_calls_unknown`: the test wrote to the
 /// store between two calls, or made more calls than are kept).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,8 +96,6 @@ pub struct PinnedEnd {
     pub first_ends: bool,
     /// `Visible` of a part of the page (`P.Part.Visible()`) is let through.
     pub part_visible: bool,
-    /// `First`, `Last` and `Next` of a part of the page are let through.
-    pub part_moves: bool,
     pub no_writes: bool,
     pub next: NextEnd,
     /// `Close` of the page is let through; with `part_steps`, after calls that are the start of one of its lists.
@@ -129,7 +127,6 @@ impl PinnedEnd {
             one_action: true,
             first_ends: false,
             part_visible: false,
-            part_moves: false,
             no_writes: false,
             next: NextEnd::Refused,
             close: false,
@@ -333,9 +330,6 @@ impl Session {
             Some(TestCall::Other(PageMethod::GetFilter)) if end.walk => part.is_none(),
             Some(TestCall::Page(PageMethod::Caption)) => end.caption && part.is_none(),
             Some(TestCall::Page(PageMethod::Visible)) => end.part_visible && part.is_some(),
-            Some(TestCall::Page(PageMethod::First | PageMethod::Last | PageMethod::Next)) if end.part_moves => {
-                part.is_some()
-            }
             Some(TestCall::Read) => self.read_let_through(st, end.reads, control) || (end.part_reads && part.is_some()),
             Some(TestCall::Other(PageMethod::Invoke)) if end.one_action && part.is_none() => {
                 root.borrow_mut().pinned_end = Some(PinnedEnd {
@@ -521,7 +515,7 @@ impl Session {
             r.tree_calls_eventful = true;
         }
         let written = r.tree_calls_mark.is_some_and(|m| m != mark);
-        r.tree_call_set.started(part, call, written);
+        r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
