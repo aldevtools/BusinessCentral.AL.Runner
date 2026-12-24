@@ -24,8 +24,8 @@
 
 use crate::Session;
 use crate::records::demo_written::DemoWritten;
-use al_builtins::assumptions::{Assumption, assume};
 use crate::tasks::TaskIds;
+use al_builtins::assumptions::{Assumption, assume};
 use al_data::memory::MemStore;
 
 /// The store, the demo writes and the tasks an isolated subscriber's error puts back.

@@ -1184,7 +1184,12 @@ codeunit 50780 "Failed Refusals"
 fn a_failed_session_keeps_the_refusal_for_an_unmeasured_stop_and_for_a_set_or_committed_media() {
     let target = al_version::Target::for_bc(al_version::BcVersion::new(29, 0));
     let o = results_on(FAILED_SESSION_STOPS_AND_MEDIA, TestIsolation::Disabled, Some(&target));
-    for name in ["ImportStopAfterTrappedStop", "MediaSetImportRemoved", "MediaSetImport", "CommittedMediaImport"] {
+    for name in [
+        "ImportStopAfterTrappedStop",
+        "MediaSetImportRemoved",
+        "MediaSetImport",
+        "CommittedMediaImport",
+    ] {
         let t = o.iter().find(|(_, t, _, _)| t == name).unwrap();
         assert!(not_run(&t.2, "an error in the new session"), "{name}: {o:?}");
     }
