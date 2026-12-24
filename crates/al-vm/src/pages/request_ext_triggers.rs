@@ -79,4 +79,48 @@ impl Session {
         }
         closed
     }
+
+    /// A close of page `st` that OnQueryClosePage (of the report or of an extension: every one runs) answered false leaves
+    /// `veto_error` as the last error and raises nothing in the handler, also when the platform's Cancel then closes the page
+    /// (corpus PR 2391 `N1_Query_*False*`, `N2_Query_*False*`), under the assumption. A page `request_ext_triggers` does not mark
+    /// keeps the last error it had (`left_open_veto` sets it at the second veto).
+    pub(super) fn request_ext_veto_last_error(&mut self, st: &St) {
+        if self.is_request_page(st) && self.request_ext_triggers(st.borrow().object as usize) {
+            assume(Assumption::RpextRequestPageSteps);
+            self.last_error = state::veto_error();
+        }
+    }
+
+    /// The error an AL `Error` (code Dialog) of OnClosePage leaves when the handler's OK or Cancel, or the platform after the
+    /// handler returned, closes request page `st`: the page is closed, the close triggers after the failing one do not run, and
+    /// `closing_error` is raised (corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT CH Report Leads"/CloseError_RunModal_Cancel,
+    /// corpus:"LT CH Report Leads"/CloseError_Run_Ok). With triggers of an extension it is a step of the assumption (corpus PR 2391
+    /// `N1_Err_*ErrorClose*`, `N1_End_HandlerLeaves_Ext1CloseRaises`). `None`: no such error.
+    pub(super) fn request_close_page_error(&mut self, st: &St, r: &Result<Option<Value>, Signal>) -> Option<Signal> {
+        let Err(Signal::Error(e)) = r else {
+            return None;
+        };
+        if e.code != "Dialog" || !self.is_request_page(st) || self.has_source(st) || !st.borrow().parts.is_empty() {
+            return None;
+        }
+        let ext_triggers = self.request_ext_triggers(st.borrow().object as usize);
+        // The pins of a page without them: closed by the handler's own OK or Cancel.
+        if !ext_triggers && !(page_of(&self.engine(), st).extensions.is_empty() && self.report.run_bare) {
+            return None;
+        }
+        if ext_triggers {
+            assume(Assumption::RpextRequestPageSteps);
+        }
+        self.mark_closed(st);
+        Some(super::relation_lookup_close::closing_error(&e.message))
+    }
+
+    /// A TestRequestPage AssistEdit runs the OnAfterGetCurrRecord of the extensions once more after the trigger; Lookup, DrillDown
+    /// and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue, N1_Kind_DrillDown).
+    pub(super) fn request_ext_assist_edit_done(&mut self, st: &St) -> Result<(), Signal> {
+        if self.is_request_page(st) && !self.has_source(st) && self.request_ext_triggers(st.borrow().object as usize) {
+            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+        }
+        Ok(())
+    }
 }

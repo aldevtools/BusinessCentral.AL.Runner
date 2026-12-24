@@ -474,7 +474,11 @@ impl Session {
             return refuse("subscribers to the request page's close events");
         }
         // Closed as the Cancel action closes it: no SaveValues store.
-        self.close_with(st, "Cancel", false, true)?;
+        let closed = self.close_with(st, "Cancel", false, true);
+        if ext_closes && st.borrow().close.error() {
+            return refuse("an OnQueryClosePage that raises, on a page an extension adds close triggers to");
+        }
+        closed?;
         // A veto after the handler's own OK or Cancel was vetoed: assumption `request-page-query-close-false-handler`.
         if st.borrow().open && !self.left_open_veto(st) {
             return refuse("an OnQueryClosePage that answers false or raises");
@@ -537,6 +541,11 @@ impl Session {
         {
             return refuse("subscribers to the request page's close events");
         }
+        // The error of OnQueryClosePage at the handler's own OK or Cancel is the one that leaves the handler: the platform asks no
+        // second time and runs no OnClosePage (corpus PR 2391 N1_Err_Ext1_ErrorQuery_OK, _Cancel).
+        if ext_closes && st.borrow().close.error() {
+            return Ok(());
+        }
         let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
             .iter()
             .map(|m| m.to_string())
@@ -550,11 +559,15 @@ impl Session {
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
             Ok(_) => {}
+            // The handler's error stays the one raised, and no OnClosePage runs (corpus PR 2391 N1_End_HandlerRaises_Ext1QueryRaises).
+            Err(Signal::Error(_)) if ext_closes => return Ok(()),
             Err(Signal::Error(_)) => return refuse("an error in OnQueryClosePage"),
             Err(other) => return Err(other),
         }
         match self.page_trigger(st, "onclosepage", vec![]) {
             Ok(_) => Ok(()),
+            // The handler's error stays the one raised (corpus PR 2391 N1_End_HandlerRaises_Ext1CloseRaises).
+            Err(Signal::Error(_)) if ext_closes => Ok(()),
             Err(Signal::Error(_)) => refuse("an error in OnClosePage"),
             Err(other) => Err(other),
         }

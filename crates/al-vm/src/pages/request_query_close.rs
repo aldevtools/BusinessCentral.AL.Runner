@@ -30,7 +30,7 @@ impl Session {
             && !self.report.run_by_variable
             && !st.borrow().parameters_wanted
             && !self.save_values(st)
-            && page.extensions.is_empty()
+            && (page.extensions.is_empty() || self.request_ext_triggers(object))
             && page.controls.iter().any(|c| c.kind == ir::ControlKind::Field)
             && (0..page.controls.len()).all(|i| self.control_value_measured(st, i))
             && !engine.events.any_subscriber_of(object)

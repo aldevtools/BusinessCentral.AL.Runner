@@ -420,8 +420,10 @@ impl Session {
             }
         }
         // Cancelling a report's request page runs OnAfterGetCurrRecord once more before OnQueryClosePage; OK does not
-        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order).
+        // (corpus:"LT RP CurrRec"/P195_RequestPage_Cancel_Order `e4`, _OpenThenOk_Order). The platform's own Cancel after the
+        // handler returned does not run it (`swallow_save_errors` is false there; corpus PR 2391 N1_End_HandlerLeaves).
         if via_action
+            && swallow_save_errors
             && action == "Cancel"
             && !st.borrow().request_new_blank
             && self.engine.program.objects[st.borrow().object as usize].is_kind(al_ir::ObjKind::Report)
@@ -468,6 +470,7 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            self.request_ext_veto_last_error(st);
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
@@ -494,6 +497,8 @@ impl Session {
         } else if let Some(e) = self.relation_close_page_error(st, &r) {
             return Err(e);
         } else if let Some(e) = self.document_close_page_error(st, &r)? {
+            return Err(e);
+        } else if let Some(e) = self.request_close_page_error(st, &r) {
             return Err(e);
         } else if let Some(closed) = self.page_run_close_page_error(page_run, st, &r) {
             closed?;
