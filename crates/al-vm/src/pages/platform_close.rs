@@ -281,15 +281,16 @@ impl Session {
         self.refuse_shown_setting(st)
     }
 
-    /// The run is one main refuses: a setting it shows, before or after this, keeps it refused.
-    fn served_only_here(&self, st: &St) -> Result<(), Signal> {
-        st.borrow_mut().variable_runs.main_refuses = true;
-        self.refuse_shown_setting(st)
+    fn refuse_shown_setting(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().variable_runs.main_refuses {
+            self.refuse_if_setting_shown(st)?;
+        }
+        Ok(())
     }
 
-    fn refuse_shown_setting(&self, st: &St) -> Result<(), Signal> {
-        let runs = st.borrow().variable_runs;
-        if runs.main_refuses && runs.setting {
+    /// At the end of a run main refuses: what it showed stays refused. A setting shown after the run is another run's.
+    fn refuse_if_setting_shown(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().variable_runs.setting {
             return unsupported(
                 "a later or refused run of a page whose Caption, Editable or LookupMode the runner does not show as measured (al-runner issue 11481)",
             );
@@ -405,7 +406,7 @@ impl Session {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
             assume(Assumption::DialogCloseRefused);
-            self.served_only_here(st)?;
+            self.refuse_if_setting_shown(st)?;
         }
         if run.refused {
             self.last_error = veto_error();
@@ -495,8 +496,12 @@ impl Session {
                 );
             }
             assume(Assumption::DialogCloseRefused);
-            st.borrow_mut().variable_runs.closed_in_handler = true;
-            self.served_only_here(st)?;
+            {
+                let mut s = st.borrow_mut();
+                s.variable_runs.closed_in_handler = true;
+                s.variable_runs.main_refuses = true;
+            }
+            self.refuse_shown_setting(st)?;
         }
         st.borrow_mut().modal = false;
         // RunModal raises, so the form goes with `clear_failed_page_var`.
