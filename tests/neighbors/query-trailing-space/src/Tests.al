@@ -1,0 +1,234 @@
+codeunit 50110 "NQT Tests"
+{
+    Subtype = Test;
+
+    local procedure Add(No: Integer; G: Text; Amt: Integer)
+    var
+        Row: Record "NQT Row";
+    begin
+        Row."No." := No;
+        Row.G := G;
+        Row.C := G;
+        Row.Amt := Amt;
+        Row.Insert();
+    end;
+
+    local procedure Three()
+    var
+        Row: Record "NQT Row";
+    begin
+        Row.DeleteAll();
+        Add(1, 'A ', 1);
+        Add(2, 'A', 2);
+        Add(3, 'A  ', 4);
+        Add(4, 'B', 8);
+    end;
+
+    local procedure Grouped(var Q: Query "NQT Grouped") Out: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + '|' + Format(Q.Total) + ']';
+        Q.Close();
+    end;
+
+    [Test]
+    procedure Group_Merged()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_SetRange()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetRange(G, 'A');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_OrFilter()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, 'A|B');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_WildcardKeepsDiffering()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, 'A*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_WildcardCaseInsensitive()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, '@a*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_WildcardInOr()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, 'B|A*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_WildcardKeepsOne()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, '??');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_CodeColumn()
+    var
+        Q: Query "NQT Grouped Code";
+        Out: Text;
+    begin
+        Three();
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.C + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Plain_Ties()
+    var
+        Q: Query "NQT Plain";
+        Out: Text;
+    begin
+        Three();
+        Q.Open();
+        while Q.Read() do
+            Out += Format(Q.No) + ',';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Plain_WriteInLoop()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Plain";
+        Out: Text;
+    begin
+        Three();
+        Q.Open();
+        while Q.Read() do begin
+            Out += Format(Q.No) + ',';
+            Row.Get(Q.No);
+            Row.Amt += 1;
+            Row.Modify();
+        end;
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Join_LinkDiffersBySpaces()
+    var
+        Head: Record "NQT Head";
+        Q: Query "NQT Joined";
+        Out: Text;
+    begin
+        Three();
+        Head.DeleteAll();
+        Head.Name := 'A';
+        Head."No." := 1;
+        Head.Insert();
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.Name + '|' + Format(Q.Amt) + ']';
+        Error(Out);
+    end;
+
+    local procedure Plain(var Q: Query "NQT Plain") Out: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += Format(Q.No) + ',';
+    end;
+
+    [Test]
+    procedure Plain_WildcardEndsWith()
+    var
+        Q: Query "NQT Plain";
+    begin
+        Three();
+        Q.SetFilter(G, '*A');
+        Error(Plain(Q));
+    end;
+
+    [Test]
+    procedure Plain_WildcardTwoChars()
+    var
+        Q: Query "NQT Plain";
+    begin
+        Three();
+        Q.SetFilter(G, '??');
+        Error(Plain(Q));
+    end;
+
+    [Test]
+    procedure Plain_WildcardCaseInsensitive()
+    var
+        Q: Query "NQT Plain";
+    begin
+        Three();
+        Q.SetFilter(G, '@*a');
+        Error(Plain(Q));
+    end;
+
+    [Test]
+    procedure Plain_WildcardInOr()
+    var
+        Q: Query "NQT Plain";
+    begin
+        Three();
+        Q.SetFilter(G, 'B|*A');
+        Error(Plain(Q));
+    end;
+
+    [Test]
+    procedure Record_Wildcard()
+    var
+        Row: Record "NQT Row";
+    begin
+        Three();
+        Row.SetFilter(G, '*A');
+        Error(Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure Group_TabStillRefuses()
+    var
+        Q: Query "NQT Grouped";
+        Tab: Text[1];
+    begin
+        Three();
+        Tab[1] := 9;
+        Add(5, 'A' + Tab, 16);
+        Error(Grouped(Q));
+    end;
+}

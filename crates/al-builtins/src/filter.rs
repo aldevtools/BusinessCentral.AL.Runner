@@ -164,6 +164,37 @@ impl FilterExpr {
 }
 
 impl FilterExpr {
+    /// What a filter that is one `*`/`?` pattern without `@` answers for a Text value with trailing spaces when they
+    /// count; `None` for every other filter and value, where [`FilterExpr::matches`] answers. A query column filter
+    /// counts them (assumption `query-text-trailing-blanks`); a record filter is not measured.
+    pub fn matches_counting_trailing_blanks(&self, v: &Value) -> Option<bool> {
+        let (pattern, negated) = match self {
+            FilterExpr::Like(p, false) => (p, false),
+            FilterExpr::NotLike(p, false) => (p, true),
+            _ => return None,
+        };
+        match v {
+            Value::Text(t)
+                if !pattern.ends_with(' ') && !t.has_marker() && t.ends_with(' ') && !t.bytes().all(|c| c == b' ') =>
+            {
+                Some(like(t, pattern, false, true) != negated)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether a `*` or `?` pattern is part of the filter.
+    pub fn has_wildcard(&self) -> bool {
+        match self {
+            FilterExpr::Like(..) | FilterExpr::NotLike(..) => true,
+            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().any(FilterExpr::has_wildcard),
+            FilterExpr::NumCode(inner) | FilterExpr::UnpinnedMatch(inner, _) | FilterExpr::UnpinnedText(inner) => {
+                inner.has_wildcard()
+            }
+            _ => false,
+        }
+    }
+
     /// The mark of a placeholder's size the filter holds as a value (`placeholder_output::size`): a filter built from a field
     /// that holds one (a `field(...)` condition of a CalcFormula or a TableRelation). A store refuses a read through it
     /// (ADR-040 amendment 2026-11-12b, point 4): the size answers only a comparison with 0.
