@@ -676,6 +676,21 @@ impl Session {
             self.clear_trigger_origin();
         }
         let report = schema.report();
+        if al_builtins::json::is_rendering_payload_unreadable(&e) {
+            // Whatever the layout, the extensions and the report that raised it (a nested one's statement form passes it on):
+            // the statement form raises it (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml); with
+            // the answer used SaveAs answers false and holds it (`report-rendering-payload`).
+            if !call.result_used {
+                // In an Excel or Html save the raise was observed on a local BC only.
+                if !matches!(call.format, "Xml" | "Pdf" | "Word") {
+                    assumptions::assume(Assumption::ReportRenderingPayload);
+                }
+                return Err(Signal::Error(e));
+            }
+            assumptions::assume(Assumption::ReportRenderingPayload);
+            self.hold_error(*e)?;
+            return Ok(Value::Boolean(false));
+        }
         match (report.layout, !report.extensions.is_empty()) {
             // With no layout the error reaches the caller
             // (corpus:"RXT Report Extension Tests"/SaveAsXml_ExtPreReportError_FailsTheSave).
