@@ -277,10 +277,12 @@ impl Session {
             _ => None,
         };
         let count_is_bound = changed_count.is_some_and(|i| {
-            page_of(&self.engine(), st)
-                .controls
-                .iter()
-                .any(|c| c.binding == al_ir::Binding::Field(i))
+            page_of(&self.engine(), st).controls.iter().any(|c| match c.binding {
+                al_ir::Binding::Field(f) => f == i,
+                // An expression may read the count.
+                al_ir::Binding::Expr(_) => true,
+                _ => false,
+            })
         });
         if count_is_bound && uses_other {
             return Ok(None);

@@ -344,6 +344,53 @@ page 72909 "FR Count Control"
     end;
 }
 
+page 72911 "FR Count Expression"
+{
+    PageType = List;
+    SourceTable = "FR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(LinesCtl; Format(Rec.Lines)) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'R1';
+        Rec.Insert();
+        Rec."No." := 'R2';
+        Rec.Insert();
+        Rec.FindFirst();
+        Rec.CalcFields(Lines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "FR Log";
+    begin
+        Log.Add(Rec."No." + '=' + Format(Rec.Lines));
+    end;
+}
+
 codeunit 72910 "FR Control Tests"
 {
     Subtype = Test;
@@ -354,6 +401,24 @@ codeunit 72910 "FR Control Tests"
         Other: Record "FR Other";
         Log: Codeunit "FR Log";
         P: TestPage "FR Count Control";
+    begin
+        Other.DeleteAll();
+        Other."Row No." := 'R1';
+        Other."Line No." := 1;
+        Other.Insert();
+        Log.Clear();
+        P.OpenView();
+        P.Close();
+        if StrPos(Log.Dump(), 'R1=0') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+
+    [Test]
+    procedure ExpressionShowsTheCount()
+    var
+        Other: Record "FR Other";
+        Log: Codeunit "FR Log";
+        P: TestPage "FR Count Expression";
     begin
         Other.DeleteAll();
         Other."Row No." := 'R1';
@@ -425,5 +490,8 @@ fn a_changed_count_records_what_measured_it() {
 /// No cell of 2630 binds a control to the changed count: a body that answers true with no find keeps `=><` there.
 #[test]
 fn a_count_a_control_shows_keeps_the_old_ask() {
-    assert_eq!(recorded(&["ControlShowsTheCount"]), [(true, false, false)]);
+    assert_eq!(
+        recorded(&["ControlShowsTheCount", "ExpressionShowsTheCount"]),
+        [(true, false, false), (true, false, false)]
+    );
 }
