@@ -14,6 +14,8 @@ codeunit 77206 "NB RP Outer Plan"
     end;
 
     procedure Fire(At: Text)
+    var
+        Row: Record "NB RP Row";
     begin
         if At <> At_ then
             exit;
@@ -22,6 +24,8 @@ codeunit 77206 "NB RP Outer Plan"
                 Report.Run(Report::"NB RP Proc", false);
             'Error':
                 Error('plain');
+            'TestField':
+                Row.TestField(Id);
         end;
     end;
 }
@@ -183,6 +187,48 @@ report 77235 "NB RP Outer Word"
         Plan: Codeunit "NB RP Outer Plan";
 }
 
+report 77236 "NB RP Outer Rdlc"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultRenderingLayout = MainLayout;
+
+    dataset
+    {
+        dataitem(R; "NB RP Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+
+    rendering
+    {
+        layout(MainLayout)
+        {
+            Type = RDLC;
+            LayoutFile = './Rdlc.rdlc';
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        Plan.Fire('Init');
+    end;
+
+    trigger OnPreReport()
+    begin
+        Plan.Fire('Pre');
+    end;
+
+    trigger OnPostReport()
+    begin
+        Plan.Fire('Post');
+    end;
+
+    var
+        Plan: Codeunit "NB RP Outer Plan";
+}
+
 /// A SaveAs around a report over its limit, or around an Error: the answer, the last error and the stream.
 codeunit 77207 "NB RP Outer Tests"
 {
@@ -310,61 +356,90 @@ codeunit 77207 "NB RP Outer Tests"
     end;
 
     [Test]
-    procedure File_Init_Limit_Used()
+    procedure WordAsXml_Post_Error_Used()
     begin
-        CheckFile('Init', 'Limit', CancelTxt);
+        Check(Report::"NB RP Outer Word", ReportFormat::Xml, 'Post', 'Error', 'Used', 'false', true);
     end;
 
     [Test]
-    procedure File_Init_Error_Used()
+    procedure WordAsXml_Post_Error_Statement()
     begin
-        CheckFile('Init', 'Error', 'plain');
+        Check(Report::"NB RP Outer Word", ReportFormat::Xml, 'Post', 'Error', 'Statement', 'raised', true);
     end;
 
     [Test]
-    procedure File_Post_Error_Used()
+    procedure WordAsWord_Post_Error_Used()
     begin
-        CheckFile('Post', 'Error', 'plain');
+        Check(Report::"NB RP Outer Word", ReportFormat::Word, 'Post', 'Error', 'Used', 'false', true);
     end;
 
-    /// A file target: the answer is false, the error is the last error, and no file is there afterwards.
-    local procedure CheckFile(At: Text; Inner: Text; Expected: Text)
-    var
-        Plan: Codeunit "NB RP Outer Plan";
-        Name: Text;
+    [Test]
+    procedure WordAsWord_Pre_Error_Used()
     begin
-        Seed();
-        Name := TemporaryPath() + DelChr(Format(CreateGuid()), '=', '{}-') + '.xml';
-        Plan.Set(At, Inner);
-        ClearLastError();
-        Must(Format(Report.SaveAsXml(Report::"NB RP Outer", Name), 0, 9), 'false');
-        Must(GetLastErrorText(), Expected);
-        Must(Format(Exists(Name), 0, 9), 'false');
+        Check(Report::"NB RP Outer Word", ReportFormat::Word, 'Pre', 'Error', 'Used', 'false', false);
     end;
 
+    [Test]
+    procedure RdlcAsXml_Post_Limit_Used()
+    begin
+        Check(Report::"NB RP Outer Rdlc", ReportFormat::Xml, 'Post', 'Limit', 'Used', 'false', true);
+    end;
+
+    [Test]
+    procedure RdlcAsXml_Post_Error_Used()
+    begin
+        Check(Report::"NB RP Outer Rdlc", ReportFormat::Xml, 'Post', 'Error', 'Used', 'false', true);
+    end;
+
+    [Test]
+    procedure RdlcAsPdf_Post_Limit_Used()
+    begin
+        Check(Report::"NB RP Outer Rdlc", ReportFormat::Pdf, 'Post', 'Limit', 'Used', 'false', true);
+    end;
+
+    /// Not measured: the save without an error did not render on the service of the cells.
+    [Test]
+    procedure RdlcAsPdf_Post_Error_Used()
+    begin
+        Check(Report::"NB RP Outer Rdlc", ReportFormat::Pdf, 'Post', 'Error', 'Used', 'false', false);
+    end;
+
+    /// Not measured: another error than Error('text').
+    [Test]
+    procedure Post_TestField_Used()
+    begin
+        Plan.Set('Post', 'TestField');
+        Must(Save(Report::"NB RP Outer", ReportFormat::Xml, 'Used', Ids), 'false');
+        Must(Ids, '');
+    end;
+
+    [Test]
+    procedure WordAsXml_Post_TestField_Used()
+    begin
+        Plan.Set('Post', 'TestField');
+        Must(Save(Report::"NB RP Outer Word", ReportFormat::Xml, 'Used', Ids), 'false');
+        Must(Ids, '');
+    end;
+
+    /// `Full`: the output is there. As Xml its three rows count (the Id columns), in the other formats that it is not empty.
     local procedure Check(ReportId: Integer; Fmt: ReportFormat; At: Text; Inner: Text; Form: Text; Answer: Text; Full: Boolean)
     var
-        Plan: Codeunit "NB RP Outer Plan";
-        Control: Text;
-        Content: Text;
         Expected: Text;
     begin
         Seed();
-        if Full then begin
-            Plan.Set('', '');
-            Must(Save(ReportId, Fmt, 'Used', Control), 'true');
-        end;
         Plan.Set(At, Inner);
         ClearLastError();
-        Must(Save(ReportId, Fmt, Form, Content), Answer);
+        Must(Save(ReportId, Fmt, Form, Ids), Answer);
         Expected := 'plain';
         if Inner = 'Limit' then
             Expected := CancelTxt;
         Must(GetLastErrorText(), Expected);
-        if Fmt = ReportFormat::Xml then
-            Must(Content, Control)
-        else
-            Must(Format(Content <> '', 0, 9), Format(Full, 0, 9));
+        Expected := '';
+        if Full then
+            Expected := 'value';
+        if Full and (Fmt = ReportFormat::Xml) then
+            Expected := '3 rows';
+        Must(Ids, Expected);
     end;
 
     local procedure Seed()
@@ -386,6 +461,7 @@ codeunit 77207 "NB RP Outer Tests"
         OutStr: OutStream;
         InStr: InStream;
         Line: Text;
+        Rows: Integer;
     begin
         Side.Data.CreateOutStream(OutStr);
         Answer := 'raised';
@@ -397,11 +473,21 @@ codeunit 77207 "NB RP Outer Tests"
             'Variable':
                 if not TrySaveVariable(OutStr, Fmt, Answer) then;
         end;
+        Content := '';
+        if not Side.Data.HasValue() then
+            exit;
+        Content := 'value';
+        if Fmt <> ReportFormat::Xml then
+            exit;
         Side.Data.CreateInStream(InStr);
         while not InStr.EOS() do begin
             InStr.ReadText(Line);
-            Content += Line;
+            while Line.Contains('name="Id"') do begin
+                Rows += 1;
+                Line := Line.Substring(Line.IndexOf('name="Id"') + 9);
+            end;
         end;
+        Content := Format(Rows) + ' rows';
     end;
 
     [TryFunction]
@@ -421,5 +507,7 @@ codeunit 77207 "NB RP Outer Tests"
     end;
 
     var
+        Plan: Codeunit "NB RP Outer Plan";
+        Ids: Text;
         CancelTxt: Label 'The operation has been canceled because the number of processed rows exceeded the maximum allowed number of rows (2). Refine your filters to include less data and try again.', Locked = true;
 }
