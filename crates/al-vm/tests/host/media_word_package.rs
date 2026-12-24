@@ -262,7 +262,7 @@ fn import_stream_of_a_package_as_application_zip_exports_its_bytes() {
 
 // Shapes the probe did not measure, each refused. The probe imports only the 911-byte package of three deflated parts, by a call
 // into a field or set that was never filled; the application/zip import has three arguments. Refused: plain text named .DOCX, into a
-// field that holds a media, into a MediaSet, with a file name or the upper-case MIME type, empty or binary content with the Word MIME
+// field that holds a media, into a MediaSet, with a file name or the upper-case MIME type, binary content with the Word MIME
 // type; a .dotx or .docm zip that is not that package (another first entry, a cut header with no central directory, one part, the
 // parts stored, a fourth part, another order); a .docx into a set that holds an item or held one (a removed member); a cut package or
 // a blank fourth argument or a field that held a media for the application/zip export.
@@ -297,10 +297,6 @@ fn word_document_shapes_no_probe_measured_are_refused() {
             format!("{} Rec.Picture.ImportStream(ins, 'x', '{DOCX_MIME}'); exit('');", open("bin.bin")),
             format!("{} Rec.Images.ImportStream(ins, 'x', '{DOCX_MIME}'); exit('');", open("text.bin")),
             format!(
-                "{} Rec.Images.ImportStream(ins, 'x', '{DOCX_MIME}'); exit(Format(Rec.Images.Count()));",
-                open("empty.bin")
-            ),
-            format!(
                 "Rec.Picture.ImportFile('\\TEMP\\a.jpg', 'x'); {} Rec.Picture.ImportStream(ins, 'x', '{DOCX_MIME}'); \
                  exit(Format(Rec.Picture.HasValue()));",
                 open("text.bin")
@@ -320,6 +316,31 @@ fn word_document_shapes_no_probe_measured_are_refused() {
         }
     }
     assert!(ran.is_empty(), "ran instead of refusing:\n{}", ran.join("\n"));
+}
+
+// An empty file imported into a MediaSet with the Word MIME type raises, as a statement. Measured on BC 28.5 with a standalone
+// app: File.Open of an empty file, CreateInStream, `ImportStream(ins, 'x', docx mime)` answers this text, code EmptyMediaStream and
+// Count 0 (probe cell "EFI Tests".FileStmtDocx; result standalone-probe-empty-file-import-78fba3ac3c5a; assumption
+// `media-import-empty-stream`, corpus PR 2606).
+#[test]
+fn an_empty_file_with_the_word_mime_type_raises_the_empty_stream_error() {
+    for bc in MAJORS {
+        take_hits();
+        let r = run(
+            bc,
+            &format!(
+                "{} asserterror Rec.Images.ImportStream(ins, 'x', '{DOCX_MIME}'); \
+                 exit(GetLastErrorCode() + '|' + GetLastErrorText() + '|' + Format(Rec.Images.Count()));",
+                open("empty.bin")
+            ),
+        );
+        assert_eq!(
+            r.unwrap(),
+            "EmptyMediaStream|Media object cannot be imported because the InStream object is empty.|0",
+            "{bc}"
+        );
+        assert!(take_hits().contains(&Assumption::MediaImportEmptyStream), "{bc}");
+    }
 }
 
 // Neighbors that keep main's answer: a package imported from a stream with no MIME type exports its bytes
