@@ -14,7 +14,7 @@
 //! (no handler), or in another table's insert or delete trigger or an integration event subscriber called from there
 //! (`Session::call_site_miss`). A single `Insert(true)` or `Delete(true)` statement instead ignores the frames above the
 //! test method and the write history of its buffer (`write_call_xrec.rs` `Session::write_call_miss`, owner decision 2026-12-17),
-//! but not a field's `OnValidate` of its own table in them or an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
+//! but not an operation running on the table (`running_ops.rs`, `Session::nested_statement_miss`) or a field's `OnValidate` of it in them, under which only an `Insert(true)` of another record is served (`insert_beside_validates`). Every other shape keeps main's xRec: the blank marked xRec of `ext_trigger_xrec.rs` in
 //! the extension's triggers (its mark names the first fact that does not hold, `ExtXrecMiss`), and the table's own xRec of
 //! the insert or delete arm (with the rule of corpus PR 1611 there,
 //! `Session::xrec_after_ext_before`); on a Microsoft table the table's own trigger always keeps it, but in a call of an
@@ -24,7 +24,7 @@
 //! In an extension's trigger the xRec carries [`XREC_OF_INSERT_DELETE_CALL`]: its fields and `Format` read, field writes and
 //! the record methods on its fields and load state run; a copy from it and the methods `Session::insert_delete_xrec_op` names
 //! refuse. The table's own trigger gets an unmarked xRec, as on main. A trigger's xRec is measured only while no record method but `SetRange`, `SetCurrentKey`, `GetFilters`,
-//! `MarkedOnly`, `CurrentKey` and `Count` ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
+//! `MarkedOnly`, `CurrentKey`, `Count` and, in an `Insert`, the methods that only ask about Rec (`records.rs` `asks_about_record_only`) ran on Rec since the call (`ext_trigger_xrec.rs` `note_ext_before_touch`), Rec's view
 //! is the view at the call, and no earlier trigger changed the xRec it got ([`LiveCall::changed`]).
 //!
 //! A procedure of the table called on Rec (`running_call_xrec.rs`): from a local procedure of the extension that the extension's
@@ -551,7 +551,7 @@ impl<'a> ByStatement<'a> {
 pub(crate) type InsertDeleteCall = (Result<CallXRec, ExtXrecMiss>, Option<WriteCallGuard>);
 
 /// The call of `write_call_xrec.rs` an insert or delete runs as, if any: the `plain` one, or the measured call's.
-fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
+pub(crate) fn write_call_of(call: &InsertDeleteCall) -> Option<&WriteCall> {
     (call.1.as_ref().map(WriteCallGuard::call)).or_else(|| call.0.as_ref().ok().map(|c| c.write.call()))
 }
 
@@ -579,11 +579,6 @@ impl CallXRec {
 }
 
 impl CallXRec {
-    /// Notes that the insert or delete writes its row now (`write_call_xrec.rs` `WriteCall::writes`).
-    pub(crate) fn writes(&self) {
-        self.write.call().writes();
-    }
-
     /// A new xRec of the call for `rec` ([`LiveCall::xrec`]), handed out by the call of `write_call_xrec.rs`.
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = self.live.xrec(rec);
@@ -1282,7 +1277,7 @@ impl Session {
     }
 
     /// Whether table object `table` is in a Microsoft app.
-    fn microsoft_table(&self, table: usize) -> bool {
+    pub(super) fn microsoft_table(&self, table: usize) -> bool {
         self.of_microsoft_app(self.engine.program.objects[table].app)
     }
 
@@ -1534,30 +1529,14 @@ impl Session {
         name.eq_ignore_ascii_case("OnBeforeInsert") || name.eq_ignore_ascii_case("OnBeforeDelete")
     }
 
-    /// The facts of `live` that main's subscriber chain read (`write_call_xrec.rs` `Session::subscriber_of_call_at`): the
-    /// table outside Microsoft's apps, the call still in its measured shape, and for a subscriber that calls the procedure
-    /// itself (`direct`) Rec's fields but the system fields still those at the call (the cells read before any write to Rec,
-    /// XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
-    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec, direct: bool) -> bool {
-        live.table_code_measured()
-            && Self::call_measured_now(live, rc)
-            && (!direct || self.user_fields_as_at_call(live, rc))
-    }
-
-    /// Whether `rc`'s fields below the system fields (ids from 2,000,000,000: SystemId and the audit fields, which the insert
-    /// sets) hold the values at the call.
-    fn user_fields_as_at_call(&self, live: &LiveCall, rc: &Rec) -> bool {
-        let Some(def) = self.engine.program.objects[live.table]
-            .id
-            .and_then(|id| self.table_def(id))
-        else {
-            return false;
-        };
-        let r = rc.borrow();
-        def.fields.iter().enumerate().all(|(i, f)| {
-            f.id >= 2_000_000_000
-                || matches!((r.fields.get(i), live.fields.get(i)), (Some(a), Some(b)) if a.identical(b))
-        })
+    /// The facts of `live` that the subscriber chain reads (`write_call_xrec.rs` `Session::subscriber_of_call_at`,
+    /// `Session::integration_subscriber_of_call_at`): the table outside Microsoft's apps, no whole write into the record,
+    /// and the call still in its measured shape. What the subscriber wrote into Rec's fields before is no fact: the
+    /// procedure reads the fields at the call before and after `Rec.Val := 'mod'` (corpus PR 2483, not yet pinned,
+    /// XRecDefReadsInsertTests.Codeunit.al `InsertTrue_BeforeSub_Proc`, `InsertTrue_AfterSub_Proc`,
+    /// `InsertFalse_BeforeSub_Proc`, `InsertFalse_AfterSub_Proc`; before a write: XRecMsMultiAppsObjects.al `S4BI` .. `S4AD`).
+    pub(super) fn subscriber_chain_measured(&self, live: &LiveCall, rc: &Rec) -> bool {
+        live.table_code_measured() && Self::call_measured_now(live, rc)
     }
 
     /// [`own_xrec_uses`] of table object `table`, worked out once per table.

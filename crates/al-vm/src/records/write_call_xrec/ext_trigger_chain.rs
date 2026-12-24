@@ -178,7 +178,7 @@ impl Session {
             CallKind::Delete => "OnAfterDelete",
             CallKind::Modify | CallKind::Rename => return false,
         };
-        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::ProcedureOrModify) else {
+        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::Procedure) else {
             return false;
         };
         let table = rc.borrow().table as usize;
