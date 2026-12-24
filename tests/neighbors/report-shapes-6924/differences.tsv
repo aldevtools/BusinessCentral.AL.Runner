@@ -196,3 +196,4 @@ RX Gate Tests::None_RdlcRow_SaveAsPdf_Text	ASSUMED ran-after-refused-step,report
 RX Gate Tests::None_WordRow_Execute	ASSUMED ran-after-refused-step,report-company-row-without-layout (corpus PR 2670)
 RX Gate Tests::None_WordRow_RequestXml	ASSUMED ran-after-refused-step,report-company-row-without-layout (corpus PR 2670)
 RX Gate Tests::None_WordRow_Run_NoPage	ASSUMED ran-after-refused-step,report-company-row-without-layout (corpus PR 2670)
+RX Held Row Tests::NothingHeld_Html	ASSUMED report-company-row-without-layout (corpus PR 2670)

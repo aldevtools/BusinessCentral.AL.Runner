@@ -18,7 +18,7 @@ report 98774 "RX Held Word"
 
     rendering
     {
-        layout(W) { Type = Word; LayoutFile = './reports/html-email-body/RXAfpOrder.docx'; }
+        layout(W) { Type = Word; LayoutFile = './reports/html-email-body/RXHeldWord.docx'; }
     }
 }
 
