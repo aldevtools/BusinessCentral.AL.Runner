@@ -1336,6 +1336,7 @@ impl Session {
                         let p = src_page.borrow();
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
+                    self.refuse_read_only_card_provider_without_row(host, link, src_page)?;
                     // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
                     // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
                     // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.

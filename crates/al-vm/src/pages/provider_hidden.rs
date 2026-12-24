@@ -37,6 +37,9 @@ pub(super) enum ProviderPass {
     NoRow,
 }
 
+/// The text of main's refusal of a part linked through a Provider part that shows no row.
+const NO_ROW_CARD_PROVIDER_REFUSAL: &str = "a part linked through a Provider part that shows no row, on a Provider chain declared in the base page's FactBoxes or added by a page extension outside FactBoxes (BC shows no row; not modelled)";
+
 impl Session {
     /// Whether part `i` of the host page takes its link from a Provider or is the Provider of another part.
     fn part_in_provider_chain(&self, st: &St, i: usize) -> bool {
@@ -141,47 +144,31 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
-    /// A read-only CardPart Provider declared in `area(FactBoxes)` of a Card, Document, ListPlus, List or Worksheet, edit or
-    /// view mode: over no rows of a stored host row BC runs its blank record triggers, as for a `read_only_chain_part`,
-    /// whether the test opened the host or a handler was handed it (assumption
-    /// provider-chain-read-only-part-new-record; neighbor `provider-cardpart-hosts`, `*_{Test,Run,Modal,View}_z*` and
-    /// `{Card,Doc,LP}_Trap_z*`).
-    pub(super) fn read_only_factbox_card_provider(&self, st: &St) -> bool {
-        let Some((host, idx)) = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, c)| h.upgrade().map(|h| (h, *c)))
-        else {
-            return false;
-        };
-        let (object, part) = (host.borrow().object as usize, st.borrow().object as usize);
-        let engine = self.engine();
-        let control = &page_of(&engine, &host).controls[idx];
-        matches!(st.borrow().mode, PageMode::Edit | PageMode::View)
-            && self.says_editable_false(st)
-            && self.engine.object_facts[part].page_type_lower() == "cardpart"
-            && control.factbox
-            && control.owner.is_none_or(|o| o == object)
-            && self.part_is_provider(&host, idx)
-            && matches!(
-                self.engine.object_facts[object].page_type,
-                Some(
-                    ir::PageType::Card
-                        | ir::PageType::Document
-                        | ir::PageType::ListPlus
-                        | ir::PageType::List
-                        | ir::PageType::Worksheet
-                )
-            )
+    /// Refuses a part linked through a read-only CardPart Provider that shows no row, on a chain
+    /// `chain_outside_pinned_areas` names: there BC runs the Provider's blank record triggers, which the runner does not
+    /// serve (refusal plumbing: main's refusal and text, kept for this shape; runner branch cardpart-provider-triggers).
+    pub(super) fn refuse_read_only_card_provider_without_row(
+        &self,
+        host: &St,
+        link: &ir::PartLink,
+        provider: &St,
+    ) -> Result<(), Signal> {
+        let object = provider.borrow().object as usize;
+        if link.provider.is_some()
+            && provider.borrow().cursor == Cursor::None
+            && self.engine.object_facts[object].page_type_lower() == "cardpart"
+            && self.says_editable_false(provider)
+            && self.chain_outside_pinned_areas(host)
+        {
+            return unsupported(NO_ROW_CARD_PROVIDER_REFUSAL);
+        }
+        Ok(())
     }
 
-    /// The pin of a `read_only_chain_part` over no rows covers a ListPart without OnNewRecord. Its OnNewRecord is assumed,
-    /// and so is every CardPart Provider's run of the triggers (`read_only_factbox_card_provider`), which no pin covers.
+    /// The pin of a `read_only_chain_part` over no rows covers a part without OnNewRecord; its OnNewRecord is assumed.
     pub(super) fn note_read_only_chain_part_new_record(&self, st: &St) {
         let object = st.borrow().object as usize;
-        if self.read_only_factbox_card_provider(st)
-            || self.declares_or_ext_declares(st, "onnewrecord")
+        if self.declares_or_ext_declares(st, "onnewrecord")
             || self.engine().events.is_subscribed(object, "onnewrecordevent")
         {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderChainReadOnlyPartNewRecord);

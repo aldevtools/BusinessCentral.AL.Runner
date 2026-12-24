@@ -171,3 +171,27 @@ fn removed_extension_parts_of_a_chain_do_not_stop_a_new_host() {
     );
     assert_eq!(text(run(&src, "NewHost")), ":");
 }
+
+/// A read-only CardPart as the Provider that shows no row is refused, as main refuses it: its blank record triggers are
+/// not served (refusal plumbing; runner branch cardpart-provider-triggers).
+#[test]
+fn a_read_only_cardpart_provider_without_a_row_is_refused() {
+    let list = "PageType = ListPart; SourceTable = \"PF Line\";";
+    let repeater = "layout { area(Content) { repeater(R) { field(LineNo; Rec.\"Line No.\") { } } } }";
+    let src = list_details(SOURCE);
+    assert!(src.contains(list) && src.contains(repeater));
+    let src = read_only_details(&src)
+        .replace(
+            list,
+            "PageType = CardPart; SourceTable = \"PF Line\"; Editable = false;",
+        )
+        .replace(
+            repeater,
+            "layout { area(Content) { field(LineNo; Rec.\"Line No.\") { } } }",
+        );
+    let why = refusal(run(&src, "EmptyProvider"));
+    assert!(
+        why.contains("a part linked through a Provider part that shows no row"),
+        "{why}"
+    );
+}
