@@ -173,7 +173,8 @@ pub(super) type Cache = std::cell::RefCell<Option<(u64, Rc<Mat>)>>;
 // in Execute; a grant of `R` leaves the others blank; Scope is System for a metadata set) and
 // corpus:"Test Perm. Set Grants" (one Permission row per `tabledata` grant of an assignable set,
 // filed under Object Type Table Data, not Table). An uppercase letter is a direct grant (Yes), a lowercase
-// one an indirect grant (Indirect): the language documents it, no corpus test fixes it.
+// one an indirect grant (Indirect, corpus:"PERM Wildcard Grant Rows"/Rows_WInd for `rimd`). A grant on a whole object type:
+// `whole_type_grants.rs`.
 
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;

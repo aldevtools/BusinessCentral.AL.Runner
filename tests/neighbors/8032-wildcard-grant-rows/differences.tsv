@@ -43,3 +43,4 @@ NW Tests::IndirectBesideDirect_Count_Permission	PINNED corpus:"PERM Wildcard Gra
 NW Tests::IndirectBesideDirect_Metadata	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu
 NW Tests::GetByKey_ObjectIdZero	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WTable
 NW Tests::GetByKey_ObjectOfTheTypeHasNoRow	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WTable
+NW Tests::ObjectName_ObjectIdZero	PINNED corpus:"FFM Lookup Tests"/FlowFieldLookupText_NoMatchingRows_EmptyResult for the lookup; the row: corpus:"PERM Wildcard Grant Rows"/Rows_WTable

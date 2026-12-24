@@ -1,5 +1,6 @@
 // Permission sets that grant whole object types, read through Metadata Permission, Expanded Permission and Permission (al-runner
-// issue 8032). A test that expects 'refused' has no measured answer: it must stay "not run" on both sides.
+// issue 8032). The tests of "NW Refused Tests" have no
+// measured answer: they stay "not run" on both sides.
 table 98900 "NW Row"
 {
     DataClassification = SystemMetadata;
@@ -39,239 +40,237 @@ permissionsetextension 98900 "NW Ext" extends "NW Extended" { Permissions = code
 codeunit 98900 "NW Tests"
 {
     Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Rows: Codeunit "NW Rows";
 
     [Test]
     procedure Table_Metadata()
     begin
-        Expect(MetadataRows('NW TABLE'), '1:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW TABLE'), '1:0:----X;');
     end;
 
     [Test]
     procedure Table_Expanded()
     begin
-        Expect(ExpandedRows('NW TABLE'), '1:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW TABLE'), '1:0:----X;');
     end;
 
     [Test]
     procedure Table_Permission()
     begin
-        Expect(PermissionRows('NW TABLE'), '1:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW TABLE'), '1:0:----X;');
     end;
 
     [Test]
     procedure TableData_Metadata()
     begin
-        Expect(MetadataRows('NW DATA'), '0:0:RIMD-;');
+        Rows.Expect(Rows.MetadataRows('NW DATA'), '0:0:RIMD-;');
     end;
 
     [Test]
     procedure TableData_Expanded()
     begin
-        Expect(ExpandedRows('NW DATA'), '0:0:RIMD-;');
+        Rows.Expect(Rows.ExpandedRows('NW DATA'), '0:0:RIMD-;');
     end;
 
     [Test]
     procedure TableData_Permission()
     begin
-        Expect(PermissionRows('NW DATA'), '0:0:RIMD-;');
+        Rows.Expect(Rows.PermissionRows('NW DATA'), '0:0:RIMD-;');
     end;
 
     [Test]
     procedure Codeunit_Metadata()
     begin
-        Expect(MetadataRows('NW CU'), '5:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW CU'), '5:0:----X;');
     end;
 
     [Test]
     procedure Codeunit_Expanded()
     begin
-        Expect(ExpandedRows('NW CU'), '5:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW CU'), '5:0:----X;');
     end;
 
     [Test]
     procedure Codeunit_Permission()
     begin
-        Expect(PermissionRows('NW CU'), '5:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW CU'), '5:0:----X;');
     end;
 
     [Test]
     procedure AllTypes_Metadata()
     begin
-        Expect(MetadataRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
     end;
 
     [Test]
     procedure AllTypes_Expanded()
     begin
-        Expect(ExpandedRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
     end;
 
     [Test]
     procedure AllTypes_Permission()
     begin
-        Expect(PermissionRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW ALL'), '0:0:RIMD-;1:0:----X;3:0:----X;5:0:----X;6:0:----X;8:0:----X;9:0:----X;10:0:----X;');
     end;
 
     [Test]
     procedure Indirect_Metadata()
     begin
-        Expect(MetadataRows('NW IND'), '0:0:rimd-;');
+        Rows.Expect(Rows.MetadataRows('NW IND'), '0:0:rimd-;');
     end;
 
     [Test]
     procedure Indirect_Expanded()
     begin
-        Expect(ExpandedRows('NW IND'), '0:0:rimd-;');
+        Rows.Expect(Rows.ExpandedRows('NW IND'), '0:0:rimd-;');
     end;
 
     [Test]
     procedure Indirect_Permission()
     begin
-        Expect(PermissionRows('NW IND'), '0:0:rimd-;');
+        Rows.Expect(Rows.PermissionRows('NW IND'), '0:0:rimd-;');
     end;
 
     [Test]
     procedure NamedRBesideRIMD_Metadata()
     begin
-        Expect(MetadataRows('NW MIX DATA'), '0:0:RIMD-;0:98900:R----;');
+        Rows.Expect(Rows.MetadataRows('NW MIX DATA'), '0:0:RIMD-;0:98900:R----;');
     end;
 
     [Test]
     procedure NamedRBesideRIMD_Expanded()
     begin
-        Expect(ExpandedRows('NW MIX DATA'), '0:0:RIMD-;0:98900:RIMD-;');
+        Rows.Expect(Rows.ExpandedRows('NW MIX DATA'), '0:0:RIMD-;0:98900:RIMD-;');
     end;
 
     [Test]
     procedure NamedRBesideRIMD_Permission()
     begin
-        Expect(PermissionRows('NW MIX DATA'), '0:0:RIMD-;0:98900:RIMD-;');
+        Rows.Expect(Rows.PermissionRows('NW MIX DATA'), '0:0:RIMD-;0:98900:RIMD-;');
     end;
 
     [Test]
     procedure NamedIMBesideRIMD_Metadata()
     begin
-        Expect(MetadataRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:-IM--;');
+        Rows.Expect(Rows.MetadataRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:-IM--;');
     end;
 
     [Test]
     procedure NamedIMBesideRIMD_Expanded()
     begin
-        Expect(ExpandedRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:RIMD-;');
+        Rows.Expect(Rows.ExpandedRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:RIMD-;');
     end;
 
     [Test]
     procedure NamedIMBesideRIMD_Permission()
     begin
-        Expect(PermissionRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:RIMD-;');
+        Rows.Expect(Rows.PermissionRows('NW MIX DATA IM'), '0:0:RIMD-;0:98900:RIMD-;');
     end;
 
     [Test]
     procedure OtherTypeBesideTable_Metadata()
     begin
-        Expect(MetadataRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
+        Rows.Expect(Rows.MetadataRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
     end;
 
     [Test]
     procedure OtherTypeBesideTable_Expanded()
     begin
-        Expect(ExpandedRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
     end;
 
     [Test]
     procedure OtherTypeBesideTable_Permission()
     begin
-        Expect(PermissionRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
-    end;
-
-    [Test]
-    procedure PageAlone_Metadata()
-    begin
-        Expect(MetadataRows('NW PAGE'), '8:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW MIX TABLE'), '0:98900:R----;1:0:----X;1:98900:----X;');
     end;
 
     [Test]
     procedure PageAlone_Expanded()
     begin
-        Expect(ExpandedRows('NW PAGE'), '8:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW PAGE'), '8:0:----X;');
     end;
 
     [Test]
     procedure PageAlone_Permission()
     begin
-        Expect(PermissionRows('NW PAGE'), '8:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW PAGE'), '8:0:----X;');
     end;
 
     [Test]
     procedure ReportAlone_Metadata()
     begin
-        Expect(MetadataRows('NW REPORT'), '3:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW REPORT'), '3:0:----X;');
     end;
 
     [Test]
     procedure ReportAlone_Expanded()
     begin
-        Expect(ExpandedRows('NW REPORT'), '3:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW REPORT'), '3:0:----X;');
     end;
 
     [Test]
     procedure ReportAlone_Permission()
     begin
-        Expect(PermissionRows('NW REPORT'), '3:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW REPORT'), '3:0:----X;');
     end;
 
     [Test]
     procedure QueryAlone_Metadata()
     begin
-        Expect(MetadataRows('NW QUERY'), '9:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW QUERY'), '9:0:----X;');
     end;
 
     [Test]
     procedure QueryAlone_Expanded()
     begin
-        Expect(ExpandedRows('NW QUERY'), '9:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW QUERY'), '9:0:----X;');
     end;
 
     [Test]
     procedure QueryAlone_Permission()
     begin
-        Expect(PermissionRows('NW QUERY'), '9:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW QUERY'), '9:0:----X;');
     end;
 
     [Test]
     procedure XmlportAlone_Metadata()
     begin
-        Expect(MetadataRows('NW XMLPORT'), '6:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW XMLPORT'), '6:0:----X;');
     end;
 
     [Test]
     procedure XmlportAlone_Expanded()
     begin
-        Expect(ExpandedRows('NW XMLPORT'), '6:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW XMLPORT'), '6:0:----X;');
     end;
 
     [Test]
     procedure XmlportAlone_Permission()
     begin
-        Expect(PermissionRows('NW XMLPORT'), '6:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW XMLPORT'), '6:0:----X;');
     end;
 
     [Test]
     procedure SystemAlone_Metadata()
     begin
-        Expect(MetadataRows('NW SYSTEM'), '10:0:----X;');
+        Rows.Expect(Rows.MetadataRows('NW SYSTEM'), '10:0:----X;');
     end;
 
     [Test]
     procedure SystemAlone_Expanded()
     begin
-        Expect(ExpandedRows('NW SYSTEM'), '10:0:----X;');
+        Rows.Expect(Rows.ExpandedRows('NW SYSTEM'), '10:0:----X;');
     end;
 
     [Test]
     procedure SystemAlone_Permission()
     begin
-        Expect(PermissionRows('NW SYSTEM'), '10:0:----X;');
+        Rows.Expect(Rows.PermissionRows('NW SYSTEM'), '10:0:----X;');
     end;
 
     [Test]
@@ -280,7 +279,7 @@ codeunit 98900 "NW Tests"
         Row: Record "Metadata Permission";
     begin
         Row.SetRange("Role ID", 'NW MIX CU');
-        Expect(Format(Row.Count()), '2');
+        Rows.Expect(Format(Row.Count()), '2');
     end;
 
     [Test]
@@ -289,7 +288,7 @@ codeunit 98900 "NW Tests"
         Row: Record "Expanded Permission";
     begin
         Row.SetRange("Role ID", 'NW MIX CU');
-        Expect(Format(Row.Count()), '2');
+        Rows.Expect(Format(Row.Count()), '2');
     end;
 
     [Test]
@@ -298,218 +297,13 @@ codeunit 98900 "NW Tests"
         Row: Record "Permission";
     begin
         Row.SetRange("Role ID", 'NW MIX CU');
-        Expect(Format(Row.Count()), '2');
+        Rows.Expect(Format(Row.Count()), '2');
     end;
 
     [Test]
     procedure IndirectBesideDirect_Metadata()
     begin
-        Expect(MetadataRows('NW MIX CU'), '5:0:----X;5:98900:----x;');
-    end;
-
-    [Test]
-    procedure IndirectBesideDirect_Level_Expanded()
-    begin
-        Expect(ExpandedRows('NW MIX CU'), 'refused');
-    end;
-
-    [Test]
-    procedure IndirectBesideDirect_Level_Permission()
-    begin
-        Expect(PermissionRows('NW MIX CU'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskR_Metadata()
-    begin
-        Expect(MetadataRows('NW R'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskR_Expanded()
-    begin
-        Expect(ExpandedRows('NW R'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskR_Permission()
-    begin
-        Expect(PermissionRows('NW R'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskMixedCase_Metadata()
-    begin
-        Expect(MetadataRows('NW RIMD'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskMixedCase_Expanded()
-    begin
-        Expect(ExpandedRows('NW RIMD'), 'refused');
-    end;
-
-    [Test]
-    procedure MaskMixedCase_Permission()
-    begin
-        Expect(PermissionRows('NW RIMD'), 'refused');
-    end;
-
-    [Test]
-    procedure IndirectExecute_Metadata()
-    begin
-        Expect(MetadataRows('NW IND X'), 'refused');
-    end;
-
-    [Test]
-    procedure IndirectExecute_Expanded()
-    begin
-        Expect(ExpandedRows('NW IND X'), 'refused');
-    end;
-
-    [Test]
-    procedure IndirectExecute_Permission()
-    begin
-        Expect(PermissionRows('NW IND X'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedBesideIndirect_Metadata()
-    begin
-        Expect(MetadataRows('NW MIX IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedBesideIndirect_Expanded()
-    begin
-        Expect(ExpandedRows('NW MIX IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedBesideIndirect_Permission()
-    begin
-        Expect(PermissionRows('NW MIX IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedIndirectBesideRIMD_Metadata()
-    begin
-        Expect(MetadataRows('NW MIX DATA IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedIndirectBesideRIMD_Expanded()
-    begin
-        Expect(ExpandedRows('NW MIX DATA IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NamedIndirectBesideRIMD_Permission()
-    begin
-        Expect(PermissionRows('NW MIX DATA IND'), 'refused');
-    end;
-
-    [Test]
-    procedure NotAssignable_Metadata()
-    begin
-        Expect(MetadataRows('NW NOT ASSIGNABLE'), 'refused');
-    end;
-
-    [Test]
-    procedure NotAssignable_Expanded()
-    begin
-        Expect(ExpandedRows('NW NOT ASSIGNABLE'), 'refused');
-    end;
-
-    [Test]
-    procedure AssignableUndeclared_Metadata()
-    begin
-        Expect(MetadataRows('NW UNDECLARED'), 'refused');
-    end;
-
-    [Test]
-    procedure AssignableUndeclared_Expanded()
-    begin
-        Expect(ExpandedRows('NW UNDECLARED'), 'refused');
-    end;
-
-    [Test]
-    procedure IncludesPlainSet_Metadata()
-    begin
-        Expect(MetadataRows('NW INC PLAIN'), 'refused');
-    end;
-
-    [Test]
-    procedure IncludesPlainSet_Expanded()
-    begin
-        Expect(ExpandedRows('NW INC PLAIN'), 'refused');
-    end;
-
-    [Test]
-    procedure IncludesPlainSet_Permission()
-    begin
-        Expect(PermissionRows('NW INC PLAIN'), 'refused');
-    end;
-
-    [Test]
-    procedure IncludedByAnother_Expanded()
-    begin
-        Expect(ExpandedRows('NW INC WHOLE'), 'refused');
-    end;
-
-    [Test]
-    procedure IncludedByAnother_Permission()
-    begin
-        Expect(PermissionRows('NW INC WHOLE'), 'refused');
-    end;
-
-    [Test]
-    procedure Excludes_Metadata()
-    begin
-        Expect(MetadataRows('NW EXC'), 'refused');
-    end;
-
-    [Test]
-    procedure Excludes_Expanded()
-    begin
-        Expect(ExpandedRows('NW EXC'), 'refused');
-    end;
-
-    [Test]
-    procedure Excludes_Permission()
-    begin
-        Expect(PermissionRows('NW EXC'), 'refused');
-    end;
-
-    [Test]
-    procedure Extended_Metadata()
-    begin
-        Expect(MetadataRows('NW EXTENDED'), 'refused');
-    end;
-
-    [Test]
-    procedure Extended_Expanded()
-    begin
-        Expect(ExpandedRows('NW EXTENDED'), 'refused');
-    end;
-
-    [Test]
-    procedure Extended_Permission()
-    begin
-        Expect(PermissionRows('NW EXTENDED'), 'refused');
-    end;
-
-    // Main answered these two: the results must stay.
-    [Test]
-    procedure PlainSet_Metadata()
-    begin
-        Expect(MetadataRows('NW PLAIN'), '0:98900:R----;');
-    end;
-
-    [Test]
-    procedure SetWithNoWildcardThatIncludes_Metadata()
-    begin
-        Expect(MetadataRows('NW INC WHOLE'), '');
+        Rows.Expect(Rows.MetadataRows('NW MIX CU'), '5:0:----X;5:98900:----x;');
     end;
 
     [Test]
@@ -520,7 +314,7 @@ codeunit 98900 "NW Tests"
     begin
         NavApp.GetCurrentModuleInfo(Me);
         Row.Get(Me.Id, 'NW TABLE', Row."Object Type"::Table, 0);
-        Expect(Format(Row."Execute Permission"), 'Yes');
+        Rows.Expect(Format(Row."Execute Permission"), 'Yes');
     end;
 
     [Test]
@@ -530,7 +324,7 @@ codeunit 98900 "NW Tests"
         Me: ModuleInfo;
     begin
         NavApp.GetCurrentModuleInfo(Me);
-        Expect(Format(Row.Get(Me.Id, 'NW TABLE', Row."Object Type"::Table, 98900)), 'No');
+        Rows.Expect(Format(Row.Get(Me.Id, 'NW TABLE', Row."Object Type"::Table, 98900)), 'No');
     end;
 
     [Test]
@@ -541,7 +335,208 @@ codeunit 98900 "NW Tests"
         Row.SetRange("Role ID", 'NW TABLE');
         Row.FindFirst();
         Row.CalcFields("Object Name");
-        Expect(Row."Object Name", 'refused');
+        Rows.Expect(Row."Object Name", '');
+    end;
+}
+
+codeunit 98901 "NW Refused Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Rows: Codeunit "NW Rows";
+
+    [Test]
+    procedure IndirectBesideDirect_Level_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW MIX CU'), 'refused');
+    end;
+
+    [Test]
+    procedure IndirectBesideDirect_Level_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW MIX CU'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskR_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW R'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskR_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW R'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskR_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW R'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskMixedCase_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW RIMD'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskMixedCase_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW RIMD'), 'refused');
+    end;
+
+    [Test]
+    procedure MaskMixedCase_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW RIMD'), 'refused');
+    end;
+
+    [Test]
+    procedure IndirectExecute_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW IND X'), 'refused');
+    end;
+
+    [Test]
+    procedure IndirectExecute_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW IND X'), 'refused');
+    end;
+
+    [Test]
+    procedure IndirectExecute_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW IND X'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedBesideIndirect_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW MIX IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedBesideIndirect_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW MIX IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedBesideIndirect_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW MIX IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedIndirectBesideRIMD_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW MIX DATA IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedIndirectBesideRIMD_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW MIX DATA IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NamedIndirectBesideRIMD_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW MIX DATA IND'), 'refused');
+    end;
+
+    [Test]
+    procedure NotAssignable_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW NOT ASSIGNABLE'), 'refused');
+    end;
+
+    [Test]
+    procedure NotAssignable_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW NOT ASSIGNABLE'), 'refused');
+    end;
+
+    [Test]
+    procedure AssignableUndeclared_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW UNDECLARED'), 'refused');
+    end;
+
+    [Test]
+    procedure AssignableUndeclared_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW UNDECLARED'), 'refused');
+    end;
+
+    [Test]
+    procedure IncludesPlainSet_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW INC PLAIN'), 'refused');
+    end;
+
+    [Test]
+    procedure IncludesPlainSet_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW INC PLAIN'), 'refused');
+    end;
+
+    [Test]
+    procedure IncludesPlainSet_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW INC PLAIN'), 'refused');
+    end;
+
+    [Test]
+    procedure IncludedByAnother_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW INC WHOLE'), 'refused');
+    end;
+
+    [Test]
+    procedure IncludedByAnother_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW INC WHOLE'), 'refused');
+    end;
+
+    [Test]
+    procedure Excludes_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW EXC'), 'refused');
+    end;
+
+    [Test]
+    procedure Excludes_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW EXC'), 'refused');
+    end;
+
+    [Test]
+    procedure Excludes_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW EXC'), 'refused');
+    end;
+
+    [Test]
+    procedure Extended_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW EXTENDED'), 'refused');
+    end;
+
+    [Test]
+    procedure Extended_Expanded()
+    begin
+        Rows.Expect(Rows.ExpandedRows('NW EXTENDED'), 'refused');
+    end;
+
+    [Test]
+    procedure Extended_Permission()
+    begin
+        Rows.Expect(Rows.PermissionRows('NW EXTENDED'), 'refused');
     end;
 
     [Test]
@@ -549,10 +544,13 @@ codeunit 98900 "NW Tests"
     var
         Row: Record "Metadata Permission";
     begin
-        Expect(Format(Row.IsEmpty()), 'No');
+        Rows.Expect(Format(Row.IsEmpty()), 'No');
     end;
+}
 
-    local procedure MetadataRows(RoleId: Code[30]) Result: Text
+codeunit 98902 "NW Rows"
+{
+    procedure MetadataRows(RoleId: Code[30]) Result: Text
     var
         Row: Record "Metadata Permission";
     begin
@@ -564,7 +562,7 @@ codeunit 98900 "NW Tests"
             until Row.Next() = 0;
     end;
 
-    local procedure ExpandedRows(RoleId: Code[30]) Result: Text
+    procedure ExpandedRows(RoleId: Code[30]) Result: Text
     var
         Row: Record "Expanded Permission";
     begin
@@ -576,7 +574,7 @@ codeunit 98900 "NW Tests"
             until Row.Next() = 0;
     end;
 
-    local procedure PermissionRows(RoleId: Code[30]) Result: Text
+    procedure PermissionRows(RoleId: Code[30]) Result: Text
     var
         Row: Record "Permission";
     begin
@@ -599,9 +597,37 @@ codeunit 98900 "NW Tests"
         exit('-');
     end;
 
-    local procedure Expect(Actual: Text; Expected: Text)
+    procedure Expect(Actual: Text; Expected: Text)
     begin
         if Actual <> Expected then
             Error('expected [%1], got [%2]', Expected, Actual);
+    end;
+}
+
+// Main answers these: the results must stay.
+codeunit 98903 "NW Main Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Rows: Codeunit "NW Rows";
+
+    [Test]
+    procedure PageAlone_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW PAGE'), '8:0:----X;');
+    end;
+
+    [Test]
+    procedure PlainSet_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW PLAIN'), '0:98900:R----;');
+    end;
+
+    [Test]
+    procedure SetWithNoWildcardThatIncludes_Metadata()
+    begin
+        Rows.Expect(Rows.MetadataRows('NW INC WHOLE'), '');
     end;
 }
