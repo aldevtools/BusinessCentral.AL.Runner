@@ -34,6 +34,7 @@ mod clear_all_bound_subscriber;
 mod clear_all_table_extension;
 mod clear_all_temp_rows;
 mod clear_all_temp_rows_why;
+mod clear_codeunit_element;
 mod clear_dialog;
 mod clear_enum;
 mod clear_errorinfo;

@@ -1155,11 +1155,20 @@ impl Session {
     /// holder keeps the old one (ClearSharedCodeunit.al Clear_LocalUnusedIface, Clear_GlobalUnusedAlias,
     /// Clear_LocalUnusedAliasClearedThroughVarParam, Clear_GlobalUnusedValueParam: X reads 0, the holder 5). Measured for a
     /// declared local, a global and a var parameter ([`ClearPlace::Measured`]); any other place refuses, a by-value
-    /// parameter among them (the probe never clears one itself, ClearThenSet clears the caller's variable). So does an array
-    /// of codeunits whose unused element another holder shares. An instance nothing else holds keeps main's answer with no
+    /// parameter among them (the probe never clears one itself, ClearThenSet clears the caller's variable). An element of an
+    /// array is no variable of its own ([`Session::clear_shared_elements`]). An instance nothing else holds keeps main's answer with no
     /// mark: a fresh unused instance reads the same. An Interface or Variant place keeps its own path (`exec/run.rs`).
     pub(crate) fn clear_shared_codeunit(&mut self, p: &ir::Place, v: &mut Value, f: &Frame) -> Result<(), Signal> {
         if !matches!(v, Value::Codeunit(_) | Value::Array(_)) {
+            return Ok(());
+        }
+        let elements = match (p, &*v) {
+            (ir::Place::Index(..), Value::Codeunit(_)) => vec![v.clone()],
+            (_, Value::Array(items)) => items.borrow().clone(),
+            _ => Vec::new(),
+        };
+        if !elements.is_empty() {
+            self.clear_shared_elements(elements, matches!(v, Value::Codeunit(_)));
             return Ok(());
         }
         match (self.place_type(p, f), &*v) {
@@ -1174,7 +1183,7 @@ impl Session {
                 if place == ClearPlace::Other || own.is_none() {
                     return Err(Signal::unsupported(
                         "Clear of a codeunit variable that nothing used yet and another variable shares, in a place \
-                         the corpus does not pin (a by-value parameter, an array element, a var parameter whose \
+                         the corpus does not pin (a by-value parameter, a var parameter whose \
                          caller's global was assigned since)",
                     ));
                 }
@@ -1183,17 +1192,29 @@ impl Session {
                 *v = Value::default_for(&RtType::Codeunit(object));
                 Ok(())
             }
-            (RtType::Array(_, el), Value::Array(items))
-                if matches!(*el, RtType::Codeunit(_))
-                    && items.borrow().iter().any(|e| {
-                        self.shared_element(e) && matches!(e, Value::Codeunit(rc) if !rc.borrow().initialized)
-                    }) =>
-            {
-                Err(Signal::unsupported(
-                    "Clear of an array whose unused codeunit element another variable shares (not pinned)",
-                ))
-            }
             _ => Ok(()),
+        }
+    }
+
+    /// `Clear` of array elements (`Clear(B[1])`, `Clear(B)`): a shared instance is emptied in place, so every holder of it reads
+    /// the empty one and stays shared with the element, however it got it: CopyArray, `:=` or an array passed by value.
+    /// `Clear` of a scalar variable or a `var` parameter gives that variable alone a fresh instance. Measured for issue 9891
+    /// (local and global arrays, a used and an unused instance, a row as source and destination). The native then finds
+    /// an unused instance and keeps it. `copies`: `elements` holds one element, and the VM's argument is one more reference.
+    fn clear_shared_elements(&self, elements: Vec<Value>, copies: bool) {
+        let own = if copies { 3 } else { 2 };
+        for e in &elements {
+            let Value::Codeunit(rc) = e else { continue };
+            let object = rc.borrow().object;
+            if !self.plain_codeunit(object as usize) || Rc::strong_count(rc) <= own {
+                continue;
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
+            let used = rc.replace(Instance {
+                object,
+                ..Default::default()
+            });
+            drop(used);
         }
     }
 
