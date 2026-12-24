@@ -93,20 +93,6 @@ fn refuse_under_limit(schema: &Schema, at: impl FnOnce(u32) -> String) -> Result
     }
 }
 
-/// A cancel that leaves the OnInitReport of a SaveAs of a processing-only report, or of a rendering SaveAs of a report with
-/// no layout: no cell ran one. Every other signal is kept.
-pub(super) fn unmeasured_cancel(signal: Signal) -> Signal {
-    match signal {
-        Signal::Error(e) if is_cancel(&e.code) => refused_cancel(),
-        kept => kept,
-    }
-}
-
-/// The refusal of a cancel that leaves a SaveAs in a shape without a cell.
-pub(super) fn refused_cancel() -> Signal {
-    Signal::unsupported(format!("a SaveAs that the limit of a report it runs cancels: {REFUSED}"))
-}
-
 /// Whether `code` is the error code of the cancel.
 pub(super) fn is_cancel(code: &str) -> bool {
     code == "AL:OperationCanceled"

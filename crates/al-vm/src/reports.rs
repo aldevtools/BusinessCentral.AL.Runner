@@ -2389,7 +2389,12 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
-                if self.report_init(&inst).map_err(dataset_limit::unmeasured_cancel)? {
+                let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+                let quit = match self.static_save_init(&inst, &failed)? {
+                    Ok(quit) => quit,
+                    Err(answer) => return Ok(answer),
+                };
+                if quit {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
                 if at == 0 {
@@ -2422,7 +2427,8 @@ impl Session {
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
             let xml = (format == "Xml").then_some(stream);
-            return self.save_of_processing_only(&inst, &schema, xml, at, quit, result_used);
+            let call = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+            return self.save_of_processing_only(&inst, &schema, xml, quit, &call);
         }
         property_gates::save_as_declaration_refusals(&schema)?;
         // The language and region of the run: the session's, or what the variable set (reports/W3ReportObjectIdPreviewLanguage.al:
@@ -2467,7 +2473,7 @@ impl Session {
         let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let quit = match at {
             0 => quit,
-            _ => match self.static_save_init(&inst, &schema, &failed)? {
+            _ => match self.static_save_init(&inst, &failed)? {
                 Ok(quit) => quit,
                 Err(answer) => return Ok(answer),
             },
