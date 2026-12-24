@@ -96,7 +96,7 @@ impl Session {
         // One fresh set of table globals for all rows (ADR-021 decision 6), as the other row-by-row DeleteAll.
         let shared = al_builtins::value::TableGlobals::new_shared();
         for row in rows {
-            let row = super::delete_all::row_record(rec, row, &shared);
+            let row = super::delete_all::row_record(t, rec, row, &shared);
             self.delete_row_in_scan_order(t, rec, &row, run, None, set_rule)?;
         }
         assume(Assumption::DeleteAllRowCodeScanOrder);

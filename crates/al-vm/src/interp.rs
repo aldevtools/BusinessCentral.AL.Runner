@@ -126,7 +126,13 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = false;
         }
-        let ret = ret?;
+        let ret = match ret {
+            Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
+                self.builtin_write_back(id, class, None, args, &mut values, drain_pending, f)?;
+                return Err(e);
+            }
+            r => r?,
+        };
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
@@ -2133,7 +2139,7 @@ impl Session {
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         let v = match &v {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_by_value_unmeasured(rc);
+                let copy = self.record_into_variant(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);
