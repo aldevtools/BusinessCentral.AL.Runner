@@ -14,3 +14,8 @@ NSS Tests::Served_Worksheet_GoToRecord	ASSUMED sourceless-part-text-kept-at-host
 NSS Tests::Served_Document_UpdateFromAfterGetRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2427)
 NSS Tests::Served_Document_ActionSetsThenMove	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
 NSS Tests::Served_Document_WriteThenMove	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Document_WriteWithExtensionTrigger	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
+NSS Tests::Served_Document_CodeVariable	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
+NSS Tests::Served_Document_OptionVariable	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
+NSS Tests::Served_Document_ArrayElement	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
+NSS Tests::Served_Document_DateVariable	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)

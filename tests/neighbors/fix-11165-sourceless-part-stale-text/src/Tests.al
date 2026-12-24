@@ -434,7 +434,7 @@ codeunit 79940 "NSS Tests"
     end;
 
     [Test]
-    procedure Main_Document_WriteWithExtensionTrigger()
+    procedure Served_Document_WriteWithExtensionTrigger()
     var
         Row: Record "NSS Ext Row";
         Host: TestPage "NSS Doc Ext Writes";
@@ -450,7 +450,60 @@ codeunit 79940 "NSS Tests"
         Host.Note.SetValue('W');
         Row.Get(3);
         Host.GoToRecord(Row);
-        Check(Host.Msg.Shown.Value(), 'R3');
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+
+    [Test]
+    procedure Served_Document_CodeVariable()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.CodeShown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Document_OptionVariable()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.OptionShown.Value(), 'One');
+    end;
+
+    [Test]
+    procedure Served_Document_ArrayElement()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.ElementShown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Document_DateVariable()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.DateShown.Value(), '3/1/2020');
     end;
 
 }

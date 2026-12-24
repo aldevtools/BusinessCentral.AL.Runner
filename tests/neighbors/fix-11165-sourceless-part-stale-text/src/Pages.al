@@ -537,3 +537,53 @@ page 79949 "NSS Doc Ext Writes"
         CurrPage.Msg.Page.SetShown(Rec.Note);
     end;
 }
+
+page 79950 "NSS Types Part"
+{
+    PageType = CardPart;
+
+    layout
+    {
+        area(Content)
+        {
+            field(CodeShown; CodeShown) { ApplicationArea = All; }
+            field(DateShown; DateShown) { ApplicationArea = All; }
+            field(OptionShown; OptionShown) { ApplicationArea = All; }
+            field(ElementShown; Elements[2]) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        CodeShown: Code[20];
+        DateShown: Date;
+        OptionShown: Option Zero,One,Two,Three;
+        Elements: array[2] of Text;
+
+    procedure SetShown(Value: Text; Number: Integer)
+    begin
+        CodeShown := Value;
+        DateShown := DMY2Date(Number, 3, 2020);
+        OptionShown := Number;
+        Elements[2] := Value;
+    end;
+}
+
+page 79951 "NSS Types Document"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Msg; "NSS Types Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note, Rec."No.");
+    end;
+}

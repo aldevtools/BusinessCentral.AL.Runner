@@ -190,13 +190,11 @@ impl Session {
         let plain_table = page_table(&engine.program, object).is_some_and(|t| {
             let table = &engine.program.objects[t];
             !table.routines.iter().any(|r| r.is_trigger)
-                && (table.table.iter().flat_map(|d| &d.extensions))
-                    .all(|&e| !engine.program.objects[e].routines.iter().any(|r| r.is_trigger))
                 && !engine.events.any_subscriber_of(t)
                 && (self.engine.tables[t].as_ref()).is_some_and(|d| self.global_known_off(d, GlobalOp::Modify))
-                && (table.table.as_ref()).and_then(|d| d.fields.get(pos)).is_some_and(|f| {
-                    f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
-                })
+                && (table.table.as_ref())
+                    .and_then(|d| d.fields.get(pos))
+                    .is_some_and(|f| f.on_validate.is_none() && f.ext_before_validate.is_empty())
         });
         engine.object_facts[object].page_type_lower() == "document"
             && c.trigger("onvalidate").is_none()
@@ -234,7 +232,7 @@ impl Session {
         }
     }
 
-    /// The scalar page variables `part`'s controls show, outside a repeater, by control.
+    /// The page variables of measured types `part`'s controls show, outside a repeater, by control.
     fn values_shown(&self, part: &St) -> Vec<(usize, Value)> {
         let engine = self.engine();
         let page = page_of(&engine, part);
@@ -244,11 +242,24 @@ impl Session {
                 let (slot, owner, element) = Self::control_var(page, i)?;
                 let inst = self.owner_instance(part, owner);
                 let v = Self::var_or_element(&inst.borrow().globals[slot], element);
-                let scalar = matches!(
-                    v,
-                    Value::Text(_) | Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_)
-                );
-                (element.is_none() && scalar).then_some((i, v))
+                let measured = match element {
+                    Some(_) => matches!(v, Value::Text(_)),
+                    None => matches!(
+                        v,
+                        Value::Text(_)
+                            | Value::Code(_)
+                            | Value::Integer(_)
+                            | Value::BigInteger(_)
+                            | Value::Decimal(_)
+                            | Value::Boolean(_)
+                            | Value::Date(..)
+                            | Value::Time(_)
+                            | Value::DateTime(_)
+                            | Value::Option(..)
+                            | Value::Enum(..)
+                    ),
+                };
+                measured.then_some((i, v))
             })
             .collect()
     }
