@@ -2,8 +2,9 @@
 //! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
 //! `lookup_ok_on_no_row`) and `Session::selection_after_close_on_no_row` (by `Page.SetSelectionFilter`).
 //!
-//! Measured on a Worksheet with InsertAllowed and DeleteAllowed false (temporary and database source table) and a List
-//! with Editable false (corpus:"LT NR Tests": no rows, a TestPage filter, SetTableView, rows deleted by an action).
+//! Measured on a Worksheet with InsertAllowed and DeleteAllowed false after `LookupMode(true)` (temporary and database
+//! source table) and a List with Editable false over a database table (corpus PR 2677, "LT NR Tests": no rows, a TestPage
+//! filter, SetTableView, rows deleted by an action).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -31,12 +32,18 @@ impl Session {
             !s.open
                 && s.modal_run == ModalRun::Variable
                 && s.host.is_none()
-                && !s.typed_handler
+                // Invoked by the TestPage handler, or left open by it. A Page-typed handler's page never opened.
+                && matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
                 && s.cursor == Cursor::None
         };
+        let looked_up = {
+            let s = st.borrow();
+            s.lookup && s.lookup_kind == LookupKind::Variable
+        };
         let measured = closed
-            && (self.measured_no_row_page(st, ir::PageType::Worksheet)?
-                || self.measured_no_row_page(st, ir::PageType::List)?);
+            && (looked_up && self.measured_no_row_page(st, ir::PageType::Worksheet)?
+                || self.measured_no_row_page(st, ir::PageType::List)?
+                    && !self.page_property_true(st, "SourceTableTemporary"));
         if measured {
             assume(Assumption::PageVariableClosedOnNoRow);
         }

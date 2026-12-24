@@ -163,6 +163,138 @@ page 50102 "PN List"
     end;
 }
 
+page 50103 "PN WsDeletes"
+{
+    PageType = Worksheet;
+    SourceTable = "PN Line";
+    InsertAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50104 "PN ListEditable"
+{
+    PageType = List;
+    SourceTable = "PN Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50105 "PN Card"
+{
+    PageType = Card;
+    SourceTable = "PN Line";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            group(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50106 "PN ListTemp"
+{
+    PageType = List;
+    SourceTable = "PN Line";
+    SourceTableTemporary = true;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+page 50107 "PN WsExtended"
+{
+    PageType = Worksheet;
+    SourceTable = "PN Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+}
+
+pageextension 50100 "PN WsExt" extends "PN WsExtended"
+{
+    layout
+    {
+        addlast(R)
+        {
+            field(Extra; Rec.Grp) { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 50100 "PN Tests"
 {
     Subtype = Test;
@@ -661,5 +793,238 @@ codeunit 50100 "PN Tests"
         Note('marked', Format(SelLine.MarkedOnly()));
         if Obs <> 'first=No;invoke=TestActionNotFound The built-in action = OK is not found on the page.;result=LookupCancel;count=0;filters=No: '''';marked=No;' then
             Error('got %1', Obs);
+    end;
+
+    [ModalPageHandler]
+    procedure HDeletes(var P: TestPage "PN WsDeletes")
+    begin
+        P.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HDeletesOk(var P: TestPage "PN WsDeletes")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HEditable(var P: TestPage "PN ListEditable")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HCard(var P: TestPage "PN Card")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HListTemp(var P: TestPage "PN ListTemp")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HExt(var P: TestPage "PN WsExtended")
+    begin
+        P.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HPlain(var P: TestPage "PN WsDb")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HPlainCancel(var P: TestPage "PN WsDb")
+    begin
+        P.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HTyped(var P: Page "PN WsDb"; var Response: Action)
+    begin
+        Response := Action::LookupCancel;
+    end;
+
+    [Test]
+    [HandlerFunctions('HDeletes')]
+    procedure Ref_WsDeleteAllowed_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDeletes";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HDeletesOk')]
+    procedure Ref_WsDeleteAllowed_OK()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDeletes";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HEditable')]
+    procedure Ref_ListEditable_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN ListEditable";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HCard')]
+    procedure Ref_Card_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN Card";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HListTemp')]
+    procedure Ref_ListTemporary_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN ListTemp";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HPlain')]
+    procedure Ref_WsNoLookupMode_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDb";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HTyped')]
+    procedure Main_TypedHandler_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDb";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HPlainCancel')]
+    procedure Ref_DestinationFiltered_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDb";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        SelLine.SetRange(Grp, 'A');
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HPlainCancel')]
+    procedure Ref_DestinationMarkedOnly_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsDb";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        SelLine.MarkedOnly(true);
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HExt')]
+    procedure Ext_WsExtended_Selection()
+    var
+        Line: Record "PN Line";
+        SelLine: Record "PN Line";
+        Pg: Page "PN WsExtended";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Pg.Sel(SelLine);
+        if SelLine.Count() <> 0 then
+            Error('count %1', SelLine.Count());
+    end;
+
+    [Test]
+    [HandlerFunctions('HPlain')]
+    procedure Ref_StaticRunModal_OK()
+    var
+        Line: Record "PN Line";
+    begin
+        Line.DeleteAll();
+        if Page.RunModal(Page::"PN WsDb", Line) <> Action::LookupCancel then
+            Error('not cancel');
     end;
 }
