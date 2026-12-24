@@ -1,0 +1,3 @@
+# the second company the tests write into
+--companies
+CRONUS,My Company
