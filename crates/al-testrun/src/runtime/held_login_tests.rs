@@ -660,8 +660,15 @@ const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { }
                 Database::\"By Work Date\": OnDatabaseInsert := WorkDate() = 20300102D;
                 Database::Logged: begin L.No := 1; if L.Insert() then; end;
             end;
-        end; }
+        end;
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::Raises, 'OnWrite', '', false, false)]
+        local procedure Write(Log: Boolean) var K: Codeunit Calls; begin if Log then K.WritesLogged() else K.WritesA(); end; }
+    codeunit 50108 Raises {
+        procedure Raise(Log: Boolean) begin OnWrite(Log); end;
+        [IntegrationEvent(false, false)] local procedure OnWrite(Log: Boolean) begin end; }
     codeunit 50107 Calls { var C: Codeunit Counter;
+        procedure RaisesAWrite() var R: Codeunit Raises; begin R.Raise(false); end;
+        procedure RaisesALoggedWrite() var R: Codeunit Raises; begin R.Raise(true); end;
         procedure WritesA() var R: Record A; begin R.No := 7; if R.Insert() then; end;
         procedure WritesB() var R: Record B; begin R.No := 7; if R.Insert() then; end;
         procedure WritesByWorkDate() var R: Record \"By Work Date\"; begin R.No := 7; if R.Insert() then; end;
@@ -734,6 +741,21 @@ fn a_setup_an_earlier_codeunit_asked_marks_only_the_reader_of_the_second_ask() {
         &["WritesByWorkDate", "WritesByWorkDate"],
     );
     assert_eq!(otherwise, ["WritesByWorkDate", "WritesByWorkDate"]);
+}
+
+// An event subscriber that runs when the second ask comes runs after it too: that the session holds it is nothing the ask
+// left. What the ask itself left there marks as anywhere else.
+#[test]
+fn a_second_ask_inside_an_event_subscriber_marks_only_what_it_left() {
+    assert!(marked_after_asks(&["WritesA"], &["RaisesAWrite", "WritesA"]).is_empty());
+    assert_eq!(
+        marked_after_asks(&["WritesA"], &["RaisesAWrite", "ReadsCount"]),
+        ["ReadsCount"]
+    );
+    assert_eq!(
+        marked_after_asks(&["WritesLogged"], &["RaisesALoggedWrite", "WritesLogged"]),
+        ["RaisesALoggedWrite"]
+    );
 }
 
 // A codeunit that asks a setup for the first time in the held login's session asks as BC does.
