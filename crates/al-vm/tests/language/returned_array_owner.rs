@@ -101,3 +101,29 @@ fn an_array_the_returning_procedure_owns_is_dead() {
         Vec::<String>::new()
     );
 }
+
+/// `Clear(Saved[2])` of a JsonObject element keeps its content on BC and empties it here: the read off the returned array
+/// refuses for that element only, until the element takes another object.
+#[test]
+fn a_cleared_json_object_element_read_off_the_array_is_refused() {
+    let src = r#"
+codeunit 50101 Prov {
+    var Saved: array[2] of JsonObject;
+    procedure Get(): array[2] of JsonObject begin exit(Saved); end;
+    procedure Fill() begin Saved[1].Add('k', 'a'); Saved[2].Add('k', 'b'); Clear(Saved[2]); end;
+    procedure Cleared() S: Text begin Fill(); Get()[2].WriteTo(S); end;
+    procedure Other() S: Text begin Fill(); Get()[1].WriteTo(S); end;
+    procedure Replaced() S: Text var J: JsonObject; begin Fill(); J.Add('k', 'n'); Saved[2] := J; Get()[2].WriteTo(S); end;
+}
+"#;
+    let cleared = format!("{:?}", al_testkit::run_in(src, "Prov", "Cleared"));
+    assert!(cleared.contains("real BC keeps its content"), "{cleared}");
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(src, "Prov", "Other")),
+        r#"{"k":"a"}"#
+    );
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(src, "Prov", "Replaced")),
+        r#"{"k":"n"}"#
+    );
+}

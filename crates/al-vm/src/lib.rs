@@ -1157,6 +1157,7 @@ pub struct Session {
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
     /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
     pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
+    pub(crate) cleared_json_elements: returned_array::ClearedJson,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1660,6 +1661,7 @@ impl Session {
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),
+            cleared_json_elements: Default::default(),
             cx: al_data::AccessContext {
                 company: company.into(),
                 user: user.into(),

@@ -206,6 +206,9 @@ impl Session {
         } else {
             self.fit_ref_number(p, v, f)?
         };
+        if id == al_builtins::builtin_id::ids::SYSTEM_CLEAR_1 {
+            self.note_json_element_cleared(p, &v);
+        }
         self.write_native_back(p, v, f, id)
     }
 

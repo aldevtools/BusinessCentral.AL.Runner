@@ -12,6 +12,7 @@
 //! `al_builtins::platform_native` does for such an exception. An array of any other element type keeps its elements.
 
 use crate::Session;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
 use al_builtins::value::{RtType, Value};
 use std::{cell::RefCell, rc::Rc};
@@ -43,7 +44,36 @@ pub(crate) fn alive(element: Value) -> Result<Value, Signal> {
     }
 }
 
+/// The JsonObject elements a `Clear` emptied here and not on BC (`Session::cleared_json_elements`).
+pub(crate) type ClearedJson = Vec<std::rc::Weak<RefCell<al_builtins::value::LibraryValue>>>;
+
+const CLEARED_JSON: &str = "an element of a returned array of JsonObject after Clear of that element: real BC keeps its content, the runner empties it";
+
 impl Session {
+    /// `Clear` of element `p` of an array left `v` there. A JsonObject element keeps its content on BC; the runner empties it,
+    /// so a read of it off a returned array refuses ([`Session::json_element_read`]).
+    pub(crate) fn note_json_element_cleared(&mut self, p: &al_ir::Place, v: &Value) {
+        if let (al_ir::Place::Index(..), Value::Library(LibraryKind::JsonObject, h)) = (p, v) {
+            self.cleared_json_elements.retain(|w| w.strong_count() > 0);
+            self.cleared_json_elements.push(Rc::downgrade(h));
+        }
+    }
+
+    /// `element`, read off a returned array, unless a `Clear` emptied it here and not on BC.
+    pub(crate) fn json_element_read(&self, element: Value) -> Result<Value, Signal> {
+        match &element {
+            Value::Library(_, h)
+                if self
+                    .cleared_json_elements
+                    .iter()
+                    .any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(h))) =>
+            {
+                Err(Signal::unsupported(CLEARED_JSON))
+            }
+            _ => Ok(element),
+        }
+    }
+
     /// The array `value` that `r` returns, with dead elements when its frame owns it.
     pub(crate) fn returned_array(value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
         let (Value::Array(a), Some(RtType::Array(_, element))) = (&value, &r.ret) else {

@@ -854,7 +854,7 @@ impl Session {
                 for r in indexes {
                     release(f, *r, nl);
                 }
-                Self::returned_element(&v, dims, &ints)?
+                self.json_element_read(Self::returned_element(&v, dims, &ints)?)?
             }
             AuxSite::QueryColumn { column, global } => self.query_column(v, *column, global.map(|g| (f.object, g)))?,
             AuxSite::Fit { max, why } => match &v {

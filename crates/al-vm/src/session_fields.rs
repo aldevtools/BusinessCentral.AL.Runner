@@ -240,6 +240,8 @@ macro_rules! session_fields {
                 xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
+                // Weak handles of this session's own array elements (`returned_array.rs`).
+                cleared_json_elements,
                 ret_used,
                 exited_with_value,
                 constants,
