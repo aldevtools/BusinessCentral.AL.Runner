@@ -17,14 +17,17 @@ pub(super) fn variable(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::t
     // The empty text, a blank text and NUL name the member declared as " " at any place (format-evaluate/format-matrix/
     // corpus:"LT OB Var", corpus:"LT FM Eval Option"/Evaluate_Option_1, corpus:"LT FM Eval Option"/Evaluate_Option_de_1), and no member declared as "" or left empty (corpus:"LT ScT Option":
     // Option_EvaluateByName `empty`): that member has no name. Names are read in any case.
+    let behind = c.option_names_behind(members);
     let by_name = if t.is_empty() {
         members.iter().position(|m| m == " ")
     } else {
         let named = |list: &[String]| list.iter().position(|m| m.eq_ignore_ascii_case(t));
         // A subscriber's parameter that shows a field's captions reads the member names as well.
-        named(members).or_else(|| named(&c.option_names_behind(members)?))
+        named(members).or_else(|| named(behind.as_deref()?))
     };
-    Ok(match (ordinal(t), by_name) {
+    // There a caption comes before the number it spells (`2,Third,Cap` reads `2` as the first member; corpus PR NUMBER).
+    let number = ordinal(t).filter(|_| behind.is_none() || by_name.is_none());
+    Ok(match (number, by_name) {
         (Some(n), _) => match i32::try_from(n) {
             Ok(n) => Parsed::Value(Value::Option(n, members.clone())),
             Err(_) => {

@@ -2416,21 +2416,6 @@ impl Session {
             && self.field_property(t, pos, "OptionCaptionML").is_none()
     }
 
-    /// Whether Option field `pos` of `t` shows its member names: no OptionCaptionML, and no OptionCaption or one that is
-    /// its OptionMembers and that no translation file could change in the language in force.
-    pub(crate) fn option_shows_member_names(&self, t: &TableDef, pos: usize) -> bool {
-        self.field_property(t, pos, "OptionCaptionML").is_none()
-            && match self.field_property(t, pos, "OptionCaption") {
-                None => true,
-                Some(c) => {
-                    matches!(
-                        (&t.fields[pos].ty, crate::recmeta::string_literal(&c)),
-                        (RtType::Option(m), Some(text)) if text == m.join(",")
-                    ) && self.translated_read_refusal(t.object as usize, String::new).is_none()
-                }
-            }
-    }
-
     /// The members of an Option or Enum field as (ordinal, name, caption), in declared order.
     pub(crate) fn members_of_field(&self, t: &TableDef, pos: usize) -> Result<Option<FieldMembers>, Signal> {
         self.members_of_field_in(t, pos, false)

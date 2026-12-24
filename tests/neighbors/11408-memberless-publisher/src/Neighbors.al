@@ -560,7 +560,7 @@ codeunit 78624 "MLN Tests"
         BindSubscription(M1);
         asserterror P.EM(V, 9, Seen);
         Seen += Format(V) + '|' + Format(V, 0, 2);
-        Check(Seen, 'Third|2');
+        Check(Seen, 'Second|1;Third|2');
     end;
 
     [Test]

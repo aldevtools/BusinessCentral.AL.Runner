@@ -868,7 +868,7 @@ pub(crate) struct EventState {
     pub(crate) publisher_captions: crate::var_option::Captions,
     /// The captions the subscribers that run show in place of member names, with those names, innermost raise last
     /// (`var_option::Session::show_captions`; the raise takes its own off again).
-    pub(crate) captions_shown: Vec<(std::sync::Arc<[String]>, std::sync::Arc<[String]>)>,
+    pub(crate) captions_shown: Vec<crate::var_option::CaptionsAndNames>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
     pub(crate) next_hand_on_origins: Vec<bool>,
     /// Set by `finish_call` (by `raise_to_subscribers` for a subscriber) just before the call, taken by the callee's frame

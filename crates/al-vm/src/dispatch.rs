@@ -297,7 +297,7 @@ impl Session {
             self.events.unpinned_event_depth += 1;
         }
         let shown = self.events.captions_shown.len();
-        let r = self.raise_to_subscribers(ev, args);
+        let r = self.raise_to_subscribers(ev, from_publisher, args);
         self.events.captions_shown.truncate(shown);
         if unpinned {
             self.events.unpinned_event_depth -= 1;
@@ -333,7 +333,18 @@ impl Session {
         }
     }
 
-    fn raise_to_subscribers(&mut self, ev: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
+    /// [`Self::take_back`] of the subscriber that raised an error (`caught_errors::subscriber_write_kept`).
+    fn take_back_after_error(
+        &mut self,
+        params: impl Iterator<Item = Option<usize>>,
+        marks: (&crate::var_option::Captions, &[Option<(Inst, usize)>]),
+        args: &mut [Value],
+    ) {
+        let finals = self.error_finals.take().unwrap_or_default();
+        self.take_back(&finals, params, crate::caught_errors::subscriber_write_kept, marks, args);
+    }
+
+    fn raise_to_subscribers(&mut self, ev: &EventCall, from_publisher: bool, args: &mut [Value]) -> Result<(), Signal> {
         let EventCall {
             object,
             event,
@@ -507,6 +518,16 @@ impl Session {
             self.events.next_event_args.clear();
             self.events.next_var_lens.clear();
             let var_params = map.iter().zip(&r.by_var).map(|(j, by_var)| j.filter(|_| *by_var));
+            // The publisher's variables keep what the subscriber wrote before its error, an isolated event's too: measured
+            // for an event a publisher procedure of a codeunit, table or page declares. Any other keeps what the subscribers
+            // before this one left.
+            let keeps_after_error = from_publisher
+                && matches!(called, Err(Signal::Error(_)))
+                && engine.program.objects.get(object).is_some_and(|o| {
+                    o.is_kind(al_ir::ObjKind::Codeunit)
+                        || o.is_kind(al_ir::ObjKind::Table)
+                        || o.is_kind(al_ir::ObjKind::Page)
+                });
             let (_, finals) = match called {
                 // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
                 // do not run (assumption `module-info-read-after-failed-lookup`).
@@ -516,21 +537,14 @@ impl Session {
                     let restored =
                         self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
                     self.undo_isolated_subscriber(restored, phase);
+                    if keeps_after_error {
+                        self.take_back_after_error(var_params, (&captions, &origins), args);
+                    }
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
-                // The publisher's variables keep what the subscriber wrote before its error: measured for an event a codeunit
-                // publishes, any other keeps what the subscribers before this one left.
-                Err(e @ Signal::Error(_))
-                    if engine
-                        .program
-                        .objects
-                        .get(object)
-                        .is_some_and(|o| o.is_kind(al_ir::ObjKind::Codeunit)) =>
-                {
-                    let finals = self.error_finals.take().unwrap_or_default();
-                    let keeps = crate::caught_errors::subscriber_write_kept;
-                    self.take_back(&finals, var_params, keeps, (&captions, &origins), args);
+                Err(e @ Signal::Error(_)) if keeps_after_error => {
+                    self.take_back_after_error(var_params, (&captions, &origins), args);
                     return Err(e);
                 }
                 r => r?,

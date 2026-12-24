@@ -171,6 +171,9 @@ pub(crate) struct Shown {
 /// position, captions): set by `finish_call`, taken by `raise_to_subscribers`.
 pub(crate) type Captions = Option<(usize, Arc<[String]>)>;
 
+/// A caption list a subscriber shows in place of member names, with those names.
+pub(crate) type CaptionsAndNames = (std::sync::Arc<[String]>, std::sync::Arc<[String]>);
+
 /// The captions the caller's argument of a heard call shows (`Captions`).
 pub(crate) fn captions_shown(heard: &[HeardArg]) -> Captions {
     heard.iter().find_map(|a| Some((a.i, a.captions.clone()?)))
