@@ -103,8 +103,10 @@ fn left_after_tests(
     let taken = session.carry_numbers_taken(b, start.as_ref());
     // A step the tests' rollback undid leaves no number to carry, only its mark, and the mark is in `b` alone.
     let new_mark = start.as_ref().is_some_and(|s| b.marks_more_than(s));
+    // So do the setups it asked in the hub's session, which a later codeunit there asks again.
+    let new_mark = session.hand_asked_on(b, start.as_ref()) || new_mark;
     match taken {
-        // No number taken and no new mark: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
+        // No number taken, no new mark and no setup newly asked: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
         // state the codeunit started from (`Carried::as_started`), leaves the state it was given (`baseline: None`,
         // which the chain fills with that state, `corpus.rs`), not its session's. A codeunit the baseline rule check
         // runs on an empty store would otherwise hand that store to the later codeunits. A session started from the

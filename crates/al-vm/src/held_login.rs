@@ -38,6 +38,109 @@ pub struct HeldLogin {
 pub struct HeldLogins {
     pub hub: Option<Arc<HeldLogin>>,
     pub runner: Option<Arc<HeldLogin>>,
+    /// The Global Triggers setups the codeunits asked that ran in the hub's session before ([`Session::held_logins_left`]).
+    pub(crate) asked: FirstAnswers,
+}
+
+/// Per table (object index) of an asked Global Triggers setup what the first ask answered (`GlobalSetup::answer`) and the
+/// marks of [`HELD_LOGIN_MARKS`] it carried.
+pub(crate) type FirstAnswers = Arc<std::collections::BTreeMap<usize, ([bool; 6], al_builtins::assumptions::HitBits)>>;
+
+impl HeldLogins {
+    /// `later`, asked in the hub's session after these, are asked too. The first answer of a table stays.
+    pub(crate) fn asked_too(&mut self, later: &FirstAnswers) {
+        if self.hub.is_some() && later.keys().any(|t| !self.asked.contains_key(t)) {
+            let asked = Arc::make_mut(&mut self.asked);
+            for (t, answer) in later.iter() {
+                asked.entry(*t).or_insert(*answer);
+            }
+        }
+    }
+}
+
+/// An ask of a Global Triggers setup that BC does not make ([`Session::second_ask`]): the marks of who reads what it left,
+/// the first ask's answer, and the session before it.
+pub(crate) struct SecondAsk {
+    marks: al_builtins::assumptions::HitBits,
+    first: ([bool; 6], al_builtins::assumptions::HitBits),
+    before: crate::setup_ask_left::BeforeAsk,
+}
+
+/// BC asks the subscribers for a table's setup once per session, and every codeunit on the hub runs in one, while each has
+/// a session of its own here that takes only the login's answers (assumption `hub-disabled-login-once`). A later codeunit's
+/// ask of a table an earlier one asked is an ask BC does not make: a test that can read what it left carries the marks.
+impl Session {
+    /// The held logins as the later codeunits take them, with the setups this session holds an answer of.
+    pub(crate) fn held_logins_left(&self) -> HeldLogins {
+        let mut left = self.held_logins.clone();
+        if left.hub.is_some() {
+            let setups = self.events.global_setups.iter().filter(|(_, s)| s.answered);
+            let asked = setups.map(|(&t, s)| (t, (s.answer(), s.held.marks))).collect();
+            left.asked_too(&Arc::new(asked));
+        }
+        left
+    }
+
+    /// Notes in `left`, what the codeunit that started from `start` leaves, the setups it asked in the hub's session. Whether
+    /// that is one `start` does not hold: the later codeunits must then start from `left`.
+    pub fn hand_asked_on(&self, left: &mut Baseline, start: Option<&Baseline>) -> bool {
+        if self.own_login().is_some() {
+            return false;
+        }
+        left.held_logins.asked_too(&self.held_logins_left().asked);
+        let asked = &left.held_logins.asked;
+        start.is_some_and(|s| asked.keys().any(|t| !s.held_logins.asked.contains_key(t)))
+    }
+
+    /// Whether an earlier codeunit of the hub's session asked a setup this session holds no answer of.
+    pub fn asks_again(&self) -> bool {
+        let held = &self.events.global_setups;
+        self.held_logins.asked.keys().any(|t| !held.contains_key(t))
+    }
+
+    /// Every later ask of a setup an earlier codeunit of the hub's session asked marks what it left with `marks`
+    /// ([`Session::second_ask_left`]). Each session starts without.
+    pub fn mark_second_asks(&self, marks: al_builtins::assumptions::HitBits) {
+        self.events.event_stats.second_ask_marks.set(marks);
+    }
+
+    /// The ask of the setup of `table` that starts now, if BC does not make it.
+    pub(crate) fn second_ask(&mut self, table: usize) -> Option<SecondAsk> {
+        let marks = self.events.event_stats.second_ask_marks.get();
+        if marks == al_builtins::assumptions::HitBits::EMPTY {
+            return None;
+        }
+        let first = *self.held_logins.asked.get(&table)?;
+        let before = crate::setup_ask_left::BeforeAsk::of(self, table);
+        Some(SecondAsk { marks, first, before })
+    }
+
+    /// The ask `again` ended with `answer` (`None`: it raised an error) and read `uses` and `held`. A SingleInstance
+    /// codeunit it changed marks its readers; anything else it left, or an error, marks the test that asked, which hands the
+    /// marks on (al-testrun runtime/held_login.rs `handed_on`). Returned is what a take of the answer reads: BC takes the
+    /// first answer, so an equal one reads what that ask read, and another one is not BC's.
+    pub(crate) fn second_ask_left(
+        &mut self,
+        again: &SecondAsk,
+        answer: Option<[bool; 6]>,
+        uses: &crate::MarkedUses,
+        mut held: AskReads,
+    ) -> AskReads {
+        let (singles, more) = again.before.left_apart(self, uses, |_| true);
+        let unmarked = (singles.into_iter()).filter(|&o| !self.mark_single_asked_again(o, again.marks));
+        if unmarked.count() > 0 || more || answer.is_none() {
+            al_builtins::assumptions::add_hit_bits(again.marks);
+        }
+        let (first, marks) = again.first;
+        if answer == Some(first) {
+            return AskReads {
+                marks,
+                ..AskReads::default()
+            };
+        }
+        held.marks = held.marks | again.marks;
+        held
+    }
 }
 
 impl Session {

@@ -106,6 +106,8 @@ pub(crate) struct EventStats {
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
+    /// The marks of what a second ask of a Global Triggers setup left (`Session::mark_second_asks`, its one writer).
+    pub second_ask_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out

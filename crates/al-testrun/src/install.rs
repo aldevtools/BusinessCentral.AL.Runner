@@ -1687,6 +1687,9 @@ pub(crate) struct HeldMarks {
     /// The tables (object index) whose Global Triggers setup the session took from the held login's image and a login
     /// of its own answers otherwise (runtime/held_login.rs `AgainstFresh::Differs`): a take of one marks.
     pub setups: BTreeSet<usize>,
+    /// What an ask of a setup an earlier codeunit of the hub's session asked left marks its reader (al-vm
+    /// `Session::mark_second_asks`).
+    pub asked: bool,
     pub marks: al_builtins::assumptions::HitBits,
 }
 

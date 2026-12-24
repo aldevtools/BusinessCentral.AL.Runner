@@ -253,21 +253,22 @@ pub(super) fn held_marks(
     let marks = (al_vm::HELD_LOGIN_MARKS.into_iter())
         .filter(|a| hits.has(*a))
         .fold(HitBits::EMPTY, HitBits::with);
-    let (tables, singles, setups) = match against {
+    let (tables, singles, setups, asked) = match against {
         _ if marks == HitBits::EMPTY => return hits,
         AgainstFresh::Whole => return hits,
         AgainstFresh::Differs {
             tables,
             singles,
             setups,
-        } => (tables, Some(singles), setups),
+            asked,
+        } => (tables, Some(singles), setups, asked),
         AgainstFresh::NotCompared | AgainstFresh::OwnLogin => {
             let mut tables = written(&opened.wrote);
             tables.extend(written(wrote));
             // The session ran its login itself on the data it starts from: the SingleInstance codeunits hold what a
             // login of the codeunit's own leaves, so a read of one differs from nothing.
             let singles = matches!(against, AgainstFresh::OwnLogin).then(Default::default);
-            (tables, singles, Default::default())
+            (tables, singles, Default::default(), !own_login)
         }
     };
     wrote.held_marks = Some(crate::install::HeldMarks {
@@ -275,6 +276,7 @@ pub(super) fn held_marks(
         session: own_login,
         singles,
         setups,
+        asked,
         marks,
     });
     hits.without(marks)
@@ -363,6 +365,9 @@ pub(super) enum AgainstFresh {
         tables: std::collections::BTreeSet<u32>,
         singles: std::collections::BTreeSet<usize>,
         setups: std::collections::BTreeSet<usize>,
+        /// An earlier codeunit of the hub's session asked a setup this session asks again (al-vm `Session::asks_again`).
+        /// Only under Disabled and Codeunit isolation: a [`later_runner`] compares the SingleInstance codeunits.
+        asked: bool,
     },
     /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
     /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked), or the session state a
@@ -379,7 +384,8 @@ impl AgainstFresh {
                 tables,
                 singles,
                 setups,
-            } => !(tables.is_empty() && singles.is_empty() && setups.is_empty()),
+                asked,
+            } => *asked || !(tables.is_empty() && singles.is_empty() && setups.is_empty()),
             _ => true,
         }
     }
@@ -420,6 +426,7 @@ pub(super) fn against_fresh(
             tables: differing_rows(session, &mut fresh, &changed).unwrap_or(changed),
             singles: Default::default(),
             setups: session.setups_differing_from(&fresh),
+            asked: session.asks_again(),
         };
     }
     let mut tables = written(&opened.wrote);
@@ -438,6 +445,7 @@ pub(super) fn against_fresh(
         tables: differ,
         singles,
         setups: session.setups_differing_from(&fresh),
+        asked: false,
     }
 }
 
@@ -498,6 +506,9 @@ pub(super) fn carried_marks(
         session.mark_setups_held(&m.setups, m.marks);
         if m.session {
             session.mark_identity_reads(m.marks);
+        }
+        if m.asked {
+            session.mark_second_asks(m.marks);
         }
     }
     (wrote, hits)

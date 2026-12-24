@@ -355,6 +355,7 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
             session: false,
             setups: Default::default(),
             singles: None,
+            asked: false,
             marks,
         }),
         ..Default::default()
@@ -526,6 +527,7 @@ fn against_a_fresh_login_only_what_differs_marks() {
         tables: [7].into(),
         singles: [3].into(),
         setups: [2].into(),
+        asked: false,
     };
     let left = super::held_login::held_marks(Some(&held), false, hits, &mut wrote, differs);
     assert_eq!(left, HitBits::EMPTY);
@@ -552,6 +554,7 @@ fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
             session: false,
             setups: Default::default(),
             singles: Some(Default::default()),
+            asked: false,
             marks: HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce),
         }),
         ..Default::default()
@@ -622,6 +625,7 @@ fn a_test_hands_its_held_mark_on_only_where_it_can_keep_a_value() {
             session: false,
             singles: None,
             setups: Default::default(),
+            asked: false,
             marks: held,
         }),
         ..Default::default()
@@ -637,4 +641,105 @@ fn a_test_hands_its_held_mark_on_only_where_it_can_keep_a_value() {
         .collect();
     let keeps = "SetsAGlobal SetsAGlobalThatKeeps SetsAGlobalThatKeepsInItsOwn SetsAnArrayElementThatKeeps SetsAnInterfaceThatKeeps SetsASingle WritesARow SetsTheWorkDate";
     assert_eq!(hands_on.join(" "), keeps);
+}
+
+const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50101 B { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50102 \"By Work Date\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50103 Logged { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50104 Log { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50105 Counter { SingleInstance = true; var N: Integer;
+        procedure Add() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50106 Subs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var C: Codeunit Counter; L: Record Log;
+        begin
+            case TableId of
+                Database::A, Database::B: C.Add();
+                Database::\"By Work Date\": OnDatabaseInsert := WorkDate() = 20300102D;
+                Database::Logged: begin L.No := 1; if L.Insert() then; end;
+            end;
+        end; }
+    codeunit 50107 Calls { var C: Codeunit Counter;
+        procedure WritesA() var R: Record A; begin R.No := 7; if R.Insert() then; end;
+        procedure WritesB() var R: Record B; begin R.No := 7; if R.Insert() then; end;
+        procedure WritesByWorkDate() var R: Record \"By Work Date\"; begin R.No := 7; if R.Insert() then; end;
+        procedure WritesLogged() var R: Record Logged; begin R.No := 7; if R.Insert() then; end;
+        procedure SetsWorkDate() begin WorkDate(20300102D); end;
+        procedure ReadsCount() begin C.Get(); end; }";
+
+/// The calls of `then` that carry the held login's mark in a hub codeunit under Disabled isolation that runs after one
+/// (the login's holder) that ran the calls `first`.
+fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
+    use super::held_login::{against_fresh, carried_marks, held_hits, held_marks};
+    let (l, engine) = super::tests::engine_for(SECOND_ASK_SRC);
+    let calls = object(&l, "Calls");
+    let call = |s: &mut Session, name: &str| {
+        let at = (l.program.objects[calls].routines.iter()).position(|r| r.name == name);
+        let inst = s.instance(calls);
+        al_builtins::assumptions::clear_hits();
+        assert!(s.call(calls, at.expect(name), inst, Vec::new()).is_ok(), "{name}");
+        s.commit_transaction();
+        al_builtins::assumptions::take_hit_bits().has(Assumption::HubDisabledLoginOnce)
+    };
+    let opened = || HeldOpened {
+        wrote: CompanyOpenWrites::default(),
+        hits: Default::default(),
+        rows: Some(Default::default()),
+    };
+    let mut holder = Session::new(engine.clone());
+    holder.hold_login(Err("none".into()), Box::new(opened()));
+    for name in first {
+        assert!(!call(&mut holder, name), "{name} in the login's holder");
+    }
+    let left = holder.capture_baseline();
+    let on = || {
+        let mut s = Session::new(engine.clone());
+        s.restore_baseline(&left);
+        s
+    };
+    let (mut session, mut wrote) = (on(), CompanyOpenWrites::default());
+    let held = session.login_held().expect("the login the holder left");
+    let fresh = Some((on(), CompanyOpenWrites::default()));
+    let against = against_fresh(&mut session, &held, &wrote, fresh, (true, TestIsolation::Disabled));
+    let hits = held_hits(false, HitBits::EMPTY, &against);
+    let hits = held_marks(Some(&held), false, hits, &mut wrote, against);
+    let (_, every) = carried_marks(&mut session, wrote, hits);
+    assert_eq!(every, HitBits::EMPTY, "a mark for every test");
+    then.iter().copied().filter(|name| call(&mut session, name)).collect()
+}
+
+// BC asks the subscribers of Global Triggers for a table's setup once per session, and the hub runs every codeunit in one:
+// where an earlier codeunit asked, the later one's ask is one BC does not make. What a test can read of it marks the test:
+// the SingleInstance codeunit the subscriber counts in, an answer other than the first one, a row it wrote (the asking
+// test, whose rows the later ones read). A write whose ask answers alike marks nothing, before or after such a count.
+#[test]
+fn a_setup_an_earlier_codeunit_asked_marks_only_the_reader_of_the_second_ask() {
+    let marked = marked_after_asks(
+        &["WritesA"],
+        &["ReadsCount", "WritesA", "WritesA", "ReadsCount", "WritesA"],
+    );
+    assert_eq!(
+        marked,
+        ["ReadsCount"],
+        "the count before the second ask is as BC leaves it"
+    );
+    assert_eq!(
+        marked_after_asks(&["WritesLogged"], &["WritesLogged", "WritesLogged"]),
+        ["WritesLogged"]
+    );
+    let otherwise = marked_after_asks(
+        &["SetsWorkDate", "WritesByWorkDate"],
+        &["WritesByWorkDate", "WritesByWorkDate"],
+    );
+    assert_eq!(otherwise, ["WritesByWorkDate", "WritesByWorkDate"]);
+}
+
+// A codeunit that asks a setup for the first time in the held login's session asks as BC does.
+#[test]
+fn a_setup_no_earlier_codeunit_asked_marks_nothing() {
+    let all = ["WritesA", "WritesLogged", "WritesByWorkDate", "ReadsCount"];
+    assert!(marked_after_asks(&[], &all).is_empty());
+    assert!(marked_after_asks(&["WritesB"], &["WritesA", "ReadsCount"]).is_empty());
 }

@@ -504,7 +504,7 @@ impl Session {
             last_stamp: self.last_stamp,
             workspace_installs: None,
             company_built: self.company_built,
-            held_logins: self.held_logins.clone(),
+            held_logins: self.held_logins_left(),
             codeunit_left: self.in_test_codeunit || self.codeunit_left,
             later_codeunit_sequences: self.later_codeunit_sequences.clone(),
             sequences_from_tests: self.access_notes.from_tests.iter().cloned().collect(),

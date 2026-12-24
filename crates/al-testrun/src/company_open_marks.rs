@@ -90,6 +90,7 @@ impl Followed {
             session: false,
             singles: Some(self.singles),
             setups: BTreeSet::new(),
+            asked: false,
             marks: self.marks,
         });
     }

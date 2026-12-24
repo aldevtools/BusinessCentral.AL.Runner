@@ -548,6 +548,8 @@ pub struct MovedSingles {
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The Global Triggers setups asked in the held login's session up to its end (`HeldLogins::asked`).
+    asked: crate::held_login::FirstAnswers,
 }
 
 impl MovedSingles {
@@ -604,12 +606,15 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
+            asked: self.held_logins_left().asked,
         }
     }
 
     /// Call on a new session before it makes any temporary record: its temporary table ids continue those of the
-    /// session `moved` came from, so the moved records' tables keep their ids.
+    /// session `moved` came from, so the moved records' tables keep their ids. The setups that session asked are asked
+    /// (`HeldLogins::asked`).
     pub fn continue_temp_ids(&mut self, moved: &MovedSingles) {
+        self.held_logins.asked_too(&moved.asked);
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temp_release = moved.temp_release.clone();
     }
