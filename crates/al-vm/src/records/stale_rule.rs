@@ -214,7 +214,7 @@ impl Session {
     }
 
     /// Whether the database triggers of `t` are the measured ones for this Delete: none; or OnDatabaseDelete on and
-    /// Delete(true) (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough). The insert, modify and rename
+    /// Delete(true) (corpus PR 2626, "SDD Stale Delete" DbDelete_Stale_OnDeleteRunsThrough). The insert, modify and rename
     /// triggers raise nothing on a Delete: beside the delete one they are not read; without it they have no value
     /// (DbOtherTriggersOnly_*), as Delete(false) with the delete one has none (DbDelete_Stale_DeleteFalse).
     pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef, run: bool) -> Result<bool, Signal> {
@@ -230,7 +230,7 @@ impl Session {
     }
 
     /// OnDatabaseDelete of a `stale_delete_one_commit` Delete: after the OnDelete trigger, with the deleting variable's
-    /// buffer, before the raise (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough
+    /// buffer, before the raise (corpus PR 2626, "SDD Stale Delete" DbDelete_Stale_OnDeleteRunsThrough
     /// `log=before(Yes);trigger;db(1);`; not after a trigger that raised, DbDelete_Stale_OnDeleteRaises). A subscriber
     /// that raises has no cell.
     pub(super) fn stale_delete_database_trigger(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
