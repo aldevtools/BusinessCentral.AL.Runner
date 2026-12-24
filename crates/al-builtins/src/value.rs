@@ -653,19 +653,33 @@ impl std::fmt::Debug for TempId {
 /// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
 /// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
 /// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
-/// leaves the record as declared.
+/// leaves the record as declared. The second number names the last write of the key or direction the same way
+/// ([`FilterGeneration::bump_order`]; al-vm `pages/open/part_rec_row.rs` `restore_part_order`).
 #[derive(Clone, Copy, Default)]
-pub struct FilterGeneration(u32);
+pub struct FilterGeneration(u32, u32);
 
 impl FilterGeneration {
     /// Marks a write of the filters: a value never given before.
     pub fn bump(&mut self) {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-        self.0 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0 = Self::next();
     }
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    /// Marks a write of the key or direction.
+    pub fn bump_order(&mut self) {
+        self.1 = Self::next();
+    }
+
+    pub fn order(self) -> u32 {
+        self.1
+    }
+
+    fn next() -> u32 {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 }
 
