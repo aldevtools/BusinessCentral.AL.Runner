@@ -17,9 +17,10 @@ NB XP Tests::Broken_NameCut_InRow_AfterFirstField	ASSUMED xmlport-prefixed-impor
 NB XP Tests::FieldsOnly_RowRebindsPrefix_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_PlainTable_NewKeys	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 # Main's error; the runs are flagged because the rows before it ran (Session::xp_early_end).
-NB XP Tests::Broken_RefusedStep_ErrorOnly	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_TriggerRepeatsKey_LastRow_ErrorOnly	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_TriggerRepeatsKey_ThenGoodRow_ErrorOnly	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-NB XP Tests::Field_Attribute_RefusedStep_ErrorOnly	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Attribute_TriggerRepeatsKey_ErrorOnly	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::FieldsOnly_Rebind_TriggerRepeatsKey	REFUSED XmlPort import that ended before a row that binds the port's prefix to another namespace
+# The trigger of a good row holds a statement the runner refuses; main raised the document's error before any row.
+NB XP Tests::Broken_RefusedStep	REFUSED an Insert in its statement form into NB XP Unique
+NB XP Tests::Field_Attribute_RefusedStep	REFUSED an Insert in its statement form into NB XP Unique

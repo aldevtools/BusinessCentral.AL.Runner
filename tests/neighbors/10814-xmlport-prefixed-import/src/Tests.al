@@ -714,20 +714,6 @@ codeunit 50103 "NB XP Tests"
     end;
 
     [Test]
-    procedure Broken_RefusedStep_ErrorOnly()
-    begin
-        VerifyError(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item>',
-            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.');
-    end;
-
-    [Test]
-    procedure Field_Attribute_RefusedStep_ErrorOnly()
-    begin
-        VerifyError(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
-            'The prefix  is not defined in the Namespaces property of the XMLPort.');
-    end;
-
-    [Test]
     procedure Broken_NameCut_InRow_AfterFirstField()
     begin
         Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>X</p:Code><p:Na',
@@ -809,5 +795,19 @@ codeunit 50103 "NB XP Tests"
     begin
         Verify(50129, '<Items xmlns:p=''urn:xp''><Item><p:Code>R1</p:Code><p:Name>n</p:Name></Item><Item><p:Code>R2</p:Code><p:Name>n</p:Name></Item><Item xmlns:p=''urn:other''><p:Code>X</p:Code><p:Name>n</p:Name></Item></Items>',
             'refused: XmlPort import that ended before a row that binds the port''s prefix to another namespace (not pinned)');
+    end;
+
+    [Test]
+    procedure Broken_RefusedStep()
+    begin
+        Verify(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_RefusedStep()
+    begin
+        Verify(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
     end;
 }

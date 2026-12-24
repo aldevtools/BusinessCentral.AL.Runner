@@ -94,13 +94,13 @@ impl Session {
         Ok(true)
     }
 
-    /// The result of an import whose document holds an error the import must reach. `main`, main's answer, for one that no cell
-    /// measures: it ended without that error, a trigger changed a key to one that exists (the insert error is pending or came at
-    /// a later row), or the runner refused a step of the code that ran for the rows, which main never ran.
+    /// The result of an import whose document holds an error the import must reach. `main`, main's error, for one that no cell
+    /// measures: it ended without that error, or a trigger changed a key to one that exists (the insert error is pending or came
+    /// at a later row). The code of that error is all that tells it, so the duplicate key of a trigger's own Insert gives main's
+    /// error too. A step of that code the runner refuses stays a refusal.
     pub(super) fn xp_early_end(&self, result: Result<(), Signal>, main: Signal) -> Result<(), Signal> {
         match result {
             Ok(()) | Err(Signal::Exit(None)) => Err(main),
-            Err(Signal::Unsupported(_)) => Err(main),
             Err(Signal::Error(e)) if e.code == "DB:RecordExists" => Err(main),
             Err(_) if self.tx.open.deferred_insert.is_some() => Err(main),
             reached => reached,
