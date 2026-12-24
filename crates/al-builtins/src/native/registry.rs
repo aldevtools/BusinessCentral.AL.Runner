@@ -60,13 +60,51 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
         c.record_setfilter_fieldref_value(r, a)
     }),
     ("TextBuilder.AppendFieldValue#1", crate::textfns::tb_append_field_value),
-    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_value_written_id`): the call runs
+    // `FieldRef.Value(X)` and `FieldRef.Value := X` of a typed Integer as lowering picks them (al-sema `fieldref_local_value_id`): the call runs
     // as `FieldRef.Value#1` does, with `WrittenArg` set while it runs (`fieldref_variant_cells::integer_into_date_field`).
     ("FieldRef.ValueInteger#1", |c, r, a| {
         with_written_arg(
             c,
             crate::fieldref_variant_cells::WrittenArg::FieldRefValueInteger,
             "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    // The same for a typed Boolean, into `Value` and `Validate` (al-vm `typed_boolean_write`).
+    ("FieldRef.ValueBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.Value#1",
+            r,
+            a,
+        )
+    }),
+    // The same for a filter on one typed Boolean (al-vm `Session::assume_typed_boolean`).
+    ("FieldRef.SetRangeBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetRangeTyped#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.SetFilterBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.SetFilterTyped#1",
+            r,
+            a,
+        )
+    }),
+    ("FieldRef.ValidateBoolean#1", |c, r, a| {
+        with_written_arg(
+            c,
+            crate::fieldref_variant_cells::WrittenArg::FieldRefBoolean,
+            "FieldRef.Validate#1",
             r,
             a,
         )
