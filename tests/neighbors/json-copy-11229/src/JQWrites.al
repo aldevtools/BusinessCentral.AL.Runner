@@ -1,33 +1,29 @@
+// BC Documentation: https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/methods-auto/jsonvalue/jsonvalue-setvaluetonull-method
+// Scope: in-scope (Cloud-compatible)
+// Fixtures used: ALT Blob (60008)
+//
 // Writes through an element of a CopyArray copy or of an array passed by value: ReadFrom(InStream), ReadFromYaml,
 // SetValueToNull, SetValueToUndefined and a ReadFrom that fails (runner issue 11229).
 // Each value: source | copy | root.
-
-table 66814 "JQ Writes Blob"
-{
-    fields
-    {
-        field(1; PK; Integer) { DataClassification = SystemMetadata; }
-        field(2; B; Blob) { DataClassification = SystemMetadata; }
-    }
-    keys { key(K; PK) { } }
-}
+// BC versions: 27, 28, 29 (values read on 28.5; 27.5 and 29.0 by corpus CI)
+// local object: the write cells codeunits hold the array copies and the writes through them that are under test.
 
 codeunit 66815 "JQ JO Write Cells"
 {
     var
-        Rec: Record "JQ Writes Blob";
+        Rec: Record "ALT Blob";
 
     local procedure Stream(var IStr: InStream; T: Text)
     var
         OStr: OutStream;
     begin
         Rec.DeleteAll();
-        Rec.PK := 1;
-        Rec.B.CreateOutStream(OStr);
+        Rec.Code := 'JQWRITES';
+        Rec.Data.CreateOutStream(OStr);
         OStr.WriteText(T);
         Rec.Insert();
-        Rec.CalcFields(B);
-        Rec.B.CreateInStream(IStr);
+        Rec.CalcFields(Data);
+        Rec.Data.CreateInStream(IStr);
     end;
 
     local procedure Txt(var X: JsonObject): Text
@@ -655,19 +651,19 @@ codeunit 66816 "JQ JO Write Tests"
 codeunit 66817 "JQ JA Write Cells"
 {
     var
-        Rec: Record "JQ Writes Blob";
+        Rec: Record "ALT Blob";
 
     local procedure Stream(var IStr: InStream; T: Text)
     var
         OStr: OutStream;
     begin
         Rec.DeleteAll();
-        Rec.PK := 1;
-        Rec.B.CreateOutStream(OStr);
+        Rec.Code := 'JQWRITES';
+        Rec.Data.CreateOutStream(OStr);
         OStr.WriteText(T);
         Rec.Insert();
-        Rec.CalcFields(B);
-        Rec.B.CreateInStream(IStr);
+        Rec.CalcFields(Data);
+        Rec.Data.CreateInStream(IStr);
     end;
 
     local procedure Txt(var X: JsonArray): Text
@@ -1059,19 +1055,19 @@ codeunit 66818 "JQ JA Write Tests"
 codeunit 66819 "JQ JT Write Cells"
 {
     var
-        Rec: Record "JQ Writes Blob";
+        Rec: Record "ALT Blob";
 
     local procedure Stream(var IStr: InStream; T: Text)
     var
         OStr: OutStream;
     begin
         Rec.DeleteAll();
-        Rec.PK := 1;
-        Rec.B.CreateOutStream(OStr);
+        Rec.Code := 'JQWRITES';
+        Rec.Data.CreateOutStream(OStr);
         OStr.WriteText(T);
         Rec.Insert();
-        Rec.CalcFields(B);
-        Rec.B.CreateInStream(IStr);
+        Rec.CalcFields(Data);
+        Rec.Data.CreateInStream(IStr);
     end;
 
     local procedure Txt(var X: JsonToken): Text
@@ -1463,19 +1459,19 @@ codeunit 66820 "JQ JT Write Tests"
 codeunit 66821 "JQ JV Write Cells"
 {
     var
-        Rec: Record "JQ Writes Blob";
+        Rec: Record "ALT Blob";
 
     local procedure Stream(var IStr: InStream; T: Text)
     var
         OStr: OutStream;
     begin
         Rec.DeleteAll();
-        Rec.PK := 1;
-        Rec.B.CreateOutStream(OStr);
+        Rec.Code := 'JQWRITES';
+        Rec.Data.CreateOutStream(OStr);
         OStr.WriteText(T);
         Rec.Insert();
-        Rec.CalcFields(B);
-        Rec.B.CreateInStream(IStr);
+        Rec.CalcFields(Data);
+        Rec.Data.CreateInStream(IStr);
     end;
 
     local procedure Txt(var X: JsonValue): Text

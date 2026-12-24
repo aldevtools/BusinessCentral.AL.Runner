@@ -1,3 +1,14 @@
+// BC Documentation: https://learn.microsoft.com/dynamics365/business-central/dev-itpro/developer/methods-auto/jsonobject/jsonobject-data-type
+// Scope: in-scope (Cloud-compatible)
+// Fixtures used: none
+//
+// JsonObject: which variables share a value after CopyArray, an array passed by value, `:=`, a parameter, a return
+// value, a codeunit global, a Variant, a List, a Dictionary, Clone and AsToken (runner issue 11229).
+// Clear of an array element leaves it as it is, also in an array that was never copied (the NeverCopied tests).
+// BC versions: 27, 28, 29 (values read on 28.5; 27.5 and 29.0 by corpus CI)
+// local object: the holder codeunit is the codeunit global under test; the cells codeunit declares the variables
+//   and procedures the copies are made between.
+
 codeunit 66802 "JQ JO Holder"
 {
     var
@@ -127,6 +138,18 @@ codeunit 66803 "JQ JO Cells"
             Op := 8;
         end;
         exit(Ops(Op, Src, A, Root));
+    end;
+
+    procedure NeverCopied(PreNo: Integer): Text
+    var
+        G: array[3] of JsonObject;
+        Root: JsonObject;
+        R: Text;
+    begin
+        Pre(PreNo, G[2], Root);
+        Clear(G[2]);
+        Root.WriteTo(R);
+        exit(Txt(G[2]) + ' | ' + R + ' | ' + G[2].Path());
     end;
 
     procedure CopyArr(PreNo: Integer; Op: Integer): Text
@@ -352,1121 +375,2394 @@ codeunit 66804 "JQ JO Tests"
         Assert: Codeunit Assert;
 
     // Each value: source | copy | root | path of the source | path of the copy | path of the child | the same after the source was replaced
+    // NeverCopied: the cleared element | root | path of the element
 
     [Test]
-    procedure CopyArr_Init_Share()
+    procedure CopyArr_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.CopyArr(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.CopyArr(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 8), 'Read');
     end;
 
     [Test]
-    procedure CopyArr_Init_Replace()
+    procedure CopyArr_Init_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {} |  |  |  | ', C.CopyArr(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.CopyArr(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {} |  |  |  | ', C.CopyArr(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  |  | ', C.CopyArr(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure CopyArr_Init_ChildPath()
+    procedure CopyArr_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  | x | x', C.CopyArr(1, 9), 'Child');
     end;
 
     [Test]
-    procedure CopyArr_Init_ClearElement()
+    procedure CopyArr_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure CopyArr_Init_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.CopyArr(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure CopyArr_Fresh_Share()
+    procedure CopyArr_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.CopyArr(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 8), 'Read');
     end;
 
     [Test]
-    procedure CopyArr_Fresh_Replace()
+    procedure CopyArr_Fresh_ReplD()
     begin
         Assert.AreEqual('{} | {"rf":1} | {} |  |  |  | ', C.CopyArr(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {} | {} |  |  |  | ', C.CopyArr(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"x":1} | {"rf":1} | {} |  |  |  | ', C.CopyArr(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  |  | ', C.CopyArr(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure CopyArr_Fresh_ChildPath()
+    procedure CopyArr_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  | x | x', C.CopyArr(2, 9), 'Child');
     end;
 
     [Test]
-    procedure CopyArr_Fresh_ClearElement()
+    procedure CopyArr_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure CopyArr_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.CopyArr(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure CopyArr_Att_Share()
+    procedure CopyArr_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.CopyArr(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.CopyArr(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.CopyArr(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.CopyArr(3, 8), 'Read');
     end;
 
     [Test]
-    procedure CopyArr_Att_Replace()
+    procedure CopyArr_Att_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {"g":{"k":"b"}} | g |  |  | ', C.CopyArr(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.CopyArr(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.CopyArr(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.CopyArr(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {"g":{"k":"b","x":1}} | g |  |  | ', C.CopyArr(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g |  | ', C.CopyArr(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure CopyArr_Att_ChildPath()
+    procedure CopyArr_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.CopyArr(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g | g.x | g.x', C.CopyArr(3, 9), 'Child');
     end;
 
     [Test]
-    procedure CopyArr_Att_ClearElement()
+    procedure CopyArr_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.CopyArr(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure CopyArr_Att_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.CopyArr(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByValArr_Init_Share()
+    procedure ByValArr_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.ByValArr(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.ByValArr(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 8), 'Read');
     end;
 
     [Test]
-    procedure ByValArr_Init_Replace()
+    procedure ByValArr_Init_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {} |  |  |  | ', C.ByValArr(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.ByValArr(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {} |  |  |  | ', C.ByValArr(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  |  | ', C.ByValArr(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByValArr_Init_ChildPath()
+    procedure ByValArr_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  | x | x', C.ByValArr(1, 9), 'Child');
     end;
 
     [Test]
-    procedure ByValArr_Init_ClearElement()
+    procedure ByValArr_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByValArr_Init_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByValArr(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByValArr_Fresh_Share()
+    procedure ByValArr_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.ByValArr(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 8), 'Read');
     end;
 
     [Test]
-    procedure ByValArr_Fresh_Replace()
+    procedure ByValArr_Fresh_ReplD()
     begin
         Assert.AreEqual('{} | {"rf":1} | {} |  |  |  | ', C.ByValArr(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {} | {} |  |  |  | ', C.ByValArr(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"x":1} | {"rf":1} | {} |  |  |  | ', C.ByValArr(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  |  | ', C.ByValArr(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByValArr_Fresh_ChildPath()
+    procedure ByValArr_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  | x | x', C.ByValArr(2, 9), 'Child');
     end;
 
     [Test]
-    procedure ByValArr_Fresh_ClearElement()
+    procedure ByValArr_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByValArr_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByValArr(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByValArr_Att_Share()
+    procedure ByValArr_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.ByValArr(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.ByValArr(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByValArr(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByValArr(3, 8), 'Read');
     end;
 
     [Test]
-    procedure ByValArr_Att_Replace()
+    procedure ByValArr_Att_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {"g":{"k":"b"}} | g |  |  | ', C.ByValArr(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByValArr(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.ByValArr(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByValArr(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {"g":{"k":"b","x":1}} | g |  |  | ', C.ByValArr(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g |  | ', C.ByValArr(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByValArr_Att_ChildPath()
+    procedure ByValArr_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByValArr(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g | g.x | g.x', C.ByValArr(3, 9), 'Child');
     end;
 
     [Test]
-    procedure ByValArr_Att_ClearElement()
+    procedure ByValArr_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByValArr(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByValArr_Att_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByValArr(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByVal_Init_Share()
+    procedure ByVal_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.ByVal(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.ByVal(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.ByVal(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByVal(1, 8), 'Read');
     end;
 
     [Test]
-    procedure ByVal_Init_Replace()
+    procedure ByVal_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.ByVal(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.ByVal(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.ByVal(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.ByVal(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.ByVal(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.ByVal(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByVal_Init_ChildPath()
+    procedure ByVal_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.ByVal(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByVal_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.ByVal(1, 9), 'Child');
     end;
 
     [Test]
-    procedure ByVal_Init_ClearElement()
+    procedure ByVal_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.ByVal(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByVal_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.ByVal(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByVal_Fresh_Share()
+    procedure ByVal_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.ByVal(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 8), 'Read');
     end;
 
     [Test]
-    procedure ByVal_Fresh_Replace()
+    procedure ByVal_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.ByVal(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.ByVal(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.ByVal(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.ByVal(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByVal_Fresh_ChildPath()
+    procedure ByVal_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.ByVal(2, 9), 'Child');
     end;
 
     [Test]
-    procedure ByVal_Fresh_ClearElement()
+    procedure ByVal_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByVal_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.ByVal(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure ByVal_Att_Share()
+    procedure ByVal_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.ByVal(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.ByVal(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByVal(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByVal(3, 8), 'Read');
     end;
 
     [Test]
-    procedure ByVal_Att_Replace()
+    procedure ByVal_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.ByVal(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.ByVal(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.ByVal(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByVal(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.ByVal(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.ByVal(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure ByVal_Att_ChildPath()
+    procedure ByVal_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.ByVal(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure ByVal_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.ByVal(3, 9), 'Child');
     end;
 
     [Test]
-    procedure ByVal_Att_ClearElement()
+    procedure ByVal_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.ByVal(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure ByVal_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.ByVal(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Assign_Init_Share()
+    procedure Assign_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Assign(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Assign(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Assign(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Assign(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Assign_Init_Replace()
+    procedure Assign_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Assign(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Assign_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Assign(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Assign_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Assign(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Assign_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Assign(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Assign_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Assign(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Assign_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Assign(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Assign_Init_ChildPath()
+    procedure Assign_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Assign(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Assign_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Assign(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Assign_Init_ClearElement()
+    procedure Assign_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Assign(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Assign_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Assign(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Assign_Fresh_Share()
+    procedure Assign_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.Assign(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Assign_Fresh_Replace()
+    procedure Assign_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Assign(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Assign(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Assign(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Assign(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Assign_Fresh_ChildPath()
+    procedure Assign_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Assign(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Assign_Fresh_ClearElement()
+    procedure Assign_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Assign_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Assign(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Assign_Att_Share()
+    procedure Assign_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.Assign(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Assign(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Assign(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Assign(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Assign_Att_Replace()
+    procedure Assign_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Assign(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Assign_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Assign(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Assign_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Assign(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Assign_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Assign(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Assign_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Assign(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Assign_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Assign(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Assign_Att_ChildPath()
+    procedure Assign_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Assign(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Assign_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.Assign(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Assign_Att_ClearElement()
+    procedure Assign_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Assign(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Assign_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Assign(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsgElem_Init_Share()
+    procedure AsgElem_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.AsgElem(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.AsgElem(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 8), 'Read');
     end;
 
     [Test]
-    procedure AsgElem_Init_Replace()
+    procedure AsgElem_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.AsgElem(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.AsgElem(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.AsgElem(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.AsgElem(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.AsgElem(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsgElem_Init_ChildPath()
+    procedure AsgElem_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.AsgElem(1, 9), 'Child');
     end;
 
     [Test]
-    procedure AsgElem_Init_ClearElement()
+    procedure AsgElem_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsgElem_Init_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsgElem(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsgElem_Fresh_Share()
+    procedure AsgElem_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.AsgElem(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 8), 'Read');
     end;
 
     [Test]
-    procedure AsgElem_Fresh_Replace()
+    procedure AsgElem_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.AsgElem(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.AsgElem(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.AsgElem(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.AsgElem(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsgElem_Fresh_ChildPath()
+    procedure AsgElem_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.AsgElem(2, 9), 'Child');
     end;
 
     [Test]
-    procedure AsgElem_Fresh_ClearElement()
+    procedure AsgElem_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsgElem_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsgElem(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsgElem_Att_Share()
+    procedure AsgElem_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.AsgElem(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.AsgElem(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsgElem(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsgElem(3, 8), 'Read');
     end;
 
     [Test]
-    procedure AsgElem_Att_Replace()
+    procedure AsgElem_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.AsgElem(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.AsgElem(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.AsgElem(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsgElem(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.AsgElem(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.AsgElem(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsgElem_Att_ChildPath()
+    procedure AsgElem_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsgElem(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.AsgElem(3, 9), 'Child');
     end;
 
     [Test]
-    procedure AsgElem_Att_ClearElement()
+    procedure AsgElem_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsgElem(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsgElem_Att_ClrS()
+    begin
         Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsgElem(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Return_Init_Share()
+    procedure Return_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Return(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Return(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Return(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Return(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Return_Init_Replace()
+    procedure Return_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Return(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Return_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Return(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Return_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Return(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Return_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Return(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Return_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Return(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Return_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Return(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Return_Init_ChildPath()
+    procedure Return_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Return(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Return_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Return(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Return_Init_ClearElement()
+    procedure Return_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Return(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Return_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Return(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Return_Fresh_Share()
+    procedure Return_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.Return(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Return_Fresh_Replace()
+    procedure Return_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Return(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Return(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Return(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Return(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Return_Fresh_ChildPath()
+    procedure Return_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Return_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Return(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Return_Fresh_ClearElement()
+    procedure Return_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Return_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Return(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Return_Att_Share()
+    procedure Return_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.Return(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Return(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Return(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Return(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Return_Att_Replace()
+    procedure Return_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Return(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Return_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Return(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Return_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Return(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Return_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Return(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Return_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Return(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Return_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Return(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Return_Att_ChildPath()
+    procedure Return_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Return(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Return_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.Return(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Return_Att_ClearElement()
+    procedure Return_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Return(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Return_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Return(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Holder_Init_Share()
+    procedure Holder_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Holder(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Holder(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Holder(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Holder(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Holder_Init_Replace()
+    procedure Holder_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Holder(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Holder_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Holder(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Holder_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Holder(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Holder_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Holder(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Holder_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Holder(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Holder_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Holder(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Holder_Init_ChildPath()
+    procedure Holder_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Holder(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Holder_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Holder(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Holder_Init_ClearElement()
+    procedure Holder_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Holder(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Holder_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Holder(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Holder_Fresh_Share()
+    procedure Holder_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.Holder(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Holder_Fresh_Replace()
+    procedure Holder_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Holder(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Holder(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Holder(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Holder(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Holder_Fresh_ChildPath()
+    procedure Holder_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Holder(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Holder_Fresh_ClearElement()
+    procedure Holder_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Holder_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Holder(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Holder_Att_Share()
+    procedure Holder_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.Holder(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Holder(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Holder(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Holder(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Holder_Att_Replace()
+    procedure Holder_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Holder(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Holder_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Holder(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Holder_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Holder(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Holder_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Holder(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Holder_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Holder(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Holder_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Holder(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Holder_Att_ChildPath()
+    procedure Holder_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Holder(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Holder_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.Holder(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Holder_Att_ClearElement()
+    procedure Holder_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Holder(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Holder_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Holder(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Variant_Init_Share()
+    procedure Variant_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Variant(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Variant(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Variant(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Variant(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Variant_Init_Replace()
+    procedure Variant_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Variant(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Variant_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Variant(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Variant_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Variant(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Variant_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Variant(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Variant_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Variant(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Variant_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Variant(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Variant_Init_ChildPath()
+    procedure Variant_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Variant(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Variant_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Variant(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Variant_Init_ClearElement()
+    procedure Variant_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Variant(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Variant_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Variant(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Variant_Fresh_Share()
+    procedure Variant_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.Variant(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Variant_Fresh_Replace()
+    procedure Variant_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Variant(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Variant(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Variant(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Variant(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Variant_Fresh_ChildPath()
+    procedure Variant_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Variant(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Variant_Fresh_ClearElement()
+    procedure Variant_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Variant_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Variant(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Variant_Att_Share()
+    procedure Variant_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.Variant(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Variant(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Variant(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Variant(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Variant_Att_Replace()
+    procedure Variant_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Variant(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Variant_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Variant(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Variant_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Variant(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Variant_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Variant(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Variant_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Variant(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Variant_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Variant(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Variant_Att_ChildPath()
+    procedure Variant_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Variant(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Variant_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.Variant(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Variant_Att_ClearElement()
+    procedure Variant_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Variant(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Variant_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Variant(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Clone_Init_Share()
+    procedure Clone_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b","x":1} | {} |  |  |  | ', C.Clone(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Clone(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Clone_Init_Replace()
+    procedure Clone_Init_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {} |  |  |  | ', C.Clone(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Clone_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Clone_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Clone(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Clone_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Clone_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {} |  |  |  | ', C.Clone(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Clone_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Clone(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Clone_Init_ChildPath()
+    procedure Clone_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Clone_Init_Child()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b","x":1} | {} |  |  | <none> | ', C.Clone(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Clone_Init_ClearElement()
+    procedure Clone_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Clone(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Clone_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Clone(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Clone_Fresh_Share()
+    procedure Clone_Fresh_MutD()
     begin
         Assert.AreEqual('{} | {"x":1} | {} |  |  |  | ', C.Clone(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Clone_Fresh_Replace()
+    procedure Clone_Fresh_ReplD()
     begin
         Assert.AreEqual('{} | {"rf":1} | {} |  |  |  | ', C.Clone(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {} | {} |  |  |  | ', C.Clone(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"x":1} | {"rf":1} | {} |  |  |  | ', C.Clone(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  |  | ', C.Clone(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Clone_Fresh_ChildPath()
+    procedure Clone_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_Child()
     begin
         Assert.AreEqual('{} | {"x":1} | {} |  |  | <none> | ', C.Clone(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Clone_Fresh_ClearElement()
+    procedure Clone_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Clone_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Clone(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Clone_Att_Share()
+    procedure Clone_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b","x":1} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  |  |  | ', C.Clone(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Clone_Att_Replace()
+    procedure Clone_Att_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Clone_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {"g":{"k":"b"}} |  |  |  | ', C.Clone(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Clone_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Clone_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  |  |  | ', C.Clone(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Clone_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {"g":{"k":"b","x":1}} | g |  |  | ', C.Clone(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Clone_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Clone(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Clone_Att_ChildPath()
+    procedure Clone_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Clone_Att_Child()
     begin
         Assert.AreEqual('{"k":"b"} | {"k":"b","x":1} | {"g":{"k":"b"}} | g |  | <none> | ', C.Clone(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Clone_Att_ClearElement()
+    procedure Clone_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Clone(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Clone_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  |  |  | ', C.Clone(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsRound_Init_Share()
+    procedure AsRound_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.AsRound(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.AsRound(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 8), 'Read');
     end;
 
     [Test]
-    procedure AsRound_Init_Replace()
+    procedure AsRound_Init_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {} |  |  |  | ', C.AsRound(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.AsRound(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {} |  |  |  | ', C.AsRound(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  |  | ', C.AsRound(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsRound_Init_ChildPath()
+    procedure AsRound_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsRound_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {} |  |  | x | x', C.AsRound(1, 9), 'Child');
     end;
 
     [Test]
-    procedure AsRound_Init_ClearElement()
+    procedure AsRound_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.AsRound(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsRound_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.AsRound(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsRound_Fresh_Share()
+    procedure AsRound_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.AsRound(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 8), 'Read');
     end;
 
     [Test]
-    procedure AsRound_Fresh_Replace()
+    procedure AsRound_Fresh_ReplD()
     begin
         Assert.AreEqual('{} | {"rf":1} | {} |  |  |  | ', C.AsRound(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {} | {} |  |  |  | ', C.AsRound(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"x":1} | {"rf":1} | {} |  |  |  | ', C.AsRound(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  |  | ', C.AsRound(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsRound_Fresh_ChildPath()
+    procedure AsRound_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"x":1} | {} |  |  | x | x', C.AsRound(2, 9), 'Child');
     end;
 
     [Test]
-    procedure AsRound_Fresh_ClearElement()
+    procedure AsRound_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsRound_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.AsRound(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure AsRound_Att_Share()
+    procedure AsRound_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.AsRound(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.AsRound(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsRound(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsRound(3, 8), 'Read');
     end;
 
     [Test]
-    procedure AsRound_Att_Replace()
+    procedure AsRound_Att_ReplD()
     begin
         Assert.AreEqual('{"k":"b"} | {"rf":1} | {"g":{"k":"b"}} | g |  |  | ', C.AsRound(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsRound(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.AsRound(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsRound(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"k":"b","x":1} | {"rf":1} | {"g":{"k":"b","x":1}} | g |  |  | ', C.AsRound(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g |  | ', C.AsRound(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure AsRound_Att_ChildPath()
+    procedure AsRound_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.AsRound(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure AsRound_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} |  | g | g.x | g.x', C.AsRound(3, 9), 'Child');
     end;
 
     [Test]
-    procedure AsRound_Att_ClearElement()
+    procedure AsRound_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.AsRound(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure AsRound_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.AsRound(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure List_Init_Share()
+    procedure List_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.List(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.List(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.List(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.List(1, 8), 'Read');
     end;
 
     [Test]
-    procedure List_Init_Replace()
+    procedure List_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.List(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure List_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.List(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure List_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.List(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure List_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.List(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure List_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.List(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure List_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.List(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure List_Init_ChildPath()
+    procedure List_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.List(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure List_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.List(1, 9), 'Child');
     end;
 
     [Test]
-    procedure List_Init_ClearElement()
+    procedure List_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.List(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure List_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.List(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure List_Fresh_Share()
+    procedure List_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.List(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 8), 'Read');
     end;
 
     [Test]
-    procedure List_Fresh_Replace()
+    procedure List_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.List(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure List_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.List(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure List_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure List_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure List_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.List(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure List_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.List(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure List_Fresh_ChildPath()
+    procedure List_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure List_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.List(2, 9), 'Child');
     end;
 
     [Test]
-    procedure List_Fresh_ClearElement()
+    procedure List_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure List_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.List(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure List_Att_Share()
+    procedure List_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.List(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.List(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.List(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.List(3, 8), 'Read');
     end;
 
     [Test]
-    procedure List_Att_Replace()
+    procedure List_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.List(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure List_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.List(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure List_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.List(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure List_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.List(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure List_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.List(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure List_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.List(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure List_Att_ChildPath()
+    procedure List_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.List(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure List_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.List(3, 9), 'Child');
     end;
 
     [Test]
-    procedure List_Att_ClearElement()
+    procedure List_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.List(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure List_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.List(3, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Dict_Init_Share()
+    procedure Dict_Init_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {} |  |  |  | ', C.Dict(1, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Dict(1, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Dict(1, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Dict(1, 8), 'Read');
     end;
 
     [Test]
-    procedure Dict_Init_Replace()
+    procedure Dict_Init_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Dict(1, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Dict_Init_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Dict(1, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Dict_Init_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Dict(1, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Dict_Init_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Dict(1, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Dict_Init_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Dict(1, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Dict_Init_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Dict(1, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Dict_Init_ChildPath()
+    procedure Dict_Init_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {} |  |  |  | ', C.Dict(1, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Dict_Init_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Dict(1, 9), 'Child');
     end;
 
     [Test]
-    procedure Dict_Init_ClearElement()
+    procedure Dict_Init_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {} |  |  |  | ', C.Dict(1, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Dict_Init_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {} |  |  |  | ', C.Dict(1, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Dict_Fresh_Share()
+    procedure Dict_Fresh_MutD()
     begin
         Assert.AreEqual('{"x":1} | {"x":1} | {} |  |  |  | ', C.Dict(2, 1), 'MutD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 5), 'ClrVarS');
-        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 8), 'Read');
     end;
 
     [Test]
-    procedure Dict_Fresh_Replace()
+    procedure Dict_Fresh_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Dict(2, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  |  | ', C.Dict(2, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ClrVarD()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Dict(2, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {} |  |  |  | ', C.Dict(2, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Dict_Fresh_ChildPath()
+    procedure Dict_Fresh_Read()
+    begin
+        Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {} |  |  | x | x', C.Dict(2, 9), 'Child');
     end;
 
     [Test]
-    procedure Dict_Fresh_ClearElement()
+    procedure Dict_Fresh_ClrD()
     begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Dict_Fresh_ClrS()
+    begin
         Assert.AreEqual('{} | {} | {} |  |  |  | ', C.Dict(2, 11), 'ClrS');
     end;
 
     [Test]
-    procedure Dict_Att_Share()
+    procedure Dict_Att_MutD()
     begin
         Assert.AreEqual('{"k":"b","x":1} | {"k":"b","x":1} | {"g":{"k":"b","x":1}} | g | g |  | ', C.Dict(3, 1), 'MutD');
-        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Dict(3, 4), 'ClrVarD');
-        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Dict(3, 5), 'ClrVarS');
-        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Dict(3, 8), 'Read');
     end;
 
     [Test]
-    procedure Dict_Att_Replace()
+    procedure Dict_Att_ReplD()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Dict(3, 2), 'ReplD');
+    end;
+
+    [Test]
+    procedure Dict_Att_ReplS()
+    begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b"}} |  |  |  | ', C.Dict(3, 3), 'ReplS');
+    end;
+
+    [Test]
+    procedure Dict_Att_ClrVarD()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Dict(3, 4), 'ClrVarD');
+    end;
+
+    [Test]
+    procedure Dict_Att_ClrVarS()
+    begin
+        Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Dict(3, 5), 'ClrVarS');
+    end;
+
+    [Test]
+    procedure Dict_Att_ReplDMutS()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Dict(3, 6), 'ReplDMutS');
+    end;
+
+    [Test]
+    procedure Dict_Att_ReplSMutD()
+    begin
         Assert.AreEqual('{"rf":1,"x":1} | {"rf":1,"x":1} | {"g":{"k":"b"}} |  |  |  | ', C.Dict(3, 7), 'ReplSMutD');
     end;
 
     [Test]
-    procedure Dict_Att_ChildPath()
+    procedure Dict_Att_Read()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"k":"b"} | {"g":{"k":"b"}} | g | g |  | ', C.Dict(3, 8), 'Read');
+    end;
+
+    [Test]
+    procedure Dict_Att_Child()
     begin
         Assert.AreEqual('{"rf":1} | {"rf":1} | {"g":{"k":"b","x":1}} |  |  | g.x | g.x', C.Dict(3, 9), 'Child');
     end;
 
     [Test]
-    procedure Dict_Att_ClearElement()
+    procedure Dict_Att_ClrD()
     begin
         Assert.AreEqual('{"k":"b"} | {} | {"g":{"k":"b"}} | g |  |  | ', C.Dict(3, 10), 'ClrD');
+    end;
+
+    [Test]
+    procedure Dict_Att_ClrS()
+    begin
         Assert.AreEqual('{} | {"k":"b"} | {"g":{"k":"b"}} |  | g |  | ', C.Dict(3, 11), 'ClrS');
+    end;
+
+    [Test]
+    procedure NeverCopied_Init_ClrElement()
+    begin
+        Assert.AreEqual('{"k":"b"} | {} | ', C.NeverCopied(1), 'ClrElement');
+    end;
+
+    [Test]
+    procedure NeverCopied_Att_ClrElement()
+    begin
+        Assert.AreEqual('{"k":"b"} | {"g":{"k":"b"}} | g', C.NeverCopied(3), 'ClrElement');
     end;
 
 }
