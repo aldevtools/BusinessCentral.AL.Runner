@@ -70,6 +70,11 @@ impl Lowerer<'_> {
         let (ir::Binding::BaseVar(slot), Some(e)) = (binding, owner) else {
             return (None, None, None, None);
         };
+        // A request page variable is no variable of the report: every control writes it
+        // (corpus-pr2680:"LT RQ ReqPage Tests").
+        if globals.get(*slot).is_some_and(super::pages::is_request_page_slot) {
+            return (None, None, None, None);
+        }
         let main = (
             self.in_run_changing_report_ext(owner).then_some(ir::EXT_MIRROR_DROP),
             None,

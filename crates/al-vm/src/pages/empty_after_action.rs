@@ -49,6 +49,7 @@ impl Session {
         ((blank_row || (no_row && self.temp_list_refill_pinned(st))) && self.in_repeater(st, idx))
             || self.shows_no_row(st, idx)
             || self.failed_step_reads_blank(st, idx)
+            || self.request_page_variable_reads_blank(st, idx)
     }
 
     pub(super) fn empty_view_after_action(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {

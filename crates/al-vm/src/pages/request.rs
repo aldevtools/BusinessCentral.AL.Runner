@@ -43,6 +43,30 @@ impl Session {
         self.engine.program.objects[object].report.is_some()
     }
 
+    /// Whether a variable or expression control of a request page reads blank: the page has a source table, temporary or not,
+    /// shows no row, and no control was written on this open. The variables keep their values, and after one SetValue every
+    /// control shows its value (corpus-pr2680:"LT RQ ReqPage Tests"; a plain TestPage with an empty source shows values).
+    pub(super) fn request_page_variable_reads_blank(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let control = &page_of(&engine, st).controls[idx];
+        let variable = matches!(
+            control.binding,
+            ir::Binding::Var(_) | ir::Binding::BaseVar(_) | ir::Binding::Expr(_)
+        ) || control.var_field.is_some()
+            || control.array_element_field.is_some();
+        let blank = variable
+            && self.is_request_page(st)
+            && self.has_source(st)
+            && st.borrow().cursor == Cursor::None
+            && !st.borrow().request_value_written;
+        if blank {
+            al_builtins::assumptions::assume(
+                al_builtins::assumptions::Assumption::ReportRequestPageOwnVariableControls,
+            );
+        }
+        blank
+    }
+
     /// The built-in actions of a request page. Plain OK is the confirmation of a processing-only
     /// report and is not offered otherwise; Cancel is always offered
     /// (corpus:"Test Report Run RequestPage"/Report_Run_NonProcessingOnlyRequestPageHasNoOKAction).

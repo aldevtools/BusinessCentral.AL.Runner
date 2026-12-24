@@ -1811,6 +1811,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.new_row_stored_by_part_access = false;
     s.blank_key_edit_reread = false;
     s.request_new_blank = false;
+    s.request_value_written = false;
 }
 
 impl Session {

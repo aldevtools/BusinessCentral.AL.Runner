@@ -299,6 +299,7 @@ closed_check! {
     trapped_empty_part_skipped: !*trapped_empty_part_skipped,
     trapped_blank_part_edit: !*trapped_blank_part_edit,
     request_new_blank: !*request_new_blank,
+    request_value_written: !*request_value_written,
     host_stored_by_part_access: !*host_stored_by_part_access,
     part_insert_swallowed: !*part_insert_swallowed,
     part_save_swallowed: part_save_swallowed.is_none(),

@@ -3,6 +3,7 @@
 //! Page control trees, `RunObject`, part links. Entry points: `page`, `run_object`.
 use super::shared::with_field_guard;
 use super::*;
+use al_builtins::assumptions::Assumption;
 
 impl Lowerer<'_> {
     /// The position of the field `name` in the source table `table`.
@@ -65,7 +66,7 @@ impl Lowerer<'_> {
         oi: usize,
         (obj, request_section): (&ast::Object, Option<&ast::Section>),
         layout: &crate::pages::Layout,
-        globals: &[ir::Slot],
+        all_globals: &[ir::Slot],
         reasons: &[String],
     ) -> ir::Page {
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
@@ -100,7 +101,7 @@ impl Lowerer<'_> {
                     };
                     std::rc::Rc::new(Owner {
                         object,
-                        names: owner_names(&obj, o.is_some()),
+                        names: owner_names(&obj, &self.request_page_field_names),
                         base: usize::from(obj.syntax().text_range().start()),
                         obj,
                         routines: std::cell::OnceCell::new(),
@@ -197,6 +198,7 @@ impl Lowerer<'_> {
                 continue;
             }
             let ow = owner_of(raw.owner);
+            let globals: &[ir::Slot] = &self.request_page_control_names(all_globals, obj, (request_section, raw.owner));
             let mut props: Vec<(String, ir::PropVal)> = Vec::new();
             for p in sec.properties() {
                 let (name, value, routine) = prop_value(
@@ -464,17 +466,12 @@ impl Lowerer<'_> {
             // An action that declares both RunObject and OnAction runs only the RunObject
             // (corpus:"Probe RunObject Contracts"/RunObject_ActionWithBothRunObjectAndOnAction_OnlyTheTargetRuns, corpus:"Probe RunObject Contracts"/PlainHandler, corpus:"Probe RunObject Contracts"/RunObject_Actionref_InvokeRunsTheAction_VisibleAndEnabledAnswerYes).
             let run_object = self.run_object(oi, file, sec);
-            // Which control of a reportextension writes a variable of the base report: `ext_mirror` owns the rule.
-            let (mirror, assumed) = self.ext_mirror(&binding, raw.owner, (layout, sec), (globals, request_section));
-            props.extend(mirror);
-            let assumed = assumed.filter(|a| !ext_assumes.borrow().contains(a));
-            ext_assumes.borrow_mut().extend(assumed);
-            // Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
-            let other_source = var_field.is_some()
-                || array_element.is_some()
-                || array_element_field.is_some()
-                || expr_call
-                || sec.args_raw().get(1).is_some_and(|a| a.contains(['[', '(']));
+            let other_slot = array_element.map(|a| a.0).or(var_slot);
+            let sources = (all_globals, request_section);
+            let to = (&mut props, &ext_assumes);
+            self.note_control_writes((&binding, raw.owner, other_slot), (layout, sec), sources, to);
+            let parts = var_field.is_some() || array_element.is_some() || array_element_field.is_some();
+            let other_source = unmeasured_source(sec, parts || expr_call);
             let visible_row_field = self.visible_row_field(oi, raw, &binding, other_source, &props);
             controls.push(ir::Control {
                 name: raw.name.clone(),
@@ -550,7 +547,7 @@ impl Lowerer<'_> {
             restricted_refusals: super::shared::access_by_permission_refusals(self.ws, oi, obj, &controls),
             controls,
             triggers,
-            curr_page_slot: globals.iter().position(|g| g.name == "CurrPage").unwrap_or(0),
+            curr_page_slot: all_globals.iter().position(|g| g.name == "CurrPage").unwrap_or(0),
             unsupported,
             extensions,
             ext_triggers,
@@ -1051,17 +1048,120 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     }
 }
 
-/// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
-/// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
-fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
-    let mut names = crate::pages::global_names(obj);
-    if is_extension {
-        names.extend(
-            obj.request_page_var_decls()
-                .flat_map(|v| v.names())
-                .map(|n| n.to_lowercase()),
-        );
+impl Lowerer<'_> {
+    /// Records which request page variables are named like a field of the request page's source table (`source`).
+    pub(super) fn note_request_page_field_names(&mut self, source: Option<&crate::members::Members>) {
+        if let Some(source) = source {
+            self.request_page_field_names = (self.request_page_globals.keys())
+                .filter(|n| source.fields.iter().any(|f| f.name.eq_ignore_ascii_case(n)))
+                .cloned()
+                .collect();
+        }
     }
+
+    /// The request page variable a plain name of this routine finds (`sees_request_page_vars`). A routine made for a
+    /// control leaves a name that a source table field also has to the report's own names, as the control does.
+    pub(super) fn request_page_var(&self, name: &str) -> Option<&usize> {
+        let own_code = self.in_request_page;
+        (self.sees_request_page_vars
+            && (own_code
+                || !self.request_page_field_names.contains(name)
+                || self.field_getter.as_deref() == Some(name)))
+        .then(|| self.request_page_globals.get(name))
+        .flatten()
+    }
+
+    /// Whether `name` means the report's own variable here, so that the variable's rules apply.
+    pub(super) fn is_report_global(&self, name: &str) -> bool {
+        !self.in_request_page && self.request_page_var(name).is_none()
+    }
+
+    /// What a control's binding adds beyond its source: the entry for a request page variable it is bound to (`other_slot`
+    /// is the slot an array element or a variable source names), and the mirroring of a report extension's write.
+    fn note_control_writes(
+        &self,
+        (binding, owner, other_slot): (&ir::Binding, Option<usize>, Option<usize>),
+        at: (&crate::pages::Layout, &ast::Section),
+        (globals, request_section): (&[ir::Slot], Option<&ast::Section>),
+        (props, assumes): (&mut Vec<(String, ir::PropVal)>, &std::cell::RefCell<Vec<Assumption>>),
+    ) {
+        let bound = match *binding {
+            ir::Binding::Var(v) if owner.is_none() => Some(v),
+            ir::Binding::BaseVar(v) => Some(v),
+            _ => other_slot,
+        };
+        let own = request_section.is_some() && bound.is_some_and(|v| globals.get(v).is_some_and(is_request_page_slot));
+        // Which control of a reportextension writes a variable of the base report: `ext_mirror` owns the rule.
+        let (mirror, mirrored) = self.ext_mirror(binding, owner, at, (globals, request_section));
+        props.extend(mirror);
+        let own = own.then_some(Assumption::ReportRequestPageOwnVariableControls);
+        for a in own.into_iter().chain(mirrored) {
+            if !assumes.borrow().contains(&a) {
+                assumes.borrow_mut().push(a);
+            }
+        }
+    }
+
+    /// The variables a control of report `obj`'s request page can name, as `globals` under the names it finds them by. The
+    /// one owner of that order: a field of the request page's source table (hidden here, so the bare field arm binds it),
+    /// then a variable of the request page, then a global of the report. A report extension's control (`of_extension`)
+    /// sees only the request page's `protected var`s (corpus-pr2680:"LT RQ ReqPage Tests").
+    fn request_page_control_names<'a>(
+        &self,
+        globals: &'a [ir::Slot],
+        obj: &ast::Object,
+        (request_section, owner): (Option<&ast::Section>, Option<usize>),
+    ) -> std::borrow::Cow<'a, [ir::Slot]> {
+        if request_section.is_none() {
+            return globals.into();
+        }
+        let protected: Option<std::collections::BTreeSet<String>> = owner.is_some().then(|| {
+            obj.request_page_protected_var_decls()
+                .flat_map(|v| v.names())
+                .map(|n| n.to_lowercase())
+                .collect()
+        });
+        let seen: Vec<(&String, usize)> = (self.request_page_globals.iter())
+            .filter(|(n, _)| !self.request_page_field_names.contains(*n))
+            .filter(|(n, _)| protected.as_ref().is_none_or(|p| p.contains(*n)))
+            .map(|(n, &i)| (n, i))
+            .collect();
+        if seen.is_empty() {
+            return globals.into();
+        }
+        let mut view = globals.to_vec();
+        for slot in &mut view {
+            if seen.iter().any(|(n, _)| slot.name.eq_ignore_ascii_case(n)) {
+                slot.name.clear();
+            }
+        }
+        for (name, i) in seen {
+            view[i].name.clone_from(name);
+        }
+        view.into()
+    }
+}
+
+/// Not measured: a field of a record variable, an array element, a call (`[` or `(` in the source as written).
+fn unmeasured_source(sec: &ast::Section, part_or_call: bool) -> bool {
+    part_or_call || sec.args_raw().get(1).is_some_and(|a| a.contains(['[', '(']))
+}
+
+/// Whether `slot` holds a variable of a request page (`assemble_globals` names them `requestpage.<name>`).
+pub(super) fn is_request_page_slot(slot: &ir::Slot) -> bool {
+    slot.name.starts_with("requestpage.")
+}
+
+/// The variable names a control's source of this owner can name: its globals and the variables of its request page (of a
+/// reportextension: corpus:"LT Y80 RX Tests", `ExtNum`), without those named like a field of the source table (`fields`).
+fn owner_names(obj: &ast::Object, fields: &std::collections::HashSet<String>) -> std::collections::BTreeSet<String> {
+    let mut names = crate::pages::global_names(obj);
+    names.extend(
+        obj.request_page_var_decls()
+            .flat_map(|v| v.names())
+            .map(|n| n.to_lowercase())
+            .filter(|n| !fields.contains(n)),
+    );
     names
 }
 

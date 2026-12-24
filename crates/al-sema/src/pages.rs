@@ -93,6 +93,49 @@ pub fn synthetic_name(prop: &str, offset: usize) -> String {
     format!("__{}_{offset}", prop.to_ascii_lowercase())
 }
 
+/// For a routine `r` of `obj`: whether it is a request page's own code, and whether its plain names find the request
+/// page's variables first (its own code, or a routine made for one of its controls). `report`: a report or its extension.
+pub(crate) fn request_page_scope(report: bool, obj: &ast::Object, r: &ast::Routine) -> (bool, bool) {
+    let own = report
+        && r.syntax()
+            .ancestors()
+            .filter_map(ast::Section::cast)
+            .any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+    (own, own || request_page_control_routine(obj, r))
+}
+
+/// Whether `r`, a routine of `obj`, was made by [`expand`] for a control of the object's `requestpage`: it stands at the
+/// end of the object, so the offset in its name ([`synthetic_name`]) says which node it is for.
+fn request_page_control_routine(obj: &ast::Object, r: &ast::Routine) -> bool {
+    let name = r.name();
+    let Some(offset) = name
+        .strip_prefix("__")
+        .and_then(|n| n.rsplit_once('_'))
+        .and_then(|(_, o)| o.parse::<usize>().ok())
+    else {
+        return false;
+    };
+    let at = usize::from(obj.syntax().text_range().start()) + offset;
+    obj.sections().any(|s| {
+        let r = s.syntax().text_range();
+        s.name().eq_ignore_ascii_case("requestpage") && (usize::from(r.start())..usize::from(r.end())).contains(&at)
+    })
+}
+
+/// The name of `names` (lower case) that `r`, a getter or setter made by [`expand`], reads or writes alone.
+pub(crate) fn bare_source_of(r: &ast::Routine, names: &std::collections::HashSet<String>) -> Option<String> {
+    if names.is_empty() || !r.name().starts_with("__source") {
+        return None;
+    }
+    let text = r.syntax().text().to_string().to_lowercase();
+    let text = text.trim_end().replace('"', "");
+    (names.iter())
+        .find(|n| {
+            text.ends_with(&format!("begin exit({n}); end;")) || text.ends_with(&format!("begin {n} := newvalue; end;"))
+        })
+        .cloned()
+}
+
 /// Name of the synthetic routine that returns a page's `DataCaptionExpression`.
 pub fn data_caption_routine() -> String {
     let name = synthetic_name("datacaption", 0);

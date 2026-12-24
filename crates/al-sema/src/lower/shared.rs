@@ -207,7 +207,10 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         file: sh.ws.objects[oi].file,
         globals: Default::default(),
         request_page_globals: Default::default(),
+        request_page_field_names: Default::default(),
+        field_getter: None,
         in_request_page: false,
+        sees_request_page_vars: false,
         in_report_init_with_rec: None,
         locals: Default::default(),
         local_char_option_byte_vars: Default::default(),
@@ -662,6 +665,7 @@ pub(crate) fn lower_object<'a>(
             "the slots of a page extension's variables moved"
         );
     }
+    lw.note_request_page_field_names(table_of[oi].map(|t| &members[t]));
     let mut routines = Vec::new();
     let mut lowered_routines = 0;
     let mut unsupported = Vec::new();
@@ -671,11 +675,9 @@ pub(crate) fn lower_object<'a>(
     let mut ndirect = Vec::new();
     for (ri, r) in tl.nodes.get(oi).iter().enumerate() {
         lw.routine_idx = ri;
-        lw.in_request_page = matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension)
-            && r.syntax()
-                .ancestors()
-                .filter_map(ast::Section::cast)
-                .any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+        let report = matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension);
+        (lw.in_request_page, lw.sees_request_page_vars) = crate::pages::request_page_scope(report, &obj, r);
+        lw.field_getter = crate::pages::bare_source_of(r, &lw.request_page_field_names);
         lw.in_report_init_with_rec = (o.kind == ObjKind::Report
             && table_of[oi].is_some()
             && r.is_trigger()
