@@ -134,10 +134,15 @@ impl Session {
 
     /// `SetCurrentKey` on a temporary record with a FlowField whose value depends on the row anywhere in `wanted`: BC cannot sort
     /// by it. With the answer used it answers false and the key stays (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy);
-    /// as a statement it raises "Sorting cannot be done" for the FlowField (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ).
-    /// Those two pins are a Lookup first; every other calculation method, type, sign and place in the key runs through the
-    /// assumption `temporary-flowfield-key` (corpus PR 2687, al-runner issue 11524). `None` on a stored record.
-    /// A view's SORTING reaches this too and no cell measures it: it keeps the Lookup-first rule, refused outside the two pins.
+    /// as a statement it raises "Sorting cannot be done" (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ).
+    /// Those two pins are a Lookup first. Every other shape runs through the assumption `temporary-flowfield-key` (al-runner
+    /// issue 11524), cells of corpus PR 2687, codeunit "WB6 Key FlowField Tests":
+    /// - every calculation method and sign: Temporary_Aggregates_AnswerUsed, Temporary_*_UsedAndStatement, Temporary_OtherMethods;
+    /// - several FlowFields, named in key order joined by `,`, a stored field left out: Temporary_SumDecThenCnt_UsedAndStatement,
+    ///   Temporary_SeveralFlowFields;
+    /// - a `TableType = Temporary` table and a page with `SourceTableTemporary`: Temporary_TableTypeAndPage;
+    /// - a view's SORTING (`SetView`, `RecordRef.SetView`, `SourceTableView`) raises like the statement: Temporary_ViewSorting.
+    /// `None` on a stored record.
     pub(super) fn temporary_flowfield_key(
         &self,
         rec: &Rec,
@@ -155,9 +160,6 @@ impl Session {
         let lookup_first = flow == wanted[0]
             && wanted[1..].iter().all(|&p| calc(p).is_none())
             && calc(flow).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
-        if self.sorting_from_view && !lookup_first {
-            return Ok(None);
-        }
         let pinned = lookup_first
             && calc(flow).is_some_and(|c| !c.negate)
             && match t.fields[flow].ty {
@@ -166,18 +168,12 @@ impl Session {
                 _ => false,
             };
         if !pinned {
-            if self.sorting_from_view {
-                return unsupported(format!(
-                    "SetCurrentKey on a temporary record with the Lookup FlowField {} first: only a Boolean lookup with the answer used and a Text lookup as a statement are pinned",
-                    t.fields[flow].name
-                ));
-            }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TemporaryFlowfieldKey);
         }
         if self.ret_used {
             return Ok(Some(Value::Boolean(false)));
         }
-        // Every FlowField of the key is named, in key order; a stored field is not.
+        // Every FlowField of the key is named, in key order; a stored field is not (the cells above).
         let names: Vec<&str> = wanted
             .iter()
             .filter(|&&p| calc(p).is_some())

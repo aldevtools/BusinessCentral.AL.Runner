@@ -215,7 +215,6 @@ impl Session {
             seed_refusal: _,
             // Set before each builtin call and each routine return that reads it.
             ret_used: _,
-            sorting_from_view: _,
             exited_with_value: _,
             field_error_form: _,
             error_finals: _,

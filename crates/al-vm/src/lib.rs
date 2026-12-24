@@ -1167,8 +1167,6 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
-    /// The SetCurrentKey running is a view's SORTING (`views.rs`), not the AL call.
-    pub(crate) sorting_from_view: bool,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1662,7 +1660,6 @@ impl Session {
             },
             baseline_rows: Default::default(),
             baseline_origin: None,
-            sorting_from_view: false,
             seed_refusal: None,
             ret_used: true,
             exited_with_value: false,

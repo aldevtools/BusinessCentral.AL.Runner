@@ -891,10 +891,7 @@ impl Session {
             // (corpus:"LT SetView Sorting NonKey"/SetView_SortingNonKeyField_Descending, SetView_SortingFieldLists).
             self.ret_used = false;
             let mut args: Vec<Value> = wanted.iter().map(|p| Value::Integer(*p as i32)).collect();
-            self.sorting_from_view = true;
-            let sorted = self.record_op(al_builtins::record_op::RecordOp::SetCurrentKey, rec, &mut args);
-            self.sorting_from_view = false;
-            sorted?;
+            self.record_op(al_builtins::record_op::RecordOp::SetCurrentKey, rec, &mut args)?;
         }
         Ok(())
     }
