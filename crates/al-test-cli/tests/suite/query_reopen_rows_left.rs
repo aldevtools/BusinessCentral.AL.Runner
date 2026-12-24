@@ -1,10 +1,12 @@
 //! A second Open on a query that was read from while rows were left, with no filter change between (al-runner issue 7827).
 //! Pinned by codeunit "QRY Reopen Rows Left Tests" (corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll and its
 //! siblings), corpus:"W7 Query Lifecycle"/Open_AfterTheFirstRead, corpus:"LT XpT Query Basic"/Open_TwiceAfterRead and
-//! corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange: the query starts over. Each test below is one
-//! neighbor: it runs, being a chain of the pinned steps, or it changes one fact of al-vm `query_reopen` and refuses.
+//! corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange: the query starts over. Each case below is one
+//! neighbor: a chain of the pinned steps runs clean, a fact only the open probe measures runs on assumption
+//! `query-reopen-rows-left`, and any other refuses.
 
-use al_testkit::outcomes_in;
+use al_builtins::assumptions::Assumption::QueryReopenRowsLeft;
+use al_testkit::outcomes_and_marks_in;
 use al_testrun::Outcome;
 
 const OBJECTS: &str = r#"
@@ -89,8 +91,10 @@ query 62849 "QR ElFilter" { QueryType = Normal; elements { dataitem(Row; "QR Row
 /// Which outcome a case must have.
 #[derive(Clone, Copy, Debug)]
 enum Want {
-    /// Runs to its end (each case checks its rows itself).
+    /// Runs to its end (each case checks its rows itself), without the assumption.
     Pass,
+    /// Runs to its end on the assumption.
+    Probed,
     /// Refuses the second Open.
     Refused,
     /// Refuses in or after the OnBeforeOpen trigger of the second Open.
@@ -144,21 +148,22 @@ codeunit 62812 T
     {procs}
 }}"#
     );
-    let outcomes = outcomes_in(&src, "T");
+    let outcomes = outcomes_and_marks_in(&src, "T");
     let mut wrong = Vec::new();
     for (name, body, want) in cases {
-        let o = &outcomes
+        let (_, o, marks) = outcomes
             .iter()
-            .find(|(n, _)| n == name)
-            .unwrap_or_else(|| panic!("no outcome for {name}"))
-            .1;
+            .find(|(n, ..)| n == name)
+            .unwrap_or_else(|| panic!("no outcome for {name}"));
+        let marked = marks.contains(&QueryReopenRowsLeft);
         let ok = match want {
-            Want::Pass => *o == Outcome::Pass,
+            Want::Pass => *o == Outcome::Pass && !marked,
+            Want::Probed => *o == Outcome::Pass && marked,
             Want::Refused => matches!(o, Outcome::NotRun(why) if why.contains("already open and was read from")),
             Want::Trigger => matches!(o, Outcome::NotRun(why) if why.contains("opened again while rows were left")),
         };
         if !ok {
-            wrong.push(format!("{name} ({body}) wants {want:?}, got {o:?}"));
+            wrong.push(format!("{name} ({body}) wants {want:?}, got {o:?}, marked: {marked}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -238,76 +243,119 @@ fn the_query_of_the_report_runs() {
 }
 
 #[test]
-fn a_second_open_with_one_unmeasured_fact_refuses() {
-    let no = |name, body: String| (name, body, Want::Refused);
-    let between = |name, what: &str| (name, format!("{PRE} {what} Q.Open();"), Want::Refused);
-    let before = |name, what: &str| {
-        let body = format!("Seed(); {what} Q.Open(); Q.Read(); Q.Open();");
-        (name, body, Want::Refused)
+fn a_second_open_with_one_probed_fact_starts_over_on_the_assumption() {
+    let run = |name, body: &str| (name, body.to_string(), Want::Probed);
+    let between = |name, what: &str, rows: &str| {
+        let body = format!("{PRE} {what} Q.Open(); ReadAll(); Check('{rows}');");
+        (name, body, Want::Probed)
     };
+    let before = |name, what: &str, rows: &str| {
+        let body = format!("Seed(); {what} Q.Open(); Q.Read(); Q.Open(); ReadAll(); Check('{rows}');");
+        (name, body, Want::Probed)
+    };
+    let by = |name, what: &str| (name, format!("{PRE} {what} {ALL}"), Want::Probed);
+    let one = |q: &str| format!("{q}.Read(); if {q}.Id <> 1 then Error('%1', {q}.Id);");
+    let var = |name, q: &str, open: &str| {
+        let body = format!("Seed(); {q}.Open(); {q}.Read(); {open} {}", one(q));
+        (name, body, Want::Probed)
+    };
+    let all = "1,2,3,";
     check(
         "",
         &[
-            between("LastRowRead", "Q.Read(); Q.Read();"),
-            between("TwoInserts", "R.Id := 4; R.Insert(); R.Id := 5; R.Insert();"),
-            between("AModify", "R.Get(2); R.Amt := 9; R.Modify();"),
-            between("ADelete", "R.Get(2); R.Delete();"),
-            between("ADeleteAll", "R.SetRange(Id, 2); R.DeleteAll();"),
-            between("ARename", "R.Get(2); R.Rename(8);"),
-            between("AWriteToAnotherTable", "C.Id := 9; C.Insert();"),
-            between("ACommit", "Commit();"),
-            between("AnInsertAndACommit", "R.Id := 4; R.Insert(); Commit();"),
-            between("ARollback", "asserterror Error('x');"),
-            between("ARollbackOfAnInsert", "R.Id := 4; R.Insert(); asserterror Error('x');"),
-            between("ACommitThenARead", "Commit(); Q.Read();"),
-            between("ASaveAsXml", "B.Out(O); Q.SaveAsXml(O);"),
-            between("ASaveAsCsv", "B.Out(O); Q.SaveAsCsv(O);"),
-            between("SecurityFilteringSet", "Q.SecurityFiltering(SecurityFilter::Filtered);"),
-            before("TopNumberOfRowsBefore", "Q.TopNumberOfRows(2);"),
+            between("LastRowRead", "Q.Read(); Q.Read();", all),
+            between(
+                "TwoInserts",
+                "R.Id := 4; R.Insert(); R.Id := 5; R.Insert();",
+                "1,2,3,4,5,",
+            ),
+            between("AModify", "R.Get(2); R.Amt := 9; R.Modify();", all),
+            between("ADelete", "R.Get(2); R.Delete();", "1,3,"),
+            between("ADeleteAll", "R.SetRange(Id, 2); R.DeleteAll();", "1,3,"),
+            between("ARename", "R.Get(2); R.Rename(8);", "1,3,8,"),
+            // A write before a further Read is seen too, not only one after the last Read.
+            between("AModifyThenARead", "R.Get(2); R.Amt := 9; R.Modify(); Q.Read();", all),
+            between("ADeleteThenARead", "R.Get(3); R.Delete(); Q.Read();", "1,2,"),
+            between(
+                "TwoInsertsThenARead",
+                "R.Id := 4; R.Insert(); R.Id := 5; R.Insert(); Q.Read();",
+                "1,2,3,4,5,",
+            ),
+            between(
+                "AnInsertThenARead",
+                "R.Id := 4; R.Insert(); Q.Read(); R.Id := 5; R.Insert();",
+                "1,2,3,4,5,",
+            ),
+            between("AWriteToAnotherTable", "C.Id := 9; C.Insert();", all),
+            between("ACommit", "Commit();", all),
+            between("AnInsertAndACommit", "R.Id := 4; R.Insert(); Commit();", "1,2,3,4,"),
+            run(
+                "ARollback",
+                &format!("Seed(); Commit(); Q.Open(); Q.Read(); asserterror Error('x'); Q.Open(); {ALL}"),
+            ),
+            run(
+                "ARollbackOfAnInsert",
+                &format!(
+                    "Seed(); Commit(); Q.Open(); Q.Read(); R.Id := 4; R.Insert(); asserterror Error('x'); Q.Open(); {ALL}"
+                ),
+            ),
+            between("ACommitThenARead", "Commit(); Q.Read();", all),
+            between("ASaveAsXml", "B.Out(O); Q.SaveAsXml(O);", all),
+            between(
+                "SecurityFilteringSet",
+                "Q.SecurityFiltering(SecurityFilter::Filtered);",
+                all,
+            ),
+            before("TopNumberOfRowsBefore", "Q.TopNumberOfRows(2);", "1,2,"),
             before(
                 "SecurityFilteringBefore",
                 "Q.SecurityFiltering(SecurityFilter::Filtered);",
+                all,
             ),
-            before("SetRangeOnAColumn", "Q.SetRange(Grp, 'A');"),
-            before("SetFilterOnAColumn", "Q.SetFilter(Grp, 'A');"),
-            no(
+            before("SetRangeOnAColumn", "Q.SetRange(Grp, 'A');", "1,2,"),
+            before("SetFilterOnAColumn", "Q.SetFilter(Grp, 'A');", "1,2,"),
+            run(
                 "SetRangeOnAFilterElement",
-                "Seed(); S.SetRange(IdFilter, 2, 3); S.Open(); S.Read(); S.Open();".into(),
+                "Seed(); S.SetRange(IdFilter, 2, 3); S.Open(); S.Read(); S.Open(); S.Read(); if S.Id <> 2 then Error('%1', S.Id);",
             ),
-            no(
+            run(
                 "PlaceholderFilterOnAFilterElement",
-                "Seed(); S.SetFilter(IdFilter, '%1|%2', 2, 3); S.Open(); S.Read(); S.Open();".into(),
+                "Seed(); S.SetFilter(IdFilter, '%1|%2', 2, 3); S.Open(); S.Read(); S.Open(); S.Read(); if S.Id <> 2 then Error('%1', S.Id);",
             ),
-            no(
-                "AnInsertAndASum",
-                "Seed(); S.Open(); S.Read(); R.Id := 4; R.Insert(); S.Open();".into(),
+            var("AnInsertAndASum", "S", "R.Id := 4; R.Insert(); S.Open();"),
+            var("AnArrayElement", "A[1]", "A[1].Open();"),
+            var("AnArrayElementAsVar", "A[1]", "OpenIn(A[1]);"),
+            by("ByValueParameter", "ByValue(Q);"),
+            by("ByValueParameterAsVar", "ByValueThenVar(Q);"),
+            by("AssignedVariable", "Q2 := Q; Q2.Open();"),
+            by("AssignedFromVariable", "Q2 := Q; Q.Open();"),
+            var("DeclaredSecurityFiltering", "D", "D.Open();"),
+            var("DeclaredSecurityFilteringAsVar", "D", "OpenIn(D);"),
+            by("OpenedInTableCode", "Opener.OpenIt(Q);"),
+        ],
+    );
+}
+
+#[test]
+fn a_second_open_with_one_unmeasured_fact_refuses() {
+    check(
+        "",
+        &[
+            (
+                "ASaveAsCsv",
+                format!("{PRE} B.Out(O); Q.SaveAsCsv(O); Q.Open();"),
+                Want::Refused,
             ),
-            no(
-                "AnArrayElement",
-                "Seed(); A[1].Open(); A[1].Read(); A[1].Open();".into(),
+            (
+                "ASaveAsCsvThenASaveAsXml",
+                format!("{PRE} B.Out(O); Q.SaveAsCsv(O); Q.SaveAsXml(O); Q.Open();"),
+                Want::Refused,
             ),
-            no(
-                "AnArrayElementAsVar",
-                "Seed(); A[1].Open(); A[1].Read(); OpenIn(A[1]);".into(),
+            (
+                "OpenedInItsOwnCode",
+                "Seed(); T.Open(); T.Read(); T.Again();".into(),
+                Want::Refused,
             ),
-            no(
-                "AClearedArrayElement",
-                "Seed(); Clear(A[1]); A[1].Open(); A[1].Read(); OpenIn(A[1]);".into(),
-            ),
-            no("ByValueParameter", format!("{PRE} ByValue(Q);")),
-            no("ByValueParameterAsVar", format!("{PRE} ByValueThenVar(Q);")),
-            no("AssignedVariable", format!("{PRE} Q2 := Q; Q2.Open();")),
-            no("AssignedFromVariable", format!("{PRE} Q2 := Q; Q.Open();")),
-            no(
-                "DeclaredSecurityFiltering",
-                "Seed(); D.Open(); D.Read(); D.Open();".into(),
-            ),
-            no(
-                "DeclaredSecurityFilteringAsVar",
-                "Seed(); D.Open(); D.Read(); OpenIn(D);".into(),
-            ),
-            no("OpenedInTableCode", format!("{PRE} Opener.OpenIt(Q);")),
-            no("OpenedInItsOwnCode", "Seed(); T.Open(); T.Read(); T.Again();".into()),
         ],
     );
 }
@@ -315,7 +363,6 @@ fn a_second_open_with_one_unmeasured_fact_refuses() {
 #[test]
 fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
     let modes = [
-        ("SetsAFilter", 1),
         ("Reads", 2),
         ("ReadsAColumn", 3),
         ("Raises", 4),
@@ -331,10 +378,13 @@ fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
         })
         .collect();
     check("", &cases);
+    let body = "Seed(); T.SetMode(1); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 2 then Error('%1', T.Id);";
+    check("", &[("SetsAFilter", body.into(), Want::Probed)]);
 }
 
 #[test]
-fn a_query_object_with_one_unmeasured_fact_refuses() {
+fn a_query_object_with_one_other_fact_runs_on_the_assumption_or_refuses() {
+    let unmeasured = ["ReadState", "ColDescr", "Reverse", "InnerRoot"];
     let variants = [
         ("Filt", "QR Filt"),
         ("Top", "QR Top"),
@@ -361,8 +411,14 @@ fn a_query_object_with_one_unmeasured_fact_refuses() {
     let names: Vec<String> = variants.iter().map(|(v, _)| format!("Query{v}")).collect();
     let cases: Vec<_> = (variants.iter().zip(&names))
         .map(|((v, _), name)| {
-            let body = format!("Seed(); V{v}.Open(); V{v}.Read(); V{v}.Open();");
-            (name.as_str(), body, Want::Refused)
+            let check = format!("V{v}.Read(); if V{v}.Id <> 1 then Error('%1', V{v}.Id);");
+            let body = format!("Seed(); V{v}.Open(); V{v}.Read(); V{v}.Open(); {check}");
+            let want = if unmeasured.contains(v) {
+                Want::Refused
+            } else {
+                Want::Probed
+            };
+            (name.as_str(), body, want)
         })
         .collect();
     check(&globals, &cases);
@@ -370,19 +426,19 @@ fn a_query_object_with_one_unmeasured_fact_refuses() {
 
 /// The global keeps its open query into the next test of the codeunit: another test method opened it.
 #[test]
-fn the_next_test_refuses_to_open_the_query_again() {
+fn the_next_test_opens_the_query_again_on_the_assumption() {
     check(
         "",
         &[
             ("EndsWithRowsLeft", PRE.into(), Want::Pass),
-            ("NextTest", "Q.Open();".into(), Want::Refused),
+            ("NextTest", format!("Q.Open(); {ALL}"), Want::Probed),
         ],
     );
 }
 
-/// A page background task's codeunit reads by rules of its own (al-vm `query_cache`): its second Open keeps the refusal.
+/// A page background task's codeunit reads by rules of its own (al-vm `query_cache`): its second Open is a probed cell.
 #[test]
-fn a_page_background_task_refuses_the_second_open() {
+fn a_page_background_task_opens_the_query_again_on_the_assumption() {
     let src = format!(
         r#"{OBJECTS}
 page 62852 "QR Card" {{ PageType = Card; SourceTable = "QR Row"; layout {{ area(Content) {{ field(Id; Rec.Id) {{ }} }} }} }}
@@ -392,7 +448,7 @@ codeunit 62853 "QR Worker"
     var Q: Query "QR Rows"; Result: Dictionary of [Text, Text];
     begin
         Q.Open(); Q.Read();
-        if Page.GetBackgroundParameters().ContainsKey('again') then Q.Open();
+        if Page.GetBackgroundParameters().ContainsKey('again') then begin Q.Read(); Q.Open(); Q.Read(); end;
         Result.Add('id', Format(Q.Id));
         Page.SetBackgroundTaskResult(Result);
     end;
@@ -413,11 +469,10 @@ codeunit 62812 T
     [Test] procedure Again() begin Run('again'); end;
 }}"#
     );
-    let outcomes = outcomes_in(&src, "T");
-    assert_eq!(outcomes[0].1, Outcome::Pass, "the task itself runs");
-    let again = &outcomes[1].1;
-    assert!(
-        matches!(again, Outcome::NotRun(why) if why.contains("already open and was read from")),
-        "{again:?}"
-    );
+    let outcomes = outcomes_and_marks_in(&src, "T");
+    for (name, on_the_assumption) in [("Once", false), ("Again", true)] {
+        let (_, o, marks) = outcomes.iter().find(|(n, ..)| n == name).expect(name);
+        assert_eq!(*o, Outcome::Pass, "{name}");
+        assert_eq!(marks.contains(&QueryReopenRowsLeft), on_the_assumption, "{name}");
+    }
 }

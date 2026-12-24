@@ -404,10 +404,10 @@ pub struct QueryRun {
     /// Where the open transaction and its write log stood at `Open`, and the test method that ran `Open` (al-vm
     /// `query_reopen`).
     pub opened_at: (WriteLogMark, u32),
-    /// The store's change counter at the last `Read` that returned a row (al-vm `query_reopen`).
+    /// The store's change counter at the first `Read` that returned a row (al-vm `query_reopen`).
     pub read_at: u64,
-    /// `SaveAsXml`, `SaveAsJson` or `SaveAsCsv` ran on the variable since `Open` (al-vm `query_reopen`).
-    pub saved_as: bool,
+    /// The `SaveAs` methods that ran on the variable since `Open` (al-vm `query_reopen`).
+    pub saved_as: Option<&'static str>,
 }
 
 impl QueryRun {
@@ -425,7 +425,7 @@ impl QueryRun {
             removal_assumed: false,
             opened_at,
             read_at: 0,
-            saved_as: false,
+            saved_as: None,
         }
     }
 }

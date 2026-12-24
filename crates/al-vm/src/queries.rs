@@ -275,7 +275,8 @@ impl Session {
         }
         if matches!(method, "SaveAsXml" | "SaveAsJson" | "SaveAsCsv") {
             if let Some(run) = qs.borrow_mut().run.as_mut() {
-                run.saved_as = true;
+                let xml = method == "SaveAsXml" && run.saved_as.is_none_or(|m| m == "SaveAsXml");
+                run.saved_as = Some(if xml { "SaveAsXml" } else { "SaveAsJson or SaveAsCsv" });
             }
         }
         match method {
@@ -1055,7 +1056,9 @@ impl Session {
         let row = run.rows[run.next].clone();
         run.next += 1;
         run.returned += 1;
-        run.read_at = self.store.change_counter();
+        if run.returned == 1 {
+            run.read_at = self.store.change_counter();
+        }
         run.current = Some(row.columns);
         run.last_key = Some(row.key);
         Ok(Value::Boolean(true))

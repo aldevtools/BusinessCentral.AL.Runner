@@ -1,301 +1,25 @@
-// Neighbors of a second Query.Open while rows are left (al-runner issue 7827). Served_: a chain of steps the corpus pins
-// (codeunit "QRY Reopen Rows Left Tests"). Kept_: one fact the corpus does not measure; head refuses the second Open as main does.
-// Refused_: main runs it, but only in the call order of corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange,
-// whose table no app extends.
-codeunit 50103 "NRO Kept Tests"
+// Neighbors of a second Query.Open while rows are left (al-runner issue 7827) that no cell measures: head refuses them as main does.
+codeunit 50104 "NRO Kept Tests"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
-    var
-        [SecurityFiltering(SecurityFilter::Filtered)]
-        D: Query "NRO Rows";
-        Pair: Query "NRO Extended Pair";
-
     local procedure Seed()
     var
         R: Record "NRO Row";
-        O: Record "NRO Other";
-        E: Record "NRO Extended";
         I: Integer;
     begin
         R.DeleteAll();
-        O.DeleteAll();
-        E.DeleteAll();
         for I := 1 to 3 do begin
             R.Id := I;
-            R.Grp := 'A';
-            if I = 3 then
-                R.Grp := 'B';
-            R.Txt := 'T' + Format(I);
-            R.Amt := I + 0.5;
-            R.Flag := I = 1;
-            R.Num := I * 10;
             R.Insert();
-            O.Id := I;
-            O.RowId := I;
-            O.Insert();
-            E.Id := I;
-            E.Grp := R.Grp;
-            E.Insert();
         end;
-    end;
-
-    local procedure Rows(var Q: Query "NRO Rows"; Want: Text)
-    var
-        Got: Text;
-    begin
-        while Q.Read() do
-            Got += Format(Q.Id) + ',';
-        if Got <> Want then
-            Error('rows %1, want %2', Got, Want);
     end;
 
     local procedure Expect(Got: Integer; Want: Integer)
     begin
         if Got <> Want then
             Error('%1, want %2', Got, Want);
-    end;
-
-    local procedure OpenIn(var Q: Query "NRO Rows")
-    begin
-        Q.Open();
-    end;
-
-    [Test]
-    procedure Kept_LastRowReturned()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        Q.Read();
-        Q.Read();
-        Q.Open();
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_TwoInserts()
-    var
-        Q: Query "NRO Rows";
-        R: Record "NRO Row";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        R.Id := 4;
-        R.Insert();
-        R.Id := 5;
-        R.Insert();
-        Q.Open();
-        Rows(Q, '1,2,3,4,5,');
-    end;
-
-    [Test]
-    procedure Kept_Modify()
-    var
-        Q: Query "NRO Rows";
-        R: Record "NRO Row";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        R.Get(2);
-        R.Num := 9;
-        R.Modify();
-        Q.Open();
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_Delete()
-    var
-        Q: Query "NRO Rows";
-        R: Record "NRO Row";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        R.Get(2);
-        R.Delete();
-        Q.Open();
-        Rows(Q, '1,3,');
-    end;
-
-    [Test]
-    procedure Kept_WriteToAnotherTable()
-    var
-        Q: Query "NRO Rows";
-        O: Record "NRO Other";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        O.Id := 9;
-        O.Insert();
-        Q.Open();
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_Commit()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        Commit();
-        Q.Open();
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_InsertWithASum()
-    var
-        S: Query "NRO Sum";
-        R: Record "NRO Row";
-    begin
-        Seed();
-        S.Open();
-        S.Read();
-        R.Id := 4;
-        R.Num := 40;
-        R.Insert();
-        S.Open();
-        S.Read();
-        Expect(S.Total, 10);
-    end;
-
-    [Test]
-    procedure Kept_SetRangeOnAColumnBefore()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.SetRange(Grp, 'A');
-        Q.Open();
-        Q.Read();
-        Q.Open();
-        Rows(Q, '1,2,');
-    end;
-
-    [Test]
-    procedure Kept_SetFilterOnAColumnBefore()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.SetFilter(Grp, 'A');
-        Q.Open();
-        Q.Read();
-        Q.Open();
-        Rows(Q, '1,2,');
-    end;
-
-    [Test]
-    procedure Kept_SetRangeOnAFilterElementBefore()
-    var
-        S: Query "NRO Sum";
-    begin
-        Seed();
-        S.SetRange(IdFilter, 2, 3);
-        S.Open();
-        S.Read();
-        S.Open();
-        S.Read();
-        Expect(S.Total, 20);
-    end;
-
-    [Test]
-    procedure Kept_TopNumberOfRowsBefore()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.TopNumberOfRows(2);
-        Q.Open();
-        Q.Read();
-        Q.Open();
-        Rows(Q, '1,2,');
-    end;
-
-    [Test]
-    procedure Kept_SecurityFilteringBetween()
-    var
-        Q: Query "NRO Rows";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        Q.SecurityFiltering(SecurityFilter::Filtered);
-        Q.Open();
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_ArrayElement()
-    var
-        A: array[2] of Query "NRO Rows";
-    begin
-        Seed();
-        A[1].Open();
-        A[1].Read();
-        A[1].Open();
-        A[1].Read();
-        Expect(A[1].Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_ArrayElementAsVar()
-    var
-        A: array[2] of Query "NRO Rows";
-    begin
-        Seed();
-        A[1].Open();
-        A[1].Read();
-        OpenIn(A[1]);
-        A[1].Read();
-        Expect(A[1].Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_OpenedInTableCode()
-    var
-        Q: Query "NRO Rows";
-        O: Record "NRO Other";
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        O.OpenIt(Q);
-        Rows(Q, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_DeclaredSecurityFiltering()
-    begin
-        Seed();
-        D.Open();
-        D.Read();
-        D.Open();
-        Rows(D, '1,2,3,');
-    end;
-
-    [Test]
-    procedure Kept_TriggerSetsAFilter()
-    var
-        T: Query "NRO Trigger";
-    begin
-        Seed();
-        T.SetMode(1);
-        T.Open();
-        T.Read();
-        T.Open();
-        T.Read();
-        Expect(T.Id, 2);
     end;
 
     [Test]
@@ -311,137 +35,61 @@ codeunit 50103 "NRO Kept Tests"
     end;
 
     [Test]
-    procedure Kept_Join()
+    procedure Kept_SaveAsCsvBetween()
     var
-        X: Query "NRO Join";
+        Blob: Record "NRO Blob";
+        Q: Query "NRO Rows";
+        OutStr: OutStream;
     begin
         Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
+        Q.Open();
+        Q.Read();
+        Blob.Data.CreateOutStream(OutStr);
+        Q.SaveAsCsv(OutStr);
+        Q.Open();
     end;
 
     [Test]
-    procedure Kept_TopNumberOfRowsProperty()
+    procedure Kept_ReadStateProperty()
     var
-        X: Query "NRO Top";
+        X: Query "NRO Read State";
     begin
         Seed();
         X.Open();
         X.Read();
         X.Open();
-        X.Read();
-        Expect(X.Id, 1);
     end;
 
     [Test]
-    procedure Kept_OrderBy()
+    procedure Kept_ReverseSign()
     var
-        X: Query "NRO Order";
+        X: Query "NRO Reverse";
     begin
         Seed();
         X.Open();
         X.Read();
         X.Open();
-        X.Read();
-        Expect(X.Id, 3);
     end;
 
     [Test]
-    procedure Kept_DataItemTableFilter()
+    procedure Kept_PlatformTable()
     var
-        X: Query "NRO Table Filter";
+        X: Query "NRO Platform";
     begin
-        Seed();
         X.Open();
         X.Read();
         X.Open();
-        X.Read();
-        Expect(X.Id, 1);
     end;
 
     [Test]
-    procedure Kept_QueryCaption()
+    procedure Kept_TriggerWrites()
     var
-        X: Query "NRO Caption";
+        T: Query "NRO Trigger";
     begin
         Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_DateColumn()
-    var
-        X: Query "NRO Date";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_CountColumn()
-    var
-        X: Query "NRO Count";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_ColumnFilterProperty()
-    var
-        X: Query "NRO Column Filter";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
-    end;
-
-    [Test]
-    procedure Kept_ExtendedTable()
-    var
-        X: Query "NRO Extended Rows";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-        X.Read();
-        Expect(X.Id, 1);
-    end;
-
-    [Test]
-    procedure Refused_PinnedOrderOverAnExtendedTable()
-    var
-        Got: Integer;
-    begin
-        Seed();
-        Clear(Pair);
-        Pair.Open();
-        if Pair.Read() then
-            Got := Pair.Id;
-        Pair.Open();
-        Pair.SetRange(Grp, 'B');
-        Pair.Open();
-        if Pair.Read() then
-            Got := Got * 10 + Pair.Id;
-        Expect(Got, 13);
+        T.SetMode(3);
+        T.Open();
+        T.Read();
+        T.Open();
     end;
 }

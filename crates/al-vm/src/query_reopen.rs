@@ -4,13 +4,16 @@
 //!   (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead, corpus:"LT PnA Q OpenRead"/CloseSetRangeReopen).
 //! - After the last row it runs again (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead,
 //!   corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow).
-//! - While rows are left it starts over in the measured shapes (`rows_left_measured`): the query is as after a first `Open`,
-//!   and every call after it takes the path it takes then. Measured right after that second `Open`: Read, a column read, a
-//!   third Open, Close, SetFilter and Open (codeunit "QRY Reopen Rows Left Tests"), SetRange and Open
-//!   (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). Any other shape refuses.
+//! - While rows are left it starts over: the query is as after a first `Open`, and every call after it takes the path it
+//!   takes then. Measured right after that second `Open`: Read, a column read, a third Open, Close, SetFilter and Open
+//!   (codeunit "QRY Reopen Rows Left Tests"), SetRange and Open
+//!   (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). The pinned shapes (`rows_left_pinned`) run
+//!   clean, those only the open probe measures (`rows_left_probed`) on assumption `query-reopen-rows-left`, any other refuses.
+//!   Once the probe is pinned, `rows_left_pinned` goes, with `QueryState::plain_variable`, `QueryRun::opened_at` and `read_at`.
 
 use crate::Session;
 use crate::state::TxWriteKind;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
 use al_builtins::value::{QueryRun, QueryState, RtType, WriteLogMark};
@@ -46,8 +49,11 @@ impl Session {
             qs.borrow_mut().run = None;
             return Ok(None);
         }
-        if !self.rows_left_measured(def, &qs.borrow()) {
-            return unsupported("Open on a query that is already open and was read from (not pinned)");
+        if !self.rows_left_pinned(def, &qs.borrow()) {
+            if !self.rows_left_probed(def, &qs.borrow()) {
+                return unsupported("Open on a query that is already open and was read from (not pinned)");
+            }
+            assume(Assumption::QueryReopenRowsLeft);
         }
         Ok(Some(RowsLeft {
             changes: self.store.change_counter(),
@@ -56,9 +62,14 @@ impl Session {
     }
 
     /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
-    /// one measured changes a variable of the query. One that calls a method of the query or reads its column refuses here.
+    /// one pinned changes a variable of the query, and the probe has one that calls SetRange. One that calls another method of
+    /// the query or reads its column refuses here.
     pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
         if q.in_before_open && q.run.as_ref().is_some_and(|r| r.started) {
+            if what == "SetRange" {
+                assume(Assumption::QueryReopenRowsLeft);
+                return Ok(());
+            }
             return unsupported(format!(
                 "{what} inside OnBeforeOpen of a query opened again while rows were left (not pinned)"
             ));
@@ -85,16 +96,65 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a second `Open` while rows are left is one of the measured shapes, each fact with the cell that has it.
-    fn rows_left_measured(&self, def: &ir::Query, q: &QueryState) -> bool {
+    /// Whether the open probe (assumption `query-reopen-rows-left`) measures every fact of a second `Open` while rows are left.
+    /// It found no write, transaction end, filter, row limit, variable or caller that changes the result, so only the facts
+    /// without a cell refuse: a caller of another object kind, SaveAsJson or SaveAsCsv since `Open`, a query property or column
+    /// type it does not have, and a platform table or one with a TableType.
+    fn rows_left_probed(&self, def: &ir::Query, q: &QueryState) -> bool {
+        use ir::ObjKind::{Codeunit, Page, Report, Table};
+        let objects = &self.engine.program.objects;
+        let named = |n: &str, names: &[&str]| names.iter().any(|x| n.eq_ignore_ascii_case(x));
+        let caller = (self.frames.last()).is_some_and(|&o| matches!(objects[o].kind, Codeunit | Page | Report | Table));
+        let saved = (q.run.as_ref()).is_none_or(|r| r.saved_as.is_none_or(|m| m == "SaveAsXml"));
+        let query = objects[q.object as usize].properties.iter().all(|(n, v)| {
+            if n.eq_ignore_ascii_case("QueryType") {
+                return named(v.trim(), &["Normal", "API"]);
+            }
+            named(n, &["TopNumberOfRows", "OrderBy", "Caption", "DataAccessIntent"])
+                || named(
+                    n,
+                    &["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"],
+                )
+        });
+        let items = def.items.iter().all(|i| {
+            let table = objects[i.table].id.is_some_and(|id| id < 2_000_000_000)
+                && matches!(
+                    self.engine.object_facts[i.table].table_type,
+                    None | Some(ir::TableType::Normal)
+                );
+            let known = |p: &String| match i.parent {
+                Some(_) => named(p, &["DataItemLink", "SqlJoinType", "DataItemTableFilter"]),
+                None => named(p, &["DataItemTableFilter"]),
+            };
+            table && i.properties.iter().all(known)
+        });
+        let columns = def.columns.iter().all(|c| {
+            use RtType as T;
+            let ty = matches!(
+                c.ty,
+                T::Integer | T::BigInteger | T::Decimal | T::Boolean | T::Code(_) | T::Text(_)
+            ) || matches!(
+                c.ty,
+                T::Date | T::Time | T::DateTime | T::Duration | T::DateFormula | T::Guid
+            ) || matches!(c.ty, T::Option(_) | T::Enum(_));
+            ty && c
+                .properties
+                .iter()
+                .all(|p| named(p, &["Method", "ColumnFilter", "Caption"]))
+        });
+        caller && saved && query && items && columns
+    }
+
+    /// Whether a second `Open` while rows are left is one of the pinned shapes, each fact with the cell that has it.
+    fn rows_left_pinned(&self, def: &ir::Query, q: &QueryState) -> bool {
         let Some(run) = &q.run else {
             return false;
         };
         // One row read or more (corpus:"QRY Reopen Rows Left Tests"/TwoRowsRead_OpenStatement_ThenReadAll has two), and one
         // left. After the last row, before the Read that returns false, nothing is measured.
-        let rows = run.current.is_some() && run.next < run.rows.len() && !run.saved_as;
+        let rows = run.current.is_some() && run.next < run.rows.len() && run.saved_as.is_none();
         // A local, a global or a `var` parameter (corpus:"W7 Query Lifecycle"/TryOpen) of a codeunit, also in its
-        // TryFunction. A page background task's codeunit reads by rules of its own.
+        // TryFunction; not that of a page background task.
         let caller = (self.frames.last())
             .is_some_and(|&o| self.engine.program.objects[o].kind == ir::ObjKind::Codeunit)
             && self.pages.bg_worker.is_none();
@@ -164,7 +224,7 @@ impl Session {
             && (sums == 0 || (sums == 1 && columns == 2))
     }
 
-    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since the last
+    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since the first
     /// Read; or one Record Insert into the table of a query without a Sum
     /// (corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll).
     fn reopen_store_measured(&self, def: &ir::Query, run: &QueryRun) -> bool {

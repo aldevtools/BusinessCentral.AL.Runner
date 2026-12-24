@@ -24,6 +24,12 @@ table 50101 "NRO Other"
     end;
 }
 
+table 50103 "NRO Blob"
+{
+    fields { field(1; Id; Integer) { } field(2; Data; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 table 50102 "NRO Extended"
 {
     fields { field(1; Id; Integer) { } field(2; Grp; Code[10]) { } }
@@ -44,6 +50,8 @@ query 50103 "NRO Trigger"
     elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } }
 
     trigger OnBeforeOpen()
+    var
+        R: Record "NRO Row";
     begin
         Opens += 1;
         if Opens = 1 then
@@ -52,6 +60,8 @@ query 50103 "NRO Trigger"
             CurrQuery.SetRange(Id, 2);
         if Mode = 2 then
             Error('stop');
+        if Mode = 3 then
+            R.Insert();
     end;
 
     var
@@ -77,6 +87,9 @@ query 50109 "NRO Date" { QueryType = Normal; elements { dataitem(Row; "NRO Row")
 query 50110 "NRO Count" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } column(Cnt) { Method = Count; } } } }
 query 50111 "NRO Column Filter" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { ColumnFilter = Id = filter(> 0); } } } }
 query 50113 "NRO Extended Pair" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } column(Grp; Grp) { } } } }
+query 50114 "NRO Read State" { QueryType = Normal; ReadState = ReadUncommitted; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } } }
+query 50115 "NRO Reverse" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { ReverseSign = true; } } } }
+query 50116 "NRO Platform" { QueryType = Normal; elements { dataitem(Row; AllObj) { column(Id; "Object ID") { } } } }
 query 50112 "NRO Extended Rows" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } } } }
 
 codeunit 50101 "NRO Holder"
