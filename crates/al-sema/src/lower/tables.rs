@@ -68,13 +68,13 @@ impl Lowerer<'_> {
     /// table of an app that is not seen (`Workspace::moved_number_over_unseen`): the condition compares its number.
     fn table_number_assumed(&self, file: usize, text: &str) -> Option<al_builtins::assumptions::Assumption> {
         let over_unseen = |name: &str| {
-            let parts = crate::types::qualified_parts(name.trim());
+            let parts = crate::types::property_object_parts(name.trim());
             matches!(self.ws.resolve_ref(file, ObjKind::Table, &parts), Resolution::Found(t)
                 if self.ws.objects[t].id.is_some_and(|id| self.ws.moved_number_over_unseen(self.ws.files[file].app, id)))
         };
         text.split('|')
             .filter_map(|term| term.split_once("::"))
-            .any(|(q, name)| q.trim().eq_ignore_ascii_case("database") && over_unseen(name))
+            .any(|(q, name)| q.trim().trim_matches('"').eq_ignore_ascii_case("Database") && over_unseen(name))
             .then_some(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)
     }
 
