@@ -68,8 +68,11 @@ impl Lowerer<'_> {
         }
         // A number without a format number: the filter texts of al-builtins `evaluate/filter_text.rs` were measured on these
         // targets only.
-        if arity == 2 && self.measured_number_target(a) {
+        if arity == 2 && self.pinned_number_target(a) {
             return "System.EvaluateNumber#1";
+        }
+        if arity == 2 && self.probed_number_target(a) {
+            return "System.EvaluateOtherNumber#1";
         }
         if matches!(self.ty_of(a), Ty::Text(Some(_)) | Ty::Code(Some(_))) {
             return "System.EvaluateBounded#1";
@@ -84,8 +87,8 @@ impl Lowerer<'_> {
 
     /// `a` is a Decimal, Integer or BigInteger variable of the routine's `var` section or `var` parameter, or a Decimal field
     /// `R.F` of a Record that is one (corpus:"LT ECF Probe"/CellDec, corpus:"LT ECF Probe"/CellInt, corpus:"LT ECF Probe"/CellBig, corpus:"LT ECF Probe"/CellField and the `Try` procedures they
-    /// call). A global, a value parameter, a return value, an array element and every other field keep the plain id.
-    fn measured_number_target(&self, a: &SyntaxNode) -> bool {
+    /// call).
+    fn pinned_number_target(&self, a: &SyntaxNode) -> bool {
         let own = |v: &SyntaxNode| self.declared_local(v) || self.var_parameter(v);
         match a.kind() {
             SyntaxKind::NameRef => matches!(self.ty_of(a), Ty::Decimal | Ty::Integer | Ty::BigInteger) && own(a),
@@ -94,6 +97,39 @@ impl Lowerer<'_> {
                     && matches!(self.res(a), Some(Res::Field { .. }))
                     && a.children().next().is_some_and(|record| own(&record))
             }
+            _ => false,
+        }
+    }
+
+    /// `a` is a target only corpus PR 2740 measures the filter texts on (codeunit "LT ECF Probe" `Used` and `TryStatement`), a
+    /// Decimal, Integer or BigInteger:
+    /// - a parameter, a return value or a global;
+    /// - an element of an array of the routine's `var` section, of a `var` parameter or of the globals;
+    /// - a record field, by its bare name, or of a record variable or an element of a record array;
+    /// - a FieldRef of the `var` section, a `var` parameter or a global (`into_field_ref` reads the type of its field).
+    ///
+    /// Every other expression (a field of a function's result, a member of `this`) keeps the plain id.
+    fn probed_number_target(&self, a: &SyntaxNode) -> bool {
+        let global = |v: &SyntaxNode| v.kind() == SyntaxKind::NameRef && matches!(self.res(v), Some(Res::Global(_)));
+        let own = |v: &SyntaxNode| self.declared_local(v) || self.var_parameter(v) || global(v);
+        let field = matches!(self.res(a), Some(Res::Field { .. }));
+        let first = a.children().next();
+        match (self.ty_of(a), a.kind()) {
+            (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::NameRef) => {
+                field || matches!(self.res(a), Some(Res::Local(_) | Res::Global(_)))
+            }
+            (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::IndexExpr) => {
+                first.is_some_and(|array| own(&array))
+            }
+            (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::MemberExpr) => {
+                field
+                    && first.is_some_and(|record| match record.kind() {
+                        SyntaxKind::NameRef => matches!(self.res(&record), Some(Res::Local(_) | Res::Global(_))),
+                        SyntaxKind::IndexExpr => record.children().next().is_some_and(|array| own(&array)),
+                        _ => false,
+                    })
+            }
+            (Ty::Builtin(b), SyntaxKind::NameRef) => b.eq_ignore_ascii_case("FieldRef") && own(a),
             _ => false,
         }
     }

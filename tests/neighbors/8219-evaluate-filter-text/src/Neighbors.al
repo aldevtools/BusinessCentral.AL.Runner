@@ -104,6 +104,16 @@ codeunit 50102 "EFT Tests"
         if Evaluate(D, '<300') then;
     end;
 
+    local procedure IntoValueArray(A: array[2] of Decimal): Boolean
+    begin
+        exit(Evaluate(A[1], '<300'));
+    end;
+
+    local procedure IntoValueFieldRef(F: FieldRef): Boolean
+    begin
+        exit(Evaluate(F, '<300'));
+    end;
+
     // Answered by main.
     [Test]
     procedure Main_Equal_Decimal()
@@ -252,7 +262,6 @@ codeunit 50102 "EFT Tests"
         Same('later', GetLastErrorText());
     end;
 
-    // No cell measures these: main's refusal stays.
     [Test]
     procedure Text_GreaterAlone()
     begin
@@ -284,57 +293,9 @@ codeunit 50102 "EFT Tests"
     end;
 
     [Test]
-    procedure Text_BlankInside()
-    begin
-        RejectedDecimal('< 300');
-    end;
-
-    [Test]
-    procedure Text_BlankBefore()
-    begin
-        RejectedBigInteger(' <300');
-    end;
-
-    [Test]
-    procedure Text_BlankAfter()
-    begin
-        RejectedInteger('<300 ');
-    end;
-
-    [Test]
     procedure Text_TenDigits()
     begin
         RejectedBigInteger('<1234567890');
-    end;
-
-    [Test]
-    procedure Text_TwoFilters()
-    begin
-        RejectedDecimal('<300|>400');
-    end;
-
-    [Test]
-    procedure Text_StarBefore_BigInteger()
-    begin
-        RejectedBigInteger('*300');
-    end;
-
-    [Test]
-    procedure Text_Ampersand_BigInteger()
-    begin
-        RejectedBigInteger('&300');
-    end;
-
-    [Test]
-    procedure Text_At_BigInteger()
-    begin
-        RejectedBigInteger('@300');
-    end;
-
-    [Test]
-    procedure Text_Hash_BigInteger()
-    begin
-        RejectedBigInteger('#300');
     end;
 
     [Test]
@@ -412,6 +373,107 @@ codeunit 50102 "EFT Tests"
     end;
 
     [Test]
+    procedure LastErrorText_AfterUsedFalse()
+    var
+        D: Decimal;
+    begin
+        ClearLastError();
+        if Evaluate(D, '<300') then;
+        Same('', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure LastErrorCode_AfterUsedFalse()
+    var
+        D: Decimal;
+    begin
+        ClearLastError();
+        if Evaluate(D, '<300') then;
+        Same('', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Text_HundredDigits()
+    begin
+        Rejected('<' + PadStr('', 100, '9'));
+    end;
+
+    [Test]
+    procedure Text_PastTheTypes()
+    begin
+        Rejected('<2147483648');
+        Rejected('<9223372036854775808');
+        Rejected('<79228162514264337593543950336');
+    end;
+
+    [Test]
+    procedure Text_ZeroAndLeadingZeros()
+    begin
+        Rejected('<0');
+        Rejected('<007');
+        Rejected('<>-0.50');
+    end;
+
+    [Test]
+    procedure LastError_EarlierStaysAfterUsedFalse()
+    var
+        D: Decimal;
+    begin
+        asserterror Error('earlier');
+        if Evaluate(D, '<300') then;
+        Same('earlier', GetLastErrorText());
+    end;
+
+    // No cell measures these: main's refusal stays.
+    [Test]
+    procedure Text_BlankInside()
+    begin
+        RejectedDecimal('< 300');
+    end;
+
+    [Test]
+    procedure Text_BlankBefore()
+    begin
+        RejectedBigInteger(' <300');
+    end;
+
+    [Test]
+    procedure Text_BlankAfter()
+    begin
+        RejectedInteger('<300 ');
+    end;
+
+    [Test]
+    procedure Text_TwoFilters()
+    begin
+        RejectedDecimal('<300|>400');
+    end;
+
+    [Test]
+    procedure Text_StarBefore_BigInteger()
+    begin
+        RejectedBigInteger('*300');
+    end;
+
+    [Test]
+    procedure Text_Ampersand_BigInteger()
+    begin
+        RejectedBigInteger('&300');
+    end;
+
+    [Test]
+    procedure Text_At_BigInteger()
+    begin
+        RejectedBigInteger('@300');
+    end;
+
+    [Test]
+    procedure Text_Hash_BigInteger()
+    begin
+        RejectedBigInteger('#300');
+    end;
+
+    [Test]
     procedure Target_RecordIdKeyPart()
     var
         Rid: RecordId;
@@ -450,22 +512,50 @@ codeunit 50102 "EFT Tests"
     end;
 
     [Test]
-    procedure LastErrorText_AfterUsedFalse()
-    var
-        D: Decimal;
+    procedure Text_HundredAndOneDigits()
     begin
-        ClearLastError();
-        if Evaluate(D, '<300') then;
-        Same('', GetLastErrorText());
+        RejectedDecimal('<' + PadStr('', 101, '9'));
     end;
 
     [Test]
-    procedure LastErrorCode_AfterUsedFalse()
-    var
-        D: Decimal;
+    procedure Text_PlusSign()
     begin
-        ClearLastError();
-        if Evaluate(D, '<300') then;
-        Same('', GetLastErrorCode());
+        RejectedDecimal('<+300');
+    end;
+
+    [Test]
+    procedure Text_PointAtTheEnd()
+    begin
+        RejectedDecimal('<300.');
+    end;
+
+    [Test]
+    procedure Text_Grouping()
+    begin
+        RejectedDecimal('<1,000');
+    end;
+
+    [Test]
+    procedure Text_OperatorAndStar()
+    begin
+        RejectedDecimal('<300*');
+    end;
+
+    [Test]
+    procedure Target_ElementOfValueArray()
+    var
+        A: array[2] of Decimal;
+    begin
+        Same('No', Format(IntoValueArray(A)));
+    end;
+
+    [Test]
+    procedure Target_FieldRefValueParameter()
+    var
+        Row: Record "EFT Row";
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Row);
+        Same('No', Format(IntoValueFieldRef(RecRef.Field(2))));
     end;
 }

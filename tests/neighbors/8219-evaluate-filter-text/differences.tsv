@@ -1,11 +1,11 @@
 # key	entry
 EFT Tests::Text_Less	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
-EFT Tests::Text_LessOtherNumber	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison the digits are the value of the measured form
-EFT Tests::Text_NotZero	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison the digits are the value of the measured form
-EFT Tests::Text_GreaterOrEqual	PINNED corpus:"LT ECF Evaluate Tests"/BigInteger_Comparison the digits are the value of the measured form
+EFT Tests::Text_LessOtherNumber	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_NotZero	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_GreaterOrEqual	ASSUMED evaluate-number-filter-texts
 EFT Tests::Text_LessAlone	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
-EFT Tests::Text_LessNegativeDecimal	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
-EFT Tests::Text_NumberStar_BigInteger	PINNED corpus:"LT ECF Evaluate Tests"/BigInteger_Other the digits are the value of the measured form
+EFT Tests::Text_LessNegativeDecimal	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_NumberStar_BigInteger	ASSUMED evaluate-number-filter-texts
 EFT Tests::Target_VarParameter	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
 EFT Tests::Target_VarParameterOfGlobal	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
 EFT Tests::Target_QuotedField	PINNED corpus:"LT ECF Evaluate Tests"/DecimalField_Comparison
@@ -13,3 +13,25 @@ EFT Tests::Target_TemporaryRecordField	PINNED corpus:"LT ECF Evaluate Tests"/Dec
 EFT Tests::Target_LocalOfTrigger	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
 EFT Tests::LastError_ClearedAfterUsedFalse	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
 EFT Tests::LastError_ReplacedAfterUsedFalse	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Text_GreaterAlone	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_NotEqualAlone	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_LessDecimal	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_LessNegativeWhole	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_GreaterNegativeDecimal	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_TenDigits	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_GlobalDecimal	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_GlobalInteger	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_ValueParameter	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_NamedReturnValue	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_ArrayElement	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_IntegerField	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_BigIntegerField	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_FieldOfGlobalRecord	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_FieldOfRecordArray	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_FieldRef	ASSUMED evaluate-number-filter-texts
+EFT Tests::LastErrorText_AfterUsedFalse	ASSUMED evaluate-number-filter-texts
+EFT Tests::LastErrorCode_AfterUsedFalse	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_HundredDigits	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_PastTheTypes	ASSUMED evaluate-number-filter-texts
+EFT Tests::Text_ZeroAndLeadingZeros	ASSUMED evaluate-number-filter-texts
+EFT Tests::LastError_EarlierStaysAfterUsedFalse	ASSUMED evaluate-number-filter-texts
