@@ -442,15 +442,24 @@ fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_
             true => hits.with(Assumption::HubLoginLaterRunners),
             false => hits,
         };
-        assert_eq!(held_marks(Some(&held), false, hits, &mut wrote, against), HitBits::EMPTY);
+        assert_eq!(
+            held_marks(Some(&held), false, hits, &mut wrote, against),
+            HitBits::EMPTY
+        );
         wrote.held_marks.map(|m| (m.marks, m.tables, m.singles))
     };
     assert_eq!(run(false, Default::default()), None);
     let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
-    assert_eq!(run(false, [row].into()), Some((once, [row].into(), Some(Default::default()))));
+    assert_eq!(
+        run(false, [row].into()),
+        Some((once, [row].into(), Some(Default::default())))
+    );
     let later = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
     let memos = Some([memo].into());
-    assert_eq!(run(true, Default::default()), Some((later, [row].into(), memos.clone())));
+    assert_eq!(
+        run(true, Default::default()),
+        Some((later, [row].into(), memos.clone()))
+    );
     assert_eq!(run(true, [row + 1].into()), Some((later, [row, row + 1].into(), memos)));
 }
 

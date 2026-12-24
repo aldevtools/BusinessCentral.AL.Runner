@@ -141,8 +141,19 @@ pub(super) fn held_against(
     fresh: impl FnOnce() -> AgainstFresh,
 ) -> (AgainstFresh, al_builtins::assumptions::HitBits) {
     let once = al_builtins::assumptions::Assumption::HubDisabledLoginOnce;
-    let _ = (later_runner, &changed);
-    (fresh(), hits.with(once))
+    if later_runner {
+        return (fresh().with_tables(changed), hits);
+    }
+    let hits = match changed.is_empty() {
+        true => hits,
+        false => hits.with(once),
+    };
+    let against = AgainstFresh::Differs {
+        tables: changed,
+        singles: Default::default(),
+        setups: Default::default(),
+    };
+    (against, hits)
 }
 
 /// The tables the run's one held login wrote (`held`, the session's), empty without one: the tables of the login rows
@@ -300,6 +311,16 @@ pub(super) enum AgainstFresh {
     /// test reads apart from the tables and the singles (al-vm `Session::left_lines_but_singles`) differs or has no
     /// comparable form. Every test carries the marks.
     Whole,
+}
+
+impl AgainstFresh {
+    /// With `more` among the tables that differ, where the two logins were compared.
+    fn with_tables(mut self, more: std::collections::BTreeSet<u32>) -> AgainstFresh {
+        if let AgainstFresh::Differs { tables, .. } = &mut self {
+            tables.extend(more);
+        }
+        self
+    }
 }
 
 /// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
