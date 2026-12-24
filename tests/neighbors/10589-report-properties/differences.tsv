@@ -1,0 +1,35 @@
+# key	entry
+# The tests state the value of BC (the 28 and 29 series). The entries name the assumption the head result runs through.
+NB RP Tests::FlatAtLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::FlatOverLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::FlatOverLimitResultDropped	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::VariableSaveAsOverLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::ProcessingOnlyRunOverLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::ParentsWithoutChildRows	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::SkippedRecordNotCounted	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitZero	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::ChildWithoutColumns	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::GrandchildAtLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::GrandchildOverLimit	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+# BC gives both answers for the next report run after the limit error; the runner runs it normally.
+NB RP Tests::NextReportAfterCancel	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitPdfUnder	ASSUMED report-maximum-dataset-size,report-pdf-placeholder (corpus PR 2582)
+NB RP Tests::LimitPdfOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitExcelFromLayoutOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRenderingExecuteOver	ASSUMED report-maximum-dataset-size,report-run-without-output (corpus PR 2582)
+NB RP Tests::LimitRenderingRunModalUnder	ASSUMED report-maximum-dataset-size,report-run-without-output (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsPdfOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsPdfUnder	ASSUMED report-maximum-dataset-size,report-pdf-placeholder (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsExcelOver	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRequestPageCaughtRefused	REFUSED a request page handler that catches the cancel of its save
+NB RP Tests::PrintOnlyIfDetailBareChild	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitZeroExtensionColumn	ASSUMED report-maximum-dataset-size (corpus PR 2582)
+NB RP Tests::LimitRequestPageSaveAsXmlRefused	REFUSED Report "NB RP Paged": report property maximumdatasetsize
+NB RP Tests::LimitWithExtensionColumnRefused	REFUSED Report "NB RP Extended" (limit 2): report property maximumdatasetsize
+NB RP Tests::MultiSheetsVariableXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
+NB RP Tests::MultiSheetsRecordRefXml	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets (corpus PR 2582; the refused tests before it)
+NB RP Tests::MultiSheetsVariableExcelFromLayout	ASSUMED ran-after-refused-step,report-excel-multiple-data-sheets,report-excel-placeholder (corpus PR 2582)
+# No row, because main refuses them too (only the text may differ): InherentStaticSaveAsRuntimeId,
+# InherentVariableRun, InherentRestrictiveMethod and "NB RP No Property Tests"::InherentRunWithoutTestPermissions. The four
+# inherent ones state BC's value and are refused until InherentPermissions on reports is served (runner issue 10589).
+NB RP Tests::LimitRequestPageOtherErrorRefused	REFUSED an error in a request page save run
