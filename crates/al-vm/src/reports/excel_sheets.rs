@@ -1,21 +1,23 @@
-//! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issue 7836).
+//! `ExcelLayoutMultipleDataSheets = true` on a report (al-runner issues 7836, 10589).
 //!
-//! corpus:"LT XMS Multiple Data Sheets" pins that the property changes nothing in some static calls of
-//! reports declared as its reports are (corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsXml_SameDatasetAsWithoutProperty, corpus:"LT XMS Multiple Data Sheets"/RunFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_Run_NoRequestPage, corpus:"LT XMS Multiple Data Sheets"/ExcelFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsExcel). Such a call admits the report it asks for ([`Session::report_call`]); the instance it makes for that report
-//! claims the admission ([`Session::claim_excel_sheets`]), and only that instance runs as the same report without the
-//! property. Every other run of such a report refuses where its schema is read ([`Session::excel_sheets_refusal`]); a
-//! variable of it is refused before the code runs (al-sema `reports::variable_refusal`).
+//! The property matters only for the content of an Excel file made from a layout. Every other answer of the report is that
+//! of the report without it, through [`Assumption::ReportExcelMultipleDataSheets`]. The static calls corpus:"LT XMS Multiple Data Sheets" pins
+//! (corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsXml_SameDatasetAsWithoutProperty, corpus:"LT XMS Multiple Data Sheets"/RunFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_Run_NoRequestPage, corpus:"LT XMS Multiple Data Sheets"/ExcelFacts, corpus:"LT XMS Multiple Data Sheets"/XMS_SaveAsExcel) stay
+//! clean: such a call admits the report it asks for ([`Session::report_call`]), and the instance it makes for that report
+//! claims the admission ([`Session::claim_excel_sheets`]). An Excel file of any other instance that is handed to a custom
+//! layout merger is refused ([`Session::excel_sheets_merger_refused`]): no cell ran one.
 //!
 //! SubstituteReport: the probe ran with subscribers that leave NewReportId as it is (Base Application's ReportManagement; the
 //! corpus app's codeunit 79254, corpus:"LT AM Subscribers"). Run and RunModal raise it before they make the
 //! instance (`Session::report_by_number`), so a subscriber that sets another report leaves the admission unclaimed: that report
-//! runs as it would without this module, and refuses here if it declares the property too. SaveAs of these reports raises no
+//! runs as it would without this module, and runs under the assumption if it declares the property too. SaveAs of these reports raises no
 //! SubstituteReport in the runner, as for the same report without the property (docs/probes-needed.md, the row on
 //! SubstituteReport for an Xml SaveAs other than the pinned one), so a subscriber that would set another report is not asked.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::Signal;
 use al_builtins::value::{Instance, LibraryValue, Value};
@@ -110,6 +112,10 @@ impl Session {
             r
         };
         self.report.fresh_receiver = outer_fresh;
+        // A method on a report variable rests on the assumption also when it reads no schema (`Language`).
+        if let Some(Value::Codeunit(on)) = &on {
+            self.report_property_uses_assumed(on);
+        }
         self.note_report_method(on, &inst);
         r
     }
@@ -141,20 +147,33 @@ impl Session {
         }
     }
 
-    /// Why the report `r` of `inst` cannot be used now: it declares `ExcelLayoutMultipleDataSheets = true` and `inst` is not
-    /// the instance a measured call claimed. Checked where every run of a report reads its schema (`Session::report_schema`).
-    pub(super) fn excel_sheets_refusal(&self, inst: &super::Inst, r: &al_ir::Report) -> Option<String> {
-        if !r.excel_multiple_data_sheets {
-            return None;
+    /// Whether `inst` is the instance a pinned call claimed.
+    fn excel_sheets_claimed(&self, inst: &super::Inst) -> bool {
+        (self.report.excel_sheets.claimed.as_ref()).is_some_and(|w| w.upgrade().is_some_and(|c| Rc::ptr_eq(&c, inst)))
+    }
+
+    /// Marks a use of `inst`, a report with the property, that rests on the property changing nothing. Called where every
+    /// run of a report reads its schema (`Session::report_schema`), and on a report variable after every report method and
+    /// before every procedure (`Session::first_use`).
+    pub(super) fn excel_sheets_assumed(&self, inst: &super::Inst) {
+        let object = inst.borrow().object as usize;
+        let declared = self.engine.program.objects[object].report.as_ref();
+        if declared.is_some_and(|r| r.excel_multiple_data_sheets) && !self.excel_sheets_claimed(inst) {
+            assume(Assumption::ReportExcelMultipleDataSheets);
         }
-        let claimed = (self.report.excel_sheets.claimed.as_ref())
-            .is_some_and(|w| w.upgrade().is_some_and(|c| Rc::ptr_eq(&c, inst)));
-        (!claimed).then(|| {
-            "ExcelLayoutMultipleDataSheets = true, outside the measured calls (the static Report.SaveAs(Id, '', Xml or Excel, \
-             OutStream) with its answer used and Report.Run or RunModal(Id, false), in a TryFunction whose result is used, of a \
-             report declared as the probe's reports are; not pinned)"
-                .to_string()
-        })
+    }
+
+    /// Refuses an Excel file of `inst`, a report with the property, that a custom layout merger is about to get, outside the
+    /// pinned calls: what the file holds is not measured.
+    pub(crate) fn excel_sheets_merger_refused(&self, inst: &super::Inst, schema: &super::Schema) -> Result<(), Signal> {
+        if !schema.report().excel_multiple_data_sheets || self.excel_sheets_claimed(inst) {
+            return Ok(());
+        }
+        Err(Signal::unsupported(format!(
+            "Report \"{}\": an Excel file with ExcelLayoutMultipleDataSheets = true handed to a custom layout merger (not \
+             pinned)",
+            schema.name()
+        )))
     }
 }
 

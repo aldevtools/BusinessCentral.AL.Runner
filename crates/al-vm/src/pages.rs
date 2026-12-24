@@ -317,6 +317,7 @@ mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
