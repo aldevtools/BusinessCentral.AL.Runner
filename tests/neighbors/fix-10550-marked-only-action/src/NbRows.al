@@ -414,6 +414,77 @@ page 64707 "NB Insert"
     end;
 }
 
+page 64708 "NB Moves"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(Number; Rec.Number) { ApplicationArea = All; }
+                field(Mark; MarkIt)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Rec.Mark(MarkIt);
+                    end;
+                }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    var
+        MarkIt: Boolean;
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 60 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i <> 1);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        MarkIt := Rec.Mark();
+    end;
+}
+
 codeunit 64710 "NB Rows"
 {
     Subtype = Test;
@@ -554,5 +625,44 @@ codeunit 64710 "NB Rows"
     begin
         if Want <> Got then
             Error('expected %1, got %2', Want, Got);
+    end;
+
+    // Refused as on main: the action after a GoToKey for the row already shown (`h3_Plain_s1`).
+    [Test]
+    procedure Action_after_goto_to_shown_row_keeps_main()
+    var
+        P: TestPage "NB Own";
+    begin
+        P.OpenEdit();
+        P.GoToKey(1);
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+        P.Close();
+    end;
+
+    // Refused as on main: Next onto the new line while rows above are not loaded (`h4_n60_last_next`).
+    [Test]
+    procedure Next_onto_new_line_unloaded_keeps_main()
+    var
+        P: TestPage "NB Moves";
+    begin
+        P.OpenEdit();
+        P.GoToKey(60);
+        P.Show.Invoke();
+        P.Next();
+        P.Close();
+    end;
+
+    // Refused as on main: OK after a SetValue read and an action that leaves MarkedOnly off (`h5_none_Noop_Mark`).
+    [Test]
+    procedure Ok_after_set_value_and_plain_action_keeps_main()
+    var
+        P: TestPage "NB Moves";
+    begin
+        P.OpenEdit();
+        P.GoToKey(3);
+        P.Mark.SetValue(true);
+        P.Noop.Invoke();
+        P.OK().Invoke();
     end;
 }

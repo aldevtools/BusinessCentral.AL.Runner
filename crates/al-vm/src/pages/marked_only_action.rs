@@ -468,6 +468,26 @@ impl Session {
         Ok(shown.len() == key.len() && Self::same_key(&shown, key))
     }
 
+    /// The key of the row shown before a GoToKey; `None` for any other call and off a row.
+    pub(super) fn row_before_go_to_key(&self, st: &St, name: PageMethod) -> Result<Option<Vec<Value>>, Signal> {
+        if name != PageMethod::GoToKey || !self.has_source(st) || st.borrow().cursor != Cursor::Row {
+            return Ok(None);
+        }
+        Ok(Some(self.row_key(&self.page_rec(st))?))
+    }
+
+    /// Sets the GoToKey's mark, and notes on it whether the GoToKey was for the row already shown (`from`).
+    pub(super) fn note_go_to_key_moved(&self, st: &St, quiet: bool, from: Option<Vec<Value>>) -> Result<(), Signal> {
+        let stayed = match from {
+            Some(from) => Self::same_key(&self.row_key(&self.page_rec(st))?, &from),
+            None => false,
+        };
+        let mut s = st.borrow_mut();
+        s.after_goto.moved(quiet);
+        s.after_goto.stayed_on_row(stayed);
+        Ok(())
+    }
+
     /// The page shows a stored row, not a new line.
     fn on_view_row(st: &St) -> bool {
         let s = st.borrow();
