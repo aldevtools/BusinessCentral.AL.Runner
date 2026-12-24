@@ -116,6 +116,8 @@ codeunit 50103 "RL Log"
                 end;
             'testfield':
                 Line.TestField(Remark);
+            'applicationarea':
+                ApplicationArea('#RL');
             'storage':
                 IsolatedStorage.Set('rl', 'v');
             'lock':
@@ -372,4 +374,9 @@ page 50110 "RL Card"
     begin
         Log.Closed();
     end;
+}
+
+codeunit 50121 "RL Manual"
+{
+    EventSubscriberInstance = Manual;
 }

@@ -1224,6 +1224,107 @@ codeunit 50120 "RL Tests"
         P.OK().Invoke();
     end;
 
+    // The handler begins with ApplicationArea.
+    [Test]
+    [HandlerFunctions('AreaStatementBeforeHandler')]
+    procedure AreaStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure AreaStatementBeforeHandler(var P: TestPage "RL Doc")
+    begin
+        ApplicationArea('#RL');
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler begins with BindSubscription.
+    [Test]
+    [HandlerFunctions('BindStatementBeforeHandler')]
+    procedure BindStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure BindStatementBeforeHandler(var P: TestPage "RL Doc")
+    var
+        Manual: Codeunit "RL Manual";
+    begin
+        BindSubscription(Manual);
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // OnModify calls ApplicationArea before its error.
+    [Test]
+    [HandlerFunctions('TriggerApplicationareaHandler')]
+    procedure TriggerApplicationarea()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'applicationarea');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerApplicationareaHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The record passed in has a filter.
+    [Test]
+    [HandlerFunctions('FilteredRecordHandler')]
+    procedure FilteredRecord()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        Row.SetRange("Code", 'R1');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure FilteredRecordHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
     [MessageHandler]
     procedure NoteHandler(Note: Text)
     begin
