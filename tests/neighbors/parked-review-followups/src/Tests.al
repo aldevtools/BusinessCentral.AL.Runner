@@ -390,11 +390,89 @@ page 50805 "NHL Group Forms"
                     part(Nest0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
                 }
             }
+            group(EnByExpr)
+            {
+                Enabled = Flag;
+                part(EnExpr1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                part(EnExpr0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+            }
+            group(EnOuter)
+            {
+                Enabled = false;
+                group(EnInner)
+                {
+                    Enabled = true;
+                    part(EnNest1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                    part(EnNest0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+                }
+            }
         }
     }
 
     var
         Flag: Boolean;
+}
+
+page 50806 "NHL Group Forms Doc"
+{
+    PageType = Document;
+    SourceTable = "NHL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { }
+            group(ByExpr)
+            {
+                Editable = Flag;
+                part(Expr1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                part(Expr0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+            }
+            group(Outer)
+            {
+                Editable = false;
+                group(Inner)
+                {
+                    Editable = true;
+                    part(Nest1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                    part(Nest0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+                }
+            }
+            group(EnByExpr)
+            {
+                Enabled = Flag;
+                part(EnExpr1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                part(EnExpr0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+            }
+            group(EnOuter)
+            {
+                Enabled = false;
+                group(EnInner)
+                {
+                    Enabled = true;
+                    part(EnNest1; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(1 .. 10)); }
+                    part(EnNest0; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = where(Quantity = filter(> 50)); }
+                }
+            }
+        }
+    }
+
+    var
+        Flag: Boolean;
+}
+
+page 50807 "NHL Ctl Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(LinesEn; "NHL Lines") { Enabled = true; }
+        }
+    }
 }
 
 codeunit 50790 "NHL Tests"
@@ -1551,6 +1629,210 @@ codeunit 50790 "NHL Tests"
         TP.OpenEdit();
         if Format(TP.Nest0.Quantity.Editable()) <> 'No' then
             Error('Served_Forms_Filter_Nest0: got %1, want No', Format(TP.Nest0.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Served_Card_Prop_EnExpr1()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnExpr1.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Card_Prop_EnExpr1: EnExpr1.Quantity.Editable() got %1, want Yes', Format(TP.EnExpr1.Quantity.Editable()));
+        if Format(TP.EnExpr1.Quantity.Enabled()) <> 'No' then
+            Error('Served_Card_Prop_EnExpr1: EnExpr1.Quantity.Enabled() got %1, want No', Format(TP.EnExpr1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Card_Prop_EnExpr0()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnExpr0.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Card_Prop_EnExpr0: EnExpr0.Quantity.Editable() got %1, want Yes', Format(TP.EnExpr0.Quantity.Editable()));
+        if Format(TP.EnExpr0.Quantity.Enabled()) <> 'No' then
+            Error('Served_Card_Prop_EnExpr0: EnExpr0.Quantity.Enabled() got %1, want No', Format(TP.EnExpr0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Card_Prop_EnNest1()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnNest1.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Card_Prop_EnNest1: EnNest1.Quantity.Editable() got %1, want Yes', Format(TP.EnNest1.Quantity.Editable()));
+        if Format(TP.EnNest1.Quantity.Enabled()) <> 'No' then
+            Error('Served_Card_Prop_EnNest1: EnNest1.Quantity.Enabled() got %1, want No', Format(TP.EnNest1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Card_Prop_EnNest0()
+    var
+        TP: TestPage "NHL Group Forms";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnNest0.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Card_Prop_EnNest0: EnNest0.Quantity.Editable() got %1, want Yes', Format(TP.EnNest0.Quantity.Editable()));
+        if Format(TP.EnNest0.Quantity.Enabled()) <> 'No' then
+            Error('Served_Card_Prop_EnNest0: EnNest0.Quantity.Enabled() got %1, want No', Format(TP.EnNest0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_Expr1()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr1.Quantity.Editable()) <> 'No' then
+            Error('Served_Doc_Prop_Expr1: Expr1.Quantity.Editable() got %1, want No', Format(TP.Expr1.Quantity.Editable()));
+        if Format(TP.Expr1.Quantity.Enabled()) <> 'Yes' then
+            Error('Served_Doc_Prop_Expr1: Expr1.Quantity.Enabled() got %1, want Yes', Format(TP.Expr1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_Expr0()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Expr0.Quantity.Editable()) <> 'No' then
+            Error('Served_Doc_Prop_Expr0: Expr0.Quantity.Editable() got %1, want No', Format(TP.Expr0.Quantity.Editable()));
+        if Format(TP.Expr0.Quantity.Enabled()) <> 'Yes' then
+            Error('Served_Doc_Prop_Expr0: Expr0.Quantity.Enabled() got %1, want Yes', Format(TP.Expr0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_Nest1()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Nest1.Quantity.Editable()) <> 'No' then
+            Error('Served_Doc_Prop_Nest1: Nest1.Quantity.Editable() got %1, want No', Format(TP.Nest1.Quantity.Editable()));
+        if Format(TP.Nest1.Quantity.Enabled()) <> 'Yes' then
+            Error('Served_Doc_Prop_Nest1: Nest1.Quantity.Enabled() got %1, want Yes', Format(TP.Nest1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_Nest0()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.Nest0.Quantity.Editable()) <> 'No' then
+            Error('Served_Doc_Prop_Nest0: Nest0.Quantity.Editable() got %1, want No', Format(TP.Nest0.Quantity.Editable()));
+        if Format(TP.Nest0.Quantity.Enabled()) <> 'Yes' then
+            Error('Served_Doc_Prop_Nest0: Nest0.Quantity.Enabled() got %1, want Yes', Format(TP.Nest0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_EnExpr1()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnExpr1.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Doc_Prop_EnExpr1: EnExpr1.Quantity.Editable() got %1, want Yes', Format(TP.EnExpr1.Quantity.Editable()));
+        if Format(TP.EnExpr1.Quantity.Enabled()) <> 'No' then
+            Error('Served_Doc_Prop_EnExpr1: EnExpr1.Quantity.Enabled() got %1, want No', Format(TP.EnExpr1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_EnExpr0()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnExpr0.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Doc_Prop_EnExpr0: EnExpr0.Quantity.Editable() got %1, want Yes', Format(TP.EnExpr0.Quantity.Editable()));
+        if Format(TP.EnExpr0.Quantity.Enabled()) <> 'No' then
+            Error('Served_Doc_Prop_EnExpr0: EnExpr0.Quantity.Enabled() got %1, want No', Format(TP.EnExpr0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_EnNest1()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnNest1.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Doc_Prop_EnNest1: EnNest1.Quantity.Editable() got %1, want Yes', Format(TP.EnNest1.Quantity.Editable()));
+        if Format(TP.EnNest1.Quantity.Enabled()) <> 'No' then
+            Error('Served_Doc_Prop_EnNest1: EnNest1.Quantity.Enabled() got %1, want No', Format(TP.EnNest1.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_Doc_Prop_EnNest0()
+    var
+        TP: TestPage "NHL Group Forms Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if Format(TP.EnNest0.Quantity.Editable()) <> 'Yes' then
+            Error('Served_Doc_Prop_EnNest0: EnNest0.Quantity.Editable() got %1, want Yes', Format(TP.EnNest0.Quantity.Editable()));
+        if Format(TP.EnNest0.Quantity.Enabled()) <> 'No' then
+            Error('Served_Doc_Prop_EnNest0: EnNest0.Quantity.Enabled() got %1, want No', Format(TP.EnNest0.Quantity.Enabled()));
+    end;
+
+    [Test]
+    procedure Served_View_Plus_LinesTrue_Record()
+    var
+        TP: TestPage "NHL Ctl Plus";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Quantity.Editable()) <> 'Yes' then
+            Error('Served_View_Plus_LinesTrue_Record: LinesTrue.Quantity.Editable() got %1, want Yes', Format(TP.LinesTrue.Quantity.Editable()));
+        if Format(TP.LinesTrue.Note.Editable()) <> 'Yes' then
+            Error('Served_View_Plus_LinesTrue_Record: LinesTrue.Note.Editable() got %1, want Yes', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_View_Plus_LinesTrue_NoRow()
+    var
+        TP: TestPage "NHL Ctl Plus";
+        Line: Record "NHL Line";
+    begin
+        Init();
+        Line.DeleteAll();
+        TP.OpenView();
+        if Format(TP.LinesTrue.Note.Editable()) <> 'Yes' then
+            Error('Keep_View_Plus_LinesTrue_NoRow: LinesTrue.Note.Editable() got %1, want Yes', Format(TP.LinesTrue.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_View_Card_LinesEn_Note()
+    var
+        TP: TestPage "NHL Ctl Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesEn.Note.Editable()) <> 'Yes' then
+            Error('Keep_View_Card_LinesEn_Note: LinesEn.Note.Editable() got %1, want Yes', Format(TP.LinesEn.Note.Editable()));
+    end;
+
+    [Test]
+    procedure Served_View_Card_LinesEn_Record()
+    var
+        TP: TestPage "NHL Ctl Card";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.LinesEn.Quantity.Editable()) <> 'Yes' then
+            Error('Served_View_Card_LinesEn_Record: LinesEn.Quantity.Editable() got %1, want Yes', Format(TP.LinesEn.Quantity.Editable()));
     end;
 
     [PageHandler]

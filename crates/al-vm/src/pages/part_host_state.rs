@@ -33,7 +33,8 @@
 //!   Enabled = false around each of its part controls); the other links and hosts `group_over_other_link_measured` names,
 //!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588), a `filter(..)` view only as `filter_view_cell`
 //!   names it (PartFilterViewNoRow.al, corpus PR 2619); that view also under a group expression or a true group inside a
-//!   false one, and `const(..)` and `sorting(..)` views on a Document (PartGroupViewShapes.al, corpus PR 2652);
+//!   false one, and a `const(..)` view that keeps no line on a Document (PartGroupViewShapes.al, corpus PR 2652; the other
+//!   `const(..)` and `sorting(..)` shapes there are PartUnderGroupRowState.al `DOff_*`, `DEn_*`);
 //! - the CardPart on no row: unlinked, linked by `field(..)` entries, also with a `SubPageView`
 //!   (CardPartNoRowNeighbours.al `Filtered`, `Unlinked`), without Editable or Enabled on the part control; unlinked or linked
 //!   by `const(..)` also behind the literal true, on a Card, Document and ListPlus with and without a source table
@@ -118,13 +119,17 @@ impl PartControl {
         self.props == Props::None && !self.extension
     }
 
-    /// The part controls a host without a source table opened with OpenView shows as opened for edit, with or without a
-    /// part row (see the module header).
-    fn reads_as_edit_whatever_its_row(&self) -> bool {
+    /// The part controls a host without a source table opened with OpenView shows as opened for edit (see the module
+    /// header). `record_field`: the field read is bound to the part's record; `on_row`: the part shows a row.
+    fn reads_as_edit_whatever_its_row(&self, record_field: bool, on_row: bool) -> bool {
         (matches!(self.link, Link::None | Link::Const) && self.plain())
             || ((self.card_host || self.document_host) && self.link == Link::None && !self.extension && self.matrix_props())
             // A ListPlus (`CtlP_OpenView` `LinesTrue`, al-runner issue 11237): an unlinked ListPart behind `Editable = true`.
-            || (!self.card_host
+            // Its record fields on a row only: a page variable reads its own answer in view mode, and no cell has the part
+            // without a row.
+            || (record_field
+                && on_row
+                && !self.card_host
                 && !self.document_host
                 && self.list_part
                 && self.link == Link::None
@@ -133,7 +138,8 @@ impl PartControl {
                 && !self.host.borrow().editable_off)
             // A Card: an unlinked ListPart behind `Enabled = true`, or one an extension adds (`Ctl_OpenView` `LinesEn`,
             // `ExtPart`, corpus PR 2588).
-            || (self.card_host
+            || (record_field
+                && self.card_host
                 && self.list_part
                 && self.link == Link::None
                 && (self.props == Props::EnabledTrue || (self.extension && self.props == Props::None))
@@ -143,7 +149,8 @@ impl PartControl {
     /// After OpenView the part is in view mode, so `Editable()` reads No without a rule, unless the host has no source
     /// table and its part control reads as opened for edit: a CardPart on no row then needs no assumption here.
     fn view_reads_no_already(&self) -> bool {
-        let shown_as_edit = !self.host_has_source && self.reads_as_edit_whatever_its_row();
+        // Asked for a record field on no row only.
+        let shown_as_edit = !self.host_has_source && self.reads_as_edit_whatever_its_row(true, false);
         self.host.borrow().test_open_view() && !shown_as_edit
     }
 
@@ -331,7 +338,8 @@ impl Session {
             && !pc.host.borrow().editable_off
             && binds_record
             && st.borrow().cursor != Cursor::None;
-        let part_control = literal_true_card_part || pc.reads_as_edit_whatever_its_row();
+        let on_row = st.borrow().cursor != Cursor::None;
+        let part_control = literal_true_card_part || pc.reads_as_edit_whatever_its_row(binds_record, on_row);
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()
