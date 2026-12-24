@@ -251,6 +251,13 @@ impl Session {
         let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
         let pinned = match step {
+            // A search after Last on exactly one load is measured by the probe only. With the blank line, or without
+            // OnAfterGetRecord, the older answer is the same.
+            HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious
+                if reads_rows && !current && pos.by_last && !pos.blank_line && st.borrow().window.holds_one_load() =>
+            {
+                false
+            }
             // That nothing asks a find page for the row before the first one is measured by the probe only.
             HeldStep::Previous if finds && pos.at == Some(0) => false,
             HeldStep::GoTo(_) if !current => reads_rows || !finds || !loaded,
@@ -263,6 +270,8 @@ impl Session {
             HeldStep::Previous if !current && finds && loaded => false,
             _ if !current => reads_rows || !finds,
             _ if finds && !reads_rows => false,
+            // On the last row of a find page Next asks nothing (corpus:"LT PnF Find List Moves"/PW_GoToKey_Ascending_25Rows
+            // `next` = 25|).
             HeldStep::Next => !finds || !st.borrow().window.holds_one_load(),
             HeldStep::First | HeldStep::Previous => true,
             // From a later row the client starts again at the first one, as the miss of corpus:"LT Y61 GoToKey Edges"/
@@ -275,7 +284,8 @@ impl Session {
             HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
             HeldStep::Last if on_end => reads_rows && !finds && !loaded,
             HeldStep::Last => !reads_rows || !loaded,
-            HeldStep::FindFirst if finds => false,
+            // That a search from the first row of a find page does not ask for that row again is measured by the probe only.
+            HeldStep::FindFirst if finds && pos.at == Some(0) => false,
             HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious => pos.at.is_some() || !reads_rows,
         };
         if !pinned {
@@ -283,21 +293,29 @@ impl Session {
         }
     }
 
-    /// Flags the run for the way back of a search that found nothing. The merged corpus pins it where it reads what the moves of
-    /// the search back read: to the first row, or one row down from it. That a search backwards does not ask a find page for the
-    /// row before the first one is measured by the probe only.
+    /// Flags the run for the way back of a search that found nothing, unless the merged corpus pins it: to the first row, or
+    /// one row down from it, it reads what the moves of the search back read; to a later row after a walk down it is the one
+    /// visit of the start row a missed GoToKey makes. That a search backwards does not ask a find page for the row before the
+    /// first one is measured by the probe only.
     fn assume_miss(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
         let reads_rows = self.declares(st, "onaftergetrecord");
         let finds = self.declares(st, "onfindrecord");
+        let loaded = st.borrow().window.holds_a_load();
         let backwards = step == HeldStep::FindPrevious;
-        let as_a_move = !finds
-            && match pos.at {
-                Some(0) => !pos.blank_line || !reads_rows || backwards,
-                Some(1) => backwards,
-                _ => false,
-            };
+        let pinned = match pos.at {
+            Some(0) if finds => reads_rows && !loaded && !backwards && !pos.blank_line && pos.rows > 1,
+            Some(0) => !pos.blank_line || !reads_rows || backwards,
+            Some(1) if backwards => !finds,
+            // corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_Miss_FromLaterRow `miss log` ends R:010;F:==Yes;R:010;C:010.
+            Some(i) if finds => reads_rows && loaded && !backwards && !pos.blank_line && i + 1 < pos.rows,
+            // corpus:"LT PnG GoTo Scan"/GoToKeyMiss `log-miss` (both row triggers) and "LT Y61 GoToKey Edges"/
+            // G613_Current_Miss_FromLaterRow `unused log` = C:001;C:002;C:003;C:002. From the last row there is no way back
+            // (its `miss log`, and G613_Current_Miss_OneRow `miss log`, which is empty).
+            Some(_) => !loaded && !backwards && !pos.blank_line,
+            None => false,
+        };
         let moves_back = self.declares(st, "onaftergetcurrrecord") || (backwards && pos.at.is_none());
-        if !as_a_move && (moves_back || (finds && (!reads_rows || backwards))) {
+        if !pinned && (moves_back || (finds && (!reads_rows || backwards))) {
             assume(Assumption::LastLongListCode);
         }
     }
