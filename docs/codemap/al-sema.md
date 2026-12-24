@@ -11,7 +11,7 @@ Line format and rules: the head of `docs/codemap.md`.
 - `calcformula.rs`: `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
 - `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
-- `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); the file list is in `lower/mod.rs`. Entry: `Lowered`.
+- `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); files: `lower/mod.rs`. Entry: `Lowered`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
 - `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `save_record_names_platform`.

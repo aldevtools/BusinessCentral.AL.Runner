@@ -12,7 +12,7 @@
 //! `field_enum.rs`, `enum_overload.rs`, `blank_member.rs`, `variant_args.rs`, `diag_index.rs`, `posmap.rs`,
 //! `demand.rs` and `demand/` (demand-driven compile), `tdd.rs` and `tdd_decl.rs` (`--tdd`), `recordref_record_arg.rs`
 //! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `builtin_args.rs` (builtin arguments the AL compiler
-//! rejects: AL0130, AL0133), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
+//! rejects: AL0130, AL0133), `assign_call.rs` (`X.M := v` that is a call), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
 
 use crate::members::{MemberTable, ProcSig};
 use crate::types::Ty;
@@ -254,13 +254,16 @@ pub enum Res {
         assumption: al_builtins::assumptions::Assumption,
         inner: Box<Res>,
     },
+    /// The target of `X.M := v` that is the call `X.M(v)` of the method inside (`check/assign_call.rs`).
+    AssignCall(Box<Res>),
 }
 
 impl Res {
-    /// What the name resolved to, without the `with` statement that supplied it and the assumption it rests on.
+    /// What the name resolved to, without the `with` statement that supplied it, the assumption it rests on and the mark of
+    /// an assignment that is a call.
     pub fn inner(&self) -> &Res {
         match self {
-            Res::With { inner, .. } | Res::Assumed { inner, .. } => inner.inner(),
+            Res::With { inner, .. } | Res::Assumed { inner, .. } | Res::AssignCall(inner) => inner.inner(),
             r => r,
         }
     }
@@ -278,7 +281,7 @@ impl Res {
     pub fn assumption(&self) -> Option<al_builtins::assumptions::Assumption> {
         match self {
             Res::Assumed { assumption, .. } => Some(*assumption),
-            Res::With { inner, .. } => inner.assumption(),
+            Res::With { inner, .. } | Res::AssignCall(inner) => inner.assumption(),
             _ => None,
         }
     }
@@ -1614,6 +1617,7 @@ fn system_option_of_property(base: &SyntaxNode, member: &str) -> Option<(&'stati
     Some((enum_name, i))
 }
 
+mod assign_call;
 mod blank_member;
 mod calls;
 pub(crate) use calls::BARE_REPORT_MEMBERS;
