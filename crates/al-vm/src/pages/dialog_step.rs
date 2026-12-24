@@ -5,6 +5,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// The edit of a ConfirmationDialog that a step dropped: what the row and the controls showed.
 #[derive(Debug)]
@@ -54,8 +55,39 @@ impl Session {
             && (writes || !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st)))
     }
 
-    /// Next on the last row, Previous on the first and Previous on a new row answer No and keep the edit
-    /// (corpus-pr2633:"LT OVH Conf Tests"/K_Last_Next, K_First_Prev, V_New_Prev).
+    /// Next and Previous on the new line of a ConfirmationDialog; `None` elsewhere. On the line New() started below a row, Next
+    /// goes to the first row and Previous stays. On the untouched line OpenNew() opened, Next goes to the second row and Previous
+    /// shows the first. Previous answers No (corpus-pr2633:"LT OVH Conf New Tests"/V_K5_Next, K_K2_Prev, V_U_B1_Prev,
+    /// V_U_Open_Next, V_U_Open_Prev, BC 28.5). An edited line of OpenNew() is not served: SetValue there has stored the row.
+    pub(super) fn dialog_new_line_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if !matches!(how, PageMethod::Next | PageMethod::Previous) || !self.is_confirmation_dialog(st) {
+            return Ok(None);
+        }
+        let (from_row, from_open) = {
+            let s = st.borrow();
+            let new_line = s.draft && s.host.is_none();
+            let from_open = new_line && s.draft_from_open && !s.dirty;
+            (new_line && s.after_new.is_some(), from_open)
+        };
+        if !(from_row || from_open) || self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
+            return Ok(None);
+        }
+        assume(Assumption::OverlongEntryHeldForSave);
+        if how == PageMethod::Previous {
+            if from_open {
+                self.page_move(st, PageMethod::First)?;
+            }
+            return Ok(Some(false));
+        }
+        let mut moved = self.page_move(st, PageMethod::First)?;
+        if from_open {
+            moved = self.page_move(st, PageMethod::Next)?;
+        }
+        Ok(Some(matches!(moved, Value::Boolean(true))))
+    }
+
+    /// Next on the last row and Previous on the first answer No and keep the edit
+    /// (corpus-pr2633:"LT OVH Conf Tests"/K_Last_Next, K_First_Prev).
     pub(super) fn keep_dropped_edit(&mut self, st: &St, edit: DroppedEdit) {
         self.page_rec(st).borrow_mut().fields = edit.fields.into();
         let mut s = st.borrow_mut();

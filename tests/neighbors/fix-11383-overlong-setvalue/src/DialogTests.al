@@ -411,6 +411,54 @@ codeunit 78627 "NB OVD Tests"
         H.Is(T, 'No N1||oth norow');
     end;
 
+    // V_U_K2_Next
+    [Test]
+    procedure Served_ConfNew_Untouched_Next()
+    var
+        P: TestPage "NB OVH Conf";
+        T: Text;
+    begin
+        H.Seed();
+        P.OpenEdit(); P.GoToKey('K2'); P.New();
+        T += Format(P.Next()) + ' ';
+        T += Shown(P);
+        P.Close();
+        T += H.Db('N1');
+        H.Is(T, 'Yes K1|| norow');
+    end;
+
+    // V_U_Open_Next
+    [Test]
+    procedure Served_ConfOpenNew_Untouched_Next()
+    var
+        P: TestPage "NB OVH Conf";
+        T: Text;
+    begin
+        H.Seed();
+        P.OpenNew();
+        T += Format(P.Next()) + ' ';
+        T += Shown(P);
+        P.Close();
+        T += H.Db('N1');
+        H.Is(T, 'Yes K2|| norow');
+    end;
+
+    // V_U_Open_Prev
+    [Test]
+    procedure Served_ConfOpenNew_Untouched_Prev()
+    var
+        P: TestPage "NB OVH Conf";
+        T: Text;
+    begin
+        H.Seed();
+        P.OpenNew();
+        T += Format(P.Previous()) + ' ';
+        T += Shown(P);
+        P.Close();
+        T += H.Db('N1');
+        H.Is(T, 'No K1|| norow');
+    end;
+
     // V_New_First
     [Test]
     procedure Served_ConfNew_First()

@@ -1216,6 +1216,9 @@ impl Session {
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
         }
+        if let Some(moved) = self.dialog_new_line_move(st, how)? {
+            return Ok(Value::Boolean(moved));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }

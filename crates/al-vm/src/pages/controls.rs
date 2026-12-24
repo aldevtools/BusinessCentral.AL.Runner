@@ -528,10 +528,9 @@ impl Session {
         }
         // A value that is not a Text, handed to a Text or Code control (`text_control_value.rs`).
         let from_text = matches!(arg, Value::Text(_) | Value::Code(_));
-        let conv = if old_ordinal.is_some() {
-            TextConv::Other
-        } else {
-            self.text_control_value(st, idx, &ty, &arg, rec_bound)?
+        let conv = match &old_ordinal {
+            Some(_) => TextConv::Other,
+            None => self.text_control_value(st, idx, &ty, &arg, rec_bound)?,
         };
         let text = match &arg {
             _ if matches!(conv, TextConv::Text(_)) => match conv {
