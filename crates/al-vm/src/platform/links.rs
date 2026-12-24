@@ -24,7 +24,9 @@ impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
     /// per-company table, every row of another table (corpus:"Test Record Link Columns"
     /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`). The rename of a temporary record leaves every link where it
-    /// is, also after `ChangeCompany` (assumption `temporary-rename-keeps-links`, corpus PR 2687, al-runner issue 11525).
+    /// is, also after `ChangeCompany`, by `Record` or `RecordRef`, for every kind of temporary record (assumption
+    /// `temporary-rename-keeps-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests": Rename_HomeTemporary_Links,
+    /// Rename_OtherCompany_Temporary, Rename_Temporary_Kinds, Rename_TemporaryPage; al-runner issue 11525).
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
         let temporary = rec.borrow().temporary;
         if rec.borrow().company.is_some() && !temporary && self.compiled_table(RECORD_LINK).is_some() {

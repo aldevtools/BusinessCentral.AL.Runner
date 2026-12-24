@@ -9,3 +9,4 @@ TFK Test Own 3::Temp_TwoFlowFields_Statement	ASSUMED temporary-flowfield-key (co
 TFK Tests::Temp_NegatedSum_AnswerUsed	ASSUMED temporary-flowfield-key (corpus PR 2687)
 TFK Tests::Temp_StoredKey_AfterRefusedFlowFieldKey	ASSUMED temporary-flowfield-key (corpus PR 2687)
 TFK Tests::Temp_Sum_AnswerUsed	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Tests::Temp_SetView_Sorting	ASSUMED temporary-flowfield-key (corpus PR 2687)
