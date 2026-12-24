@@ -45,6 +45,8 @@ pub(crate) type BeforeImage = (Vec<Value>, Option<&'static str>);
 pub(crate) enum ProcXrec {
     /// The caller's xRec handle, shared.
     Shared(Rec),
+    /// The same, in a step the pinned corpus measures (`innermost_operation.rs` `Session::pinned_step`): no read is flagged.
+    SharedPinned(Rec),
     /// The running trigger's xRec handle, shared for reading: a Validate the table's own code nested runs, whose xRec here is a
     /// copy of the outer Validate's, so an assignment to it or a filter on it refuses when the call returns
     /// (`running_call_xrec.rs` `XREC_CHANGED_UNDER_NESTED_VALIDATE`).
@@ -644,28 +646,39 @@ impl Session {
     /// call site that is not measured). A subscriber of a validate event calling it on Rec: [`Session::validate_event_xrec`].
     /// A call from other code: [`Session::running_call_xrec`].
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
-        if let Some(x) = self.frame_xrec(object, rc, f) {
+        if let Some(x) = self.page_xrec(rc, f) {
             return ProcXrec::Shared(x);
         }
-        if let Some(x) = self.validate_event_xrec(object, rc, f) {
-            return ProcXrec::Shared(x);
+        let pinned = self.pinned_step(rc);
+        // The copy of a running write call has the values of the rule plus the view of the call (`write_call_xrec.rs`), and
+        // it is the only answer in a row of a `DeleteAll`. After a write to xRec in a procedure it no longer holds them.
+        if !pinned
+            && let Some((call, place)) = self.write_call_proc_xrec(object, rc, f)
+            && !self.operation_xrec_left(rc, &call)
+        {
+            return ProcXrec::OfWriteCall(call, place);
         }
-        match self.running_call_xrec(object, rc, f) {
-            // A procedure wrote to the operation's xRec: the copy at the call no longer holds what BC reads (EAI and EAD
-            // `write` cells of the matrix behind corpus PR 2671).
-            ProcXrec::OfWriteCall(call, _) if self.operation_xrec_left(rc, &call) => self
-                .innermost_operation_xrec(rc)
-                .unwrap_or(ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL)),
-            // The rule for every call no pinned chain answers (`innermost_operation.rs`); no operation runs on `rc`: the xRec
-            // its last Rename left (`xrec_operation.rs`, clause (2)), else a blank one.
-            unanswered @ (ProcXrec::Plain | ProcXrec::PlainUnpinned(_)) => match self.innermost_operation_xrec(rc) {
-                Some(x) => x,
-                None if matches!(unanswered, ProcXrec::Plain) => self
-                    .rename_rest_xrec(object, rc)
-                    .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
-                None => unanswered,
-            },
-            pinned => pinned,
+        if let Some(x) = self.innermost_operation_xrec(rc, pinned) {
+            return x;
+        }
+        // The insert or delete trigger of a table extension runs in a row no write call serves.
+        if let Some(mark) = self.ext_trigger_xrec_running(rc.borrow().table as usize, rc) {
+            return ProcXrec::PlainUnpinned(mark);
+        }
+        self.rename_rest_xrec(object, rc)
+            .map_or(ProcXrec::Plain, ProcXrec::PlainWith)
+    }
+
+    /// The xRec of the page whose code, running in frame `f`, calls a procedure on its Rec `rc`.
+    fn page_xrec(&self, rc: &Rec, f: &Frame) -> Option<Rec> {
+        let fi = f.instance.borrow();
+        let o = &self.engine.program.objects[fi.object as usize];
+        if o.kind != ObjKind::Page {
+            return None;
+        }
+        match (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?]) {
+            (Value::Record(r), Value::Record(x)) if Rc::ptr_eq(r, rc) => Some(x.clone()),
+            _ => None,
         }
     }
 

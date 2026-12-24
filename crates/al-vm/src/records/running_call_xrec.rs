@@ -200,7 +200,7 @@ impl Session {
 
     /// Whether the `WriteTriggerRun` of the trigger in frame `t` on `rc` (its fields `fields`) finds the record as the trigger
     /// found it: no record method and no whole-record write ran on it since, and its fields are the same.
-    fn write_trigger_untouched(&self, rc: &Rec, fields: &[Value], t: usize) -> bool {
+    pub(super) fn write_trigger_untouched(&self, rc: &Rec, fields: &[Value], t: usize) -> bool {
         let handle = Rc::as_ptr(rc) as usize;
         self.write_trigger_runs
             .iter()

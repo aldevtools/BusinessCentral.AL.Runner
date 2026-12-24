@@ -28,6 +28,8 @@ use std::rc::Rc;
 pub(crate) struct SharedProc {
     pub(crate) x: Rec,
     before: Option<Fields>,
+    /// The mark of the xRec, off while a pinned step reads it.
+    suspended: Option<Assumption>,
 }
 
 /// An operation running on a record variable: the frame depth of its triggers, its xRec, and the method.
@@ -62,7 +64,7 @@ impl Session {
     }
 
     /// The xRec a table procedure called on `rc` runs with while an operation runs on `rc` (module header); `None` when none does.
-    pub(super) fn innermost_operation_xrec(&mut self, rc: &Rec) -> Option<ProcXrec> {
+    pub(super) fn innermost_operation_xrec(&mut self, rc: &Rec, pinned: bool) -> Option<ProcXrec> {
         let on = self.operations_on(rc)?;
         let unmeasured = Some(ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL));
         let (xrec, read_only) = match on.as_slice() {
@@ -82,15 +84,40 @@ impl Session {
         };
         let blank = self.initial_fields(rc.borrow().table as usize);
         let mut x = xrec.borrow_mut();
-        if x.buffer_assumption.is_none() && !Self::same_values(&x.fields, &blank) {
+        if !pinned && x.buffer_assumption.is_none() && !Self::same_values(&x.fields, &blank) {
             x.buffer_assumption = Some(Assumption::XrecInnermostOperation);
         }
         drop(x);
-        Some(if read_only {
-            ProcXrec::SharedReadOnly(xrec.clone())
-        } else {
-            ProcXrec::Shared(xrec.clone())
+        Some(match (read_only, pinned) {
+            (true, _) => ProcXrec::SharedReadOnly(xrec.clone()),
+            (false, true) => ProcXrec::SharedPinned(xrec.clone()),
+            (false, false) => ProcXrec::Shared(xrec.clone()),
         })
+    }
+
+    /// Whether the pinned corpus measures the step, so that a read of the xRec is not flagged; the value never depends on it.
+    /// Test code with a bare `[Test]` calls the statement, and Rec is as it was when the trigger started: `Record.Validate`, alone or
+    /// nested in another one (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger,
+    /// corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterInsert), or one `Insert(true)`, `Modify(true)` or `Delete(true)` in the
+    /// table's own trigger or an extension's OnBeforeModify (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc).
+    pub(super) fn pinned_step(&self, rc: &Rec) -> bool {
+        let handle = Rc::as_ptr(rc) as usize;
+        let from_test = |depth: usize| self.only_test_codeunit_frames(0, self.frames.len().saturating_sub(depth));
+        let writes = self.running_ops.borrow();
+        let mut writes = writes.iter().filter(|o| o.handle() == handle);
+        let mut validates = self.validate_sites.iter().filter(|v| v.handle == handle);
+        match (writes.next(), writes.next(), validates.next()) {
+            (None, _, Some(outer)) => {
+                let inner = validates.last().unwrap_or(outer);
+                self.al_validates_at(handle, inner.depth).is_some() && !inner.touched() && from_test(outer.depth)
+            }
+            (Some(op), None, None) => {
+                op.facts.statement()
+                    && self.write_trigger_untouched(rc, &rc.borrow().fields, op.depth)
+                    && from_test(op.depth)
+            }
+            _ => false,
+        }
     }
 
     /// Whether the xRec of the innermost operation on `rc` holds other fields than the buffer of `call`.
@@ -158,22 +185,28 @@ impl Session {
         }
     }
 
-    /// A table procedure starts that shares `x`.
-    pub(crate) fn enter_shared_proc(&mut self, x: &Rec) {
+    /// A table procedure starts that shares `x`; `pinned`: in a pinned step ([`Self::pinned_step`]).
+    pub(crate) fn enter_shared_proc(&mut self, x: &Rec, pinned: bool) {
+        let suspended = x.borrow_mut().buffer_assumption.take_if(|_| pinned);
         let xs = x.borrow();
         let flagged = xs.buffer_assumption == Some(Assumption::XrecInnermostOperation);
         self.shared_proc_xrec.push(SharedProc {
             x: x.clone(),
             before: flagged.then(|| xs.fields.clone()),
+            suspended,
         });
     }
 
     /// The newest procedure that shares an xRec returned: a read of the xRec is no longer flagged once no other such procedure
     /// runs, unless the procedure changed it.
     pub(crate) fn leave_shared_proc(&mut self) {
-        let Some(SharedProc { x, before: Some(before) }) = self.shared_proc_xrec.pop() else {
+        let Some(SharedProc { x, before, suspended }) = self.shared_proc_xrec.pop() else {
             return;
         };
+        if suspended.is_some() {
+            x.borrow_mut().buffer_assumption = suspended;
+        }
+        let Some(before) = before else { return };
         let still_shared = self.shared_proc_xrec.iter().any(|p| p.before.is_some() && Rc::ptr_eq(&p.x, &x));
         let mut xs = x.borrow_mut();
         if !still_shared && Self::same_values(&xs.fields, &before) {

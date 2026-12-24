@@ -810,9 +810,9 @@ impl Session {
                     // call's), else none.
                     let proc_xrec = self.table_proc_xrec(object, &rc, f);
                     let caller_xrec = match &proc_xrec {
-                        crate::records::ProcXrec::Shared(x) | crate::records::ProcXrec::SharedReadOnly(x) => {
-                            Some(x.clone())
-                        }
+                        crate::records::ProcXrec::Shared(x)
+                        | crate::records::ProcXrec::SharedPinned(x)
+                        | crate::records::ProcXrec::SharedReadOnly(x) => Some(x.clone()),
                         _ => None,
                     };
                     // Under a nested Validate the procedure may read the shared xRec, not change it: other values, another view
@@ -869,7 +869,7 @@ impl Session {
                         false
                     };
                     if let Some(x) = &caller_xrec {
-                        self.enter_shared_proc(x);
+                        self.enter_shared_proc(x, matches!(proc_xrec, crate::records::ProcXrec::SharedPinned(_)));
                     }
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
