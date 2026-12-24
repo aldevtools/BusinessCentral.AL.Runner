@@ -476,11 +476,9 @@ codeunit 58321 T
     );
     refused(&o, "DanishDateTextUnderEnUsRegion");
     refused(&o, "DanishTrueWord");
-    // corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter (`M9`) and
-    // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033 (`Purple`).
-    for t in ["OptionWordWithDigit", "EnumNotAMember"] {
-        assert_eq!(get(&o, t), ("Pass", &[][..]), "{t}");
-    }
+    refused(&o, "OptionWordWithDigit");
+    // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033
+    assert_eq!(get(&o, "EnumNotAMember"), ("Pass", &[][..]));
 }
 
 // Round-2 review neighbors of al-runner issue 8197 shape 1: only Record.SetFilter with the whole filter text equal to one word,

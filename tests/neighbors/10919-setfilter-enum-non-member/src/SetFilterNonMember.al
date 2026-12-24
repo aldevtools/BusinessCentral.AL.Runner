@@ -80,6 +80,7 @@ table 70340 "NM Row"
             FieldClass = FlowField;
             CalcFormula = lookup("NM Row".Kind where(Id = field(Id)));
         }
+        field(15; Numbered; Option) { OptionMembers = M0,M1,M2; }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -223,8 +224,8 @@ codeunit 70340 "NM Tests"
     var
         Row: Record "NM Row";
     begin
-        asserterror Row.SetFilter(Opt, 'M9');
-        Verify(English('M9', 'Opt', 'M9', 'Alpha,Beta,Gamma'));
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2'));
     end;
 
     [Test]
@@ -697,13 +698,40 @@ codeunit 70340 "NM Tests"
     end;
 
     [Test]
+    procedure Kept_OptionLettersThenDigitOnWords()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Opt, 'M9');
+        Verify(English('M9', 'Opt', 'M9', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_OptionOtherLettersThenDigit()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'X9');
+        Verify(English('X9', 'Numbered', 'X9', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Same_OptionLettersOnNumbered()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'Delta');
+        Verify(English('Delta', 'Numbered', 'Delta', 'M0,M1,M2'));
+    end;
+
+    [Test]
     procedure Kept_OptionDanishLettersThenDigit()
     var
         Row: Record "NM Row";
     begin
         GlobalLanguage(1030);
-        asserterror Row.SetFilter(Opt, 'M9');
-        Verify(Danish('M9', 'Opt', 'M9', 'Alpha,Beta,Gamma'));
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(Danish('M9', 'Numbered', 'M9', 'M0,M1,M2'));
     end;
 
     [Test]

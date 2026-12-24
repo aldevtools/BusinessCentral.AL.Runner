@@ -16,7 +16,7 @@ impl Session {
     /// Record.SetFilter in the measured shape, no blank member: a word of letters alone, after `<>`, after a member and `|`, and
     /// before `..` and a member, under 1033 (corpus:"LT GL Filter NonMember"/Option_NonMember_English1033,
     /// corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_English1033) and, without OptionCaption, under 1030
-    /// (corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030); under 1033 also letters and digits alone (`M9`,
+    /// (corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030); under 1033 also `M9` alone on the members `M0,M1,...` ([`numbered_as_the_members`],
     /// corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter). A field with an OptionCaption under
     /// 1030 (corpus:"LT GL Filter NonMember"/OptionCaption_NonMember_Danish1030) stays refused: GetFilters of the same test
     /// shows the member's name there, where BC shows the caption.
@@ -66,7 +66,7 @@ impl Session {
             && no_caption
             && form == Form::Alone
             && self.global_language() == 1033
-            && al_builtins::filter::letters_then_digits(word);
+            && numbered_as_the_members(word, members);
         let word_measured = letters || numbered || words && al_builtins::filter::words_of_letters(word);
         // The pinned word is no prefix of a member; whether BC reads a prefix as the member is not pinned on an Option field.
         if !form_measured || !word_measured || super::non_member_filter::starts_a_member(word, members, &shown) {
@@ -102,6 +102,15 @@ impl Session {
             .then(|| self.not_an_option_error(t, pos, "-1", "-1", members))
             .flatten()
     }
+}
+
+/// Whether `word` and every member are the same letters and then digits, as `M9` on `M0,M1,M2,M3,M4,M5`
+/// (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter). `M9` on `Alpha,Beta` is not measured.
+fn numbered_as_the_members(word: &str, members: &[String]) -> bool {
+    let letters = |x: &str| x.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+    std::iter::once(word)
+        .chain(members.iter().map(String::as_str))
+        .all(|x| al_builtins::filter::letters_then_digits(x) && letters(x) == letters(word))
 }
 
 /// Whether `members` is a blank first member and members that are not blank.
