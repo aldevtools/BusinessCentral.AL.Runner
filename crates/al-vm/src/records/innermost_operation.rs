@@ -72,7 +72,8 @@ impl Session {
     /// an Insert, a Modify or a Delete, so what any of them writes there every later reader sees. In a Validate of the table's
     /// own field: corpus:"XRS Tests"/Subscriber_VarRec_NestedOuterAssignsXRecFirst,
     /// corpus:"XRS Tests"/Subscriber_VarRec_NestedInnerAssignsXRecFirst, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec;
-    /// in the others: standalone cells of corpus PR 2671. `None`: other code starts it, or no such operation runs; a nested
+    /// in the others:
+    /// corpus-pr2671:"LT XNO Tests"/NE_own, /NI_own, /NM_own, /ND_own. `None`: other code starts it, or no such operation runs; a nested
     /// Validate in a Rename is not measured, and an operation whose xRec refuses every read hands nothing on.
     /// While a write trigger of a CRM table runs on `rec`, an xRec whose reads refuse: no cell reads one there (`crm/triggers.rs`).
     pub(crate) fn nested_validate_xrec(&self, rec: &Rec) -> Option<Rec> {
@@ -314,7 +315,7 @@ impl Session {
     }
 
     /// Whether frame `d` runs on the record variable `rc` itself: its instance (ADR-021) is one of that variable. Code of the same
-    /// table on another variable that has `rc` as a `var` parameter does not (standalone cells of corpus PR 2671: `Peer.Proc(Rec)`).
+    /// table on another variable that has `rc` as a `var` parameter does not (corpus-pr2671:"LT XNO Tests"/NV_peer: `Peer.On(Rec)`).
     pub(super) fn runs_on_variable(&self, d: usize, rc: &Rec) -> bool {
         let instance = self.call_stack[d].instance;
         (rc.borrow().globals.instances().iter()).any(|(_, i)| std::ptr::eq(Rc::as_ptr(i), instance))
