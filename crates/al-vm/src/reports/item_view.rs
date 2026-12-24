@@ -7,7 +7,8 @@
 //! record/filters/ByValueDataItemView.al:220-261 and :476-517, al-runner issue 8838). A filter
 //! that a SetTableView or code sets in that group and a copy of the record are not that shape, so the question needs this
 //! record of what the run set, not the group number. A copy keeps the note of the filters it took over
-//! (`RecordState::item_view`), because no cell measures whether BC treats them as filters that code set.
+//! (`FilterSet::note_item_view`), because no cell measures whether BC treats them as filters that code set. `SetRange`,
+//! `SetFilter`, `CopyFilter` and `Reset` end it.
 //!
 //! Entry points: `apply_item_view` (by `report_prepare`), `own_item_view_handed` (by
 //! `records/by_value_view.rs` `by_value_view` and `item_row_handed`), `item_view_key` (by `item_row_handed`),
@@ -58,21 +59,20 @@ fn is_one_of(f: &FieldFilter, filters: &[FieldFilter]) -> bool {
 }
 
 /// Whether `f`, a filter of `r`, is one a `DataItemTableView` gave it or the record it took its filters from
-/// ([`RecordState::item_view`]).
+/// (`FilterSet::note_item_view`).
 pub(crate) fn item_view_gave(r: &RecordState, f: &FieldFilter) -> bool {
     // Group 5 is the view's here whoever set the filter, as before al-runner issue 9960.
-    f.group == ITEM_VIEW_APART_GROUP || r.item_view.as_ref().is_some_and(|v| is_one_of(f, v))
+    f.group == ITEM_VIEW_APART_GROUP || r.filters.is_item_view(f)
 }
 
 /// The state `r` with the filters a `DataItemTableView` gave it moved to [`ITEM_VIEW_APART_GROUP`]; `None` for a record that
 /// holds none of them.
 pub(crate) fn item_view_apart(r: &RecordState) -> Option<RecordState> {
-    let view = r.item_view.as_ref()?;
-    if !r.filters.iter().any(|f| is_one_of(f, view)) {
+    if !r.filters.iter().any(|f| r.filters.is_item_view(f)) {
         return None;
     }
     let mut s = r.clone();
-    for f in s.filters.iter_mut().filter(|f| is_one_of(f, view)) {
+    for f in s.filters.iter_mut().filter(|f| r.filters.is_item_view(f)) {
         f.group = ITEM_VIEW_APART_GROUP;
     }
     Some(s)
@@ -145,15 +145,9 @@ impl Session {
         {
             // The view of another data item that a SetTableView handed over stays noted beside the item's own.
             let mut r = rec.borrow_mut();
-            let handed = r.item_view.iter().flat_map(|v| v.iter());
-            let mut held: Vec<FieldFilter> = handed.filter(|f| is_one_of(f, &filters)).cloned().collect();
-            for f in &view_filters {
-                if !is_one_of(f, &held) {
-                    held.push(f.clone());
-                }
-            }
-            r.item_view = (!held.is_empty()).then(|| Rc::new(held));
             r.filters = filters.into();
+            r.filters
+                .note_item_view(|f| is_one_of(f, &view_filters) || kept.is_item_view(f));
         }
         let on_after_get = match r {
             ItemRef::Base(i) => run.report().items[i].on_after_get,

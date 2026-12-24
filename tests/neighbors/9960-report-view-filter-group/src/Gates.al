@@ -19,6 +19,19 @@ table 70982 "NFG Target"
     {
         key(PK; Kind, "Code") { Clustered = true; }
     }
+
+    procedure HandsCopy(var Item: Record "NFG Gate Row"): Text
+    var
+        Own: Record "NFG Gate Row";
+    begin
+        Own.Copy(Item);
+        exit(Describe(Own));
+    end;
+
+    local procedure Describe(Row: Record "NFG Gate Row"): Text
+    begin
+        exit(Format(Row.Count()));
+    end;
 }
 
 table 70983 "NFG Gate Row"
@@ -54,6 +67,27 @@ table 70983 "NFG Gate Row"
         Log.Add('procedure ' + Views());
     end;
 
+    procedure HandsCopy(var Item: Record "NFG Gate Row"): Text
+    var
+        Own: Record "NFG Gate Row";
+    begin
+        Own.Copy(Item);
+        exit(Describe(Own));
+    end;
+
+    procedure HandsCopiedFilters(var Item: Record "NFG Gate Row"): Text
+    var
+        Own: Record "NFG Gate Row";
+    begin
+        Own.CopyFilters(Item);
+        exit(Describe(Own));
+    end;
+
+    local procedure Describe(Row: Record "NFG Gate Row"): Text
+    begin
+        exit(Format(Row.Count()));
+    end;
+
     local procedure Views() T: Text
     begin
         T := 'xrec ' + xRec.Name + ' [' + xRec.GetFilters() + ']';
@@ -76,8 +110,10 @@ report 70984 "NFG Gate Report"
 
             trigger OnPreDataItem()
             begin
-                if Mode <> 'modify' then
+                if Mode <> 'modify' then begin
+                    HandOver(KeyView);
                     CurrReport.Break();
+                end;
             end;
 
             trigger OnAfterGetRecord()
@@ -118,6 +154,40 @@ report 70984 "NFG Gate Report"
     procedure SetMode(NewMode: Text)
     begin
         Mode := NewMode;
+    end;
+
+    local procedure HandOver(var Item: Record "NFG Gate Row")
+    var
+        Target: Record "NFG Target";
+        Other: Record "NFG Gate Row";
+        Callee: Codeunit "NFG Gate Callee";
+    begin
+        case Mode of
+            'own-table':
+                Log.Add('own table ' + Other.HandsCopy(Item));
+            'own-table-filters':
+                Log.Add('own table ' + Other.HandsCopiedFilters(Item));
+            'other-table':
+                Log.Add('other table ' + Target.HandsCopy(Item));
+            'reset-same':
+                begin
+                    Item.Reset();
+                    Item.FilterGroup(2);
+                    Item.SetRange(Id, 1);
+                    Item.FilterGroup(0);
+                    Log.Add('reset ' + Callee.Describe(Item));
+                end;
+            'copyfilter':
+                begin
+                    Item.FilterGroup(2);
+                    Other.FilterGroup(2);
+                    Item.CopyFilter(Id, Other.Id);
+                    Item.FilterGroup(0);
+                    Other.FilterGroup(0);
+                    Log.Add('copied ' + Format(Other.Count()));
+                    Log.Add('handed ' + Callee.Describe(Other));
+                end;
+        end;
     end;
 
     local procedure ChangeRow(var Row: Record "NFG Gate Row")
@@ -189,7 +259,11 @@ codeunit 70986 "NFG Gate Tests"
         Out: OutStream;
         i: Integer;
     begin
-        Row.DeleteAll();
+        // Row by row: a DeleteAll of rows with media is a shape under test here.
+        if Row.FindSet() then
+            repeat
+                Row.Delete();
+            until Row.Next() = 0;
         Target.DeleteAll();
         TempBlob.Data.CreateOutStream(Out);
         Out.WriteText('text');
@@ -258,6 +332,59 @@ codeunit 70986 "NFG Gate Tests"
     end;
 
     [Test]
+    procedure ResetThenSameFilterByValue()
+    var
+        SetIds: List of [Guid];
+    begin
+        Seed(SetIds);
+        Run('reset-same', false);
+        Verify('reset 2; ');
+    end;
+
+    [Test]
+    procedure CopyFilterByValue()
+    var
+        SetIds: List of [Guid];
+    begin
+        Seed(SetIds);
+        Run('copyfilter', false);
+        Verify('copied 1; handed 2; ');
+    end;
+
+    [Test]
+    procedure OwnTableProcedureHandsCopy()
+    var
+        SetIds: List of [Guid];
+    begin
+        Seed(SetIds);
+        Run('own-table', false);
+        // Refused on main too: the view of the copy is not measured.
+        Verify('');
+    end;
+
+    [Test]
+    procedure OwnTableProcedureHandsCopiedFilters()
+    var
+        SetIds: List of [Guid];
+    begin
+        Seed(SetIds);
+        Run('own-table-filters', false);
+        // Refused on main too: the view of the copy is not measured.
+        Verify('');
+    end;
+
+    [Test]
+    procedure OtherTableProcedureHandsCopy()
+    var
+        SetIds: List of [Guid];
+    begin
+        Seed(SetIds);
+        Run('other-table', false);
+        // Refused on main too: the view of the copy is not measured.
+        Verify('');
+    end;
+
+    [Test]
     procedure RelationUnderFlowFilterView()
     var
         SetIds: List of [Guid];
@@ -266,5 +393,13 @@ codeunit 70986 "NFG Gate Tests"
         Run('relation', false);
         // Refused on main too: the text after the Validate is not measured.
         Verify('');
+    end;
+}
+
+codeunit 70987 "NFG Gate Callee"
+{
+    procedure Describe(Row: Record "NFG Gate Row"): Text
+    begin
+        exit(Format(Row.Count()));
     end;
 }

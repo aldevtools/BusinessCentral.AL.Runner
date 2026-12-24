@@ -43,3 +43,4 @@ NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-
 NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is replaced by one that code set in group 2
 NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
 NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are main's
+NFG Gate Tests::CopyFilterByValue	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain CopyFilter in group 2 finds the filter of the view; what the callee gets is main's

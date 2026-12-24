@@ -1264,7 +1264,6 @@ impl Session {
             .collect::<Result<_, Signal>>()?;
         self.report.set_view_filters_of(&target, origin);
         t.filters = v.filters.clone();
-        t.item_view = v.item_view.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
         t.adhoc = v.adhoc.clone();
@@ -1483,14 +1482,16 @@ impl Session {
             let mut dropped = false;
             let mut kept = Vec::new();
             let filters = rec.borrow().filters.clone();
-            for f in filters {
+            for f in &filters {
                 let keep = f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
                 dropped |= !keep;
                 if keep {
-                    kept.push(f);
+                    kept.push(f.clone());
                 }
             }
-            rec.borrow_mut().filters = kept.into();
+            let mut r = rec.borrow_mut();
+            r.filters = kept.into();
+            r.filters.note_item_view(|f| filters.is_item_view(f));
             any |= dropped;
         }
         Ok(any)

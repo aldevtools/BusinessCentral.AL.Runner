@@ -1135,7 +1135,15 @@ impl Session {
     /// - `by-value-page-rec` (corpus PR 1691, record/filters/ByValuePageProcedureView.al, open; al-runner issue 8596): a
     ///   page's own `Rec` to a local procedure of the page ([`Session::page_rec_own_procedure`]), or to a procedure of its
     ///   source table called on the `Rec` from a Worksheet page ([`Session::page_rec_row_proc`]).
-    fn measured_callee(&self, call: &ByValueCall, param: &RtType, source: &Rec, index: usize) -> Option<Evidence> {
+    ///
+    /// `state`: `source` with the filters of a `DataItemTableView` apart (`item_view_apart`).
+    fn measured_callee(
+        &self,
+        call: &ByValueCall,
+        param: &RtType,
+        (source, state): (&Rec, &RecordState),
+        index: usize,
+    ) -> Option<Evidence> {
         let objects = &self.engine.program.objects;
         let callee = &objects[call.callee];
         let RtType::Record(param_table, false) = param else {
@@ -1154,7 +1162,9 @@ impl Session {
         let own_rec = self.own_rec_origin(call, source);
         match (call.dispatch, callee.kind) {
             (Dispatch::Direct, ObjKind::Table | ObjKind::TableExtension)
-                if own_table && call.origin(index) == ArgOrigin::OwnLocal && self.own_table_view_measured(source) =>
+                if own_table
+                    && call.origin(index) == ArgOrigin::OwnLocal
+                    && self.own_table_view_measured(source, state) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueOwnTableLocalCopy))
             }
@@ -1166,7 +1176,7 @@ impl Session {
                 if !own_table
                     && call.origin(index) == ArgOrigin::OwnLocal
                     && self.hand_on_routines_plain(call)
-                    && self.hand_on_view(&source.borrow(), HandOn::OtherRec(kind)) =>
+                    && self.hand_on_view(state, HandOn::OtherRec(kind)) =>
             {
                 Some(Evidence::Assumed(Assumption::ByValueHandOnView))
             }
@@ -1445,9 +1455,9 @@ impl Session {
     /// the caller in another group, a field sorted descending by SetAscending, marks with MarkedOnly off, MarkedOnly on
     /// without marks, SetAutoCalcFields or ReadIsolation ([`plain_state`]), and a SetLoadFields other than the one of
     /// the cells :758 and :779: no filter, and a Get whose row a full read of the session served (the caller holds the row cache,
-    /// `Buffer::row_cache`; a plain caller's AreFieldsLoaded depends on that, codeunit 73794). `source` is the caller's record.
-    fn own_table_view_measured(&self, source: &Rec) -> bool {
-        let s = &*source.borrow();
+    /// `Buffer::row_cache`; a plain caller's AreFieldsLoaded depends on that, codeunit 73794). `source` is the caller's record,
+    /// `s` its state with the filters of a `DataItemTableView` apart.
+    fn own_table_view_measured(&self, source: &Rec, s: &RecordState) -> bool {
         let fields = self.engine.program.objects[s.table as usize]
             .table
             .as_ref()
@@ -1525,7 +1535,7 @@ impl Session {
         if !session_table_view(s) {
             return;
         }
-        let measured = self.measured_callee(call, param, source, index);
+        let measured = self.measured_callee(call, param, (source, s), index);
         let callee_kind = self.engine.program.objects[call.callee].kind;
         // A data item that still holds its DataItemTableView, handed from its OnAfterGetRecord to a codeunit's procedure or to
         // its report's own procedure: BC hands none of those filters (corpus PR 1450, record/filters/ByValueRecordView.al

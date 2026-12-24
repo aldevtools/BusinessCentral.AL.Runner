@@ -853,10 +853,6 @@ pub struct RecordState {
     /// The filters an action's `RunPageLink` put on this Rec of the page it opened: a copy of Rec passed by value does not
     /// carry them (corpus:"ARLG Tests", `filters=` in OnOpenPage and OnAfterGetCurrRecord).
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,
-    /// The filters a report's `DataItemTableView` gave this record, or the record whose filters it took over (`Copy`,
-    /// `CopyFilters`, `SetTableView`, a copy of the state). One counts only while `filters` still holds it. Set and read by
-    /// al-vm `reports/item_view.rs`.
-    pub item_view: Option<Rc<Vec<crate::filter::FieldFilter>>>,
     /// The Rec of a List or Document page whose SourceTableView put its group-2 filters (al-vm `consistent_marks/page_view.rs`).
     pub page_view: PageViewMark,
     /// The record methods the variable ran (see [`crate::record_op::MethodTrail`]).

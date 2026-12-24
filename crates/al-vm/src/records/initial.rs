@@ -182,7 +182,6 @@ impl Session {
             failed_insert_id: false,
             auto_calc_dropped: false,
             run_page_link: None,
-            item_view: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: Default::default(),
