@@ -4,10 +4,10 @@
 //! Card_OpenView_New). The measured shape, a direct part of that page, raises that error; every other part below such a
 //! page, at any depth, refuses the `New()`.
 //!
-//! `New()` on a part below a page the test opened with OpenView
-//! (corpus:"PG ST Insert Timing"/Doc_OpenView_New, corpus:"PG ST Insert Timing"/Card_OpenView_New): BC's ClientInsertDenied error for the
-//! measured direct part, any other part at any depth refused. Entry points: `part_new_on_view_host`
-//! (by `new_record`); the error text has one builder, `new_denied_error` (`draft.rs`).
+//! The ListPart of `part_line_cursor.rs` raises the same error before this module is asked (`new_denied_by_header`, rule
+//! point 2, assumption `blank-enum-new-line-empty-values`).
+//!
+//! Entry point: `part_new_on_view_host` (by `new_record`); the error text has one builder, `new_denied_error` (`draft.rs`).
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;

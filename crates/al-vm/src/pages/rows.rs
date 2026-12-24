@@ -1233,6 +1233,9 @@ impl Session {
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
         }
+        if let Some(answer) = self.move_without_header(st, how)? {
+            return Ok(answer);
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
