@@ -1907,12 +1907,15 @@ pub struct ControlRef {
 
 /// What `TestPage.GetField` found by a control id (`get_field.rs`): a field control of the page; a field whose Value only the
 /// cells measure (a page extension's field on BC 27, a field control on a Worksheet, a ListPlus or a CardPart a TestPart shows);
-/// or a part, a cuegroup, a fixed or a grid, whose field reads empty.
+/// a part, a cuegroup, a fixed or a grid, whose field reads empty; an actionref, whose Value reads empty; or a RoleCenter's
+/// field in a cuegroup, whose Value raises that it is not found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ById {
     Field,
     ValueOnly,
     Empty,
+    ActionRef,
+    RoleCenterCue,
 }
 
 #[cfg(test)]

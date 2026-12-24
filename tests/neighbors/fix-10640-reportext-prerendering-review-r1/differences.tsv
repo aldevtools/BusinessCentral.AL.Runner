@@ -1,0 +1,29 @@
+# key	entry
+# Review round 1 of issue 10640. Main refused every report with a reportextension OnPreRendering trigger.
+NR 0 SaveFormatNull::SaveFormatNull	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 1 SaveFormatNumber::SaveFormatNumber	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 2 VersionNull::VersionNull	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 3 PrimaryNull::PrimaryNull	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 4 DocsNullItem::DocsNullItem	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 5 DocsObjectItem::DocsObjectItem	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 6 AttachIntItem::AttachIntItem	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 7 ProtThirdKey::ProtThirdKey	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 8 ProtIntValue::ProtIntValue	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 9 ProtNullValue::ProtNullValue	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 10 UsedRdlc::UsedRdlc	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 11 UsedWord::UsedWord	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 12 NestedStmt::NestedStmt	PINNED corpus:"LT AB Tests"/RenderSaveAsXml the inner statement passes the error outward
+NR 13 NestedUsed::NestedUsed	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 14 QuitStmt::QuitStmt	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 15 QuitUsed::QuitUsed	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 16 NestedQuit::NestedQuit	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 17 NestedBreakPreReport::NestedBreakPreReport	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 18 NestedBreakRow::NestedBreakRow	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 19 DirectBreak::DirectBreak	REFUSED CurrReport.Break in OnPreRendering
+NR 20 NestedBreakPreRendering::NestedBreakPreRendering	REFUSED CurrReport.Break in OnPreRendering
+NR 21 NestedSkipPreReport::NestedSkipPreReport	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 22 NestedSkipRow::NestedSkipRow	ASSUMED report-rendering-payload (corpus PR 2623)
+NR 23 DirectSkip::DirectSkip	REFUSED CurrReport.Skip in OnPreRendering
+NR 24 NestedSkipPreRendering::NestedSkipPreRendering	REFUSED CurrReport.Skip in OnPreRendering
+NR 26 RunRenders::RunRenders	REFUSED a RenderingPayload from OnPreRendering in a Run that renders
+NR 27 DependencyOrder::DependencyOrder	ASSUMED report-rendering-payload (corpus PR 2623)

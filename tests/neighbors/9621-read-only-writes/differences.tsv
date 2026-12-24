@@ -1,0 +1,14 @@
+# key	entry
+NB RO Tests::Snapshot_Insert	PINNED corpus:"TxS Set After Call"/TxS16_Snapshot_Insert_Raises
+NB RO Tests::Browse_Modify	PINNED corpus:"TxS Set After Call"/TxS22_Browse_Modify_Raises
+NB RO Tests::Report_Delete	PINNED corpus:"TxS Set After Call"/TxS28_Report_Delete_Raises
+NB RO Tests::Snapshot_DeleteAll	PINNED corpus:"TxS Set After Call"/TxS19_Snapshot_DeleteAll_Raises
+NB RO Tests::Browse_ModifyAll	PINNED corpus:"TxS Set After Call"/TxS25_Browse_ModifyAll_Raises
+NB RO Tests::Snapshot_DeleteAllNoRows	PINNED corpus:"TxS Set After Call"/TxS34_Snapshot_DeleteAllNoRows_Raises
+NB RO Tests::Browse_DeleteAllNoRows	ASSUMED transaction-type-read-only-writes (corpus pull request 2660 TxS87; corpus "TxS Set After Call"/TxS34 pins it at Snapshot only)
+NB RO Tests::Report_DeleteAllNoRows	ASSUMED transaction-type-read-only-writes (corpus pull request 2660 TxS87; corpus "TxS Set After Call"/TxS34 pins it at Snapshot only)
+NB RO Tests::HelperProcedure	PINNED corpus:"TxS Set After Call"/TxS16_Snapshot_Insert_Raises
+NB RO Tests::SetAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS09_UpdateWrite_SetBrowse_NoEffect
+NB RO Tests::SetNoLocksAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect
+NB RO Tests::SetSameAfterBrowseRead	PINNED corpus:"TxS Set After Call"/TxS14_BrowseRead_SetBrowse_NoEffect
+NB RO Tests::SetSameAfterReportFindFirstOfRelated	PINNED corpus:"TxS Set After Call"/TxS15_ReportRead_SetReport_NoEffect
