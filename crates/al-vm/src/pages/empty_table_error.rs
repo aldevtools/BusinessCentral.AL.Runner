@@ -108,6 +108,24 @@ impl Session {
             return Ok(false);
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TableValidateEmptyError);
+        self.note_row_written_under_page(st)?;
         Ok(true)
+    }
+
+    /// Notes a current row that the validation wrote (`Rec.Modify`) before its `Error('')`. The stored row keeps the write
+    /// and the page holds the row as before, so BC refuses the page's next save of it, "... some information on the page is
+    /// not up-to-date" (probe cells `*_tab_Flag_mod_Stored_Edit`, which save again after the error, run on a local BC for
+    /// corpus PR 2605). Where and with which error code BC raises it is not measured, so that save is refused
+    /// (`save_row_outcome`). The read is not one AL code makes and is not counted.
+    fn note_row_written_under_page(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let pk = table.primary_key(&rec.borrow().fields);
+        let cx = self.cx_for(&rec, &table)?;
+        let stored = (self.store_for(&rec)?.get(&cx, &table, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if stored.is_some_and(|row| !Self::same_values(&row, &rec.borrow().fields)) {
+            st.borrow_mut().row_written_under_page = Some(self.row_key(&rec)?);
+        }
+        Ok(())
     }
 }

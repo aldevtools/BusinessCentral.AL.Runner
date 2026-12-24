@@ -16,7 +16,7 @@ EET Tog Tests::List_DirectOwn	ASSUMED table-validate-empty-error (corpus PR 2605
 EET Tog Tests::List_DirectOwn_NewRow	ASSUMED table-validate-empty-error (corpus PR 2605)
 EET Tog Tests::Wksh_DirectOwn	ASSUMED table-validate-empty-error (corpus PR 2605)
 EET Tog Tests::Wksh_DirectPlain	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::CardCP_ViaOwn_Stored	PINNED corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror main flagged it only because a refused test ran before it
+EEW Tests::CardCP_ViaOwn_Stored	PINNED corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_PartOfCard an error out of the control's own trigger; the Rec.Validate step inside it is cell CardCP_ViaOwn_Stored of corpus PR 2605 (line 4928 of the Rows probe file); main flagged it only because a refused test ran before it
 EEW Tests::CardLP_TeFieldOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::CardTmp_DirectOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
@@ -46,7 +46,7 @@ EEW Tests::List_TeAfterPlain_Stored	PINNED corpus:"LT QI EE Tests"/QZ_EE_TableVa
 EEW Tests::List_TeBeforeOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_TeFieldOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_TxtOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
-EEW Tests::List_ViaOwn_Stored	PINNED corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror main flagged it only because a refused test ran before it
+EEW Tests::List_ViaOwn_Stored	PINNED corpus:"LT NP4 EE Tests"/NP4_EE_ControlValidate_List an error out of the control's own trigger; the Rec.Validate step inside it is cell List_ViaOwn_Stored of corpus PR 2605 (line 4600 of the Rows probe file); main flagged it only because a refused test ran before it
 EEW Tests::List_WrOwn_Stored	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::List_WrOwn_Stored_Commit	ASSUMED table-validate-empty-error (corpus PR 2605)
 EEW Tests::WkshTmp_DirectOwn_NewKey	ASSUMED table-validate-empty-error (corpus PR 2605)

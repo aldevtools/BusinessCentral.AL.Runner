@@ -138,3 +138,54 @@ codeunit 69971 C
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "Walk")), "12");
     assert!(!al_testkit::boolean(al_testkit::run_in(src, "C", "PastTheEnd")));
 }
+
+/// A validation that writes the current row before its `Error('')` leaves the page holding the row as before. The SetValue
+/// still ends quietly; the page's next save of that row, where BC finds it not up-to-date (probe cells
+/// `*_tab_Flag_mod_Stored_Edit`, corpus PR 2605), is refused.
+#[test]
+fn a_save_after_a_validation_wrote_the_row_and_raised_an_empty_error_is_refused() {
+    let src = r#"
+table 69973 "EW Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Flag; Boolean) { trigger OnValidate() begin Note := 'byMod'; Modify(); Error(''); end; }
+        field(3; Note; Text[30]) { }
+    }
+    keys { key(PK; Id) { } }
+}
+page 69974 "EW Doc"
+{
+    PageType = Document; SourceTable = "EW Row"; ApplicationArea = All; UsageCategory = None;
+    layout { area(Content) { field(Id; Rec.Id) { } field(Flag; Rec.Flag) { } field(Note; Rec.Note) { } } }
+}
+codeunit 69975 C
+{
+    procedure Once(): Text
+    var R: Record "EW Row"; P: TestPage "EW Doc";
+    begin
+        R.Id := 1; R.Insert(); Commit();
+        P.OpenEdit();
+        P.Flag.SetValue(true);
+        P.Close();
+        R.Get(1);
+        exit(R.Note);
+    end;
+    procedure Again()
+    var R: Record "EW Row"; P: TestPage "EW Doc";
+    begin
+        R.Id := 1; R.Insert(); Commit();
+        P.OpenEdit();
+        P.Flag.SetValue(true);
+        P.Note.SetValue('n2');
+        P.Close();
+    end;
+}
+"#;
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "Once")), "byMod");
+    refused(
+        al_testkit::run_in(src, "C", "Again"),
+        "a page saves a row that code changed after the page read it",
+    );
+}

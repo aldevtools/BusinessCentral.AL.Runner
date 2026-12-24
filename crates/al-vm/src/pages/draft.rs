@@ -16,6 +16,8 @@ pub(super) struct PageModify {
     pub changes_before: u64,
 }
 
+const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
+
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
     /// does, with no OnNewRecord (ui-handlers/Y41SelectionAfterClose.al:295 G401_OpenNew_List_SourceTableView,
@@ -784,6 +786,12 @@ impl Session {
             }
             return unsupported("a page saves an edit after an OnModifyRecordEvent subscriber vetoed one (not pinned)");
         }
+        let written = st.borrow().row_written_under_page.clone();
+        if let Some(key) = written {
+            if Self::same_key(&key, &self.row_key(&rec)?) {
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
+            }
+        }
         if !self.page_event(st, "onmodifyrecordevent", Some(true), None)? {
             st.borrow_mut().modify_vetoed = Some(rec.borrow().fields.to_vec());
             return Ok(None);
@@ -800,9 +808,7 @@ impl Session {
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
             if e.code == "DB:RecordChanged" {
-                return unsupported(
-                    "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)",
-                );
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
             }
             // A changed row that is no longer stored (an asserterror rolled its insert back, code deleted it): real BC closes a
             // list in that state without an error (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List
