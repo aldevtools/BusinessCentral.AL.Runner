@@ -460,7 +460,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
-- `var_decimal_field.rs`: A Decimal field as a `var` argument. Entry: `var_decimal_store`.
+- `var_decimal_field.rs`: A record field as a `var` argument: write mark, Decimal range. Entry: `var_param_store`.
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
@@ -481,6 +481,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
 - `query_reopen.rs`: Pinned second Query.Open. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
+- `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
 - `records/` (64 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `non_member_filter.rs`: SetFilter value that is no Option or Enum member. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
