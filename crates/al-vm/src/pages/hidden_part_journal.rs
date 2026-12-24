@@ -60,7 +60,6 @@ const TURN_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: true,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Once,
     close: true,

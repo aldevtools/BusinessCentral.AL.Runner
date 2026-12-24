@@ -93,6 +93,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
         host_objects_opened: _,
         watched_calls,
+        handler_run,
         client_depth,
         code_close_vetoes,
         open_vetoed,
@@ -140,6 +141,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
         && watched_calls.is_none()
+        && handler_run.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)
@@ -205,8 +207,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         isolated_subscribers,
         next_var_lens,
         next_var_codeunits,
-        next_decimal_fields,
-        publisher_decimal_fields,
+        next_bound_fields,
+        publisher_bound_fields,
         next_option_hops,
         next_hand_on_origins,
         next_option_carried,
@@ -220,6 +222,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         marked_uses,
         raise_watch,
         global_setups: _,
+        database_writes,
         failed_asks,
     } = e;
     let crate::platform::EventStats {
@@ -273,8 +276,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(isolated_subscribers.is_empty(), "events.isolated_subscribers"),
         reads::as_new(next_var_lens.is_empty(), "events.next_var_lens"),
         reads::as_new(next_var_codeunits.is_empty(), "events.next_var_codeunits"),
-        reads::as_new(next_decimal_fields.is_none(), "events.next_decimal_fields"),
-        reads::as_new(publisher_decimal_fields.is_none(), "events.publisher_decimal_fields"),
+        reads::as_new(next_bound_fields.is_none(), "events.next_bound_fields"),
+        reads::as_new(publisher_bound_fields.is_none(), "events.publisher_bound_fields"),
         reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
         reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
@@ -291,6 +294,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         ),
         reads::elsewhere(not_installed_apps.is_none(), "events.not_installed_apps", BOOKKEEPING),
         reads::elsewhere(db_setup_ask.is_none(), "events.db_setup_ask", BOOKKEEPING),
+        reads::elsewhere(database_writes.is_empty(), "events.database_writes", BOOKKEEPING),
         reads::elsewhere(marked_uses.is_none(), "events.marked_uses", BOOKKEEPING),
         reads::elsewhere(raise_watch.is_none(), "events.raise_watch", BOOKKEEPING),
     ]
@@ -384,6 +388,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_quit,
         report_trigger,
         report_flow,
+        quit_at_pre_rendering,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
         // Set by a failed column and taken by the SaveAs whose run set it; cleared at the start of each run.
@@ -440,6 +445,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
+        && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()
         && weaks.none(report_executed, reads::lives)

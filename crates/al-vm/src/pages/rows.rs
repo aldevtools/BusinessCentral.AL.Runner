@@ -331,12 +331,7 @@ impl Session {
         if !rec.borrow().temporary {
             return self.page_calc_fields(&rec, &positions);
         }
-        let probe = {
-            let mut p = rec.borrow().clone();
-            p.temporary = false;
-            p.auto_calc.clear();
-            Rc::new(RefCell::new(p))
-        };
+        let probe = crate::permissions::calc_probe(&rec);
         for p in positions {
             self.check_calc_field(table, p)?;
             let v = self.page_calc_value(&probe, p)?;
@@ -525,7 +520,7 @@ impl Session {
                 return self.read_rows_up_from_the_last(st, keys);
             }
             if let Some(first) = keys.first() {
-                rec.borrow_mut().fields = first.stored.clone().into();
+                self.put_first_row_back(st, &rec, first.stored.clone());
             }
             if self.open_read_reads_first_again(st, keys.len()) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
@@ -995,6 +990,17 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether `read_rows_before_the_first` serves an open read that starts on the last row of the view of `rec`, on a part or
+    /// a page of its own: the rows above the last one do not fill a load (above it that read refuses).
+    pub(super) fn open_read_from_the_last_row_served(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        Ok(matches!(
+            self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
+            Value::Integer(n) if !step_back_fills_a_load((n as usize).saturating_sub(2), 1)
+        ))
+    }
+
     /// The end of the open read of a list with OnFindRecord, OnNextRecord and OnAfterGetRecord (no OnAfterGetCurrRecord) whose
     /// view ended inside the window and whose OnNextRecord(-1) from the first row read answered a step: the client reads each
     /// row it steps back to and asks OnNextRecord(-1) again until it answers 0; the cursor stays on the row read first, and the
@@ -1022,7 +1028,11 @@ impl Session {
             st.borrow().host_refill,
             crate::pages::part_refill_from_host::HostRefill::Reading
         );
-        if st.borrow().host.is_some() && !full && !refill {
+        // A part whose first-row rule left Rec off the first row steps back over its rows: `=>` answered from the last row
+        // (corpus PR 2505 OpenFirstRowAnswers.al:1154 ListPart_OpenView_FindLastAnswer_OneAskShowsLastRow), or the second ask's
+        // FindLast or Get (corpus PR 2630 OpenFirstRowSecondAsk.al Part_SysId_FalseThenGetR2_AsksAgainShowsSecondRow)
+        // (`onopenpage-first-row-other-answers`).
+        if st.borrow().host.is_some() && !full && !refill && !st.borrow().first_row_landing.off_first {
             return unsupported(
                 "the open read of a part with OnFindRecord and OnNextRecord that has rows before the first one read (not pinned)",
             );
@@ -1031,7 +1041,7 @@ impl Session {
         let mut before = Vec::new();
         let mut stopped = false;
         loop {
-            if !full && !refill && fills_a_load(before.len() + forward.len()) {
+            if !full && !refill && step_back_fills_a_load(before.len(), forward.len()) {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
                 );
@@ -1232,6 +1242,9 @@ impl Session {
         }
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
+        }
+        if self.provider_keeps_no_row(st, how)? {
+            return Ok(Value::Boolean(false));
         }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
@@ -2035,6 +2048,9 @@ impl Session {
                 ));
             }
         }
+        if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
+            return self.go_to_key_miss(st, result_used);
+        }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
@@ -2809,7 +2825,8 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
-        let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
+        let handled =
+            self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;

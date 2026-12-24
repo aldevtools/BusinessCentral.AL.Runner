@@ -25,6 +25,41 @@ impl Session {
         }))
     }
 
+    /// The Filter:CSide error of a filter text whose value `value` is no member of an Option or Enum field that shows `options`,
+    /// in the session language: 1033 (corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033), 1030
+    /// (corpus:"LT GL Filter NonMember"/Enum_NonMember_Danish1030) and 2067 (corpus:"LT ECR Enum Readers"/ECR_FilterWordsStatus_2067).
+    /// `None` for every other language (not pinned).
+    pub(super) fn not_an_option_error(
+        &self,
+        t: &TableDef,
+        pos: usize,
+        shown: &str,
+        value: &str,
+        options: &[String],
+    ) -> Option<Signal> {
+        let options = options.join(",");
+        let (field, table) = (self.field_caption(t, pos), self.caption(t));
+        let message = match self.global_language() {
+            1033 => {
+                let reason = format!("'{value}' is not an option. The existing options are: {options}");
+                return Some(self.filter_error(t, pos, shown, &reason));
+            }
+            1030 => format!(
+                "Filteret \"{shown}\" er ikke gyldigt for feltet {field} i tabellen {table}. '{value}' er ikke en indstilling. De tilg\u{e6}ngelige indstillinger er: {options}"
+            ),
+            2067 => format!(
+                "Het filter \"{shown}\" is niet geldig voor het veld {field} in de tabel {table}. '{value}' is geen optie. De bestaande opties zijn: {options}"
+            ),
+            _ => return None,
+        };
+        Some(Signal::Error(Box::new(AlError {
+            message,
+            code: "Filter:CSide".into(),
+            call_stack: String::new(),
+            ..Default::default()
+        })))
+    }
+
     /// The German error of a date no Date filter reads, `bad` the failing value (corpus:"LT P143 DePlain"/P143_DePlain,
     /// _DeRanges.al, _DeFormulas.al).
     pub(crate) fn german_date_filter_error(&self, t: &TableDef, pos: usize, shown: &str, bad: &str) -> Signal {
