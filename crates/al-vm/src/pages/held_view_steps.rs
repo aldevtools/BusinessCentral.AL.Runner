@@ -10,13 +10,26 @@
 //! | FindPreviousField | the rows before `at`, last first | `at`, when the walk was not empty |
 //! | GoToKey, GoToRecord to row k | rows 0 to k, not row 0 when the client is on it | |
 //! | Next, Previous, First | the row it goes onto; past either end nothing | |
+//! | Next on the last row, a list with the blank line | the blank line, OnNextRecord not asked | |
 //! | Last on the last row | on a list with the blank line: it twice (once when GoToKey or the open put the cursor there), row n-1 | |
 //! | Last elsewhere | the blank line, row n-1 | |
 //!
 //! From the blank line: FindFirstField walks every row and the blank line, FindNextField nothing, FindPreviousField every row
 //! and returns to the blank line. A search stops at the first row that shows the value and compares the blank line like a row
-//! (`search_blank_line`); a function column shows the value the client noted, the search does not run it. Measured by the cells of corpus PR 2632 (pages/long-list-open/LastOnLongListHeldView.al) and
-//! corpus PR 2406, assumption `last-long-list-code`. A view the client does not hold whole keeps the older answers.
+//! (`search_blank_line`); a function column shows the value the client noted, the search does not run it. Measured by the
+//! cells of corpus PR 2632 (pages/long-list-open/LastOnLongListHeldView.al) and corpus PR 2406, assumption
+//! `last-long-list-code`.
+//!
+//! The kinds of list served are the variants of `HeldKind`. These keep the older answers; the first three are measured and the
+//! rule does not give what BC does there (issue 11446):
+//! - a view with a row the table no longer has (`held_rows_alive`);
+//! - a descending list with OnFindRecord;
+//! - before the client asked for the row after exactly one load: a list with OnFindRecord of kind `OtherKey`, `Part` or
+//!   `Styled`, or with the blank line;
+//! - a view the client does not hold whole;
+//! - two differences from `Plain` at once, and a filter by code, on another field or on more than one (not measured);
+//! - from the blank line itself every kind but `Plain` without OnFindRecord (not measured).
+//!
 //! Entry points: `held_move`, `held_go_to`, `held_find`, `walk_columns`, `columns_to_walk`, `blank_line_read`,
 //! `blank_line_columns`, `sync_parts_on_scan_step`.
 
@@ -45,10 +58,7 @@ pub(super) enum HeldStep {
     Last,
 }
 
-/// The views these steps serve, each with one difference from `Plain`; two differences at once are not measured. Measured and
-/// not served, because the rule does not give what BC does there: a view with a row the table no longer has, a descending
-/// find page, and before the client asked for the row after exactly one load a find page of kind `OtherKey`, `Part` or
-/// `Styled` or with the blank line (corpus PR 2632).
+/// The views these steps serve, each with one difference from `Plain`. What is not served: the head of this file.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HeldKind {
     /// In the primary key, ascending, without a filter, on a page of its own; OnFindRecord and OnNextRecord both or neither.
@@ -341,11 +351,7 @@ impl Session {
         if !blank && !self.declares(st, "onaftergetcurrrecord") {
             self.populate_current(st)?;
         }
-        if self.load_after_last_held(st, LoadRows::ToEnd)? > 0 {
-            return unsupported(
-                "a list of one load whose OnNextRecord gives a row the view does not have (not pinned)",
-            );
-        }
+        self.load_after_last_held(st, LoadRows::ToEnd)?;
         Ok(())
     }
 
@@ -490,8 +496,12 @@ impl Session {
             return Ok(None);
         };
         let step = match (how, pos.at) {
-            // Next on the last row of a list with the blank line walks onto it (`walk_onto_new_line`).
             (PageMethod::Next, Some(i)) if i + 1 < pos.rows || !pos.blank_line => HeldStep::Next,
+            // Next on the last row of a list with the blank line walks onto it; without OnNextRecord `rows.rs` answers.
+            (PageMethod::Next, Some(_)) if self.declares(st, "onnextrecord") => {
+                self.assume_blank_unasked(st);
+                return Ok(Some(self.walk_onto_new_line(st)?));
+            }
             (PageMethod::Previous, Some(_)) => HeldStep::Previous,
             // First on the first row or on the blank line keeps the older answers.
             (PageMethod::First, Some(i)) if i > 0 => HeldStep::First,
@@ -601,7 +611,10 @@ impl Session {
         let searched = from_here || !walk.is_empty();
         for visit in walk {
             let found = match visit {
-                Visit::Blank => self.search_blank_line(st, idx, noted, wanted, pos.at.is_none())?,
+                Visit::Blank => {
+                    self.assume_blank_unasked(st);
+                    self.search_blank_line(st, idx, noted, wanted, pos.at.is_none())?
+                }
                 Visit::Row(row) => {
                     self.run_visit(st, visit)?;
                     self.held_row_shows(st, row, idx, noted, wanted)?
@@ -641,6 +654,14 @@ impl Session {
             self.run_visit(st, back)?;
         }
         Ok(true)
+    }
+
+    /// Flags a step onto the blank line of a page with OnNextRecord: the page is not asked before it, which only the probe
+    /// measures (corpus PR 2632, the cells of GFindEdit and GCFindEdit).
+    fn assume_blank_unasked(&self, st: &St) {
+        if self.declares(st, "onnextrecord") {
+            assume(Assumption::LastLongListCode);
+        }
     }
 
     /// Flags a search that compares noted values (`noted`) where a read of the control does not give them (`row_expr_value`).
