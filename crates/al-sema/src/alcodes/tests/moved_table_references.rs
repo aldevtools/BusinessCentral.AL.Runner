@@ -323,11 +323,13 @@ fn the_apps_in_view_decide() {
     assert_eq!(through(true), vec![AL0797]);
     assert!(through(false).is_empty());
     // Without the manifest of `mid` the answer is not known.
-    assert!(got_apps(
-        vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
-        &[]
-    )
-    .is_empty());
+    assert!(
+        got_apps(
+            vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
+            &[]
+        )
+        .is_empty()
+    );
     // A table of the same name in an app in view: the name finds it, whatever app `MovedTo` names (here `live`'s id, then not).
     let live_app = |name: &str, id: u32| app("live", &[], &[live(name, id)]);
     let both = |live: AppSource, moved_to_live: bool| {
@@ -362,11 +364,13 @@ fn the_apps_in_view_decide() {
     assert!(via(true).is_empty());
     assert_eq!(via(false), vec![AL0797]);
     // A dependency that is not loaded may propagate a table of that name: main's result.
-    assert!(got_apps(
-        vec![lib(), app("main", &["lib", "elsewhere"], std::slice::from_ref(&user))],
-        &[("lib", false)]
-    )
-    .is_empty());
+    assert!(
+        got_apps(
+            vec![lib(), app("main", &["lib", "elsewhere"], std::slice::from_ref(&user))],
+            &[("lib", false)]
+        )
+        .is_empty()
+    );
 }
 
 // A table id in a relation, a formula or `Database::` is a syntax error on BC (5564 to 5566), in a permission set too (5567):
