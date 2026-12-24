@@ -306,7 +306,9 @@ impl Session {
             let s = st.borrow();
             (!s.window.eof && s.window.holds_one_load(), s.window.len(), s.new_line)
         };
-        if !unread
+        // The open of a descending find list has asked for the end (`R1;N(1)=0;N(-1)=-1;...`).
+        let ascending = self.page_rec(st).borrow().ascending;
+        if !unread || !ascending
             || !matches!(visit, Visit::Blank) && visit != Visit::Row(rows - 1)
             || !self.declares(st, "onnextrecord")
         {
@@ -365,6 +367,8 @@ impl Session {
             // Only the probe has another key of a find list (each row read three times), and a move onto the last row of exactly
             // one load.
             _ if pos.kind == HeldKind::OtherKey && finds => false,
+            // Nor does the corpus pin a list of exactly one load with OnAfterGetRecord alone.
+            _ if reads_rows && !current && st.borrow().window.holds_one_load() => false,
             HeldStep::GoTo(row)
                 if reads_rows && current && row + 1 == pos.rows && st.borrow().window.holds_one_load() =>
             {
@@ -372,8 +376,9 @@ impl Session {
             }
             // A list part: the older answer to GoToKey and to a search from the first row read other rows, so did `Last` on the
             // last row. On the kinds other than `Plain` the older answer to `Last` stands but in another key.
-            HeldStep::GoTo(_) if pos.kind == HeldKind::Part && (reads_rows || pos.at == Some(0)) && current => false,
-            HeldStep::Last if matches!(pos.kind, HeldKind::Part | HeldKind::OtherKey) && on_end && current => false,
+            HeldStep::GoTo(_) if pos.kind == HeldKind::Part && !finds && (reads_rows || pos.at == Some(0)) && current => false,
+            HeldStep::Last if pos.kind == HeldKind::Part && on_end && current => false,
+            HeldStep::Last if pos.kind == HeldKind::OtherKey && on_end && current && pos.rows > 1 => false,
             // A search after Last on exactly one load is measured by the probe only. With the blank line, or without
             // OnAfterGetRecord, the older answer is the same.
             HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious
