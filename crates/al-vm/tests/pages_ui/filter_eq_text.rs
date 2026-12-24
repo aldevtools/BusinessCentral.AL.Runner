@@ -299,8 +299,8 @@ fn an_eq_text_on_a_viewed_worksheet_or_list_sets_no_filter() {
 }
 
 // An ordinal after the `=` is measured only on the temporary sources (:409-410, :452, :607): on the database Worksheet it refuses.
-// An Enum name on a List over a database table is not measured (the List cells are temporary, :575): it refuses. Main ran each of
-// them as a filter.
+// On a List over a database table `=Quote` is not measured (the List cells are temporary, :575): it refuses. `=Order` filters
+// nothing there (corpus-pr2406:"FFC Tests", FilterFactsTests.al:5823, Text_LD_____Edit t34). Main ran each of them as a filter.
 #[test]
 fn unmeasured_database_shapes_refuse() {
     let refused = |proc: &str, arg: &str| {
@@ -322,12 +322,10 @@ fn unmeasured_database_shapes_refuse() {
             "{proc}"
         );
     }
-    for t in ["=Quote", "=Order"] {
-        assert!(
-            refused("ListEnum", t).contains("List page over a database table"),
-            "{t}"
-        );
-    }
+    assert!(refused("ListEnum", "=Quote").contains("List page over a database table"));
+    let order = al_builtins::value::Value::Text("=Order".to_string().into());
+    let run = al_testkit::run_with(WS_SRC, "C", "ListEnum", vec![order]).map(|(v, _)| v);
+    assert_eq!(al_testkit::text(run), "[]1,2,3,4,");
 }
 
 // :545-569: on the temporary Worksheet an `=` text after a filter of the test keeps that filter.
@@ -352,8 +350,8 @@ fn unmeasured_worksheet_shapes_refuse() {
         let arg = al_builtins::value::Value::Text(arg.to_string().into());
         refusal(al_testkit::run_with(WS_SRC, "C", proc, vec![arg]).map(|(v, _)| v))
     };
-    // OpenEdit is measured with the Boolean words only (corpus:"WOE Tests", corpus PR 1401).
-    assert!(refused("WsEditEnum", "=Order").contains("opened with OpenEdit"));
+    // `=Order` filters nothing on a database Worksheet opened with OpenEdit (corpus-pr2406:"FFC Tests", FilterFactsTests.al:3981, Text_WD_____Edit t34).
+    assert_eq!(ws("WsEditEnum", "=Order"), "1,2,3,4,");
     for t in ["=2", "=order"] {
         assert!(
             refused("WsEnum", t).contains("not a measured Boolean word, member name or ordinal"),
@@ -746,13 +744,13 @@ fn reporter_search(proc: &str, args: &[&str]) -> Result<al_builtins::value::Valu
 }
 
 // al-runner issue 6924, the reporter's search page: the test fills header controls, so it opened the page with OpenEdit, then
-// invokes an action and calls First before the `'=1'`. corpus:"WOE Tests" (corpus PR 1401) measured OpenEdit with no test
-// call or one action Invoke before the filter, on pages without header controls: not measured, it refuses before the first `=`
-// text takes effect.
+// invokes an action and calls First before the `'=1'`. That text runs (corpus:"WOE Tests", HistCtls_EqText_OpenEdit,
+// WorksheetOpenEditTemp.al:1266: the same calls). The refusal comes at the next text, `'=Quote'`, which is not measured
+// on a page the test opened with OpenEdit.
 #[test]
 fn an_eq_text_on_a_page_the_test_opened_for_edit_refuses() {
     let why = refusal(reporter_search("EditSearch", &[]));
-    assert!(why.contains("'=1'") && why.contains("opened with OpenEdit"), "{why}");
+    assert!(why.contains("'=Quote'") && why.contains("opened with OpenEdit"), "{why}");
 }
 
 // A blank before the `=` (review of al-runner PR 8023): corpus:"WEQ Tests" wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts,
@@ -770,13 +768,16 @@ fn an_eq_text_with_a_blank_before_the_eq_refuses() {
 }
 
 // The probe's enum has three members (corpus:enum:"WEQ Doc Type"); the issue's has six. Main filtered on `=Quote` there (the
-// page read the filter back as `Quote`, BC reads ''), right only by chance for the row kept. Not measured: it refuses.
+// page read the filter back as `Quote`, BC reads ''), right only by chance for the row kept: it refuses. `=Order` filters
+// nothing: measured on BC 28.5 on this page with these six members (standalone app, 2026-12-24, `[]Q1,O1,`).
 #[test]
 fn an_eq_text_on_an_enum_of_six_members_refuses() {
-    for t in ["=Quote", "=Order"] {
-        let why = refusal(reporter_search("ViewSixMembers", &[t]));
-        assert!(why.contains("the measured 3 members"), "{t}: {why}");
-    }
+    let why = refusal(reporter_search("ViewSixMembers", &["=Quote"]));
+    assert!(why.contains("the measured 3 members"), "{why}");
+    assert_eq!(
+        al_testkit::text(reporter_search("ViewSixMembers", &["=Order"])),
+        "[]Q1,O1,"
+    );
 }
 
 // A text without the `=` on the same Enum keeps filter.rs's parsing, as on main.
