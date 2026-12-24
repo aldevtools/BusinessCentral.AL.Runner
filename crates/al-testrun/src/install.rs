@@ -214,7 +214,7 @@ pub(crate) fn closure(lowered: &Lowered, object: usize, routine: usize) -> Closu
     }
     Closure {
         root: (object, routine),
-        written: crate::baseline::tables_written(lowered, object, routine),
+        written: crate::write_reach::tables_written(lowered, object, routine),
         read,
         singles,
         objects,
@@ -522,7 +522,7 @@ fn refuse_company_open_elsewhere(
         .chain(crate::login::dependency_login_subscribers(lowered, events))
         .collect();
     let written: BTreeSet<u32> = (missing.iter())
-        .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
+        .flat_map(|&(o, r)| crate::write_reach::tables_changed_or_loaded(lowered, o, r))
         .collect();
     let singles: BTreeSet<usize> = (missing.iter())
         .flat_map(|&(o, r)| closure(lowered, o, r).singles)
@@ -620,7 +620,7 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     let view = InstallView::new(lowered, order);
     for app in plan(lowered, events, true, &view) {
         for &(o, r) in &app.company {
-            for t in crate::baseline::tables_written(lowered, o, r) {
+            for t in crate::write_reach::tables_written(lowered, o, r) {
                 if objs.heads().get(t as usize).is_some_and(|x| !per_company(x)) {
                     shared.insert(name(t as usize));
                 }
@@ -938,7 +938,7 @@ fn refuse(
 /// the ten table events of a table it only reads in a measured shape (`runtime::subscribers_reached_reading`) are
 /// `tables`; those only the full reach adds are `assumed` (assumption `table-reads-raise-no-table-event`, corpus PR
 /// 1431, open; its readers: `runtime::Assumed`).
-fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), why: String) -> al_vm::SkippedInstall {
+pub(crate) fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), why: String) -> al_vm::SkippedInstall {
     let all = written_over(engine, lowered, (oi, ri), false);
     let tables = written_over(engine, lowered, (oi, ri), true);
     let assumed = all.difference(&tables).copied().collect();
@@ -947,13 +947,13 @@ fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize),
 
 /// The tables [`refuse`] names for install code `(oi, ri)` from its static reach: in the session company or the
 /// per-database part (`at_home`) the tables it can write ([`written_over`]), in another declared company the tables it and the
-/// subscribers it reaches write, through a RecordRef too (`baseline::tables_written_or_loaded`; probe n23 of the review
+/// subscribers it reaches write, through a RecordRef too (`write_reach::tables_written_or_loaded`; probe n23 of the review
 /// of al-runner PR 8119).
 fn refused_tables(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), at_home: bool) -> BTreeSet<u32> {
     if at_home {
         return written_over(engine, lowered, (oi, ri), false);
     }
-    with_subscribers(engine, lowered, (oi, ri), crate::baseline::tables_written_or_loaded)
+    with_subscribers(engine, lowered, (oi, ri), crate::write_reach::tables_written_or_loaded)
 }
 
 /// The tables `of` finds for install code `(oi, ri)` and for each subscriber it reaches.
@@ -974,7 +974,7 @@ fn with_subscribers(
 /// answers differ without the implied dependencies ([`implied_install_apps`], worked out once per run and install order),
 /// and the apps whose compile used one (`Program::implied_compile_apps`: their install code is code of that compile).
 /// Every test of such an app carries the id, and so does every test that touches a table their install code or the
-/// subscribers it reaches change or load ([`with_subscribers`], `baseline::tables_changed_or_loaded`): those rows are
+/// subscribers it reaches change or load ([`with_subscribers`], `write_reach::tables_changed_or_loaded`): those rows are
 /// what their install leaves to the tests of the other apps.
 fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let mut apps = implied_install_apps(lowered, &engine.events.apps, order);
@@ -989,7 +989,7 @@ fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: Metho
         .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
     for app in plans.filter(|p| apps.contains(&(p.app as u32))) {
         for &(o, r) in app.company.iter().chain(&app.database) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::baseline::tables_changed_or_loaded) {
+            for t in with_subscribers(engine, lowered, (o, r), crate::write_reach::tables_changed_or_loaded) {
                 out.assumed.entry(t as usize).or_default().insert(id);
             }
         }
@@ -1039,7 +1039,7 @@ fn differing_apps<T: PartialEq>(both: Option<(Vec<T>, Vec<T>)>) -> BTreeSet<u32>
 /// subscriber of an app under test written with the bare id 2000000010 in a variant of corpus PR 1466's cell (SbiSubscriberByIdTests.al:276;
 /// al-vm `Registry::is_by_id_install`; a dependency app's one is a refused step every test runs after, `Registry::dependency_platform_by_id`). Its
 /// row changes exist only through it, so every table it and the subscribers it reaches insert into, modify, rename or delete
-/// from (`baseline::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
+/// from (`write_reach::tables_changed_or_loaded`) marks a test that touches it (`InstallFacts::assumed`).
 fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: MethodOrder, out: &mut InstallFacts) {
     let view = InstallView::new(lowered, order);
     let plans = [false, true]
@@ -1063,7 +1063,7 @@ fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: Method
             .map(|r| (Assumption::SubscriberPublisherById, r))
             .chain(reached.map(|r| (Assumption::ByIdCodeunitFromInstall, r)))
         {
-            for t in with_subscribers(engine, lowered, routine, crate::baseline::tables_changed_or_loaded) {
+            for t in with_subscribers(engine, lowered, routine, crate::write_reach::tables_changed_or_loaded) {
                 out.assumed.entry(t as usize).or_default().insert(entry);
             }
         }
@@ -2654,13 +2654,13 @@ fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), readin
         // writes through a RecordRef (probe n19d of the review of al-runner PR 8119) and those a Delete or DeleteAll
         // changes.
         let mut t: BTreeSet<u32> = (routines.iter())
-            .flat_map(|&(o, r)| crate::baseline::tables_changed_or_loaded(lowered, o, r))
+            .flat_map(|&(o, r)| crate::write_reach::tables_changed_or_loaded(lowered, o, r))
             .collect();
-        // A write runs every trigger of its table, not those of its operation: `baseline::tables_changed_or_loaded`
+        // A write runs every trigger of its table, not those of its operation: `write_reach::tables_changed_or_loaded`
         // carries no operation, so all of them is an upper bound. A `Validate` runs the OnValidate triggers of its table
-        // whether or not the routine writes it (`baseline::tables_validated`).
+        // whether or not the routine writes it (`write_reach::tables_validated`).
         let validated: BTreeSet<u32> = (routines.iter())
-            .flat_map(|&(o, r)| crate::baseline::tables_validated(lowered, o, r))
+            .flat_map(|&(o, r)| crate::write_reach::tables_validated(lowered, o, r))
             .collect();
         let triggers: Vec<(usize, usize)> = (t.iter().map(|&t| (t, None)))
             .chain(validated.iter().map(|&t| (t, Some("Validate"))))

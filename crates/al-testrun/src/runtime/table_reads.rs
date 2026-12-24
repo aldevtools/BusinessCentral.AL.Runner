@@ -223,7 +223,7 @@ pub(crate) fn reads_only(lowered: &Lowered, o: usize, r: usize, t: usize) -> boo
 enum Kept {
     /// Any table: it runs an object, writes a table not known statically or has a part that is not known
     /// (`ReachIndex::own_writes`), opens a `RecordRef` on a table known only at run time
-    /// (`baseline::recordref_opens`), takes a `RecordRef` or `FieldRef` from outside (a parameter or a global), or
+    /// (`write_reach::recordref_opens`), takes a `RecordRef` or `FieldRef` from outside (a parameter or a global), or
     /// calls a record method on something other than a variable (a returned record, an array element).
     All,
     /// These: the tables it writes, the tables a `RecordRef` of it opens, and every table a slot of it holds a record of
@@ -237,7 +237,7 @@ fn kept(engine: &al_vm::Engine, lowered: &Lowered, o: usize, r: usize) -> Kept {
     let Some(writes) = index.own_writes(&engine.events, lowered, o, r) else {
         return Kept::All;
     };
-    let Some(opens) = crate::baseline::recordref_opens(lowered, o, r) else {
+    let Some(opens) = crate::write_reach::recordref_opens(lowered, o, r) else {
         return Kept::All;
     };
     let obj = &lowered.program.objects[o];

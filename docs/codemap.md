@@ -323,6 +323,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
 - `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
+- `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
