@@ -771,6 +771,14 @@ impl Object {
             .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
             .flat_map(|s| s.var_decls().collect::<Vec<_>>())
     }
+    /// The variables of the `protected var` sections of the request page: the ones a report extension may name.
+    pub fn request_page_protected_var_decls(&self) -> impl Iterator<Item = VarDecl> {
+        self.sections()
+            .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
+            .flat_map(|s| s.members().filter_map(VarSection::cast).collect::<Vec<_>>())
+            .filter(|s| s.is_protected())
+            .flat_map(|s| s.decls().collect::<Vec<_>>())
+    }
     /// The variables of the `protected var` sections: the ones a page or report extension may name.
     pub fn protected_var_decls(&self) -> impl Iterator<Item = VarDecl> {
         self.members()

@@ -207,6 +207,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         file: sh.ws.objects[oi].file,
         globals: Default::default(),
         request_page_globals: Default::default(),
+        request_page_field_names: Default::default(),
         in_request_page: false,
         sees_request_page_vars: false,
         in_report_init_with_rec: None,
@@ -663,6 +664,12 @@ pub(crate) fn lower_object<'a>(
             "the slots of a page extension's variables moved"
         );
     }
+    if let Some(t) = table_of[oi] {
+        lw.request_page_field_names = (lw.request_page_globals.keys())
+            .filter(|n| members[t].fields.iter().any(|f| f.name.eq_ignore_ascii_case(n)))
+            .cloned()
+            .collect();
+    }
     let mut routines = Vec::new();
     let mut lowered_routines = 0;
     let mut unsupported = Vec::new();
@@ -783,11 +790,9 @@ pub(crate) fn lower_object<'a>(
     let request_section = (o.kind == ObjKind::Report)
         .then(|| obj.sections().find(|s| s.name().eq_ignore_ascii_case("requestpage")))
         .flatten();
-    let request_names = request_section.is_some().then_some(&lw.request_page_globals);
-    let slots = super::pages::with_request_page_names(&globals, request_names);
     let page = seq
         .page_layout(oi)
-        .map(|l| lw.page(oi, (&obj, request_section.as_ref()), l, &slots, &page_reasons[oi]));
+        .map(|l| lw.page(oi, (&obj, request_section.as_ref()), l, &globals, &page_reasons[oi]));
     // A report's request page properties (`SaveValues`, `Caption`) read like a page's: the
     // report's own `Caption` wins over the request page's
     // (corpus:"Rpt RequestPage Caption").

@@ -158,7 +158,7 @@ impl Lowerer<'_> {
         }
         let (name, local) = match self.res(recv)? {
             Res::Local(n) => (n, true),
-            Res::Global(n) if !self.in_request_page => (n, false),
+            Res::Global(n) if self.is_report_global(n) => (n, false),
             _ => return None,
         };
         let attrs = if local {

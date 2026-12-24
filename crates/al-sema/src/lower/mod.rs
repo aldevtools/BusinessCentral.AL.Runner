@@ -260,6 +260,9 @@ pub(crate) struct Lowerer<'a> {
     /// The globals of the request page of a report, by lowercase name; a trigger of the request page (`in_request_page`)
     /// finds them before the report's own variables.
     request_page_globals: HashMap<String, usize>,
+    /// The names of `request_page_globals` that are also a field of the request page's source table: a control binds the
+    /// field (`request_page_control_names`).
+    request_page_field_names: std::collections::HashSet<String>,
     in_request_page: bool,
     /// The routine's plain names find `request_page_globals` first: a request page's own code (`in_request_page`) or a
     /// routine made for a control of it (`pages::request_page_control_routine`).

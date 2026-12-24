@@ -2121,14 +2121,14 @@ impl Lowerer<'_> {
                     self.run_refusals.insert(why.clone());
                     Err(why)
                 }
-                Some(Res::Global(name)) if !self.in_request_page && self.var_attr_refusal(name, false).is_some() => {
+                Some(Res::Global(name)) if self.is_report_global(name) && self.var_attr_refusal(name, false).is_some() => {
                     let why = self.var_attr_refusal(name, false).unwrap_or_default();
                     self.run_refusals.insert(why.clone());
                     Err(why)
                 }
                 // A WithEvents Timer whose one trigger is Elapsed (`with_events::marker`): only the uses the probe made.
                 Some(Res::Global(name))
-                    if !self.in_request_page
+                    if self.is_report_global(name)
                         && self
                             .global_var_attrs
                             .get(name)
@@ -2143,7 +2143,7 @@ impl Lowerer<'_> {
                 }
                 // An AzureML WithEvents variable with no trigger (`with_events::marker`): only the uses codeunit 2001 makes.
                 Some(Res::Global(name))
-                    if !self.in_request_page
+                    if self.is_report_global(name)
                         && self
                             .global_var_attrs
                             .get(name)
@@ -2186,9 +2186,13 @@ impl Lowerer<'_> {
                 // the file header of corpus:"Probe Page Ext Base Access", Shadow).
                 Some(Res::Global(name)) if name == "rec" && self.declared_rec_slot.is_some() => self.declared_rec_place(n),
                 Some(Res::Global(name)) => self
-                    .sees_request_page_vars
-                    .then(|| self.request_page_globals.get(name))
-                    .flatten()
+                    .request_page_var(name)
+                    // A routine made for a control finds it (the request page's own code always did).
+                    .inspect(|_| {
+                        if !self.in_request_page {
+                            self.assume(al_builtins::assumptions::Assumption::ReportRequestPageOwnVariableControls);
+                        }
+                    })
                     .or_else(|| self.globals.get(name))
                     .map(|i| ir::Place::Global(*i))
                     .ok_or_else(|| format!("implicit variable `{name}` is not lowered yet")),
