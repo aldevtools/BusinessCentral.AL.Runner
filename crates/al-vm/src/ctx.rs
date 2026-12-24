@@ -204,8 +204,8 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        Session::source_option_captions_in_force(self, table)
+    fn source_option_caption_in_force(&self, table: i32, field: i32) -> bool {
+        Session::source_option_caption_in_force(self, table, field)
     }
 
     fn http_send(

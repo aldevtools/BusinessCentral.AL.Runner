@@ -121,14 +121,15 @@ pub enum TextConstFrom {
     TextConst,
 }
 
-/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
-/// field's table (whose app decides whether a translation file gives other captions).
+/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the numbers of the
+/// field's table and of the field (whether a translation file has a unit for its captions).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionedOption {
     pub ordinal: i32,
     pub members: std::sync::Arc<[String]>,
     pub captions: std::sync::Arc<[String]>,
     pub table: i32,
+    pub field: i32,
 }
 
 impl CaptionedOption {

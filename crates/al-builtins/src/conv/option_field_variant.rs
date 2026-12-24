@@ -18,21 +18,23 @@ use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::value::{CaptionedOption, Value};
 
 /// `Variant.FromOptionField#1`: the Option with the source captions (the field's value converted by the lowering), the
-/// field's value as main put it into the Variant (the Option with the member names) and the number of the field's table.
+/// field's value as main put it into the Variant (the Option with the member names) and the numbers of the table and field.
 pub fn from_builtin(a: &[Value]) -> Result<Value, Signal> {
     match a {
         [
             Value::Option(ordinal, captions),
             Value::Option(o, members),
             Value::Integer(table),
+            Value::Integer(field),
         ] if o == ordinal => Ok(Value::CaptionedOption(Box::new(CaptionedOption {
             ordinal: *ordinal,
             members: members.clone(),
             captions: captions.clone(),
             table: *table,
+            field: *field,
         }))),
         _ => unsupported(
-            "Variant.FromOptionField without the field's Option value with captions, with members and its table",
+            "Variant.FromOptionField without the field's Option value with captions, with members, its table and its number",
         ),
     }
 }
@@ -120,7 +122,7 @@ fn same(main: &Result<Value, Signal>, head: &Result<Value, Signal>) -> bool {
 
 /// `Format` builtin `inner` on `args` (`string`: a format string, `System.Format#2`). A `CaptionedOption` first argument
 /// is formatted with its captions in a [`measured_form`], when the source captions are in force
-/// (`Ctx::source_option_captions_in_force`: language 1033, no translation file of it); where the member names give the
+/// (`Ctx::source_option_caption_in_force`: language 1033, no unit for the field in a file of it); where the member names give the
 /// same result, the result is main's and nothing is marked. Every other form, language and value is main's result.
 pub fn format(
     ctx: &mut dyn Ctx,
@@ -135,7 +137,7 @@ pub fn format(
     let c = c.clone();
     args[0] = c.members_value();
     let main = inner(ctx, r.as_deref_mut(), args);
-    if !(measured_form(args, string) && ctx.source_option_captions_in_force(c.table)) {
+    if !(measured_form(args, string) && ctx.source_option_caption_in_force(c.table, c.field)) {
         args[0] = Value::CaptionedOption(c);
         return main;
     }
@@ -161,6 +163,7 @@ mod tests {
             members: Arc::from(vec![" ".to_string(), "Open".into(), "Closed".into()]),
             captions: Arc::from(vec![" ".to_string(), "Open Cap".into(), "Closed Cap".into()]),
             table: 50100,
+            field: 2,
         }))
     }
 

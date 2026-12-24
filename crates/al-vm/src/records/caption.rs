@@ -142,7 +142,12 @@ impl Session {
         if !captioned {
             return None;
         }
-        self.translated_read_refusal(object, || format!("the caption of {} {}", o.kind.label(), o.name))
+        let what = || format!("the caption of {} {}", o.kind.label(), o.name);
+        // A CaptionML keeps the per-file refusal: which entry a reader of it takes beside a file is not measured.
+        if o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")) {
+            return self.translated_read_refusal(object, what);
+        }
+        self.translated_text_refusal(object, &al_ir::xliff_part("Property", "Caption"), what)
     }
 }
 

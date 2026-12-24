@@ -48,6 +48,39 @@ fn family(c: &str) -> String {
     c.split('-').next().unwrap_or(c).to_ascii_lowercase()
 }
 
+/// Whether a translation file of `language` that app `a` ships has a unit `xliff`, or whether that cannot be told (a file that
+/// is not read or could not be read, a language without a known culture). The one question behind every gate that decides
+/// for one text ([`Session::translated_text_refusal`], [`Session::source_option_caption_in_force`]): files of the language
+/// without a unit for a text leave the text as it is without a file (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, a
+/// value without a unit; corpus:"LT EL Evaluate Language" EL_Option_NLD_1043, an OptionCaptionML without one).
+fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
+    if !translates_into(a, language) {
+        return false;
+    }
+    let heads = a.translation_heads();
+    let Some(culture) = crate::platform::culture_name(language) else {
+        return true;
+    };
+    heads.is_empty()
+        || heads.iter().enumerate().any(|(i, f)| {
+            f.error.is_some()
+                || (family(&f.target_language) == family(culture) && {
+                    let file = a.translation_file(i);
+                    file.error.is_some() || file.unit(xliff).is_some()
+                })
+        })
+}
+
+/// The part of an XLIFF id after its object for the property `property` of member `name` of kind `kind` (`Field`,
+/// `EnumValue`): `Field <hash> - Property <hash>`.
+fn member_part(kind: &str, name: &str, property: &str) -> String {
+    format!(
+        "{} - {}",
+        al_ir::xliff_part(kind, name),
+        al_ir::xliff_part("Property", property)
+    )
+}
+
 /// The extension objects (table, page, enum extensions) that extend `base`.
 fn extensions_of<'a>(p: &'a al_ir::Program, base: &'a al_ir::Object) -> impl Iterator<Item = &'a al_ir::Object> {
     p.objects
@@ -170,6 +203,50 @@ impl Session {
         hit.then(|| refusal(&what(), language))
     }
 
+    /// [`Self::translated_read_refusal`] for one text of object `object`: refused only when a file of the language in force may
+    /// have a unit for it ([`Self::text_may_have_unit`]). `None`: the text reads as in an app without a file.
+    /// `part`: the text's XLIFF id after the object (`Property <hash>`, [`member_part`]).
+    pub(crate) fn translated_text_refusal(
+        &self,
+        object: usize,
+        part: &str,
+        what: impl FnOnce() -> String,
+    ) -> Option<String> {
+        let why = self.translated_read_refusal(object, what)?;
+        let language = al_builtins::format::FormatCtx::language(self);
+        self.text_may_have_unit(object, part, language).then_some(why)
+    }
+
+    /// Whether a file of `language` may have a unit ([`may_have_unit`]) for the text `part` of object `object`, under any id
+    /// a file can name it by: the object's own, in the object's app and in the app of each extension; and each extension's,
+    /// for a member it adds or (`Change`) modifies. Which of them BC reads is the step 2 lookup's question.
+    pub(crate) fn text_may_have_unit(&self, object: usize, part: &str, language: i32) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(object) else {
+            return true;
+        };
+        let Some(kind) = al_ir::xliff_object_kind(o.kind) else {
+            return self.app_translates_into(object, language);
+        };
+        let has = |app: u32, xliff: &str| {
+            p.apps
+                .get(app as usize)
+                .is_some_and(|a| may_have_unit(a, language, xliff))
+        };
+        let own = format!("{} - {part}", al_ir::xliff_part(kind, &o.name));
+        if has(o.app, &own) {
+            return true;
+        }
+        o.id.is_some()
+            && extensions_of(p, o).any(|e| {
+                let extension = al_ir::xliff_part(&format!("{kind}Extension"), &e.name);
+                let change = part
+                    .split_once(' ')
+                    .map_or_else(String::new, |(_, rest)| format!("{extension} - Change {rest}"));
+                has(e.app, &own) || has(e.app, &format!("{extension} - {part}")) || has(e.app, &change)
+            })
+    }
+
     /// The measured shape of the table with object index `object` whose caption [`Self::translated_read_refusal`] refuses, for
     /// `Format` of a RecordId; `None` for any other table. Both shapes are a table that declares its own `Caption` and no
     /// `CaptionML`, of which no table extension declares a Caption or CaptionML, measured
@@ -255,12 +332,27 @@ impl Session {
 
     /// The refusal of a read of the caption of field `pos` of table `t` that declares a `Caption` or `CaptionML`.
     pub(crate) fn field_caption_translated(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let ml = self.field_property(t, pos, "CaptionML").is_some();
         if al_builtins::format::FormatCtx::language(self) == 1033
-            || (self.field_property(t, pos, "Caption").is_none() && self.field_property(t, pos, "CaptionML").is_none())
+            || (self.field_property(t, pos, "Caption").is_none() && !ml)
         {
             return None;
         }
-        self.translated_read_refusal(t.object as usize, || {
+        // The runtime's plain read of a CaptionML is its ENU entry, not the entry of the session language: without a unit it
+        // is served only where that entry is read (`caption_ml_without_unit`, `table_filter_captions::field`).
+        if ml {
+            return self.translated_read_refusal(t.object as usize, || {
+                format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
+            });
+        }
+        self.field_caption_unit_refusal(t, pos)
+    }
+
+    /// The refusal of a read of the caption of field `pos` of `t` that a file may have a unit for, whichever property declares
+    /// it.
+    pub(crate) fn field_caption_unit_refusal(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let part = member_part("Field", &t.fields[pos].name, "Caption");
+        self.translated_text_refusal(t.object as usize, &part, || {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
         })
     }
@@ -287,10 +379,20 @@ impl Session {
     /// enum declares a caption the read can see.
     pub(crate) fn enum_caption_refusal(&self, id: u32, ordinal: Option<i32>) -> Option<String> {
         let o = self.engine.program.objects.get(id as usize)?;
+        let language = al_builtins::format::FormatCtx::language(self);
+        let may_be_translated = |v: i32| {
+            let name = o.enum_values.iter().find(|(w, _)| *w == v).map(|(_, n)| n);
+            // A CaptionML value keeps the per-file refusal: its plain read is the ENU entry.
+            o.enum_captions_ml.iter().any(|(w, _)| *w == v)
+                || name.is_none_or(|n| {
+                    self.text_may_have_unit(id as usize, &member_part("EnumValue", n, "Caption"), language)
+                })
+        };
+        self.translated_read_refusal(id as usize, String::new)?;
         let captioned = o
             .enum_captions
             .iter()
-            .any(|(v, c)| !c.is_empty() && ordinal.is_none_or(|w| w == *v));
+            .any(|(v, c)| !c.is_empty() && ordinal.is_none_or(|w| w == *v) && may_be_translated(*v));
         if !captioned {
             return None;
         }
@@ -1008,6 +1110,14 @@ impl Session {
         Ok(unit)
     }
 
+    /// The refusal of a read of the OptionCaption (or OptionCaptionML) of field `pos` of `t` a file may have a unit for.
+    pub(crate) fn option_caption_refusal(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let part = member_part("Field", &t.fields[pos].name, "OptionCaption");
+        self.translated_text_refusal(t.object as usize, &part, || {
+            format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
+        })
+    }
+
     /// [`Self::option_caption_translation`] of field number `field` of table number `table`, for Format and Evaluate: `None`
     /// keeps the source captions (1033, an app without a file of the language).
     pub(crate) fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
@@ -1023,23 +1133,27 @@ impl Session {
                 t.name
             )));
         };
-        let Some(why) = self.translated_read_refusal(t.object as usize, || {
-            format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-        }) else {
+        let Some(why) = self.option_caption_refusal(&t, pos) else {
             return Ok(None);
         };
         self.option_caption_translation(&t, pos, why)
             .map_err(Signal::unsupported)
     }
 
-    /// `Ctx::source_option_captions_in_force`: the language in force is 1033, the language corpus PR 1861 measured
+    /// `Ctx::source_option_caption_in_force`: the language in force is 1033, the language corpus PR 1861 measured
     /// (format-evaluate/OptionEnumTextConversion.al:147-205), and the app of table number `table` ships no translation file of
-    /// 1033 (`app_translates_into`).
-    pub(crate) fn source_option_captions_in_force(&self, table: i32) -> bool {
+    /// 1033 with a unit for the OptionCaption of its field number `field` (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed,
+    /// in an app whose en-US and en-GB files have units for other fields only).
+    pub(crate) fn source_option_caption_in_force(&self, table: i32, field: i32) -> bool {
         let Some(t) = u32::try_from(table).ok().and_then(|n| self.table_def(n)) else {
             return false;
         };
-        al_builtins::format::FormatCtx::language(self) == 1033 && !self.app_translates_into(t.object as usize, 1033)
+        let Some(f) = t.fields.iter().find(|f| i64::from(f.id) == i64::from(field)) else {
+            return false;
+        };
+        let part = member_part("Field", &f.name, "OptionCaption");
+        al_builtins::format::FormatCtx::language(self) == 1033
+            && !self.text_may_have_unit(t.object as usize, &part, 1033)
     }
 
     /// A Label of app `app` whose XLIFF unit is `xliff`, in the language in force (`System.TranslatedText#1` with an id).

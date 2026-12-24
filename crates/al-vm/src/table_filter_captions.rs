@@ -55,7 +55,7 @@ pub(crate) fn field(s: &Session, t: &TableDef, pos: usize) -> (Result<WrittenCap
     let deu = al_builtins::format::FormatCtx::language(s) == 1031
         && !declares("Caption")
         && !declares("CaptionClass")
-        && s.translated_read_refusal(t.object as usize, String::new).is_none();
+        && s.field_caption_unit_refusal(t, pos).is_none();
     if let Some(c) = deu.then(|| entry(s, &s.field_property(t, pos, "CaptionML")?)).flatten() {
         return (Ok(WrittenCaption::Text(c)), Some(Assumption::TablefilterNameForms));
     }

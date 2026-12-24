@@ -205,6 +205,13 @@ pub trait Ctx: FormatCtx {
         false
     }
 
+    /// [`Self::source_option_captions_in_force`] for one field: a file of the language without a unit for the OptionCaption
+    /// of field number `field` leaves the source captions in force.
+    fn source_option_caption_in_force(&self, table: i32, field: i32) -> bool {
+        let _ = field;
+        self.source_option_captions_in_force(table)
+    }
+
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
     /// run of a page). A context without pages lets it raise.
     fn error_text_raise(&self) -> Result<(), Signal> {

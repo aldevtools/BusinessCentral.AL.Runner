@@ -34,7 +34,7 @@ impl Lowerer<'_> {
     /// `value`, the lowered `node`, for a slot of type `target` at `place`: an Option field named directly (not one of its
     /// members), that its own table of this app declares, whose literal OptionCaption has an entry per member, differs from them
     /// and fits its MaxLength, and that no table extension changes, put into a Variant at a measured [`VariantPlace`], carries
-    /// its source captions (`format_option_captions`, the plain form) next to its member names and its table's number; the
+    /// its source captions (`format_option_captions`, the plain form) next to its member names and the table and field number; the
     /// value keeps its ordinal. Every other value, target and place is `value` unchanged.
     pub(crate) fn option_field_into_variant(
         &mut self,
@@ -50,7 +50,7 @@ impl Lowerer<'_> {
         if !(measured_place && matches!(target, Ty::Variant) && node.kind() != SyntaxKind::ScopeExpr) {
             return Ok(value);
         }
-        let Some(table) = self.captioned_field_table(node) else {
+        let Some((table, field)) = self.captioned_field(node) else {
             return Ok(value);
         };
         // The captions only ever add to main's value: a caption the lowering cannot read leaves main's value.
@@ -64,14 +64,15 @@ impl Lowerer<'_> {
                 ir::Arg::Value(captions),
                 ir::Arg::Value(value),
                 ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(table))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(field))),
             ],
             ret_used: true,
         })
     }
 
-    /// The number of the table of the Option field `node` names, when the field is of the measured kind
+    /// The numbers of the table and of the field of the Option field `node` names, when the field is of the measured kind
     /// ([`Self::option_field_into_variant`]); `None` for every other node.
-    fn captioned_field_table(&mut self, node: &SyntaxNode) -> Option<i32> {
+    fn captioned_field(&mut self, node: &SyntaxNode) -> Option<(i32, i32)> {
         let Some((_, super::stmt::OptionCaptions::Caption)) = self.option_field_captions(node) else {
             return None;
         };
@@ -89,7 +90,8 @@ impl Lowerer<'_> {
         if !(same_app && own_field && fits) {
             return None;
         }
-        self.ws.objects[table].id.and_then(|id| i32::try_from(id).ok())
+        let number = self.ws.objects[table].id.and_then(|id| i32::try_from(id).ok())?;
+        Some((number, i32::try_from(field).ok()?))
     }
 
     /// `value`, the lowered argument `node`, converted for a by-value parameter of type `target`, with the captions of
