@@ -305,7 +305,7 @@ pub(super) fn handed_on(
         || facts.writes_any
         || !facts.writes.is_empty()
         || facts.state_writes != 0
-        || keeps_in_an_instance(&lowered.program.objects, &facts, object);
+        || keeps_in_an_instance(lowered, &facts, object);
     if hands_on { carried } else { HitBits::EMPTY }
 }
 
@@ -313,7 +313,8 @@ pub(super) fn handed_on(
 /// codeunit `object`, one of a SingleInstance codeunit, and one that a global of these holds, which the reach names
 /// (`Keeper.Set(1)` on a global `Keeper`). An interface or a Variant may hold an instance of any codeunit. A call on a
 /// global codeunit that writes none of its globals (an `Assert` without state) stores nothing.
-fn keeps_in_an_instance(objects: &[al_ir::Object], facts: &super::written::ReachFacts, object: usize) -> bool {
+fn keeps_in_an_instance(lowered: &super::Lowered, facts: &super::written::ReachFacts, object: usize) -> bool {
+    let objects = &lowered.program.objects;
     let single = |o: usize| al_ir::ObjectFacts::of_properties(&objects[o].properties).single_instance;
     let held_by = |&(o, g): &(usize, usize)| instances_in(&objects[o].globals[g].ty);
     let mut lasts: std::collections::BTreeSet<usize> = (facts.globals_read.iter().chain(&facts.globals_written))
