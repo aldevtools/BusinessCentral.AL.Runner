@@ -64,9 +64,17 @@ impl Session {
         Ok(true)
     }
 
+    /// `New()` on an open page: what is unsaved above the page is stored first, then the page starts the new record.
+    pub(super) fn new_action(&mut self, st: &St) -> Result<Value, Signal> {
+        self.note_typed_card_under_provider_new(st);
+        self.save_unsaved_host_first(st)?;
+        self.insert_untouched_new_host(st)?;
+        self.new_record(st)
+    }
+
     /// `TestPage.New()` (corpus:"Test Page Insert Allowed Tests"/New_OnInsertAllowedFalsePage_IsDenied,
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
-    pub(super) fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
+    fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -710,6 +718,15 @@ impl Session {
             (s.cursor, s.draft, s.dirty)
         };
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
+            return Ok(None);
+        }
+        // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
+        if self.part_takes_no_line(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            let mut s = st.borrow_mut();
+            s.cursor = Cursor::None;
+            s.draft = false;
+            s.dirty = false;
             return Ok(None);
         }
         if draft {
