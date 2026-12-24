@@ -417,33 +417,31 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     assert!(wrote.held_marks.is_none());
 }
 
-/// What a hub codeunit (`later`: one of `hub-login-later-runners`) marks after the held login, whose session is as the
-/// procedure `kept` of `Calls` left it and a login of its own as `fresh` leaves it, with the login tables `changed`: the marks
-/// of every test, and those of a test that touches one of the tables or reads one of the singles.
+/// What a hub codeunit under `isolation` marks after the held login, which left no row of `Login Row` (`row`: an earlier
+/// Disabled codeunit added one since), whose session is as the procedure `kept` of `Calls` left it and a login of its own
+/// on the same data as `fresh` leaves it: the marks of every test, and those of a test that touches one of the tables or
+/// reads one of the singles.
 type HeldMarked = Option<(
     HitBits,
     std::collections::BTreeSet<u32>,
     Option<std::collections::BTreeSet<usize>>,
 )>;
-fn held_marked(later: bool, changed: &[u32], kept: &str, fresh: &str) -> (HitBits, HeldMarked) {
-    use super::held_login::{against_fresh, held_against, held_marks, later_runner_marks};
+fn held_marked(isolation: TestIsolation, row: bool, kept: &str, fresh: &str) -> (HitBits, HeldMarked) {
+    use super::held_login::{against_fresh, held_hits, held_marks, later_runner, later_runner_marks};
     let (l, engine) = super::tests::engine_for(STATE_SRC);
     let (held, calls) = (held(&l), object(&l, "Calls"));
     let after = |call: &str| {
-        let mut s = Session::new(engine.clone());
+        let mut s = with_rows(&l, &engine, if row { &["Login Row"] } else { &[] });
         let at = (l.program.objects[calls].routines.iter()).position(|r| r.name == call);
         let inst = s.instance(calls);
         assert!(s.call(calls, at.expect(call), inst, Vec::new()).is_ok(), "{call}");
+        s.commit_transaction();
         s
     };
     let mut wrote = CompanyOpenWrites::default();
-    let again = Some((after(fresh), CompanyOpenWrites::default()));
-    let against = against_fresh(&mut after(kept), &held, &wrote, again, later);
-    let (against, hits) = held_against(later, changed.iter().copied().collect(), HitBits::EMPTY, against);
-    let isolation = match later {
-        true => TestIsolation::Function,
-        false => TestIsolation::Codeunit,
-    };
+    let (mut session, again) = (after(kept), Some((after(fresh), CompanyOpenWrites::default())));
+    let against = against_fresh(&mut session, &held, &wrote, again, (true, isolation));
+    let hits = held_hits(later_runner(true, isolation), HitBits::EMPTY, &against);
     let hits = later_runner_marks(true, true, isolation, hits);
     let every = held_marks(Some(&held), false, hits, &mut wrote, against);
     (every, wrote.held_marks.map(|m| (m.marks, m.tables, m.singles)))
@@ -451,28 +449,48 @@ fn held_marked(later: bool, changed: &[u32], kept: &str, fresh: &str) -> (HitBit
 
 const STATE_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Add() begin N += 1; end; }
-    codeunit 50103 Calls { procedure Nothing() begin end;
+    codeunit 50103 Calls { var R: Record \"Login Row\"; procedure Nothing() begin end;
         procedure SetsMemo() var M: Codeunit Memo; begin M.Add(); end;
+        procedure AddsRow() begin R.No := 7; R.Insert(); end;
         procedure SetsWorkDate() begin WorkDate(20300102D); end;
         procedure SetsLanguage() begin GlobalLanguage(1031); end; }";
 
 // The rows of the held login and its SingleInstance state are pinned for a later hub codeunit under Disabled or Codeunit
 // isolation (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit
 // whose state a login of its own would leave otherwise carries nothing (a Global Triggers subscriber that counts its asks marked
-// every test that writes a row). Only a table a Disabled codeunit changed marks its readers.
+// every test that writes a row), nor does one that reads a login table no codeunit changed.
 #[test]
-fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_table() {
+fn a_hub_codeunit_with_the_held_image_marks_no_unchanged_login_table_and_no_single() {
+    for isolation in [TestIsolation::Codeunit, TestIsolation::Disabled] {
+        for fresh in ["Nothing", "AddsRow"] {
+            let marked = held_marked(isolation, false, "SetsMemo", fresh);
+            assert_eq!(marked, (HitBits::EMPTY, None), "{fresh}");
+        }
+    }
+}
+
+// A login table an earlier Disabled codeunit changed marks its readers only where a login of the codeunit's own would leave
+// other rows: where it leaves the same ones, a test reads what either gives. The same for Function isolation, whose other
+// differences mark too.
+#[test]
+fn a_changed_login_table_marks_its_readers_only_where_a_login_of_its_own_leaves_other_rows() {
     let (l, _) = super::tests::engine_for(STATE_SRC);
     let (row, memo) = (object(&l, "Login Row") as u32, object(&l, "Memo"));
-    assert_eq!(held_marked(false, &[], "SetsMemo", "Nothing"), (HitBits::EMPTY, None));
     let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let later = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+    let codeunit = |fresh| held_marked(TestIsolation::Codeunit, true, "SetsMemo", fresh);
+    let function = |fresh| held_marked(TestIsolation::Function, true, "SetsMemo", fresh);
+    assert_eq!(codeunit("Nothing"), (HitBits::EMPTY, None));
     assert_eq!(
-        held_marked(false, &[row], "SetsMemo", "Nothing"),
+        codeunit("AddsRow"),
         (HitBits::EMPTY, Some((once, [row].into(), Some(Default::default()))))
     );
-    let later = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
     assert_eq!(
-        held_marked(true, &[row], "SetsMemo", "Nothing"),
+        function("Nothing"),
+        (HitBits::EMPTY, Some((later, Default::default(), Some([memo].into()))))
+    );
+    assert_eq!(
+        function("AddsRow"),
         (HitBits::EMPTY, Some((later, [row].into(), Some([memo].into()))))
     );
 }
@@ -483,9 +501,10 @@ fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_
 fn a_hub_codeunit_with_the_held_image_keeps_the_mark_of_state_no_test_measured() {
     let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
     for call in ["SetsWorkDate", "SetsLanguage"] {
-        assert_eq!(held_marked(false, &[], call, call), (HitBits::EMPTY, None), "{call}");
-        assert_eq!(held_marked(false, &[], "Nothing", call), (once, None), "{call}");
-        assert_eq!(held_marked(false, &[], call, "Nothing"), (once, None), "{call}");
+        let marked = |kept, fresh| held_marked(TestIsolation::Codeunit, false, kept, fresh);
+        assert_eq!(marked(call, call), (HitBits::EMPTY, None), "{call}");
+        assert_eq!(marked("Nothing", call), (once, None), "{call}");
+        assert_eq!(marked(call, "Nothing"), (once, None), "{call}");
     }
 }
 

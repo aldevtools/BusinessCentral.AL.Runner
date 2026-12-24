@@ -1674,10 +1674,11 @@ impl HeldReads {
 /// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
 /// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
 /// runtime/held_login.rs `mark_held_singles`), took a Global Triggers setup of `setups`, or, in the session runner 130450 runs its codeunits in (`session`), read
-/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `mark_held_singles`).
+/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `carried_marks`).
 #[derive(Debug, Clone)]
 pub(crate) struct HeldMarks {
-    /// The tables the logins wrote.
+    /// The tables whose touch marks a test: those whose rows a login of the codeunit's own leaves otherwise
+    /// (runtime/held_login.rs `AgainstFresh::Differs`); where the two were not compared, every table the logins wrote.
     pub tables: BTreeSet<u32>,
     /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
     pub session: bool,

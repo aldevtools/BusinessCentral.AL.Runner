@@ -5,8 +5,8 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
-    login_once_on_hub, own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
+    own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
@@ -267,14 +267,8 @@ fn open_company(
             let mut thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, hits)) = &mut thawed {
-                let changed = match runner {
-                    true => Default::default(),
-                    false => login_changed_tables(&shared, isolation, session),
-                };
-                let later = held_login::later_runner(scratch.hub_leg, isolation);
-                let fresh =
-                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
-                (against, *hits) = held_login::held_against(later, changed, *hits, fresh);
+                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
+                *hits = held_login::held_hits(held_login::later_runner(scratch.hub_leg, isolation), *hits, &against);
             }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
@@ -343,8 +337,8 @@ fn against_fresh_login(
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let data = session.capture_baseline();
     let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let later = held_login::later_runner(scratch.hub_leg, start.steps.isolation);
-    let against = held_login::against_fresh(session, held, wrote, fresh, later);
+    let route = (scratch.hub_leg, start.steps.isolation);
+    let against = held_login::against_fresh(session, held, wrote, fresh, route);
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();

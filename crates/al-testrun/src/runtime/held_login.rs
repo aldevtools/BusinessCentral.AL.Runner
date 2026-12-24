@@ -106,9 +106,10 @@ fn written(w: &crate::install::CompanyOpenWrites) -> std::collections::BTreeSet<
 /// The tables of the run's one login (`held`) whose committed rows are not as it left them, as a codeunit under Codeunit or
 /// Function isolation on the hub meets them after an earlier Disabled codeunit changed them. It reads the current rows
 /// (corpus PR 2432, LgnLoginSecondTable.al:445, :476, :525, :556, :606, :637, :693, :727), which the pinned corpus holds only
-/// for the deletion of every login row (LgnDisabledLoginWrites.al:636): its readers carry an entry ([`held_against`]).
+/// for the deletion of every login row (LgnDisabledLoginWrites.al:636): where a login of the codeunit's own leaves other rows,
+/// their readers carry an entry ([`against_fresh`]).
 /// None under Disabled isolation (LgnDisabledLoginWrites.al:471, :612). Rows with no byte form: every table the login wrote.
-pub(super) fn login_changed_tables(
+fn login_changed_tables(
     held: &al_vm::HeldLogin,
     isolation: TestIsolation,
     session: &mut Session,
@@ -126,23 +127,17 @@ pub(super) fn login_changed_tables(
         .collect()
 }
 
-/// What marks a test that sees what the held login left in a session that took it from its image ([`thaw_held`]): `fresh`
-/// ([`against_fresh`]) and the tables `changed` ([`login_changed_tables`]), and the session's marks `hits` with
-/// `hub-disabled-login-once` where that is something. The codeunits of `hub-login-later-runners` ([`later_runner`]) carry
-/// that entry in place of it ([`later_runner_marks`]).
-pub(super) fn held_against(
+/// The session's marks `hits` with `hub-disabled-login-once` where a test can see what the held login left in a session that
+/// took it from its image ([`thaw_held`]; `against`, [`against_fresh`]). The codeunits of `hub-login-later-runners`
+/// ([`later_runner`]) carry that entry in place of it ([`later_runner_marks`]).
+pub(super) fn held_hits(
     later_runner: bool,
-    changed: std::collections::BTreeSet<u32>,
     hits: al_builtins::assumptions::HitBits,
-    fresh: AgainstFresh,
-) -> (AgainstFresh, al_builtins::assumptions::HitBits) {
-    let against = fresh.with_tables(changed);
+    against: &AgainstFresh,
+) -> al_builtins::assumptions::HitBits {
     match !later_runner && against.marks_a_test() {
-        true => (
-            against,
-            hits.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
-        ),
-        false => (against, hits),
+        true => hits.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
+        false => hits,
     }
 }
 
@@ -236,7 +231,7 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
 /// gave it: the rows an earlier Disabled codeunit committed, which a later codeunit sees whatever the login
 /// (QuCommitIsolation.al:711-760, corpus:"LT QU Disabled B"/QU_D11_NextCodeunitSees), and session state that lasts for
 /// the session (TestCuP7BReader.al:24-37). Not moved, the session keeps them: a login of which the runner noted nothing
-/// (`held_opened` `None`). A later codeunit under Disabled isolation adds its carry mark here ([`carried_mark`]).
+/// (`held_opened` `None`).
 pub(super) fn held_marks(
     held: Option<&al_vm::HeldLogin>,
     own_login: bool,
@@ -304,12 +299,13 @@ pub(super) enum AgainstFresh {
 }
 
 impl AgainstFresh {
-    /// With `more` among the tables that differ, where the two logins were compared.
-    fn with_tables(mut self, more: std::collections::BTreeSet<u32>) -> AgainstFresh {
-        if let AgainstFresh::Differs { tables, .. } = &mut self {
-            tables.extend(more);
+    /// Only the rows of `tables` differ.
+    fn only(tables: std::collections::BTreeSet<u32>) -> AgainstFresh {
+        AgainstFresh::Differs {
+            tables,
+            singles: Default::default(),
+            setups: Default::default(),
         }
-        self
     }
 
     /// Whether a test can see a difference, or it is not known that none can.
@@ -331,8 +327,8 @@ impl AgainstFresh {
 /// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
 ///
 /// On the hub under Disabled or Codeunit isolation (not a [`later_runner`]) only that rest is compared, as no test measured
-/// it across a held login. What else the held login left is pinned: no second login, and its rows as the codeunits before
-/// left them (LgnDisabledLoginWrites.al:377, :404, :471, :546, :612, :636), the AutoIncrement counters
+/// it across a held login, and the rows of the tables an earlier codeunit changed ([`login_changed_tables`]). What else the
+/// held login left is pinned: no second login, and its rows as the codeunits before left them (LgnDisabledLoginWrites.al:377, :404, :471, :546, :612, :636), the AutoIncrement counters
 /// (AutoIncrementAfterLogin.al:493), the SingleInstance globals it set (LgnHeldLoginRunners.al:452) and those its asks of a
 /// Global Triggers setup changed (LmLoginAskCacheTests.al:289), and the setups it asked, which the session does not ask again
 /// (TableTriggerSetupCalls.al:106, :133).
@@ -341,7 +337,7 @@ pub(super) fn against_fresh(
     held: &al_vm::HeldLogin,
     wrote: &crate::install::CompanyOpenWrites,
     fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
-    later_runner: bool,
+    (hub_leg, isolation): (bool, TestIsolation),
 ) -> AgainstFresh {
     let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
         return AgainstFresh::Whole;
@@ -352,37 +348,43 @@ pub(super) fn against_fresh(
     if here != there || !here.opaque.is_empty() {
         return AgainstFresh::Whole;
     }
-    if !later_runner {
-        return AgainstFresh::Differs {
-            tables: Default::default(),
-            singles: Default::default(),
-            setups: Default::default(),
-        };
+    if !later_runner(hub_leg, isolation) {
+        let changed = login_changed_tables(held, isolation, session);
+        // Rows with no byte form: every changed table.
+        return AgainstFresh::only(differing_rows(session, &mut fresh, &changed).unwrap_or(changed));
     }
     let mut tables = written(&opened.wrote);
     tables.extend(written(wrote));
     tables.extend(written(&fresh_wrote));
-    let digests = (
-        crate::login_replay::committed_tables_digest(session.store_mut(), &tables),
-        crate::login_replay::committed_tables_digest(fresh.store_mut(), &tables),
-    );
-    let (Ok(now), Ok(again)) = digests else {
+    // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).
+    let Some(mut differ) = differing_rows(session, &mut fresh, &tables) else {
         return AgainstFresh::Whole;
     };
+    differ.extend(session.auto_increment_tables_differing(&fresh));
     let (kept, left) = (session.single_states(), fresh.single_states());
     let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
     };
-    // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).
-    let mut differ: std::collections::BTreeSet<u32> = (crate::login_replay::differing(&now, &again).into_iter())
-        .map(|(_, t)| *t)
-        .collect();
-    differ.extend(session.auto_increment_tables_differing(&fresh));
     AgainstFresh::Differs {
         tables: differ,
         singles,
         setups: session.setups_differing_from(&fresh),
     }
+}
+
+/// Those of `tables` whose committed rows differ between the two sessions; `None`: a row with no byte form.
+fn differing_rows(
+    a: &mut Session,
+    b: &mut Session,
+    tables: &std::collections::BTreeSet<u32>,
+) -> Option<std::collections::BTreeSet<u32>> {
+    let a = crate::login_replay::committed_tables_digest(a.store_mut(), tables).ok()?;
+    let b = crate::login_replay::committed_tables_digest(b.store_mut(), tables).ok()?;
+    Some(
+        (crate::login_replay::differing(&a, &b).into_iter())
+            .map(|(_, t)| *t)
+            .collect(),
+    )
 }
 
 /// Per SingleInstance codeunit (object index), what the held session holds (`kept`) and what a fresh login left (`left`),
