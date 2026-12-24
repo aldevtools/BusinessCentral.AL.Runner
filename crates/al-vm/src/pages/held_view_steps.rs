@@ -45,21 +45,26 @@ pub(super) enum HeldStep {
     Last,
 }
 
-/// The views the step cells measured, each with one difference from `Plain`; two differences at once are not measured.
+/// The views these steps serve, each with one difference from `Plain`; two differences at once are not measured. Measured and
+/// not served, because the rule does not give what BC does there: a view with a row the table no longer has, a descending
+/// find page, and before the client asked for the row after exactly one load a find page of kind `OtherKey`, `Part` or
+/// `Styled` or with the blank line (corpus PR 2632).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HeldKind {
     /// In the primary key, ascending, without a filter, on a page of its own; OnFindRecord and OnNextRecord both or neither.
     Plain,
-    /// Every filter is one the test set with `TestPage.Filter.SetFilter`.
+    /// One filter, which the test set with `TestPage.Filter.SetFilter`, on the only field of the primary key.
     Filtered,
     /// A list part, the only part of a Card without a source table, without a link.
     Part,
     /// In another key of the table, ascending.
     OtherKey,
-    /// In the primary key, descending.
+    /// In the primary key, descending, without OnFindRecord.
     Descending,
     /// OnFindRecord without OnNextRecord.
     FindAlone,
+    /// A control has a StyleExpr.
+    Styled,
 }
 
 /// Where the client stands: `at` is `None` on the blank line.
@@ -187,12 +192,15 @@ impl Session {
         let one_load = !ended && s.window.holds_one_load();
         let rows = s.window.len();
         drop(s);
-        let ended = ended || (one_load && self.view_row_count(st).is_ok_and(|n| n as usize == rows));
-        if alone && ended { self.held_kind(st) } else { None }
+        let holds = alone
+            && (ended || (one_load && self.view_row_count(st).is_ok_and(|n| n as usize == rows)))
+            && (0..rows).all(|i| matches!(self.held_row_alive(st, i), Ok(true)));
+        if holds { self.held_kind(st, one_load) } else { None }
     }
 
-    /// The measured kind of the list page `st`; `None` keeps the older answers.
-    fn held_kind(&mut self, st: &St) -> Option<HeldKind> {
+    /// The kind of the list page `st`; `None` keeps the older answers. `unread_end`: the client has not asked for the row after
+    /// the last one it holds.
+    fn held_kind(&mut self, st: &St, unread_end: bool) -> Option<HeldKind> {
         let row_triggers = ["onaftergetrecord", "onaftergetcurrrecord"];
         let part = st.borrow().host.is_some();
         let page_type = al_ir::PageType::from_text(if part { "listpart" } else { "list" });
@@ -206,7 +214,11 @@ impl Session {
         }
         let finds = self.declares(st, "onfindrecord");
         let find_alone = finds != self.declares(st, "onnextrecord");
-        let blank = st.borrow().new_line;
+        let styled = self.page_has_control_property(st, "styleexpr");
+        let (blank, on_blank) = {
+            let s = st.borrow();
+            (s.new_line, s.cursor == Cursor::NewLine)
+        };
         let rec = self.page_rec(st);
         let (filtered, other_key, descending) = {
             let r = rec.borrow();
@@ -215,19 +227,25 @@ impl Session {
             }
             (!r.filters.is_empty(), r.key != 0, !r.ascending)
         };
-        let kind = match (part, filtered, other_key, descending, find_alone) {
-            (false, false, false, false, false) => HeldKind::Plain,
-            (false, true, false, false, false) if Self::filtered_by_the_test_only(st, &rec) => HeldKind::Filtered,
-            (true, false, false, false, false) if self.only_part_of_a_bare_card(st) => HeldKind::Part,
-            (false, false, true, false, false) => HeldKind::OtherKey,
-            (false, false, false, true, false) => HeldKind::Descending,
-            (false, false, false, false, true) if finds => HeldKind::FindAlone,
+        let kind = match (part, filtered, other_key, descending, find_alone, styled) {
+            (false, false, false, false, false, false) => HeldKind::Plain,
+            (false, true, false, false, false, false) if self.filtered_by_the_test_only(st, &rec) => HeldKind::Filtered,
+            (true, false, false, false, false, false) if self.only_part_of_a_bare_card(st) => HeldKind::Part,
+            (false, false, true, false, false, false) => HeldKind::OtherKey,
+            (false, false, false, true, false, false) if !finds => HeldKind::Descending,
+            (false, false, false, false, true, false) if finds => HeldKind::FindAlone,
+            (false, false, false, false, false, true) => HeldKind::Styled,
             _ => return None,
         };
-        // The blank line: a plain list, with OnFindRecord too, and a filtered one without it; never with OnNewRecord.
+        let served_unread = !blank && matches!(kind, HeldKind::Plain | HeldKind::Filtered | HeldKind::FindAlone);
+        if finds && unread_end && !served_unread {
+            return None;
+        }
+        // The blank line: a plain list, with OnFindRecord too, a filtered and a styled one without it; never with OnNewRecord.
+        // From the blank line itself only the plain list without OnFindRecord is measured.
         let blank_measured = match kind {
-            HeldKind::Plain => true,
-            HeldKind::Filtered => !finds,
+            HeldKind::Plain => !finds || !on_blank,
+            HeldKind::Filtered | HeldKind::Styled => !finds && !on_blank,
             _ => false,
         };
         if blank && (!blank_measured || self.declares_or_ext_declares(st, "onnewrecord")) {
@@ -239,13 +257,17 @@ impl Session {
         measured.then_some(kind)
     }
 
-    /// Every filter of the view is one the test typed (`PageState::test_filters`).
-    fn filtered_by_the_test_only(st: &St, rec: &Rec) -> bool {
-        let s = st.borrow();
-        rec.borrow()
-            .filters
-            .iter()
-            .all(|f| f.group == 0 && s.test_filters.iter().any(|t| t.field == f.field))
+    /// The view has one filter, which the test typed (`PageState::test_filters`), on the only field of the primary key.
+    fn filtered_by_the_test_only(&self, st: &St, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        let [filter] = r.filters.as_slice() else {
+            return false;
+        };
+        filter.group == 0
+            && self.engine.tables[r.table as usize]
+                .as_ref()
+                .is_some_and(|t| t.keys[0] == [filter.field])
+            && st.borrow().test_filters.iter().any(|t| t.field == filter.field)
     }
 
     /// The host of list part `st` is a Card without a source table and has no other part.
@@ -286,18 +308,6 @@ impl Session {
         }))
     }
 
-    /// Whether the table still has every row the walk goes over: a step over a row deleted since it was read is not measured.
-    fn visited_rows_alive(&mut self, st: &St, visits: &[Visit]) -> Result<bool, Signal> {
-        for visit in visits {
-            if let Visit::Row(i) = *visit
-                && !self.held_row_alive(st, i)?
-            {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    }
-
     /// A list with OnNextRecord that holds exactly one load has not asked for the row after it: the first visit of the last row
     /// or of the blank line reads the last row and asks (`R20;N(1)=0;R20;F(=)=Yes;R20;C20`). With OnAfterGetRecord alone and
     /// without the blank line the row the client stands on is read before (`R19;R20;N(1)=0`). Corpus PR 2632, the 20-row cells.
@@ -308,7 +318,8 @@ impl Session {
         };
         // The open of a descending find list has asked for the end (`R1;N(1)=0;N(-1)=-1;...`).
         let ascending = self.page_rec(st).borrow().ascending;
-        if !unread || !ascending
+        if !unread
+            || !ascending
             || !matches!(visit, Visit::Blank) && visit != Visit::Row(rows - 1)
             || !self.declares(st, "onnextrecord")
         {
@@ -376,7 +387,11 @@ impl Session {
             }
             // A list part: the older answer to GoToKey and to a search from the first row read other rows, so did `Last` on the
             // last row. On the kinds other than `Plain` the older answer to `Last` stands but in another key.
-            HeldStep::GoTo(_) if pos.kind == HeldKind::Part && !finds && (reads_rows || pos.at == Some(0)) && current => false,
+            HeldStep::GoTo(_)
+                if pos.kind == HeldKind::Part && !finds && (reads_rows || pos.at == Some(0)) && current =>
+            {
+                false
+            }
             HeldStep::Last if pos.kind == HeldKind::Part && on_end && current => false,
             HeldStep::Last if pos.kind == HeldKind::OtherKey && on_end && current && pos.rows > 1 => false,
             // A search after Last on exactly one load is measured by the probe only. With the blank line, or without
@@ -472,9 +487,6 @@ impl Session {
             _ => return Ok(None),
         };
         let (walk, _) = held_visits(step, pos);
-        if !self.visited_rows_alive(st, &walk)? {
-            return Ok(None);
-        }
         self.assume_held_step(st, step, pos);
         st.borrow_mut().window.by_last = false;
         for visit in &walk {
@@ -497,9 +509,6 @@ impl Session {
         };
         let step = HeldStep::GoTo(row);
         let (walk, _) = held_visits(step, pos);
-        if !self.visited_rows_alive(st, &walk)? {
-            return Ok(false);
-        }
         self.assume_held_step(st, step, pos);
         st.borrow_mut().window.by_last = false;
         for visit in walk {
@@ -512,18 +521,14 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether a search or GoToRecord right after a GoToKey on a list without OnAfterGetCurrRecord goes over a held view, all of
-    /// whose rows the table still has: the client reads nothing for the GoToKey (corpus PR 2632, the G cells).
-    pub(super) fn held_after_goto(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.holds_view(st) {
-            return Ok(false);
-        }
-        let rows: Vec<Visit> = (0..st.borrow().window.len()).map(Visit::Row).collect();
-        let held = self.visited_rows_alive(st, &rows)?;
+    /// Whether a search or GoToRecord right after a GoToKey on a list without OnAfterGetCurrRecord goes over a held view:
+    /// the client reads nothing for the GoToKey (corpus PR 2632, the G cells).
+    pub(super) fn held_after_goto(&mut self, st: &St) -> bool {
+        let held = self.holds_view(st);
         if held {
             assume(Assumption::LastLongListCode);
         }
-        Ok(held)
+        held
     }
 
     fn held_search(how: PageMethod) -> HeldStep {
@@ -551,7 +556,7 @@ impl Session {
         // The client looks at the row it stands on without a read: a search from the first row that starts there.
         let from_here = step == HeldStep::FindFirst && pos.at == Some(0);
         let noted = self.expression_columns(st, true).contains(&idx);
-        if !self.visited_rows_alive(st, &walk)? || (noted && !self.values_noted(st, idx, from_here, &walk)) {
+        if noted && !self.values_noted(st, idx, from_here, &walk) {
             return Ok(None);
         }
         if from_here && self.held_row_shows(st, 0, idx, noted, wanted)? {
@@ -604,9 +609,6 @@ impl Session {
             return Ok(false);
         };
         let (step, back) = (Self::held_search(how), Visit::Row(row));
-        if !self.visited_rows_alive(st, &[back])? {
-            return Ok(false);
-        }
         if pos.at != Some(row) {
             self.assume_miss(st, step, HeldPosition { at: Some(row), ..pos });
             st.borrow_mut().window.by_last = false;

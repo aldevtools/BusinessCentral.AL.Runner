@@ -2155,13 +2155,18 @@ impl Session {
             if let Some(at) = held {
                 // With OnAfterGetCurrRecord the client steps from the first row to the key one move at a time (pages/lt-ai-list-
                 // corpus:"LT AI List Navigation Order"/GoToRecord_BeforeAnyNavigation_NavCurr `R:R1002;F:==Yes;R:R1002;C:R1002;R:R1003;
-                // ...;C:R1004`). Pinned from the first row onto a later one. Onto the first row while
+                // ...;C:R1004`). Pinned from the first row onto a later one; from another row not. Onto the first row while
                 // standing on it the row is read as by a move (not pinned, kept as before: corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow
                 // List_DeletedByAction_PassThroughFind_OnlyRow does not observe those reads).
                 if self.declares(st, "onaftergetcurrrecord") && at > 0 {
                     let cur = self.row_key(&rec)?;
                     let on_first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
-                    for i in usize::from(on_first)..=at {
+                    if !on_first {
+                        return unsupported(
+                            "GoToKey on a find list with OnAfterGetCurrRecord from a row other than the first (the reads are not pinned)",
+                        );
+                    }
+                    for i in 1..=at {
                         self.read_client_row(st, i)?;
                     }
                     return Ok(Value::Boolean(true));

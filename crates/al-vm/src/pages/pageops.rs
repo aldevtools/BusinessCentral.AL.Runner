@@ -592,7 +592,7 @@ impl Session {
                 | PageMethod::FindFirstField
                 | PageMethod::FindNextField
                 | PageMethod::FindPreviousField
-                    if self.held_after_goto(st)? => {}
+                    if self.held_after_goto(st) => {}
                 _ => {
                     return unsupported(format!(
                         "TestPage.{} right after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)",

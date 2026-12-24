@@ -331,7 +331,7 @@ impl Session {
     }
 
     /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).
-    fn page_has_control_property(&self, st: &St, name: &str) -> bool {
+    pub(super) fn page_has_control_property(&self, st: &St, name: &str) -> bool {
         let engine = self.engine();
         page_of(&engine, st)
             .controls
