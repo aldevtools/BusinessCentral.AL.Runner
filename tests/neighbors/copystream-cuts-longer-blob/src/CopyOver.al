@@ -176,24 +176,6 @@ codeunit 50100 "NB CC Tests"
         Expect(Target, 'XYZ');
     end;
 
-    // Refused: what a stream made before reads beyond the new end is freed memory in BC.
-    [Test]
-    procedure Refused_ReadBeyondTheNewEnd()
-    var
-        Target, Source : Record "NB CC Row";
-        Out: OutStream;
-        Ins, Before : InStream;
-        Part: Text;
-    begin
-        Prepare(Target, Source, Out, Ins);
-        Target.Data.CreateInStream(Before);
-        Before.ReadText(Part, 5);
-        CopyStream(Out, Ins);
-        Before.ReadText(Part);
-        if Part <> '56789abcdef' then
-            Error('found %1', Part);
-    end;
-
     // Kept: writes that are no whole copy.
     [Test]
     procedure Kept_Count()
@@ -326,5 +308,24 @@ codeunit 50100 "NB CC Tests"
         if F.Len() <> 16 then
             Error('found %1', F.Len());
         F.Close();
+    end;
+
+    // Refused: what a stream made before reads beyond the new end is freed memory in BC. Last, as every
+    // test after a refused one is flagged.
+    [Test]
+    procedure Refused_ReadBeyondTheNewEnd()
+    var
+        Target, Source : Record "NB CC Row";
+        Out: OutStream;
+        Ins, Before : InStream;
+        Part: Text;
+    begin
+        Prepare(Target, Source, Out, Ins);
+        Target.Data.CreateInStream(Before);
+        Before.ReadText(Part, 5);
+        CopyStream(Out, Ins);
+        Before.ReadText(Part);
+        if Part <> '56789abcdef' then
+            Error('found %1', Part);
     end;
 }
