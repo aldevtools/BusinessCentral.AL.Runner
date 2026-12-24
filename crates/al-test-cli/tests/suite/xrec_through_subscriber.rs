@@ -1,7 +1,7 @@
 //! The xRec a table or table extension procedure reads when an event subscriber or a codeunit calls it on the record a field
 //! OnValidate hands on as a `var` parameter (al-runner issue 8284). The first test is the reporter's repro, unchanged.
 
-use super::xrec_validate_event::run;
+use super::xrec_validate_event::{run, run_on};
 use al_builtins::assumptions::Assumption;
 
 /// al-runner issue 8284, the reporter's app and tests as written.
@@ -917,4 +917,208 @@ fn measured_chains_share_the_trigger_xrec() {
     }
     assert_eq!(o.len(), 74);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Subscribers that leave out parameters of the event, and a write to xRec in a row of a `DeleteAll(true)`.
+const LEAD: &str = r##"
+codeunit 50190 "LD Log"
+{
+    SingleInstance = true;
+    var
+        M: Text;
+        E: Text;
+    procedure Reset(NewMode: Text) begin M := NewMode; E := ''; end;
+    procedure Mode(): Text begin exit(M); end;
+    procedure Add(T: Text) begin E += T + ';'; end;
+    procedure Take(): Text begin exit(E); end;
+}
+
+table 50190 "LD Row"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Name; Text[20]) { }
+        field(3; Info; Integer)
+        {
+            trigger OnValidate()
+            var
+                L: Codeunit "LD Log";
+                H: Boolean;
+                N: Integer;
+            begin
+                case L.Mode() of
+                    'one': OnOne(Rec, H, N);
+                    'two': OnTwo(Rec, H, N);
+                    'cu': OnCu(Rec, H, N);
+                    'full': OnFull(Rec, H, N);
+                    'other': OnOther(Rec, H, N);
+                    'wide': OnWide(Rec, H, N);
+                    'write':
+                        begin
+                            LogX('V');
+                            xRec.Name := 'W';
+                        end;
+                end;
+            end;
+        }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+    trigger OnInsert()
+    var
+        L: Codeunit "LD Log";
+        H: Boolean;
+        N: Integer;
+    begin
+        if L.Mode() = 'insert' then
+            OnOne(Rec, H, N);
+    end;
+    trigger OnDelete()
+    var
+        L: Codeunit "LD Log";
+        C: Codeunit "LD Cu";
+    begin
+        if L.Mode() <> 'write' then
+            exit;
+        Rec.Name := 'T';
+        Rec.Validate(Info, 7);
+        Rec.LogX('rec');
+        C.Go(Rec);
+    end;
+    procedure LogX(W: Text)
+    var
+        L: Codeunit "LD Log";
+    begin
+        L.Add(W + ' x=' + xRec."Code" + '/' + xRec.Name + ' r=' + Rec."Code" + '/' + Rec.Name);
+    end;
+    [IntegrationEvent(false, false)] local procedure OnOne(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnTwo(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnCu(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnFull(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnOther(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin end;
+    [IntegrationEvent(false, false)] local procedure OnWide(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin end;
+}
+
+codeunit 50191 "LD Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOne', '', false, false)]
+    local procedure One(var Row: Record "LD Row"; var IsHandled: Boolean) begin Row.LogX('one'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnTwo', '', false, false)]
+    local procedure Two(var Row: Record "LD Row") begin Row.LogX('two'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnCu', '', false, false)]
+    local procedure Cu(var Row: Record "LD Row"; var IsHandled: Boolean) var C: Codeunit "LD Cu"; begin C.Go(Row); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnFull', '', false, false)]
+    local procedure Full(var Row: Record "LD Row"; var IsHandled: Boolean; FieldNo: Integer) begin Row.LogX('full'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOther', '', false, false)]
+    local procedure Other(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin Row.LogX('other'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnWide', '', false, false)]
+    local procedure Wide(var Row: Record "LD Row"; var IsHandled: Boolean; var FieldNo: Integer) begin Row.LogX('wide'); end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnBeforeValidateEvent', 'Info', false, false)]
+    local procedure Before(var Rec: Record "LD Row") var L: Codeunit "LD Log"; begin if L.Mode() = 'before' then Rec.LogX('before'); end;
+}
+
+codeunit 50193 "LD Subs 2"
+{
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnOther', '', false, false)]
+    local procedure OtherLeads(var Row: Record "LD Row"; var IsHandled: Boolean) begin end;
+    [EventSubscriber(ObjectType::Table, Database::"LD Row", 'OnWide', '', false, false)]
+    local procedure OnlyTheRecord(var Row: Record "LD Row") begin end;
+}
+
+codeunit 50192 "LD Cu"
+{
+    procedure Go(var Row: Record "LD Row") begin Row.LogX('cu'); end;
+}
+
+codeunit 50194 "LD Tests"
+{
+    Subtype = Test;
+    var
+        L: Codeunit "LD Log";
+    local procedure Check(Expected: Text) var Got: Text; begin Got := L.Take(); if Got <> Expected then Error('got %1', Got); end;
+    local procedure Val(Mode: Text)
+    var
+        R: Record "LD Row";
+    begin
+        R."Code" := 'K1';
+        R.Name := 'S1';
+        R.Insert();
+        L.Reset(Mode);
+        R.Name := 'N';
+        R.Validate(Info, 7);
+        Check(Mode + ' x=K1/N r=K1/N;');
+    end;
+    [Test] procedure Leads_One() begin Val('one'); end;
+    [Test] procedure Leads_OnlyTheRecord() begin Val('two'); end;
+    [Test] procedure Leads_ThroughCodeunit() begin Val('cu'); end;
+    [Test] procedure Leads_OtherSubscriber() begin Val('other'); end;
+    [Test] procedure Leads_InInsertTrigger()
+    var
+        R: Record "LD Row";
+    begin
+        R."Code" := 'K1';
+        R.Name := 'S1';
+        L.Reset('insert');
+        R.Insert(true);
+        Check('one x=K1/S1 r=K1/S1;');
+    end;
+    [Test] procedure All_Full() begin Val('full'); end;
+    [Test] procedure All_OtherDeclaresOnlyTheRecord() begin Val('wide'); end;
+    [Test] procedure All_ValidateEvent() begin Val('before'); end;
+}
+
+codeunit 50195 "LD Delete Tests"
+{
+    Subtype = Test;
+    var
+        L: Codeunit "LD Log";
+    [Test] procedure DeleteAll_NestedValidateWritesXRec()
+    var
+        S: Record "LD Row";
+        R: Record "LD Row";
+        Got: Text;
+    begin
+        S."Code" := 'K1'; S.Name := 'S1'; S.Insert();
+        S."Code" := 'K2'; S.Name := 'S2'; S.Insert();
+        L.Reset('write');
+        R.DeleteAll(true);
+        Got := L.Take();
+        if Got <> 'V x=K1/S1 r=K1/T;rec x=K1/W r=K1/T;cu x=K1/W r=K1/T;V x=K2/S2 r=K2/T;rec x=K2/W r=K2/T;cu x=K2/W r=K2/T;' then
+            Error('got %1', Got);
+    end;
+}
+"##;
+
+/// A subscriber that leaves out trailing parameters of the event, as the reading one or as the other one of the event: the 27
+/// series keeps the refusal (`al_version::xrec_leading_params_measured`), the other series serve it flagged (corpus PR 2020,
+/// merged, not pinned: "LT XHE Hand On Tests"/HandOn_SubscriberLeavesOutOneTrailingParam_CodeunitReadsTriggerXRec and
+/// /HandOn_SubscriberLeavesOutTwoTrailingParams_CodeunitReadsTriggerXRec). One that declares all of them is no shape of the gate.
+#[test]
+fn a_subscriber_that_leaves_out_parameters_is_refused_on_the_27_series_and_flagged_on_the_others() {
+    for bc in ["27.5", "28.5", "29.0"] {
+        let o = run_on(LEAD, "LD Tests", Some(bc));
+        assert_eq!(o.len(), 8, "{bc}");
+        let mut wrong = Vec::new();
+        for (name, outcome, hits) in &o {
+            let ok = match (name.starts_with("Leads_"), bc) {
+                (true, "27.5") => outcome.contains("xRec in a table procedure called through other code"),
+                (true, _) => outcome == "Pass" && hits.contains(&Assumption::XrecInnermostOperation),
+                (false, _) => outcome == "Pass",
+            };
+            if !ok {
+                wrong.push(format!("{bc} {name}: {outcome} {hits:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+}
+
+/// A Validate that OnDelete nests in a row of a `DeleteAll(true)` writes to xRec: every later reader of the row sees it
+/// (measured on BC 28.5, two rows, `Rec.Proc()` and a codeunit).
+#[test]
+fn a_write_in_a_validate_nested_in_a_delete_all_row_stays_in_the_row_xrec() {
+    let o = run(LEAD, "LD Delete Tests");
+    assert_eq!(o.len(), 1);
+    assert_eq!(o[0].1, "Pass", "{:?}", o[0]);
+    assert!(o[0].2.contains(&Assumption::XrecInnermostOperation), "{:?}", o[0].2);
 }

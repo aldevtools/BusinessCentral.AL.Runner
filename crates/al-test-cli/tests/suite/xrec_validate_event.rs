@@ -8,8 +8,14 @@ use al_testrun::isolation::TestIsolation;
 /// Each test of codeunit `codeunit` in `src`, each run alone (`run_codeunit_each_test_alone`): its outcome (debug form) and the assumptions it ran
 /// through.
 pub(crate) fn run(src: &str, codeunit: &str) -> Vec<(String, String, Vec<Assumption>)> {
+    run_on(src, codeunit, None)
+}
+
+/// The same on the BC version `bc` (no target: `None`).
+pub(crate) fn run_on(src: &str, codeunit: &str, bc: Option<&str>) -> Vec<(String, String, Vec<Assumption>)> {
     let l = compile(src);
-    let engine = al_vm::Engine::new(l.program.clone(), blocked(&l));
+    let target = bc.map(|v| al_version::Target::for_bc(al_version::BcVersion::parse(v).unwrap()));
+    let engine = al_vm::Engine::with_target(l.program.clone(), blocked(&l), target);
     let oi = l
         .program
         .objects
