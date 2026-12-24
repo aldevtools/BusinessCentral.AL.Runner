@@ -7,6 +7,7 @@ NFG Tests::Codeunit	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the sa
 NFG Tests::Assign	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the assigned record holds no filters, as on main
 NFG Tests::Xmlport	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
 NFG Tests::Nested	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
+NFG Tests::NestedCopy	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
 NFG Tests::XmlportCopy	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
 NFG Tests::Modify	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; xRec is as on main
 NFG Tests::ModifyUnderGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; xRec is as on main
@@ -41,5 +42,4 @@ NFG By Value Tests::OtherValue	ASSUMED by-value-report-procedure (corpus PR 1450
 NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
 NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is replaced by one that code set in group 2
 NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
-NFG By Value Tests::NestedCopy	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
 NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are main's

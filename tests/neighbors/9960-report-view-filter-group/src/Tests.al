@@ -280,6 +280,19 @@ codeunit 70976 "NFG Tests"
     end;
 
     [Test]
+    procedure NestedCopy()
+    var
+        Rep: Report "NFG Report";
+    begin
+        Seed();
+        Rep.SetMode('nested-copy');
+        Rep.Run();
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; ' +
+            'xml <LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id>; ' +
+            'row 3; row 1; post 2={Status: Released} n=3 key=Kind,Id; ');
+    end;
+
+    [Test]
     procedure Modify()
     var
         Rep: Report "NFG Report";
@@ -763,19 +776,6 @@ codeunit 70980 "NFG By Value Tests"
         Rep.Run();
         // Refused: the text after the hand-off is not measured.
         Verify('');
-    end;
-
-    [Test]
-    procedure NestedCopy()
-    var
-        Rep: Report "NFG Report";
-    begin
-        Seed();
-        Rep.SetMode('nested-copy');
-        Rep.Run();
-        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; ' +
-            'xml <LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id><LineId>1</LineId><Id>1</Id><Id>3</Id><LineId>2</LineId><Id>1</Id><Id>3</Id><LineId>3</LineId><Id>1</Id><Id>3</Id>; ' +
-            'row 3; row 1; post 2={Status: Released} n=3 key=Kind,Id; ');
     end;
 
     [Test]
