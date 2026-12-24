@@ -5,10 +5,12 @@
 //! - AL0124: any of them with its name in quotes, whatever its value.
 //!
 //! The pinned cases set each to `true` on an added key or field; every other form, AL0246 and AL0124 rest on assumption
-//! `table-extension-property-forms`. alc reads the whole app before it judges a plain name, so an error of its syntax, of member
-//! order or a quoted name, leaves no AL0404 and no AL0246 in the app, in whatever object and order they stand (must-not-compile
-//! 5434 and 5436 to 5441), and an AL0404 leaves no AL0246 (5435). The quoted names stand next to the errors of member order and
-//! next to each other, except where alc skips them after the first error of member order ([`Unread`]; 5437, 5440 and 5441).
+//! `table-extension-property-forms`. alc reads the whole app before it judges a plain name: an error of member
+//! order or a quoted name leaves no AL0404 and no AL0246 in the app, in whatever object and order they stand (must-not-compile
+//! 5434 and 5436 to 5441; 5447 to 5468 for each kind of error [`super::member_order`] gives), and an AL0404 leaves no AL0246
+//! (5435). The quoted names stand next to the errors of member order and next to each other, except where alc skips them after
+//! the first error of member order ([`Unread`]; 5437, 5440, 5441, 5464 and 5465). Any other error of syntax does the same in alc.
+//! This check does not read those, so beside one it keeps the diagnostics of the plain names: the app compiles in neither.
 //!
 //! Not judged, as alc gives another error there and none of these: a value that is no boolean literal under a plain name
 //! (AL0220, 5417 and 5426) and the plain name in a `modify` of a field it cannot change (AL0295, AL0356, AL0433, AL0699 or
@@ -45,8 +47,8 @@ struct Found {
 }
 
 impl Found {
-    /// What alc reports: the quoted names, and the plain ones only in an app whose syntax has no error, the first turn of
-    /// them that finds one. `misordered`: member order finds an error in the app.
+    /// What alc reports: the quoted names, and the plain ones only in an app with none of those and no error of member order,
+    /// the first turn of them that finds one. `misordered`: member order finds an error in the app.
     fn reported(self, misordered: bool) -> Vec<Diagnostic> {
         if misordered || !self.quoted.is_empty() {
             self.quoted

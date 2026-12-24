@@ -1,5 +1,5 @@
 //! al-runner issue 11264: the diagnostics for the properties a table extension does not take (AL0404: must-not-compile 1415,
-//! 1491 and 1498; AL0246 and AL0124: 5418 to 5428 of corpus pull request 2640). The cases pin which shapes are refused; these
+//! 1491 and 1498; AL0246 and AL0124: from 5418 on). The cases pin which shapes are refused; these
 //! tests pin where the diagnostic is and what the check leaves alone.
 
 use super::*;
@@ -117,12 +117,14 @@ fn without_the_base_table_only_the_added_field_is_judged() {
 }
 
 /// The compile of app `own` (an extension of [`TABLE`] with `modify(<name>) { AutoIncrement = true; }`), which names `base` and
-/// `named` as dependencies: its codes, and whether it used an implied dependency when `implied` says `named` is one. App
-/// `third` adds field X to the table, and `middle` names `third`.
-fn compile_beside_apps(field: &str, named: &str, implied: bool) -> (Vec<&'static str>, bool) {
+/// `named` as dependencies: its codes, and whether it used an implied dependency when `implied` says `named` are such. App
+/// `third` adds field X and a Moved field L to the table; `middle` names `third` and adds the live field L.
+fn compile_beside_apps(field: &str, named: &[&str], implied: bool) -> (Vec<&'static str>, bool) {
     let own =
         format!("tableextension 50001 E extends T {{ fields {{ modify({field}) {{ AutoIncrement = true; }} }} }}");
-    let third = "tableextension 50000 X extends T { fields { field(50000; X; Integer) { } } }";
+    let third = "tableextension 50000 X extends T { fields { field(50000; X; Integer) { } \
+                 field(50002; L; Integer) { ObsoleteState = Moved; MovedTo = 'middle'; } } }";
+    let middle = "tableextension 50003 M extends T { fields { field(50002; L; Integer) { } } }";
     let app = |id: &str, dependencies: &[&str], src: &str| AppSource {
         id: id.into(),
         name: id.into(),
@@ -130,16 +132,16 @@ fn compile_beside_apps(field: &str, named: &str, implied: bool) -> (Vec<&'static
         files: vec![(format!("{id}.al"), src.to_string())],
     };
     let apps = vec![
-        app("own", &["base", named], &own),
+        app("own", &[&["base"], named].concat(), &own),
         app("base", &[], TABLE),
         app("third", &["base"], third),
-        app("middle", &["base", "third"], "codeunit 50002 M { }"),
+        app("middle", &["base", "third"], middle),
     ];
     let mut kinds = vec![crate::workspace::AppKind::Dependency; apps.len()];
     kinds[0] = crate::workspace::AppKind::Workspace;
     let mut ws = Workspace::load_apps(apps, kinds, &Default::default());
     if implied {
-        ws.set_implied_dependencies(vec![("own".into(), vec![named.into()])]);
+        ws.set_implied_dependencies(vec![("own".into(), named.iter().map(|n| n.to_string()).collect())]);
     }
     let codes = check_workspace(&ws).into_iter().map(|d| d.code).collect();
     (codes, !ws.apps_using_implied_dependencies().is_empty())
@@ -149,16 +151,24 @@ fn compile_beside_apps(field: &str, named: &str, implied: bool) -> (Vec<&'static
 /// dependency (must-not-compile 5429), and an unknown one when it reaches `third` only through `middle` (5430, AL0295).
 #[test]
 fn al0246_needs_an_app_of_the_field_that_the_app_sees() {
-    assert_eq!(compile_beside_apps("X", "third", false).0, vec!["AL0246"]);
-    assert!(compile_beside_apps("X", "middle", false).0.is_empty());
+    assert_eq!(compile_beside_apps("X", &["third"], false).0, vec!["AL0246"]);
+    assert!(compile_beside_apps("X", &["middle"], false).0.is_empty());
+}
+
+/// The live declaration is the field beside a Moved one that the app sees too (must-not-compile 5445). With the Moved one alone
+/// alc gives AL0797 (5427), which is not decided here.
+#[test]
+fn al0246_is_judged_by_the_live_declaration_of_a_moved_field() {
+    assert_eq!(compile_beside_apps("L", &["third", "middle"], false).0, vec!["AL0246"]);
+    assert!(compile_beside_apps("L", &["third"], false).0.is_empty());
 }
 
 /// A field that no app declares records no use of an implied dependency, so the app's tests stay clean passes; one that only
 /// the implied dependency declares does, and has the AL0246 (5446).
 #[test]
 fn a_lookup_that_decides_nothing_uses_no_implied_dependency() {
-    assert_eq!(compile_beside_apps("Missing", "third", true), (vec![], false));
-    assert_eq!(compile_beside_apps("X", "third", true), (vec!["AL0246"], true));
+    assert_eq!(compile_beside_apps("Missing", &["third"], true), (vec![], false));
+    assert_eq!(compile_beside_apps("X", &["third"], true), (vec!["AL0246"], true));
 }
 
 /// alc compiles each app on its own: an error of one leaves the diagnostics of the other.
