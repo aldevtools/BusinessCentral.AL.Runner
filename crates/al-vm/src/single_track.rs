@@ -358,6 +358,12 @@ impl Session {
     #[inline]
     pub(crate) fn single_wrote(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
         self.note_ext_write(inst, g);
+        self.single_modified(inst, g);
+    }
+
+    /// [`Session::single_wrote`] without the note for the stored request page values (`caller_writes.rs`).
+    #[inline]
+    pub(crate) fn single_modified(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
         if self.si_track.is_none() || !inst.borrow().single {
             return;
         }
@@ -376,10 +382,11 @@ impl Session {
         self.single_wrote_slow(inst, g, true);
     }
 
-    /// [`Session::single_wrote`] for the value `v` that a `var` parameter hands back to global `g` of `inst`.
+    /// [`Session::single_wrote`] for the value `v` that a `var` parameter hands back to global `g` of `inst`. `may_write`: see
+    /// `note_ext_write_back`.
     #[inline]
-    pub(crate) fn single_wrote_by_var(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) {
-        self.note_ext_write_back(inst, g, v);
+    pub(crate) fn single_wrote_by_var(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
+        self.note_ext_write_back(inst, g, v, may_write);
         if self.si_track.is_some() && inst.borrow().single {
             self.single_wrote_slow(inst, g, true);
         }
@@ -413,7 +420,7 @@ impl Session {
     /// [`Session::single_written`].
     #[inline]
     pub(crate) fn single_wrote_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) -> bool {
-        self.note_ext_write_back(inst, g, v);
+        self.note_ext_write_back(inst, g, v, true);
         if self.si_track.is_none() || !inst.borrow().single {
             return false;
         }

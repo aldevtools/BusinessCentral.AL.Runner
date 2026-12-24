@@ -422,7 +422,7 @@ impl<'a> Compiler<'a> {
             if let ir::Arg::Ref(ir::Place::Global(g)) = a {
                 self.emit(Op::SingleWrite {
                     i: *g as u32,
-                    kind: SingleWriteKind::Modify,
+                    kind: SingleWriteKind::VarArg,
                 });
             }
         }

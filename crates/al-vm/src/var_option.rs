@@ -208,7 +208,8 @@ pub(crate) enum Store {
     AssignVarSection,
     /// The value a procedure's or an event publisher's `var` parameter hands back to its argument (`Session::write_back`).
     /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
-    CallBack { var_recordref: bool },
+    /// `may_write`: false where the callee is known to leave the parameter as it is (`Session::ext_write_possible`).
+    CallBack { var_recordref: bool, may_write: bool },
     /// A builtin's write-back of its `var` argument.
     Builtin(BuiltinId),
 }

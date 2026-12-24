@@ -981,7 +981,8 @@ impl Session {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
             self.marked_wrote(inst);
-            self.single_wrote_by_var(inst, *g, &f.locals[*slot]);
+            // Whether the frame wrote its parameter at all is judged when the parameter goes back to the caller.
+            self.single_wrote_by_var(inst, *g, &f.locals[*slot], false);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
         }
@@ -1349,7 +1350,8 @@ impl Session {
                 let var_recordref = r.locals.get(i).is_some_and(|l| {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
-                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
+                let may_write = self.ext_write_possible(callee, i);
+                self.write_back(p, v, f, Store::CallBack { var_recordref, may_write })?;
             }
         }
         Ok(())
@@ -1894,8 +1896,8 @@ impl Session {
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = match how {
             Store::Builtin(_) => self.single_wrote_back(&f.instance, i, &v),
-            Store::CallBack { .. } => {
-                self.single_wrote_by_var(&f.instance, i, &v);
+            Store::CallBack { may_write, .. } => {
+                self.single_wrote_by_var(&f.instance, i, &v, may_write);
                 true
             }
             _ => {
@@ -2225,7 +2227,11 @@ impl Session {
             ir::Place::ExtGlobal(e, i) => {
                 let ext = self.sibling_instance(f, *e)?;
                 self.alias_access_of(&ext, *i, f)?;
-                self.note_ext_write_back(&ext, *i, &v);
+                match how {
+                    Store::CallBack { may_write, .. } => self.note_ext_write_back(&ext, *i, &v, may_write),
+                    Store::Builtin(_) => self.note_ext_write_back(&ext, *i, &v, true),
+                    _ => self.note_ext_write(&ext, *i),
+                }
                 let mut b = ext.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,

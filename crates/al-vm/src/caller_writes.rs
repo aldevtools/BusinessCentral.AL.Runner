@@ -10,7 +10,8 @@ use std::rc::{Rc, Weak};
 pub(crate) struct ExtWrites {
     pub(crate) inst: Weak<RefCell<Instance>>,
     slots: HashSet<usize>,
-    /// Slots that got back the value they held, from a `var` argument or a builtin: nobody sees whether code wrote it.
+    /// Slots that got back the value they held, from a `var` argument the callee may write or a builtin: nobody sees whether code
+    /// wrote it.
     unsure: HashSet<usize>,
 }
 
@@ -92,29 +93,37 @@ impl Session {
     }
 
     /// `note_ext_write` where only the value `v` that comes back is seen: a procedure's or a subscriber's `var` parameter, a
-    /// builtin's write-back. Another value than the global holds is a write; the same value may be one (`ExtWrite::Unsure`).
+    /// builtin's write-back. Another value than the global holds is a write; the same value may be one (`ExtWrite::Unsure`) where
+    /// the callee `may_write` the parameter, and is none where it does not.
     #[inline]
-    pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) {
+    pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
         if !self.report.ext_writes.is_empty() {
-            self.note_ext_write_slow(inst, g, Some(v));
+            self.note_ext_write_slow(inst, g, Some((v, may_write)));
         }
+    }
+
+    /// Whether `callee` may write its parameter `slot`, asked only while writes are noted.
+    #[inline]
+    pub(crate) fn ext_write_possible(&self, callee: (usize, usize), slot: usize) -> bool {
+        !self.report.ext_writes.is_empty() && !self.leaves_parameter(callee, slot)
     }
 
     #[cold]
     #[inline(never)]
-    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, back: Option<&Value>) {
+    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, back: Option<(&Value, bool)>) {
         let of = Rc::as_ptr(inst);
         let Some(w) = self.report.ext_writes.iter_mut().find(|w| w.inst.as_ptr() == of) else {
             return;
         };
-        let same = back.is_some_and(|v| {
-            let held = inst.borrow().globals[g].clone();
-            Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(v))
-        });
-        if same {
-            w.unsure.insert(g);
-        } else {
-            w.slots.insert(g);
+        match back {
+            Some((v, may_write)) if Self::same_value(&inst.borrow().globals[g], v) => {
+                if may_write {
+                    w.unsure.insert(g);
+                }
+            }
+            _ => {
+                w.slots.insert(g);
+            }
         }
     }
 

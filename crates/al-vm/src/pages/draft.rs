@@ -474,7 +474,11 @@ impl Session {
         a.len() == b.len()
             && a.iter()
                 .zip(b)
-                .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
+                .all(|(x, y)| Self::same_value(x, y))
+    }
+
+    pub(crate) fn same_value(x: &Value, y: &Value) -> bool {
+        ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false)
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
