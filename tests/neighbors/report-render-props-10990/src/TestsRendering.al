@@ -34,7 +34,10 @@ codeunit 97740 "NBR Rendering Tests"
     [Test]
     procedure MissingExtWord_Runs()
     begin
-        Report.RunModal(Report::"NBR Missing Ext Word", false);
+        // Corpus PR 2674, MissingLayoutFile_ExtWordProperty_SameAsExistingFile: BC raises ReportNoLayout.
+        asserterror Report.RunModal(Report::"NBR Missing Ext Word", false);
+        if StrPos(GetLastErrorText(), 'does not have a valid layout') = 0 then
+            Error('other error: %1', GetLastErrorText());
     end;
 
     [Test]
