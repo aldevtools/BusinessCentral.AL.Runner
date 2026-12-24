@@ -224,13 +224,13 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
     let [top, rest @ ..] = report.items.as_slice() else {
         return false;
     };
-    let columns = report.items.iter().flat_map(|i| &i.columns);
+    let mut columns = report.items.iter().flat_map(|i| &i.columns);
     !rest.is_empty()
         && top.parent.is_none()
         && app_table_without_type(program, top)
         && only(&top.stated_properties, TOP)
         && rest.iter().all(below)
-        && columns.into_iter().all(|c| {
+        && columns.all(|c| {
             only(&c.stated_properties, &["includecaption"]) && c.unsupported.is_none() && c.value_unsupported.is_none()
         })
         && report.on_post.is_none()
