@@ -27,18 +27,15 @@ impl Session {
     /// Whether `st` is a page variable whose page ran modally, was closed by a TestPage handler on no row, and now hands
     /// its selection: the record takes the filter on the blank key, as for a page on the blank record.
     pub(super) fn selection_after_close_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let closed = {
+        let (closed, looked_up) = {
             let s = st.borrow();
-            !s.open
+            let closed = !s.open
                 && s.modal_run == ModalRun::Variable
                 && s.host.is_none()
                 // Invoked by the TestPage handler, or left open by it. A Page-typed handler's page never opened.
                 && matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
-                && s.cursor == Cursor::None
-        };
-        let looked_up = {
-            let s = st.borrow();
-            s.lookup && s.lookup_kind == LookupKind::Variable
+                && s.cursor == Cursor::None;
+            (closed, s.lookup && s.lookup_kind == LookupKind::Variable)
         };
         let measured = closed
             && (looked_up && self.measured_no_row_page(st, ir::PageType::Worksheet)?
