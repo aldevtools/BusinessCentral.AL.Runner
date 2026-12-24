@@ -134,7 +134,8 @@ pub(super) fn outcome(t: &str, f: &ControlFormat) -> Typed {
         }
         // A sign or a digit after a word that is read is measured for `today!` only.
         let other = day_word && after != "!"
-            || designator(letters).is_some()
+            // `a/b/c` and `P5` are measured, `a5` is not.
+            || designator(letters).is_some_and(|d| d != "p") && after.contains(|c: char| c.is_ascii_digit())
             || is_month(letters)
             || letters.eq_ignore_ascii_case("z");
         return if other { Typed::Other } else { Typed::NotEvaluated };

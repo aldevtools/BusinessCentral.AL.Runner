@@ -361,6 +361,8 @@ mod tests {
                 &[
                     "noon",
                     "not a datetime",
+                    "P5",
+                    "a/b/c",
                     "today!",
                     "am 5",
                     "t noon",
