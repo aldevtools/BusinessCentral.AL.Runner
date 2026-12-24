@@ -277,6 +277,7 @@ impl Session {
             blob_sources: _,
             // Install code gives its marks to the tables it wrote (`Session::mark_tables_written_by`); the rows carry them:
             // `Baseline::marked_tables`.
+            record_marks: _,
             table_marks: _,
             row_marks: _,
             // Checked (`not_as_new_why`).

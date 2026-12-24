@@ -387,7 +387,7 @@ fn run_login(
     let (lowered, isolation, observed, moved) = (steps.lowered, steps.isolation, steps.observed, steps.moved_in);
     let disabled = isolation == TestIsolation::Disabled;
     let engine = session.engine.clone();
-    session.take_kept_hit_bits();
+    al_builtins::assumptions::clear_hits();
     let (flags, check) = (scratch.flags, scratch.flags.login_replay_check());
     // Al-runner issue 8211: what the login can read, before it runs (the key of a login start, or of the check). Only a
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
@@ -1143,7 +1143,7 @@ fn run_codeunit_inner(
                         session.last_error = Default::default();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
-                        al_builtins::assumptions::add_hit_bits(session.kept_table_marks());
+                        al_builtins::assumptions::add_hit_bits(session.kept_record_marks());
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.

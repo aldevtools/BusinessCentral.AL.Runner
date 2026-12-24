@@ -2,10 +2,12 @@
 //!
 //! `Tables` is the one place where a table's object index becomes its definition, so the assumption of
 //! `ir::Program::assumed_tables` is marked here: a relation, a FlowField, a query, a rename and a RecordRef all look
-//! the definition up. A record state is made without that look-up, so `Session::fresh_record` calls `Tables::mark` itself.
-//! A mark is never dropped while the session lives: it keeps it for its later tests. What goes on to another session are
-//! rows, so there the mark stays with the tables that were written (`RowMarks`), and a test that touches one carries it.
-//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::take_kept_hit_bits`, `Session::mark_tables_written_by`.
+//! the definition up. A record state is made without that look-up, so `Session::fresh_record` calls `Session::mark_record_of`.
+//! A later test of the session starts with the marks of the tables a record was made for, for a global may hold the record.
+//! What install code, a Disabled codeunit, OnRun and the login leave are rows: there the marks stay with the tables that were
+//! written (`RowMarks`), and a test that touches one carries them.
+//! Entry points: `Index`, `Tables::get`, `Session::mark_record_of`, `Session::take_kept_hit_bits`,
+//! `Session::mark_tables_written_by`.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, hit_bits, take_hit_bits, take_hits};
@@ -49,6 +51,13 @@ impl Tables {
         }
     }
 
+    /// The marks of the table with object index `i`.
+    #[inline]
+    fn marks_of(&self, i: u32) -> HitBits {
+        let own = self.assumed().iter().filter(|&&(t, _)| t == i);
+        own.fold(HitBits::EMPTY, |marks, &(_, a)| marks.with(a))
+    }
+
     /// The assumed tables, by object index, ascending.
     pub(crate) fn assumed(&self) -> &[(u32, Assumption)] {
         self.assumed.as_deref().unwrap_or_default()
@@ -76,15 +85,17 @@ fn add_marks(on: &mut RowMarks, tables: BTreeSet<u32>, marks: HitBits) {
 
 impl Session {
     /// Runs `routine`, install code: the tables it changed carry the marks of the assumed tables it used, and nothing else
-    /// does. Its hits stay in the thread, for the note of the run.
+    /// does: no global of install code reaches a test (`install_left.rs`). Its hits stay in the thread, for the note of the
+    /// run.
     pub fn mark_tables_written_by<T>(&mut self, routine: impl FnOnce(&mut Session) -> T) -> T {
-        let before = take_hit_bits();
+        let (before, records) = (take_hit_bits(), self.record_marks);
         let counter = self.store.change_counter();
         let out = routine(self);
         let marks = self.engine.tables.own(hit_bits());
         if marks != HitBits::EMPTY {
             add_marks(&mut self.row_marks, self.store.tables_changed_since(counter), marks);
         }
+        self.record_marks = records;
         add_hit_bits(before);
         out
     }
@@ -114,10 +125,17 @@ impl Session {
         facts.is_some_and(|f| !f.assumed.is_empty()) || !self.row_marks.is_empty()
     }
 
-    /// The hits of the part of the run that ended ([`take_hit_bits`]), those of an assumed table kept: the runner takes its
-    /// marks between two parts only through this and [`Session::take_test_marks`]. A record of an assumed table can stay in
-    /// a global of the codeunit or of a single instance, and a later read of its fields looks no definition up: the marks of
-    /// such a table stay for the later tests ([`Session::kept_table_marks`]) and move with the single instances.
+    /// A record state of `table` is made: a use of the table. The record can stay in a global of the codeunit or of a single
+    /// instance, and a later read of its fields looks no definition up: the marks stay for the later tests
+    /// ([`Session::kept_record_marks`]) and move with the single instances.
+    pub(crate) fn mark_record_of(&mut self, table: u32) {
+        self.engine.tables.mark(table as usize);
+        self.record_marks = self.record_marks | self.engine.tables.marks_of(table);
+    }
+
+    /// The hits of the part of the run that ended ([`take_hit_bits`]), those of an assumed table kept for the rows the session
+    /// leaves (`Session::marked_tables_now`): the runner takes its marks between two parts only through this and
+    /// [`Session::take_test_marks`].
     pub fn take_kept_hit_bits(&mut self) -> HitBits {
         self.keep_table_marks();
         take_hit_bits()
@@ -139,8 +157,8 @@ impl Session {
     }
 
     /// The marks a later test of the session starts with.
-    pub fn kept_table_marks(&self) -> HitBits {
-        self.table_marks
+    pub fn kept_record_marks(&self) -> HitBits {
+        self.record_marks
     }
 }
 

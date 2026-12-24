@@ -1306,7 +1306,9 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
-    /// The marks of assumed tables a later test of the session starts with (`tables.rs`).
+    /// The marks of assumed tables a record was made for: a later test of the session starts with them (`tables.rs`).
+    pub(crate) record_marks: al_builtins::assumptions::HitBits,
+    /// The marks of every assumed table the session used, for the rows it leaves (`tables.rs`).
     pub(crate) table_marks: al_builtins::assumptions::HitBits,
     /// The marks of assumed tables on the rows of the session's data (`tables.rs`).
     pub(crate) row_marks: tables::RowMarks,
@@ -1760,6 +1762,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
+            record_marks: al_builtins::assumptions::HitBits::EMPTY,
             table_marks: al_builtins::assumptions::HitBits::EMPTY,
             row_marks: Default::default(),
             error_scopes: Default::default(),
