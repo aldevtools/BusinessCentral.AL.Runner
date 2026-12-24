@@ -2175,10 +2175,22 @@ pub struct Slot {
     /// `temp_blob_impl_field` (the repro of al-runner issue 9322 declares the record without it).
     #[serde(default)]
     pub declared_temporary: bool,
-    /// The declared type could not be lowered: `ty` is only a placeholder. Read by al-vm `procedures_named`, for which such
-    /// a parameter is not a Variant.
+    /// What `ty` does not say about the declared type. Read by al-vm `procedures_named`.
     #[serde(default)]
-    pub type_not_lowered: bool,
+    pub declared_type: DeclaredType,
+}
+
+/// What the type of a [`Slot`] of a routine does not say about the type its source declares.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DeclaredType {
+    /// Nothing, or a difference nothing reads yet (a platform option type of a local variable).
+    #[default]
+    AsLowered,
+    /// The declared type could not be lowered: `Slot::ty` is only a placeholder.
+    NotLowered,
+    /// The option type of the platform with this name. `Slot::ty` only has its members, like the type of an `Option` variable
+    /// that lists the same ones.
+    PlatformOption(String),
 }
 
 impl Slot {
@@ -2194,7 +2206,7 @@ impl Slot {
             locked_label: false,
             label: false,
             declared_temporary: false,
-            type_not_lowered: false,
+            declared_type: DeclaredType::AsLowered,
         }
     }
 }

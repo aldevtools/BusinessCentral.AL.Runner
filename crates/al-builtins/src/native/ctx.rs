@@ -23,8 +23,8 @@ pub enum CodeunitShape {
     OnRunOrTableNo,
     /// A compiled codeunit that declares `Subtype = Test`.
     Test,
-    /// Any other codeunit, and why it is not `Normal`: it declares another `Subtype` (also `Normal`), or it is a
-    /// dependency shell that was not compiled.
+    /// Any other codeunit, and why it is not `Normal`: it declares another `Subtype` (also `Normal`), it sets
+    /// `SingleInstance`, `EventSubscriberInstance` or `Access = Internal`, or it is a dependency shell that was not compiled.
     Other(&'static str),
 }
 
@@ -45,8 +45,16 @@ pub enum ProcedureLookup {
 pub struct DeclaredProcedure {
     pub name: String,
     pub local: bool,
-    /// The parameter types; `None` for a procedure that was not compiled.
-    pub parameters: Option<Vec<crate::value::RtType>>,
+    /// The parameters; `None` for a procedure that was not compiled or has a parameter whose type was not.
+    pub parameters: Option<Vec<DeclaredParameter>>,
+}
+
+/// The type of a parameter of a [`DeclaredProcedure`].
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DeclaredParameter {
+    pub ty: crate::value::RtType,
+    /// The name of the platform's option type it declares; `ty` only has the members.
+    pub platform_option: Option<String>,
 }
 
 impl CodeunitShape {

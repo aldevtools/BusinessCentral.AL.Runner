@@ -95,7 +95,7 @@ impl Lowerer<'_> {
                 lw.reasons.push(format!("`{name}`: {e}"));
                 lw.locals.insert(name.to_lowercase(), locals.len());
                 locals.push(ir::Slot {
-                    type_not_lowered: true,
+                    declared_type: ir::DeclaredType::NotLowered,
                     ..ir::Slot::new(name, RtType::Variant)
                 });
             }
@@ -106,6 +106,13 @@ impl Lowerer<'_> {
             mock_value.push(mock);
             by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
+            // `Ty` keeps only the members of some platform types (`PromptMode`, `TextEncoding`), so the name is read here.
+            if let (Some(slot), Some(name)) = (locals.last_mut(), p.type_ref().map(|t| t.type_name()))
+                && matches!(slot.ty, RtType::Option(_))
+                && !name.eq_ignore_ascii_case("Option")
+            {
+                slot.declared_type = ir::DeclaredType::PlatformOption(name.to_string());
+            }
         }
         let params = locals.len();
         self.var_params.clone_from(&by_var);

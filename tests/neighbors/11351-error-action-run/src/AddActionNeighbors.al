@@ -224,7 +224,6 @@ codeunit 78620 "NB AddAction Tests"
         Check(78659, 'Run', '', '');
     end;
 
-    // The runner refuses the next two, so they are last: a test after a refused one is flagged.
     [Test]
     procedure Names_VerbosityParameter()
     begin

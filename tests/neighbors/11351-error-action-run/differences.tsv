@@ -1,5 +1,5 @@
 # key	entry
-NB AddAction Tests::LongerName_Glued	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_NoTableNo_AssertError
+NB AddAction Tests::LongerName_Glued	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::LongerName_Space	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Members_CompareToLocalPublisher	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Members_CompareToText	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
@@ -9,11 +9,11 @@ NB AddAction Tests::Members_ToStringOwn	ASSUMED errorinfo-add-action-own-procedu
 NB AddAction Tests::Members_ToStringPublisher	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Members_WithDescription	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Names_None	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_NoSuchMethod
-NB AddAction Tests::Names_OptionParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod
-NB AddAction Tests::Names_OptionWithVerbosityMembers	REFUSED ErrorInfo.AddAction with the method 'OfUserVerbosity' on codeunit 78632
+NB AddAction Tests::Names_OptionParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod (a parameter type that takes no error; the answer of main is unchanged)
+NB AddAction Tests::Names_OptionWithVerbosityMembers	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod (a parameter type that takes no error; the answer of main is unchanged)
 NB AddAction Tests::Names_OrdinalOrder	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
-NB AddAction Tests::Names_TextParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod
-NB AddAction Tests::Names_VerbosityParameter	REFUSED ErrorInfo.AddAction with the method 'OfVerbosity' on codeunit 78632
+NB AddAction Tests::Names_TextParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod (a parameter type that takes no error; the answer of main is unchanged)
+NB AddAction Tests::Names_VerbosityParameter	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Overloads_ArrayThenErrorInfo	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Overloads_ErrorInfoThenArray	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
 NB AddAction Tests::Overloads_TextThenErrorInfo	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)

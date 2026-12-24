@@ -653,9 +653,17 @@ impl al_builtins::native::Ctx for Session {
             .routines
             .iter()
             .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-        let table_no = obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("TableNo"));
+        let sets = |p: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(p));
+        // Codeunit Math declares `Access = Public` (corpus:"LT EnT ErrorInfo Run Action"/RunCell_SystemApplicationCodeunit).
+        let internal =
+            |(k, v): &(String, String)| k.eq_ignore_ascii_case("Access") && !v.trim().eq_ignore_ascii_case("Public");
+        let other_property =
+            sets("SingleInstance") || sets("EventSubscriberInstance") || obj.properties.iter().any(internal);
         match crate::transactions::declared_subtype(&obj.properties) {
-            None if on_run == table_no => CodeunitShape::Normal { on_run },
+            None if other_property => CodeunitShape::Other(
+                "a codeunit that sets SingleInstance, EventSubscriberInstance or Access = Internal",
+            ),
+            None if on_run == sets("TableNo") => CodeunitShape::Normal { on_run },
             None => CodeunitShape::OnRunOrTableNo,
             Some(s) if s.eq_ignore_ascii_case("Test") => CodeunitShape::Test,
             Some(_) => CodeunitShape::Other("a codeunit that declares a Subtype"),
@@ -674,7 +682,15 @@ impl al_builtins::native::Ctx for Session {
             // A routine that nothing reached or that was refused is lowered without parameters and position.
             parameters: (r.params > 0 || r.pos != al_ir::NO_POS)
                 .then(|| {
-                    let one = |s: &al_ir::Slot| (!s.type_not_lowered).then(|| s.ty.clone());
+                    let one = |s: &al_ir::Slot| {
+                        let platform_option = match &s.declared_type {
+                            al_ir::DeclaredType::NotLowered => return None,
+                            al_ir::DeclaredType::PlatformOption(name) => Some(name.clone()),
+                            al_ir::DeclaredType::AsLowered => None,
+                        };
+                        let ty = s.ty.clone();
+                        Some(al_builtins::native::DeclaredParameter { ty, platform_option })
+                    };
                     r.locals[..r.params].iter().map(one).collect()
                 })
                 .flatten(),

@@ -374,14 +374,6 @@ pub fn kind_of(members: &[String]) -> Option<&'static str> {
     .find(|name| same(members_static(name)))
 }
 
-/// Whether `members` are the ones of the platform option type `name` (case does not matter). A user option with exactly these
-/// members counts too.
-pub fn is_named(members: &[String], name: &str) -> bool {
-    kind_of(members).is_some_and(|k| k.eq_ignore_ascii_case(name))
-        || self::members(name)
-            .is_some_and(|known| members.len() == known.len() && members.iter().zip(known).all(|(a, b)| a == b))
-}
-
 /// Whether `members` belong to a platform option or enum this module lists (also the ones `kind_of` does not tell apart), as opposed to an
 /// option a variable or a table field of the app declares.
 pub fn is_platform(members: &[String]) -> bool {

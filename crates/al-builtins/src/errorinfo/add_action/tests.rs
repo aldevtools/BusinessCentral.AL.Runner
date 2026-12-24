@@ -1,7 +1,9 @@
 //! The name rule and the parameter types of `check`. What a call answers is tested with AL code in
 //! `crates/al-vm/tests/language/error_info_add_action.rs`.
 
-use super::{Parameter, REFUSED_OPTION_TYPES, names, parameter};
+use super::{Parameter, UNKNOWN_OPTION_TYPES, names, parameter};
+use crate::library_kind::LibraryKind;
+use crate::native::DeclaredParameter;
 use crate::sysenum;
 use crate::value::RtType;
 
@@ -20,6 +22,7 @@ fn a_longer_name_counts_after_a_space_an_underscore_or_a_quote() {
         ("Foo_Bar", "Foo"),
         ("_Koo", "_Koo"),
         ("Größe", "größe"),
+        ("Öl", "öl"),
     ] {
         assert!(names(declared, method), "{declared} by {method}");
     }
@@ -43,28 +46,33 @@ fn a_longer_name_counts_after_a_space_an_underscore_or_a_quote() {
     }
 }
 
-/// corpus PR 2753: the 20 option types of ErrorInfo_AddAction_OptionTypeParameter_*, and the option types of codeunit
-/// "ERR AddAct Run Others".
+/// The option types this module names are ones the front end knows as platform types, and a user Option with the members of one
+/// is none of them.
 #[test]
-fn the_platform_option_types_bc_refuses_are_told_from_the_ones_it_passes_over() {
-    let of = |name: &str| sysenum::option_members(name).map(|m| parameter(&RtType::Option(m.into())));
-    for name in REFUSED_OPTION_TYPES {
-        // PromptMode has no list under its name: a parameter of it is `LibraryKind::Other`.
-        let of_name = of(name).unwrap_or_else(|| parameter(&RtType::Library(name.into())));
-        assert_eq!(of_name, Parameter::Refused, "{name}");
+fn a_platform_option_type_is_known_by_its_name_and_not_by_its_members() {
+    let of = |ty: RtType, name: Option<&str>| {
+        parameter(&DeclaredParameter {
+            ty,
+            platform_option: name.map(Into::into),
+        })
+    };
+    for (name, ty) in UNKNOWN_OPTION_TYPES {
+        let unknown = Parameter::Unknown(ty.into());
+        if let Some(members) = sysenum::option_members(name) {
+            let option = RtType::Option(members.into());
+            assert_eq!(of(option.clone(), Some(name)), unknown, "{name}");
+            assert_eq!(of(option, None), Parameter::PassedOver, "{name}");
+        } else {
+            assert_eq!(of(RtType::Library(name.into()), None), unknown, "{name}");
+        }
     }
-    for name in [
-        "DataClassification",
-        "DataScope",
-        "ErrorType",
-        "IsolationLevel",
-        "PageBackgroundTaskErrorLevel",
-        "ReportLayoutType",
-        "TestPermissions",
-        "WebServiceActionResultCode",
-    ] {
-        assert_eq!(of(name), Some(Parameter::PassedOver), "{name}");
-    }
-    assert_eq!(parameter(&RtType::Library("NoSuchType".into())), Parameter::NotMeasured);
-    assert_eq!(parameter(&RtType::DotNet(0)), Parameter::NotMeasured);
+    let option = |name: &str| RtType::Option(sysenum::option_members(name).unwrap().into());
+    assert_eq!(of(option("ErrorType"), Some("ErrorType")), Parameter::PassedOver);
+    assert_eq!(of(option("ErrorType"), Some("NoSuchType")), Parameter::NotMeasured);
+    assert_eq!(of(RtType::Library("NoSuchType".into()), None), Parameter::NotMeasured);
+    assert_eq!(
+        of(RtType::Library(LibraryKind::NumberSequence), None),
+        Parameter::NotMeasured
+    );
+    assert_eq!(of(RtType::DotNet(0), None), Parameter::NotMeasured);
 }

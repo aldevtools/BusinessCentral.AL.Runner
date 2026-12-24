@@ -16,6 +16,7 @@ codeunit 50111 "Glued Name" { procedure RunIt(Info: ErrorInfo) begin end; }
 codeunit 50112 "Names" { procedure Aa_b(V: array[2] of Integer) begin end; procedure Aa_a(Info: ErrorInfo) begin end;
     procedure Ba_b(Info: ErrorInfo) begin end; procedure Ba_a(V: array[2] of Integer) begin end;
     procedure OfVerbosity(V: Verbosity) begin end; procedure OfPromptMode(V: PromptMode) begin end; procedure OfEncoding(V: TextEncoding) begin end;
+    procedure OfUserVerbosity(V: Option Critical,Error,Warning,Normal,Verbose) begin end; procedure OfPlane(V: array[2, 2] of Integer) begin end;
     procedure OfText(V: Text) begin end; procedure None() begin end; }
 codeunit 50113 "Members" { procedure ToString(Info: ErrorInfo) begin end; procedure CompareTo() begin end; }
 codeunit 50114 "On Run" { trigger OnRun() begin end; }
@@ -23,6 +24,9 @@ codeunit 50115 "A Subtype" { Subtype = Upgrade; }
 codeunit 50116 "A Test" { Subtype = Test; }
 table 50100 "Row" { fields { field(1; "No."; Integer) { } } }
 query 50100 "Pairs" { elements { dataitem(A; "Row") { column(ANo; "No.") { } dataitem(B; "Row") { column(BNo; "No.") { } } } } }
+codeunit 50119 "Public" { Access = Public; procedure RunCell() begin end; }
+codeunit 50120 "Not Public" { Access = Internal; }
+codeunit 50118 "Single" { SingleInstance = true; }
 codeunit 50117 "Unknown Type" { procedure Run(V: Query "Pairs") begin end; procedure OfQuery(V: Query "Pairs") begin end; }
 "#;
 
@@ -56,6 +60,7 @@ fn a_codeunit_that_declares_no_handler_answers_as_pinned() {
     assert_eq!(add(50101, "Run", ", 'Why'"), DATA_ERROR);
     assert_eq!(add(50114, "Run", ""), DATA_ERROR);
     assert_eq!(add(50116, "Run", ""), DATA_ERROR);
+    assert_eq!(add(50119, "Run", ""), DATA_ERROR);
     assert_eq!(add(50101, "RunAsync", ""), DATA_ERROR);
     for (codeunit, method) in [
         (50101, "Run "),
@@ -73,6 +78,12 @@ fn a_codeunit_that_declares_no_handler_answers_as_pinned() {
 fn the_shapes_the_corpus_does_not_pin_yet_are_flagged() {
     let flagged = format!("{DATA_ERROR} *");
     assert_eq!(add(50115, "Run", ""), flagged);
+    assert_eq!(add(50118, "Run", ""), flagged);
+    assert_eq!(add(50120, "Run", ""), flagged);
+    for codeunit in [50114, 50116] {
+        assert_eq!(add(codeunit, "RUN", ""), flagged, "{codeunit}");
+        assert_eq!(add(codeunit, "Run", ", 'Why'"), flagged, "{codeunit}");
+    }
     assert_eq!(add(50101, "RUNASYNC", ""), flagged);
     assert_eq!(add(50101, "RunAsync", ", 'Why'"), flagged);
     assert_eq!(add(50114, "RunAsync", ""), flagged);
@@ -103,7 +114,7 @@ fn own_procedures_that_cannot_handle_the_error_are_passed_over() {
         assert_eq!(add(codeunit, "Run", ""), format!("{DATA_ERROR} *"), "{codeunit}");
     }
     // A name that goes on without a space or an underscore is another name.
-    assert_eq!(add(50111, "Run", ""), DATA_ERROR);
+    assert_eq!(add(50111, "Run", ""), format!("{DATA_ERROR} *"));
     assert_eq!(add(50112, "OfText", ""), "taken");
     assert_eq!(add(50112, "None", ""), "taken");
     assert_eq!(add(50112, "NoSuchMethod", ""), "taken");
@@ -130,13 +141,24 @@ fn a_parameter_whose_type_the_runner_does_not_know_is_no_variant() {
 }
 
 #[test]
-fn a_parameter_type_bc_names_in_its_error_refuses() {
-    for (codeunit, method) in [(50112, "OfVerbosity"), (50112, "OfPromptMode"), (50112, "OfEncoding")] {
-        let answer = add(codeunit, method, "");
-        assert!(answer.starts_with("refused: "), "{codeunit} {method}: {answer}");
-        assert!(
-            answer.contains("a parameter type that BC refuses"),
-            "{codeunit} {method}: {answer}"
-        );
+fn a_platform_option_type_raises_the_error_that_names_it() {
+    for (method, ty) in [
+        ("OfVerbosity", "Types.ALVerbosity"),
+        ("OfPromptMode", "Types.Metadata.PromptMode"),
+        ("OfEncoding", "Runtime.TextEncoding"),
+    ] {
+        let expected = format!("The type Microsoft.Dynamics.Nav.{ty} is unknown. *");
+        assert_eq!(add(50112, method, ""), expected, "{method}");
     }
+    // An Option with the members of Verbosity is another type.
+    assert_eq!(add(50112, "OfUserVerbosity", ""), "taken");
+}
+
+#[test]
+fn an_array_no_cell_has_refuses() {
+    let answer = add(50112, "OfPlane", "");
+    assert!(
+        answer.starts_with("refused: ") && answer.contains("has an array parameter"),
+        "{answer}"
+    );
 }
