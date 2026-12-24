@@ -24,10 +24,7 @@ fn starts_with_lone_range(text: &str) -> bool {
     let rest = rest.trim_start_matches(' ');
     let count = |c: char| rest.matches(c).count();
     rest.is_empty()
-        || rest.starts_with(['|', '&'])
-            && !rest.contains('%')
-            && count('\'').is_multiple_of(2)
-            && count('(') == count(')')
+        || rest.starts_with(['|', '&']) && !rest.contains('%') && count('\'') % 2 == 0 && count('(') == count(')')
 }
 
 /// The field types of the probe.

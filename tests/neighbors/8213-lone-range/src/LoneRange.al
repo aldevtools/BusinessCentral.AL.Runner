@@ -121,6 +121,24 @@ codeunit 50100 "NB Dots Tests"
     end;
 
     [Test]
+    procedure Record_Date()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(D, '..');
+        ExpectBothSides('D', '..');
+    end;
+
+    [Test]
+    procedure Record_Text()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(Tx, '..');
+        ExpectBothSides('Tx', '..');
+    end;
+
+    [Test]
     procedure Record_Code()
     var
         Row: Record "NB Dots Row";
@@ -283,24 +301,6 @@ codeunit 50100 "NB Dots Tests"
     end;
 
     [Test]
-    procedure Record_Date()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror Row.SetFilter(D, '..');
-        ExpectBothSides('D', '..');
-    end;
-
-    [Test]
-    procedure Record_Text()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror Row.SetFilter(Tx, '..');
-        ExpectBothSides('Tx', '..');
-    end;
-
-    [Test]
     procedure Record_DateBlanksAround()
     var
         Row: Record "NB Dots Row";
@@ -446,6 +446,143 @@ codeunit 50100 "NB Dots Tests"
     begin
         asserterror Row.SetFilter("Code", '..|ABCDEFGHIJKLMNOPQRSTU');
         ExpectBothSides('Code', '..|ABCDEFGHIJKLMNOPQRSTU');
+    end;
+
+    [Test]
+    procedure Argument_CodeVariable()
+    var
+        Row: Record "NB Dots Row";
+        C: Code[10];
+    begin
+        C := '..';
+        asserterror Row.SetFilter("Code", C);
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Argument_VariantOfText()
+    var
+        Row: Record "NB Dots Row";
+        V: Variant;
+    begin
+        V := '..';
+        asserterror Row.SetFilter("Code", V);
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Record_Temporary()
+    var
+        Row: Record "NB Dots Row" temporary;
+    begin
+        asserterror Row.SetFilter("Code", '..');
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Record_FilterGroupTwo()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        Row.FilterGroup(2);
+        asserterror Row.SetFilter("Code", '..');
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Record_FiltersStay()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        Row.SetRange("Code", 'A');
+        Row.SetRange(Num, 1);
+        asserterror Row.SetFilter("Code", '..');
+        if Row.GetFilters() <> 'Code: A, Num: 1' then Error('filters [%1]', Row.GetFilters());
+    end;
+
+    [Test]
+    procedure Subscriber_Unbound()
+    var
+        Row: Record "NB Dots Row";
+        Sub: Codeunit "NB Dots Subscriber";
+    begin
+        asserterror Row.SetFilter("Code", '..');
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Subscriber_Bound()
+    var
+        Row: Record "NB Dots Row";
+        Sub: Codeunit "NB Dots Subscriber";
+    begin
+        BindSubscription(Sub);
+        asserterror Row.SetFilter("Code", '..');
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Caller_ByVarHelper()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror ByVar(Row);
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Caller_TableMethod()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.FilterOwn();
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Caller_UsedTry()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if TryFilter(Row) then Error('accepted');
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Caller_TryAsStatement()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror TryFilter(Row);
+        ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure RecordRef_GetTable()
+    var
+        Row: Record "NB Dots Row";
+        RecRef: RecordRef;
+    begin
+        RecRef.GetTable(Row);
+        asserterror RecRef.Field(1).SetFilter('..');
+        ExpectBothSides('Code', '..');
+    end;
+}
+
+// A codeunit of its own that runs last: a test after a refused one is flagged.
+codeunit 50102 "NB Dots Kept Tests"
+{
+    Subtype = Test;
+
+    local procedure ExpectBothSides(FieldName: Text; Shown: Text)
+    var
+        Wanted: Text;
+    begin
+        Wanted := 'The filter "' + Shown + '" is not valid for the ' + FieldName + ' field on the NB Dots Row table. Both sides of the range (''..'') cannot be empty.';
+        if GetLastErrorText() <> Wanted then
+            Error('got [%1]', GetLastErrorText());
+        if GetLastErrorCode() <> 'Filter:CSide' then
+            Error('code [%1]', GetLastErrorCode());
     end;
 
     [Test]
@@ -730,125 +867,5 @@ codeunit 50100 "NB Dots Tests"
     begin
         asserterror Numbers.SetFilter(Code_, '..');
         if GetLastErrorText() = '' then Error('no text');
-    end;
-
-    [Test]
-    procedure Argument_CodeVariable()
-    var
-        Row: Record "NB Dots Row";
-        C: Code[10];
-    begin
-        C := '..';
-        asserterror Row.SetFilter("Code", C);
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Argument_VariantOfText()
-    var
-        Row: Record "NB Dots Row";
-        V: Variant;
-    begin
-        V := '..';
-        asserterror Row.SetFilter("Code", V);
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Record_Temporary()
-    var
-        Row: Record "NB Dots Row" temporary;
-    begin
-        asserterror Row.SetFilter("Code", '..');
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Record_FilterGroupTwo()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        Row.FilterGroup(2);
-        asserterror Row.SetFilter("Code", '..');
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Record_FiltersStay()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        Row.SetRange("Code", 'A');
-        Row.SetRange(Num, 1);
-        asserterror Row.SetFilter("Code", '..');
-        if Row.GetFilters() <> 'Code: A, Num: 1' then Error('filters [%1]', Row.GetFilters());
-    end;
-
-    [Test]
-    procedure Subscriber_Unbound()
-    var
-        Row: Record "NB Dots Row";
-        Sub: Codeunit "NB Dots Subscriber";
-    begin
-        asserterror Row.SetFilter("Code", '..');
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Subscriber_Bound()
-    var
-        Row: Record "NB Dots Row";
-        Sub: Codeunit "NB Dots Subscriber";
-    begin
-        BindSubscription(Sub);
-        asserterror Row.SetFilter("Code", '..');
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Caller_ByVarHelper()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror ByVar(Row);
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Caller_TableMethod()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror Row.FilterOwn();
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Caller_UsedTry()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        if TryFilter(Row) then Error('accepted');
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure Caller_TryAsStatement()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror TryFilter(Row);
-        ExpectBothSides('Code', '..');
-    end;
-
-    [Test]
-    procedure RecordRef_GetTable()
-    var
-        Row: Record "NB Dots Row";
-        RecRef: RecordRef;
-    begin
-        RecRef.GetTable(Row);
-        asserterror RecRef.Field(1).SetFilter('..');
-        ExpectBothSides('Code', '..');
     end;
 }
