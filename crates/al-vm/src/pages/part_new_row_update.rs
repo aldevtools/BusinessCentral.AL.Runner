@@ -6,7 +6,7 @@
 use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::page_op::PageMethod;
+use al_builtins::page_op::{PageMethod, PageOp};
 use al_ir::PageType;
 
 /// A part on its new row when the SetValue began.
@@ -41,16 +41,43 @@ impl Session {
         })
     }
 
-    /// A ListPart on a Card host saved its row by `CurrPage.Update(true)`: on a row other than its first it stays there, as on the
-    /// Document host `part_keeps_later_row` pins (`NPR Tests` Card_Var_1Rows_* `qty log`).
-    pub(super) fn update_true_on_card_host(&self, st: &St) -> bool {
-        let measured = st.borrow().saved_by_update
-            && self.declares(st, "onaftergetcurrrecord")
-            && self.list_part_on_host(st, &PageType::Card);
+    /// A ListPart on a Card host saved its row by `CurrPage.Update(true)`, or stands on the stored row its `New()` started: on a
+    /// row other than its first it stays there, as on the Document host `part_keeps_later_row` pins (`NPR Tests` Card_Var_1Rows_*
+    /// `qty log`; `Update(false)`: corpus pull request 2724, `CardNoDI_3Rows_On2_QtyValidate_UpdateFalse` `call log`).
+    pub(super) fn update_on_card_host(&self, st: &St) -> bool {
+        let new_row = {
+            let s = st.borrow();
+            s.saved_by_update || s.after_new.is_some()
+        };
+        let measured =
+            new_row && self.declares(st, "onaftergetcurrrecord") && self.list_part_on_host(st, &PageType::Card);
         if measured {
             assume(Assumption::NewPartRowUpdate);
         }
         measured
+    }
+
+    /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
+    /// Business Central then takes the line for a stored one (`refuse_save_after_blank_line_update`).
+    pub(super) fn note_blank_line_update_true(&self, st: &St, method: PageOp) {
+        let measured = method != PageOp::PageSaveRecord
+            && matches!(&*st.borrow(), s if s.draft && !s.dirty && s.cursor == Cursor::NewLine)
+            && self.in_current_record_trigger(st)
+            && self.list_part_on_host(st, &PageType::Card);
+        if measured {
+            st.borrow_mut().blank_line_update_true = true;
+        }
+    }
+
+    /// Business Central modifies the line instead of inserting it, and the close fails: the row does not exist (corpus pull
+    /// request 2724, `CardPlain_3Rows_On2_PartAGCR_UpdateTrue`, `CardNew_3Rows_On2_PartAGCR_UpdateTrue`). Only that close is measured.
+    pub(super) fn refuse_save_after_blank_line_update(st: &St) -> Result<(), Signal> {
+        if st.borrow().blank_line_update_true {
+            return unsupported(
+                "the save of a part's new row after its OnAfterGetCurrRecord called CurrPage.Update(true) on the blank row (Business Central modifies the row and fails, corpus pull request 2724)",
+            );
+        }
+        Ok(())
     }
 
     /// `CurrPage.Update(true)` in a control's OnValidate inserts a new line only page code changed (the control shows a page

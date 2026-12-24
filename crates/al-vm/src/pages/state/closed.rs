@@ -274,6 +274,7 @@ closed_check! {
     new_line_record_writes: new_line_record_writes.is_none(),
     saved_by_update: !*saved_by_update,
     after_new_by_update: !*after_new_by_update,
+    blank_line_update_true: !*blank_line_update_true,
     opening: !*opening,
     editable_off: !*editable_off,
     editable_off_in_open: !*editable_off_in_open,

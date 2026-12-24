@@ -612,6 +612,7 @@ impl Session {
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
+            s.blank_line_update_true = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
@@ -737,6 +738,7 @@ impl Session {
             return Ok(None);
         }
         if draft {
+            Self::refuse_save_after_blank_line_update(st)?;
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
         }

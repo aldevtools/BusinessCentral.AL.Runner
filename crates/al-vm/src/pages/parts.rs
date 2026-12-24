@@ -1926,7 +1926,7 @@ impl Session {
     /// Document host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
     /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
-    /// :1162). On a Card host the same after `CurrPage.Update(true)` (`part_new_row_update.rs`). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// :1162). On a Card host the same for a row its `New()` started (`part_new_row_update.rs`). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1938,7 +1938,7 @@ impl Session {
             return Ok(false);
         }
         if !self.is_list(st)
-            || !(self.list_part_on_document_host(st) || self.update_true_on_card_host(st))
+            || !(self.list_part_on_document_host(st) || self.update_on_card_host(st))
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
         {

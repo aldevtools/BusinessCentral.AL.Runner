@@ -729,6 +729,7 @@ impl Session {
     }
 
     fn save_from_update(&mut self, method: PageOp, st: &St) -> Result<Value, Signal> {
+        self.note_blank_line_update_true(st, method);
         if method == PageOp::PageSaveRecord {
             st.borrow_mut().save_record_called = true;
             self.save_record_on_code_inserted_line(st)?;
