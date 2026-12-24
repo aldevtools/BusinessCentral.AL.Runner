@@ -4,6 +4,10 @@ codeunit 77160 "NB FL Tests"
 {
     Subtype = Test;
 
+    var
+        GlobalT: Text;
+        GlobalC: Char;
+
     [Test]
     procedure Valid_CharOneCharBounds()
     var
@@ -116,5 +120,75 @@ codeunit 77160 "NB FL Tests"
         c: array[2] of Char;
     begin
         for c[1] := '0' to '45' do;
+    end;
+
+    [Test]
+    procedure GlobalText_To()
+    begin
+        for GlobalT := 1 to 3 do;
+    end;
+
+    [Test]
+    procedure GlobalChar_LongEnd()
+    begin
+        for GlobalC := '0' to '45' do;
+    end;
+
+    [Test]
+    procedure ParameterText_To()
+    var
+        t: Text;
+    begin
+        LoopText(t);
+    end;
+
+    local procedure LoopText(var t: Text)
+    begin
+        for t := 1 to 3 do;
+    end;
+
+    [Test]
+    procedure ReturnValueText_To()
+    begin
+        LoopReturn();
+    end;
+
+    local procedure LoopReturn() t: Text
+    begin
+        for t := 1 to 3 do;
+    end;
+
+    [Test]
+    procedure Text_VariableBounds()
+    var
+        t: Text;
+        a: Text;
+        b: Text;
+    begin
+        for t := a to b do;
+    end;
+
+    [Test]
+    procedure Text_MixedBounds()
+    var
+        t: Text;
+    begin
+        for t := '0' to 3 do;
+    end;
+
+    [Test]
+    procedure Text_LongLiteralBounds()
+    var
+        t: Text;
+    begin
+        for t := '' to '45' do;
+    end;
+
+    [Test]
+    procedure Char_ThreeCharacterEnd()
+    var
+        c: Char;
+    begin
+        for c := '0' to '456' do;
     end;
 }
