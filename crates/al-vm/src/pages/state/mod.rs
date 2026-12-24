@@ -1115,6 +1115,8 @@ pub struct PageState {
     pub new_row_focus_was: Option<Option<usize>>,
     /// The row the SetValue after such a New() inserted (`new_row_focus.rs`).
     pub typed_new_row: super::new_row_focus::TypedRow,
+    /// The control the SetValue that inserted that row typed into.
+    pub typed_new_control: Option<usize>,
     /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,

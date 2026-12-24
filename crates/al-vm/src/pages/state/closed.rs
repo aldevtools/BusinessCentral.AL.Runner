@@ -296,6 +296,7 @@ closed_check! {
     before_new: untouched(before_new),
     new_row_focus_was: new_row_focus_was.is_none(),
     typed_new_row: *typed_new_row == super::super::new_row_focus::TypedRow::None,
+    typed_new_control: typed_new_control.is_none(),
     new_row_stored_by_part_access: !*new_row_stored_by_part_access,
     blank_key_edit_reread: !*blank_key_edit_reread,
     editable_preset: editable_preset.is_none(),

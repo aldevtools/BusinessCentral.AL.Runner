@@ -167,6 +167,32 @@ codeunit 52825 C
         s := P.Caption();
         P.Code2.SetValue('C1');
     end;
+    procedure TooLongPartNoteAfterTyped()
+    var P: TestPage "NRF Card Lines";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Lines.Note.SetValue(PadStr('', 31, 'x'));
+    end;
+    procedure PartTypedGetterAfterEnabled(): Integer
+    var P: TestPage "NRF Card Lines"; b: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        b := P.Code2.Enabled();
+        exit(P.Lines."Line No.".AsInteger());
+    end;
+    procedure PartReadAfterCodeBlankedAgain(): Text
+    var P: TestPage "NRF Card Lines";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Code2.SetValue('C1');
+        P.Code2.SetValue('');
+        exit(P.Lines.Note.Value());
+    end;
     procedure PartReadAfterTooLongName(): Text
     var P: TestPage "NRF Card Lines"; H: Record "NRF Host"; s: Text;
     begin
@@ -719,6 +745,22 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
             name,
             "{routine}"
         );
+    }
+}
+
+/// No cell writes into a part after the typed insert; the host's dropped-edit rule never answers for a part control.
+#[test]
+fn a_part_write_after_the_typed_new_row_is_refused() {
+    let e = al_testkit::run_in(SRC, "C", "TooLongPartNoteAfterTyped").unwrap_err();
+    assert!(format!("{e:?}").contains("no corpus cell"), "{e:?}");
+}
+
+/// No cell reads a part with a typed getter, or restores a Code field to blank.
+#[test]
+fn an_unmeasured_read_or_restore_before_the_part_read_is_refused() {
+    for routine in ["PartTypedGetterAfterEnabled", "PartReadAfterCodeBlankedAgain"] {
+        let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
+        assert!(format!("{e:?}").contains("no corpus cell"), "{routine}: {e:?}");
     }
 }
 

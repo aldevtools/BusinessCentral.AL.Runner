@@ -1564,4 +1564,37 @@ codeunit 51613 "NB NSI Tests"
         Trace += 'close=' + Log.Take() + ' rows=' + Rows();
         Error('%1', Trace);
     end;
+
+    [Test]
+    procedure Refused_Card_PartTooLongNoteAfterTyped()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        P.Lines.Note.SetValue(PadStr('', 31, 'x'));
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
+
+    [Test]
+    procedure Refused_Card_PartTypedGetterAfterEnabled()
+    var
+        P: TestPage "NB NSI Card Linked";
+    begin
+        Initialize();
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        Log.Take();
+        if P.Code2.Enabled() then;
+        Trace += Format(P.Lines."Line No.".AsInteger()) + ' ';
+        P.Close();
+        Trace += 'close=' + Log.Take() + ' rows=' + Rows();
+        Error('%1', Trace);
+    end;
 }

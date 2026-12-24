@@ -1771,6 +1771,7 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.before_new = Default::default();
     s.new_row_focus_was = None;
     s.typed_new_row = Default::default();
+    s.typed_new_control = None;
     s.host_write_served = false;
     s.part_pass = Default::default();
     s.new_host_part_rows = false;

@@ -115,14 +115,16 @@ impl Session {
         let filter = matches!(target, Some((ControlTarget::Filter, _)));
         let pending = matches!(after, TypedRow::Typed | TypedRow::Measured);
         if target.is_some() && !filter && Rc::ptr_eq(&host, st) && !read && pending {
-            // The cells ask the typed control (the one with the focus), and assert it or the key.
-            let typed = host.borrow().focus;
+            // The cells ask the control the insert typed into, and assert it or the key.
+            let typed = host.borrow().typed_new_control;
             let measured = control.is_some_and(|(i, args)| match m {
                 PageMethod::AssertEquals => typed == Some(i) || !self.control_outside_key(&host, i),
                 PageMethod::Caption | PageMethod::Visible | PageMethod::Editable => args.is_empty() && typed == Some(i),
                 // Activate() of another control than the typed one, as in the cells.
                 PageMethod::Activate => typed != Some(i) && self.control_outside_key(&host, i),
-                PageMethod::SetValue | PageMethod::Value => self.control_outside_key(&host, i),
+                PageMethod::SetValue | PageMethod::Value => {
+                    self.control_outside_key(&host, i) && self.written_as_in_cells(&host, i, m, args, typed)
+                }
                 _ => false,
             });
             host.borrow_mut().typed_new_row = if measured {
@@ -150,6 +152,7 @@ impl Session {
         });
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
+        s.typed_new_control = typed.map(|(i, _)| i);
         s.typed_new_row = match typed {
             Some((i, _)) if s.focus != Some(i) => TypedRow::Typed,
             _ => TypedRow::None,
@@ -164,6 +167,37 @@ impl Session {
                 s.focus_in_row = false;
             }
         }
+    }
+
+    /// Whether a write after the typed insert is one the cells make: a value the field takes as it is; a SetValue of ''
+    /// to the typed Text control (`*_NameBlank`), of '' to another Code control (`*_Code2Blank`, `*_Code2Cleared`) or of 0
+    /// to another Integer control (`*_QtyZero`). `typed` is the control the insert's SetValue typed into.
+    fn written_as_in_cells(
+        &mut self,
+        host: &St,
+        i: usize,
+        m: PageMethod,
+        args: &[Value],
+        typed: Option<usize>,
+    ) -> bool {
+        let ir::Binding::Field(f) = page_of(&self.engine(), host).controls[i].binding else {
+            return false;
+        };
+        let rec = self.page_rec(host);
+        let Ok(t) = self.table(&rec) else {
+            return false;
+        };
+        let ([v], ty) = (args, &t.fields[f].ty) else {
+            return false;
+        };
+        taken_as_is(ty, v)
+            || m == PageMethod::SetValue
+                && match (ty, v) {
+                    (RtType::Text(_), Value::Text(s)) => s.is_empty() && typed == Some(i),
+                    (RtType::Code(_), Value::Text(s) | Value::Code(s)) => s.is_empty() && typed != Some(i),
+                    (RtType::Integer, Value::Integer(n)) => *n == 0 && typed != Some(i),
+                    _ => false,
+                }
     }
 
     /// Before a control call, after `before_call_after_new`; `was` is the typed row before the call. After the typed
@@ -182,6 +216,10 @@ impl Session {
         let (was, focus) = was;
         if was == TypedRow::Dropped && st.borrow().host.is_none() {
             return unsupported("a call on a control after a write that dropped the new row's edit (not pinned)");
+        }
+        // The focus and the pending edit are the host's: a part's control at the same position is another one.
+        if st.borrow().host.is_some() {
+            return Ok(false);
         }
         let (ControlTarget::Control(i), [Value::Text(v)]) = (&c.target, args) else {
             return Ok(false);
@@ -206,7 +244,14 @@ impl Session {
 
     /// A SetValue the typed insert's page refuses: of a non-number into an Integer field, with nothing between, it drops the
     /// pending edit (corpus PR 2610 "NSI Tests"/*_QtyRefusedCommitted_PartValue); every other refused write is in no cell.
-    fn note_refused_write_after_new(&mut self, c: &ControlRef, m: PageMethod, args: &[Value], was: TypedBefore) {
+    fn note_refused_write_after_new(
+        &mut self,
+        c: &ControlRef,
+        m: PageMethod,
+        args: &[Value],
+        not_a_number: bool,
+        was: TypedBefore,
+    ) {
         let st = &c.page;
         let (was, focus) = was;
         if !matches!(was, TypedRow::Typed | TypedRow::Measured)
@@ -214,7 +259,8 @@ impl Session {
         {
             return;
         }
-        let number = was == TypedRow::Typed
+        let number = not_a_number
+            && was == TypedRow::Typed
             && m == PageMethod::SetValue
             && matches!(args, [Value::Text(v)] if v.trim().parse::<i128>().is_err())
             && matches!(c.target, ControlTarget::Control(i)
@@ -279,15 +325,18 @@ impl Session {
         m: PageMethod,
         args: &[Value],
         read: bool,
-        taken: bool,
+        refused: Option<&Signal>,
         was: TypedBefore,
     ) {
         let st = &c.page;
         if read || st.borrow().host.is_some() {
             return;
         }
-        if !taken {
-            self.note_refused_write_after_new(c, m, args, was);
+        let taken = refused.is_none();
+        if let Some(refused) = refused {
+            let not_a_number =
+                matches!(refused, Signal::Error(e) if e.message.contains("can't be evaluated into type Integer"));
+            self.note_refused_write_after_new(c, m, args, not_a_number, was);
         }
         let edit = taken && m == PageMethod::SetValue && self.has_source(st) && {
             let s = st.borrow();

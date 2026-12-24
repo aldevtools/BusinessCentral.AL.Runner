@@ -2230,6 +2230,13 @@ impl Session {
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
+        // The cells read a part field with Value() and write no part field: any other reader is in none.
+        let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
+        if m == PageMethod::SetValue && host.borrow().typed_new_row != TypedRow::None {
+            return unsupported(
+                "a write into a part after the SetValue that inserted the new row (no corpus cell has one)",
+            );
+        }
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
@@ -2237,7 +2244,7 @@ impl Session {
         if reached_before {
             // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
             let h = host.borrow();
-            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+            if reads_field && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
                 return unsupported(TYPED_UNMEASURED);
             }
             return Ok(());
@@ -2263,8 +2270,8 @@ impl Session {
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
         // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
         // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
-        if typed == TypedRow::Unmeasured {
-            return if field_read {
+        if typed == TypedRow::Unmeasured || (typed != TypedRow::None && reads_field && !field_read) {
+            return if reads_field {
                 unsupported(TYPED_UNMEASURED)
             } else {
                 Ok(())
