@@ -801,6 +801,8 @@ pub struct PageState {
     pub lookup: bool,
     /// What put the page into lookup mode; it stays when the page's code switches the mode off with `LookupMode(false)`.
     pub lookup_kind: LookupKind,
+    /// OnOpenPage switched `lookup`: the value it had when the trigger started (`offers_as_lookup`).
+    pub lookup_before_open_trigger: Option<bool>,
     /// For a relation's lookup page: the pinned place of the control that opened it, and what closed it
     /// (`pages/relation_lookup_close.rs`).
     pub relation_origin: Option<crate::pages::relation_lookup_close::RelationOrigin>,
@@ -1695,15 +1697,23 @@ impl PageState {
     pub(crate) fn open_as_lookup(&mut self, kind: LookupKind) {
         self.lookup = true;
         self.lookup_kind = kind;
+        self.lookup_before_open_trigger = None;
     }
 
     /// `LookupMode(on)` called from AL, on the page variable or on `CurrPage`. A page the platform opened as a lookup
     /// (`open_as_lookup`) keeps its kind, also when its code switches the mode off.
     pub(crate) fn set_lookup_mode(&mut self, on: bool) {
         self.lookup = on;
+        self.lookup_before_open_trigger = None;
         if self.lookup_kind == LookupKind::None {
             self.lookup_kind = LookupKind::Variable;
         }
+    }
+
+    /// Whether the page's OK and Cancel are those of a lookup: the lookup mode at the open. `CurrPage.LookupMode` in
+    /// OnOpenPage changes what `LookupMode()` answers and neither action (corpus:"PGA BX Builtin Lookup Shapes").
+    pub(crate) fn offers_as_lookup(&self) -> bool {
+        self.lookup_before_open_trigger.unwrap_or(self.lookup)
     }
 
     /// A page that was never opened. Every field starts at its type's default except these (`mode` and `cursor`

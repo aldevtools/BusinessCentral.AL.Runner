@@ -558,7 +558,7 @@ impl Session {
     pub(in crate::pages) fn lookup_ok_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
         let (modal, lookup, static_lookup) = {
             let s = st.borrow();
-            (s.modal, s.lookup, s.lookup_kind == LookupKind::StaticRunModal)
+            (s.modal, s.offers_as_lookup(), s.lookup_kind == LookupKind::StaticRunModal)
         };
         if !modal || !lookup || self.is_request_page(st) || !self.has_source(st) {
             return Ok(false);
@@ -590,7 +590,8 @@ impl Session {
         // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
         // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
-        if !self.is_list_page(st) && page_type != "card" {
+        // A page without a PageType is a Card (corpus:"PGA BX Builtin Lookup Shapes").
+        if !self.is_list_page(st) && !matches!(page_type.as_str(), "card" | "") {
             return Err(Signal::unsupported(format!(
                 "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
             )));
@@ -709,7 +710,7 @@ impl Session {
         );
         // A lookup-mode modal offers OK and Cancel whatever its type (corpus
         // corpus:"MQC Tests" (b2) and (d)).
-        if !dialog && matches!(which, "OK" | "Cancel") && st.borrow().modal && st.borrow().lookup {
+        if !dialog && matches!(which, "OK" | "Cancel") && st.borrow().modal && st.borrow().offers_as_lookup() {
             return !(which == "Cancel" && self.lookup_part_without_cancel(st));
         }
         match (page_type.as_str(), which) {
@@ -728,28 +729,56 @@ impl Session {
         }
     }
 
-    /// `Enabled` of a built-in action the page offers. Pinned: OK and Cancel are enabled in the handler of a modal List,
-    /// Card or Worksheet on a row, run by the static `Page.RunModal` or by a Page variable's `RunModal`, with and without
-    /// lookup mode (corpus:"PGA BA Builtin Action Enabled", pages/run-modal/BuiltinActionEnabled.al:201-367). Yes and No
-    /// are not offered by these pages. Every other shape is refused.
+    /// `Enabled` of a built-in action the page offers: OK and Cancel of a modal List, Card or Worksheet, run by the static
+    /// `Page.RunModal` or a Page variable's `RunModal`, are enabled wherever they are offered (`builtin_offered` and
+    /// `lookup_ok_on_no_row` own that). The shapes `pinned_builtin_enabled` does not name run under an assumption.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page_type = engine.object_facts[object].page_type_lower();
         let s = st.borrow();
-        let pinned = matches!(which, "OK" | "Cancel")
-            // A page without a PageType is a Card.
+        let measured = matches!(which, "OK" | "Cancel")
             && matches!(page_type, "list" | "card" | "worksheet" | "")
             && !self.is_request_page(st)
             && s.modal
-            && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable)
-            && s.cursor == Cursor::Row;
-        if pinned {
-            return Ok(Value::Boolean(true));
+            && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable);
+        if !measured {
+            return unsupported(format!(
+                "Enabled of the built-in action {which} on this page (measured for OK and Cancel of a modal List, Card or Worksheet)"
+            ));
         }
-        unsupported(format!(
-            "Enabled of the built-in action {which} on this page (pinned for OK and Cancel of a modal List, Card or Worksheet that shows a row)"
-        ))
+        if !self.pinned_builtin_enabled(st, page_type) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
+        }
+        Ok(Value::Boolean(true))
+    }
+
+    /// The shapes of corpus:"PGA BA Builtin Action Enabled" (pages/run-modal/BuiltinActionEnabled.al:201-367): a page on
+    /// a row with no trigger, extension, subscriber, `Editable` or temporary source; a List run by `Page.RunModal` of its
+    /// id with its return value used, with or without Rec, or by a variable; a Card or Worksheet run with Rec and the
+    /// value used, or by a variable with `LookupMode(true)`.
+    fn pinned_builtin_enabled(&self, st: &St, page_type: &str) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let plain = page.triggers.is_empty()
+            && page.ext_triggers.is_empty()
+            && self.unextended_unsubscribed(st)
+            && !engine.program.objects[st.borrow().object as usize].properties.iter().any(|(k, _)| {
+                k.eq_ignore_ascii_case("Editable") || k.eq_ignore_ascii_case("SourceTableTemporary")
+            });
+        let s = st.borrow();
+        let used_static = s.modal_run == ModalRun::Static
+            && s.lookup_kind == LookupKind::StaticRunModal
+            && s.lookup
+            && !s.lookup_page_from_table;
+        let variable = s.modal_run == ModalRun::Variable;
+        plain
+            && s.cursor == Cursor::Row
+            && match page_type {
+                "list" => used_static || variable,
+                "card" | "worksheet" => (used_static && s.static_run_record) || (variable && s.lookup),
+                _ => false,
+            }
     }
 
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber

@@ -346,7 +346,11 @@ impl Session {
         let before = self.rec_key_before_open(st)?;
         let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
+        let lookup_before = st.borrow().lookup;
         let opened = self.page_trigger(st, "onopenpage", vec![]);
+        if st.borrow().lookup != lookup_before {
+            st.borrow_mut().lookup_before_open_trigger = Some(lookup_before);
+        }
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
         if caption_before.is_none() && st.borrow().caption.is_some() {
             st.borrow_mut().caption_set.changed_by_on_open_page();
@@ -426,6 +430,7 @@ impl Session {
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
+            s.lookup_before_open_trigger = None;
             s.closed_by = None;
             s.never_stored = false;
             s.dirty = false;
