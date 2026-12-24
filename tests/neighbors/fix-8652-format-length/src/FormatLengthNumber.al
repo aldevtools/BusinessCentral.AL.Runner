@@ -9,6 +9,33 @@ codeunit 78650 "Neighbors FmtLen Number Tests"
     end;
 
     [Test]
+    procedure Integer_MeasuredIntegerString_Unchanged()
+    var
+        I: Integer;
+    begin
+        I := 123;
+        Expect('12', Format(I, 2, '<Integer>'));
+    end;
+
+    [Test]
+    procedure Integer_LengthZero_Unchanged()
+    var
+        I: Integer;
+    begin
+        I := 123;
+        Expect('123', Format(I, 0, '<Integer>'));
+    end;
+
+    [Test]
+    procedure Char_UnlistedString()
+    var
+        C: Char;
+    begin
+        C := 65;
+        Expect(' A', Format(C, 2, '<Text>'));
+    end;
+
+    [Test]
     procedure Integer_UnlistedString_Pads()
     var
         I: Integer;
@@ -38,39 +65,12 @@ codeunit 78650 "Neighbors FmtLen Number Tests"
     end;
 
     [Test]
-    procedure Integer_MeasuredIntegerString_Unchanged()
-    var
-        I: Integer;
-    begin
-        I := 123;
-        Expect('12', Format(I, 2, '<Integer>'));
-    end;
-
-    [Test]
-    procedure Integer_LengthZero_Unchanged()
-    var
-        I: Integer;
-    begin
-        I := 123;
-        Expect('123', Format(I, 0, '<Integer>'));
-    end;
-
-    [Test]
     procedure Byte_UnlistedString()
     var
         B: Byte;
     begin
         B := 8;
         Expect('8 ', Format(B, 2, '<Integer>'));
-    end;
-
-    [Test]
-    procedure Char_UnlistedString()
-    var
-        C: Char;
-    begin
-        C := 65;
-        Expect(' A', Format(C, 2, '<Text>'));
     end;
 
     [Test]
