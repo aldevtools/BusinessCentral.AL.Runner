@@ -1,9 +1,0 @@
-# key	entry
-NB CC Tests::Served_Codeunit	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Whole)
-NB CC Tests::Served_TableProcedure	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Whole)
-NB CC Tests::Served_Subscriber	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Whole)
-NB CC Tests::Served_TryFunction	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Whole)
-NB CC Tests::Served_OtherFieldOfTheRow	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Source_Kinds)
-NB CC Tests::Served_SecondCopyAfterNewContent	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_Twice)
-NB CC Tests::Served_TempRowStored	ASSUMED copystream-cuts-blob (corpus PR 2683 CopyOverContent_TempRowGet_Whole)
-NB CC Tests::Refused_ReadBeyondTheNewEnd	REFUSED use of an InStream that stands past the end of a Blob whose content was replaced under it

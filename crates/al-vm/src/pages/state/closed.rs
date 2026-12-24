@@ -86,6 +86,7 @@ closed_check! {
     read_up_from_last: untouched(read_up_from_last),
     window_held_above: window_held_above.is_none(),
     landing_first: !*landing_first,
+    first_row_landing: untouched(first_row_landing),
     landed_from_view_start: !*landed_from_view_start,
     find_window_at_view_start: !*find_window_at_view_start,
     open_reads_above: !*open_reads_above,
