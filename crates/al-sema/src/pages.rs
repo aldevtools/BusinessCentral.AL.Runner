@@ -93,9 +93,20 @@ pub fn synthetic_name(prop: &str, offset: usize) -> String {
     format!("__{}_{offset}", prop.to_ascii_lowercase())
 }
 
+/// For a routine `r` of `obj`: whether it is a request page's own code, and whether its plain names find the request
+/// page's variables first (its own code, or a routine made for one of its controls). `report`: a report or its extension.
+pub(crate) fn request_page_scope(report: bool, obj: &ast::Object, r: &ast::Routine) -> (bool, bool) {
+    let own = report
+        && r.syntax()
+            .ancestors()
+            .filter_map(ast::Section::cast)
+            .any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+    (own, own || request_page_control_routine(obj, r))
+}
+
 /// Whether `r`, a routine of `obj`, was made by [`expand`] for a control of the object's `requestpage`: it stands at the
 /// end of the object, so the offset in its name ([`synthetic_name`]) says which node it is for.
-pub(crate) fn request_page_control_routine(obj: &ast::Object, r: &ast::Routine) -> bool {
+fn request_page_control_routine(obj: &ast::Object, r: &ast::Routine) -> bool {
     let name = r.name();
     let Some(offset) = name
         .strip_prefix("__")

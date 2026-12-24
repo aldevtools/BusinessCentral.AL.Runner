@@ -69,10 +69,6 @@ impl Lowerer<'_> {
         globals: &[ir::Slot],
         reasons: &[String],
     ) -> ir::Page {
-        // On a request page a plain name finds the request page's own variable first, as in its triggers: the controls
-        // look names up in the slots' names, so give them that view.
-        let request_view = request_section.map(|_| with_request_page_names(globals, &self.request_page_globals));
-        let globals = request_view.as_deref().unwrap_or(globals);
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
         let ext_assumes = std::cell::RefCell::new(layout.assumes.clone());
         let arithmetic = std::cell::RefCell::new(Vec::new());
@@ -1057,8 +1053,15 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     }
 }
 
-/// `globals` with each request page variable under its plain name; a report global of that name is hidden.
-fn with_request_page_names(globals: &[ir::Slot], request_page: &HashMap<String, usize>) -> Vec<ir::Slot> {
+/// `globals` with each request page variable under its plain name; a report global of that name is hidden. A request
+/// page's controls look names up in the slots' names, so they find its variables first, as its triggers do.
+pub(super) fn with_request_page_names<'a>(
+    globals: &'a [ir::Slot],
+    request_page: Option<&HashMap<String, usize>>,
+) -> std::borrow::Cow<'a, [ir::Slot]> {
+    let Some(request_page) = request_page else {
+        return globals.into();
+    };
     let mut view = globals.to_vec();
     for slot in &mut view {
         if request_page.contains_key(&slot.name.to_lowercase()) {
@@ -1068,7 +1071,7 @@ fn with_request_page_names(globals: &[ir::Slot], request_page: &HashMap<String, 
     for (name, &i) in request_page {
         view[i].name.clone_from(name);
     }
-    view
+    view.into()
 }
 
 /// The variable names a control's source of this owner can name: its globals and the variables of its request page (of a

@@ -672,12 +672,8 @@ pub(crate) fn lower_object<'a>(
     let mut ndirect = Vec::new();
     for (ri, r) in tl.nodes.get(oi).iter().enumerate() {
         lw.routine_idx = ri;
-        lw.in_request_page = matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension)
-            && r.syntax()
-                .ancestors()
-                .filter_map(ast::Section::cast)
-                .any(|s| s.name().eq_ignore_ascii_case("requestpage"));
-        lw.sees_request_page_vars = lw.in_request_page || crate::pages::request_page_control_routine(&obj, r);
+        let report = matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension);
+        (lw.in_request_page, lw.sees_request_page_vars) = crate::pages::request_page_scope(report, &obj, r);
         lw.in_report_init_with_rec = (o.kind == ObjKind::Report
             && table_of[oi].is_some()
             && r.is_trigger()
@@ -787,9 +783,11 @@ pub(crate) fn lower_object<'a>(
     let request_section = (o.kind == ObjKind::Report)
         .then(|| obj.sections().find(|s| s.name().eq_ignore_ascii_case("requestpage")))
         .flatten();
+    let request_names = request_section.is_some().then_some(&lw.request_page_globals);
+    let slots = super::pages::with_request_page_names(&globals, request_names);
     let page = seq
         .page_layout(oi)
-        .map(|l| lw.page(oi, (&obj, request_section.as_ref()), l, &globals, &page_reasons[oi]));
+        .map(|l| lw.page(oi, (&obj, request_section.as_ref()), l, &slots, &page_reasons[oi]));
     // A report's request page properties (`SaveValues`, `Caption`) read like a page's: the
     // report's own `Caption` wins over the request page's
     // (corpus:"Rpt RequestPage Caption").
