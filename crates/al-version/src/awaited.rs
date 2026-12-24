@@ -189,6 +189,17 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
+/// the line breaks of corpus:"STR B64 Blob Holders"/ToBase64_TempTableLocalNotInserted_LineBreaks (a CR LF at position 77,
+/// 138 characters) are the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (al-builtins `Ctx::temporary_table_blob_line_breaks_measured`, which has no reader today).
+pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
 /// Whether the end of a test under al-runner's own runner with TestIsolation = Function is measured on the target's major:
 /// open corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`, al-vm `storage_checkpoint.rs`). Measured
 /// on 28; another major inherits it ([`measured_on`]); no target is `None`.
@@ -480,6 +491,16 @@ mod tests {
             }
             assert_eq!(is(f(None)), None, "{name}");
         }
+    }
+
+    #[test]
+    fn the_temporary_table_blob_line_breaks_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(temporary_table_blob_line_breaks_measured(Some(&target(v))));
+        for v in ["27.5", "28.4", "28.5", "29.0"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(temporary_table_blob_line_breaks_measured(None)), None);
     }
 
     #[test]
