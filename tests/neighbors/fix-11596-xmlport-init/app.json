@@ -1,0 +1,16 @@
+{
+  "id": "9b3c1e57-1a2d-4f0e-9a51-7c2b4d8e1596",
+  "name": "Neighbor 11596 xmlport init at first use",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50199
+    }
+  ],
+  "dependencies": []
+}

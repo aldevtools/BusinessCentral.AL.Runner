@@ -1152,6 +1152,20 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    fn exit_value(&mut self, e: &'a ir::Expr) -> R<()> {
+        if let ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner) = e
+            && is_fieldref_value(inner)
+        {
+            return self.field_value_exit(t, inner);
+        }
+        if !self.exit_xmlport(e)? {
+            self.mark_measured(e);
+            let a = self.expr_any(e)?;
+            self.emit(Op::RetVal { a });
+        }
+        Ok(())
+    }
+
     fn stmt(&mut self, s: &'a ir::Stmt) -> R<()> {
         use ir::Stmt as S;
         match s {
@@ -1302,19 +1316,7 @@ impl<'a> Compiler<'a> {
             S::Exit(None) => {
                 self.emit(Op::Ret);
             }
-            S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner)))
-                if is_fieldref_value(inner) =>
-            {
-                self.field_value_exit(t, inner)?;
-            }
-            S::Exit(Some(e)) => {
-                if self.exit_xmlport(e)? {
-                    return Ok(());
-                }
-                self.mark_measured(e);
-                let a = self.expr_any(e)?;
-                self.emit(Op::RetVal { a });
-            }
+            S::Exit(Some(e)) => self.exit_value(e)?,
             S::Break => match self.loops.last_mut() {
                 Some(_) => {
                     self.cap_pops();
