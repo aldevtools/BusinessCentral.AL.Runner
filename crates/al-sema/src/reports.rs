@@ -1032,6 +1032,8 @@ struct Owner<'a> {
     column_starts: Vec<usize>,
     /// (ordinal, routine index) of the synthetic routine of each column that has one.
     column_routines: HashMap<usize, usize>,
+    /// The routine of a column's format expression, by column ordinal (`pages::column_format_name`).
+    format_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
     /// The ordinals of the columns whose source is a call of a procedure (`source_calls_procedure`).
@@ -1065,8 +1067,17 @@ impl<'a> Owner<'a> {
             .collect();
         let mut column_routines = HashMap::default();
         let mut column_routine_nodes = HashMap::default();
+        let format_names: HashMap<String, usize> = (0..column_starts.len())
+            .map(|i| (crate::pages::column_format_name(i), i))
+            .collect();
+        let mut format_routines = HashMap::default();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
+            if let Some(&ordinal) = format_names.get(&r.name()) {
+                if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
+                    format_routines.insert(ordinal, idx);
+                }
+            }
             if let Some(&ordinal) = names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
                     column_routines.insert(ordinal, idx);
@@ -1121,6 +1132,7 @@ impl<'a> Owner<'a> {
             routine_at,
             column_starts,
             column_routines,
+            format_routines,
             column_syntax,
             column_calls,
             record_globals,
@@ -1246,6 +1258,7 @@ impl<'a> Owner<'a> {
                 ir::ReportColumn {
                     name,
                     routine,
+                    format_routine: ordinal.and_then(|o| self.format_routines.get(&o).copied()),
                     unsupported,
                     field,
                     item_field,

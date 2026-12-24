@@ -945,6 +945,9 @@ pub struct ReportColumn {
     pub auto_format_type: Option<String>,
     #[serde(default)]
     pub auto_format_expression: Option<String>,
+    /// The routine that evaluates `auto_format_expression` for each Decimal value of the column, when BC does.
+    #[serde(default)]
+    pub format_routine: Option<usize>,
     /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
     /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]

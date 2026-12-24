@@ -3417,6 +3417,16 @@ impl Session {
             Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
+        // BC evaluates the column's format expression right after its source, once per Decimal value: what the procedures it
+        // calls do happens, and an error is the column's (corpus:"RX AFP Tests", corpus pull request PRNUM).
+        if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
+            if let Err(e) = self.call(object, format, owner.clone(), Vec::new()) {
+                return Err(match e {
+                    Signal::Error(e) => self.column_source_error(c, &name, e),
+                    other => other,
+                });
+            }
+        }
         let t = self.engine.tables[table].clone();
         if c.include_caption {
             // The caption of the field the column reads (the corpus label is the field's Caption), also of a field written
