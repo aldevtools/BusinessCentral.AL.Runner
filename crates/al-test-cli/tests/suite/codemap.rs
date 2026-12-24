@@ -98,7 +98,8 @@ fn every_module_the_codemap_lists_exists() {
     assert!(count > 100, "the codemap lists {count} paths; its format changed?");
     assert!(
         missing.is_empty(),
-        "the codemap lists paths that no longer exist; update the map:\n  {}",
+        "the codemap lists paths that no longer exist; update the map (a line of a crate with its own \
+         file belongs in docs/codemap/<crate>.md):\n  {}",
         missing.join("\n  ")
     );
 }

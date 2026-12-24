@@ -25,6 +25,10 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
+    /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
+    /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
+    /// inside the move.
+    HostRows,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
     /// (corpus:"TP PF Part Filter Expression"/Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before`
@@ -432,6 +436,11 @@ impl Session {
         self.sync_parts_with(st, Sync::Plain)
     }
 
+    /// [`Self::sync_parts`] for the parts of a host that moves (`Sync::HostRows`).
+    pub(super) fn sync_parts_of_host_rows(&mut self, st: &St) -> Result<(), Signal> {
+        self.sync_parts_with(st, Sync::HostRows)
+    }
+
     /// [`Self::sync_parts`] as the host opens: the parts hidden by a Visible expression read their rows too, in the order of the
     /// controls (corpus:"LT P99 InvisiblePart"/P99_FlagFalseAtOpen).
     pub(super) fn sync_parts_at_open(&mut self, st: &St) -> Result<(), Signal> {
@@ -483,7 +492,7 @@ impl Session {
         if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
             return self.sync_parts_with(st, Sync::GoToKeyMoved);
         }
-        self.sync_parts(st)
+        self.sync_parts_of_host_rows(st)
     }
 
     pub(super) fn sync_parts_stayed(&mut self, st: &St) -> Result<(), Signal> {
@@ -523,6 +532,30 @@ impl Session {
             self.read_blank_before_parts_turning_visible(st)?;
         }
         self.note_hidden_part_found_visible(st, &parts, opening)?;
+        // A part without a source table has no rows: BC reads nothing of it when its host moves, neither a row nor its
+        // triggers (corpus PR 2693 "LT GKM"; al-runner issue 11548). A row its Document walk passes and a
+        // filter set on it are moves too.
+        let document_host = matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
+        );
+        // A move of `Sync::Move` and a Document host that stayed leave these parts out below, so they need no assumption there.
+        // The call says whose parts read: the session's `host_move_running` also holds while a page opened inside the move
+        // reads its own.
+        // A filter that leaves the host without a row is no such move: the part runs its OnAfterGetCurrRecord there
+        // (corpus PR 2698 "LT SLH Matrix Tests", the FilterNone cells).
+        let host_moves = st.borrow().cursor == Cursor::Row
+            && (matches!(how, Sync::HostRows | Sync::GoToKeyMoved) || (how == Sync::Stayed && !document_host));
+        if host_moves {
+            // Only a dropped part whose row read would run code makes the outcome differ from reading it.
+            if parts
+                .iter()
+                .any(|(_, child)| !self.has_source(child) && self.no_source_row_runs_code(child))
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartNotReadAtHostMove);
+            }
+            parts.retain(|(_, child)| self.has_source(child));
+        }
         if how == Sync::GoToKeyMoved {
             let mut read = Vec::new();
             for (i, child) in parts {
@@ -582,10 +615,6 @@ impl Session {
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
                     // (:3963 QT_HostCard_OpenEdit_GoToKey_PartUpdate and :4135 QT_HostListPlus_ `log-gotokey = H.AGR(H1 t=1
                     // x=H1) H.AGCR(H1 t=1 x=H1)`, with Both :4049 and :4221; :2128 QN_Card_PartUpdate_HostRowUnchanged `log-open`).
-                    let document_host = matches!(
-                        self.engine.object_facts[st.borrow().object as usize].page_type,
-                        Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
-                    );
                     // A part with a field(filter(...)) entry whose host value is blank (it sets no filter) reads its row again
                     // (corpus:"LT Y37 LF Tests": after OpenEdit and GoToKey on the same row, `LP.c A1 ...;
                     // LP.c A1 ...` on a Card whose second entry is blank, corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterValue, corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterBlank, corpus:"LT Y37 LF Tests"/LT_C311_Link_FlowFilterTarget; on a Document with a blank value, corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter and
@@ -614,12 +643,14 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
                         && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::GoToKeyMoved) && self.chain_part_back_walk(st, *i, child) {
+                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                        && self.chain_part_back_walk(st, *i, child)
+                    {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
