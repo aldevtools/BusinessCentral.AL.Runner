@@ -1,0 +1,11 @@
+QueryOverVirtualTable => {
+    id: "query-over-virtual-table",
+    assumed: "Query.Open of a query with a data item over a table that BC computes raises 'A query cannot be based on a virtual table. Please contact your system administrator.' (code DB:Ok), with its result used or not; the trigger OnBeforeOpen runs first, on every Open, and an error of the trigger comes instead. Measured for 78 platform tables (`platform::computed_by_bc`), for a query with one data item, filters, a DataItemTableFilter, TopNumberOfRows or a Count column, and for a data item joined to an app's table on either side (inner, left, right, full and cross join). A platform table that BC stores (Active Session, Server Instance, NAV App Installed App, Installed Application, Published Application, Application Object Metadata, Tenant Media, Tenant Media Set, Media) does not raise. A platform table outside the measured ones keeps the runner's answer.",
+    tests: "No Microsoft test: the queries of the System Application read only the stored tables User, Device and Web Service.",
+    probe: "Corpus PR TODO-CORPUS-PR",
+    awaiting: Awaiting {
+        issues: &[],
+        cases: &[r#"no-open-probe:query-over-virtual-table"#],
+        since: "2026-12-24",
+    },
+}

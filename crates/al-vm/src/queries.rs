@@ -23,9 +23,6 @@ use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
-
-/// The refusal of a query over the Field table other than `Query.Open` of one Field data item and no trigger.
-const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than Query.Open of one Field data item and no trigger (not measured; docs/probes-needed.md, relation-field-no-readers)";
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -217,6 +214,23 @@ impl Session {
         inst
     }
 
+    /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`.
+    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<(), Signal> {
+        let engine = self.engine.clone();
+        let Some(ri) = engine.program.objects[object]
+            .routines
+            .iter()
+            .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnBeforeOpen"))
+        else {
+            return Ok(());
+        };
+        let inst = self.query_instance(object, qs.clone());
+        qs.borrow_mut().in_before_open = true;
+        let r = self.call(object, ri, inst, Vec::new());
+        qs.borrow_mut().in_before_open = false;
+        r.map(|_| ())
+    }
+
     pub(crate) fn query_op(
         &mut self,
         method: &str,
@@ -279,14 +293,6 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         match method {
-            "Open" if self.field_table_query_open(def, object) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationFieldNoReaders);
-                Err(crate::transactions::al_error_code(
-                    "A query cannot be based on a virtual table. Please contact your system administrator.",
-                    "DB:Ok",
-                ))
-            }
-            "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
                 // Opening an open query is not an error (corpus:"Probe Query Contracts":
                 // Query_StateMisuse_DoesNotThrow); once rows were read what it does is not pinned.
@@ -295,17 +301,8 @@ impl Session {
                 }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
-                if let Some(ri) = engine.program.objects[object]
-                    .routines
-                    .iter()
-                    .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnBeforeOpen"))
-                {
-                    let inst = self.query_instance(object, qs.clone());
-                    qs.borrow_mut().in_before_open = true;
-                    let r = self.call(object, ri, inst, Vec::new());
-                    qs.borrow_mut().in_before_open = false;
-                    r?;
-                }
+                self.query_before_open(object, &qs)?;
+                self.refuse_open_over_virtual_table(def, object)?;
                 // Open does not run the query; the first Read does.
                 let mut q = qs.borrow_mut();
                 q.closed = false;
@@ -1154,30 +1151,6 @@ impl Session {
     /// Execute permission and table reads are checked (the check of Query.Open, corpus:"LT Y24 Perm Execute"/Y24_P20_ExecuteTableDataOnly). What a static
     /// SaveAs of a query the set denies raises is not pinned: refused (docs/probes-needed.md, "Static Query.SaveAs under a
     /// set that denies the query").
-    /// Whether table object `table` is the Field table.
-    fn field_table_object(&self, table: usize) -> bool {
-        self.engine.program.objects[table].id == Some(crate::platform::relation_field_no_readers::FIELD_TABLE)
-    }
-
-    /// Whether a data item of query `def` is the Field table.
-    fn field_table_query(&self, def: &ir::Query) -> bool {
-        def.items.iter().any(|i| self.field_table_object(i.table))
-    }
-
-    /// `Query.Open` of query object `object` raises 'A query cannot be based on a virtual table. ...' (code DB:Ok) when its one
-    /// data item is the Field table and it has no trigger: plain columns, a run-time filter on RelationFieldNo, a
-    /// DataItemTableFilter and a ColumnFilter on it alike (corpus PR 1477, FieldRelationFieldNoReaders.al:27-73, :327-353; assumption
-    /// relation-field-no-readers). Every other query over the Field table is refused at Open and in `query_rows`.
-    fn field_table_query_open(&self, def: &ir::Query, object: usize) -> bool {
-        let one_field_item = matches!(def.items.as_slice(), [item] if self.field_table_object(item.table));
-        let triggers = self.engine.program.objects[object]
-            .routines
-            .iter()
-            .filter(|r| r.is_trigger)
-            .count();
-        one_field_item && triggers == 0
-    }
-
     fn query_rows(
         &mut self,
         run: QueryReader,
@@ -1193,10 +1166,6 @@ impl Session {
                 );
             }
             gate?;
-        }
-        // A query over the Field table that Open did not refuse (`field_table_query_open`): not measured.
-        if self.field_table_query(def) {
-            return unsupported(FIELD_TABLE_QUERY_REFUSAL);
         }
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {

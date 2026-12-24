@@ -569,6 +569,118 @@ pub fn row_kinds(id: u32) -> Option<Rows> {
     }
 }
 
+impl Virtual {
+    /// Whether BC computes the rows of this table too: `Query.Open` over it raises (al-vm `query_virtual_table.rs`). The
+    /// others are tables of the database in BC, and a query opens over them.
+    const fn computed_by_bc(self) -> bool {
+        match self {
+            Virtual::Integer
+            | Virtual::Date
+            | Virtual::Session
+            | Virtual::AllObj
+            | Virtual::AllObjWithCaption
+            | Virtual::CodeunitMetadata
+            | Virtual::TableMetadata
+            | Virtual::Field
+            | Virtual::FeatureKey
+            | Virtual::Key
+            | Virtual::PageMetadata
+            | Virtual::PageControlField
+            | Virtual::Printer
+            | Virtual::TableSynchSetup
+            | Virtual::TimeZone
+            | Virtual::WindowsLanguage
+            | Virtual::LanguageSelection
+            | Virtual::LicensePermission
+            | Virtual::NavAppExtra
+            | Virtual::ApiWebhookEntity
+            | Virtual::MetadataPermissionSet
+            | Virtual::PermissionSet
+            | Virtual::AggregatePermissionSet
+            | Virtual::MetadataPermissionSetRel
+            | Virtual::MetadataPermission
+            | Virtual::ExpandedPermission
+            | Virtual::Permission
+            | Virtual::ReportLayoutList
+            | Virtual::ReportMetadata
+            | Virtual::ReportDataItems
+            | Virtual::XmlPortMetadata
+            | Virtual::QueryMetadata
+            | Virtual::EventSubscription
+            | Virtual::PageAction
+            | Virtual::TableRelations => true,
+            Virtual::ActiveSession
+            | Virtual::ServerInstance
+            | Virtual::NavAppInstalledApp
+            | Virtual::InstalledApplication
+            | Virtual::PublishedApplication
+            | Virtual::ApplicationObjectMetadata
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media => false,
+            // Not a table, and a table [`COMPUTED_BY_BC`] answers for.
+            Virtual::PermissionSetAssignable | Virtual::Unprovided => false,
+        }
+    }
+}
+
+/// The tables BC computes that have no computed-table provider above: the ones the runtime stores, then the ones it does
+/// not provide.
+const COMPUTED_BY_BC: &[u32] = &[
+    2_000_000_049,
+    2_000_000_178,
+    2_000_000_288,
+    2_000_000_289,
+    2_000_000_020,
+    2_000_000_022,
+    2_000_000_028,
+    2_000_000_029,
+    2_000_000_040,
+    2_000_000_044,
+    2_000_000_048,
+    2_000_000_055,
+    2_000_000_085,
+    2_000_000_103,
+    2_000_000_154,
+    2_000_000_171,
+    2_000_000_172,
+    2_000_000_193,
+    2_000_000_202,
+    2_000_000_204,
+    2_000_000_223,
+    2_000_000_225,
+    2_000_000_227,
+    2_000_000_229,
+    2_000_000_235,
+    2_000_000_236,
+    2_000_000_243,
+    2_000_000_244,
+    2_000_000_246,
+    2_000_000_247,
+    2_000_000_260,
+    2_000_000_261,
+    2_000_000_262,
+    2_000_000_263,
+    2_000_000_264,
+    2_000_000_274,
+    2_000_000_275,
+    2_000_000_276,
+    2_000_000_277,
+    2_000_000_278,
+    2_000_000_282,
+    2_000_000_299,
+    2_000_000_300,
+];
+
+/// Whether platform table `id` is a virtual table of BC, measured by `Query.Open` over it (assumption
+/// `query-over-virtual-table`). A table that was not measured is not one.
+pub fn computed_by_bc(id: u32) -> bool {
+    match provider(id) {
+        Some(Provider::Virtual(v)) => v.computed_by_bc(),
+        Some(Provider::Stored) | None => COMPUTED_BY_BC.contains(&id),
+    }
+}
+
 /// The computed-table provider of platform table `id`, if it is one.
 pub fn virtual_table(id: u32) -> Option<Virtual> {
     match provider(id)? {

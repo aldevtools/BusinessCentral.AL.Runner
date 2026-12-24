@@ -171,6 +171,7 @@ mod query_date_filter;
 mod query_getter_pins;
 mod query_reopen;
 mod query_save_as;
+mod query_virtual_table;
 mod raise_to;
 mod rdlc_fields;
 mod read_only_tables;
