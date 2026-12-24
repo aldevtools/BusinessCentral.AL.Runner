@@ -2286,8 +2286,9 @@ fn published_application_description_is_the_manifest_text() {
 }
 
 /// AllObjWithCaption: the Object Subtype of a CDS table is `CRM` (assumption `cds-table-object-subtype`, corpus PR 1932).
-/// A read of its row or a filter on the column is flagged; a count of the rows is not (corpus:"LT CM Install"/
-/// CountOwnObjects counts the app's objects, record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table).
+/// A read of its row or a filter on the column is flagged; a count of the rows is not
+/// (corpus:"LT CM Install"/CountOwnObjects counts the app's objects,
+/// record/table-properties/UTableCdsOrdinals.al:9 declares a CDS table).
 #[test]
 fn a_cds_tables_object_subtype_is_crm_and_reading_its_row_is_flagged() {
     let o = hits_as(
