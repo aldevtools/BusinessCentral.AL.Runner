@@ -486,17 +486,21 @@ fn fill(m: &mut Maker<'_>) {
             (Node::Query(q), Made::Query(r)) => {
                 let mut s = r.borrow_mut();
                 s.filters = (q.filters.iter())
-                    .map(|(field, expr)| {
+                    .map(|(field, expr, call)| {
                         let f = super::plain::PlainFilter {
                             lang: 0,
                             field: *field,
                             expr: expr.clone(),
                             group: 0,
                         };
-                        (*field, f.filter().expr)
+                        (
+                            *field,
+                            al_builtins::query_column_filter::ColumnFilterState::Set(f.filter().expr, *call),
+                        )
                     })
                     .collect();
                 s.filter_replaced = q.filter_replaced;
+                s.filter_calls = q.filter_calls.clone();
                 s.top = q.top;
                 s.security_filtering = q.security_filtering;
                 s.run = None;
