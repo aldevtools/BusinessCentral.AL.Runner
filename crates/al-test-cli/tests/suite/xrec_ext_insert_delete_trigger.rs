@@ -109,29 +109,23 @@ const MARK: &str = "xRec in a table extension's insert or delete trigger";
 
 #[test]
 fn every_reader_of_the_ext_trigger_xrec_refuses() {
-    for codeunit in [
-        "Z Read",
-        "Z Proc",
-        "Z Copy",
-        "Z Write",
-        "Z Delete",
-        "Z Get",
-        "Z Count",
-        "Z Validate",
-    ] {
+    for codeunit in ["Z Read", "Z Proc", "Z Copy", "Z Write", "Z Delete", "Z Get", "Z Count"] {
         let o = run_unmeasured(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
             "{codeunit}: {o:?}"
         );
     }
+    // A Validate in a procedure the trigger calls gets that procedure's xRec, also in an unmeasured call (BC 28.5: 42).
+    let o = run_unmeasured("Z Validate");
+    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "Z Validate: {o:?}");
 }
 
 /// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
 /// trigger's xRec run; a table procedure called on Rec straight from the trigger runs with the call's copy (assumption
 /// `xrec-copy-at-call`, corpus PR 1912 XRecRecMethodsSTests.al:1162 `S_Ins_E1AI_TableProc`), and so does a Validate in it, whose
 /// OnValidate gets the procedure's xRec (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProcValidates `OnInsert_RecProcValidates`); a
-/// field write runs (corpus PR 2478 XRecActsTests.al) and a table procedure called through a codeunit refuses.
+/// field write runs (corpus PR 2478 XRecActsTests.al), and so does a table procedure called through a codeunit (BC 28.5: 42).
 /// `Copy(xRec)` runs and flags the test `xrec-rec-one-view`: corpus PR 2490 (open), the OnAfterInsert cells of codeunit
 /// "XOV Tests", copy the xRec of this trigger.
 #[test]
@@ -144,6 +138,7 @@ fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
         "Z Proc",
         "Z Validate",
         "Z Write",
+        "Z CuProc",
     ] {
         let o = run(codeunit);
         assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{codeunit}: {o:?}");
@@ -152,11 +147,6 @@ fn in_the_measured_call_the_probed_reads_run_and_the_rest_refuse() {
     assert!(
         matches!(copied.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XRecRecOneView)),
         "Z Copy: {copied:?}"
-    );
-    let o = run("Z CuProc");
-    assert!(
-        matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
-        "Z CuProc: {o:?}"
     );
 }
 
@@ -269,10 +259,6 @@ fn the_refusal_names_the_fact_that_failed() {
     not_run(
         &al_testkit::outcomes_in(&touched, "Z Read"),
         "(a record method ran on Rec since the call)",
-    );
-    not_run(
-        &run("Z CuProc"),
-        "(a procedure called on Rec while the trigger runs, in a chain the corpus does not measure)",
     );
 }
 
