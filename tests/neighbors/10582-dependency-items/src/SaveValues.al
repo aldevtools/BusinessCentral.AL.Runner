@@ -1,6 +1,10 @@
 table 50867 "SVX Row"
 {
-    fields { field(1; "No."; Integer) { } }
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Data; Blob) { }
+    }
     keys { key(PK; "No.") { } }
 }
 
@@ -157,6 +161,77 @@ reportextension 50869 "SVX Timed Ext" extends "SVX Timed"
         At: Time;
 }
 
+report 50871 "SVX Viewed"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Row; "SVX Row")
+        {
+            DataItemTableView = sorting("No.") where("No." = filter(1 ..));
+
+            column(No; "No.") { }
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(BaseNo; BaseNo) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        BaseNo: Integer;
+}
+
+reportextension 50871 "SVX Viewed Ext" extends "SVX Viewed"
+{
+    requestpage
+    {
+        layout
+        {
+            addlast(Content)
+            {
+                group(Added)
+                {
+                    field(Flag; Flag) { ApplicationArea = All; }
+                    field(Note; Note) { ApplicationArea = All; }
+                    field(Quantity; Quantity) { ApplicationArea = All; }
+                }
+            }
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Log: Codeunit "SVX Log";
+    begin
+        Log.Add(StrSubstNo('%1/%2/%3', Format(Flag, 0, 9), Note, Quantity));
+    end;
+
+    procedure SetNote(NewNote: Text[30])
+    begin
+        Note := NewNote;
+    end;
+
+    procedure NoteContains(Part: Text)
+    begin
+        if Note.Contains(Part) then;
+    end;
+
+    var
+        Flag: Boolean;
+        Note: Text[30];
+        Quantity: Decimal;
+}
+
 codeunit 50867 "SVX Tests"
 {
     Subtype = Test;
@@ -165,6 +240,10 @@ codeunit 50867 "SVX Tests"
     var
         Log: Codeunit "SVX Log";
         Mode: Option Read,SetMeasured,SetQuantity,SetThenError,ErrorOnly,SetThenLeave,LeaveOnly,Clean;
+        TypeFilter: Boolean;
+        StoreFlag: Boolean;
+        StoreNote: Text[30];
+        StoreQuantity: Decimal;
 
     local procedure RunWith(NewMode: Option)
     begin
@@ -438,6 +517,107 @@ codeunit 50867 "SVX Tests"
         Saved.RunModal();
         Same('true/written/0;');
         RunWith(Mode::Clean);
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure SaveAs_OverAStoredDataItemViewAlone()
+    var
+        Viewed: Report "SVX Viewed";
+    begin
+        StoreViewed(true, '', 0, false);
+        SaveViewed(Viewed);
+        Same('true//0;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure SaveAs_TheCallersValueStaysOverTheStoredOne()
+    var
+        Viewed: Report "SVX Viewed";
+    begin
+        StoreViewed(true, 'x', 0, false);
+        Viewed.SetNote('caller');
+        SaveViewed(Viewed);
+        Same('true/caller/0;');
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure Refuses_SaveAs_AfterABuiltinReadTheVariable()
+    var
+        Viewed: Report "SVX Viewed";
+    begin
+        StoreViewed(true, 'x', 0, false);
+        Viewed.NoteContains('q');
+        SaveViewed(Viewed);
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure Refuses_SaveAs_OverAStoredDataItemFilter()
+    var
+        Viewed: Report "SVX Viewed";
+    begin
+        StoreViewed(true, '', 0, true);
+        SaveViewed(Viewed);
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure Refuses_SaveAs_OverAStoredDecimal()
+    var
+        Viewed: Report "SVX Viewed";
+    begin
+        StoreViewed(false, '', 2.5, false);
+        SaveViewed(Viewed);
+    end;
+
+    [Test]
+    [HandlerFunctions('ViewedHandler')]
+    procedure Refuses_StaticSaveAs_OverAStoredValue()
+    var
+        Sink: Record "SVX Row";
+        Out: OutStream;
+    begin
+        StoreViewed(true, 'x', 0, false);
+        Sink.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"SVX Viewed", '', ReportFormat::Xml, Out);
+    end;
+
+    // Stores by SaveAsXml from the request page.
+    local procedure StoreViewed(NewFlag: Boolean; NewNote: Text[30]; NewQuantity: Decimal; NewFilter: Boolean)
+    begin
+        Commit();
+        StoreFlag := NewFlag;
+        StoreNote := NewNote;
+        StoreQuantity := NewQuantity;
+        TypeFilter := NewFilter;
+        Report.RunModal(Report::"SVX Viewed");
+        Commit();
+        Log.Take();
+    end;
+
+    local procedure SaveViewed(var Viewed: Report "SVX Viewed")
+    var
+        Sink: Record "SVX Row";
+        Out: OutStream;
+    begin
+        Sink.Data.CreateOutStream(Out);
+        Viewed.SaveAs('', ReportFormat::Xml, Out);
+    end;
+
+    [RequestPageHandler]
+    procedure ViewedHandler(var RequestPage: TestRequestPage "SVX Viewed")
+    begin
+        RequestPage.Flag.SetValue(StoreFlag);
+        RequestPage.Note.SetValue(StoreNote);
+        RequestPage.Quantity.SetValue(StoreQuantity);
+        if TypeFilter then
+            RequestPage.Row.SetFilter("No.", '1..2')
+        else
+            RequestPage.Row.SetFilter("No.", '');
+        RequestPage.SaveAsXml('p.xml', 'd.xml');
     end;
 
     [RequestPageHandler]
