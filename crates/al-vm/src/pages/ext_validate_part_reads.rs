@@ -88,8 +88,6 @@ const LOAD_LINES: LoadLines = LoadLines {
 const LOAD_LINES_EXTENSION_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onopenpage"];
 const LOAD_LINES_ADDED_COLUMN_PROPERTIES: [&str; 5] =
     ["applicationarea", "caption", "decimalplaces", "tooltip", "visible"];
-/// The values of `AutoFormatType` an added column may declare too (corpus PR 2661, ..._AfterChartPartReads_*).
-const ADDED_COLUMN_AUTO_FORMAT_TYPES: [&str; 2] = ["0", "2"];
 
 /// The probe that measures a part read.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,7 +202,13 @@ fn load_part_read_measured(
             {
                 Some(PartProbe::LoadParts)
             } else {
-                chart_card_measured(engine, part_page).then_some(PartProbe::FormattedAndChartParts)
+                // Every chart part of the probe: added from another app than the host's, `Visible` from the extension's
+                // code, no Caption.
+                (objects[extension].app != objects[host].app
+                    && part.prop("visible").is_some()
+                    && part.prop("caption").is_none()
+                    && chart_card_measured(engine, part_page))
+                .then_some(PartProbe::FormattedAndChartParts)
             }
         }
     }
@@ -213,20 +217,23 @@ fn load_part_read_measured(
 /// Corpus PR 2661's chart CardParts (78839 to 78843), which a page extension of the host adds: a CardPart over a normal table or
 /// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
 /// reads the same), no page trigger or extension, one hidden field over a page variable, at most one usercontrol and no other
-/// layout member; its actions, if any, have only an `OnAction` (the copy without an action reads the same). A read of it runs no
+/// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions reads the same). A read of it runs no
 /// trigger and no procedure.
 fn chart_card_measured(engine: &Engine, object: usize) -> bool {
     let obj = &engine.program.objects[object];
     let Some(page) = obj.page.as_ref() else {
         return false;
     };
-    let properties_measured = obj.properties.iter().all(|(n, v)| match n.to_ascii_lowercase().as_str() {
-        "applicationarea" | "caption" | "usagecategory" | "pagetype" | "sourcetable" => true,
-        "editable" => v.trim().eq_ignore_ascii_case("false"),
-        // The default.
-        "extensible" => v.trim().eq_ignore_ascii_case("true"),
-        _ => false,
-    });
+    let properties_measured = obj
+        .properties
+        .iter()
+        .all(|(n, v)| match n.to_ascii_lowercase().as_str() {
+            "applicationarea" | "caption" | "usagecategory" | "pagetype" | "sourcetable" => true,
+            "editable" => v.trim().eq_ignore_ascii_case("false"),
+            // The default.
+            "extensible" => v.trim().eq_ignore_ascii_case("true"),
+            _ => false,
+        });
     let mut fields = 0;
     let controls_measured = page.controls.iter().all(|c| match c.kind {
         ir::ControlKind::Field => {
@@ -235,18 +242,21 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
                 && matches!(c.binding, ir::Binding::Var(_))
                 && c.triggers.is_empty()
                 && c.props.iter().all(|(n, v)| match n.as_str() {
-                    "applicationarea" | "caption" | "style" | "styleexpr" => true,
+                    "applicationarea" | "caption" => true,
+                    "style" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("strongaccent")),
+                    "styleexpr" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("true")),
                     "visible" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("false")),
                     _ => false,
                 })
                 && c.prop("visible").is_some()
         }
         ir::ControlKind::Action => {
-            c.triggers.iter().all(|(n, _)| n == "onaction")
+            !c.triggers.is_empty()
+                && c.triggers.iter().all(|(n, _)| n == "onaction")
                 && c.run_object.is_none()
                 && c.props
                     .iter()
-                    .all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "image" | "tooltip"))
+                    .all(|(n, _)| matches!(n.as_str(), "applicationarea" | "caption" | "image"))
         }
         _ => false,
     });
@@ -394,8 +404,10 @@ fn lines_extension_measured(engine: &Engine, object: usize) -> bool {
                             && c.ext_triggers.is_empty()
                             && c.props.iter().all(|(n, v)| {
                                 if n == "autoformattype" {
+                                    // 2 is measured on a column bound to a variable only.
                                     return matches!(v, ir::PropVal::Lit(l)
-                                        if ADDED_COLUMN_AUTO_FORMAT_TYPES.contains(&l.trim()));
+                                        if l.trim() == "0"
+                                            || l.trim() == "2" && matches!(c.binding, ir::Binding::Var(_)));
                                 }
                                 LOAD_LINES_ADDED_COLUMN_PROPERTIES.contains(&n.as_str())
                                     && (n != "visible" || matches!(v, ir::PropVal::Routine(_)))

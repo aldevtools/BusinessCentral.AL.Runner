@@ -2282,6 +2282,13 @@ impl Session {
             return None;
         }
         let test_open_edit = s.test_open_edit() && s.still_as_opened();
+        // Corpus PR 2661 opens a page with a row by OpenEdit, OpenView or `Page.RunModal(Id, Rec)` only.
+        let chart_route = s.still_as_opened()
+            && s.cursor == Cursor::Row
+            && (s.test_open_edit() || s.test_open_view() || s.static_run_modal_with_record());
+        if reads.chart_part && !chart_route {
+            return None;
+        }
         if list_plus && test_open_edit {
             return matches!(
                 ty,

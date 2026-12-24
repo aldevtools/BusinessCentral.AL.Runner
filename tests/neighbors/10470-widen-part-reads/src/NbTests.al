@@ -1,4 +1,21 @@
 
+page 50130 "NB Own ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "XA ModVarPT Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(ViewBy; ViewBy) { ApplicationArea = All; Caption = 'View by'; }
+        }
+    }
+
+    var
+        ViewBy: Enum "XA ModVarPT Period";
+}
+
 pageextension 50100 "NB CP ListPlus Ext" extends "XA ModVarCP ListPlus"
 {
     layout
@@ -11,15 +28,34 @@ pageextension 50100 "NB CP ListPlus Ext" extends "XA ModVarCP ListPlus"
         }
         addlast(Content)
         {
-            part(Served; "NB Served") { ApplicationArea = All; }
-            part(TwoAddIns; "NB TwoAddIns") { ApplicationArea = All; }
-            part(PageTrigger; "NB PageTrigger") { ApplicationArea = All; }
-            part(ShownField; "NB ShownField") { ApplicationArea = All; }
-            part(TwoFields; "NB TwoFields") { ApplicationArea = All; }
-            part(RunAction; "NB RunAction") { ApplicationArea = All; }
-            part(ListChart; "NB ListChart") { ApplicationArea = All; }
+            part(Served; "NB Served") { ApplicationArea = All; Visible = Shown; }
+            part(TwoAddIns; "NB TwoAddIns") { ApplicationArea = All; Visible = Shown; }
+            part(PageTrigger; "NB PageTrigger") { ApplicationArea = All; Visible = Shown; }
+            part(ShownField; "NB ShownField") { ApplicationArea = All; Visible = Shown; }
+            part(TwoFields; "NB TwoFields") { ApplicationArea = All; Visible = Shown; }
+            part(RecField; "NB RecField") { ApplicationArea = All; Visible = Shown; }
+            part(FieldTrigger; "NB FieldTrigger") { ApplicationArea = All; Visible = Shown; }
+            part(OtherStyle; "NB OtherStyle") { ApplicationArea = All; Visible = Shown; }
+            part(StyleExprFalse; "NB StyleExprFalse") { ApplicationArea = All; Visible = Shown; }
+            part(EditableTrue; "NB EditableTrue") { ApplicationArea = All; Visible = Shown; }
+            part(Grouped; "NB Grouped") { ApplicationArea = All; Visible = Shown; }
+            part(RunAction; "NB RunAction") { ApplicationArea = All; Visible = Shown; }
+            part(NoOnAction; "NB NoOnAction") { ApplicationArea = All; Visible = Shown; }
+            part(ToolTipAction; "NB ToolTipAction") { ApplicationArea = All; Visible = Shown; }
+            part(ListChart; "NB ListChart") { ApplicationArea = All; Visible = Shown; }
+            part(Extended; "NB Extended") { ApplicationArea = All; Visible = Shown; }
+            part(NoVisible; "NB Served") { ApplicationArea = All; }
+            part(Captioned; "NB Served") { ApplicationArea = All; Visible = Shown; Caption = 'Cap'; }
         }
     }
+
+    trigger OnOpenPage()
+    begin
+        Shown := true;
+    end;
+
+    var
+        Shown: Boolean;
 }
 
 pageextension 50101 "NB CP Lines Ext" extends "XA ModVarCP Lines"
@@ -32,6 +68,14 @@ pageextension 50101 "NB CP Lines Ext" extends "XA ModVarCP Lines"
             field(ExtMoney; ExtQty) { ApplicationArea = All; AutoFormatType = 2; Caption = 'ExtMoney'; DecimalPlaces = 0 : 5; }
         }
     }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
 
     var
         ExtQty: Decimal;
@@ -48,6 +92,14 @@ pageextension 50102 "NB LP ListPlus Ext" extends "XA ModVarLP ListPlus"
             end;
         }
     }
+
+    trigger OnOpenPage()
+    begin
+        Shown := true;
+    end;
+
+    var
+        Shown: Boolean;
 }
 
 pageextension 50103 "NB LP Lines Ext" extends "XA ModVarLP Lines"
@@ -60,8 +112,84 @@ pageextension 50103 "NB LP Lines Ext" extends "XA ModVarLP Lines"
         }
     }
 
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
     var
         ExtQty: Decimal;
+}
+
+pageextension 50104 "NB Bare ListPlus Ext" extends "XA ModVarLP Bare ListPlus"
+{
+    layout
+    {
+        modify(ViewBy)
+        {
+            trigger OnAfterValidate()
+            begin
+            end;
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Shown := true;
+    end;
+
+    var
+        Shown: Boolean;
+}
+
+pageextension 50105 "NB Bare Lines Ext" extends "XA ModVarLP Bare Lines"
+{
+    layout
+    {
+        addafter(Allocated)
+        {
+            field(ExtRec; Rec.Load) { ApplicationArea = All; AutoFormatType = 2; Caption = 'ExtRec'; DecimalPlaces = 0 : 5; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        ExtQty: Decimal;
+}
+
+pageextension 50106 "NB Own ListPlus Ext" extends "NB Own ListPlus"
+{
+    layout
+    {
+        modify(ViewBy)
+        {
+            trigger OnAfterValidate()
+            begin
+            end;
+        }
+        addlast(Content)
+        {
+            part(Served; "NB Served") { ApplicationArea = All; Visible = Shown; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Shown := true;
+    end;
+
+    var
+        Shown: Boolean;
 }
 
 codeunit 50100 "NB Part Read Tests"
@@ -134,6 +262,84 @@ codeunit 50100 "NB Part Read Tests"
     end;
 
     [Test]
+    procedure Part_RecField()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.RecField.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_FieldTrigger()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.FieldTrigger.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_OtherStyle()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.OtherStyle.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_StyleExprFalse()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.StyleExprFalse.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_EditableTrue()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.EditableTrue.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Grouped()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Grouped.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
     procedure Part_RunAction()
     var
         Row: Record "XA ModVarPT Row";
@@ -147,6 +353,32 @@ codeunit 50100 "NB Part Read Tests"
     end;
 
     [Test]
+    procedure Part_NoOnAction()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.NoOnAction.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_ToolTipAction()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.ToolTipAction.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
     procedure Part_ListChart()
     var
         Row: Record "XA ModVarPT Row";
@@ -155,6 +387,97 @@ codeunit 50100 "NB Part Read Tests"
         InsertRow(Row);
         LP.OpenEdit();
         if LP.ListChart.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Extended()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Extended.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_NoVisible()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.NoVisible.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Captioned()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Captioned.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Served_Editable()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Served.Editable() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Served_OpenView()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenView();
+        if LP.Served.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Served_EmptyTable()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        Row.DeleteAll();
+        LP.OpenEdit();
+        if LP.Served.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Served_SameApp()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "NB Own ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Served.Visible() then;
         LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
         LP.Close();
     end;
@@ -196,6 +519,55 @@ codeunit 50100 "NB Part Read Tests"
         if LP.Lines.ExtOther.Visible() then;
         LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
         LP.Close();
+    end;
+
+    [Test]
+    procedure Column_AutoFormatType2_RecField()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarLP Bare ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Lines.ExtRec.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('PageH')]
+    procedure Route_PageRun()
+    var
+        Row: Record "XA ModVarPT Row";
+    begin
+        InsertRow(Row);
+        Page.Run(Page::"XA ModVarCP ListPlus", Row);
+    end;
+
+    [Test]
+    [HandlerFunctions('ModalH')]
+    procedure Route_RunModalRec()
+    var
+        Row: Record "XA ModVarPT Row";
+    begin
+        InsertRow(Row);
+        Page.RunModal(Page::"XA ModVarCP ListPlus", Row);
+    end;
+
+    [PageHandler]
+    procedure PageH(var LP: TestPage "XA ModVarCP ListPlus")
+    begin
+        if LP.Served.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure ModalH(var LP: TestPage "XA ModVarCP ListPlus")
+    begin
+        if LP.Served.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.OK().Invoke();
     end;
 
     local procedure InsertRow(var Row: Record "XA ModVarPT Row")
