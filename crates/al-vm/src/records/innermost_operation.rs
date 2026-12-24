@@ -99,6 +99,27 @@ impl Session {
             .is_some_and(|on| on.last().is_some_and(|o| !call.xrec_holds(&o.xrec.borrow().fields)))
     }
 
+    /// Whether an `Insert(true)` or `Delete(true)` statement on `rc` runs beside the operations of its table, as the cells measure
+    /// it (block O of the matrix, corpus PR 2671): `rc` is a normal record on which none of them runs and which is the xRec of
+    /// none, and each of them is an `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of AL code or a Validate.
+    /// Its triggers then have the buffer at its own call as xRec, and the operations around it keep theirs. The frames between
+    /// (the outer trigger itself, a codeunit, a procedure of the table or of an extension, another table's trigger, a subscriber,
+    /// `Codeunit.Run`, an interface, a deep chain) and the history of the outer record are no facts.
+    pub(super) fn beside_operations(&self, test: usize, table: usize, rc: &Rec) -> bool {
+        let r = rc.borrow();
+        let (own_depth, handle) = (self.frames.len(), Rc::as_ptr(rc) as usize);
+        let other = |running_on: usize, xrec: &Rec| running_on != handle && !Rc::ptr_eq(xrec, rc);
+        !r.temporary
+            && !r.array_element
+            && (self.running_ops.borrow().iter())
+                .filter(|o| o.depth != own_depth && o.table == r.table)
+                .all(|o| o.facts.al_statement() && o.xrec.borrow().as_ref().is_some_and(|x| other(o.handle(), x)))
+            && self.validate_sites.iter().all(|v| other(v.handle, &v.xrec))
+            && self
+                .field_validate_frames(test, table)
+                .all(|i| self.validate_sites.iter().any(|v| v.depth == i))
+    }
+
     /// The own code of the table of `rc` or of one of its extensions that nested the operation at `inner` in the one at `outer`;
     /// `None` when other code did.
     fn nesting_trigger(&self, rc: &Rec, outer: usize, inner: usize) -> Option<NestingTrigger> {

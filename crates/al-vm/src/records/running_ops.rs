@@ -50,8 +50,17 @@ impl OpFacts {
     /// A statement of AL code on an ordinary record, `Insert`, `Modify`, `Delete` or `Rename`, whose result nobody reads, with
     /// either RunTrigger value: the nested statements of the key-first cells (corpus PR 2401, `EI_R1V_InsOther_NoTrig`).
     pub(crate) fn nested_shape(&self) -> bool {
+        self.record_ok && self.plain_statement()
+    }
+
+    /// A single `Insert(true)`, `Modify(true)`, `Delete(true)` or `Rename` statement of AL code, whatever ran on its record
+    /// before: the outer operations of `innermost_operation.rs` `Session::beside_operations`.
+    pub(crate) fn al_statement(&self) -> bool {
+        self.plain_statement() && self.run_trigger
+    }
+
+    fn plain_statement(&self) -> bool {
         self.of_al
-            && self.record_ok
             && self.outside_try
             && !self.guarded
             && matches!(
@@ -222,7 +231,7 @@ impl Session {
         };
         let miss = |touched_ok| {
             self.test_method_below(depth)
-                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok, false))
+                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok))
                 .is_ok()
         };
         let ext_host = self.extended_table_trigger_at(host);
