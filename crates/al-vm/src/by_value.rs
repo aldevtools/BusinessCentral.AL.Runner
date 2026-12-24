@@ -172,6 +172,7 @@ impl Session {
                             fetched: b.fetched,
                             refetch: true,
                             temp_row: b.temp_row,
+                            saved_output: b.saved_output.clone(),
                             temp_read: b.temp_read,
                             uncompressed: b.uncompressed,
                             // An unsaved stream write comes over as unsaved: CalcFields keeps it on a stored row

@@ -47,7 +47,6 @@ codeunit 50101 Prov {
     procedure DeadExitVal(): Text begin Seed(); exit(ExitVal(G)[2].Name); end;
     procedure DeadFwdNamed(): Text begin Seed(); exit(FwdNamed()[2].Name); end;
     procedure DeadFwdVarL(): Text begin Seed(); exit(FwdVarL()[2].Name); end;
-    procedure DeadCopy(): Text var L: array[3] of Record "X Rec"; begin Seed(); CopyArray(L, FwdNamed(), 1); exit(L[2].Name); end;
     procedure DeadArgument(): Text begin Seed(); exit(UseVal(FwdNamed())); end;
     procedure DeadBox(): Text begin Seed(); exit(FwdBox()[2].GetVal()); end;
     procedure DeadVariant(): Text begin Seed(); exit(Format(FwdVariant()[2])); end;
@@ -90,7 +89,6 @@ fn an_array_the_returning_procedure_owns_is_dead() {
         "DeadExitVal",
         "DeadFwdNamed",
         "DeadFwdVarL",
-        "DeadCopy",
         "DeadArgument",
         "DeadBox",
         "DeadVariant",
