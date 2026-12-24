@@ -2550,17 +2550,7 @@ impl Session {
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
             }
-            // A Quit in OnPreRendering ends the SaveAs with nothing written and no error (`report-rendering-payload`).
-            Ok(false)
-                if self
-                    .report
-                    .quit_at_pre_rendering
-                    .take()
-                    .is_some_and(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst))) =>
-            {
-                Ok(Value::Boolean(false))
-            }
-            Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
+            Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let call =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);

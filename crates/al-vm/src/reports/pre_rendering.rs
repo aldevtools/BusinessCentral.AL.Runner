@@ -106,6 +106,16 @@ impl Session {
         Ok(false)
     }
 
+    /// What `SaveAs` answers when `CurrReport.Quit` ended the run of `inst`. A `Quit` in `OnPreRendering` answers false with
+    /// nothing written and no error (`report-rendering-payload`); any other is refused. Clears the mark.
+    pub(super) fn quit_during_save(&mut self, inst: &Inst) -> Result<Value, Signal> {
+        let quit = self.report.quit_at_pre_rendering.take();
+        if quit.is_some_and(|w| w.upgrade().is_some_and(|i| std::rc::Rc::ptr_eq(&i, inst))) {
+            return Ok(Value::Boolean(false));
+        }
+        unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)")
+    }
+
     /// One `OnPreRendering` trigger: the payload it leaves, or `None` when it quit the report. `CurrReport.Break` and `Skip`
     /// act on the trigger of an outer report that runs this one (`OnPreReport`, `OnAfterGetRecord`); with none, Business
     /// Central ends in a CLR exception that no AL code catches.
