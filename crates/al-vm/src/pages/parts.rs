@@ -1012,7 +1012,7 @@ impl Session {
             s.blank_after_empty_last && s.cursor == Cursor::NewLine && s.draft && !s.dirty
         };
         st.borrow_mut().blank_after_empty_last = false;
-        let link_left_out = self.on_blank_line_without_link(st);
+        let link_left_out = self.on_blank_line_without_link(st, idx);
         if !on_it && !link_left_out {
             return Ok(());
         }

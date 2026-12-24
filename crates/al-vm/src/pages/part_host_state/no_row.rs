@@ -147,9 +147,10 @@ impl Session {
     }
 
     /// Whether part `st` stands, while its link is not applied, on a blank line that is stored at once when a field outside
-    /// the key is typed: the line a ListPart shows (Q1 cells `Qty_*_Dir` `set tbl=//0/`) and the one New() started on a CardPart
-    /// (`Qty_*_New`). The line New() started on a ListPart is stored when the test leaves it (`KL1_Qty_*_New`).
-    pub(in crate::pages) fn on_blank_line_without_link(&self, st: &St) -> bool {
+    /// the key is typed in control `idx`: the line a ListPart shows (Q1 cells `Qty_*_Dir` `set tbl=//0/`) and the one New()
+    /// started on a CardPart (`Qty_*_New`), unless `idx` is the first field the CardPart shows, which has the focus already
+    /// (`Vd_C_N_Q_L`, `Vd_C_N_QK_*`). The line New() started on a ListPart is stored when the test leaves it (`KL1_Qty_*_New`).
+    pub(in crate::pages) fn on_blank_line_without_link(&self, st: &St, idx: usize) -> bool {
         let s = st.borrow();
         s.cursor != Cursor::None
             && s.draft
@@ -159,6 +160,9 @@ impl Session {
                     s.held_lines.as_ref().is_none_or(HeldLines::stored_at_first_field)
                 } else {
                     s.new_line_entry == NewLineEntry::Started
+                        && page_of(&self.engine(), st).controls[..idx]
+                            .iter()
+                            .any(|c| matches!(c.binding, ir::Binding::Field(_)))
                 }
             })
     }
@@ -373,26 +377,10 @@ impl Session {
     }
 
     /// Whether a value typed after the key on part `st` leaves the line unsaved: the line `New()` started on a ListPart whose
-    /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control. A
-    /// CardPart's waits too while its key is blank and control `idx`, just typed, stands before the key (`Vd_C_N_Q_*`).
-    pub(in crate::pages) fn new_line_without_link_waits(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
-        if !st.borrow().draft {
-            return Ok(false);
-        }
-        let Some(pc) = self.part_without_link(st) else {
-            return Ok(false);
-        };
-        if pc.list_part {
-            return Ok(st.borrow().held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step));
-        }
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let blank = table.primary_key(&self.initial_fields(table.object as usize));
-        let engine = self.engine();
-        let key_first = page_of(&engine, st).controls[..idx]
-            .iter()
-            .any(|c| matches!(c.binding, ir::Binding::Field(p) if table.keys[0].contains(&p)));
-        Ok(!key_first && Self::same_key(&blank, &self.row_key(&rec)?))
+    /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control.
+    pub(in crate::pages) fn new_line_without_link_waits(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.draft && s.held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step) && self.link_not_applied(st)
     }
 
     /// Whether the open page `host` has a ListPart whose link is not applied, on a line typed below a typed row and not saved:
