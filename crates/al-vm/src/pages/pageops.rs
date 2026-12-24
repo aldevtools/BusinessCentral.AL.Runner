@@ -1173,9 +1173,7 @@ impl Session {
                     if empty_modal_worksheet {
                         st.borrow_mut().empty_selection_given = true;
                     }
-                    if !(plain_dst
-                        && (held || empty_modal_worksheet || self.on_list_new_line_blank_key(st, &src)?))
-                    {
+                    if !(plain_dst && (held || empty_modal_worksheet || self.on_list_new_line_blank_key(st, &src)?)) {
                         // The closed page variable is asked last: it flags, so it only takes a shape nothing else answers.
                         if blank_rec && self.select_after_close_on_no_row(st, dst)? {
                             return Ok(Value::Null);
