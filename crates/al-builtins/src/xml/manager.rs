@@ -1,6 +1,7 @@
 //! `XmlNamespaceManager`: scopes and natives.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 /// One namespace declaration of an `XmlNamespaceManager`: its prefix, its namespace (None once RemoveNamespace dropped it) and
 /// the scope it was made in.
@@ -13,20 +14,35 @@ pub struct NsDecl {
 
 /// The declarations of an `XmlNamespaceManager` and its scope depth (0 before any PushScope). The behavior is pinned by
 /// corpus:"LT P104 NsManager" (BC 27, 28, 29); each method cites its tests.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct NsScopes {
     decls: Vec<NsDecl>,
     scope: u32,
-    /// Whether PushScope ever ran.
-    scoped: bool,
-    /// The XmlNameTable it was given, shared with the variables that hold it.
-    table: Option<Handle>,
+    /// Its XmlNameTable, shared with the variables that hold it.
+    table: Handle,
+    /// Whether it was given that table.
+    given: bool,
+    /// Whether it had declarations or an open scope when it took its table, and lost them.
+    dropped: bool,
 }
 
 impl NsScopes {
-    /// No test reads the name table after PushScope or RemoveNamespace ([`forget_names`]).
-    fn forget_table_names(&self) -> Result<(), Signal> {
-        self.table.as_ref().map_or(Ok(()), forget_names)
+    /// A manager without declarations on `table`.
+    fn on(table: Handle) -> NsScopes {
+        NsScopes {
+            decls: Vec::new(),
+            scope: 0,
+            table,
+            given: false,
+            dropped: false,
+        }
+    }
+
+    /// The pinned corpus reads a manager that lost its declarations with LookupNamespace and SelectNodes only.
+    fn assume_if_dropped(&self) {
+        if self.dropped {
+            assume(Assumption::XmlManagerTakesTable);
+        }
     }
 
     /// The newest declaration of `prefix`, if any, and whether an older live one stands behind a removed newest one.
@@ -84,7 +100,7 @@ pub(super) fn manager_cell(r: Option<&mut Value>) -> Result<Handle, Signal> {
     match r {
         Some(Value::Library(_, h)) => {
             if matches!(&*h.borrow(), LibraryValue::Empty) {
-                *h.borrow_mut() = LibraryValue::XmlNamespaces(NsScopes::default());
+                *h.borrow_mut() = LibraryValue::XmlNamespaces(NsScopes::on(managers_own()));
             }
             if matches!(&*h.borrow(), LibraryValue::XmlNamespaces(_)) {
                 Ok(h.clone())
@@ -108,24 +124,28 @@ pub(super) fn with_manager<R>(
     }
 }
 
-/// `NameTable(Table)` and `NameTable := Table`: the manager shares the table from now on, and `NameTable()` gives it back
-/// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`). A manager with declarations
-/// that had no table yet and never opened a scope loses them when it takes the table of a document
-/// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace); in any other state that is not measured, and
-/// it keeps them. Reading the table of a manager that was given none is not pinned.
+/// `NameTable(Table)` and `NameTable := Table`: the manager starts again on that table, without declarations and without open
+/// scopes, whatever table it is. It shares the table from then on, and `NameTable()` gives it back
+/// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`). Pinned for one declaration in the
+/// base scope and the new table of a document (Y29_NameTable_AssignForm_AfterAddNamespace); corpus PR 2676
+/// measures the other states and tables, and reading the table of a manager that was given none.
 pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let Some(new) = a.first() else {
-        return match with_manager(r, |m| Ok(m.table.clone()))? {
-            Some(table) => Ok(tagged("XmlNameTable", table)),
-            None => unsupported("XmlNamespaceManager.NameTable read back (not pinned)"),
-        };
+        let table = with_manager(r, |m| Ok(m.table.clone()))?;
+        return Ok(tagged("XmlNameTable", table));
     };
-    let (table, unused_document_table) = take(new)?;
+    let from_document = is_new_document_table(new);
+    let table = take(new)?;
     with_manager(r, |m| {
-        if unused_document_table && m.table.is_none() && !m.scoped {
-            m.decls.clear();
+        let dropped = !m.decls.is_empty() || m.scope > 0;
+        if dropped && !(from_document && !m.given && m.decls.len() == 1 && m.scope == 0) {
+            assume(Assumption::XmlManagerTakesTable);
         }
-        m.table = Some(table);
+        *m = NsScopes {
+            given: true,
+            dropped,
+            ..NsScopes::on(table)
+        };
         Ok(Value::Null)
     })
 }
@@ -138,12 +158,7 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
-        // Measured without a scope only (`Y29_NameTable_AssignForm_*`).
-        if let Some(table) = &m.table {
-            if !m.scoped {
-                add_declared(table, &prefix, &uri)?;
-            }
-        }
+        add_declared(&m.table, &prefix, &uri)?;
         match m
             .decls
             .iter_mut()
@@ -184,6 +199,7 @@ pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a
 pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
     with_manager(r, |m| {
+        m.assume_if_dropped();
         let scope = m.scope;
         let d = m
             .decls
@@ -205,9 +221,9 @@ pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 /// does nothing and raises nothing (corpus:"LT P104 NsManager"/P104_PopScope_Unbalanced). Its result is not pinned.
 pub(super) fn manager_push_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_manager(r, |m| {
+        m.assume_if_dropped();
+        mark_probed(&m.table)?;
         m.scope += 1;
-        m.scoped = true;
-        m.forget_table_names()?;
         Ok(Value::Null)
     })
 }
@@ -217,6 +233,7 @@ pub(super) fn manager_pop_scope(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut 
         return unsupported("the result of XmlNamespaceManager.PopScope (not pinned)");
     }
     with_manager(r, |m| {
+        m.assume_if_dropped();
         if m.scope > 0 {
             let scope = m.scope;
             m.decls.retain(|d| d.scope != scope);
@@ -233,7 +250,8 @@ pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
-        m.forget_table_names()?;
+        m.assume_if_dropped();
+        mark_probed(&m.table)?;
         for d in m.decls.iter_mut().rev().take_while(|d| d.scope == scope) {
             if d.prefix == prefix && d.uri.as_deref() == Some(uri.as_str()) {
                 d.uri = None;
@@ -251,6 +269,7 @@ pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a
 pub(super) fn manager_lookup_prefix(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let uri = arg_text(a, 0)?;
     let found = with_manager(r, |m| {
+        m.assume_if_dropped();
         for d in m.decls.iter().rev() {
             if d.uri.as_deref() == Some(uri.as_str()) && m.lookup(&d.prefix)?.as_deref() == Some(uri.as_str()) {
                 return Ok(Some(d.prefix.clone()));

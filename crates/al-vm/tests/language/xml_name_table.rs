@@ -1,5 +1,5 @@
-//! The states of an XmlNameTable the corpus does not measure refuse, and never answer (al-builtins `xml/name_table.rs`; what is
-//! measured: corpus:"LT XmT XPath Namespaces"/NameTable_Basics and Y29_NameTable_AssignForm_*). The same for the other shapes of
+//! The names of an XmlNameTable the corpus does not measure refuse, and never answer (al-builtins `xml/name_table.rs`; what is
+//! measured: that file's header). The same for the other shapes of
 //! Format of an XML value (`xml/format_node.rs`).
 
 use al_builtins::describe::Describe;
@@ -15,42 +15,28 @@ fn run(body: &str) -> Result<al_builtins::value::Value, Signal> {
 }
 
 #[test]
-fn a_table_answers_only_where_it_is_measured() {
-    assert_eq!(
-        text(run("NT.Add('abc'); exit(Format(NT.Get('abc', Txt)) + Txt);")),
-        "Yesabc"
-    );
-    let state = "XmlNameTable.Get in a state of the table, or of a name, that is not pinned";
-    for (body, why) in [
-        ("NT.Add('abc'); exit(Format(NT.Get('x', Txt)));", state),
-        ("exit(Format(NT.Get('', Txt)));", state),
-        ("exit(Format(Doc.NameTable().Get('a', Txt)));", state),
-        (
-            "Mgr.NameTable(NT); Mgr.AddNamespace('p', 'u'); exit(Format(NT.Get('p', Txt)));",
-            state,
-        ),
-        (
-            "NT.Add('abc'); NT.Get('abc', Txt); exit(Txt);",
-            "XmlNameTable.Get with its result unused (not pinned)",
-        ),
-        (
-            "Txt := 'z'; exit(Format(NT.Get('abc', Txt)));",
-            "XmlNameTable.Get of a missing name into a variable that holds a text (not pinned)",
-        ),
-        (
-            "NT := Doc.NameTable(); exit(NT.Add('x'));",
-            "XmlNameTable.Add on the table of a document or a namespace manager (not pinned)",
-        ),
-        (
-            "NT := Mgr.NameTable(); exit('');",
-            "XmlNamespaceManager.NameTable read back (not pinned)",
-        ),
+fn the_table_of_a_document_with_more_than_one_element_answers_only_for_added_names() {
+    for body in [
+        "XmlDocument.ReadFrom('<a><b/></a>', Doc); exit(Format(Doc.NameTable().Get('b', Txt)));",
+        "Doc := XmlDocument.Create(); exit(Format(Doc.NameTable().Get('b', Txt)));",
+        "Doc.GetRoot(E); E.SetAttribute('x', '1'); exit(Format(Doc.NameTable().Get('b', Txt)));",
+        "XmlDocument.ReadFrom('<a><b/></a>', Doc); Mgr.NameTable(Doc.NameTable()); exit(Format(Mgr.NameTable().Get('b', Txt)));",
     ] {
         match run(body) {
-            Err(s @ Signal::Unsupported(_)) => assert_eq!(s.describe(), why, "{body}"),
+            Err(s @ Signal::Unsupported(_)) => assert_eq!(
+                s.describe(),
+                "XmlNameTable.Get of a name on the table of a document that is more than one element (not pinned)",
+                "{body}"
+            ),
             other => panic!("{body}: {other:?}"),
         }
     }
+    assert_eq!(
+        text(run(
+            "XmlDocument.ReadFrom('<a><b/></a>', Doc); NT := Doc.NameTable(); NT.Add('x'); exit(Format(NT.Get('x', Txt)) + Txt);"
+        )),
+        "Yesx"
+    );
 }
 
 #[test]

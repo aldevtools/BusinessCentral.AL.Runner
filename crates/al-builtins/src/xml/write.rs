@@ -423,6 +423,7 @@ impl Writer {
                 })
             })
             .collect();
+        attrs.iter().try_for_each(check_xml_space)?;
         self.guard(ns, false, &[], None)?;
         let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {

@@ -355,6 +355,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             crate::xml::mark_cleared(&cleared);
             cleared
         }
+        // A cleared XmlNameTable is a never-used one; a manager that shares the table keeps it (corpus PR 2676,
+        // XmlNamespaceManager_NameTable_OwnTable_IsSharedAndKeepsRemovedNames `after_clear`).
+        Value::Library(name, _) if name.as_str() == "XmlNameTable" => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
+            Value::Library(name.clone(), Default::default())
+        }
         Value::Library(name, _) if name.as_str() == "XmlNodeList" => Value::Library(
             name.clone(),
             std::rc::Rc::new(std::cell::RefCell::new(crate::value::LibraryValue::XmlList(

@@ -1,60 +1,69 @@
-//! `XmlNameTable`: which names a table is known to hold, and its natives.
+//! `XmlNameTable`: which names a table holds, and its natives.
 //!
-//! The corpus measures four states, and `Get` answers only for them (corpus:"LT XmT XPath Namespaces"):
-//! - a variable no namespace manager has (NameTable_Basics): it holds what `Add` put there, and one nobody added to holds nothing;
-//! - the table `XmlDocument.NameTable()` returns for a document that is one element alone (Y29_NameTable_AssignForm_SharesTheTable
-//!   `assign_doc_table`, `call_doc_table`, `none_doc_table`): a name that is not the element's is not in it. Each call returns a
-//!   table of its own, so what a manager adds to one table does not show in the next;
-//! - such a table after `XmlNamespaceManager.NameTable` took it: manager and variable share it, and `AddNamespace` adds the prefix
-//!   and the namespace (`assign_var_table`, `assign_mgr_table`);
-//! - the same table given to a second manager (Y29_NameTable_AssignForm_FromAnotherManager `a_table_has_s`).
+//! A table only grows: `Add` puts a name into it, a namespace manager that takes it adds [`MANAGER_NAMES`], and `AddNamespace` on
+//! that manager adds the prefix and the namespace. RemoveNamespace and PopScope leave them in. What it starts with:
+//! - a variable: nothing but the empty name;
+//! - the table of a manager that was given none: [`MANAGER_NAMES`] and what the manager declared;
+//! - `XmlDocument.NameTable()` of a document read as `<a/>` ([`lone_root`]): the empty name, the element's name and the two reserved
+//!   namespaces. Each call returns a table of its own.
 //!
-//! Every other question refuses.
+//! The table of any other document holds more names than these, so `Get` answers there only for a name that was added since.
+//!
+//! Pinned by corpus:"LT XmT XPath Namespaces"/NameTable_Basics, Y29_NameTable_AssignForm_SharesTheTable and
+//! Y29_NameTable_AssignForm_FromAnotherManager. The rest is measured by corpus PR 2676 and runs under
+//! `xml-name-table-names` ([`NameTable::pinned`] tells them apart).
 
 use super::format_node::lone_root;
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
-/// Where a name table comes from.
-#[derive(Debug, Clone, PartialEq)]
-enum Source {
-    /// An `XmlNameTable` variable, used before anything was assigned to it.
-    Variable,
-    /// `XmlDocument.NameTable()`; the name of the document's element when the document is that element alone ([`lone_root`]).
-    Document(Option<String>),
-}
+/// The names every namespace manager adds to its table.
+const MANAGER_NAMES: [&str; 5] = ["", "xml", "xmlns", XML_URI, XMLNS_URI];
 
-/// The contents of an `XmlNameTable`, as far as they are measured.
+/// The contents of an `XmlNameTable`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NameTable {
-    source: Source,
+    /// The names it started with, and those of [`MANAGER_NAMES`] once a manager took it.
+    initial: Vec<String>,
     /// The names `Add` or a manager's `AddNamespace` put there.
     added: Vec<String>,
-    /// Whether an `XmlNamespaceManager` took the table.
-    managed: bool,
+    /// Whether `initial` and `added` are all the names it holds.
+    complete: bool,
+    /// Whether it went through a step only the open probe measures: it is or was a variable's or a manager's own table that a
+    /// manager has, or its manager removed a declaration or opened a scope.
+    probed: bool,
 }
 
 impl NameTable {
-    fn new(source: Source) -> NameTable {
+    fn new<S: Into<String>>(initial: impl IntoIterator<Item = S>, complete: bool) -> NameTable {
         NameTable {
-            source,
+            initial: initial.into_iter().map(Into::into).collect(),
             added: Vec::new(),
-            managed: false,
+            complete,
+            probed: false,
         }
     }
 
-    /// Whether the table holds `name`; `None` where no test measures it. The empty name is measured for `Add` only.
+    /// Whether the table holds `name`; `None` where no test measures it.
     fn holds(&self, name: &str) -> Option<bool> {
-        if name.is_empty() {
-            return None;
+        let known = |names: &[String]| names.iter().any(|n| n == name);
+        if known(&self.initial) || known(&self.added) {
+            Some(true)
+        } else {
+            self.complete.then_some(false)
         }
-        let added = self.added.iter().any(|n| n == name);
-        match (&self.source, self.managed) {
-            (Source::Variable, false) if added => Some(true),
-            (Source::Variable, false) if self.added.is_empty() => Some(false),
-            (Source::Document(Some(root)), false) if root != name && !is_reserved(name) => Some(false),
-            (Source::Document(_), true) if added => Some(true),
-            _ => None,
+    }
+
+    /// Whether the pinned corpus asks this: a name that was added, or an ordinary name of a table no name was added to and no
+    /// manager took.
+    fn pinned(&self, name: &str) -> bool {
+        if self.probed {
+            return false;
         }
+        self.added.iter().any(|n| n == name)
+            || (self.added.is_empty()
+                && !self.initial.iter().any(|n| n == name || n == "xmlns")
+                && !MANAGER_NAMES.contains(&name))
     }
 
     fn add(&mut self, name: &str) {
@@ -65,20 +74,26 @@ impl NameTable {
 
     /// The bytes of the names it holds (a size estimate).
     pub fn heap_bytes(&self) -> usize {
-        self.added.iter().map(String::len).sum()
+        self.initial.iter().chain(&self.added).map(String::len).sum()
     }
 }
 
-/// The prefixes and namespaces every XML reader and namespace manager knows: whether a table holds them is not measured.
-fn is_reserved(name: &str) -> bool {
-    matches!(name, "xml" | "xmlns" | XML_URI | XMLNS_URI)
+fn cell_of(table: NameTable) -> Handle {
+    Rc::new(RefCell::new(LibraryValue::XmlNameTable(table)))
 }
 
-/// Runs `f` on the table in `h`; a variable nobody assigned gets an empty table of its own.
+/// The table of a namespace manager that was given none.
+pub(super) fn managers_own() -> Handle {
+    let mut table = NameTable::new(MANAGER_NAMES, true);
+    table.probed = true;
+    cell_of(table)
+}
+
+/// Runs `f` on the table in `h`; a variable nobody assigned gets a table of its own.
 fn with_table<R>(h: &Handle, f: impl FnOnce(&mut NameTable) -> R) -> Result<R, Signal> {
     let mut b = h.borrow_mut();
     if matches!(&*b, LibraryValue::Empty) {
-        *b = LibraryValue::XmlNameTable(NameTable::new(Source::Variable));
+        *b = LibraryValue::XmlNameTable(NameTable::new([""], true));
     }
     match &mut *b {
         LibraryValue::XmlNameTable(t) => Ok(f(t)),
@@ -93,15 +108,24 @@ fn handle_of(v: Option<&Value>) -> Result<Handle, Signal> {
     }
 }
 
-/// A manager takes the table `v`. Returns the shared table and whether it came from a document and no manager had it before.
-pub(super) fn take(v: &Value) -> Result<(Handle, bool), Signal> {
+/// Whether `v` holds the table of a document that no manager took and nothing was added to.
+pub(super) fn is_new_document_table(v: &Value) -> bool {
+    matches!(v, Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::XmlNameTable(t)
+        if t.added.is_empty() && !t.initial.iter().any(|n| n == "xmlns") && t.initial != [""]))
+}
+
+/// A manager takes the table `v`: it adds [`MANAGER_NAMES`] and shares the table from then on.
+pub(super) fn take(v: &Value) -> Result<Handle, Signal> {
     let h = handle_of(Some(v))?;
-    let fresh = with_table(&h, |t| {
-        let fresh = matches!(t.source, Source::Document(_)) && !t.managed;
-        t.managed = true;
-        fresh
+    with_table(&h, |t| {
+        t.probed |= t.initial == [""];
+        for name in MANAGER_NAMES {
+            if t.holds(name) != Some(true) {
+                t.initial.push(name.to_string());
+            }
+        }
     })?;
-    Ok((h, fresh))
+    Ok(h)
 }
 
 /// `AddNamespace` adds its prefix and its namespace to the manager's table.
@@ -112,9 +136,9 @@ pub(super) fn add_declared(table: &Handle, prefix: &str, uri: &str) -> Result<()
     })
 }
 
-/// The manager changed its declarations in a way no test reads the table after: its names are not known any more.
-pub(super) fn forget_names(table: &Handle) -> Result<(), Signal> {
-    with_table(table, |t| t.added.clear())
+/// The manager opened a scope or removed a declaration: what its table holds from now on is the probe's.
+pub(super) fn mark_probed(table: &Handle) -> Result<(), Signal> {
+    with_table(table, |t| t.probed = true)
 }
 
 /// `XmlDocument.NameTable()`: a table of its own for each call (see the module header).
@@ -125,45 +149,46 @@ pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
             _ => String::new(),
         })
     });
-    Ok(Value::Library(
-        "XmlNameTable".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlNameTable(NameTable::new(
-            Source::Document(root),
-        )))),
-    ))
+    let table = match &root {
+        Some(name) => NameTable::new(["", name, XML_URI, XMLNS_URI], true),
+        None => NameTable::new([""; 0], false),
+    };
+    Ok(Value::Library("XmlNameTable".into(), cell_of(table)))
 }
 
-/// `XmlNameTable.Add(Name)` on a variable no manager has: the name comes back, the empty one too
-/// (corpus:"LT XmT XPath Namespaces"/NameTable_Basics `add`, `add_empty`, `add_again`).
+/// `XmlNameTable.Add(Name)`: the name comes back, the empty one too (corpus:"LT XmT XPath Namespaces"/NameTable_Basics `add`,
+/// `add_empty`, `add_again`: a variable no manager has).
 pub(super) fn table_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
-    let known = with_table(&handle_of(r.as_deref())?, |t| {
-        let known = t.source == Source::Variable && !t.managed;
-        if known {
-            t.add(&name);
+    with_table(&handle_of(r.as_deref())?, |t| {
+        if t.initial != [""] {
+            assume(Assumption::XmlNameTableNames);
         }
-        known
+        t.add(&name);
     })?;
-    if !known {
-        return unsupported("XmlNameTable.Add on the table of a document or a namespace manager (not pinned)");
-    }
     Ok(Value::Text(name.into()))
 }
 
-/// `XmlNameTable.Get(Name, var Result)` with its result used: Yes and the name, or No with the empty variable left empty
-/// (corpus:"LT XmT XPath Namespaces"/NameTable_Basics `get_missing`, `get_present`; the other states: [`NameTable::holds`]).
+/// `XmlNameTable.Get(Name, var Result)`: Yes and the name, or No with the variable left as it is
+/// (corpus:"LT XmT XPath Namespaces"/NameTable_Basics `get_missing`, `get_present`). As a statement a missing name raises.
 pub(super) fn table_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
-    if !c.ret_used() {
-        return unsupported("XmlNameTable.Get with its result unused (not pinned)");
+    let (holds, pinned) = with_table(&handle_of(r.as_deref())?, |t| (t.holds(&name), t.pinned(&name)))?;
+    let Some(holds) = holds else {
+        return unsupported(
+            "XmlNameTable.Get of a name on the table of a document that is more than one element (not pinned)",
+        );
+    };
+    if !pinned || !c.ret_used() || (!holds && !arg_text(a, 1)?.is_empty()) {
+        assume(Assumption::XmlNameTableNames);
     }
-    match with_table(&handle_of(r.as_deref())?, |t| t.holds(&name))? {
-        Some(true) => {
-            a[1] = Value::Text(name.into());
-            Ok(Value::Boolean(true))
-        }
-        Some(false) if arg_text(a, 1)?.is_empty() => Ok(Value::Boolean(false)),
-        Some(false) => unsupported("XmlNameTable.Get of a missing name into a variable that holds a text (not pinned)"),
-        None => unsupported("XmlNameTable.Get in a state of the table, or of a name, that is not pinned"),
+    if holds {
+        a[1] = Value::Text(name.into());
+    } else if !c.ret_used() {
+        return Err(error(
+            format!("The key '{name}' could not be found in the collection."),
+            "KeyNotFound",
+        ));
     }
+    Ok(Value::Boolean(holds))
 }

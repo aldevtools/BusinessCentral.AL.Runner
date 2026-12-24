@@ -2,6 +2,37 @@
 //! Issue 7208 (al-runner): corpus:"LT TF Xml Ns Prefixes" Decl7208_* and Attribute_PrefixNumbering.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
+
+/// The prefix an attribute made with the namespace `uri` has by itself: `xml` and `xmlns` stand for their namespaces without a
+/// declaration (corpus PR 2676, XmlAttribute_Name_XmlNamespace_HasPrefixXml and XmlAttribute_Create_XmlnsNamespace_IsNamedAndWrittenAsDeclaration), every
+/// other namespace gives none. A name the xmlns namespace could not declare is not measured and gets none.
+pub(super) fn reserved_prefix(uri: &str, local: &str) -> &'static str {
+    match uri {
+        XML_URI => "xml",
+        XMLNS_URI if !matches!(local, "xml" | "xmlns") => "xmlns",
+        _ => "",
+    }
+}
+
+/// `xml:space` takes the values `default` and `preserve` only: writing one that `XmlAttribute.Create` made with another value
+/// raises (corpus PR 2676, XmlElement_WriteTo_XmlSpaceInvalidValue_Throws). One that was read is not measured.
+pub(super) fn check_xml_space(attr: &Handle) -> Result<(), Signal> {
+    let invalid = with(attr, |d| {
+        matches!(d, XData::Attribute { local, ns, value, .. }
+            if ns == XML_URI && local == "space" && !matches!(value.as_str(), "default" | "preserve"))
+    });
+    match &*attr.borrow() {
+        LibraryValue::Xml(c) if invalid && c.origin == Origin::Create => {
+            assume(Assumption::XmlCreatedAttributePrefix);
+            Err(nav_argument())
+        }
+        LibraryValue::Xml(c) if invalid && c.origin == Origin::SetAttribute => unsupported(
+            "writing an xml:space attribute that SetAttribute made with a value other than default and preserve",
+        ),
+        _ => Ok(()),
+    }
+}
 
 /// The prefix of the first declaration for `uri` that is in scope of `h`, the element's own declarations in the order they were
 /// added first, then its ancestors' (`XElement.GetPrefixOfNamespace`). A default namespace declaration gives the empty prefix
@@ -63,9 +94,10 @@ pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: b
 }
 
 /// The prefix BC names the attached attribute `h` with, when `XmlAttribute.Create(Name, NamespaceUri, Value)` made it and it
-/// sits on an element without a prefix, a namespace or a parent (corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes):
-/// - the element has no namespace declaration: none (`two_ns_names`, `:k||:m|`);
-/// - it has one, `xmlns:n` of the attribute's namespace, added before the attribute: `n` (`declared_name`, `declared_get`).
+/// sits on an element without a prefix, a namespace or a parent: the first declaration of its namespace on the element, else none.
+/// Pinned without a declaration and with one that was there before the attribute
+/// (corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes `two_ns_names`, `declared_name`, `declared_get`); one added after it,
+/// two, or one of another namespace is measured by corpus PR 2676, XmlAttribute_NamespacePrefix_IsTheFirstDeclarationOfItsNamespace.
 ///
 /// `None` for every other shape.
 pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
@@ -85,17 +117,13 @@ pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
     });
     let attrs = attrs_of(&owner);
     let at = attrs.iter().position(|a| Rc::ptr_eq(a, h))?;
-    let mut declarations = attrs.iter().enumerate().filter(|(_, a)| is_xmlns_decl(a));
-    match (declarations.next(), declarations.next()) {
-        (None, _) => Some(String::new()),
-        (Some((i, declaration)), None) if i < at => with(declaration, |d| match d {
-            XData::Attribute {
-                prefix, local, value, ..
-            } if prefix == "xmlns" && *value == uri => Some(local.clone()),
-            _ => None,
-        }),
-        _ => None,
+    let declarations: Vec<usize> = (0..attrs.len()).filter(|&i| is_xmlns_decl(&attrs[i])).collect();
+    let prefix = declared_prefix(&owner, &uri);
+    let pinned = declarations.is_empty() || (declarations.len() == 1 && declarations[0] < at && prefix.is_some());
+    if !pinned {
+        assume(Assumption::XmlCreatedAttributePrefix);
     }
+    Some(prefix.unwrap_or_default())
 }
 
 /// The prefix the writer uses for `uri` from its scope: the last declaration that is still visible and has a prefix

@@ -257,8 +257,12 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
     }
     check_name(&local)?;
+    let prefix = reserved_prefix(&ns, &local);
+    if !prefix.is_empty() {
+        assume(Assumption::XmlCreatedAttributePrefix);
+    }
     let attr = new_node(XData::Attribute {
-        prefix: String::new(),
+        prefix: prefix.into(),
         local,
         ns,
         value,
@@ -277,7 +281,14 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
     if uri.is_empty() {
         return Err(nav_argument());
     }
-    if prefix == "xmlns" || prefix == "xml" {
+    // `xml` can be declared for its own namespace, which no other prefix can stand for (corpus PR 2676,
+    // XmlAttribute_Name_XmlNamespaceDeclared_HasPrefixXml, XmlAttribute_CreateNamespaceDeclaration_XmlNamespaceOtherPrefix_Throws).
+    if uri == XML_URI {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if prefix != "xml" {
+            return Err(nav_argument());
+        }
+    } else if prefix == "xmlns" || prefix == "xml" {
         if uri != "urn:x" {
             return unsupported("CreateNamespaceDeclaration with the prefix xml or xmlns (only urn:x is pinned)");
         }

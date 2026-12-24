@@ -1,6 +1,7 @@
 //! Attribute and `XmlAttributeCollection` natives.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 // ----- attributes
 
@@ -253,8 +254,13 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
+    let mut prefix = "";
+    if by_set_attribute && ns == XML_URI {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        prefix = reserved_prefix(&ns, &name);
+    }
     let attr = new_node(XData::Attribute {
-        prefix: String::new(),
+        prefix: prefix.into(),
         local: name,
         ns,
         value,
