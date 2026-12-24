@@ -70,6 +70,22 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
     }
 }
 
+/// An operator's result on registers `$a` and `$b` in `run_range`. An error goes on, unless it is a comparison without an answer in
+/// the condition of an `if` or a `case` that needs none (`open_branch`, asked by the `RANGED` loop only): then the code after the
+/// statement runs next. The names of the loop are passed in, as a macro cannot name them.
+macro_rules! or_open {
+    ([$s:tt $chunk:ident $f:ident $pc:ident], $result:expr, $a:expr, $b:expr) => {
+        match $result {
+            Ok(v) => v,
+            Err(e) if !RANGED => return Err(e),
+            Err(e) => {
+                $pc = $s.open_branch($chunk, $f, $pc - 1, ($a, $b), e)?;
+                continue;
+            }
+        }
+    };
+}
+
 impl Session {
     /// `Op::ReadPlace`: the value of place `p` into register `d`.
     #[inline(always)]
@@ -181,20 +197,6 @@ impl Session {
         let nl = chunk.nlocals;
         let code = &chunk.code[..];
         let mut pc = start;
-        /// The result of an operator on registers `$a` and `$b`. An error goes on, unless it is a comparison without an answer in the
-        /// condition of an `if` or a `case` that needs none (`open_branch`): then the code after the statement runs next.
-        macro_rules! or_open {
-            ($result:expr, $a:expr, $b:expr) => {
-                match $result {
-                    Ok(v) => v,
-                    Err(e) if !RANGED => return Err(e),
-                    Err(e) => {
-                        pc = self.open_branch(chunk, f, pc - 1, ($a, $b), e)?;
-                        continue;
-                    }
-                }
-            };
-        }
         /// A typed Integer arithmetic op: the operands are Integers by the compiler's proof; any other kind takes the generic path.
         macro_rules! int_op {
             ($op:ident, $d:expr, $a:expr, $b:expr) => {{
@@ -215,7 +217,7 @@ impl Session {
                     let r = *x $cmp *y;
                     f.locals[d as usize] = Value::Boolean(r);
                 } else {
-                    or_open!(self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false), a, b);
+                    or_open!([self chunk f pc], self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false), a, b);
                 }
             }};
         }
@@ -229,7 +231,7 @@ impl Session {
                     }
                 } else {
                     Self::note_typed_fallback();
-                    let v = or_open!(Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
+                    let v = or_open!([self chunk f pc], Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     if !ops::truthy(&v)? {
@@ -283,7 +285,8 @@ impl Session {
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
-                    let v = or_open!(Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    let v = or_open!([self chunk f pc], Self::binary_op(op, x, y), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     set(&mut f.locals[d as usize], v);
@@ -314,7 +317,9 @@ impl Session {
                     };
                     let v = match fast {
                         Some(v) => v,
-                        None => or_open!(Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b),
+                        None => {
+                            or_open!([self chunk f pc], Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b)
+                        }
                     };
                     release(f, a, nl);
                     release(f, b, nl);
@@ -487,30 +492,21 @@ impl Session {
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
-                    if or_open!(ops::compare(&f.locals[a as usize], &f.locals[b as usize]), a, b)
-                        == std::cmp::Ordering::Equal
-                    {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare(x, y), a, b) == std::cmp::Ordering::Equal {
                         pc = t as usize;
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
                 Op::JumpLt { a, b, t } => {
-                    if or_open!(
-                        ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize]),
-                        a,
-                        b
-                    ) == std::cmp::Ordering::Less
-                    {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Less {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
-                    if or_open!(
-                        ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize]),
-                        a,
-                        b
-                    ) == std::cmp::Ordering::Greater
-                    {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Greater {
                         pc = t as usize;
                     }
                 }
