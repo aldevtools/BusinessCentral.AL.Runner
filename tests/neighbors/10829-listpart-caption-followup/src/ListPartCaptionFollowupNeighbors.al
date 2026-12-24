@@ -645,6 +645,91 @@ codeunit 70330 "NB LF Tests"
     end;
 
     [Test]
+    procedure NewThenFilterNoRow_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.New();
+        P.Filter.SetFilter(Description, 'NONE');
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRowAscending_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.Filter.Ascending(false);
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure NewThenAscending_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.New();
+        P.Filter.Ascending(false);
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenEditOverNoRowSetCurrentKey_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.Filter.SetCurrentKey("Doc No.", "Line No.");
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure NewThenSetCurrentKey_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        EmptyLines();
+        P.OpenEdit();
+        P.New();
+        P.Filter.SetCurrentKey("Doc No.", "Line No.");
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
+    procedure OpenNewThenTypedRead_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenNew();
+        if P."Line No.".AsInteger() = 0 then;
+        Check(P.Caption(), 'New - NB LF Lines - 0');
+    end;
+
+    [Test]
+    procedure OpenEditSortThenNew_KeepsMain()
+    var
+        P: TestPage "NB LF Lines";
+    begin
+        Initialize();
+        P.OpenEdit();
+        P.Filter.Ascending(false);
+        P.New();
+        Check(P.Caption(), 'NB LF Lines');
+    end;
+
+    [Test]
     procedure OpenEditOverNoRow_First_Measured()
     var
         P: TestPage "NB LF Lines";

@@ -34,9 +34,9 @@
 //!   - SetValue and CurrPage.Caption with a filter on the key, the page's DataCaptionFields or both, SetValue after a move
 //!     and twice, CurrPage.Caption then Next(): the caption, then the key (the _SetValue_ and _CurrPageCaption_ cells);
 //!   - a blank CurrPage.Caption literal is not replaced: ` - R1 ∙ 10000` (OpenView_BlankCurrPageCaption_Caption, _Space).
-//! - corpus PR 2637 (open), the same file: First, Last, Next, Previous, GoToKey, GoToRecord and the three Find*Field calls on the
-//!   line OpenEdit over no row stands on (then New()) and after New() over no row or rows: a move that leaves that line keeps `- 0`, one that lands on a row
-//!   reads that row's caption. So the gate reads the page's state, not the test's calls.
+//! - corpus PR 2637 (merged as f759fb0), the same file: First, Last, Next, Previous, GoToKey, GoToRecord and the three Find*Field calls on the
+//!   line OpenEdit over no row stands on (then New()) and after New() over no row or rows: a move that stays on that line keeps `- 0`, one that lands on a row
+//!   reads that row's caption.
 //!
 //! The pages and tables of the served cells declare no other trigger and no table extension, nothing subscribes to them, and
 //! their printed fields are one of the shapes `printed_fields_measured` lists, by count, type and value.
@@ -48,7 +48,8 @@
 //! - OpenNew, New(), SetValue and CurrPage.Caption over a table with DataCaptionFields or another key (their cells print
 //!   the Code and Integer key);
 //! - New() after any other open, or a new line on a page with AutoSplitKey or DataCaptionFields; a write of a key field on a
-//!   new line; a write on the line OpenEdit over no row stands on; a SetValue that leaves a stored row changed
+//!   new line; a write on the line OpenEdit over no row stands on; the line of New() or of OpenEdit over no row after a sort, or after a call
+//!   no cell makes there (`note_new_line_call`: a filter after New()); a SetValue that leaves a stored row changed
 //!   on a key field, on a page variable's control or after OpenNew; no row but that new line (with the page's
 //!   DataCaptionFields and a filter the List rule adds the filter value, which no cell measures; without, both rules read
 //!   the caption alone, as main does);
@@ -68,7 +69,8 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
-use pinned_shape::code_stmts;
+use al_builtins::page_op::PageMethod as M;
+use pinned_shape::{TestCall, code_stmts};
 
 /// What the page stands on, one variant per measured way to it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -172,6 +174,26 @@ impl Session {
     }
 }
 
+/// Notes `call` of the test on page `s`, before it runs: after a sort, or a call on a new line that no caption cell makes
+/// there, neither of the two new lines of `Shape::NewAfterOpenEdit` and `Shape::OpenEditOverNoRow` is served until the page
+/// is opened again (a stored row and the OpenNew line are, as before). The cells make value reads, writes, Caption reads,
+/// New and the moves on those lines, and a filter only before New(); no cell sorts.
+pub(super) fn note_new_line_call(s: &mut PageState, call: TestCall) {
+    let sort = matches!(call, TestCall::Other(M::Ascending | M::SetCurrentKey));
+    if !sort && !(s.draft && s.cursor == Cursor::NewLine) {
+        return;
+    }
+    let measured = match call {
+        TestCall::Read | TestCall::Write(_) | TestCall::Other(M::AssertEquals) => true,
+        TestCall::Page(M::Caption | M::New | M::First | M::Last | M::Next | M::Previous) => true,
+        TestCall::Page(M::GoToKey | M::GoToRecord) => true,
+        TestCall::Page(M::FindFirstField | M::FindNextField | M::FindPreviousField) => true,
+        TestCall::Page(M::Filter) | TestCall::Other(M::SetFilter) => !s.draft_from_new,
+        _ => false,
+    };
+    s.unmeasured_new_line_call |= !measured;
+}
+
 /// The shape the state of page `s` puts it in, whatever its objects declare.
 fn page_shape(s: &PageState) -> Option<Shape> {
     if s.host.is_some() {
@@ -180,6 +202,7 @@ fn page_shape(s: &PageState) -> Option<Shape> {
     let test_edit = s.cell_route() == Some(state::CellRoute::TestOpen) && s.mode == PageMode::Edit;
     let stored = !s.draft && s.cursor == Cursor::Row;
     let new_line = s.draft && s.cursor == Cursor::NewLine;
+    let calls_measured = !s.unmeasured_new_line_call;
     if s.caption.is_some() {
         let measured = s.caption_set.by_on_open_page()
             && s.cell_route() == Some(state::CellRoute::TestOpen)
@@ -194,9 +217,21 @@ fn page_shape(s: &PageState) -> Option<Shape> {
         Some(Shape::Typed)
     } else if new_line && !s.dirty && s.test_open_new() && s.still_as_opened() {
         Some(Shape::OpenNew)
-    } else if new_line && s.draft_from_new && s.opened_by_test && s.mode == PageMode::Edit && s.still_as_opened() {
+    } else if new_line
+        && calls_measured
+        && s.draft_from_new
+        && s.opened_by_test
+        && s.mode == PageMode::Edit
+        && s.still_as_opened()
+    {
         Some(Shape::NewAfterOpenEdit)
-    } else if new_line && !s.dirty && s.set_controls.is_empty() && s.placeholder_line && !s.draft_from_new && test_edit
+    } else if new_line
+        && calls_measured
+        && !s.dirty
+        && s.set_controls.is_empty()
+        && s.placeholder_line
+        && !s.draft_from_new
+        && test_edit
     {
         Some(Shape::OpenEditOverNoRow)
     } else {
