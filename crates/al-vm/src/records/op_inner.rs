@@ -138,9 +138,9 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
-        let serial = self.tx_call_begins();
+        let start = self.tx_call_begins();
         let done = self.record_op_checked(t, method, rec, args);
-        self.tx_call_ends(serial, done.is_ok());
+        self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
         }

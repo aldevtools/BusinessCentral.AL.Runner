@@ -56,9 +56,10 @@ pub(crate) struct TypeOrigin {
 /// Which database calls ran in the open transaction (`OpenTx::calls`): whether a CurrentTransactionType set after them is the
 /// cell of corpus:"TxS Set After Call". Only a transaction seen from its start to the set, with the one call of the cells and
 /// nothing else that may have reached the database, is [`TxCalls::Cell`]. Two things tell that something else ran: the count of
-/// store operations of the thread (`al_data::memory::store_ops`: a TableRelation check, the FlowFields of a read, a page), and a
-/// call of a builtin that needs the session, whatever it does (`Session::note_other_tx_call`: a number sequence, the isolated
-/// storage, a query).
+/// store operations of the thread (`al_data::memory::store_ops`), and a call of a builtin that needs the session, whatever it does
+/// (`Session::note_other_tx_call`: a number sequence, the isolated storage, a query). Outside the call the count must not move (a
+/// TableRelation check, a page), and the call itself is exactly one operation: a read that reads more inside the call (a FlowField
+/// it filters on or calculates) is another call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum TxCalls {
     /// Something else than the call of the cells ran, or the transaction's start was not seen.
@@ -66,12 +67,12 @@ pub(crate) enum TxCalls {
     Other,
     /// Nothing ran since the transaction began at this count of store operations: a Commit statement or a test's start.
     Started(u64),
-    /// The call of the cells is running.
-    InCell,
-    /// The one call the cells write or read with ran, and ended at this count of store operations: an Insert or a FindFirst
-    /// statement without RunTrigger on a record variable of an application table and the session's company
-    /// (corpus:"TxS Set After Call"/SetAfterCall).
-    Cell(u64),
+    /// The call of the cells is running, on this table (object index).
+    InCell(u32),
+    /// The one call the cells write or read with ran on this table, and ended at this count of store operations: an Insert or a
+    /// FindFirst statement without RunTrigger on a record variable of an application table with nothing set on it, no filter
+    /// either (corpus:"TxS Set After Call"/SetAfterCall).
+    Cell { table: u32, ops: u64 },
 }
 
 impl TxCalls {
@@ -79,11 +80,15 @@ impl TxCalls {
     pub(crate) fn started() -> TxCalls {
         TxCalls::Started(al_data::memory::store_ops())
     }
+}
 
-    /// Whether the cells' one call is all that ran up to now.
-    fn is_cell_now(self) -> bool {
-        self == TxCalls::Cell(al_data::memory::store_ops())
-    }
+/// The start of a record method ([`Session::tx_call_begins`]).
+#[derive(Clone, Copy)]
+pub(crate) struct TxCallStart {
+    /// The serial of the last routine call.
+    serial: u64,
+    /// The count of store operations.
+    ops: u64,
 }
 
 impl Session {
@@ -92,12 +97,16 @@ impl Session {
         self.tx.open.calls = TxCalls::Other;
     }
 
-    /// A record method begins (`record_op_inner`): answers the serial of the last routine call, for [`Self::tx_call_ends`].
-    pub(crate) fn tx_call_begins(&mut self) -> u64 {
-        if matches!(self.tx.open.calls, TxCalls::Started(ops) if ops != al_data::memory::store_ops()) {
+    /// A record method begins (`record_op_inner`); [`Self::tx_call_ends`] takes the answer.
+    pub(crate) fn tx_call_begins(&mut self) -> TxCallStart {
+        let ops = al_data::memory::store_ops();
+        if matches!(self.tx.open.calls, TxCalls::Started(at) if at != ops) {
             self.note_other_tx_call();
         }
-        self.calls_made
+        TxCallStart {
+            serial: self.calls_made,
+            ops,
+        }
     }
 
     /// Notes a database call of a record that is not temporary (`records/op_inner.rs`) before it sets the phase.
@@ -112,24 +121,32 @@ impl Session {
             && args.is_empty()
             && !self.ret_used
             && self.tx.phase == TxPhase::Fresh
-            && rec.borrow().company.is_none()
-            && rec.borrow().auto_calc.is_empty()
+            && crate::records::plain_view(&rec.borrow())
+            && rec.borrow().filters.is_empty()
             && self.variable_of_application_table(t, rec);
         self.tx.open.calls = match self.tx.open.calls {
-            TxCalls::Started(_) if cell => TxCalls::InCell,
+            TxCalls::Started(_) if cell => TxCalls::InCell(t.object),
             _ => TxCalls::Other,
         };
     }
 
-    /// The record method that began at the routine call `serial` ends: the call of the cells ran no AL code.
-    pub(crate) fn tx_call_ends(&mut self, serial: u64, done: bool) {
-        if self.tx.open.calls == TxCalls::InCell {
-            self.tx.open.calls = if done && self.calls_made == serial {
-                TxCalls::Cell(al_data::memory::store_ops())
+    /// The record method that began at `start` ends: the call of the cells is one store operation and runs no AL code.
+    pub(crate) fn tx_call_ends(&mut self, start: TxCallStart, done: bool) {
+        if let TxCalls::InCell(table) = self.tx.open.calls {
+            let ops = al_data::memory::store_ops();
+            self.tx.open.calls = if done && self.calls_made == start.serial && ops == start.ops + 1 {
+                TxCalls::Cell { table, ops }
             } else {
                 TxCalls::Other
             };
         }
+    }
+
+    /// Whether the cells' one call is all that ran in the open transaction up to now, on a table without a table extension (the
+    /// table of the cells has none).
+    fn only_the_cell_ran(&self) -> bool {
+        matches!(self.tx.open.calls, TxCalls::Cell { table, ops }
+            if ops == al_data::memory::store_ops() && !self.extended(table as usize))
     }
 
     /// Whether `rec` is a record variable (no RecordRef) of an application table: not a system or virtual table, not one of a
@@ -337,7 +354,7 @@ impl Session {
         } else {
             new == from
         };
-        if probed && (!self.tx.open.calls.is_cell_now() || self.tx.open.locks.any()) {
+        if probed && (!self.only_the_cell_ran() || self.tx.open.locks.any()) {
             al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterStart);
             let origin = &mut self.tx.type_origin;
             origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);

@@ -348,6 +348,15 @@ table 77217 "NB RO Related"
     }
     keys { key(PK; Id) { } }
 }
+table 77218 "NB RO Extended"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+tableextension 77219 "NB RO Extension" extends "NB RO Extended"
+{
+    fields { field(77219; "NB RO Added"; Integer) { } }
+}
 query 77216 "NB RO Rows"
 {
     elements
@@ -955,6 +964,29 @@ codeunit 77215 "NB RO Tests"
         Done();
     end;
 
+    [Test]
+    procedure SetsAfterUpdateInsertOfExtendedTable()
+    var
+        Row: Record "NB RO Plain";
+        Extended: Record "NB RO Extended";
+    begin
+        // Two writes first, so that the subscribers of the global triggers are not asked inside the measured Insert.
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        Extended.Id := 1;
+        if Extended.Insert() then;
+        Extended.Delete();
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        Extended.Id := 1;
+        Extended.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
     // The table has an AutoIncrement field.
     [Test]
     procedure SetsAfterUpdateNumberedInsert()
@@ -984,6 +1016,122 @@ codeunit 77215 "NB RO Tests"
         Commit();
         CurrentTransactionType(TransactionType::Report);
         Related.SetAutoCalcFields("Plain Rows");
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    // The table of the tests below, with nothing set on the record: the pinned read.
+    [Test]
+    procedure SetSameAfterReportFindFirstOfRelated()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstFilteredOnFlowField()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.SetRange("Plain Rows", 1);
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstFilteredOnFlowFieldInGroup()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.FilterGroup(2);
+        Related.SetFilter("Plain Rows", '>0');
+        Related.FilterGroup(0);
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstFilteredOnField()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.SetRange("Plain Id", 0);
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstDescending()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.Ascending(false);
+        Related.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstWithLoadFields()
+    var
+        Row: Record "NB RO Plain";
+        Related: Record "NB RO Related";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        if Related.IsEmpty() then
+            Related.Insert();
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Related.SetLoadFields("Plain Id");
         Related.FindFirst();
         CurrentTransactionType(TransactionType::Report);
         if CurrentTransactionType() <> TransactionType::Report then
