@@ -603,6 +603,12 @@ codeunit 50641 "NB Left Reader"
     begin
         if not Plain.Get(1) then Error('no row');
     end;
+    [Test]
+    procedure CleanAfterTheReader()
+    var Other: Record "NB Mark Other";
+    begin
+        if not Other.IsEmpty() then Error('a row');
+    end;
 }
 codeunit 50642 "NB Left Other"
 {
@@ -663,7 +669,41 @@ fn assert_left_marks(writer: &str, tests: usize) {
 /// What install code worked out from a moved table and left in a plain table marks the test that reads the plain one.
 #[test]
 fn rows_install_code_left_carry_the_assumption_of_the_moved_table_it_read() {
-    assert_left_marks(LEFT_BY_INSTALL, 2);
+    assert_left_marks(LEFT_BY_INSTALL, 3);
+}
+
+/// The codeunit whose thread ran the install code: what that code used is on the rows it wrote, and nowhere else.
+#[test]
+fn install_code_of_the_workspace_marks_no_codeunit_and_no_table_of_another_routine() {
+    let tables = &LEFT_PLAIN[..LEFT_PLAIN.find("codeunit").expect("a test codeunit")];
+    let alone = r#"
+codeunit 50639 "NB Left By Another"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Other: Record "NB Mark Other";
+    begin
+        Other.Id := 1;
+        Other.Insert();
+    end;
+}
+codeunit 50641 "NB Left Alone"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanRowOfAnotherRoutine()
+    var Other: Record "NB Mark Other";
+    begin
+        if not Other.Get(1) then Error('no row');
+    end;
+}
+"#;
+    let rt = run_marks(vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub"], &format!("{LEFT_BY_INSTALL}{tables}{alone}")),
+    ]);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 1);
 }
 
 /// Runs `installer` as the install code of a dependency app, and then `second` as that of an app that depends on it: their
@@ -687,7 +727,7 @@ fn assert_dependency_install_marks(installer: &str, second: &str, tests: usize) 
 /// The same when a dependency app's install code did it.
 #[test]
 fn rows_a_dependency_install_left_carry_the_assumption_of_the_moved_table_it_read() {
-    assert_dependency_install_marks(LEFT_BY_INSTALL, "", 2);
+    assert_dependency_install_marks(LEFT_BY_INSTALL, "", 3);
 }
 
 /// Install code that counts the objects counts the moved table's row: only what it wrote rests on that.
@@ -707,7 +747,7 @@ codeunit 50640 "NB Left Count"
     end;
 }
 "#;
-    assert_dependency_install_marks(installer, "", 2);
+    assert_dependency_install_marks(installer, "", 3);
 }
 
 /// A later install routine that copies marked rows hands their marks on; one that reads none has none of its own.
@@ -745,7 +785,7 @@ codeunit 50640 "NB Left Copy"
     end;
 }
 "#;
-    assert_dependency_install_marks(installer, second, 2);
+    assert_dependency_install_marks(installer, second, 3);
 }
 
 /// A number that names an object of another kind is no table's: the codeunit has the number of the moved table.
@@ -781,7 +821,7 @@ codeunit 50643 "NB Other Kinds"
 
 #[test]
 fn rows_a_disabled_codeunit_left_carry_the_assumption_of_the_moved_table_it_read() {
-    assert_left_marks(LEFT_BY_DISABLED, 3);
+    assert_left_marks(LEFT_BY_DISABLED, 4);
 }
 
 /// The source of the data rows reads the moved table before the first test starts.
