@@ -127,12 +127,17 @@ impl Session {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let copy = self.record_by_value_unmeasured(&rc);
-                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
-                    if matches!(
+                    let variant = matches!(
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
-                    ) {
+                    );
+                    let copy = if variant {
+                        self.record_into_variant(&rc)
+                    } else {
+                        self.record_by_value_unmeasured(&rc)
+                    };
+                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
+                    if variant {
                         crate::consistent_marks::page_view_into_variant(&rc, &copy);
                     }
                     copy

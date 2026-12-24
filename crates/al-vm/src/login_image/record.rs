@@ -33,7 +33,7 @@ pub(crate) struct RecordNode {
     filter_group: i32,
     marks: Vec<Vec<Frozen>>,
     marked_only: bool,
-    read_isolation: i32,
+    read_isolation: al_builtins::read_isolation::ReadIsolation,
     security_filtering: i32,
     declared_security_filtering: i32,
     declared_security_filtering_unpinned: bool,

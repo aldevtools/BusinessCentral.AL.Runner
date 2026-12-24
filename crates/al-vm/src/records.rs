@@ -2554,7 +2554,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2614,7 +2614,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2658,7 +2658,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2709,7 +2709,7 @@ impl Session {
                 && s.company.is_none()
                 && s.filters.is_empty()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()

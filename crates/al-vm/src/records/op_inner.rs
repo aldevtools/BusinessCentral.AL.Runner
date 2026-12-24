@@ -444,7 +444,7 @@ impl Session {
             };
             self.tx.open.locks.db_reads += 1;
             let locks = &mut self.tx.open.locks;
-            match rec.borrow().read_isolation {
+            match rec.borrow().read_isolation.assigned() {
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
                     if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
                 {
@@ -1079,6 +1079,13 @@ impl Session {
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
                 let via = empty_find_origin::FindVia::take(self);
+                // FindSet(ForUpdate = true) on a database table, also one that finds nothing (`recmeta.rs` answers from it).
+                if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) {
+                    let mut r = rec.borrow_mut();
+                    if !r.temporary {
+                        r.read_isolation.note_find_for_update();
+                    }
+                }
                 let asc = {
                     let r = rec.borrow();
                     r.ascending
@@ -1622,7 +1629,7 @@ impl Session {
                 r.ascending = true;
                 r.field_descending = 0;
                 // Reset sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                r.read_isolation = 0;
+                r.read_isolation = Default::default();
                 // Reset drops the SetLoadFields request: the next fetch loads every field, the fields in hand stay loaded until
                 // then (record/ResetClearsLoadFields.al:59-179, after AddLoadFields and with filters too; Init
                 // keeps the request, :181, and Clear drops it, :196).
@@ -2260,7 +2267,7 @@ impl Session {
         r.field_descending = 0;
         r.position = None;
         // Clear sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-        r.read_isolation = 0;
+        r.read_isolation = Default::default();
         // Clear sets SecurityFiltering back to the value the variable was declared with, also after a SecurityFiltering(x) call.
         r.security_filtering_clear();
         // A Clear leaves the record's record of what it fetched: the fields in hand stay loaded for a later

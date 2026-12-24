@@ -715,8 +715,8 @@ pub struct RecordState {
     /// Primary keys marked with `Mark(true)`, and whether `MarkedOnly` restricts the set to them.
     pub marks: Vec<Vec<Value>>,
     pub marked_only: bool,
-    /// `ReadIsolation` and `SecurityFiltering` as member indexes of their platform option types.
-    pub read_isolation: i32,
+    pub read_isolation: crate::read_isolation::ReadIsolation,
+    /// `SecurityFiltering` as a member index of its platform option type.
     pub security_filtering: i32,
     /// The SecurityFiltering value the variable was declared with (`[SecurityFiltering(x)]`, else Validated): `Clear` sets
     /// `security_filtering` back to it. An assignment and `Copy` change neither (al-vm `Session::slot_default`). A copy that is a
