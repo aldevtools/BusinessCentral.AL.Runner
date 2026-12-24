@@ -80,14 +80,14 @@ impl Session {
         let columns = self.walk_columns(st);
         self.reread_held_row(st, target)?;
         self.populate_current_pair_first(st)?;
+        if once_more {
+            self.populate_current(st)?;
+        }
         if self.declares(st, "onfindrecord") {
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
         self.note_current_row_exprs(st, &columns)?;
-        if once_more {
-            self.populate_current(st)?;
-        }
         let shown = rec.borrow().fields.clone();
         if let Some(w) = st.borrow_mut().window.get_mut(target) {
             w.shown = shown.into_vec();

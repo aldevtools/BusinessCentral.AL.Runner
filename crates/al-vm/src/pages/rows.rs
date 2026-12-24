@@ -361,8 +361,11 @@ impl Session {
     /// PageType = List (a worksheet or ListPlus page with a repeater is not one; corpus
     /// corpus:"CER Tests"/Worksheet_RunModal_LookupMode).
     pub(super) fn is_list_page(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        self.engine.object_facts[object].page_type == Some(al_ir::PageType::List)
+        self.is_page_type(st, &al_ir::PageType::List)
+    }
+
+    pub(super) fn is_page_type(&self, st: &St, page_type: &al_ir::PageType) -> bool {
+        self.engine.object_facts[st.borrow().object as usize].page_type.as_ref() == Some(page_type)
     }
 
     pub(super) fn is_list(&self, st: &St) -> bool {

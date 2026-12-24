@@ -44,6 +44,23 @@ pub(super) enum HeldStep {
     Last,
 }
 
+/// The views the step cells measured, each with one difference from `Plain`; two differences at once are not measured.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum HeldKind {
+    /// In the primary key, ascending, without a filter, on a page of its own; OnFindRecord and OnNextRecord both or neither.
+    Plain,
+    /// Every filter is one the test set with `TestPage.Filter.SetFilter`.
+    Filtered,
+    /// A list part, the only part of a Card without a source table, without a link.
+    Part,
+    /// In another key of the table, ascending.
+    OtherKey,
+    /// In the primary key, descending.
+    Descending,
+    /// OnFindRecord without OnNextRecord.
+    FindAlone,
+}
+
 /// Where the client stands: `at` is `None` on the blank line.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct HeldPosition {
@@ -139,9 +156,8 @@ impl Session {
         columns
     }
 
-    /// The client holds the whole view, from its first row to its end, of a list page on its own, unfiltered, in plain order,
-    /// with no row being typed. A list with parts is measured only from a window of rows on; a list with the blank line not
-    /// with OnNewRecord or OnFindRecord, and no list with only one of OnFindRecord and OnNextRecord.
+    /// The client holds the whole view, from its first row to its end, of a list page of a measured kind (`held_kind`), with no
+    /// row being typed. A list with parts is measured only from a window of rows on.
     /// A row trigger that only a page extension declares is not measured: the moves of `rows.rs` answer. One runs at every step
     /// in corpus:"LT SS Page Caption Assign"/Caption_AssignedInPageAndExtension_List.
     fn holds_view(&mut self, st: &St) -> bool {
@@ -152,7 +168,6 @@ impl Session {
         let alone = s.window.from_start
             && !s.window.is_empty()
             && (s.parts.is_empty() || s.window.holds_a_load())
-            && s.host.is_none()
             && !s.dirty
             && (!s.draft || s.cursor == Cursor::NewLine)
             && !s.stale
@@ -163,23 +178,79 @@ impl Session {
             && matches!(s.cursor, Cursor::Row | Cursor::NewLine);
         // A table list of exactly one load holds its view when no row follows it.
         let one_load = !ended && s.window.holds_one_load();
-        let (blank, rows) = (s.new_line, s.window.len());
+        let rows = s.window.len();
         drop(s);
         let ended = ended
             || (one_load
                 && !self.declares(st, "onfindrecord")
                 && self.view_row_count(st).is_ok_and(|n| n as usize == rows));
-        alone
-            && ended
-            && self.is_list_page(st)
-            && self.tree_indentation(st).is_none()
-            && Self::plain_order(&self.page_rec(st))
-            && self.page_rec(st).borrow().filters.is_empty()
-            && self.declares(st, "onfindrecord") == self.declares(st, "onnextrecord")
-            && ["onaftergetrecord", "onaftergetcurrrecord"]
+        alone && ended && self.held_kind(st).is_some()
+    }
+
+    /// The measured kind of the list page `st`; `None` keeps the older answers.
+    fn held_kind(&mut self, st: &St) -> Option<HeldKind> {
+        let row_triggers = ["onaftergetrecord", "onaftergetcurrrecord"];
+        let part = st.borrow().host.is_some();
+        let page_type = al_ir::PageType::from_text(if part { "listpart" } else { "list" });
+        if !self.is_page_type(st, &page_type)
+            || self.tree_indentation(st).is_some()
+            || row_triggers
                 .iter()
-                .all(|t| self.declares(st, t) == self.declares_or_ext_declares(st, t))
-            && !(blank && (self.declares_or_ext_declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
+                .any(|t| self.declares(st, t) != self.declares_or_ext_declares(st, t))
+        {
+            return None;
+        }
+        let finds = self.declares(st, "onfindrecord");
+        let find_alone = finds != self.declares(st, "onnextrecord");
+        let blank = st.borrow().new_line;
+        let rec = self.page_rec(st);
+        let (filtered, other_key, descending) = {
+            let r = rec.borrow();
+            if r.temporary || r.marked_only || r.adhoc.is_some() || r.field_descending != 0 {
+                return None;
+            }
+            (!r.filters.is_empty(), r.key != 0, !r.ascending)
+        };
+        let kind = match (part, filtered, other_key, descending, find_alone) {
+            (false, false, false, false, false) => HeldKind::Plain,
+            (false, true, false, false, false) if Self::filtered_by_the_test_only(st, &rec) => HeldKind::Filtered,
+            (true, false, false, false, false) if self.only_part_of_a_bare_card(st) => HeldKind::Part,
+            (false, false, true, false, false) => HeldKind::OtherKey,
+            (false, false, false, true, false) => HeldKind::Descending,
+            (false, false, false, false, true) if finds => HeldKind::FindAlone,
+            _ => return None,
+        };
+        // The blank line: a plain list, with OnFindRecord too, and a filtered one without it; never with OnNewRecord.
+        let blank_measured = match kind {
+            HeldKind::Plain => true,
+            HeldKind::Filtered => !finds,
+            _ => false,
+        };
+        if blank && (!blank_measured || self.declares_or_ext_declares(st, "onnewrecord")) {
+            return None;
+        }
+        // The other kinds are measured with a row trigger, without function columns and without parts.
+        let bare = st.borrow().parts.is_empty() && self.expression_columns(st, true).is_empty();
+        let measured = kind == HeldKind::Plain || (bare && row_triggers.iter().any(|t| self.declares(st, t)));
+        measured.then_some(kind)
+    }
+
+    /// Every filter of the view is one the test typed (`PageState::test_filters`).
+    fn filtered_by_the_test_only(st: &St, rec: &Rec) -> bool {
+        let s = st.borrow();
+        rec.borrow()
+            .filters
+            .iter()
+            .all(|f| f.group == 0 && s.test_filters.iter().any(|t| t.field == f.field))
+    }
+
+    /// The host of list part `st` is a Card without a source table and has no other part.
+    fn only_part_of_a_bare_card(&self, st: &St) -> bool {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(host, _)| host.upgrade()) else {
+            return false;
+        };
+        let alone = host.borrow().parts.len() == 1;
+        alone && !self.has_source(&host) && self.is_page_type(&host, &al_ir::PageType::Card)
     }
 
     /// The held row with primary key `key`.
@@ -234,7 +305,9 @@ impl Session {
                     s.cursor = Cursor::Row;
                 }
                 if self.declares(st, "onaftergetcurrrecord") {
-                    self.read_client_row_from(st, i, false, before)
+                    // In another key (`HeldKind::OtherKey`) the client reads the row once more (corpus PR 2632, the KeyView and KeyFind cells).
+                    let once_more = self.page_rec(st).borrow().key != 0;
+                    self.read_client_row_from(st, i, once_more, before)
                 } else {
                     let shown = st.borrow().window[i].shown.clone();
                     self.page_rec(st).borrow_mut().fields = shown.into();
