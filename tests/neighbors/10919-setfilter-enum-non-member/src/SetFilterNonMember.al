@@ -82,6 +82,9 @@ table 70340 "NM Row"
         }
         field(15; Numbered; Option) { OptionMembers = M0,M1,M2; }
         field(16; MlNumbered; Option) { OptionMembers = M0,M1,M2; CaptionML = ENU = 'Ml Numbered', DAN = 'Ml Nummer'; }
+        field(17; ModKind; Enum "NM Kind") { }
+        field(18; ModOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(19; ModNumbered; Option) { OptionMembers = M0,M1,M2; }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -94,7 +97,51 @@ tableextension 70341 "NM Row Ext" extends "NM Row"
         field(70341; ExtKind; Enum "NM Kind") { }
         field(70342; ExtOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
         field(70343; ExtNumbered; Option) { OptionMembers = M0,M1,M2; }
+        modify(ModKind) { Caption = 'Changed Kind'; }
+        modify(ModOpt) { Caption = 'Changed Opt'; }
+        modify(ModNumbered) { Caption = 'Changed Numbered'; }
     }
+}
+
+table 70342 "NM No Caption"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Enum "NM Kind") { }
+        field(3; Opt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(4; Numbered; Option) { OptionMembers = M0,M1,M2; }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 70342 "NM No Caption Ext" extends "NM No Caption"
+{
+    Caption = 'Extension Caption';
+}
+
+table 70343 "NM Own Caption"
+{
+    DataClassification = SystemMetadata;
+    Caption = 'Own Caption';
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Kind; Enum "NM Kind") { }
+        field(3; Opt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(4; Numbered; Option) { OptionMembers = M0,M1,M2; }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 70343 "NM Own Caption Ext" extends "NM Own Caption"
+{
+    Caption = 'Extension Caption';
 }
 
 codeunit 70340 "NM Tests"
@@ -653,6 +700,123 @@ codeunit 70340 "NM Tests"
         Ref := RecRef.Field(70342);
         Ref.SetFilter('@Alpha');
         Shown(Ref.GetFilter(), 'Alpha');
+    end;
+
+    [Test]
+    procedure Kept_ModifiedCaptionEnum()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ModKind, 'Purple');
+        Verify(English('Purple', 'Changed Kind', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_ModifiedCaptionLettersThenDigit()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ModNumbered, 'M9');
+        Verify(English('M9', 'Changed Numbered', 'M9', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_ModifiedCaptionFieldRefStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Row");
+        Ref := RecRef.Field(18);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'Changed Opt', '*', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Same_ModifiedCaptionOption()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(ModOpt, 'Delta');
+        Verify(English('Delta', 'Changed Opt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOfExtensionEnum()
+    var
+        Row: Record "NM No Caption";
+    begin
+        asserterror Row.SetFilter(Kind, 'Purple');
+        Verify(English('Purple', 'Kind', 'Purple', 'Red,Verde,Blue').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOfExtensionLettersThenDigit()
+    var
+        Row: Record "NM No Caption";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOfExtensionFieldRefStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM No Caption");
+        Ref := RecRef.Field(3);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'Opt', '*', 'Alpha,Beta,Gamma').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Same_TableCaptionOfExtensionOption()
+    var
+        Row: Record "NM No Caption";
+    begin
+        asserterror Row.SetFilter(Opt, 'Delta');
+        Verify(English('Delta', 'Opt', 'Delta', 'Alpha,Beta,Gamma').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOverOwnEnum()
+    var
+        Row: Record "NM Own Caption";
+    begin
+        asserterror Row.SetFilter(Kind, 'Purple');
+        Verify(English('Purple', 'Kind', 'Purple', 'Red,Verde,Blue').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOverOwnLettersThenDigit()
+    var
+        Row: Record "NM Own Caption";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Kept_TableCaptionOverOwnFieldRefStar()
+    var
+        RecRef: RecordRef;
+        Ref: FieldRef;
+    begin
+        RecRef.Open(Database::"NM Own Caption");
+        Ref := RecRef.Field(3);
+        asserterror Ref.SetFilter('*');
+        Verify(English('*', 'Opt', '*', 'Alpha,Beta,Gamma').Replace('NM Row', 'Extension Caption'));
+    end;
+
+    [Test]
+    procedure Same_TableCaptionOverOwnOption()
+    var
+        Row: Record "NM Own Caption";
+    begin
+        asserterror Row.SetFilter(Opt, 'Delta');
+        Verify(English('Delta', 'Opt', 'Delta', 'Alpha,Beta,Gamma').Replace('NM Row', 'Extension Caption'));
     end;
 
     [Test]
