@@ -22,6 +22,7 @@ pub(super) fn element_name(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
         return Err(uninitialized("XmlAttribute"));
     }
     let h = recv(r)?;
+    note_reserved(&h);
     // A namespace without a prefix of its own: the prefix a declaration in scope gives it (see `unprefixed_name`).
     let bare = with(&h, |d| match d {
         XData::Element { local, ns, .. } if !ns.is_empty() => Some((local.clone(), ns.clone(), false)),
@@ -71,6 +72,7 @@ pub(super) fn namespace_uri(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Val
 
 pub(super) fn namespace_prefix(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = recv(r)?;
+    note_reserved(&h);
     Ok(Value::Text(
         with(&h, |d| match d {
             XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI => None,
@@ -92,7 +94,9 @@ pub(super) fn namespace_prefix(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [
 }
 
 pub(super) fn is_namespace_declaration(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    Ok(Value::Boolean(is_xmlns_decl(&recv(r)?)))
+    let h = recv(r)?;
+    note_reserved(&h);
+    Ok(Value::Boolean(is_xmlns_decl(&h)))
 }
 
 pub(super) fn get_prefix_of_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {

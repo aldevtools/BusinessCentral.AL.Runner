@@ -173,7 +173,7 @@ codeunit 50101 "XNT Served"
         Got: Text;
     begin
         XmlDocument.ReadFrom('<a/>', Doc);
-        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
+        Got := Format(Doc.NameTable().Get('urn:q-y29', Txt)) + '|' + Txt;
         if Got <> 'No|' then
             Error('got [%1]', Got);
     end;
@@ -928,11 +928,331 @@ codeunit 50101 "XNT Served"
         if Got <> 'xmlns:n|xmlns' then
             Error('got [%1]', Got);
     end;
+
+    [Test]
+    procedure VariableTable_GetAnotherMissingName()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Got := Format(NT.Get('A', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_GetAnotherMissingName()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Format(Doc.NameTable().Get('version', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManager_SelectNodes()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: XmlNodeList;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Doc.SelectNodes('//p:b', Mgr, L)) + '|' + Format(L.Count());
+        if Got <> 'No|0' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManager_SelectSingleNode()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Doc.SelectSingleNode('//p:b', Mgr, N));
+        if Got <> 'No' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManager_DeclaredAgain_Lookup()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:p');
+        Got := Format(Mgr.LookupNamespace('q', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManager_DeclaredAgain_SelectNodes()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: XmlNodeList;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:p');
+        Got := Format(Doc.SelectNodes('//q:b', Mgr, L)) + '|' + Format(L.Count());
+        if Got <> 'Yes|1' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_1_Make()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Held.Make();
+        Got := 'made';
+        if Got <> 'made' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_2_ClearedVariable()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.ReadCleared();
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_3_DocumentTableAfterAdd()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.ReadTable();
+        if Got <> 'Yes|x' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_4_ManagerLookup()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.ReadManager();
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_5_ManagerSelect()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.SelectWithManager();
+        if Got <> 'No' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_6_AttributeName()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.ReadAttributeName();
+        if Got <> 'xml:lang' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_7_ElementWritten()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.WriteElement();
+        if Got <> '<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
 }
 
 codeunit 50102 "XNT Refused"
 {
     Subtype = Test;
+
+    [Test]
+    procedure XmlSpace_InvalidValueInDocument()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Doc := XmlDocument.Create();
+        Doc.Add(E);
+        Doc.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueNested()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        P := XmlElement.Create('p');
+        P.Add(E);
+        P.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueInnerXml()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        P := XmlElement.Create('p');
+        P.Add(E);
+        Got := P.InnerXml();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueWithOptions()
+    var
+        E: XmlElement;
+        Opt: XmlWriteOptions;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Opt.PreserveWhitespace(true);
+        E.WriteTo(Opt, Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueToStream()
+    var
+        E: XmlElement;
+        Rec: Record "XNT Blob" temporary;
+        OutS: OutStream;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        Rec.Data.CreateOutStream(OutS);
+        E.WriteTo(OutS);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueWithChild()
+    var
+        E: XmlElement;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        E.Add(XmlElement.Create('c'));
+        E.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueSetLater()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        A := XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'default');
+        A.Value('v');
+        E.Add(A);
+        E.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_EmptyValue()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', '');
+        Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_XmlNamespaceValue()
+    var
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'http://www.w3.org/XML/1998/namespace');
+        Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_ValueEmptiedLater()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        A.Value('');
+        E.Add(A);
+        E.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
 
     [Test]
     procedure DocumentTable_OfDocumentWithContent()
@@ -1525,3 +1845,77 @@ codeunit 50102 "XNT Refused"
         Error('no measured answer, got [%1]', Got);
     end;
 }
+
+table 50100 "XNT Blob"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Data; Blob) { }
+    }
+}
+
+codeunit 50103 "XNT Held"
+{
+    SingleInstance = true;
+
+    var
+        NT: XmlNameTable;
+        DocumentTable: XmlNameTable;
+        Mgr: XmlNamespaceManager;
+        Doc: XmlDocument;
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+
+    procedure Make()
+    begin
+        NT.Add('abc');
+        Clear(NT);
+        XmlDocument.ReadFrom('<a/>', Doc);
+        DocumentTable := Doc.NameTable();
+        DocumentTable.Add('x');
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.AddNamespace('q', 'urn:q');
+        Mgr.NameTable(Doc.NameTable());
+        A := XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        E := XmlElement.Create('e');
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+    end;
+
+    procedure ReadCleared(): Text
+    begin
+        Txt := '';
+        exit(Format(NT.Get('abc', Txt)) + '|' + Txt);
+    end;
+
+    procedure ReadTable(): Text
+    begin
+        exit(Format(DocumentTable.Get('x', Txt)) + '|' + Txt);
+    end;
+
+    procedure ReadManager(): Text
+    begin
+        Txt := '';
+        exit(Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt);
+    end;
+
+    procedure SelectWithManager(): Text
+    var
+        L: XmlNodeList;
+    begin
+        exit(Format(Doc.SelectNodes('//p:b', Mgr, L)));
+    end;
+
+    procedure ReadAttributeName(): Text
+    begin
+        exit(A.Name());
+    end;
+
+    procedure WriteElement(): Text
+    begin
+        E.WriteTo(Txt);
+        exit(Txt);
+    end;
+}
+

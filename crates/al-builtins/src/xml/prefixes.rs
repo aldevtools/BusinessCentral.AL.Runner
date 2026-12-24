@@ -15,23 +15,68 @@ pub(super) fn reserved_prefix(uri: &str, local: &str) -> &'static str {
     }
 }
 
-/// `xml:space` takes the values `default` and `preserve` only: writing one that `XmlAttribute.Create` made with another value
-/// raises (corpus PR 2676, XmlElement_WriteTo_XmlSpaceInvalidValue_Throws). One that was read is not measured.
-pub(super) fn check_xml_space(attr: &Handle) -> Result<(), Signal> {
-    let invalid = with(attr, |d| {
+/// Whether an attribute in the xmlns namespace with this value is a declaration XML allows for a prefix other than `xml`.
+pub(super) fn is_declarable(uri: &str) -> bool {
+    !uri.is_empty() && uri != XML_URI
+}
+
+/// The prefix of `attr` is read: flags the test when only the open probe measures that prefix.
+pub(super) fn note_reserved(attr: &Handle) {
+    if matches!(origin_of(attr), Origin::ReservedCreate | Origin::Reserved) {
+        assume(Assumption::XmlCreatedAttributePrefix);
+    }
+}
+
+/// Whether `attr` is `xml:space` with a value other than the two it takes.
+fn is_invalid_xml_space(attr: &Handle) -> bool {
+    with(attr, |d| {
         matches!(d, XData::Attribute { local, ns, value, .. }
             if ns == XML_URI && local == "space" && !matches!(value.as_str(), "default" | "preserve"))
+    })
+}
+
+/// The one write of an invalid `xml:space` that is measured: `XmlElement.WriteTo(Text)` of an element without a prefix, a
+/// namespace, a parent or a child, whose only attribute `XmlAttribute.Create` made. It raises (corpus PR 2676,
+/// XmlElement_WriteTo_XmlSpaceInvalidValue_Throws). [`check_reserved`] refuses the others.
+pub(super) fn check_xml_space(h: &Handle) -> Result<(), Signal> {
+    let only = with(h, |d| match d {
+        XData::Element {
+            prefix,
+            ns,
+            attrs,
+            children,
+            ..
+        } if prefix.is_empty() && ns.is_empty() && children.is_empty() && attrs.len() == 1 => attrs.first().cloned(),
+        _ => None,
     });
-    match &*attr.borrow() {
-        LibraryValue::Xml(c) if invalid && c.origin == Origin::Create => {
+    match only {
+        Some(attr)
+            if parent_of(h).is_none() && origin_of(&attr) == Origin::ReservedCreate && is_invalid_xml_space(&attr) =>
+        {
             assume(Assumption::XmlCreatedAttributePrefix);
             Err(nav_argument())
         }
-        LibraryValue::Xml(c) if invalid && c.origin == Origin::SetAttribute => unsupported(
-            "writing an xml:space attribute that SetAttribute made with a value other than default and preserve",
-        ),
         _ => Ok(()),
     }
+}
+
+/// The writer meets `attr`. One that was read, or that has no reserved prefix, is written as before.
+pub(super) fn check_reserved(attr: &Handle) -> Result<(), Signal> {
+    if !matches!(origin_of(attr), Origin::ReservedCreate | Origin::Reserved) {
+        return Ok(());
+    }
+    assume(Assumption::XmlCreatedAttributePrefix);
+    if is_invalid_xml_space(attr) {
+        return unsupported("writing an xml:space attribute with a value other than default and preserve (not pinned)");
+    }
+    let undeclarable = with(attr, |d| {
+        matches!(d, XData::Attribute { local, ns, value, .. }
+            if ns == XMLNS_URI && local != "xml" && !is_declarable(value))
+    });
+    if undeclarable {
+        return unsupported("writing a declaration of an empty or the XML namespace (not pinned)");
+    }
+    Ok(())
 }
 
 /// The prefix of the first declaration for `uri` that is in scope of `h`, the element's own declarations in the order they were
@@ -101,7 +146,7 @@ pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: b
 ///
 /// `None` for every other shape.
 pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
-    if !matches!(&*h.borrow(), LibraryValue::Xml(c) if c.origin == Origin::Create) {
+    if origin_of(h) != Origin::Create {
         return None;
     }
     let owner = parent_of(h).filter(|e| parent_of(e).is_none())?;

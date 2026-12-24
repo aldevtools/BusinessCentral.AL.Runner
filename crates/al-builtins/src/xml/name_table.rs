@@ -29,8 +29,9 @@ pub struct NameTable {
     added: Vec<String>,
     /// Whether `initial` and `added` are all the names it holds.
     complete: bool,
-    /// Whether it went through a step only the open probe measures: it is or was a variable's or a manager's own table that a
-    /// manager has, or its manager removed a declaration or opened a scope.
+    /// Whether it went through a step only the open probe measures, so every read of it is the probe's: it is or was a variable's
+    /// or a manager's own table that a manager has, `Add` put a name into the table of a document or a manager, its manager
+    /// removed a declaration or opened a scope, or its variable was cleared.
     probed: bool,
 }
 
@@ -54,16 +55,20 @@ impl NameTable {
         }
     }
 
-    /// Whether the pinned corpus asks this: a name that was added, or an ordinary name of a table no name was added to and no
-    /// manager took.
+    /// Whether the pinned corpus asks this: a name that was added, or one of the two missing names it asks for, `abc` on a
+    /// never-used variable (NameTable_Basics `get_missing`) and `urn:q-y29` on the table of `<a/>`
+    /// (Y29_NameTable_AssignForm_SharesTheTable `none_doc_table`), before a name is added.
     fn pinned(&self, name: &str) -> bool {
         if self.probed {
             return false;
         }
+        let missing: &[&str] = match name {
+            "abc" => &[""],
+            "urn:q-y29" => &["", "a", XML_URI, XMLNS_URI],
+            _ => &[],
+        };
         self.added.iter().any(|n| n == name)
-            || (self.added.is_empty()
-                && !self.initial.iter().any(|n| n == name || n == "xmlns")
-                && !MANAGER_NAMES.contains(&name))
+            || (self.added.is_empty() && !missing.is_empty() && self.initial == missing)
     }
 
     fn add(&mut self, name: &str) {
@@ -85,6 +90,14 @@ fn cell_of(table: NameTable) -> Handle {
 /// The table of a namespace manager that was given none.
 pub(super) fn managers_own() -> Handle {
     let mut table = NameTable::new(MANAGER_NAMES, true);
+    table.probed = true;
+    cell_of(table)
+}
+
+/// The table of a cleared variable: a never-used one, which only the open probe reads
+/// (corpus PR 2676, XmlNamespaceManager_NameTable_OwnTable_IsSharedAndKeepsRemovedNames `after_clear`).
+pub(crate) fn cleared() -> Handle {
+    let mut table = NameTable::new([""], true);
     table.probed = true;
     cell_of(table)
 }
@@ -163,6 +176,7 @@ pub(super) fn table_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
     with_table(&handle_of(r.as_deref())?, |t| {
         if t.initial != [""] {
             assume(Assumption::XmlNameTableNames);
+            t.probed = true;
         }
         t.add(&name);
     })?;

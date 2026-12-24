@@ -406,7 +406,7 @@ impl Writer {
         children: &[Handle],
         open: bool,
     ) -> Result<(), Signal> {
-        attrs.iter().try_for_each(check_xml_space)?;
+        attrs.iter().try_for_each(check_reserved)?;
         let mark = self.scope.len();
         // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
@@ -620,6 +620,7 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
         } => Some((prefix.clone(), local.clone(), ns.clone(), value.clone())),
         _ => None,
     })?;
+    note_reserved(h);
     let mut v = String::new();
     escape_attr(&value, &mut v);
     let name = if ns.is_empty() && prefix.is_empty() {

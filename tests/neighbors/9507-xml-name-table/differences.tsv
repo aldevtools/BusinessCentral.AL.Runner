@@ -51,4 +51,27 @@ XNT Served::XmlNamespace_DeclaredAsXml	ASSUMED xml-created-attribute-prefix (cor
 XNT Served::XmlNamespace_DeclaredAsOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::XmlSpace_InvalidValueWritten	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::XmlnsNamespace_Attached	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Refused::XmlSpace_InvalidValueSetAttribute	REFUSED writing an xml:space attribute that SetAttribute made
+XNT Served::VariableTable_GetAnotherMissingName	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_GetAnotherMissingName	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_SelectSingleNode	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DeclaredAgain_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DeclaredAgain_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_1_Make	ASSUMED xml-created-attribute-prefix,xml-manager-takes-table,xml-name-table-names (corpus PR 2676)
+XNT Served::Held_2_ClearedVariable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Held_3_DocumentTableAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Held_4_ManagerLookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_5_ManagerSelect	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_6_AttributeName	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Held_7_ElementWritten	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_SelectNodes	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace#'call_select'
+XNT Refused::XmlSpace_InvalidValueSetAttribute	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueInDocument	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueNested	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueInnerXml	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueWithOptions	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueToStream	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueWithChild	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlSpace_InvalidValueSetLater	REFUSED writing an xml:space attribute with a value other than default and preserve
+XNT Refused::XmlnsNamespace_EmptyValue	REFUSED XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace
+XNT Refused::XmlnsNamespace_XmlNamespaceValue	REFUSED XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace
+XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED writing a declaration of an empty or the XML namespace

@@ -22,8 +22,20 @@ pub struct NsScopes {
     table: Handle,
     /// Whether it was given that table.
     given: bool,
-    /// Whether it had declarations or an open scope when it took its table, and lost them.
-    dropped: bool,
+    /// What it lost when it took a table.
+    dropped: Dropped,
+}
+
+/// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Dropped {
+    /// Nothing.
+    Nothing,
+    /// One declaration in the base scope, for the new table of a document: the pinned corpus reads the manager after it with
+    /// LookupNamespace of the lost prefix and with SelectNodes (Y29_NameTable_AssignForm_AfterAddNamespace).
+    Pinned,
+    /// Anything else: only the open probe (corpus PR 2676).
+    Probed,
 }
 
 impl NsScopes {
@@ -34,15 +46,31 @@ impl NsScopes {
             scope: 0,
             table,
             given: false,
-            dropped: false,
+            dropped: Dropped::Nothing,
         }
     }
 
-    /// The pinned corpus reads a manager that lost its declarations with LookupNamespace and SelectNodes only.
+    /// The manager is read or changed in a way the pinned corpus does not after it lost declarations.
     fn assume_if_dropped(&self) {
-        if self.dropped {
+        if self.dropped != Dropped::Nothing {
             assume(Assumption::XmlManagerTakesTable);
         }
+    }
+
+    /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make of a manager without declarations.
+    fn assume_unless_pinned(&self) {
+        if self.dropped == Dropped::Probed || !self.decls.is_empty() || self.scope > 0 {
+            self.assume_if_dropped();
+        }
+    }
+
+    /// The (prefix, namespace) pairs a select call reads.
+    pub(super) fn select_pairs(&self, method: Method) -> Result<Vec<(String, String)>, Signal> {
+        match method {
+            Method::Nodes => self.assume_unless_pinned(),
+            Method::Single => self.assume_if_dropped(),
+        }
+        self.pairs()
     }
 
     /// The newest declaration of `prefix`, if any, and whether an older live one stands behind a removed newest one.
@@ -82,7 +110,7 @@ impl NsScopes {
     }
 
     /// The (prefix, namespace) pairs in force, oldest first (an XPath takes the last pair of a prefix).
-    pub(super) fn pairs(&self) -> Result<Vec<(String, String)>, Signal> {
+    fn pairs(&self) -> Result<Vec<(String, String)>, Signal> {
         let mut out = Vec::new();
         for d in &self.decls {
             if let Some(u) = &d.uri {
@@ -137,13 +165,17 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let from_document = is_new_document_table(new);
     let table = take(new)?;
     with_manager(r, |m| {
-        let dropped = !m.decls.is_empty() || m.scope > 0;
-        if dropped && !(from_document && !m.given && m.decls.len() == 1 && m.scope == 0) {
+        let lost = match m.decls.as_slice() {
+            [] if m.scope == 0 => Dropped::Nothing,
+            [one] if m.scope == 0 && one.uri.is_some() && from_document && !m.given => Dropped::Pinned,
+            _ => Dropped::Probed,
+        };
+        if lost == Dropped::Probed {
             assume(Assumption::XmlManagerTakesTable);
         }
         *m = NsScopes {
             given: true,
-            dropped,
+            dropped: lost.max(m.dropped),
             ..NsScopes::on(table)
         };
         Ok(Value::Null)
@@ -182,7 +214,16 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 /// (corpus:"LT P104 NsManager"/P104_PushScope_PopScope, P104_Scopes_Nested). A removed prefix is unknown (P104_RemoveNamespace `p_removed`).
 pub(super) fn manager_lookup_namespace(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let prefix = arg_text(a, 0)?;
-    let found = with_manager(r, |m| m.lookup(&prefix))?;
+    let found = with_manager(r, |m| {
+        let found = m.lookup(&prefix)?;
+        // The pinned read finds nothing; `xml`, `xmlns` and the empty prefix are not what it asks for.
+        if found.is_some() || prefix == "xmlns" {
+            m.assume_if_dropped();
+        } else {
+            m.assume_unless_pinned();
+        }
+        Ok(found)
+    })?;
     match found {
         Some(u) => {
             a[1] = Value::Text(u.into());

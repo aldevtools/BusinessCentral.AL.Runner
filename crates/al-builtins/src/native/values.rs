@@ -354,7 +354,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // XmlNamespaceManager_NameTable_OwnTable_IsSharedAndKeepsRemovedNames `after_clear`).
         Value::Library(name, _) if name.as_str() == "XmlNameTable" => {
             crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
-            Value::Library(name.clone(), Default::default())
+            Value::Library(name.clone(), crate::xml::cleared_name_table())
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).

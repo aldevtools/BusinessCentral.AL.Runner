@@ -13,7 +13,7 @@ pub struct XmlCell {
     /// Set the first time the node gets a parent and never cleared: a node taken off its parent is not a new one
     /// (`never_attached`).
     pub had_parent: bool,
-    /// The call that made the node, where a measured rule asks for it; a copy does not keep it.
+    /// The call that made the node, where a measured rule asks for it; a copy keeps only that its prefix is a reserved one.
     pub origin: Origin,
 }
 
@@ -26,6 +26,12 @@ pub enum Origin {
     Create,
     /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
     SetAttribute,
+    /// `XmlAttribute.Create` with the XML or the xmlns namespace, value unchanged since: its prefix is a reserved one
+    /// (`prefixes::reserved_prefix`).
+    ReservedCreate,
+    /// Any other attribute whose reserved prefix only the open probe measures: made by SetAttribute or
+    /// CreateNamespaceDeclaration, copied, or given another value.
+    Reserved,
     /// `XmlDocument.ReadFrom(Text, var Document)` of a document that is one bare element, and that element, until a node is
     /// added to it (`format_node::lone_root`).
     ReadBare,
@@ -307,11 +313,14 @@ pub(super) fn children_of(h: &Handle) -> Vec<Handle> {
     })
 }
 
+/// The attributes of an element. Whoever reads them reads a reserved prefix among them too (`prefixes::note_reserved`).
 pub(super) fn attrs_of(h: &Handle) -> Vec<Handle> {
-    with(h, |d| match d {
+    let attrs = with(h, |d| match d {
         XData::Element { attrs, .. } => attrs.clone(),
         _ => Vec::new(),
-    })
+    });
+    attrs.iter().for_each(note_reserved);
+    attrs
 }
 
 pub(super) fn kind(h: &Handle) -> &'static str {
@@ -326,6 +335,13 @@ pub(super) fn kind(h: &Handle) -> &'static str {
         XData::Declaration { .. } => "XmlDeclaration",
         XData::DocType { .. } => "XmlDocumentType",
     })
+}
+
+pub(super) fn origin_of(h: &Handle) -> Origin {
+    match &*h.borrow() {
+        LibraryValue::Xml(c) => c.origin,
+        _ => Origin::Other,
+    }
 }
 
 pub(super) fn deep_clone(h: &Handle) -> Handle {
@@ -394,7 +410,11 @@ pub(super) fn deep_clone(h: &Handle) -> Handle {
             args: *args,
         },
     });
-    new_node(data)
+    let copy = new_node(data);
+    if matches!(origin_of(h), Origin::ReservedCreate | Origin::Reserved) {
+        set_origin(&copy, Origin::Reserved);
+    }
+    copy
 }
 
 pub(super) fn root_of(h: &Handle) -> Handle {

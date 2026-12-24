@@ -258,16 +258,24 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
     }
     check_name(&local)?;
     let prefix = reserved_prefix(&ns, &local);
-    if !prefix.is_empty() {
+    let origin = if prefix.is_empty() {
+        Origin::Create
+    } else {
+        if ns == XMLNS_URI && !is_declarable(&value) {
+            return unsupported(
+                "XmlAttribute.Create in the xmlns namespace of an empty or the XML namespace (not pinned)",
+            );
+        }
         assume(Assumption::XmlCreatedAttributePrefix);
-    }
+        Origin::ReservedCreate
+    };
     let attr = new_node(XData::Attribute {
         prefix: prefix.into(),
         local,
         ns,
         value,
     });
-    set_origin(&attr, Origin::Create);
+    set_origin(&attr, origin);
     Ok(tagged("XmlAttribute", attr))
 }
 
@@ -294,16 +302,17 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
         }
         return Err(nav_argument());
     }
-    let (p, l) = ("xmlns".to_string(), prefix);
-    Ok(tagged(
-        "XmlAttribute",
-        new_node(XData::Attribute {
-            prefix: p,
-            local: l,
-            ns: XMLNS_URI.into(),
-            value: uri,
-        }),
-    ))
+    let declares_xml = uri == XML_URI;
+    let attr = new_node(XData::Attribute {
+        prefix: "xmlns".into(),
+        local: prefix,
+        ns: XMLNS_URI.into(),
+        value: uri,
+    });
+    if declares_xml {
+        set_origin(&attr, Origin::Reserved);
+    }
+    Ok(tagged("XmlAttribute", attr))
 }
 
 pub(super) fn text_like_create(tag: &'static str, a: &[Value]) -> NResult {
@@ -532,6 +541,9 @@ pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
             XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string(),
             _ => {}
         });
+        if origin_of(&h) == Origin::ReservedCreate {
+            set_origin(&h, Origin::Reserved);
+        }
         return Ok(Value::Null);
     }
     Ok(Value::Text(

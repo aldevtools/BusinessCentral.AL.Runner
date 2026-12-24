@@ -254,10 +254,10 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
-    let mut prefix = "";
+    let (mut prefix, mut origin) = ("", Origin::SetAttribute);
     if by_set_attribute && ns == XML_URI {
         assume(Assumption::XmlCreatedAttributePrefix);
-        prefix = reserved_prefix(&ns, &name);
+        (prefix, origin) = (reserved_prefix(&ns, &name), Origin::Reserved);
     }
     let attr = new_node(XData::Attribute {
         prefix: prefix.into(),
@@ -266,7 +266,7 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         value,
     });
     if by_set_attribute {
-        set_origin(&attr, Origin::SetAttribute);
+        set_origin(&attr, origin);
     }
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)

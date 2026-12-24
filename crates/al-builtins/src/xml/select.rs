@@ -193,11 +193,11 @@ pub(super) fn select_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     Ok(Value::Boolean(found.is_some()))
 }
 
-/// The prefixes of the `XmlNamespaceManager` in argument `i`.
-pub(super) fn manager_prefixes(a: &[Value], i: usize) -> Result<Vec<(String, String)>, Signal> {
+/// The prefixes of the `XmlNamespaceManager` in argument `i` of a call of `method`.
+fn manager_prefixes(a: &[Value], i: usize, method: Method) -> Result<Vec<(String, String)>, Signal> {
     match a.get(i) {
         Some(Value::Library(_, h)) => match &*h.borrow() {
-            LibraryValue::XmlNamespaces(v) => v.pairs(),
+            LibraryValue::XmlNamespaces(v) => v.select_pairs(method),
             LibraryValue::Empty => Ok(Vec::new()),
             _ => unsupported("an XmlNamespaceManager that is not one"),
         },
@@ -208,7 +208,7 @@ pub(super) fn manager_prefixes(a: &[Value], i: usize) -> Result<Vec<(String, Str
 pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let receiver = receiver_type(&r);
     let h = recv_text_kind_or_uninit(r)?;
-    let prefixes = manager_prefixes(a, 1)?;
+    let prefixes = manager_prefixes(a, 1, Method::Nodes)?;
     let path = arg_text(a, 0)?;
     if let Some(answer) = select_from_attribute(
         c,
@@ -232,7 +232,7 @@ pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
     emptied::mark_output(&a[2]);
     let receiver = receiver_type(&r);
     let h = recv_text_kind_or_uninit(r)?;
-    let prefixes = manager_prefixes(a, 1)?;
+    let prefixes = manager_prefixes(a, 1, Method::Single)?;
     let path = arg_text(a, 0)?;
     if let Some(answer) = select_from_attribute(
         c,

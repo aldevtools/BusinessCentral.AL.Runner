@@ -10,6 +10,7 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
         return Err(uninitialized("XmlNode"));
     }
     let h = recv_write_to(r)?;
+    check_xml_space(&h)?;
     // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
     let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
     a[0] = Value::Text(written.into());
