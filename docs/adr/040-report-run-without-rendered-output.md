@@ -1350,8 +1350,9 @@ while nothing writes to the buffer.
 The runner has no byte count of BC's output, so only the question "is it zero or not" is answered. The length of a stream is a whole
 number, so a comparison that the range "at least 1" decides is answered (accepted 2026-12-24, issue 6924: `ToBase64(InStream, Boolean)`
 of codeunit "Base64 Convert" asks `InStream.Length < 1`): `< 1`, `<= 0`, `>= 1`, `> 0`, `= 0` and `<> 0` have an answer, `< 2`, `> 1`
-and `= 1` have none. The length as a number stays
-refused: a comparison that this range does not decide or with `Blob.Length`, arithmetic, `Format` and a text made of it (neighbor app
+and `= 1` have none, and no number is known to be greater than the length. The length as a number stays
+refused: a comparison that this range does not decide or with another size (a copy of the length itself: amendment of 2026-12-24),
+arithmetic, `Format` and a text made of it (neighbor app
 `report-output-instream-length`, codeunit "NB SL Refused Tests"; `StreamLengthAsANumber` and `StreamLengthOverAThousand` in
 `report_pdf_placeholder.rs`).
 
@@ -1377,6 +1378,10 @@ Al-runner issue 11423. This replaces "answers only a comparison with 0" wherever
 
 How the code reads it:
 
+- A size compared with a copy of itself is equal; every other comparison of two unknown sizes refuses. A copy is the same unknown
+  value carried by assignment, known by its origin (the call that read it, `unknown_number::same_number`), never by the text of the
+  expression: a second `Length()` call on the same stream is another unknown and refuses, also when nothing wrote to the stream in
+  between. All six operators follow from "equal": `=`, `<=` and `>=` give true, `<>`, `<` and `>` give false.
 - "Cannot raise": the positive list in al-vm `exec/open_branch.rs`. A division, `div` or `mod` qualifies only by a constant 1 or a constant with an absolute value of 2 or more.
 - A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
 - A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).

@@ -343,6 +343,32 @@ codeunit 50960 "RPP Read Tests"
     procedure StreamLengthAboveOne(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() > 1); end;
     procedure StreamLengthIsOne(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() = 1); end;
 
+    procedure StreamLengthAboveInteger(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() > 2147483647); end;
+    procedure StreamLengthInInteger(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() <= 2147483647); end;
+    // BC gives the same number for both reads (BC 28.5 cell `two reads` of the line break probe); the runner knows no number to compare.
+    procedure StreamLengthReadTwiceIsEqual(): Boolean var R: Record "RPP Row" temporary; InS: InStream; begin Open(R, InS); exit(InS.Length() = InS.Length()); end;
+    procedure StreamLengthReadTwiceDiffers(): Boolean
+    var R: Record "RPP Row" temporary; InS: InStream; A: BigInteger; B: BigInteger;
+    begin
+        Open(R, InS);
+        A := InS.Length();
+        B := InS.Length();
+        exit(A <> B);
+    end;
+
+    // A length and its copy, one answer per operator. BC 28.5 cells `copy`, `copyInt` and `copyDec` of the line break probe.
+    procedure StreamLengthAndItsCopy(): Text
+    var R: Record "RPP Row" temporary; InS: InStream; A: BigInteger; B: BigInteger; N: Integer; D: Decimal;
+    begin
+        Open(R, InS);
+        A := InS.Length();
+        B := A;
+        N := A;
+        D := N;
+        exit(Format(A = B) + '|' + Format(A <> B) + '|' + Format(A < B) + '|' + Format(A <= B) + '|' + Format(A > B) + '|' + Format(A >= B) + '|' +
+          Format(N = A) + '|' + Format(N <> A) + '|' + Format(D = A) + '|' + Format(D <> A));
+    end;
+
     procedure StreamLengthOverAThousand(): Boolean
     var R: Record "RPP Row" temporary; InS: InStream;
     begin
@@ -481,12 +507,24 @@ fn report_pdf_placeholder_the_length_of_a_stream_answers_what_at_least_one_decid
     );
 }
 
+#[test]
+fn report_pdf_placeholder_the_length_of_a_stream_equals_its_copy() {
+    assert_eq!(
+        al_testkit::text(reads("StreamLengthAndItsCopy")),
+        "Yes|No|No|Yes|No|Yes|Yes|No|Yes|No"
+    );
+}
+
 // The length of a stream answers only a comparison that "at least 1" decides (ADR-040 amendment 2026-12-23).
 #[test]
 fn report_pdf_placeholder_the_size_as_a_number_is_refused() {
     for p in [
         "StreamLengthAsANumber",
         "StreamLengthOverAThousand",
+        "StreamLengthAboveInteger",
+        "StreamLengthInInteger",
+        "StreamLengthReadTwiceIsEqual",
+        "StreamLengthReadTwiceDiffers",
         "StreamLengthBelowTwo",
         "StreamLengthAboveOne",
         "StreamLengthIsOne",

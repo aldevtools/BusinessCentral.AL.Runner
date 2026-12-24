@@ -7,7 +7,7 @@
 //! between them does, because the operations served here are monotone in each operand and rounding a result keeps the order. One
 //! end that raises (an overflow, a zero divisor) means that Business Central could raise too, and the operation refuses.
 //!
-//! The length of a stream is the one size that is not carried on ([`only_against_zero`]): every operation here refuses it.
+//! The length of a stream is the one size that is not carried on ([`only_compared`]): every operation here refuses it.
 //!
 //! What sees the number refuses: a comparison its range does not decide ([`order`], [`compare`]), a computed number in a record field, a
 //! control, a file, a message (`placeholder_output::size_guard`, `size_read`). A comparison without an answer decides a branch only
@@ -41,8 +41,10 @@ pub struct UnknownNumber {
     whole: bool,
     /// Whether it was computed from a size: a record field takes the size itself and no computed number.
     pub computed: bool,
-    /// Whether only a comparison with 0 answers it ([`only_against_zero`]).
-    only_against_zero: bool,
+    /// Whether it is the length of a stream ([`only_compared`]). `high` is then no bound of a comparison, only of a slot that holds it.
+    only_compared: bool,
+    /// The read or the computation it comes from. A copy keeps it, also in a slot of another number type ([`same_number`]).
+    origin: Rc<()>,
 }
 
 impl UnknownNumber {
@@ -59,8 +61,8 @@ impl UnknownNumber {
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): at least 1, because BC's rendering is not empty
 /// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. So a computation on the size
 /// that cannot overflow at the upper end cannot overflow. `ty` is the type of the method that asks: the length of a
-/// stream on the same content is a BigInteger, and [`only_against_zero`].
-pub fn size(mark: &Arc<str>, ty: SqlType, only_against_zero: bool) -> Value {
+/// stream on the same content is a BigInteger, and [`only_compared`].
+pub fn size(mark: &Arc<str>, ty: SqlType, only_compared: bool) -> Value {
     Value::PlaceholderSize(Rc::new(UnknownNumber {
         mark: mark.clone(),
         ty,
@@ -68,7 +70,8 @@ pub fn size(mark: &Arc<str>, ty: SqlType, only_against_zero: bool) -> Value {
         high: Decimal::from(i32::MAX),
         whole: true,
         computed: false,
-        only_against_zero,
+        only_compared,
+        origin: Rc::default(),
     }))
 }
 
@@ -81,14 +84,16 @@ fn computed(mark: &Arc<str>, ty: SqlType, (low, high): (Decimal, Decimal), whole
         high,
         whole,
         computed: true,
-        only_against_zero: false,
+        only_compared: false,
+        origin: Rc::default(),
     }))
 }
 
 /// Whether `v` is the length of a stream (`InStream.Length`), which is not carried on as unknown: a slot holds it, a comparison
-/// with 0 answers, and every computation and undecided branch refuses (ADR-040 amendment 2026-12-23).
-pub fn only_against_zero(v: &Value) -> bool {
-    matches!(v, Value::PlaceholderSize(n) if n.only_against_zero)
+/// that "at least 1" decides or with a copy of itself answers, and every computation and undecided branch refuses (ADR-040
+/// amendment 2026-12-23).
+pub fn only_compared(v: &Value) -> bool {
+    matches!(v, Value::PlaceholderSize(n) if n.only_compared)
 }
 
 fn mark_of(v: &Value) -> Option<&Arc<str>> {
@@ -143,7 +148,7 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         .or(mark_of(r))
         .expect("arith is called with an unknown number");
     let refused = || size_refusal(mark, "arithmetic");
-    if only_against_zero(l) || only_against_zero(r) {
+    if only_compared(l) || only_compared(r) {
         return Err(refused());
     }
     // A quotient by an unknown number is not monotone where the divisor can be 0, and `mod` never is.
@@ -205,12 +210,12 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     }
 }
 
-/// Whether `l` and `r` are one unknown number: every slot that holds the same `Rc` holds a copy of it (a row and its earlier copy).
-/// The mark does not say that, it names the report, and two renders of one report have the same mark. Only the AL comparison
-/// operators ask (`ops::compare_operator`, [`compare`]): whatever BC's number is, it equals itself. The comparisons of a record or a
-/// page row (`IsDirty`, `Modify`, a page save) keep their refusal.
+/// Whether `l` and `r` are copies of one unknown number, by the read or computation they come from (ADR-040, accepted 2026-12-24):
+/// a second `Length` call on one stream is another number, and so are two renders of one report, which have the same mark. Only the
+/// AL comparison operators ask (`ops::compare_operator`, [`compare`]). The comparisons of a record or a page row (`IsDirty`,
+/// `Modify`, a page save) keep their refusal.
 pub fn same_number(l: &Value, r: &Value) -> bool {
-    matches!((l, r), (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) if Rc::ptr_eq(a, b))
+    matches!((l, r), (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) if Rc::ptr_eq(&a.origin, &b.origin))
 }
 
 /// The order of `l` and `r` where either is unknown, when it is certain. `None`: it has no answer.
@@ -235,7 +240,15 @@ fn same_everywhere<T: PartialEq>(l: &Value, r: &Value, answer: impl Fn(Ordering)
     mark_of(l).or(mark_of(r))?;
     let [l_low, l_high] = ends_of(l).map(|e| number(&e).map(|(_, n)| n));
     let [r_low, r_high] = ends_of(r).map(|e| number(&e).map(|(_, n)| n));
-    let possible = l_low?.cmp(&r_high?)..=l_high?.cmp(&r_low?);
+    let (mut least, mut most) = (l_low?.cmp(&r_high?), l_high?.cmp(&r_low?));
+    // Nobody measured how long a stream can be.
+    if only_compared(r) {
+        least = Ordering::Less;
+    }
+    if only_compared(l) {
+        most = Ordering::Greater;
+    }
+    let possible = least..=most;
     let orders = [Ordering::Less, Ordering::Equal, Ordering::Greater];
     let mut answers = orders.into_iter().filter(|o| possible.contains(o)).map(answer);
     let first = answers.next()?;
@@ -251,7 +264,7 @@ pub fn undecided(l: &Value, r: &Value) -> Option<Arc<str>> {
 /// The value a variable has after a branch nobody can decide: `values` are the ones it can have. Numbers give an unknown number
 /// between them, texts the unknown text; `None` for any other value, which has no unknown form, and for the length of a stream.
 pub fn either(mark: &Arc<str>, values: &[Value]) -> Option<Value> {
-    if values.iter().any(only_against_zero) {
+    if values.iter().any(only_compared) {
         return None;
     }
     if values.iter().all(|v| matches!(v, Value::Text(_))) {
@@ -270,7 +283,7 @@ pub fn builtin(ctx: &mut dyn Ctx, name: &str, args: &[Value]) -> Option<Value> {
     let Value::PlaceholderSize(n) = first else {
         return None;
     };
-    if n.only_against_zero || args[1..].iter().any(|a| undecided(a, a).is_some()) {
+    if n.only_compared || args[1..].iter().any(|a| undecided(a, a).is_some()) {
         return None;
     }
     let native = crate::native::lookup(name)?;
@@ -341,6 +354,19 @@ mod tests {
             );
             assert_eq!(order(&n, &a_size(stream)), None);
             assert_eq!(answers(&n, &a_size(stream)), [None; 6]);
+            // A copy in a slot of another number type is still a copy; a number computed from it is another one.
+            for t in [RtType::Integer, RtType::BigInteger, RtType::Decimal] {
+                let copy = convert(n.clone(), &t).expect("a whole number fits");
+                assert_eq!(
+                    answers(&n, &copy),
+                    [true, false, false, true, false, true].map(Some),
+                    "{t:?}"
+                );
+                assert!(!same_number(
+                    &copy,
+                    &convert(a_size(stream), &t).expect("a whole number fits")
+                ));
+            }
         }
     }
 
@@ -362,6 +388,22 @@ mod tests {
             // A number inside the range, and a text, have no answer.
             assert_eq!(answers(&n, &Value::Integer(1000)), [None; 6]);
             assert_eq!(answers(&n, &Value::Text("1".into())), [None; 6]);
+            // The greatest Integer: `Blob.Length` returns an Integer, the length of a stream is a BigInteger without a known end.
+            let most = Value::Integer(i32::MAX);
+            let certain = |answer| (!stream).then_some(answer);
+            assert_eq!(
+                answers(&n, &most),
+                [None, None, None, certain(true), certain(false), None]
+            );
+            assert_eq!(
+                answers(&most, &n),
+                [None, None, certain(false), None, None, certain(true)]
+            );
+            let beyond = Value::BigInteger(3_000_000_000);
+            assert_eq!(
+                answers(&n, &beyond),
+                [false, true, true, true, false, false].map(certain)
+            );
         }
     }
 }
