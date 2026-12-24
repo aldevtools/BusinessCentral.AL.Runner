@@ -426,8 +426,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `auto_format_writer.rs`: A subscriber outside Microsoft's apps that can… Entry: `auto_format_writer_refusal`.
 - `faultsite.rs`: Where a refusal or a failure was raised. Entry: `FaultFrame`, `Session::forget_refusal`.
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
-- `flowfield_validate.rs`: `Validate` on a FlowField. Entry: `validate_flowfield`.
-- `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
+- `flowfield_validate.rs`: FlowField `Validate`.
+- `flowfields.rs`: FlowFields, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
 - `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
