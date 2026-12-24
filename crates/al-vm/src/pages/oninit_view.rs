@@ -1,38 +1,77 @@
-//! What a page's OnInit writes to Rec's view in filter group 0 (filters, key, direction) is gone when the open itself brings
-//! the view: a TestPage open, its parts included, and `Page.Run`/`RunModal` with a record, whatever filter group OnInit ends
-//! in. BC has dropped it when OnOpenPage starts (al-runner issue 11270). Group 2, marks, MarkedOnly and the position stay. The
-//! current filter group is 0 again after a handed record; after a TestPage open it is the one OnInit ended in. A page
-//! extension cannot declare OnInit (compiler error AL0162), so the page's own trigger is the only writer. Assumption `page-open-drops-oninit-view`.
+//! What a page's OnInit writes to Rec's view is gone when the open itself brings the view; BC has dropped it when OnOpenPage
+//! starts (al-runner issue 11270). `Page.Run`/`RunModal` with a record bring the whole view: after OnInit the page has the handed
+//! record's filters of every group, marks, MarkedOnly, key and direction, and filter group 0. A TestPage open, its parts
+//! included, brings group 0 filters, key and direction only: group 2, marks, MarkedOnly and the current filter group stay as
+//! OnInit left them. The position stays on both. A page extension cannot declare OnInit (compiler error AL0162), so the page's
+//! own trigger is the only writer. Assumption `page-open-drops-oninit-view`.
 //! Entry point: `Session::page_oninit`, which every run of a page's OnInit goes through except a Page variable's construction.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
-/// Rec's view in filter group 0, as the open set it before OnInit.
+/// What of Rec's view the open brings, as it was before OnInit.
 struct OpenView {
     filters: Vec<al_builtins::filter::FieldFilter>,
+    decimal_cut: Vec<al_builtins::filter::FieldFilter>,
     key: usize,
     adhoc: Option<(usize, Vec<usize>)>,
     ascending: bool,
+    /// The marks and MarkedOnly of a handed record, which brings the filters of every group too; `None` for a TestPage
+    /// open, which brings group 0.
+    marked: Option<(Vec<Vec<Value>>, bool)>,
 }
 
 impl OpenView {
-    fn of(rec: &al_builtins::value::RecordState) -> Self {
+    fn of(rec: &al_builtins::value::RecordState, brings: Brings) -> Self {
+        let handed = matches!(brings, Brings::HandedRecord);
+        let brought = |f: &&al_builtins::filter::FieldFilter| handed || f.group == 0;
         OpenView {
-            filters: rec.filters.iter().filter(|f| f.group == 0).cloned().collect(),
+            filters: rec.filters.iter().filter(brought).cloned().collect(),
+            decimal_cut: rec.decimal_cut_filters.iter().filter(brought).cloned().collect(),
             key: rec.key,
             adhoc: rec.adhoc.clone(),
             ascending: rec.ascending,
+            marked: handed.then(|| (rec.marks.clone(), rec.marked_only)),
         }
+    }
+
+    /// Whether this view covers filter group `group`.
+    fn covers(&self, group: i32) -> bool {
+        self.marked.is_some() || group == 0
     }
 
     /// Whether `rec` still has this view.
     fn is_on(&self, rec: &al_builtins::value::RecordState) -> bool {
-        let now = Self::of(rec);
-        now.key == self.key
-            && now.adhoc == self.adhoc
-            && now.ascending == self.ascending
-            && crate::records::same_filters(&now.filters, &self.filters)
+        let filters: Vec<_> = rec.filters.iter().filter(|f| self.covers(f.group)).cloned().collect();
+        rec.key == self.key
+            && rec.adhoc == self.adhoc
+            && rec.ascending == self.ascending
+            && self.marked.as_ref().is_none_or(|(marks, only)| {
+                rec.marked_only == *only
+                    && rec.marks.len() == marks.len()
+                    && rec
+                        .marks
+                        .iter()
+                        .zip(marks)
+                        .all(|(a, b)| crate::pages::state::same_key(a, b))
+            })
+            && crate::records::same_filters(&filters, &self.filters)
+    }
+
+    /// Puts this view back on `rec`.
+    fn put_back(self, rec: &mut al_builtins::value::RecordState) {
+        rec.filters.retain(|f| !self.covers(f.group));
+        rec.decimal_cut_filters.retain(|f| !self.covers(f.group));
+        rec.filter_generation.bump();
+        rec.filters.extend(self.filters);
+        rec.decimal_cut_filters.extend(self.decimal_cut);
+        rec.key = self.key;
+        rec.adhoc = self.adhoc;
+        rec.ascending = self.ascending;
+        if let Some((marks, only)) = self.marked {
+            rec.marks = marks;
+            rec.marked_only = only;
+        }
     }
 }
 
@@ -64,12 +103,11 @@ impl Session {
         }
     }
 
-    /// Runs the OnInit of the page or part `st`, and takes what it wrote to Rec's group 0 view off again where the open brings
-    /// the view.
+    /// Runs the OnInit of the page or part `st`, and takes what it wrote to Rec's view off again where the open brings it.
     pub(super) fn page_oninit(&mut self, st: &St) -> Result<Option<Value>, Signal> {
         let before = Self::open_brings(st)
             .filter(|_| self.has_source(st))
-            .map(|brings| (brings, OpenView::of(&self.page_rec(st).borrow())));
+            .map(|brings| (brings, OpenView::of(&self.page_rec(st).borrow(), brings)));
         let r = self.page_trigger(st, "oninit", vec![]);
         if let Some((brings, view)) = before {
             let rec = self.page_rec(st);
@@ -77,12 +115,7 @@ impl Session {
             let group_back = matches!(brings, Brings::HandedRecord) && r.filter_group != 0;
             let view_back = !view.is_on(&r);
             if view_back {
-                r.filters.retain(|f| f.group != 0);
-                r.filter_generation.bump();
-                r.filters.extend(view.filters);
-                r.key = view.key;
-                r.adhoc = view.adhoc;
-                r.ascending = view.ascending;
+                view.put_back(&mut r);
             }
             if group_back {
                 r.filter_group = 0;
