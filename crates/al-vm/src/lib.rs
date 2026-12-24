@@ -233,6 +233,7 @@ mod testdata;
 mod transaction_type;
 mod transactions;
 mod translations;
+mod typed_boolean;
 mod ui;
 mod unopened_refs;
 mod used_try_name;
