@@ -928,7 +928,7 @@ pub struct InState {
     /// A read already found the stream at its end: the next typed read there raises (corpus:"LT StT Streams"/ReadPastEnd against
     /// corpus:"LT P102 Read Typed" `pastend`: the first one answers 0).
     pub hit_end: bool,
-    /// `HttpContent.WriteFrom` took the stream: only `EOS` is pinned afterwards (see [`hand_to_content`]).
+    /// `HttpContent.WriteFrom` took the stream, which is on no Blob field: only `EOS` is pinned afterwards (see [`hand_to_content`]).
     pub handed_to_content: bool,
     /// The local that owned the stream's bytes went out of scope: only `Length`, `EOS` and `ReadText` are pinned afterwards
     /// (see [`owner_out_of_scope`]).
@@ -1600,13 +1600,19 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 }
 
 /// `HttpContent.WriteFrom(InStream)`: the bytes the stream has left, and the stream stays where it was, not at its end
-/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). What a read, `Length`, `Position` or `ResetPosition` of it gives
-/// afterwards is not pinned: they are refused.
+/// (corpus:"LT DB Http Content Leads"/WriteFromStream_ReadAsTwice). A stream on a Blob field goes on as if nothing happened: `EOS`,
+/// `Length`, `Position`, `ReadText` and `ResetPosition` answer from where it stands, also after the content was read
+/// (corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh, corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead,
+/// corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_ContentRead), and another content takes the same bytes
+/// (corpus:"LT HtT Content WriteStream Sh"/S8_StreamAlreadyGivenToAnotherContent). The
+/// content keeps the bytes it took when the stream is read to its end and reset before the first `ReadAs`
+/// (S9_StreamAfterWrite_PartlyRead, `content|body`). Every other reader follows as a chain: the write leaves the place and the bytes, and the read is the one any Blob stream at that place
+/// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
     with_in(Some(v), |s| {
         let pos = s.pos;
         let bytes = s.with_data(|d| d.get(pos..).map(<[u8]>::to_vec).unwrap_or_default());
-        s.handed_to_content = true;
+        s.handed_to_content = !s.on_blob_field;
         Ok(bytes)
     })
 }
@@ -2508,18 +2514,13 @@ pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
 /// `ReadFrom`). The bytes are read as UTF-8 whatever the encoding of the stream, and a UTF-8 byte
 /// order mark is skipped (corpus:"Probe Json Stream Bytes"/ReadFrom_InStream_WithBomAndWithout, on a
 /// default, Windows-encoded stream). That is the inverse of [`write_serialised_text`]; bytes that are not
-/// UTF-8 are refused. The stream does not move.
+/// UTF-8 are refused. A NUL character stays in the text: the parser decides (`json::parse::parse_at`). The stream does
+/// not move.
 pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal> {
     with_in(Some(stream), |st| {
         let bytes = st.rest();
         let text = String::from_utf8(bytes)
             .map_err(|_| Signal::Unsupported("reading bytes that are not UTF-8 from an InStream as text".into()))?;
-        // UTF-16 bytes read as UTF-8 hold NUL characters: what BC makes of them is not pinned.
-        if text.contains('\0') {
-            return Err(Signal::Unsupported(
-                "reading bytes with NUL characters (UTF-16 text?) from an InStream as UTF-8 (not pinned)".into(),
-            ));
-        }
         // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
         // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
         Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
