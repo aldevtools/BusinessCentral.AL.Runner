@@ -21,6 +21,9 @@ const QUIT_RUN: u8 = 22;
 pub(crate) enum FirstUse {
     SetDestination,
     SetSource,
+    /// `TextEncoding` with a value: the setter only.
+    SetTextEncoding,
+    SetTableView,
     /// The static Export, Import or Run: a new instance.
     Static,
     /// A procedure that only stores its parameter, of a port whose trigger only logs ([`only_stores`]).
@@ -29,10 +32,13 @@ pub(crate) enum FirstUse {
 }
 
 impl FirstUse {
-    pub(crate) fn of_builtin(id: ir::BuiltinId) -> Self {
+    /// `args`: the arguments after the receiver.
+    pub(crate) fn of_builtin(id: ir::BuiltinId, args: usize) -> Self {
         match id {
             ids::XMLPORT_SETDESTINATION_1 => Self::SetDestination,
             ids::XMLPORT_SETSOURCE_1 => Self::SetSource,
+            ids::XMLPORT_TEXTENCODING_1 if args == 1 => Self::SetTextEncoding,
+            ids::XMLPORT_SETTABLEVIEW_1 => Self::SetTableView,
             _ => Self::Other,
         }
     }
@@ -49,8 +55,11 @@ impl FirstUse {
 /// Whether `routine` is `Global := Parameter` and the trigger `init` is one call of another global with a constant: the
 /// bodies of corpus:"LT Y40 XRP Tests" (Y40XmlPortRequestPage.al:112-115, :131-134), where neither sees what the other did.
 fn only_stores(object: &ir::Object, init: usize, routine: usize) -> bool {
-    let body = |r: usize| object.routines.get(r).map_or(&[][..], |r| r.body.stmts());
-    let [ir::Stmt::Assign(ir::Place::Global(stored), ir::Expr::Load(ir::Place::Local(0)))] = body(routine) else {
+    let body = |r: usize| -> Vec<&ir::Stmt> {
+        let stmts = object.routines.get(r).map_or(&[][..], |r| r.body.stmts());
+        stmts.iter().filter(|s| !matches!(s, ir::Stmt::Pos(_))).collect()
+    };
+    let [ir::Stmt::Assign(ir::Place::Global(stored), ir::Expr::Load(ir::Place::Local(0)))] = body(routine)[..] else {
         return false;
     };
     let [
@@ -59,12 +68,17 @@ fn only_stores(object: &ir::Object, init: usize, routine: usize) -> bool {
             args,
             ..
         }),
-    ] = body(init)
+    ] = body(init)[..]
     else {
         return false;
     };
     matches!(&**on, ir::Expr::Load(ir::Place::Global(log)) if log != stored)
-        && matches!(args.as_slice(), [ir::Arg::Value(ir::Expr::Const(_))])
+        && matches!(args.as_slice(), [ir::Arg::Value(a)] if is_text_constant(a))
+}
+
+/// A constant passed to an unbounded `Text` parameter, as `Log.Add('init')` is lowered.
+fn is_text_constant(a: &ir::Expr) -> bool {
+    matches!(a, ir::Expr::Convert(RtType::Text(None), c) if matches!(**c, ir::Expr::Const(ir::Const::Text(_))))
 }
 
 /// Whether the pinned corpus shows the trigger at the first use `by` with the end `end` (`None`: its last statement). The one
@@ -72,13 +86,16 @@ fn only_stores(object: &ir::Object, init: usize, routine: usize) -> bool {
 /// - SetDestination, then Export: corpus:"LT P112 Xml Tests"/P112_Export_TriggerOrder, P112_Export_Init_Skip,
 ///   P112_Export_Init_Break, P112_Export_Init_Quit.
 /// - SetSource, then Import: P112_Import_TriggerOrder, P112_Import_Init_Actions (Skip and Quit).
+/// - TextEncoding set, then SetSource and Import: corpus:"XP Root Table Tests"/RT_Full_IssueDoc_Unguarded_Import,
+///   corpus:"XP RTV Tests"/RTV_WrapFirst_IssueDoc_Import.
+/// - SetTableView: corpus:"Test XmlPort Precompiled Obj"/PrecompiledXmlPort_ConstructsAndKeepsItsIdentity_NoThrow.
 /// - A static call: P112_Static_Export_Import, corpus:"LT Y40 XRP Tests"/Y40_Run_Static_RequestWindow_NoHandler.
 /// - A procedure that only stores: corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance.
 fn pinned(by: FirstUse, end: Option<Flow>) -> bool {
     match by {
         FirstUse::SetDestination => matches!(end, None | Some(Flow::Skip | Flow::Break | Flow::Quit)),
         FirstUse::SetSource => matches!(end, None | Some(Flow::Skip | Flow::Quit)),
-        FirstUse::Static | FirstUse::Store => end.is_none(),
+        FirstUse::Static | FirstUse::Store | FirstUse::SetTextEncoding | FirstUse::SetTableView => end.is_none(),
         FirstUse::Other => false,
     }
 }

@@ -26,7 +26,8 @@ impl<'a> Compiler<'a> {
     }
 
     /// The first use of the receiver `a` in register `r` of an `Xmlport` builtin.
-    pub(super) fn builtin_receiver_use(&mut self, a: &ir::Arg, r: u16, id: Option<ir::BuiltinId>) {
+    /// `args`: the arguments after the receiver.
+    pub(super) fn builtin_receiver_use(&mut self, a: &ir::Arg, r: u16, id: ir::BuiltinId, args: usize) {
         let runs = match a {
             ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p)) => {
                 self.xmlport_place(p).is_none_or(|o| self.has_init(o))
@@ -35,7 +36,7 @@ impl<'a> Compiler<'a> {
             ir::Arg::Value(_) => true,
         };
         if runs {
-            let by = id.map_or(FirstUse::Other, FirstUse::of_builtin);
+            let by = FirstUse::of_builtin(id, args);
             self.aux(AuxSite::XmlPortFirstUse(by), r, r);
         }
     }

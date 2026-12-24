@@ -673,6 +673,9 @@ impl<'a> Compiler<'a> {
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
                     regs.push(r);
                     kept.push(arg);
+                    if i == 0 && receiver.is_some() && id.class() == Class::Xmlport {
+                        self.builtin_receiver_use(a, r, *id, n);
+                    }
                 }
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
@@ -960,13 +963,7 @@ impl<'a> Compiler<'a> {
                 self.keep(d);
                 Ok((d, ir::Arg::Ref(p.clone())))
             }
-            _ => {
-                let (r, arg) = self.arg_reg(a, rest_pure)?;
-                if receiver_of.is_some_and(|id| id.class() == Class::Xmlport) {
-                    self.builtin_receiver_use(a, r, receiver_of);
-                }
-                Ok((r, arg))
-            }
+            _ => self.arg_reg(a, rest_pure),
         }
     }
 
