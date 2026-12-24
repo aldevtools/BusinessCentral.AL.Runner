@@ -29,6 +29,12 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
+        // A filter call is in no cell of the new row's focus (`new_row_focus.rs`).
+        Self::note_page_call_before_new(st, method);
+        self.before_call_after_new(st, None, method);
+        if method == PageMethod::Ascending && !args.is_empty() {
+            Self::note_new_row_call_unmeasured(st);
+        }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         match method {

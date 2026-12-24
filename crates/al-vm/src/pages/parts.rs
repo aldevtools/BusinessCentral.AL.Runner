@@ -2,8 +2,10 @@
 //! (the `TestPart` handle is that child's `Value::TestPage`). The child opens right after the
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
+use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
 use super::part_reload_reads::Reread;
+use super::provider_hidden::ProviderPass;
 use super::*;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -963,9 +965,16 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        let unsaved = {
+        // The row the SetValue after New() inserted (`new_row_focus.rs`) is main's unsaved row with a field typed before
+        // its key: a write keeps main's answer for it, the refusal below.
+        let (unsaved, typed_new_row) = {
             let h = host.borrow();
-            h.open && h.host.is_none() && h.draft && !h.draft_stored && h.dirty && h.cursor != Cursor::None
+            let draft = h.draft && !h.draft_stored && h.dirty;
+            let typed_new_row = h.typed_new_row != TypedRow::None && !h.typed_row_inserted_on_main;
+            (
+                h.open && h.host.is_none() && (draft || typed_new_row) && h.cursor != Cursor::None,
+                typed_new_row,
+            )
         };
         if !unsaved || !self.has_source(&host) {
             return Ok(());
@@ -973,7 +982,7 @@ impl Session {
         // A new host whose fields were typed before its key: what BC stores then is not known (pages/
         // corpus:"LT New Line Stamps Filters"/PartB_OpenNewHeader_TypeThenNo stores the line with a
         // blank link though the key was typed; the rule is not found).
-        if host.borrow().typed_before_key {
+        if typed_new_row || host.borrow().typed_before_key {
             return unsupported(
                 "a part written into while its new host row had a field typed before its key (what is stored is not pinned)",
             );
@@ -1248,6 +1257,8 @@ impl Session {
                                         Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
                                             && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
                                     }
+                                    // Both name no row: the Provider still passes none.
+                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
                                     _ => false,
                                 }
                         })
@@ -1281,6 +1292,9 @@ impl Session {
             s.draft = false;
             s.dirty = false;
             s.window.clear();
+            // The blank line the part stood on goes with its rows: a row the refill lands on is no placeholder line.
+            // (testpage/parts/corpus:"LT PV Provider Matrix"/Provider_BothHidden_OpenEditNextPreviousGoToRecord#'previous' `previous`).
+            s.placeholder_line = false;
             s.empty_part_xrec = None;
             s.blank_after_empty_last = false;
             s.focus = None;
@@ -1302,11 +1316,17 @@ impl Session {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => self.load_first_row(child, mode, from_row),
         };
+        let no_row =
+            self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
         {
             let mut c = child.borrow_mut();
+            c.provider_loaded_no_row = no_row;
             c.part_first_fill = None;
             c.field_captions_settled = true;
             c.field_captions_fill_first = false;
+        }
+        if no_row && loaded.is_ok() {
+            self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
     }
@@ -1340,7 +1360,7 @@ impl Session {
         let table = self.table(&rec)?;
         let mut fresh: Vec<FieldFilter> = Vec::new();
         let mut fields = Vec::new();
-        let mut no_row_chain = false;
+        let mut empty = Vec::new();
         // Pinned by corpus:"LT UJ SubPageLink Tests" (was assumption `subpagelink-const-qualified-enum-value`).
         for (at, entry) in link.entries.iter().enumerate() {
             match entry {
@@ -1360,22 +1380,17 @@ impl Session {
                         let p = src_page.borrow();
                         p.host.is_none() && p.draft && !p.draft_stored
                     };
-                    // A Provider that shows no row: on BC the linked part shows no row, also where a row holds the blank
-                    // link value (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'next-host' `next-host`: `detail=` with a `Line Ref` 0
-                    // row stored at corpus:"LT PX Provider Outside FB"/Seed). The runner links to the blank value instead, so on the chains that probe admits
-                    // beyond the pinned ones the link is refused here, before any value is built, except in the cells
-                    // `provider_no_row.rs` admits (their stored rows are checked once the link is built, below).
-                    if !no_row_chain
-                        && link.provider.is_some()
-                        && src_page.borrow().cursor == Cursor::None
-                        && self.chain_outside_pinned_areas(host)
-                    {
-                        if !self.provider_no_row_shape(host, control, child, src_page)? {
-                            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
-                        }
-                        no_row_chain = true;
+                    self.refuse_read_only_card_provider_without_row(host, control, link, src_page)?;
+                    // A Provider that shows no row: the linked part shows no row, also where a stored row holds the blank link value
+                    // (corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey#'h2' `h2`, `next-host`: `detail=` with a `Line Ref` 0 row stored at
+                    // corpus:"LT PX Provider Outside FB"/Seed). The entry passes no row once the link is built.
+                    let no_provider_row = link
+                        .provider
+                        .is_some_and(|provider| self.provider_passes(host, provider, src_page) == ProviderPass::NoRow);
+                    if no_provider_row {
+                        empty.push(fresh.len());
                     }
-                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host {
+                    let value = if src_page.borrow().cursor == Cursor::None || unsaved_host || no_provider_row {
                         let host_ty = engine.program.objects[*src_table]
                             .table
                             .as_ref()
@@ -1445,8 +1460,15 @@ impl Session {
                 }
             }
         }
-        if no_row_chain && !self.provider_no_row_rows(host, child, &fresh)? {
-            return unsupported(super::provider_no_row::NO_ROW_CHAIN_REFUSAL);
+        if !empty.is_empty() {
+            self.note_editable_factbox_provider_without_row(host, control, link);
+            // The blank value and "no row" differ only while a row is stored under the blank value.
+            if !self.pinned_empty_provider(host, control, link) && self.stored_rows_passing(&rec, fresh.clone())? != 0 {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            }
+            for at in empty {
+                fresh[at].expr = FilterExpr::Or(Vec::new());
+            }
         }
         Ok((fresh, fields))
     }
@@ -2248,7 +2270,7 @@ impl Session {
     /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
     /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
     /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused.
+    /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
     /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
@@ -2269,6 +2291,8 @@ impl Session {
             self.run_deferred_part_pass(host)?;
         }
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
+        self.note_call_on_part_without_provider_row(child)?;
+        self.forget_provider_loaded_no_row(child);
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }
@@ -2276,10 +2300,22 @@ impl Session {
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
+        // The cells read a part field with Value() and write no part field: any other reader is in none.
+        let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
+        // A part write keeps main's answer (`.Value :=` arrives as Value with an argument).
+        if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
+            Self::note_new_row_part_write(&host);
+        }
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
+        const TYPED_UNMEASURED: &str = "a first field read on a part after the SetValue that inserted the new row, with a call or a read no corpus cell has (whether the host saves first is not pinned)";
         if reached_before {
+            // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
+            let h = host.borrow();
+            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+                return unsupported(TYPED_UNMEASURED);
+            }
             return Ok(());
         }
         let edited = {
@@ -2301,6 +2337,11 @@ impl Session {
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
+        // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.
+        let typed = match host.borrow().typed_new_row {
+            TypedRow::AsMain if host.borrow().typed_row_inserted_on_main => TypedRow::None,
+            typed => typed,
+        };
         let o = host.borrow().object as usize;
         let other_reached = host
             .borrow()
@@ -2308,19 +2349,50 @@ impl Session {
             .iter()
             .chain(host.borrow().hidden_parts.iter())
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
+        // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
+        // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
+        // The cells read with Value(): a typed getter keeps main's answer, as a read after a part write does.
+        if typed == TypedRow::AsMain || (typed != TypedRow::None && reads_field && !field_read) {
+            return Ok(());
+        }
+        if typed == TypedRow::Unmeasured {
+            return if field_read {
+                unsupported(TYPED_UNMEASURED)
+            } else {
+                Ok(())
+            };
+        }
         // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
         // 2142 and 2213).
         if !other_reached && self.save_host_edit_at_unlinked_part_call(&host, child, m, target)? {
             return Ok(());
         }
         if !field_read {
+            // The cells read a field: after another first call on the part, a later read is in none.
+            Self::note_new_row_call_unmeasured(&host);
             // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
             // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
-        if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
+        // After the typed insert after New() (`new_row_focus.rs`), corpus PRs 2241, 2584 and 2610 "NSI Tests"/*_PartValue: Value() of a
+        // field of a part in the content saves the inserted row's edit, linked to the host key or not, of a FactBox part
+        // without a link saves nothing. No other read is in a
+        // cell.
+        if typed != TypedRow::None {
+            if m != PageMethod::Value || target.is_none() || other_reached {
+                return unsupported(TYPED_UNMEASURED);
+            }
+            let factbox = child
+                .borrow()
+                .host
+                .as_ref()
+                .is_some_and(|&(_, i)| page_of(&self.engine(), &host).controls[i].factbox);
+            if factbox && !self.part_is_linked(&host, child) {
+                return Ok(());
+            }
+        } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
             // reload re-read the rows already (matrix cells A, LP2, WS2).
             if self.first_read_follows_reload(&host, child)? {
@@ -2330,10 +2402,27 @@ impl Session {
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
         }
+        if typed != TypedRow::None {
+            host.borrow_mut().typed_new_row = TypedRow::Saving;
+        }
         let used = self.ret_used;
         let r = self.save_row(&host);
         self.ret_used = used;
+        if typed != TypedRow::None {
+            // Main has saved nothing here, so a later part write still keeps its answer for the unsaved row.
+            host.borrow_mut().typed_new_row = TypedRow::AsMain;
+        }
         r
+    }
+
+    /// Whether `host` shows part `child` with a link to its own fields.
+    pub(super) fn part_is_linked(&self, host: &St, child: &St) -> bool {
+        child.borrow().host.as_ref().is_some_and(|&(_, i)| {
+            page_of(&self.engine(), host).controls[i]
+                .part_link
+                .as_ref()
+                .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))))
+        })
     }
 
     /// The client's whole view of a part that offers the blank line, held from its first row and asked of no page trigger: the
