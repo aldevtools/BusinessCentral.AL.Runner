@@ -283,7 +283,7 @@ pub(super) fn held_marks(
 /// The held login's marks among `marks`, those a test (`object`, `routine`) ended with, that every later test of its codeunit
 /// carries too: a value the test read of the held login may be what a later test reads, without a read of the login's state
 /// of its own. Nothing where the test can hand on no value: by its static reach, known to its end, it writes no table, no
-/// session state, and no global of its own codeunit or of a SingleInstance codeunit.
+/// session state, and no global of a codeunit instance that outlives the test ([`keeps_in_an_instance`]).
 pub(super) fn handed_on(
     wrote: &crate::install::CompanyOpenWrites,
     marks: &[al_builtins::assumptions::Assumption],
@@ -301,15 +301,48 @@ pub(super) fn handed_on(
     }
     let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
     let facts = super::written::test_reach_facts(&engine.events, lowered, &index, object, routine);
-    let lasts = |o: usize| {
-        o == object || al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties).single_instance
-    };
     let hands_on = facts.unknown.is_some()
         || facts.writes_any
         || !facts.writes.is_empty()
         || facts.state_writes != 0
-        || facts.globals_written.iter().any(|(o, _)| lasts(*o));
+        || keeps_in_an_instance(&lowered.program.objects, &facts, object);
     if hands_on { carried } else { HitBits::EMPTY }
+}
+
+/// Whether a routine of the reach `facts` writes a global of a codeunit instance that outlives the test: the one of its test
+/// codeunit `object`, one of a SingleInstance codeunit, and one that a global of these holds, which the reach names
+/// (`Keeper.Set(1)` on a global `Keeper`). An interface or a Variant may hold an instance of any codeunit. A call on a
+/// global codeunit that writes none of its globals (an `Assert` without state) stores nothing.
+fn keeps_in_an_instance(objects: &[al_ir::Object], facts: &super::written::ReachFacts, object: usize) -> bool {
+    let single = |o: usize| al_ir::ObjectFacts::of_properties(&objects[o].properties).single_instance;
+    let held_by = |&(o, g): &(usize, usize)| instances_in(&objects[o].globals[g].ty);
+    let mut lasts: std::collections::BTreeSet<usize> = (facts.globals_read.iter().chain(&facts.globals_written))
+        .map(|(o, _)| *o)
+        .filter(|o| *o == object || single(*o))
+        .collect();
+    loop {
+        let named = facts.globals_read.iter().filter(|(o, _)| lasts.contains(o));
+        let Some(held) = named.map(held_by).collect::<Option<Vec<_>>>() else {
+            return !facts.globals_written.is_empty();
+        };
+        let known = lasts.len();
+        lasts.extend(held.into_iter().flatten());
+        if lasts.len() == known {
+            return facts.globals_written.iter().any(|(o, _)| lasts.contains(o));
+        }
+    }
+}
+
+/// The codeunits a value of type `ty` can hold an instance of; `None`: any.
+fn instances_in(ty: &al_builtins::value::RtType) -> Option<Vec<usize>> {
+    use al_builtins::value::RtType;
+    match ty {
+        RtType::Codeunit(c) => Some(vec![*c as usize]),
+        RtType::Interface(_) | RtType::Variant => None,
+        RtType::List(item) | RtType::Array(_, item) => instances_in(item),
+        RtType::Dictionary(key, value) => Some([instances_in(key)?, instances_in(value)?].concat()),
+        _ => Some(Vec::new()),
+    }
 }
 
 /// What the held login left in a session that took it in place of a second login ([`thaw_held`]), against what a login

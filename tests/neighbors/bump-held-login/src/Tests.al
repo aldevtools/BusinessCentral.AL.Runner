@@ -363,6 +363,32 @@ codeunit 52821 "NB L Global"
     end;
 }
 
+codeunit 52828 "NB S Global Instance"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    var
+        Keeper: Codeunit "NB Keeper";
+
+    [Test]
+    procedure Instance_T1_Keeps()
+    var
+        Added: Record "NB Added Row";
+    begin
+        Keeper.Set(Added.Count());
+    end;
+
+    [Test]
+    procedure Instance_T2_Reads()
+    var
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Keeper.Get()), 'rows the first test counted');
+    end;
+}
+
 codeunit 52822 "NB M Single"
 {
     Subtype = Test;
@@ -415,26 +441,26 @@ codeunit 52823 "NB N Second Table"
     end;
 }
 
-// The first test keeps nothing: no value can reach the second one.
+// The first test keeps nothing: no value can reach the second one. A call on a global codeunit without state stores none.
 codeunit 52824 "NB O Nothing Kept"
 {
     Subtype = Test;
     TestPermissions = Disabled;
     RequiredTestIsolation = Codeunit;
 
+    var
+        Assert: Codeunit "NB Assert";
+
     [Test]
     procedure Nothing_T1_ReadsAChangedTable()
     var
         Added: Record "NB Added Row";
-        Assert: Codeunit "NB Assert";
     begin
         Assert.Equal('2', Format(Added.Count()), 'added rows');
     end;
 
     [Test]
     procedure Nothing_T2_ReadsNoLoginState()
-    var
-        Assert: Codeunit "NB Assert";
     begin
         Assert.Equal('1', Format(1), 'one');
     end;
@@ -504,7 +530,8 @@ codeunit 52826 "NB Q Setup Codeunit"
     begin
         Other."No." := 2;
         Other.Insert(true);
-        Assert.Equal('2', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+        // Business Central asks a table's setup once per session: main and the head ask again and answer 2.
+        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
     end;
 }
 
@@ -543,6 +570,7 @@ codeunit 52827 "NB R Setup Disabled"
     begin
         Other."No." := 2;
         Other.Insert(true);
-        Assert.Equal('2', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+        // Business Central asks a table's setup once per session: main and the head ask again and answer 2.
+        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
     end;
 }

@@ -585,3 +585,56 @@ fn a_single_only_one_side_holds_compares_with_a_new_instance() {
     let left: SingleStates = [(5, st("N = 7"))].into();
     assert_eq!(differing_singles(&kept, &left, new), None);
 }
+
+const HANDS_ON_SRC: &str = "table 50100 Row { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50101 Check { procedure Equal(A: Integer; B: Integer) begin if A <> B then Error('x'); end; }
+    codeunit 50102 Keeper { var N: Integer; procedure Set(V: Integer) begin N := V; end; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50104 Outer { var K: Codeunit Keeper; procedure Set(V: Integer) begin K.Set(V); end; procedure Get(): Integer begin exit(K.Get()); end; }
+    interface IKeep { procedure Set(V: Integer); }
+    codeunit 50106 Two { var N: Integer; procedure Set(V: Integer) begin N := V; end; }
+    codeunit 50107 Implements implements IKeep { var N: Integer; procedure Set(V: Integer) begin N := V; end; }
+    codeunit 50105 Memo { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; }
+    codeunit 50103 T { Subtype = Test; var N: Integer; Check: Codeunit Check; Keeper: Codeunit Keeper; Outer: Codeunit Outer; Two: array[2] of Codeunit Two; Any: Interface IKeep;
+        [Test] procedure Nothing() begin end;
+        [Test] procedure CallsAGlobalWithoutState() begin Check.Equal(1, 1); end;
+        [Test] procedure ReadsAGlobalThatKeeps() begin Check.Equal(Keeper.Get(), Outer.Get()); end;
+        [Test] procedure SetsALocalThatKeeps() var K: Codeunit Keeper; begin K.Set(1); end;
+        [Test] procedure SetsAGlobal() begin N := 1; end;
+        [Test] procedure SetsAGlobalThatKeeps() begin Keeper.Set(1); end;
+        [Test] procedure SetsAGlobalThatKeepsInItsOwn() begin Outer.Set(1); end;
+        [Test] procedure SetsAnArrayElementThatKeeps() begin Two[1].Set(1); end;
+        [Test] procedure SetsAnInterfaceThatKeeps() begin Any.Set(1); end;
+        [Test] procedure SetsASingle() var M: Codeunit Memo; begin M.Set(1); end;
+        [Test] procedure WritesARow() var R: Record Row; begin R.Insert(); end;
+        [Test] procedure SetsTheWorkDate() begin WorkDate(20300102D); end; }";
+
+// A test hands its held login mark to the later tests of its codeunit where it can keep a value it read: in a global, in
+// a codeunit its global holds, in a SingleInstance codeunit, in a table or in the session. A call on a global codeunit that
+// stores nothing keeps none.
+#[test]
+fn a_test_hands_its_held_mark_on_only_where_it_can_keep_a_value() {
+    let (l, engine) = super::tests::engine_for(HANDS_ON_SRC);
+    let t = object(&l, "T");
+    let held = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    let wrote = CompanyOpenWrites {
+        held_marks: Some(crate::install::HeldMarks {
+            tables: Default::default(),
+            session: false,
+            singles: None,
+            setups: Default::default(),
+            marks: held,
+        }),
+        ..Default::default()
+    };
+    let marks = [Assumption::TestCodeunitOnRunRows, Assumption::HubDisabledLoginOnce];
+    let hands_on: Vec<&str> = (l.program.objects[t].routines.iter().enumerate())
+        .filter(|(r, _)| {
+            let on = super::held_login::handed_on(&wrote, &marks, &l, &engine, (t, *r));
+            assert!(on == HitBits::EMPTY || on == held);
+            on == held
+        })
+        .map(|(_, r)| r.name.as_str())
+        .collect();
+    let keeps = "SetsAGlobal SetsAGlobalThatKeeps SetsAGlobalThatKeepsInItsOwn SetsAnArrayElementThatKeeps SetsAnInterfaceThatKeeps SetsASingle WritesARow SetsTheWorkDate";
+    assert_eq!(hands_on.join(" "), keeps);
+}

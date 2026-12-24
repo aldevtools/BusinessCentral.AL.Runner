@@ -6,19 +6,43 @@ NB B Disabled::Disabled_UnchangedLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_
 NB B Disabled::Disabled_UnchangedLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	29
 NB B Disabled::Disabled_SingleTheSetupAsksChanged	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit	28
 NB B Disabled::Disabled_SingleTheSetupAsksChanged	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit	29
-NB D Modifies::Modifies_TheLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	28
-NB D Modifies::Modifies_TheLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	29
 NB E Codeunit After Modify::Changed_LoginWouldAddARow	ASSUMED hub-disabled-login-once	28
 NB E Codeunit After Modify::Changed_LoginWouldAddARow	ASSUMED hub-disabled-login-once	29
 NB E Codeunit After Modify::Changed_LoginWouldLeaveTheRows	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
 NB E Codeunit After Modify::Changed_LoginWouldLeaveTheRows	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
 NB E Codeunit After Modify::Changed_ATestThatReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	28
 NB E Codeunit After Modify::Changed_ATestThatReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	29
-NB F Disabled After Modify::DisabledChanged_LoginWouldAddARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	28
-NB F Disabled After Modify::DisabledChanged_LoginWouldAddARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	29
-NB G Deletes::Deletes_AllLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	28
-NB G Deletes::Deletes_AllLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	29
-NB H Codeunit After Delete::Deleted_CodeunitIsolation	ASSUMED hub-disabled-login-once	28
-NB H Codeunit After Delete::Deleted_CodeunitIsolation	ASSUMED hub-disabled-login-once	29
 NB I Disabled After Delete::Deleted_DisabledIsolation	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete	28
 NB I Disabled After Delete::Deleted_DisabledIsolation	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete	29
+NB H Codeunit After Delete::Deleted_CodeunitIsolation	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete	28
+NB H Codeunit After Delete::Deleted_CodeunitIsolation	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete	29
+NB E Codeunit After Modify::Changed_InsertedRow	ASSUMED hub-disabled-login-once	28
+NB E Codeunit After Modify::Changed_InsertedRow	ASSUMED hub-disabled-login-once	29
+NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	ASSUMED hub-disabled-login-once	28
+NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	ASSUMED hub-disabled-login-once	29
+NB L Global::Global_T1_Keeps	ASSUMED hub-disabled-login-once	28
+NB L Global::Global_T1_Keeps	ASSUMED hub-disabled-login-once	29
+NB L Global::Global_T2_Reads	ASSUMED hub-disabled-login-once	28
+NB L Global::Global_T2_Reads	ASSUMED hub-disabled-login-once	29
+NB S Global Instance::Instance_T1_Keeps	ASSUMED hub-disabled-login-once	28
+NB S Global Instance::Instance_T1_Keeps	ASSUMED hub-disabled-login-once	29
+NB S Global Instance::Instance_T2_Reads	ASSUMED hub-disabled-login-once	28
+NB S Global Instance::Instance_T2_Reads	ASSUMED hub-disabled-login-once	29
+NB M Single::Single_T1_Keeps	ASSUMED hub-disabled-login-once	28
+NB M Single::Single_T1_Keeps	ASSUMED hub-disabled-login-once	29
+NB M Single::Single_T2_Reads	ASSUMED hub-disabled-login-once	28
+NB M Single::Single_T2_Reads	ASSUMED hub-disabled-login-once	29
+NB N Second Table::Table_T1_Keeps	ASSUMED hub-disabled-login-once	28
+NB N Second Table::Table_T1_Keeps	ASSUMED hub-disabled-login-once	29
+NB N Second Table::Table_T2_Reads	ASSUMED hub-disabled-login-once	28
+NB N Second Table::Table_T2_Reads	ASSUMED hub-disabled-login-once	29
+NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once	28
+NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once	29
+NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	28
+NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	29
+NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	ASSUMED hub-disabled-login-once	28
+NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	ASSUMED hub-disabled-login-once	29
+NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	28
+NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	29
+NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	28
+NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	29

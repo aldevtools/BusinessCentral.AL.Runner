@@ -163,6 +163,23 @@ codeunit 52802 "NB Handed On"
     end;
 }
 
+// What one test hands to the next one through a global of the test codeunit.
+codeunit 52829 "NB Keeper"
+{
+    var
+        Value: Integer;
+
+    procedure Set(NewValue: Integer)
+    begin
+        Value := NewValue;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(Value);
+    end;
+}
+
 codeunit 52806 "NB Publisher"
 {
     procedure Ask() Answer: Integer
