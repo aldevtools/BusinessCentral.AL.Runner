@@ -238,7 +238,7 @@ pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), S
             && usize::try_from(*o).map_or(true, |o| o >= a.members)
         {
             return Err(Signal::unsupported(
-                "an event subscriber left a number outside the publisher's member list in an Option handed directly to the publisher's `var` parameter, from a place the probe does not measure with such a number (assumption var-option-heard-publisher)",
+                "an event subscriber left a number outside the publisher's member list in an Option handed directly to the publisher's `var` parameter, from a place the probe does not measure with such a number (assumptions var-option-heard-publisher and var-option-heard-memberless-subscriber)",
             ));
         }
     }
@@ -635,7 +635,7 @@ impl crate::Session {
     /// Refused: a `var` parameter of the running routine handed on, measured to show the subscriber the members of the value
     /// its own caller handed (:268-274), and a global, which its subscribers alias (`Session::publish`), so they would read
     /// its own list where BC shows the publisher's (:232-244); every place, publisher and parameter the cells do not have.
-    /// An error raised while the call runs refuses too (`heard_publisher_error`).
+    /// An error raised while a page's event runs refuses too (`heard_publisher_error`).
     /// All of the above is for subscribers with members. A publisher or subscribers without members: `shown_place`.
     fn heard_publisher_caller(
         &mut self,
