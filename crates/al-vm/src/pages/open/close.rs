@@ -48,6 +48,15 @@ impl Session {
         self.close_held_entries(st)?;
         st.borrow_mut().close.test_close_started();
         if st.borrow().open && self.closes_without_triggers(st) {
+            // The host's own edit is stored (corpus-pr2633:"LT OVN StepPart Tests"/SH_h_HSet, SH_s_HSet).
+            match self.save_row(st) {
+                Err(Signal::Error(_)) => {
+                    return unsupported(
+                        "Close of a page whose own save fails while a part of it held an entry longer than its field (not pinned)",
+                    );
+                }
+                saved => saved?,
+            }
             self.mark_closed_as(st, ClosedBy::TestClose);
             if st.borrow().modal {
                 st.borrow_mut().close.test_close_closed_in_handler();

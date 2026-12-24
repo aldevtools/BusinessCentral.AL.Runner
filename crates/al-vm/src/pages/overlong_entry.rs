@@ -279,7 +279,8 @@ impl Session {
     /// yet (corpus-pr2633:"LT OVH Row Tests"/A_Delay_ValidLong_Trig, corpus-pr2633:"LT OVH Shape Tests"/E_NumKey_New_Letters) and
     /// on a ConfirmationDialog or a StandardDialog that holds one (K_Trig, corpus-pr2633:"LT OVN Step Tests"/T2_Std_h_Trig).
     pub(super) fn held_error_without_hint(&self, st: &St) -> bool {
-        st.borrow().draft || (Self::holds_unsaved(st) && (self.is_confirmation_dialog(st) || self.is_standard_dialog(st)))
+        st.borrow().draft
+            || (Self::holds_unsaved(st) && (self.is_confirmation_dialog(st) || self.is_standard_dialog(st)))
     }
 
     fn is_standard_dialog(&self, st: &St) -> bool {
@@ -476,6 +477,18 @@ impl Session {
                     return None;
                 };
                 self.dialog_action_with_entry(st, name)
+            }
+            // Edit() on a host saves its parts, whose entries fail (corpus-pr2633:"LT OVN StepPart Tests"/SH_h_HEdit).
+            PageMethod::Invoke
+                if !unsaved
+                    && !st.borrow().modal
+                    && matches!(&c.target, ControlTarget::BuiltIn(n) if n.eq_ignore_ascii_case("Edit"))
+                    && self.has_source(st) =>
+            {
+                Self::parts_that_are_open(st)
+                    .iter()
+                    .find_map(|part| self.fail_at_step(part).err())
+                    .map(Err)
             }
             // Edit() saves nothing (B_Edit); a modal page's built-in action closes it (`save_parts_at_close`).
             PageMethod::Invoke if matches!(&c.target, ControlTarget::BuiltIn(n) if n.eq_ignore_ascii_case("Edit") || st.borrow().modal) => {
