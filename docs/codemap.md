@@ -163,10 +163,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
-- `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
+- `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`. Also `search_eq.rs`
 - `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
-- `xml/search_eq.rs`: Equality of XML values in a List search. Entry: `list_search_equal`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: Document side of XmlPort import and export. Entry: `Elem`.
 

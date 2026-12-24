@@ -162,10 +162,11 @@ codeunit 50100 "NB XL Tests"
         L: List of [XmlElement];
         U: XmlElement;
         V: XmlElement;
+        Found: Boolean;
     begin
         V := XmlElement.Create('a', '', 'x');
         L.Add(V);
-        asserterror L.Contains(U);
+        asserterror Found := L.Contains(U);
         AreEqual('NotInitialized', GetLastErrorCode());
         AreEqual('Microsoft.Dynamics.Nav.Runtime.NavXmlElement variable not initialized.', GetLastErrorText());
     end;
@@ -353,9 +354,11 @@ codeunit 50100 "NB XL Tests"
         L: List of [XmlNode];
         U: XmlNode;
         U2: XmlNode;
+        Found: Boolean;
     begin
         L.Add(U);
-        AreEqual('No', Format(L.Contains(U2)));
+        asserterror Found := L.Contains(U2);
+        AreEqual('InvalidComparison', GetLastErrorCode());
     end;
 
     [Test]
