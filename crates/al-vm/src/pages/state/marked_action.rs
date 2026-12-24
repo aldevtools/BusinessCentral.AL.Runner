@@ -10,6 +10,8 @@ pub struct MarkedAction {
     /// The primary key of the row the server read last on a list (`Session::page_trigger`). It is no row the page keeps
     /// elsewhere: xRec is also set by moves that read nothing.
     pub read_last: Option<Vec<Value>>,
+    /// Whether the page notes the rows it reads (`Session::note_row_read`); worked out at the first read.
+    pub notes_reads: Option<bool>,
     /// The marked rows the client holds then are not built: every call but Close is refused (`marked_only_unshown_call`).
     pub unbuilt: bool,
     /// The client holds the rows of the view the action left (`Session::refresh_marked_only_action`).
@@ -40,6 +42,7 @@ impl MarkedAction {
     /// No row was read and nothing is held.
     pub(super) fn is_untouched(&self) -> bool {
         self.read_last.is_none()
+            && self.notes_reads.is_none()
             && !self.unbuilt
             && self.view.is_none()
             && !self.on_before

@@ -2433,8 +2433,8 @@ codeunit 76562 "MOA T 76562"
         Log.Add(Sel.Caller());
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
-            'open agr1 agr2 agr3 agr4 agr1 h r0=1/No agr1 act1 shown h2 r1=/ new!DB:ClientInsertDenied:New method failed because Insert is not allowed. Page = PRB ' +
-            'P0, Id = 50501. r3=/ ok!TestActionNotFound:The built-in action = OK is not found on the page. hend qc:LookupCancel close ans=LookupCancel cur=0 curmar' +
+            'open agr1 agr2 agr3 agr4 agr1 h r0=1/No agr1 act1 shown h2 r1=/ new!DB:ClientInsertDenied:New method failed because Insert is not allowed. Page = MOA ' +
+            'P0, Id = 75907. r3=/ ok!TestActionNotFound:The built-in action = OK is not found on the page. hend qc:LookupCancel close ans=LookupCancel cur=0 curmar' +
             'k=0 mo=1 count=0 rows=');
         Observer.Verify();
     end;
@@ -2506,7 +2506,7 @@ codeunit 76563 "MOA T 76563"
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
             'open agr1 agr2 agr3 agr4 agr1 h val11 set1 r0=1/Yes agr1 act1 agr1 agr1 shown h2 r1=1/Yes new!DB:ClientInsertDenied:New method failed because Insert i' +
-            's not allowed. Page = PRB P0, Id = 50501. r3=1/Yes qc:LookupOK close ok hend ans=LookupOK cur=1 curmark=1 mo=1 count=1 rows=1;');
+            's not allowed. Page = MOA P0, Id = 75907. r3=1/Yes qc:LookupOK close ok hend ans=LookupOK cur=1 curmark=1 mo=1 count=1 rows=1;');
         Observer.Verify();
     end;
 
@@ -2585,7 +2585,7 @@ codeunit 76564 "MOA T 76564"
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
             'open agr1 agr2 agr3 agr4 agr1 h val11 set1 agr2 val21 set2 agr3 val31 set3 r0=3/Yes agr3 act1 agr3 agr3 agr2 agr1 shown h2 r1=3/Yes new!DB:ClientInser' +
-            'tDenied:New method failed because Insert is not allowed. Page = PRB P0, Id = 50501. r3=3/Yes agr3 qc:LookupOK close ok hend ans=LookupOK cur=3 curmark' +
+            'tDenied:New method failed because Insert is not allowed. Page = MOA P0, Id = 75907. r3=3/Yes agr3 qc:LookupOK close ok hend ans=LookupOK cur=3 curmark' +
             '=1 mo=1 count=3 rows=1;2;3;');
         Observer.Verify();
     end;
@@ -2680,8 +2680,8 @@ codeunit 76565 "MOA T 76565"
         Log.Add(Sel.Caller());
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
-            'open agr1 agr2 agr3 agr4 agr1 h r0=1/No agr1 act1 shown h2 r1=/ newset!DB:ClientInsertDenied:New method failed because Insert is not allowed. Page = P' +
-            'RB P0, Id = 50501. r2=/ val01 write!TestRowNotFound:The row does not exist on the TestPage. r3=/ ok!TestActionNotFound:The built-in action = OK is not' +
+            'open agr1 agr2 agr3 agr4 agr1 h r0=1/No agr1 act1 shown h2 r1=/ newset!DB:ClientInsertDenied:New method failed because Insert is not allowed. Page = M' +
+            'OA P0, Id = 75907. r2=/ val01 write!TestRowNotFound:The row does not exist on the TestPage. r3=/ ok!TestActionNotFound:The built-in action = OK is not' +
             ' found on the page. hend qc:LookupCancel close ans=LookupCancel cur=0 curmark=1 mo=1 count=0 rows=');
         Observer.Verify();
     end;
@@ -2761,7 +2761,7 @@ codeunit 76566 "MOA T 76566"
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
             'open agr1 agr2 agr3 agr4 agr1 h val11 set1 r0=1/Yes agr1 act1 agr1 agr1 shown h2 r1=1/Yes newset!DB:ClientInsertDenied:New method failed because Inser' +
-            't is not allowed. Page = PRB P0, Id = 50501. r2=1/Yes val11 write r3=1/Yes qc:LookupOK close ok hend ans=LookupOK cur=1 curmark=1 mo=1 count=1 rows=1;');
+            't is not allowed. Page = MOA P0, Id = 75907. r2=1/Yes val11 write r3=1/Yes qc:LookupOK close ok hend ans=LookupOK cur=1 curmark=1 mo=1 count=1 rows=1;');
         Observer.Verify();
     end;
 
@@ -2848,7 +2848,7 @@ codeunit 76567 "MOA T 76567"
         Observer.Observe('log', Log.Get());
         Observer.Expect('log',
             'open agr1 agr2 agr3 agr4 agr1 h val11 set1 agr2 val21 set2 agr3 val31 set3 r0=3/Yes agr3 act1 agr3 agr3 agr2 agr1 shown h2 r1=3/Yes newset!DB:ClientIn' +
-            'sertDenied:New method failed because Insert is not allowed. Page = PRB P0, Id = 50501. r2=3/Yes agr3 val31 write r3=3/Yes qc:LookupOK close ok hend an' +
+            'sertDenied:New method failed because Insert is not allowed. Page = MOA P0, Id = 75907. r2=3/Yes agr3 val31 write r3=3/Yes qc:LookupOK close ok hend an' +
             's=LookupOK cur=3 curmark=1 mo=1 count=3 rows=1;2;3;');
         Observer.Verify();
     end;

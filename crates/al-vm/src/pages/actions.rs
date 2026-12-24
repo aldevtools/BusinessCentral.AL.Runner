@@ -465,10 +465,13 @@ impl Session {
                  marked rows the client then holds are not built)"
             ));
         }
-        if Self::shows_marked_view(st) && !self.marked_view_call_measured(st, method)? {
-            return unsupported(format!(
-                "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
-            ));
+        if Self::shows_marked_view(st) {
+            if !self.marked_view_call_measured(st, method)? {
+                return unsupported(format!(
+                    "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
+                ));
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyActionRows);
         }
         if st.borrow().marked_only_unpinned {
             if method == PageOp::TestPageClose {

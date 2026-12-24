@@ -3,12 +3,15 @@
 //! last. Entry points: `Session::refresh_marked_only_action`, `Session::sync_marked_row`. State: `PageState::marked_action`
 //! (`state/marked_action.rs`); the rows held are `PageState::window`.
 //!
-//! Measured by the 198 cells of corpus PR 2634 (BC 28.5): a list with OnAfterGetRecord, opened or in a lookup, 1, 2, 19, 20, 21
-//! and 60 marked rows.
+//! Measured by corpus PR 2634 (open), pages/marked-only-action-matrix/MarkedOnlyActionMatrix.al. The tests named below are of
+//! that file: a list with OnAfterGetRecord, opened by the test or run modally by a page variable, 0, 1, 2, 3, 19, 20, 21 and 60
+//! marked rows (`B_route_*`, `B_src_*`, `B_prop_*`, `B_cnt*`, `B_op_*`, `B_act_*`, `B_part_*`, `B_cb_*`, `B_trig_*`).
 
 use super::empty_after_action::SettledRow;
-use super::state::MarkedView;
+use super::part_field_gate::literal_false;
+use super::state::{LookupKind, MarkedView, ModalRun};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 use al_builtins::record_op::RecordOp;
 
@@ -23,10 +26,18 @@ impl Session {
             true => !s.marked_action.on_before,
             false => s.marked_action.on_before && s.marked_action.had_view,
         };
-        // `Page.Run` of a page variable (the caller then reads a variable without the view, which is not built), another route or
-        // OpenNew keep the refusal.
-        let route = (s.opened_by_test && !s.test_opened_new) || (s.modal && s.page_run.is_none());
-        // A lookup in another key than the primary key: its open reads one row less here than BC.
+        // OpenEdit and OpenView (`B_route_oe_*`, `B_route_ov_*`), RunModal of a page variable with LookupMode(true) or without
+        // (`B_route_vl_*`, `B_route_vm_*`). After Run of a page variable the caller reads a variable without the view
+        // (`B_route_vr_m1` `mo=0`), which is not built.
+        let route = match s.opened_by_test {
+            true => matches!(s.mode, PageMode::Edit | PageMode::View),
+            false => {
+                s.modal_run == ModalRun::Variable
+                    && matches!(s.lookup_kind, LookupKind::None | LookupKind::Variable)
+                    && s.page_run.is_none()
+            }
+        };
+        // A lookup in another key than the primary key: its open reads the first row once less here than BC (`B_src_K2_vl_m1`).
         let open_reads_built = !(s.lookup && rec.borrow().key != 0);
         turned
             && route
@@ -39,18 +50,36 @@ impl Session {
             && self.is_list(st)
             && !self.declares_or_ext_declares(st, "onfindrecord")
             && !self.declares_or_ext_declares(st, "onnextrecord")
+            && self.parts_hidden_unlinked(st)
+    }
+
+    /// Every part of the page is a page part without a link whose Visible is the literal false, the only part measured
+    /// (`B_part_*`).
+    fn parts_hidden_unlinked(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let mut parts = page_of(&engine, st)
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Part);
+        parts.all(|c| {
+            c.part_page.is_some()
+                && c.part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
+                && literal_false(c.props.iter().find(|(name, _)| name == "visible").map(|(_, v)| v))
+        })
     }
 
     /// An action starts: what the refresh after it asks about the rows shown before it.
     pub(super) fn marked_only_action_starts(&mut self, st: &St, marked_only_before: bool) -> Result<(), Signal> {
-        let at_load_end = self.has_source(st)
-            && st.borrow().cursor == Cursor::Row
-            && {
-                let key = self.row_key(&self.page_rec(st))?;
-                let s = st.borrow();
-                let last = s.window.iter().next_back().is_some_and(|last| Self::same_key(&last.key, &key));
-                last && !s.window.eof && is_a_load(s.window.len())
-            };
+        let at_load_end = self.has_source(st) && st.borrow().cursor == Cursor::Row && {
+            let key = self.row_key(&self.page_rec(st))?;
+            let s = st.borrow();
+            let last = s
+                .window
+                .iter()
+                .next_back()
+                .is_some_and(|last| Self::same_key(&last.key, &key));
+            last && !s.window.eof && is_a_load(s.window.len())
+        };
         let mut s = st.borrow_mut();
         s.marked_action.at_load_end = at_load_end;
         s.marked_action.had_view = s.marked_action.view.is_some();
@@ -93,6 +122,7 @@ impl Session {
         if !self.marked_only_action_refresh(st) {
             return Ok(false);
         }
+        assume(Assumption::MarkedOnlyActionRows);
         let rec = self.page_rec(st);
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;
@@ -225,9 +255,23 @@ impl Session {
         Ok(!self.row_beside(rec, step)?)
     }
 
-    /// Notes the row the server reads now on a List with its own source table (`MarkedAction::read_last`).
+    /// Notes the row the server reads now on a List with its own source table (`MarkedAction::read_last`), when code of an action
+    /// or of a page variable's field can run before a rule asks for it: any other page never does, and pays nothing.
     pub(super) fn note_row_read(&mut self, st: &St) -> Result<(), Signal> {
-        if self.is_list_page(st) && self.has_source(st) {
+        let noted = st.borrow().marked_action.notes_reads;
+        let notes = noted.unwrap_or_else(|| {
+            let engine = self.engine();
+            let asks = |c: &ir::Control| match c.kind {
+                ir::ControlKind::Action => c.trigger("onaction").is_some(),
+                ir::ControlKind::Field => Self::variable_with_on_validate(c),
+                _ => false,
+            };
+            self.is_list_page(st) && self.has_source(st) && page_of(&engine, st).controls.iter().any(asks)
+        });
+        if noted.is_none() {
+            st.borrow_mut().marked_action.notes_reads = Some(notes);
+        }
+        if notes {
             let key = self.row_key(&self.page_rec(st))?;
             st.borrow_mut().marked_action.read_last = Some(key);
         }
@@ -235,7 +279,7 @@ impl Session {
     }
 
     /// Before a server call on such a list (an action, OK, Cancel, a SetValue): the server reads the row the client shows when it
-    /// read another row last (`2/Yes row2..3 enumdone r3=3/Yes agr3`).
+    /// read another row last (`B_cnt2_later_enum` `enumdone r3=3/Yes agr3`).
     pub(super) fn sync_marked_row(&mut self, st: &St) -> Result<(), Signal> {
         let Some(view) = st.borrow().marked_action.view else {
             return Ok(());
@@ -252,7 +296,7 @@ impl Session {
         self.read_shown_row(st)
     }
 
-    /// Cancel of a lookup on marked rows reads the row shown once more (`agr3 agr3 qc:LookupCancel`), as an action does.
+    /// Cancel of a lookup on marked rows reads the row shown once more (`B_op_cancel_m3` `agr3 agr3 qc:LookupCancel`), as an action does.
     pub(super) fn marked_view_cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row {
             self.populate_current(st)?;
@@ -260,7 +304,8 @@ impl Session {
         Ok(())
     }
 
-    /// SetValue on a marked view without rows: the control's OnValidate ran on the blank Rec, then the call raises.
+    /// SetValue on a marked view without rows: the control's OnValidate ran on the blank Rec, then the call raises
+    /// (`B_op_setmark_m0`).
     pub(super) fn set_value_on_no_marked_row(&mut self, st: &St) -> Result<(), Signal> {
         if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::None {
             return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
@@ -278,9 +323,16 @@ impl Session {
         Ok(())
     }
 
+    /// Whether `control` is a field bound to a page variable with an OnValidate.
+    fn variable_with_on_validate(control: &ir::Control) -> bool {
+        control.kind == ir::ControlKind::Field
+            && matches!(control.binding, ir::Binding::Var(_))
+            && control.trigger("onvalidate").is_some()
+    }
+
     /// SetValue on control `idx`, a field bound to a page variable with an OnValidate, on a List with OnAfterGetRecord and no
     /// OnAfterGetCurrRecord: the server first reads the row the client shows when it read another row last, after a GoToKey
-    /// (`goto2 agr2 val21`) and on marked rows. The action after it then reads the row once. A field bound to the source table
+    /// (`B_ctl_agr_m3` `agr2 val21`) and on marked rows. The action after it then reads the row once. A field bound to the source table
     /// without an OnValidate reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction).
     pub(super) fn sync_row_at_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let doubt = {
@@ -297,10 +349,7 @@ impl Session {
         };
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];
-        let variable = control.kind == ir::ControlKind::Field
-            && control.owner.is_none()
-            && matches!(control.binding, ir::Binding::Var(_))
-            && control.trigger("onvalidate").is_some();
+        let variable = control.owner.is_none() && Self::variable_with_on_validate(control);
         if doubt
             || !variable
             || !self.is_list_page(st)
@@ -312,12 +361,14 @@ impl Session {
         {
             return Ok(());
         }
+        assume(Assumption::GoToKeyThenVariableSetValue);
         self.read_shown_row(st)?;
         st.borrow_mut().after_goto.take();
         Ok(())
     }
 
-    /// First, Next and Last on the marked rows: a move onto a row the client holds reads nothing. `None` when the page shows no
+    /// First, Next and Last on the marked rows: a move onto a row the client holds reads nothing (`B_op_first_*`, `B_op_next_*`,
+    /// `B_op_last_*`, `B_cnt*_enum`). `None` when the page shows no
     /// such rows or the call is no move.
     pub(super) fn marked_view_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
         let Some(view) = st.borrow().marked_action.view else {
@@ -352,7 +403,8 @@ impl Session {
         Ok(Some(true))
     }
 
-    /// GoToKey on the marked rows: a row the client holds, or no row when the client holds the whole view.
+    /// GoToKey on the marked rows: a row the client holds (`B_op_gomarked_*`), or no row when the client holds the whole view
+    /// (`B_op_gounmarked_*`).
     pub(super) fn marked_view_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
         let Some(view) = st.borrow().marked_action.view else {
             return Ok(None);
@@ -371,7 +423,7 @@ impl Session {
     }
 
     /// The client shows row `at` of the rows it holds. On the last one, with the end of the view not known, it loads on: the row
-    /// before it, that row and up to one load of new rows (`row2..20 agr20..22`, `row21..40 agr40..61`).
+    /// before it, that row and up to one load of new rows (`B_cnt21_unm_enum`).
     fn land_on_marked_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let view = st.borrow().marked_action.view.unwrap_or_default();
@@ -403,7 +455,7 @@ impl Session {
     }
 
     /// First with rows of the view before the first one held: the server reads the row shown, then the first row held and every
-    /// row before it (`agr61 agr41 agr40 ... agr2`).
+    /// row before it (`B_cnt60_later_enum` `agr61 agr41 agr40`).
     fn load_marked_to_start(&mut self, st: &St) -> Result<(), Signal> {
         self.read_shown_row(st)?;
         let rec = self.page_rec(st);

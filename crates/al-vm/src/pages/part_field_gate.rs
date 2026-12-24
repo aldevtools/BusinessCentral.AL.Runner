@@ -460,7 +460,7 @@ impl Session {
 }
 
 /// Whether `p` is the literal false.
-fn literal_false(p: Option<&ir::PropVal>) -> bool {
+pub(super) fn literal_false(p: Option<&ir::PropVal>) -> bool {
     matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
 }
 

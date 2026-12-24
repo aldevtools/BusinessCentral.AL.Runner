@@ -1,0 +1,11 @@
+GoToKeyThenVariableSetValue => {
+    id: "go-to-key-then-variable-set-value",
+    assumed: "SetValue on a field of the page bound to a page variable with an OnValidate, as the next call but Value reads after a TestPage.GoToKey that moved a List page, or on the marked rows an action left (`marked-only-action-rows`): the page runs OnAfterGetRecord for the row shown before the OnValidate when it ran it for another row last, and the action after it reads the row once. The page declares OnAfterGetRecord, no OnAfterGetCurrRecord, OnFindRecord or OnNextRecord, and is no part.",
+    tests: "No Microsoft test: al-runner issue 10550.",
+    probe: "Corpus pull request 2634 (open), pages/marked-only-action-matrix/MarkedOnlyActionMatrix.al, the cells that mark two and three rows through a page variable's field after GoToKey.",
+    awaiting: Awaiting {
+        issues: &[10550],
+        cases: &[r#"corpus-pr2634:"MOA T 76613"/B_ctl_agr_m1"#, r#"corpus-pr2634:"MOA T 76614"/B_ctl_agr_m3"#],
+        since: "2026-12-24",
+    },
+}
