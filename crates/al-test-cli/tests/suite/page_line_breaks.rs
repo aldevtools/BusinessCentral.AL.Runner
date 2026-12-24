@@ -33,6 +33,12 @@ page 50961 "PLB Card"
     local procedure Whole(): Text begin exit(BodyTxt); end;
     var Start: Text; BodyTxt: Text; ShortTxt: Text[100]; Cod: Code[100]; Parts: array[2] of Text;
 }
+page 50963 "PLB Document"
+{
+    PageType = Document;
+    SourceTable = "PLB Row";
+    layout { area(Content) { field(Plain; Rec.Note) { ApplicationArea = All; } } }
+}
 codeunit 50962 "PLB Tests"
 {
     Subtype = Test;
@@ -69,6 +75,9 @@ codeunit 50962 "PLB Tests"
         P.Sized.AssertEquals(Shown);
         P.FromTable.AssertEquals(Shown);
         P.FromCall.AssertEquals(Shown);
+        P.Element.AssertEquals(Shown);
+        P.Coded.AssertEquals(DelChr(UpperCase(Shown), '<>', ' '));
+        P.Copied.AssertEquals(Value);
         P.Multi.AssertEquals(Value);
         if Shown <> Value then begin
             asserterror P.Plain.AssertEquals(Value);
@@ -77,6 +86,14 @@ codeunit 50962 "PLB Tests"
         P.Close();
     end;
 
+    // BC 28.5 cell `Grp_Document`
+    [Test] procedure OnADocument()
+    var R: Record "PLB Row"; P: TestPage "PLB Document";
+    begin
+        R.DeleteAll(); R.Id := 1; R.Note := 'abc' + Ch(10) + 'zz'; R.Insert();
+        P.OpenView();
+        Same('Document', P.Plain.Value(), 'abc zz');
+    end;
     // BC 28.5 cell `known mid CrLf P`
     [Test] procedure CrLf() begin One('abc' + Ch(13) + Ch(10) + 'zz', 'abc zz'); end;
     // BC 28.5 cell `known mid Lf P`
@@ -98,7 +115,7 @@ codeunit 50962 "PLB Tests"
 #[test]
 fn a_plain_page_field_over_a_text_variable_shows_a_line_break_run_as_one_space() {
     let all = al_testkit::outcomes_in(SRC, "PLB Tests");
-    assert_eq!(all.len(), 8, "{all:?}");
+    assert_eq!(all.len(), 9, "{all:?}");
     let wrong: Vec<_> = all
         .iter()
         .filter(|(_, outcome)| !matches!(outcome, Outcome::Pass))

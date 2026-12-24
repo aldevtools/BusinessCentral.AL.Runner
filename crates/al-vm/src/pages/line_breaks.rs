@@ -80,21 +80,33 @@ fn calls_one_procedure(routine: &ir::Routine) -> bool {
     matches!((body.next(), body.next()), (Some(ir::Stmt::Exit(Some(e))), None) if call(e))
 }
 
-/// The page types whose fields were read (cells `Card_View`, `Src_View` PartP, `List_View`); a request page was too (`Req_Known`).
-const PLACES: &[&str] = &["card", "cardpart", "list"];
+/// The page types whose fields were read, in a group or a repeater (cells `Grp_*`, `Rep_*` and `Part_*`, the same on all); a request
+/// page was too (`Req_Known`).
+const PLACES: &[&str] = &[
+    "card",
+    "cardpart",
+    "confirmationdialog",
+    "document",
+    "list",
+    "listpart",
+    "listplus",
+    "navigatepage",
+    "standarddialog",
+    "worksheet",
+];
 
 impl Session {
     /// The text `read` of control `idx` gets for `text`, the text of its value `v`.
     pub(super) fn line_breaks_shown(&self, st: &St, idx: usize, v: &Value, read: ControlRead, text: String) -> String {
-        // A Code has no break at its ends: the assignment trims it (`ops::convert`), and BC shows it so.
-        let code = match (v, read) {
-            (Value::Text(_), ControlRead::Value | ControlRead::AssertEquals) => false,
-            (Value::Code(_), ControlRead::Value) => true,
-            _ => return text,
-        };
-        if !text.contains(BREAKS) {
+        if !matches!(read, ControlRead::Value | ControlRead::AssertEquals) || !text.contains(BREAKS) {
             return text;
         }
+        // A Code has no break at its ends: the assignment trims it (`ops::convert`; cell `CodeLength`).
+        let code = match v {
+            Value::Text(_) => false,
+            Value::Code(_) => true,
+            _ => return text,
+        };
         let engine = self.engine();
         let place = self.is_request_page(st)
             || PLACES.contains(&engine.object_facts[st.borrow().object as usize].page_type_lower());
