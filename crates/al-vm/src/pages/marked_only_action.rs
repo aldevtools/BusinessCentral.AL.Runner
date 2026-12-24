@@ -86,6 +86,9 @@ impl Session {
             last && !s.window.eof && is_a_load(s.window.len())
         };
         let mut s = st.borrow_mut();
+        if s.draft && s.marked_action.view.is_some() {
+            return unsupported("an action on a row New opened on the marked rows an action left (not measured)");
+        }
         s.marked_action.at_load_end = at_load_end;
         s.marked_action.had_view = s.marked_action.view.is_some();
         s.marked_action.on_before = marked_only_before;
@@ -121,6 +124,8 @@ impl Session {
                 method,
                 PageOp::TestFieldValue
                     | PageOp::TestFieldSetValue
+                    // `OK().Invoke()`; an action of the page is refused where it starts (`marked_only_action_starts`).
+                    | PageOp::TestActionInvoke
                     | PageOp::TestPageOK
                     | PageOp::TestPageCancel
                     | PageOp::TestPageClose

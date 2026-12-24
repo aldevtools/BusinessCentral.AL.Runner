@@ -172,3 +172,4 @@ NB Rows::Second_action_leaves_no_row_then_First	ASSUMED marked-only-action-rows 
 NB Rows::No_trigger_empty_view_field_property_keeps_main	ASSUMED marked-only-action-rows (corpus PR 2634)
 NB Rows::Filter_after_the_marked_view_then_First_keeps_main	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
 NB Rows::New_on_the_marked_view_then_First_keeps_main	REFUSED TestPage.First on the marked rows a list shows after an action turned MarkedOnly on
+NB Rows::New_on_the_marked_view_then_action_keeps_main	REFUSED an action on a row New opened on the marked rows an action left

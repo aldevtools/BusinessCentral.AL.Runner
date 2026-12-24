@@ -532,6 +532,17 @@ codeunit 64710 "NB Rows"
         Expect('2', P.Number.Value());
     end;
 
+    [Test]
+    procedure New_on_the_marked_view_then_action_keeps_main()
+    var
+        P: TestPage "NB Insert";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        P.New();
+        P.Show.Invoke();
+    end;
+
     [ModalPageHandler]
     procedure Own(var P: TestPage "NB Own")
     begin
