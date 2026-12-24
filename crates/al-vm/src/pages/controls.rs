@@ -2169,6 +2169,7 @@ impl Session {
                     use al_builtins::assumptions::{Assumption, hit};
                     (!reads.part || hit(Assumption::ExtValidateVariableControlAfterPartReads))
                         && (!reads.load_part || hit(Assumption::ExtValidateVariableControlAfterLoadPartReads))
+                        && (!reads.chart_part || hit(Assumption::ExtValidateVariableControlAfterChartPartReads))
                 }
                 None => false,
             },
@@ -2185,7 +2186,9 @@ impl Session {
     /// onwards). On a ListPlus page, `Visible()` and `Editable()` of a part or of a
     /// column of the page's own ListPart are the cells of corpus PR 2006 (ModifyVariableControlPartReads.al, the tests
     /// ModifyVariableControl_AfterPartReads_*, al-runner issue 10400: every ListPlus route below; `part_read_measured`,
-    /// assumption `ext-validate-variable-control-after-part-reads`). The
+    /// assumption `ext-validate-variable-control-after-part-reads`); of the parts of the load pages, of corpus PR 2039
+    /// (`ext-validate-variable-control-after-load-part-reads`); and of those parts with formatted added columns and of a chart
+    /// CardPart, of corpus PR 2661 (`ext-validate-variable-control-after-chart-part-reads`). The
     /// validate triggers come from one or two extensions of the page's own app, or from one extension of another app. Then by
     /// page type and route:
     /// - a ListPlus page the test opened with OpenEdit: a control of type Enum, Text, Boolean, Integer, Decimal, Date, Code or
@@ -2256,6 +2259,7 @@ impl Session {
         let reads = ReadsBefore {
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
+            chart_part: part_probes.contains(&PartProbe::FormattedAndChartParts),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2364,4 +2368,6 @@ struct ReadsBefore {
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
     /// 2039).
     load_part: bool,
+    /// The same of a part corpus PR 2661 measures (`PartProbe::FormattedAndChartParts`).
+    chart_part: bool,
 }

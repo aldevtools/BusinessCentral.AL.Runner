@@ -1,0 +1,11 @@
+ExtValidateVariableControlAfterChartPartReads => {
+    id: "ext-validate-variable-control-after-chart-part-reads",
+    assumed: "A TestPage SetValue on a control bound to a page variable of a ListPlus page that pageextension modify() blocks give an OnBeforeValidate or OnAfterValidate trigger runs the same triggers in the same order when the test read Visible() or Editable() of a part or column of these shapes before it, as without the read (al-vm pages/ext_validate_part_reads.rs `load_part_read_measured`): the read runs no trigger and no procedure. Served only as assumption ext-validate-variable-control-after-load-part-reads is (routes, OpenNew refused, a failed read refused), and only for corpus PR 2661's shapes: the load lines whose extension adds columns that declare AutoFormatType 0 or 2, and a CardPart a page extension of the host adds from its own app, read itself (`chart_card_measured`): over a normal or TableType = Temporary table, Editable = false or unset, no page trigger or extension, one field over a page variable with Visible = false, at most one usercontrol, actions with only an OnAction, no other layout member.",
+    tests: "No Microsoft test reaches this shape. The issue's partner tests (al-runner 10470) read Visible() of a lines column and of a chart CardPart the partner adds to Base Application's load pages; they run through this assumption to the next refusal, a Previous() on the lines that is another rule's.",
+    probe: "Corpus PR 2661 (aldevtools/BusinessCentral.AL.Language.Tests), pages/extensions/ModifyVariableControlLoadPartReads.al, codeunit \"PAG ModVarLP Tests\", the ..._AfterChartPartReads_* cells, on XApp A's copy of the load ListPlus and lines (78827, 78826), extended by the main app's page extensions 78844 (ViewBy OnAfterValidate calls the chart's procedures when the Flag is true; five CardParts: one with the reported chart's add-in, actions, separator and hidden field, and four copies each without one fact: add-in, actions, temporary table, Editable = false) and 78845 (added columns with AutoFormatType 0 and 2), with the Flag false and true. Observed on every supported major with identical values and asserted by the probe's CI.",
+    awaiting: Awaiting {
+        issues: &[10470],
+        cases: &[r#"corpus-pr2661:"PAG ModVarLP Tests""#],
+        since: "2026-12-24",
+    },
+}
