@@ -639,6 +639,7 @@ impl Session {
                 } else {
                     "=><"
                 };
+                part.borrow_mut().refresh.cancel();
                 self.read_part_from_its_row(&part, which)?;
             }
         }

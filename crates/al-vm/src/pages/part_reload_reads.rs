@@ -249,7 +249,6 @@ impl Session {
     pub(super) fn read_part_from_its_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
         {
             let mut c = child.borrow_mut();
-            c.refresh.cancel();
             c.window.clear();
             c.window.from_start = false;
             c.window.eof = false;
