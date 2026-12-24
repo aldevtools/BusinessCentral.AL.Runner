@@ -17,32 +17,37 @@ use al_builtins::value::LibraryValue;
 /// test codeunit (`al-testrun` `partner_login.rs`), so the counter it gives is not BC's.
 pub(crate) const APPENDED_KEY: &str = "the AutoIncrement key of a row appended to a table the partner login wrote: its value counts the login's inserts, which no pin measures";
 
-/// Whether `v` is the mark of [`Session::mark_appended_key`].
-fn is_appended_key(v: &Value) -> bool {
-    matches!(v, Value::Unknown(why) if **why == *APPENDED_KEY)
+/// Why the key of a `TableType = CRM` record refuses while `OnInsert` (an empty Guid) or `OnRename` runs: the pinned triggers
+/// (corpus:"SES CRM Triggered Tests") do not read it. `crm/triggers.rs` sets the mark and takes it off.
+pub(crate) const CRM_TRIGGER_KEY: &str = "the key of a TableType = CRM record while OnInsert (an empty Guid) or OnRename runs: the corpus does not measure what it holds";
+
+/// The mark `v` is, if it is one: that of [`Session::mark_appended_key`] or [`CRM_TRIGGER_KEY`]. Both follow the same rules.
+fn key_mark(v: &Value) -> Option<&'static str> {
+    let Value::Unknown(why) = v else { return None };
+    [APPENDED_KEY, CRM_TRIGGER_KEY].into_iter().find(|m| **why == **m)
 }
 
-/// Whether a field of `rec` holds the mark.
-fn holds_appended_key(rec: &Rec) -> bool {
-    rec.borrow().fields.iter().any(is_appended_key)
+/// The mark a field of `rec` holds.
+fn marked_key(rec: &Rec) -> Option<&'static str> {
+    rec.borrow().fields.iter().find_map(key_mark)
 }
 
-/// Whether `v` is, or holds, a record buffer with the mark: the one resolver from a value to its buffer. A Record, a RecordRef,
+/// The mark of the record buffer `v` is or holds: the one resolver from a value to its buffer. A Record, a RecordRef,
 /// FieldRef, KeyRef, KeyFieldRef or user-name FieldRef share the `Rc` buffer (a Variant holds the same values), and an array
 /// holds any of them in its elements. A new `LibraryValue` that owns a buffer needs an arm here.
-fn holds_marked_buffer(v: &Value) -> bool {
+fn marked_buffer(v: &Value) -> Option<&'static str> {
     match v {
-        Value::Record(r) => holds_appended_key(r),
+        Value::Record(r) => marked_key(r),
         Value::Library(_, h) => match &*h.borrow() {
             LibraryValue::RecordRef(r)
             | LibraryValue::FieldRef(r, _)
             | LibraryValue::KeyFieldRef(r, _)
             | LibraryValue::KeyRef(r, _)
-            | LibraryValue::UserNameFieldRef { rec: r, .. } => holds_appended_key(r),
-            _ => false,
+            | LibraryValue::UserNameFieldRef { rec: r, .. } => marked_key(r),
+            _ => None,
         },
-        Value::Array(a) => a.borrow().iter().any(holds_marked_buffer),
-        _ => false,
+        Value::Array(a) => a.borrow().iter().find_map(marked_buffer),
+        _ => None,
     }
 }
 
@@ -81,10 +86,10 @@ impl Session {
                     | RecordOp::Clear
                     | RecordOp::Reset
             );
-        if runs || !holds_appended_key(rec) {
-            return Ok(());
+        match marked_key(rec) {
+            Some(why) if !runs => unsupported(format!("Record.{}(): {why}", method.name())),
+            _ => Ok(()),
         }
-        unsupported(format!("Record.{}(): {APPENDED_KEY}", method.name()))
     }
 
     /// Before `kind` (`RecordRef` or `FieldRef`) `method` on the buffer `rec` (`refs.rs` `appended_key_ref_gate`, the first
@@ -121,14 +126,14 @@ impl Session {
             ),
             _ => false,
         };
-        if runs || !holds_appended_key(rec) {
-            return Ok(());
+        match marked_key(rec) {
+            Some(why) if !runs => unsupported(format!("{kind}.{method}(): {why}")),
+            _ => Ok(()),
         }
-        unsupported(format!("{kind}.{method}(): {APPENDED_KEY}"))
     }
 
     /// Before builtin `id` runs on `args` (`exec/run.rs` `builtin_guards`, the one place the operands of every builtin
-    /// call are bound): a value that holds the mark (`holds_marked_buffer`: a Record, RecordRef, FieldRef, KeyRef or an array of them, also as a
+    /// call are bound): a value that holds the mark (`marked_buffer`: a Record, RecordRef, FieldRef, KeyRef or an array of them, also as a
     /// Variant's content) refuses unless `id` only
     /// copies the buffer (the copy keeps the mark): `Record.Copy`, `TransferFields`, `RecordRef.GetTable`, `Clear`. A
     /// host that takes the record or a ref to it (`Page.Run`, `RunModal`, `SetRecord`, `TestPage.GoToRecord`, `Report`, `XmlPort` and
@@ -148,9 +153,9 @@ impl Session {
         {
             return Ok(());
         }
-        if args.iter().any(holds_marked_buffer) {
-            return unsupported(format!("{}: {APPENDED_KEY}", id.name()));
+        match args.iter().find_map(marked_buffer) {
+            Some(why) => unsupported(format!("{}: {why}", id.name())),
+            None => Ok(()),
         }
-        Ok(())
     }
 }
