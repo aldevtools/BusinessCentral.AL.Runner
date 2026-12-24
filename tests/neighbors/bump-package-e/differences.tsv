@@ -1,1 +1,3 @@
 # key	entry
+NB PH Tests::PH_IdleSubscriber	ASSUMED xrec-copy-at-call PINNED cell PurchaseHeader_DeleteAll of XRecOwnValidateTests.al:395
+NB PH Tests::PH_ReadingSubscriber	ASSUMED xrec-copy-at-call a read is no act on Rec
