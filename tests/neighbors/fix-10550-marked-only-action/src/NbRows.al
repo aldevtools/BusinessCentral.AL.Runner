@@ -305,6 +305,115 @@ pageextension 64706 "NB Ext Only Ext" extends "NB Ext Only"
     end;
 }
 
+page 64706 "NB No Trigger"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(ShowNone)
+            {
+                trigger OnAction()
+                begin
+                    Rec.ClearMarks();
+                    Rec.MarkedOnly(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+}
+
+page 64707 "NB Insert"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(ShowNone)
+            {
+                trigger OnAction()
+                begin
+                    Rec.ClearMarks();
+                    Rec.MarkedOnly(true);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
 codeunit 64710 "NB Rows"
 {
     Subtype = Test;
@@ -386,6 +495,40 @@ codeunit 64710 "NB Rows"
         P.Trap();
         Page.Run(Page::"NB Own");
         P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure No_trigger_empty_view_field_property_keeps_main()
+    var
+        P: TestPage "NB No Trigger";
+    begin
+        P.OpenView();
+        P.ShowNone.Invoke();
+        Expect('Yes', Format(P.Number.Visible()));
+    end;
+
+    [Test]
+    procedure Filter_after_the_marked_view_then_First_keeps_main()
+    var
+        P: TestPage "NB Own";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        P.Filter.SetFilter(Number, '3..4');
+        P.First();
+        Expect('3', P.Number.Value());
+    end;
+
+    [Test]
+    procedure New_on_the_marked_view_then_First_keeps_main()
+    var
+        P: TestPage "NB Insert";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        P.New();
+        P.First();
         Expect('2', P.Number.Value());
     end;
 

@@ -107,9 +107,25 @@ impl Session {
         st.borrow().marked_action.view.is_some()
     }
 
+    /// Whether the page declares a row trigger: only on such a list main refuses the calls after an action turned MarkedOnly on.
+    pub(super) fn has_row_trigger(&self, st: &St) -> bool {
+        self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord")
+    }
+
     /// Whether TestPage call `method` is measured on such a list; any other one is refused. New on a page that shows no row and
-    /// lets the user insert opens a new row, which is not built.
+    /// lets the user insert opens a new row, which is not built. On a row New opened only the calls of `B_op_new_ins_m1` and
+    /// `B_op_newset_ins_m1` are measured.
     pub(super) fn marked_view_call_measured(&self, st: &St, method: PageOp) -> Result<bool, Signal> {
+        if st.borrow().draft {
+            return Ok(matches!(
+                method,
+                PageOp::TestFieldValue
+                    | PageOp::TestFieldSetValue
+                    | PageOp::TestPageOK
+                    | PageOp::TestPageCancel
+                    | PageOp::TestPageClose
+            ));
+        }
         if method == PageOp::TestPageNew && st.borrow().cursor != Cursor::Row {
             return flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed");
         }
@@ -198,7 +214,7 @@ impl Session {
     }
 
     /// The action left the view without rows: the page shows no row and reads none; OnAfterGetCurrRecord runs once on the blank
-    /// Rec. False for the two shapes that read a row of the old view (one more read of the row left on a temporary source of an
+    /// Rec. A list without a row trigger holds no view then: main answers every call after it, and they stay so. False for the two shapes that read a row of the old view (one more read of the row left on a temporary source of an
     /// editable page, the row after it in another key): which fact decides is not measured.
     fn refresh_empty_marked_view(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         if rec.borrow().key != 0 || (rec.borrow().temporary && !st.borrow().lookup && self.page_editable(st)) {
@@ -206,11 +222,12 @@ impl Session {
         }
         assume(Assumption::MarkedOnlyActionRows);
         self.show_no_row(st, rec);
+        let holds_view = self.has_row_trigger(st);
         {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
             s.marked_action.unbuilt = false;
-            s.marked_action.view = Some(MarkedView {
+            s.marked_action.view = holds_view.then_some(MarkedView {
                 start_known: true,
                 end_known: true,
                 end_reread_open: false,

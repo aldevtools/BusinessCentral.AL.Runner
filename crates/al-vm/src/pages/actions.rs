@@ -855,7 +855,7 @@ impl Session {
             && st.borrow().open
             && self.page_rec(st).borrow().marked_only
             && self.is_list(st)
-            && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"))
+            && self.has_row_trigger(st)
         {
             st.borrow_mut().marked_action.unbuilt = true;
         }
