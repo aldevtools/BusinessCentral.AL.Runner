@@ -149,19 +149,19 @@ fn reads_only(e: &ir::Expr) -> bool {
 }
 
 /// The table of save routes: whether a save evaluates a column's format expression twice per Decimal value (else once). `xml`: the
-/// save writes the dataset as Xml. `word_renders`: a Word layout renders the save. Cells (BC 28.5, corpus-pr2670:"RX AFP Tests",
+/// save writes the dataset as Xml. `renders_once`: a Word or Custom layout renders the save. Cells (BC 28.5, corpus-pr2670:"RX AFP Tests",
 /// open):
 /// - Xml: Report.SaveAs once, `TestRequestPage.SaveAsXml` twice, whatever the layout.
-/// - any other format, Report.SaveAs and request page alike: once when a Word layout renders (Html, Word, Pdf), twice for an RDLC
+/// - any other format, Report.SaveAs and request page alike: once when a Word or Custom layout renders, twice for an RDLC
 ///   or Excel layout, one a reportextension adds too (Word, Pdf, Excel).
-pub(crate) fn format_evaluated_twice(request_page: bool, xml: bool, word_renders: bool) -> bool {
-    if xml { request_page } else { !word_renders }
+pub(crate) fn format_evaluated_twice(request_page: bool, xml: bool, renders_once: bool) -> bool {
+    if xml { request_page } else { !renders_once }
 }
 
 impl Session {
-    /// Whether a Word layout renders the save of `schema` that `output` plans: the user-defined Word layout a temporary selection
-    /// named, or the default layout when its type is Word and no stored row selects the built-in RDLC layout.
-    pub(crate) fn word_layout_renders(&self, output: Option<&SaveOutput>, schema: &Schema) -> bool {
+    /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the user-defined Word layout a temporary selection
+    /// named, or the default layout when its type is Word or Custom and no stored row selects the built-in RDLC layout.
+    pub(crate) fn layout_evaluates_once(&self, output: Option<&SaveOutput>, schema: &Schema) -> bool {
         if let Some(SaveOutput::Rendered(plan)) = output {
             let facts = plan.facts();
             if facts.selection == Selection::TempWord {
@@ -171,7 +171,7 @@ impl Session {
                 return false;
             }
         }
-        schema.report().default_layout_kind == "word"
+        matches!(schema.report().default_layout_kind.as_str(), "word" | "custom")
     }
 
     /// An error that leaves the run of a request page save: a column's source or format expression error that the cells measure
@@ -180,16 +180,24 @@ impl Session {
         let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped
             && e.code == "ReportSourceExpression";
         let report = schema.report();
-        let measured = !report.processing_only
+        // `DefaultLayout = RDLC` with its file is `(Rdlc, ["rdlc"])` here; `Base::RdlcFile` (no DefaultLayout) has no request
+        // page error cell.
+        let default_rdlc = report.layout == ir::ReportLayout::Rdlc
+            && report.layout_properties == ["rdlc"]
+            && report.rendering_layouts.is_empty()
+            && !report.layout_file_missing;
+        let base = self.column_base(schema);
+        let layout_measured = match format {
+            "Xml" => default_rdlc || matches!(base, Some(Base::NoLayout | Base::Word)),
+            "Pdf" => default_rdlc || base == Some(Base::Word),
+            "Excel" => default_rdlc,
+            _ => false,
+        };
+        let measured = layout_measured
+            && !report.processing_only
             && !self.company_build
             && !self.output_is_ignored(schema)
-            && self.column_ext(schema) == Some(Ext::None)
-            && matches!(
-                (format, self.column_base(schema)),
-                ("Xml", Some(Base::NoLayout | Base::RdlcFile | Base::Word))
-                    | ("Pdf", Some(Base::RdlcFile | Base::Word))
-                    | ("Excel", Some(Base::RdlcFile))
-            );
+            && self.column_ext(schema) == Some(Ext::None);
         if !(wrapped && measured) {
             return self.page_save_error(e);
         }

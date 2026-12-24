@@ -651,8 +651,8 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        let word = self.word_layout_renders(placeholder.as_ref(), &schema);
-        let twice = crate::reports::format_evaluated_twice(true, false, word);
+        let once = self.layout_evaluates_once(placeholder.as_ref(), &schema);
+        let twice = crate::reports::format_evaluated_twice(true, false, once);
         let (written, _) = self.request_page_report_run(st, object, &inst, &schema, (format, twice))?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;

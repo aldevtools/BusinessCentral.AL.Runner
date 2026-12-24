@@ -2476,8 +2476,8 @@ impl Session {
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
         let mut fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
-        let word = self.word_layout_renders(Some(&output), &schema);
-        fresh.format_evaluated_twice = format_evaluated_twice(false, format == "Xml", word);
+        let once = self.layout_evaluates_once(Some(&output), &schema);
+        fresh.format_evaluated_twice = format_evaluated_twice(false, format == "Xml", once);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
