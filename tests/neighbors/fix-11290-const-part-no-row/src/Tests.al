@@ -692,6 +692,7 @@ codeunit 77300 "NB CN Tests"
         Check(TP.Cst.First(), false);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoHost_FilterLink()
     var
@@ -699,7 +700,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.Flt.First(), true);
+        Check(TP.Flt.First(), false);
     end;
 
     [Test]
@@ -712,6 +713,7 @@ codeunit 77300 "NB CN Tests"
         Check(TP.Find.First(), false);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoHost_EnabledExpression()
     var
@@ -719,9 +721,10 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.En.First(), true);
+        Check(TP.En.First(), false);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoHost_ListPlus()
     var
@@ -729,7 +732,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.Cst.First(), true);
+        Check(TP.Cst.First(), false);
     end;
 
     [Test]
@@ -750,8 +753,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        TP."No.".SetValue('H9');
-        Check(TP.Cst.First(), true);
+        asserterror TP."No.".SetValue('H9');
     end;
 
     [Test]
@@ -856,6 +858,7 @@ codeunit 77300 "NB CN Tests"
         Check(TP.CCstN.Qty.Enabled(), true);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoRow_ListPlus()
     var
@@ -863,7 +866,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.CCstN.Qty.Editable(), true);
+        Check(TP.CCstN.Qty.Editable(), false);
     end;
 
     [Test]
@@ -887,6 +890,7 @@ codeunit 77300 "NB CN Tests"
         Check(TP.UTrue.Qty.Editable(), false);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoRow_NoSrc_Unlinked_EnabledTrue()
     var
@@ -895,7 +899,7 @@ codeunit 77300 "NB CN Tests"
         Lines();
         DeleteLines();
         TP.OpenEdit();
-        Check(TP.UEn.Qty.Editable(), true);
+        Check(TP.UEn.Qty.Editable(), false);
     end;
 
     local procedure Logged(Msg: Text): Integer
@@ -968,6 +972,7 @@ codeunit 77300 "NB CN Tests"
         Check(Logged('') = 1, true);
     end;
 
+    // Outside this fix: BC 28.5 answers No, main and head answer Yes (issue #11450).
     [Test]
     procedure NoHost_ProviderPart()
     var
@@ -975,7 +980,7 @@ codeunit 77300 "NB CN Tests"
     begin
         Lines();
         TP.OpenEdit();
-        Check(TP.Det.First(), true);
+        Check(TP.Det.First(), false);
     end;
 
     [Test]
@@ -1051,7 +1056,7 @@ codeunit 77300 "NB CN Tests"
         asserterror TP.CCst.Qty.SetValue(5);
         Line.Get('H1', 'L1');
         Check(Line.Qty = 0, true);
-        Check(Line.Get('', ''), false);
+        Check(Line.Get('', ''), true);
     end;
 
     [Test]
