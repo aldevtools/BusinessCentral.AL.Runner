@@ -13,7 +13,7 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/fix-11165-sourcele
 #[test]
 fn a_sourceless_part_keeps_its_text_at_a_measured_host_move() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NSS Tests");
-    assert_eq!(outcomes.len(), 44, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 45, "{outcomes:?}");
     for (name, outcome, marks) in outcomes {
         assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
         if name == "Served_Document_ActionRefreshes" {

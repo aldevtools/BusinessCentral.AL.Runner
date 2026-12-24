@@ -28,10 +28,15 @@ const PART_ROW_TRIGGERS: [&str; 4] = [
     "onnextrecord",
 ];
 
+/// A background task's answer may set a variable at any time: no cell has one.
+const BACKGROUND_DONE: &str = "onpagebackgroundtaskcompleted";
+
 #[derive(Debug, Clone, Default)]
 pub struct ShownVars {
     /// On a part: the control index and the value it shows.
     kept: Vec<(usize, Value)>,
+    /// On a part: the running call is its `AsBoolean` or `AsDecimal`.
+    typed_read: bool,
     /// On the host: a call no cell measures was made, so nothing is noted any more.
     unmeasured: bool,
     /// On the host: a plain SetValue was made, whose save asks the table's global triggers.
@@ -54,12 +59,12 @@ impl Session {
         let nested = root.borrow().host.is_some();
         let host = Self::top_host(st);
         let m = method.method();
+        st.borrow_mut().shown_vars.typed_read = matches!(m, PageMethod::AsBoolean | PageMethod::AsDecimal);
         match call {
             _ if nested => Self::forget_shown_vars(&host, true),
             TestCall::Read => {}
             TestCall::Other(PageMethod::Visible | PageMethod::Enabled) if part.is_some() => {}
             TestCall::Other(m) if part.is_some() && self.read_as_measured(st, m, control) => {}
-            TestCall::Page(PageMethod::Close) => {}
             TestCall::Page(PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::Trap) => {
                 Self::forget_shown_vars(&host, false)
             }
@@ -144,8 +149,13 @@ impl Session {
         let (host, part) = Self::tree_root(st);
         let kind = self.pages.trigger_kinds.last().map(|t| t.kind);
         if part.is_none() {
-            // `Update(false)` from OnAfterGetCurrRecord is measured; an action refreshes anyway.
-            if kind != Some(TriggerKind::Action) && (save || kind != Some(TriggerKind::AfterGetCurrRecord)) {
+            // `Update(false)` from OnAfterGetCurrRecord is measured on a Document opened with OpenEdit and moved by
+            // GoToRecord (`Doc_GoToRecord_HostUpdates_PartKeepsOpenText`); an action refreshes anyway.
+            let exempt = !save
+                && kind == Some(TriggerKind::AfterGetCurrRecord)
+                && self.on_document_open_edit(&host)
+                && { !host.borrow().shown_vars.narrowed };
+            if kind != Some(TriggerKind::Action) && !exempt {
                 Self::forget_shown_vars(&host, true);
             }
         } else if !self.in_after_get_record() {
@@ -171,10 +181,16 @@ impl Session {
         host
     }
 
+    fn on_document_open_edit(&self, host: &St) -> bool {
+        let object = host.borrow().object as usize;
+        self.engine().object_facts[object].page_type_lower() == "document" && host.borrow().test_open_edit()
+    }
+
     /// A move the cells make on a host of this page type in this mode.
     fn measured_move(&self, host: &St, m: PageMethod) -> bool {
         use PageMethod::{First, GoToKey, GoToRecord, Last, Next, Previous};
-        if !self.measured_host(host) {
+        // Every measured move starts on a row the host shows.
+        if !self.measured_host(host) || host.borrow().cursor != Cursor::Row {
             return false;
         }
         let view = match host.borrow().mode {
@@ -215,9 +231,10 @@ impl Session {
             && !engine.events.any_subscriber_of(object)
             && !self.declares_or_ext_declares(host, "onfindrecord")
             && !self.declares_or_ext_declares(host, "onnextrecord")
+            && !self.declares_or_ext_declares(host, BACKGROUND_DONE)
     }
 
-    /// A SetValue of a non-key field of a stored row on a Document (`Doc_GoTo_HostSetValue_GoTo`). Its save may run the
+    /// A SetValue of a non-key field of a stored row on a Document (`Doc_SetValue_OnHostBetweenMoves_PartKeepsOpenText`). Its save may run the
     /// table extension triggers corpus PR 2667 measures, and no other code.
     fn plain_document_write(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
@@ -262,9 +279,10 @@ impl Session {
         kept
     }
 
-    /// The other variable types, `Boolean`, `Decimal`, array elements and a save before the move are measured on one move
-    /// alone: GoToRecord on a Document the test opened with OpenEdit (`NoSrcPartStaleVars.al`, `Doc_HostSetValue_GoTo`).
-    /// Text and Integer are measured on every move of `measured_move`.
+    /// The other variable types, array elements and a save before the move are measured on one move alone: GoToRecord on
+    /// a Document the test opened with OpenEdit (`VarTypes_GoToRecord_ThenAction_PartLagsRowUntilAction`, the
+    /// `SetValue_GoToRecord_*` cells; `Boolean` and `Decimal` through `AsBoolean` and `AsDecimal` in
+    /// NoSrcPartStaleText.al). Text and Integer are measured on every move of `measured_move`.
     fn narrow_for_move(&self, host: &St, m: PageMethod) {
         let engine = self.engine();
         let document = engine.object_facts[host.borrow().object as usize].page_type_lower() == "document";
@@ -303,10 +321,12 @@ impl Session {
             host.borrow().parts.iter().map(|(_, p)| p.clone()).collect()
         };
         for part in parts {
+            // A part hidden now shows nothing: a later show is measured from the values it has then.
+            if !self.part_placed_as_measured(host, &part, document) {
+                part.borrow_mut().shown_vars.kept.clear();
+                continue;
+            }
             if (refresh || part.borrow().shown_vars.kept.is_empty()) && self.keeps_shown_vars(&part, document) {
-                if !self.part_placed_as_measured(host, &part, document) {
-                    continue;
-                }
                 let mut kept = self.values_shown(&part);
                 if host.borrow().shown_vars.narrowed {
                     kept = self.only_every_move(&part, kept);
@@ -317,7 +337,7 @@ impl Session {
     }
 
     /// Every measured part is a FactBox, and one with a `Visible` property is measured on a Document the test opened with
-    /// OpenEdit alone (`NST_ExtDoc_AGCR_Quiet_GoTo_PartLagsRow`).
+    /// OpenEdit alone, where it names a variable that is true now (`NST_ExtDoc_AGCR_Quiet_GoTo_PartLagsRow`).
     fn part_placed_as_measured(&self, host: &St, part: &St, document: bool) -> bool {
         let control = {
             let h = host.borrow();
@@ -329,9 +349,30 @@ impl Session {
         control
             .and_then(|i| page_of(&engine, host).controls.get(i))
             .is_some_and(|c| {
-                let visible = (c.props.iter()).any(|(k, _)| k.eq_ignore_ascii_case("visible"));
-                c.factbox && (!visible || (document && host.borrow().test_open_edit()))
+                c.factbox
+                    && match c.prop("visible") {
+                        None => true,
+                        Some(v) => document && host.borrow().test_open_edit() && self.variable_is_true(host, c, v),
+                    }
             })
+    }
+
+    /// Whether property `v` of control `c` reads one global that holds true. Read without running the routine, so no other
+    /// expression is measured.
+    fn variable_is_true(&self, st: &St, c: &ir::Control, v: &ir::PropVal) -> bool {
+        let (owner, routine) = match v {
+            ir::PropVal::Lit(_) => return false,
+            ir::PropVal::Routine(r) => (c.owner, *r),
+            ir::PropVal::Ext(e, r) => (Some(*e), *r),
+        };
+        let engine = self.engine();
+        let object = owner.unwrap_or(st.borrow().object as usize);
+        let body = &engine.program.objects[object].routines[routine].body;
+        let [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(slot))))] = body.as_slice() else {
+            return false;
+        };
+        let inst = self.owner_instance(st, owner);
+        matches!(inst.borrow().globals.get(*slot), Some(Value::Boolean(true)))
     }
 
     /// The page variables of measured types `part`'s controls show, outside a repeater, by control.
@@ -397,17 +438,19 @@ impl Session {
             && page.controls.iter().all(|c| c.part_page.is_none())
             && !engine.events.any_subscriber_of(object)
             && !PART_ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(part, t))
+            && !self.declares_or_ext_declares(part, BACKGROUND_DONE)
     }
 
     /// What control `idx` of `st` shows, when the values noted at a host move still stand; `live` is what its variable holds.
     pub(super) fn shown_var(st: &St, idx: usize, live: Value) -> Value {
-        let kept = st
-            .borrow()
-            .shown_vars
-            .kept
-            .iter()
-            .find(|(i, _)| *i == idx)
-            .map(|(_, v)| v.clone());
+        let kept = {
+            let s = st.borrow();
+            let typed = s.shown_vars.typed_read;
+            (s.shown_vars.kept.iter())
+                // A Boolean and a Decimal are measured through their typed accessors alone.
+                .find(|(i, v)| *i == idx && (typed || !matches!(v, Value::Boolean(_) | Value::Decimal(_))))
+                .map(|(_, v)| v.clone())
+        };
         match kept {
             Some(v) if !ops::compare(&v, &live).is_ok_and(|o| o.is_eq()) => {
                 assume(Assumption::SourcelessPartTextKeptAtHostMove);

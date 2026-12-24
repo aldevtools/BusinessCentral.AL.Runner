@@ -826,3 +826,30 @@ page 79961 "NSS Doc Saving Update"
         CurrPage.Update(true);
     end;
 }
+
+page 79962 "NSS Doc Shows Part"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Msg; "NSS Part") { ApplicationArea = All; Visible = ShowPart; }
+        }
+    }
+
+    var
+        ShowPart: Boolean;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        ShowPart := Rec."No." > 1;
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
