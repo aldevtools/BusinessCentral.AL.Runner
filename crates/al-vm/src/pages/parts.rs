@@ -2334,7 +2334,7 @@ impl Session {
         }
         // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
         // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
-        // corpus PRs 2245 and 2508).
+        // corpus PRs 2245, 2508 and 2723).
         if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
             return Ok(());
         }

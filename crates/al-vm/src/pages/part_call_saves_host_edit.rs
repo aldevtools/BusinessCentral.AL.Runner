@@ -32,7 +32,7 @@
 //! above. A save that leaves a duplicate
 //! Insert's error waiting is refused. Entry point: `save_host_edit_at_part_call`, called by `first_part_access`
 //! (`parts.rs`); it also serves the same save for a part linked to the host's key on the shape
-//! `linked_part_saves_host_edit.rs` names (corpus PRs 2245 and 2508). The insert of a host nothing was typed into, at a
+//! `linked_part_saves_host_edit.rs` names (corpus PRs 2245, 2508 and 2723). The insert of a host nothing was typed into, at a
 //! part's first call, is another rule (`new_host_on_part_access`). A part without a source table has its own rule, `sourceless_part_first_call`: its
 //! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and
 //! 2646, which measures 2 and 7 stored rows, host fields and parts).
@@ -348,7 +348,7 @@ impl Session {
     }
 
     /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key, as
-    /// `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245 and 2508.
+    /// `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245, 2508 and 2723.
     pub(super) fn one_text_field_edited(&mut self, host: &St) -> Result<bool, Signal> {
         let Some(changed) = self.edited_fields(host)? else {
             return Ok(false);

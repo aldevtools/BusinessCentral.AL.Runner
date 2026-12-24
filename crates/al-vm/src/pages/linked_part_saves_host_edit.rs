@@ -1,25 +1,26 @@
 //! Whether the first call on a TestPage host's part linked by SubPageLink saves the host's unsaved edit (al-runner issue
 //! 10828). BC saves the edit at that call: the host table's OnModify runs there, the stored row holds the edit right after
-//! it, and Close saves nothing more (corpus PRs 2245 and 2508, pages/parts/LinkedPartCallSavesHostEdit.al, codeunit 62950
-//! "LPS Tests", {ListPlus,Card,Document}_Linked_*: `read_log` = `[H.OnModify:/N1;]`, `[H.OnModify:H1/N1;]` after OpenEdit,
-//! and `close_log` = `[]`). It runs through assumption `linked-part-call-saves-host-edit` until a corpus bump pins the
-//! probes.
+//! it, and Close saves nothing more (corpus PRs 2245, 2508 and 2723, pages/parts/LinkedPartCallSavesHostEdit.al, codeunit
+//! 62950 "LPS Tests", {ListPlus,Card,Document}_Linked_*: `read_log` = `[H.OnModify:/N1;]`, `[H.OnModify:H1/N1;]` after
+//! OpenEdit, and `close_log` = `[]`). It runs through assumption `linked-part-call-saves-host-edit` until a corpus bump pins
+//! the probes.
 //!
 //! The probe varies the host type (ListPlus, Card, Document), the first call (Visible(), Editable(), First(), Last(),
-//! New() of the part, Value() of a part field) and the route (OpenNew then a SetValue that inserts the row; OpenNew + New()
-//! and the same SetValue; OpenEdit on the stored host and a SetValue), and BC gives the same answer on each: those facts are
-//! not gated. Two cell groups are not served, because the runner stops before the part call and so takes main's path there:
-//! OpenNew + New(), where main's SetValue inserts no row for a host table without the OnRename of the cells that measured
-//! that focus (`new_row_focus.rs`), and a matching row after OpenNew, where main refuses a new unsaved host whose part shows
-//! rows of the blank key. The deciding fact is the part's area: the same part in the FactBoxes saves nothing at Visible() and Close
-//! saves the edit (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is
-//! required by equality (`linked_part_call_saves`), and a shape outside it keeps main's path: in `first_part_access` a first
-//! call that is not a field read saves nothing, and a first field read saves on a Document and refuses elsewhere.
+//! New() of the part, Value() of a part field), the route (OpenNew then a SetValue that inserts the row; OpenNew + New()
+//! and the same SetValue; OpenEdit on the stored host and a SetValue) and the rows of the part table, and BC gives the same
+//! answer on each: those facts are not gated, but for one row state. Rows that match the link may be any number, with or
+//! without others (*_MatchRow_*, *_Match2_*, *_MatchMany_*, *_OtherAndMatchRow_*); without a matching row, the cells hold
+//! only rows sorting after the linked value (*_OtherRows_*), so a table whose rows all miss the link and include one sorting
+//! before it keeps main's path (`measured_rows`).
 //!
-//! The rows of the part table are a fact too (`measured_rows`): the cells hold it empty, holding two rows of another
-//! document (all calls and routes), one row that matches the link (Visible(), First(), New() and Value() after OpenEdit),
-//! or that row and two rows of a document sorting before the linked value (Value() after OpenEdit). Any other
-//! row state keeps main's path.
+//! Not served, because the runner stops before the part call and so takes main's path there: OpenNew + New(), where main's
+//! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
+//! and a matching row after OpenNew, where main refuses a new unsaved host whose part shows rows of the blank key.
+//!
+//! The part's area decides: the same part in the FactBoxes saves nothing at Visible() and Close saves the edit
+//! (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is required by equality
+//! (`linked_part_call_saves`), and a shape outside it keeps main's path: in `first_part_access` a first call that is not a
+//! field read saves nothing, and a first field read saves on a Document and refuses elsewhere.
 //!
 //! The host and part tables must read line for line as the probe's (`tables_are`): their trigger bodies and field properties
 //! decide what the save writes and logs, and a failing, writing or otherwise different trigger is no cell, so it keeps main's
@@ -34,13 +35,6 @@ use super::pinned_shape::{PartStep, PinnedPart, TestCall, trace_log_routine};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
-/// A route of the cells: how the test opened the host and typed its edit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Route {
-    OpenNew,
-    OpenEdit,
-}
-
 impl Session {
     /// Whether call `m` on `target` of part `child` (on the part itself when `target` is `None`) is a first call corpus PR
     /// 2245 measures saving the edit of `host`, every fact the cells hold by equality:
@@ -49,7 +43,7 @@ impl Session {
     ///   `first_part_access`'s pinned save (corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue), so it is not taken here;
     /// - the host: a ListPlus, a Card or a Document, opened by the test, not modally and not as a lookup; the calls on it and
     ///   its part since it opened are one SetValue of a field control, with no database write between the calls
-    ///   (`linked_route`); its edit is that one Text field outside the key
+    ///   (`measured_steps`); its edit is that one Text field outside the key
     ///   (`one_text_field_edited`); its Rec has no filter and no marks;
     /// - the two tables: line for line those of the probe, the trigger bodies and field properties included (`tables_are`);
     /// - the host page: no trigger, groups, fields of Rec without a trigger and this one part, no property but
@@ -58,7 +52,7 @@ impl Session {
     ///   entry `PartField = field(HostKey)` from the first field of the part's key to the host table's one key field, with no
     ///   SubPageView and no Provider (`key_link`);
     /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber, showing fields of Rec
-    ///   without a trigger (`part_pages_are`); its rows, the route and the call as one of the row cells (`measured_rows`).
+    ///   without a trigger (`part_pages_are`); its rows as a row cell holds them (`measured_rows`).
     pub(super) fn linked_part_call_saves(
         &mut self,
         host: &St,
@@ -84,12 +78,9 @@ impl Session {
             Some((true, mode @ (PageMode::New | PageMode::Edit), false, false)) => mode,
             _ => return Ok(false),
         };
-        if !measured_call || !host.borrow().hidden_parts.is_empty() {
+        if !measured_call || !host.borrow().hidden_parts.is_empty() || !self.measured_steps(host, child, mode) {
             return Ok(false);
         }
-        let Some(route) = self.linked_route(host, child, mode) else {
-            return Ok(false);
-        };
         let host_key_field = {
             let hrec = self.page_rec(host);
             let t = self.table(&hrec)?;
@@ -151,55 +142,32 @@ impl Session {
             return Ok(false);
         }
         let linked = hrec.borrow().fields[host_key_field].clone();
-        self.measured_rows(child, doc_field, &linked, m, route)
+        self.measured_rows(child, doc_field, &linked)
     }
 
     /// Whether the rows of the part table (`doc_field` is its link field, `linked` the host's key value) are those of a cell
-    /// that measures call `m` (`Value` is the field read) on `route`, corpus PRs 2245 and 2508:
-    /// - no row, or two rows of one other document that sorts after `linked` (`*_Linked_*_OtherRows_*`): every call and
-    ///   route;
-    /// - one row that matches the link (`*_MatchRow_*`): Visible(), First(), New() and Value(), after OpenEdit;
-    /// - that row and two rows of one other document that sorts before `linked` (`*_OtherAndMatchRow_*`): Value() after
-    ///   OpenEdit.
-    fn measured_rows(
-        &mut self,
-        child: &St,
-        doc_field: usize,
-        linked: &Value,
-        m: PageMethod,
-        route: Route,
-    ) -> Result<bool, Signal> {
+    /// of corpus PRs 2245, 2508 and 2723: some row matches the link, or every row sorts after `linked` (none at all
+    /// included).
+    fn measured_rows(&mut self, child: &St, doc_field: usize, linked: &Value) -> Result<bool, Signal> {
         let prec = self.page_rec(child);
         if prec.borrow().temporary {
             return Ok(false);
         }
-        let table = self.table(&prec)?.object as usize;
-        let rows = self.stored_rows(table)?;
-        let (matching, others): (Vec<_>, Vec<_>) = rows
-            .iter()
-            .partition(|r| Self::same_values(std::slice::from_ref(&r[doc_field]), std::slice::from_ref(linked)));
-        let other_side = match others.as_slice() {
-            [] => None,
-            [a, b] if Self::same_values(std::slice::from_ref(&a[doc_field]), std::slice::from_ref(&b[doc_field])) => {
-                Some(ops::compare(&a[doc_field], linked)?.is_lt())
+        let table = self.table(&prec)?.object;
+        let every_row = Rc::new(RefCell::new(self.fresh_record(table, false)));
+        let rows = self.gate_read(|s| s.view_rows(&every_row, usize::MAX))?;
+        let mut all_after = true;
+        for row in &rows {
+            if Self::same_values(std::slice::from_ref(&row[doc_field]), std::slice::from_ref(linked)) {
+                return Ok(true);
             }
-            _ => return Ok(false),
-        };
-        Ok(match (matching.len(), other_side) {
-            (0, None | Some(false)) => true,
-            (1, None) => {
-                matches!(
-                    m,
-                    PageMethod::Visible | PageMethod::First | PageMethod::New | PageMethod::Value
-                ) && route == Route::OpenEdit
-            }
-            (1, Some(true)) => m == PageMethod::Value && route == Route::OpenEdit,
-            _ => false,
-        })
+            all_after &= ops::compare(&row[doc_field], linked)?.is_gt();
+        }
+        Ok(all_after)
     }
 
-    /// The route of corpus PR 2245 the test's calls on `host` and its part `child` since the host opened follow, the running
-    /// call on the part last:
+    /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PR 2245
+    /// measures, the running call on the part last:
     /// - OpenNew, then one SetValue of a field control of the host, which inserted the row OpenNew started
     ///   (`*_Linked_OpenNew_*`: `PageMode::New`, `draft_from_open`);
     /// - OpenEdit on the stored host, then that SetValue (`*_Linked_OpenEdit_HostRow_*`: `PageMode::Edit` on a row neither
@@ -208,8 +176,10 @@ impl Session {
     ///
     /// No call raised, and the test wrote nothing to the database between two calls (`part_steps` is `None` then). Reads of
     /// the part's own controls are no step; any other call, a host read among them, is one.
-    fn linked_route(&self, host: &St, child: &St, mode: PageMode) -> Option<Route> {
-        let steps = Self::part_steps(child)?;
+    fn measured_steps(&self, host: &St, child: &St, mode: PageMode) -> bool {
+        let Some(steps) = Self::part_steps(child) else {
+            return false;
+        };
         let (from_open, from_new) = (host.borrow().draft_from_open, host.borrow().draft_from_new);
         let failed = host.borrow().tree_calls.iter().any(|c| c.failed);
         let field_write = |c: &TestCall| {
@@ -221,11 +191,11 @@ impl Session {
             _ => steps.as_slice(),
         };
         let route = match (before, mode) {
-            ([PartStep::Host(w)], PageMode::New) if from_open && !from_new && field_write(w) => Route::OpenNew,
-            ([PartStep::Host(w)], PageMode::Edit) if !from_open && !from_new && field_write(w) => Route::OpenEdit,
-            _ => return None,
+            ([PartStep::Host(w)], PageMode::New) => from_open && !from_new && field_write(w),
+            ([PartStep::Host(w)], PageMode::Edit) => !from_open && !from_new && field_write(w),
+            _ => false,
         };
-        (!failed).then_some(route)
+        route && !failed
     }
 }
 

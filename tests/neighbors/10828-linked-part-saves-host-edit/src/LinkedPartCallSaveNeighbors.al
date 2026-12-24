@@ -1,10 +1,11 @@
-// Neighbors of al-runner issue 10828 (corpus PR 2245, pages/parts/LinkedPartCallSavesHostEdit.al): on a TestPage that holds
-// an unsaved edit of its stored row, the first call on its one ListPart, linked to the host's key by SubPageLink, saves the
-// edit (`linked_part_saves_host_edit.rs`). Served_* are shapes the probe measures; Kept_* change one fact the probe holds
-// fixed and keep main's path: the host and part tables must read line for line as the probe's (its trigger bodies and field
-// properties included), so a host table with a failing, writing or extra field, or a part table with a trigger, keeps main's
-// path. The row states of corpus PR 2508 are served only on the calls and routes its cells take, and a log or a `Show` that
-// declares other types than the probe's keeps main's path. Each test fails on purpose with its trace, so the table shows what both binaries did.
+// Neighbors of al-runner issue 10828 (corpus PRs 2245, 2508 and 2723, pages/parts/LinkedPartCallSavesHostEdit.al): on a
+// TestPage that holds an unsaved edit of its stored row, the first call on its one ListPart, linked to the host's key by
+// SubPageLink, saves the edit (`linked_part_saves_host_edit.rs`). Served_* are shapes the probes measure; Kept_* change one
+// fact the probes hold fixed and keep main's path: the host and part tables must read line for line as the probe's (its
+// trigger bodies and field properties included), so a host table with a failing, writing or extra field, or a part table with
+// a trigger, keeps main's path. Any number of rows matching the link is served; a table whose rows all miss it and include
+// one sorting before the key value keeps main's path, and so does a log or a `Show` that declares other types than the
+// probe's. Each test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51700 "NB LPS Host"
 {
@@ -1651,7 +1652,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_OtherDocRow()
+    procedure Served_Card_OpenEdit_OneOtherRow_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -1921,7 +1922,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_OpenEdit_MatchRow_PartEditable()
+    procedure Served_Card_OpenEdit_MatchRow_PartEditable()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -1939,7 +1940,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_OpenEdit_MatchRow_PartLast()
+    procedure Served_Card_OpenEdit_MatchRow_PartLast()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -1957,7 +1958,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_TwoMatchRows()
+    procedure Served_Card_OpenEdit_TwoMatchRows_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -1995,7 +1996,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_TwoOtherDocs()
+    procedure Served_Card_OpenEdit_TwoOtherDocs_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -2014,7 +2015,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_ThreeOtherRows()
+    procedure Served_Card_OpenEdit_ThreeOtherRows_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -2034,7 +2035,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_OtherAndMatchRow_PartVisible()
+    procedure Served_Card_OpenEdit_OtherAndMatchRow_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
@@ -2167,6 +2168,47 @@ codeunit 51740 "NB LPS Tests"
         R := 'read ' + Format(P.Lines.Visible());
         asserterror P.Close();
         R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Served_Card_OpenEdit_SeventyMatchRows_PartLast()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+        i: Integer;
+    begin
+        Initialize();
+        AddHost();
+        for i := 1 to 70 do
+            AddLine('H1', i);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Last()) + ' ' + Log.Take() + Rows();
+        R += ' shown ' + P.Lines."Line No.".Value() + ' ' + Log.Take();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OtherRowsBothSides()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+        i: Integer;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('A', 10000);
+        AddLine('X9', 10000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
         Error('trace: %1', R);
     end;
 
@@ -2532,7 +2574,7 @@ codeunit 51782 "NB LPS Row 3 Tests"
     end;
 
     [Test]
-    procedure Kept_Card_OtherAfterAndMatchRow()
+    procedure Served_Card_OpenEdit_OtherAfterAndMatchRow_ColumnValue()
     var
         P: TestPage "NB LPS Card";
         R: Text;
