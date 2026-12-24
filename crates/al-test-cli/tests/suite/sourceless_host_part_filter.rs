@@ -8,8 +8,8 @@ const ASSERT: &str = include_str!("../../../../tests/neighbors/11239-part-filter
 const OBJECTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Objects.al");
 const TESTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Tests.al");
 
-/// One codeunit per refusal: each makes one call, or starts from one state, that the gates (`measured_reread`, `served`,
-/// and the limit after a served filter) refuse.
+/// The extra codeunits: one per refusal of the gates (`measured_reread`, `served`, and the limit after a served filter),
+/// each making one call or starting from one state they refuse, and `NB SL Assert Equals`, which is served.
 const FILTER_AT_OPEN: &str = r#"
 codeunit 79792 "NB SL Previous After"
 {

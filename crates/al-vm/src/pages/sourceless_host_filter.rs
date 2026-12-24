@@ -239,7 +239,7 @@ fn unfailed_steps(st: &St) -> Option<Vec<PartStep>> {
 
 /// Whether `steps` (the test's calls since the open, the running one last, value reads left out) are a start of the cells'
 /// calls: an action, a filter, First (which found a row) and Next until No, the second action, a filter, then an optional
-/// SetCurrentKey or Ascending, then First and one Next. Without one, First and Next until No. `Some(key)` names that key or order call when there is one.
+/// SetCurrentKey or Ascending, then First and at most one Next. Without one, First, then any Next up to the No. `Some(key)` names that key or order call when there is one.
 fn measured_calls(steps: &[PartStep]) -> Option<Option<Ordered>> {
     use PageMethod as M;
     use PartStep::{Own, OwnNo};
