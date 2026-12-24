@@ -985,6 +985,14 @@ codeunit 53832 "NB9 S23"
         Host."Ref".Lookup();
         if not Seen.Take() then
             Error('the lookup page did not open');
+        if not HostRow.Get('N1') then
+            Error('the new row was not stored');
+        if HostRow.Note <> '' then
+            Error('the value was saved before the close');
+        Host.Close();
+        HostRow.Get('N1');
+        if HostRow.Note <> 't' then
+            Error('the value was not saved');
     end;
 
     [ModalPageHandler]
@@ -1159,5 +1167,220 @@ codeunit 53835 "NB9 S26"
     local procedure OnWorkSubscriber()
     begin
         Host.Editable();
+    end;
+}
+
+codeunit 53836 "NB9 S27"
+{
+    Subtype = Test;
+    EventSubscriberInstance = Manual;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host S List";
+        Work: Codeunit "NB9 Work";
+        Other: TestPage "NB9 Other S List";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Callee_EventRunsPageOnItsTrap()
+    var
+        Rel: Record "NB9 Rel s2";
+        TempRel: Record "NB9 Rel tmp";
+        HostRow: Record "NB9 Host S";
+    begin
+        Seen.Take();
+        Rel.DeleteAll();
+        HostRow.DeleteAll();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Alt := 'A1';
+        Rel.Sec := 'S1';
+        Rel.Short := 'H1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."No.".SetValue('N1');
+        BindSubscription(this);
+        Host."Ref".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+        if HostRow.Count() <> 0 then
+            Error('Lookup() stored the row');
+        Host.Close();
+        if HostRow.Count() <> 1 then
+            Error('the typed row was not stored at the close');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look s2")
+    begin
+        Seen.Mark(true);
+        Work.Raise();
+        LookupPage.Close();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB9 Work", 'OnWork', '', false, false)]
+    local procedure OnWorkSubscriber()
+    begin
+        Other.Trap();
+        Page.Run(Page::"NB9 Other S List");
+        if Other."No.".Value() <> '' then;
+        Other.Close();
+    end;
+}
+
+codeunit 53837 "NB9 S28"
+{
+    Subtype = Test;
+    EventSubscriberInstance = Manual;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host S List";
+        Work: Codeunit "NB9 Work";
+        Other: TestPage "NB9 Other S List";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Callee_EventLeavesItsTrappedPageOpen()
+    var
+        Rel: Record "NB9 Rel s2";
+        TempRel: Record "NB9 Rel tmp";
+        HostRow: Record "NB9 Host S";
+    begin
+        Seen.Take();
+        Rel.DeleteAll();
+        HostRow.DeleteAll();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Alt := 'A1';
+        Rel.Sec := 'S1';
+        Rel.Short := 'H1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."No.".SetValue('N1');
+        BindSubscription(this);
+        Host."Ref".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look s2")
+    begin
+        Seen.Mark(true);
+        Work.Raise();
+        LookupPage.Close();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB9 Work", 'OnWork', '', false, false)]
+    local procedure OnWorkSubscriber()
+    begin
+        Other.Trap();
+        Page.Run(Page::"NB9 Other S List");
+    end;
+}
+
+codeunit 53838 "NB9 S29"
+{
+    Subtype = Test;
+    EventSubscriberInstance = Manual;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host S List";
+        Work: Codeunit "NB9 Work";
+        Other: TestPage "NB9 Other S List";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Callee_EventSetsOnItsTrappedPage()
+    var
+        Rel: Record "NB9 Rel s2";
+        TempRel: Record "NB9 Rel tmp";
+        HostRow: Record "NB9 Host S";
+    begin
+        Seen.Take();
+        Rel.DeleteAll();
+        HostRow.DeleteAll();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Alt := 'A1';
+        Rel.Sec := 'S1';
+        Rel.Short := 'H1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        Host."No.".SetValue('N1');
+        BindSubscription(this);
+        Host."Ref".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look s2")
+    begin
+        Seen.Mark(true);
+        Work.Raise();
+        LookupPage.Close();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB9 Work", 'OnWork', '', false, false)]
+    local procedure OnWorkSubscriber()
+    begin
+        Other.Trap();
+        Page.Run(Page::"NB9 Other S List");
+        Other.Note.SetValue('x');
+        Other.Close();
+    end;
+}
+
+codeunit 53839 "NB9 S30"
+{
+    Subtype = Test;
+    EventSubscriberInstance = Manual;
+
+    var
+        Seen: Codeunit "NB9 Seen";
+        Host: TestPage "NB9 Host S List";
+        Work: Codeunit "NB9 Work";
+        Other: TestPage "NB9 Other S List";
+
+    [Test]
+    [HandlerFunctions('Handle')]
+    procedure Callee_EventSetsHost_UntouchedNewRow()
+    var
+        Rel: Record "NB9 Rel s2";
+        TempRel: Record "NB9 Rel tmp";
+        HostRow: Record "NB9 Host S";
+    begin
+        Seen.Take();
+        Rel.DeleteAll();
+        HostRow.DeleteAll();
+        Rel.Init();
+        Rel."No." := 'R1';
+        Rel.Alt := 'A1';
+        Rel.Sec := 'S1';
+        Rel.Short := 'H1';
+        Rel.Insert(false);
+        Host.OpenEdit();
+        BindSubscription(this);
+        Host."Ref".Lookup();
+        if not Seen.Take() then
+            Error('the lookup page did not open');
+    end;
+
+    [ModalPageHandler]
+    procedure Handle(var LookupPage: TestPage "NB9 Look s2")
+    begin
+        Seen.Mark(true);
+        Work.Raise();
+        LookupPage.Close();
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB9 Work", 'OnWork', '', false, false)]
+    local procedure OnWorkSubscriber()
+    begin
+        Host.Note.SetValue('t');
     end;
 }

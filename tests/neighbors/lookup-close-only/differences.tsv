@@ -32,3 +32,7 @@ NB9 S18::Target_TemporaryTable	ASSUMED relation-lookup-close-only (corpus PR 234
 NB9 S20::Callee_EventCounts	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventCounted_NewTypedKey)
 NB9 S21::Callee_EventReadsHost_NewRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventReadsTestPage_NewTypedKey)
 NB9 S22::Callee_EventSetsHost_StoredRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_Stored)
+NB9 S08::Field_NotBlank_NewTypedKey	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Prop_NotBlankRef_NewTypedKey)
+NB9 S09::Field_NotBlank_NewUntouched	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Prop_NotBlankRef_NewTypedKey)
+NB9 S23::Callee_EventSetsHost_NewRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
+NB9 S27::Callee_EventRunsPageOnItsTrap	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_RunsPageOnItsTrap_NewTypedKey)

@@ -62,7 +62,7 @@ impl Session {
     /// stored row holds no unsaved change. A new row with an unsaved value has a typed key (:6804
     /// HV_NoteValidate_NoteTypedBeforeLookup types another field after it). Without one the runner is not served: BC stores
     /// the blank-key row on an empty table at the typing (Typed_Note_HostEmpty, `typed` = `host=,`), which the runner does not,
-    /// and when it stores such a row differs with the other rows (Typed_Note_HostRows2, Typed_FourFields_HostRows2).
+    /// and with other rows BC stores one only after several fields (Typed_Note_HostRows2, Typed_FourFields_HostRows2).
     /// The repeater sets nothing that can disable or lock its fields.
     fn close_only_host_is(&self, st: &St, idx: usize) -> bool {
         if self.relation_host(st) != Some(RelationOrigin::List) || !self.relation_control_plain(st, idx) {
