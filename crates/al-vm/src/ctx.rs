@@ -738,6 +738,9 @@ impl al_builtins::native::Ctx for Session {
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())
     }
+    fn enum_extended(&self, id: u32) -> bool {
+        self.engine.program.objects.enum_extended(id as usize)
+    }
     fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
         let mut members = self.enum_members(id)?;
         self.enum_list_order(id, &mut members, |(v, _)| *v, None);

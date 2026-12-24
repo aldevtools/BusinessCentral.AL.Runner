@@ -436,6 +436,10 @@ pub trait Ctx: FormatCtx {
     fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
         self.enum_members(id)
     }
+    /// Whether an enumextension of the program extends enum object `id`.
+    fn enum_extended(&self, _id: u32) -> bool {
+        false
+    }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {
         Vec::new()
