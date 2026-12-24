@@ -16,6 +16,8 @@ codeunit 50320 "IC Install First"
         OpenRef: Record "IC Open Ref";
         OpenCopy: Record "IC Open Copy";
         Shared: Record "ICD Shared";
+        CopyAlone: Record "IC Copy Alone";
+        Transfer: DataTransfer;
     begin
         Checked.Id := 1;
         Checked.Day := Today();
@@ -32,6 +34,11 @@ codeunit 50320 "IC Install First"
         if OtherPart.Insert() then;
         CopySource.Id := 1;
         if CopySource.Insert() then;
+        CopySource.Id := 2;
+        if CopySource.Insert() then;
+        Transfer.SetTables(Database::"IC Copy Source", Database::"IC Copy Alone");
+        Transfer.AddFieldValue(CopySource.FieldNo(Id), CopyAlone.FieldNo(Id));
+        Transfer.CopyRows();
         OpenWritten.Id := 1;
         if OpenWritten.Insert() then;
         SubscriberRows.Id := 1;

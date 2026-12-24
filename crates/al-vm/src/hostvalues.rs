@@ -503,6 +503,23 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
     })
 }
 
+/// Writes `values` (field id, value) into a row of `t`. Returns what they replaced.
+fn write_fields(t: &al_data::TableDef, row: &mut [Value], values: &[(u32, Value)]) -> Replaced {
+    let mut replaced = Vec::new();
+    for (id, v) in values {
+        if let Some(i) = position_of(t, *id) {
+            replaced.push((i, std::mem::replace(&mut row[i], v.clone())));
+        }
+    }
+    replaced
+}
+
+/// `SystemCreatedAt` and `SystemModifiedAt` of a row `DataTransfer.CopyRows` writes: the time of the call, one value for
+/// the rows of one call (assumption `install-stamps-at-the-statement`). The user fields are not measured and stay blank.
+pub(crate) fn stamp_copied_row(t: &al_data::TableDef, row: &mut [Value], at: &Value) {
+    write_fields(t, row, &[(SYSTEM_CREATED_AT, at.clone()), (SYSTEM_MODIFIED_AT, at.clone())]);
+}
+
 impl Session {
     /// `SystemCreatedAt/By` and `SystemModifiedAt/By` of a row the platform inserts: the clock and
     /// the user's security id, the same instant in both pairs (corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp).
@@ -601,14 +618,12 @@ impl Session {
     /// Writes system fields only (`values` by id): never RelationFieldNo (field 22), so no mark is at stake
     /// (`relation_field_no_readers::al_write`); `unstamp` gives back the same fields.
     fn write_stamps(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec, values: &[(u32, Value)]) -> Replaced {
-        let mut replaced = Vec::new();
-        for (id, v) in values {
-            if let Some(i) = position_of(t, *id) {
-                let old = std::mem::replace(&mut rec.borrow_mut().fields[i], v.clone());
-                replaced.push((i, old));
-            }
-        }
-        replaced
+        write_fields(t, &mut rec.borrow_mut().fields, values)
+    }
+
+    /// The stamp of one `DataTransfer.CopyRows` call: every row it writes gets it ([`stamp_copied_row`]).
+    pub(crate) fn copy_stamp(&mut self) -> Value {
+        datetime_of_unix_millis(self.stamp_millis())
     }
 
     /// Gives back what `stamp_*` replaced, for a write the store refused.

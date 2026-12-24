@@ -155,10 +155,23 @@ impl OtherOpens {
         Some(marks)
     }
 
+    /// The tables the install run copied rows into, for the baseline's file.
+    pub fn copied_into(engine: &Engine) -> BTreeSet<u32> {
+        let facts = engine.install_facts.get();
+        facts.map(|f| f.copied_into.lock().expect("one thread").clone()).unwrap_or_default()
+    }
+
     /// The marks a baseline of the file followed.
-    pub fn restore(engine: &Engine, lowered: &Lowered, order: MethodOrder, marks: &BTreeSet<u32>) {
+    pub fn restore(
+        engine: &Engine,
+        lowered: &Lowered,
+        order: MethodOrder,
+        marks: &BTreeSet<u32>,
+        copied_into: &BTreeSet<u32>,
+    ) {
         crate::install::ensure_facts(engine, lowered, order);
         if let Some(facts) = engine.install_facts.get() {
+            facts.copied_into.lock().expect("one thread").extend(copied_into);
             let _ = facts.company_triggers_marks.set(marks.clone());
         }
     }

@@ -56,6 +56,8 @@ pub struct BaselineRun {
     /// The tables `install-company-triggers-all-apps` marks, followed from what the install code wrote
     /// (`company_open_marks::OtherOpens::finish`; `InstallFacts::company_triggers_marks`).
     pub company_triggers_marks: Option<BTreeSet<u32>>,
+    /// The tables the install run copied rows into (`InstallFacts::copied_into`).
+    pub copied_into: BTreeSet<u32>,
     /// The install code read a resource file (`Engine::resources_read`, set while it ran): an entry with resource files of
     /// its own is then not run, whether this baseline ran for the request or was kept (al-runner issues 5635, 8206).
     pub read_resources: bool,
@@ -567,6 +569,7 @@ pub fn run_traced_halting(
         entered,
         login: Vec::new(),
         company_triggers_marks,
+        copied_into: crate::company_open_marks::OtherOpens::copied_into(engine),
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }

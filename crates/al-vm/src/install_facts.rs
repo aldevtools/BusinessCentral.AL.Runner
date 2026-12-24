@@ -6,6 +6,7 @@ use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT, datet
 use crate::{OpenedByOthers, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_data::memory::MemStore;
 use al_data::{AccessContext, Scan, Store, TableDef};
@@ -29,6 +30,8 @@ pub struct InstallFacts {
     /// an install routine whose order against another one of its app and part is not pinned. A read of one of them of a
     /// row install code wrote is refused.
     pub stamp_order: std::collections::HashMap<usize, String>,
+    /// The tables the install run copied rows into with `DataTransfer.CopyRows`; the baseline's file keeps them.
+    pub copied_into: Arc<std::sync::Mutex<std::collections::BTreeSet<u32>>>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
     /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
@@ -90,6 +93,26 @@ impl Session {
         }
     }
 
+    /// `DataTransfer.CopyRows` wrote rows of table object `object` in install code.
+    pub(crate) fn note_copied_rows(&self, object: u32) {
+        if let Some(facts) = self.engine.install_facts.get() {
+            facts.copied_into.lock().expect("one thread").insert(object);
+        }
+    }
+
+    /// Marks a read of an install stamp of a row of table object `object`. Where install routines of one app and part
+    /// write the table, or `DataTransfer.CopyRows` did, the value also rests on the stamp being the time of its statement.
+    fn mark_install_stamp(&self, object: u32) {
+        self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+        let Some(facts) = self.engine.install_facts.get() else {
+            return;
+        };
+        let several = facts.row_order.contains_key(&(object as usize));
+        if several || facts.copied_into.lock().expect("one thread").contains(&object) {
+            self.assume_of_install(Assumption::InstallStampsAtTheStatement);
+        }
+    }
+
     /// The install code whose stamps a read of this session marks: none in install code itself.
     fn install_run_before(&self) -> Option<InstallRun> {
         (self.events.event_stats.login.get().install_run).filter(|_| !self.install_scope)
@@ -108,7 +131,7 @@ impl Session {
             return;
         };
         if (from..=end).contains(at) && t.is_some_and(|t| is_stamp(t, pos)) {
-            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+            self.mark_install_stamp(table);
         }
     }
 
@@ -119,13 +142,29 @@ impl Session {
         };
         let stamps: Vec<usize> = fields.filter(|&pos| is_stamp(t, pos)).collect();
         if holds_install_stamp(&self.store, cx, t, &stamps, run) {
-            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+            self.mark_install_stamp(t.object);
+        }
+    }
+
+    /// What a record method on `rec` marks of what install code left: the assumptions of the table's install rows, and
+    /// the stamps its filters and its key read.
+    pub(crate) fn note_install_left(
+        &mut self,
+        method: RecordOp,
+        t: &TableDef,
+        rec: &std::rc::Rc<std::cell::RefCell<RecordState>>,
+    ) {
+        if !rec.borrow().temporary {
+            self.install_assumed(t.object);
+        }
+        if method != RecordOp::Next {
+            self.note_install_stamps_scanned(t, rec);
         }
     }
 
     /// The same for a record method over the rows of `rec`: its filters and its key decide which rows it finds, and in
     /// which order.
-    pub(crate) fn note_install_stamps_scanned(&mut self, t: &TableDef, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>) {
+    fn note_install_stamps_scanned(&mut self, t: &TableDef, rec: &std::rc::Rc<std::cell::RefCell<RecordState>>) {
         let Some(run) = self.install_run_before() else {
             return;
         };
@@ -141,7 +180,7 @@ impl Session {
         if let Ok(cx) = self.cx_for(rec, t)
             && holds_install_stamp(self.store_of(rec).0, &cx, t, &stamps, run)
         {
-            self.assume_of_install(Assumption::InstallLogsInBeforeTests);
+            self.mark_install_stamp(t.object);
         }
     }
 }

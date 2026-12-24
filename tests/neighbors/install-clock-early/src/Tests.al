@@ -239,6 +239,38 @@ codeunit 50330 "IC Clock Tests"
     end;
 
     [Test]
+    procedure CopyRowsAlone_StampsAreSet()
+    var
+        Row: Record "IC Copy Alone";
+    begin
+        Row.Get(1);
+        if (Row.SystemCreatedAt = 0DT) or (Row.SystemModifiedAt <> Row.SystemCreatedAt) then
+            Error('created %1, modified %2', Row.SystemCreatedAt, Row.SystemModifiedAt);
+    end;
+
+    [Test]
+    procedure CopyRowsAlone_RowsOfOneCallShareTheStamp()
+    var
+        First: Record "IC Copy Alone";
+        Second: Record "IC Copy Alone";
+    begin
+        First.Get(1);
+        Second.Get(2);
+        if (First.SystemCreatedAt = 0DT) or (First.SystemCreatedAt <> Second.SystemCreatedAt) then
+            Error('first %1, second %2', First.SystemCreatedAt, Second.SystemCreatedAt);
+    end;
+
+    [Test]
+    procedure CopyRowsAlone_FilteredByStamp()
+    var
+        Row: Record "IC Copy Alone";
+    begin
+        Row.SetFilter(SystemCreatedAt, '<>%1', 0DT);
+        if Row.Count() <> 2 then
+            Error('%1 rows with a stamp', Row.Count());
+    end;
+
+    [Test]
     procedure TwoSubscribersOfOneCodeunit_First_CreatedAt()
     var
         Row: Record "IC Pair One";

@@ -1954,7 +1954,8 @@ fn adopt_baseline(
     b: &crate::baseline::BaselineRun,
 ) {
     if let Some(marks) = &b.company_triggers_marks {
-        crate::company_open_marks::OtherOpens::restore(engine, lowered, opts.perturb.install_order, marks);
+        let order = opts.perturb.install_order;
+        crate::company_open_marks::OtherOpens::restore(engine, lowered, order, marks, &b.copied_into);
     }
     if let Some(e) = Arc::get_mut(engine) {
         e.unseeded = b.engine_unseeded();

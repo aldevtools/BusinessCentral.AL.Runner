@@ -165,15 +165,14 @@ query 50340 "IC Max Created"
     }
 }
 
-// The login the install code read from the three tables that show it.
-table 50342 "IC Login Seen"
+// Written by one install routine only, through DataTransfer.CopyRows.
+table 50342 "IC Copy Alone"
 {
     fields
     {
         field(1; Id; Integer) { }
-        field(2; "Active Session Login"; DateTime) { }
-        field(3; "Session Login"; DateTime) { }
-        field(4; "Server Active"; DateTime) { }
+        field(2; Day; Date) { }
+        field(3; Work; Date) { }
     }
     keys { key(PK; Id) { } }
 }
