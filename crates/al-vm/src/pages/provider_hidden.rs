@@ -646,7 +646,7 @@ impl Session {
         for (i, c) in Self::open_parts_with_hidden(st) {
             // A sourceless part hidden at the open: whether it has shown from the open to this action
             // (`no_source_part_row_triggers.rs`).
-            if !self.has_source(&c) && c.borrow().seen_visible {
+            if !self.has_source(&c) && !self.runs_record_triggers(&c) && c.borrow().seen_visible {
                 let visible = matches!(self.control_visible(st, i), Ok(true));
                 c.borrow_mut().seen_visible = visible;
             }
@@ -826,7 +826,7 @@ impl Session {
         }
         for (i, c) in parts {
             let hidden = st.borrow().hidden_parts.iter().any(|(_, h)| Rc::ptr_eq(h, c));
-            if opening && hidden && !self.has_source(c) {
+            if opening && hidden && !self.has_source(c) && !self.runs_record_triggers(c) {
                 let visible = matches!(self.control_visible(st, *i), Ok(true));
                 c.borrow_mut().seen_visible = visible;
             }

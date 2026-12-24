@@ -163,27 +163,6 @@ codeunit 79944 "NSP Sib Triggers"
         Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
         Doc.Close();
     end;
-}
-codeunit 79915 "NSP Check"
-{
-    procedure SeedRows()
-    var
-        Row: Record "NSP Row";
-    begin
-        Row.DeleteAll();
-        Row."No." := 'R1';
-        Row.Message := 'Hello from R1';
-        Row.Insert();
-        Row."No." := 'R2';
-        Row.Message := 'Hello from R2';
-        Row.Insert();
-    end;
-
-    procedure Expect(Actual: Variant; Expected: Variant)
-    begin
-        if Format(Actual) <> Format(Expected) then
-            Error('Expected %1, found %2.', Expected, Actual);
-    end;
 
     // No cell has a host Update beside the part's ask: refused in both orders.
     [Test]
@@ -210,5 +189,26 @@ codeunit 79915 "NSP Check"
         Doc.HostUpdateThenAsk.Invoke();
         Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R1');
         Doc.Close();
+    end;
+}
+codeunit 79915 "NSP Check"
+{
+    procedure SeedRows()
+    var
+        Row: Record "NSP Row";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'R1';
+        Row.Message := 'Hello from R1';
+        Row.Insert();
+        Row."No." := 'R2';
+        Row.Message := 'Hello from R2';
+        Row.Insert();
+    end;
+
+    procedure Expect(Actual: Variant; Expected: Variant)
+    begin
+        if Format(Actual) <> Format(Expected) then
+            Error('Expected %1, found %2.', Expected, Actual);
     end;
 }

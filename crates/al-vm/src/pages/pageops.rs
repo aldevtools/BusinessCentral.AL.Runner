@@ -1362,7 +1362,9 @@ impl Session {
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
-                if !(method == PageOp::PageSaveRecord) {
+                if method == PageOp::PageSaveRecord {
+                    self.refuse_update_after_row_trigger_ask(st)?;
+                } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {

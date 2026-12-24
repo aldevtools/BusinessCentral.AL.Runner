@@ -327,14 +327,8 @@ fn with_action(body: &str) -> String {
 #[test]
 fn a_host_and_parts_with_row_triggers_are_served() {
     assert_served(PAGES, SIBLINGS, SIB);
-    let trapped = changed_in(
-        SIBLINGS,
-        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
-        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
-    );
     for (label, changed) in [
         ("OpenView", changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();")),
-        ("trapped run", trapped),
         ("card", changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;")),
         ("no host trigger", changed_in(SIBLINGS, HOST_AGR, "}\n\npageextension")),
         (
@@ -346,6 +340,8 @@ fn a_host_and_parts_with_row_triggers_are_served() {
             ),
         ),
         ("action", with_action(HAND_OVER)),
+        ("subform only", changed_in(SIBLINGS, BOX_PART, "")),
+        ("FactBox only", changed_in(SIBLINGS, LINES_PART, "")),
     ] {
         let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
         assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
@@ -358,8 +354,13 @@ fn a_host_and_parts_with_row_triggers_are_served() {
 fn an_update_true_beside_row_triggers_is_served() {
     let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
     assert_served(&saving, SIBLINGS, SIB);
+    let view = changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();");
+    let (outcome, marks) = only_test_in(&saving, &view, SIB);
+    assert_refused_by_the_gate("Update(true) after OpenView", &outcome, &marks);
 }
 
+const BOX_PART: &str = "            part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\");\n            }\n";
+const LINES_PART: &str = "            part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\");\n            }\n";
 const BOX_LINK: &str = "part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
 const LINES_LINK: &str = "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
 const HOST_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension";
@@ -447,6 +448,14 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
         "        addlast(FactBoxes)",
         "        modify(Lines) { Visible = not HideLines; }\n        addlast(FactBoxes)",
     );
+    let after_action = changed_in(&before_action, "trigger OnBeforeAction()", "trigger OnAfterAction()");
+    let trapped_action = changed_in(
+        SIBLINGS,
+        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
+        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
+    );
+    let saved_before = with_action(&format!("CurrPage.SaveRecord();\n                    {HAND_OVER}"));
+    let saved_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.SaveRecord();"));
     let host_update_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.Update(false);"));
     let host_update_before = with_action(&format!("CurrPage.Update(false);\n                    {HAND_OVER}"));
     for (label, changed) in [
@@ -454,6 +463,9 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
         ("first shown by the action", first_shown),
         ("sibling hidden by the action", hidden_sibling),
         ("host update before", host_update_before),
+        ("OnAfterAction", after_action),
+        ("trapped run", trapped_action),
+        ("host SaveRecord before", saved_before),
     ] {
         let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
         assert_refused_by_the_gate(label, &outcome, &marks);
@@ -461,11 +473,16 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
     let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
     let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
     assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);
-    let (outcome, _) = only_test_in(PAGES, &host_update_after, SIB);
-    assert!(
-        matches!(&outcome, Outcome::NotRun(why) if why.contains("beside row triggers")),
-        "host update after: {outcome:?}"
-    );
+    for (label, changed) in [
+        ("host update after", host_update_after),
+        ("host SaveRecord after", saved_after),
+    ] {
+        let (outcome, _) = only_test_in(PAGES, &changed, SIB);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(why) if why.contains("beside row triggers")),
+            "{label}: {outcome:?}"
+        );
+    }
 }
 
 /// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.

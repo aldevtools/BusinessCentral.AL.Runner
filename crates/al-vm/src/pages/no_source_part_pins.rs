@@ -562,6 +562,7 @@ impl Session {
             _ => false,
         };
         let shape = matches!(asked, Some(Asked::Action(_)))
+            && !cell
             && route.is_some_and(|route| {
                 self.measured_shape(part, host, route) || self.row_trigger_shape(part, host, route, save)
             });

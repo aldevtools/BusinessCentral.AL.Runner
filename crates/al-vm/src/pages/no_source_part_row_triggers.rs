@@ -6,7 +6,7 @@
 //! (testpage/parts/NoSrcPartOwnUpdate.al:4229 to :5702, pages 69190 to 69200 in NoSrcPartOwnUpdateSiblingsPages.al). They
 //! agree that the Update adds nothing to any trigger's log, whatever parts stand beside the asking one. The gate checks
 //! the ask and the part, and admits the siblings and hosts those cells have. Not admitted: an empty or two-row sibling,
-//! `const()`, UpdatePropagation (`Sib_P130_*`, where this runner logs other triggers than BC: al-runner issue 11649), and
+//! `const()`, UpdatePropagation (`Sib_P130_*`) and a trapped `Page.Run` (where this runner logs other triggers than BC: al-runner issue 11649), and
 //! counts no cell has (two siblings of one kind, two extension triggers, two link fields).
 //!
 //! A host or sibling Update before the ask is refused here; one after it by
@@ -16,14 +16,13 @@ use al_ir::{self as ir, LinkEntry, PartLink};
 
 use super::code_close_veto::TriggerKind;
 use super::no_source_part_pins::{ROW_TRIGGERS, Route, parts_of};
-use super::page_run_close::PageRunCall::StaticWithRecord;
 use super::*;
 
 impl Session {
     /// Whether the ask of `part` on `host`, opened on `route`, is one the cells measure:
     /// - the ask from an action's OnAction, or from the OnAfterGetCurrRecord a page extension has (`save`: only the latter,
-    ///   on a Document);
-    /// - a Document opened with OpenEdit, OpenView or a trapped Page.Run with a record, or a Card with OpenEdit, over a
+    ///   on a Document after OpenEdit);
+    /// - a Document opened with OpenEdit or OpenView, or a Card with OpenEdit, over a
     ///   table, without OnAfterGetCurrRecord of its own, with one page extension's, without find triggers, an extension's
     ///   OnAfterGetRecord or subscribers, on a stored row without an unsaved edit, the ask not from its OnAfterGetRecord;
     /// - the part a CardPart in the FactBoxes without parts, row triggers or subscriber, added by a page extension, without
@@ -44,14 +43,15 @@ impl Session {
         };
         let asked_from = self.pages.trigger_kinds.last().map(|t| t.kind);
         let document = page_type(host) == "document";
+        // A trapped `Page.Run` has a cell (Sib_All_AGCR_UpdFalse_Trap, :5571) but stays refused: this runner runs the
+        // host's OnAfterGetRecord less often than BC after the action there (al-runner issue 11649).
         let route_measured = match route {
             Route::Edit => document || page_type(host) == "card",
             Route::View => document,
-            Route::Trapped(StaticWithRecord) => document,
             _ => false,
         };
         let from_measured = match asked_from {
-            Some(TriggerKind::AfterGetCurrRecord) => !save || document,
+            Some(TriggerKind::AfterGetCurrRecord) => !save || (document && route == Route::Edit),
             Some(TriggerKind::Action) => !save,
             _ => false,
         };
@@ -72,7 +72,7 @@ impl Session {
         }
         let (shown, hidden) = {
             let h = host.borrow();
-            if h.cursor != Cursor::Row || h.draft || h.dirty || h.updates_asked != 0 {
+            if h.cursor != Cursor::Row || h.draft || h.dirty || h.updates_asked != 0 || h.save_record_called {
                 return false;
             }
             (h.parts.clone(), h.hidden_parts.clone())
@@ -159,7 +159,7 @@ impl Session {
         }
     }
 
-    /// Refuses a `CurrPage.Update` of the host of a part served above, or of another part of it: no cell has one after the
+    /// Refuses a `CurrPage.Update` or `SaveRecord` of the host of a part served above, or of another part of it: no cell has one after the
     /// part's ask.
     pub(in crate::pages) fn refuse_update_after_row_trigger_ask(&self, st: &St) -> Result<(), Signal> {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
