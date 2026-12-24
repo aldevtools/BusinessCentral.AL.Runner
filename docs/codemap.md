@@ -433,6 +433,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
 - `geturl/service_forms.rs`: SOAP, OData and Api cells no web service row names. Entry: `Session::service_object_form`.
 - `geturl/published.rs`: SOAP, OData and Api of an object a web service row names. Entry: `Session::published_service_form`.
+- `delete_mask.rs`: The writes of a table with the global trigger mask 4. Entry: `as_database_write`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: Setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.

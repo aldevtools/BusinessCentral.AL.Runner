@@ -6435,10 +6435,6 @@
 90630 DC_Expression_Empty
 90630 DC_Expression_NoSourceTable_DefaultText
 90630 DC_Expression_NoSourceTable_Procedure
-90667 AllRowCode_OtherForms_Order
-90667 AllRowCode_PrimaryKey_Order
-90667 AllRowCode_SingleDelete_Control
-90667 DatabaseTriggerOnly_Order
 90820 RequestSetCookieObject_InvalidValues
 90952 GLEntry_Read_ByPermissionsProperty
 91000 Mock_GrantPerm
