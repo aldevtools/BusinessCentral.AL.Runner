@@ -1430,17 +1430,17 @@ fn bt_read(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     // A whole read of rendered report content gives its mark (ADR-040 amendment 2026-11-12, A2; `rendered_text`).
     let text = match crate::rendered_text::read_in(a.first(), false, "BigText.Read") {
         Some(read) => read?,
-        None => crate::stream::read_all_text(&mut a[0])?,
+        None => crate::stream_bigtext::read_all_text(&mut a[0])?,
     };
     with_string(&h, |s| *s = text.into());
     Ok(Value::Boolean(true))
 }
 
-/// `Write(OutStream)`: appends the text in the stream's encoding (see `stream::write_bigtext`).
+/// `Write(OutStream)`: appends the text in the stream's encoding (see `stream_bigtext::write_bigtext`).
 fn bt_write(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = string_of(r)?;
     let text = with_string(&h, |s| s.clone());
-    crate::stream::write_bigtext(&mut a[0], &text)?;
+    crate::stream_bigtext::write_bigtext(&mut a[0], &text)?;
     Ok(Value::Null)
 }
 
