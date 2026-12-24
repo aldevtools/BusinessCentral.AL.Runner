@@ -215,7 +215,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 
 - `body.rs`: `Body`, the statements of a routine.
 - `head.rs`: `ObjectHead`, what a pass over all objects reads… Entry: `ObjectHead::of`.
-- `lib.rs`: Typed IR: Program, Object, Routine, Stmt, Expr; app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
+- `lib.rs`: Typed IR: Program, Object, Routine, Stmt, Expr, app facts. Entry: `Program`.
 - `sym.rs`: Symbolic form of an object: the keys. Entry: `ObjKey`.
 - `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.
 
@@ -231,9 +231,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
 - `calcformula.rs`: `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
-- `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
+- `check/` (25 files): Resolves names, member access and calls; files: `check/mod.rs`. Entry: `check_with`.
 - `lib.rs`: Crate root of the semantic model.
-- `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); the file list is in `lower/mod.rs`. Entry: `Lowered`.
+- `lower/` (25 files): Lowers resolved syntax to typed IR (ADR-011); files: `lower/mod.rs`. Entry: `Lowered`.
 - `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
 - `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
 - `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `save_record_names_platform`.
@@ -418,7 +418,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
-- `pages/closed_on_no_row.rs`: A page variable's page closed on no row. Entry: `select_after_close_on_no_row`.
+- `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
