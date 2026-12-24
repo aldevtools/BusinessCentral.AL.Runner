@@ -592,7 +592,7 @@ const HANDS_ON_SRC: &str = "table 50100 Row { fields { field(1; No; Integer) { }
     codeunit 50104 Outer { var K: Codeunit Keeper; procedure Set(V: Integer) begin K.Set(V); end; procedure Get(): Integer begin exit(K.Get()); end; }
     interface IKeep { procedure Set(V: Integer); }
     codeunit 50106 Two { var N: Integer; procedure Set(V: Integer) begin N := V; end; }
-    codeunit 50107 Implements implements IKeep { var N: Integer; procedure Set(V: Integer) begin N := V; end; }
+    codeunit 50107 Keeps implements IKeep { var N: Integer; procedure Set(V: Integer) begin N := V; end; }
     codeunit 50105 Memo { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; }
     codeunit 50103 T { Subtype = Test; var N: Integer; Check: Codeunit Check; Keeper: Codeunit Keeper; Outer: Codeunit Outer; Two: array[2] of Codeunit Two; Any: Interface IKeep;
         [Test] procedure Nothing() begin end;
