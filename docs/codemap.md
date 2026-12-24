@@ -409,7 +409,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
-- `pages/` (185 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/` (189 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -475,7 +475,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (62 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -492,7 +492,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (6 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
+- `reports/` (7 files): Report objects. Files: `dataset_limit.rs` (the `MaximumDatasetSize` row count), `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.

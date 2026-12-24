@@ -824,6 +824,8 @@ pub struct Report {
     /// `ExcelLayoutMultipleDataSheets = true`.
     #[serde(default)]
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit (al-vm `reports/dataset_limit.rs`).
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable (a `var` section of its own).
     #[serde(default)]
     pub declares_globals: bool,
@@ -1840,6 +1842,10 @@ impl Control {
     }
     pub fn trigger(&self, name: &str) -> Option<usize> {
         self.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r)
+    }
+    /// A part control without a SubPageLink, SubPageView or Provider: its part does not follow its host's row.
+    pub fn part_unlinked(&self) -> bool {
+        (self.part_link.as_ref()).is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
     }
 }
 

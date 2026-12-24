@@ -1,0 +1,11 @@
+{
+  "id": "8e3c5b14-2f6a-4d09-b7c1-10829a0b0c05",
+  "name": "Neighbors ListPart caption follow-up",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70320, "to": 70339 }],
+  "dependencies": []
+}
