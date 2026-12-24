@@ -18,7 +18,6 @@ POM Tests I::MS_AfterSet	REFUSED GetLastErrorText(true) of an error raised in a 
 POM Tests I::MS_AfterWrite	ASSUMED open-new-dialog-first-row (corpus PR 2602)
 POM Tests I::MS_BeforeAssign	ASSUMED open-new-dialog-first-row (corpus PR 2602)
 POM Tests I::MS_BeforeRead	ASSUMED open-new-dialog-first-row (corpus PR 2602)
-POM Tests I::MS_BeforeWrite	ASSUMED open-new-dialog-first-row (corpus PR 2602)
 POM Tests I::OE_Nav	ASSUMED open-new-dialog-first-row (corpus PR 2602)
 POM Tests I::OE_Rep	ASSUMED open-new-dialog-first-row (corpus PR 2602)
 POM Tests I::ON_Nav	ASSUMED open-new-dialog-first-row (corpus PR 2602)

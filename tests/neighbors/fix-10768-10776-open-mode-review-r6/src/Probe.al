@@ -219,14 +219,6 @@ codeunit 50100 "POM Tests I"
         Error('OBS %1', Log.Get());
     end;
     [Test]
-    procedure MS_BeforeWrite()
-    var P: TestPage "POM Dlg"; Row: Record "POM Row"; Aux: Record "POM Aux"; I: Integer;
-    begin
-        Clean(); asserterror begin Row."No." := 'R9'; Row.Insert(); P.OpenEdit(); end; S('ret', 'ae');
-        Readers(); S('n', Cnt.Get()); After();
-        Error('OBS %1', Log.Get());
-    end;
-    [Test]
     procedure MS_BeforeRead()
     var P: TestPage "POM Dlg"; Row: Record "POM Row"; Aux: Record "POM Aux"; I: Integer;
     begin
@@ -328,5 +320,34 @@ codeunit 50141 "POM Extra Tests"
     var P: TestPage "POM Enum";
     begin
         Clean(); P.OpenNew(); Error('OBS [%1]', P.E.Value());
+    end;
+}
+
+
+// MS_BeforeWrite has its own codeunit: on main a refused test of `POM Tests I` flags the tests that run after it.
+codeunit 50143 "POM Tests W"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    var Sink: Codeunit "POM Log"; Log: Codeunit "POM Log"; Cnt: Codeunit "POM Count";
+
+    local procedure S(K: Text; V: Variant) begin Sink.S(K, V); end;
+    local procedure Clean()
+    var Row: Record "POM Row"; Typed: Record "POM Typed"; Aux: Record "POM Aux"; Rel: Record "POM Rel";
+    begin
+        Row.DeleteAll(); Typed.DeleteAll(); Aux.DeleteAll(); Rel.DeleteAll();
+        Aux."No." := 'A'; Aux.Insert();
+        Commit(); Log.Reset(); Cnt.Reset(); ClearLastError();
+    end;    local procedure Readers()
+    begin
+        S('text', GetLastErrorText()); S('textx', GetLastErrorText(true)); S('code', GetLastErrorCode());
+    end;    local procedure After() var Aux: Record "POM Aux"; Row: Record "POM Row"; begin S('aux', Aux.Count()); S('rows', Row.Count()); end;
+    [Test]
+    procedure MS_BeforeWrite()
+    var P: TestPage "POM Dlg"; Row: Record "POM Row"; Aux: Record "POM Aux"; I: Integer;
+    begin
+        Clean(); asserterror begin Row."No." := 'R9'; Row.Insert(); P.OpenEdit(); end; S('ret', 'ae');
+        Readers(); S('n', Cnt.Get()); After();
+        Error('OBS %1', Log.Get());
     end;
 }
