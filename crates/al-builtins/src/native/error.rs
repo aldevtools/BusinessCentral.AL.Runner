@@ -58,8 +58,9 @@ pub struct AlError {
 pub struct PageAbort {
     /// `Page <caption> has to close.`
     pub text: String,
-    /// The abort went through a TryFunction call: an `asserterror` around it reads the abort, not the error inside it.
-    pub through_try: bool,
+    /// The abort went past a catcher that is no `asserterror`: an `asserterror` around it reads the abort, not the error
+    /// inside it.
+    pub past_catcher: bool,
 }
 
 /// Where an error was raised ([`AlError::raised_by`]), each part noted by the innermost call while the error has no frame:
@@ -228,14 +229,14 @@ impl AlError {
     }
 
     /// The last error after an `asserterror` caught this error: a page abort answers the error inside it with the code
-    /// `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when it went through
-    /// a TryFunction call first (local BC run for runner PR 10778, cells R_* and T_*). Any other error is unchanged.
+    /// `<class>:TargetInvocation`, or itself (`FormAbort:<class>`, no text for `GetLastErrorText(true)`) when it went past
+    /// another catcher first (local BC runs for runner PR 10778, cells R_*, T_*, A_*, U1_* and G1_*). Any other error is unchanged.
     pub fn caught_by_assert_error(mut self) -> AlError {
         let Some(abort) = self.page_abort.take() else {
             return self;
         };
         let class = self.code.split(':').next().unwrap_or_default();
-        if abort.through_try {
+        if abort.past_catcher {
             self.code = format!("FormAbort:{class}");
             self.message = abort.text;
             self.origin = ErrorOrigin::Redacted(String::new());

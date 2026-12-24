@@ -576,7 +576,7 @@ impl Session {
             self.set_xrec_fields(st, last);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
-        self.new_record_of_draft(st)?;
+        let held = self.new_record_of_draft(st)?;
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
@@ -619,8 +619,10 @@ impl Session {
         // A new row nobody has saved raises OnAfterGetCurrRecord but no OnAfterGetRecord (corpus
         // corpus:"ALT Page Update New Row Test"/OpenNew_TraceIsOneOnAfterGetCurrRecord).
         self.populate_expressions(st)?;
-        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        if !held {
+            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        }
         // Page code that inserts the new row itself (a template step) hands the page the stored row.
         if !existed && !st.borrow().new_row_inserted_by_trigger && self.stored_row(&rec)?.is_some() {
             let mut s = st.borrow_mut();

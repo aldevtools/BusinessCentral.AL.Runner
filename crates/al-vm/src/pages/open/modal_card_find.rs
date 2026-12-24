@@ -1,6 +1,7 @@
 //! The first OnFindRecord call of a card or dialog run modally on a record that names no row (al-runner issue 6924).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// A card with OnFindRecord, run modally with a record that names no stored row (a blank one, with or without a filter),
@@ -19,6 +20,10 @@ impl Session {
             && self.declares(st, "onfindrecord")
             && self.stored_row(&self.page_rec(st))?.is_none()
         {
+            // A dialog asks this without a handed record too, where no card does (runner PR 10778, cells *_R_FindDlg).
+            if !handed && self.dialog_asks_find_equals(st) == Some(true) {
+                assume(Assumption::OpenNewDialogFirstRow);
+            }
             self.nav_find(st, "=")?;
         }
         Ok(())

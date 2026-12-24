@@ -281,7 +281,7 @@ impl Session {
     /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
     fn land_blank_dialog_record(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        let shown = self.dialog_controls_when_held(st)?;
+        let shown = self.dialog_controls_when_held(st, false)?;
         match self.land_on_new_line_staged(st, false) {
             Ok(landing) => {
                 let held = self.dialog_landing_error(st, cause, landing)?;

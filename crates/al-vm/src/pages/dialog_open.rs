@@ -41,9 +41,17 @@ pub enum HeldControls {
     /// What the variables hold.
     #[default]
     Live,
-    /// The dialog holds the error of its landing: these values by control, whatever the variables hold (`note=;oth=` in the
-    /// Var_*Err* cells, where OnOpenPage set both).
-    Blank(Vec<(usize, Value)>),
+    /// The dialog holds the error of its landing: these controls show these values, whatever the page and Rec hold.
+    Blank(Vec<HeldControl>),
+}
+
+/// A control of a dialog that shows what the client held before the failed landing.
+#[derive(Debug, Clone)]
+pub struct HeldControl {
+    idx: usize,
+    shown: Value,
+    /// A record field: it stays until the test writes this control. A page variable is read again at any write.
+    field: bool,
 }
 
 /// The errors of a dialog's OnNewRecord whose fate the cells measure, one class per raiser in the page source.
@@ -96,6 +104,15 @@ fn landing_verdict(class: ErrorClass, route: DialogRoute) -> Verdict {
     }
 }
 
+/// The last error code of an error the open raises (cells K_MH_*, K_AC_*): a `RunModal` aborts the client page, an
+/// action wraps the code.
+fn raised_code(route: DialogRoute, code: &str) -> String {
+    match route {
+        DialogRoute::CreateAction => format!("TestWrapped:{}", code.split(':').next().unwrap_or_default()),
+        _ => "ClientPageAbort:FormAbort".into(),
+    }
+}
+
 impl Session {
     /// The route `st` was opened by; `None`: a route no cell measures.
     fn dialog_route(st: &St) -> Option<DialogRoute> {
@@ -144,33 +161,55 @@ impl Session {
             .then(|| Self::dialog_route(st) == Some(DialogRoute::RunModal))
     }
 
-    /// OnNewRecord of a line `start_draft` starts. When an action with RunPageMode = Create opens a dialog, the table decides what
-    /// an error does: a held one leaves the draft on the page (cells Try_AC_*: `nameE=Yes;set=ok;rows=1`). A failed Get runs
-    /// OnNewRecord once more first (`n0=2`), and the second run decides.
-    pub(super) fn new_record_of_draft(&mut self, st: &St) -> Result<(), Signal> {
+    /// OnNewRecord of a line `start_draft` starts; `true`: an error is held, and no OnAfterGetCurrRecord follows. When an
+    /// action with RunPageMode = Create opens a dialog, the table decides what an error does: a held one leaves the draft on
+    /// the page (cells Try_AC_*: `nameE=Yes;set=ok;rows=1`), and its record fields show what they showed before the run.
+    pub(super) fn new_record_of_draft(&mut self, st: &St) -> Result<bool, Signal> {
         let create_open = st.borrow().before_first_open_row
             && Self::dialog_route(st) == Some(DialogRoute::CreateAction)
             && self.is_source_dialog(st);
         if !create_open {
             return match self.new_record_staged(st)? {
-                Landing::Done => Ok(()),
+                Landing::Done => Ok(false),
                 Landing::StampFailed(e) | Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => {
                     Err(Signal::Error(e))
                 }
             };
         }
-        let shown = self.dialog_controls_when_held(st)?;
+        let shown = self.dialog_controls_when_held(st, true)?;
+        let fresh = self.page_rec(st).borrow().fields.clone();
         let mut landing = self.new_record_staged(st)?;
         if let Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) = &landing
             && ErrorClass::of(e) == Some(ErrorClass::RecordNotFound)
         {
-            assume(Assumption::OpenNewDialogFirstRow);
-            landing = self.new_record_staged(st)?;
+            let first = e.clone();
+            // The second run starts on the draft as the first one found it (`log=N|N|`, cells AC_*_WrGeDlg).
+            self.page_rec(st).borrow_mut().fields = fresh;
+            landing = self.second_run_after_failed_get(st, first)?;
         }
-        if self.dialog_landing_error(st, Cause::Open, landing)? {
+        let held = self.dialog_landing_error(st, Cause::Open, landing)?;
+        if held {
             st.borrow_mut().held_controls = shown;
         }
-        Ok(())
+        Ok(held)
+    }
+
+    /// A create action runs OnNewRecord once more after a failed `Get` (`n0=2`), and `first` stays the last error when that
+    /// run succeeds. A failed `Get` of the second run is held, a `TestField` of it aborts the page (runner PR 10778, cells
+    /// AC_*_OnceDlg, *_GetDlg, *_GeTfDlg). Any other error of it raises `first`, main's answer: an `Error` there left a
+    /// control not editable (cells AC_*_GeErDlg), which is not served.
+    fn second_run_after_failed_get(&mut self, st: &St, first: Box<AlError>) -> Result<Landing, Signal> {
+        assume(Assumption::OpenNewDialogFirstRow);
+        self.hold_landing_error((*first).clone())?;
+        let second = self.new_record_staged(st)?;
+        let (Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e)) = &second else {
+            return Ok(second);
+        };
+        match ErrorClass::of(e) {
+            Some(ErrorClass::RecordNotFound) => Ok(second),
+            Some(ErrorClass::TestField) => Err(self.abort_dialog(st, e.clone())),
+            _ => Err(Signal::Error(first)),
+        }
     }
 
     /// What the blank landing of a dialog does with what it met; `true`: an error is held. `landing_verdict` decides by the class
@@ -184,6 +223,7 @@ impl Session {
                 return Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false);
             }
         };
+        let mut e = e;
         let (Some(class), Some(route)) = (ErrorClass::of(&e), Self::dialog_route(st)) else {
             return Err(Signal::Error(e));
         };
@@ -198,7 +238,11 @@ impl Session {
             {
                 self.hold_or_abort(st, cause, true, e)
             }
-            Verdict::Raise => Err(Signal::Error(e)),
+            Verdict::Raise => {
+                assume(Assumption::OpenNewDialogFirstRow);
+                e.code = raised_code(route, &e.code);
+                Err(Signal::Error(e))
+            }
             Verdict::Abort => Err(self.abort_dialog(st, e)),
         }
     }
@@ -212,40 +256,59 @@ impl Session {
             self.mark_closed(st);
             e.page_abort = Some(Box::new(PageAbort {
                 text,
-                through_try: false,
+                past_catcher: false,
             }));
         }
         Signal::Error(e)
     }
 
-    /// What the page-variable controls of `st` read should the landing's error be held; taken before the landing runs. A Text
-    /// control reads blank; a control of another type keeps what it showed at the open, main's answer (no cell reads one).
-    pub(super) fn dialog_controls_when_held(&mut self, st: &St) -> Result<HeldControls, Signal> {
+    /// What the controls of `st` show should the landing's error be held; taken before the landing runs. A page variable of
+    /// a measured type reads blank (cells V_*: Integer, Decimal, Boolean, Date, Code, Option, BigInteger, Text); another one
+    /// keeps what it showed at the open, main's answer. `draft`: the page holds a new row, whose Text record fields keep what
+    /// they showed too (cells AC_*_Wr*Dlg).
+    pub(super) fn dialog_controls_when_held(&mut self, st: &St, draft: bool) -> Result<HeldControls, Signal> {
         let engine = self.engine();
-        let vars: Vec<usize> = (0..page_of(&engine, st).controls.len())
-            .filter(|i| Self::control_var(page_of(&engine, st), *i).is_some())
-            .collect();
-        let shown = vars.into_iter().map(|i| {
-            Ok(match self.control_value(st, i)? {
-                Value::Text(_) => (i, Value::Text("".into())),
-                other => (i, other),
-            })
-        });
-        shown.collect::<Result<_, Signal>>().map(HeldControls::Blank)
+        let mut held = Vec::new();
+        for idx in 0..page_of(&engine, st).controls.len() {
+            let field = if Self::control_var(page_of(&engine, st), idx).is_some() {
+                false
+            } else if draft && self.control_field(st, idx).is_some() {
+                true
+            } else {
+                continue;
+            };
+            let shown = match self.control_value(st, idx)? {
+                value @ Value::Text(_) if field => value,
+                _ if field => continue,
+                Value::Text(_)
+                | Value::Code(_)
+                | Value::Integer(_)
+                | Value::BigInteger(_)
+                | Value::Decimal(_)
+                | Value::Boolean(_)
+                | Value::Date(..)
+                | Value::Option(..) => Value::Text("".into()),
+                other => other,
+            };
+            held.push(HeldControl { idx, shown, field });
+        }
+        Ok(HeldControls::Blank(held))
     }
 
-    /// What page-variable control `idx` reads on a dialog that holds the error of its landing.
+    /// What control `idx` shows on a dialog that holds the error of its landing.
     pub(super) fn held_dialog_control(st: &St, idx: usize) -> Option<Value> {
         match &st.borrow().held_controls {
             HeldControls::Live => None,
-            HeldControls::Blank(shown) => shown.iter().find(|(i, _)| *i == idx).map(|(_, v)| v.clone()),
+            HeldControls::Blank(held) => held.iter().find(|h| h.idx == idx).map(|h| h.shown.clone()),
         }
     }
 
-    /// The test's SetValue on control `idx` ended without an error: the client reads the page again, so its page variables show
-    /// what they hold (Var_*Err* cells: `setnote=ok;note=x;oth=V:x`).
-    pub(super) fn dialog_control_written(st: &St) {
-        st.borrow_mut().held_controls = HeldControls::Live;
+    /// The test's SetValue on control `idx` ended without an error: the client reads the page variables again (Var_*Err*
+    /// cells: `setnote=ok;note=x;oth=V:x`), and the written control; the other record fields of a held draft stay.
+    pub(super) fn dialog_control_written(st: &St, idx: usize) {
+        if let HeldControls::Blank(held) = &mut st.borrow_mut().held_controls {
+            held.retain(|h| h.field && h.idx != idx);
+        }
     }
 
     /// A StandardDialog with a repeater on a stored row shows `<caption> - <data caption>` as one without a repeater does
