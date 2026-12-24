@@ -76,7 +76,8 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
 /// Standard formats 1, 2 and 9 of a JsonObject, a JsonArray or a JsonToken (json/FormatVariantJson.al:54-269, corpus PR 1863,
 /// assumption `format-json-standard-formats`): 1 and 2 give the text of 0, 9 raises InvalidStandardFormat naming the declared
 /// type. Measured on: an object or an array with members, an empty JsonObject or JsonArray (BC has no separate never-touched
-/// state), a JsonToken holding an object, an array or a whole number, and 9 of a JsonValue or JsonToken never used. `None`: another shape, which keeps the arms of [`format_json`].
+/// state), a JsonToken holding an object, an array or a whole number, 9 of a JsonValue or JsonToken never used, and 9 of any other null
+/// JsonToken (corpus PR 2578, the Format cells). `None`: another shape, which keeps the arms of [`format_json`].
 fn standard_1_2_or_9(name: &str, l: &Handle, standard: i32, container: bool) -> Option<Result<String, FormatFail>> {
     if !matches!(standard, 1 | 2 | 9) {
         return None;

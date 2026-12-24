@@ -167,7 +167,7 @@ pub(super) struct Repoint {
 /// when one reads it ([`repoint`]).
 ///
 /// `own` is [`Ctx::receiver_holders`](crate::native::Ctx::receiver_holders): the handles of the object that are the call's
-/// receiver itself. A holder beyond them is another name.
+/// own. A holder beyond them is another name.
 pub(super) fn before_repoint(v: &Value, own: usize) -> Result<Repoint, Signal> {
     let old = handle_of(v)?;
     let Value::Library(_, cell) = v else {

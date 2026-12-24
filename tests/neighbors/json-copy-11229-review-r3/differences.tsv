@@ -1,0 +1,3 @@
+# key	entry
+RT Eval::Evaluate_Contained_TwoNames	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+RT Eval::Evaluate_Contained_VarParameter	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new. One name: the var parameter holds a second handle, so the id is passed although no other name exists (open, named in the pull request)

@@ -87,6 +87,31 @@ codeunit 50100 Marks {
         O.ReadFrom('{"a":1}'); G[1].ReadFrom('{"a":2}');
         exit(Format(O) + Format(G[1]));
     end;
+    procedure EvaluateIntoAContainedArray(): Text
+    var A: JsonArray; R: JsonObject;
+    begin
+        R.Add('a', A); Evaluate(A, '[1]');
+        exit(Format(A) + Format(R));
+    end;
+    procedure EvaluateIntoAContainedArrayWithTwoNames(): Text
+    var A: JsonArray; Same: JsonArray; R: JsonObject;
+    begin
+        R.Add('a', A); Same := A; Evaluate(A, '[1]');
+        exit(Format(A) + Format(Same) + Format(R));
+    end;
+    procedure EvaluateIntoAContainedGlobal(): Text
+    var R: JsonObject;
+    begin
+        R.Add('g', GlobalArray); Evaluate(GlobalArray, '[1]');
+        exit(Format(GlobalArray));
+    end;
+    var GlobalArray: JsonArray;
+    procedure EvaluateIntoAContainedElement(): Text
+    var A: array[1] of JsonArray; R: JsonObject;
+    begin
+        R.Add('e', A[1]); Evaluate(A[1], '[2]');
+        exit(Format(A[1]));
+    end;
     procedure WriteWithATokenNobodyReads(): Text
     var V: JsonValue; T: JsonToken;
     begin
@@ -150,6 +175,20 @@ fn a_read_into_one_of_two_objects_on_an_unused_node_is_flagged() {
 #[test]
 fn a_read_into_a_variable_alone_on_its_node_stays_clean() {
     assert_eq!(run("ReadIntoAnUnusedVariable"), (r#"{"a":1}{"a":2}"#.into(), false));
+}
+
+/// `Evaluate` has no receiver: its `var` argument is the variable and the operand copy, so one name is no second name.
+#[test]
+fn evaluate_into_a_contained_array_with_one_name_stays_clean() {
+    let clean = |out: &str| (out.to_string(), false);
+    assert_eq!(run("EvaluateIntoAContainedArray"), clean(r#"[1]{"a":[]}"#));
+    assert_eq!(run("EvaluateIntoAContainedGlobal"), clean("[1]"));
+    assert_eq!(run("EvaluateIntoAContainedElement"), clean("[2]"));
+}
+
+#[test]
+fn evaluate_into_a_contained_array_with_two_names_is_flagged() {
+    assert_eq!(run("EvaluateIntoAContainedArrayWithTwoNames"), (r#"[1][1]{"a":[]}"#.into(), true));
 }
 
 /// corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime; corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken.
