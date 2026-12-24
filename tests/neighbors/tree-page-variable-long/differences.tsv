@@ -7,4 +7,7 @@ TV Tests::Served_PinnedShapeWalk	PINNED corpus:"PG6 TR Tree Open Rows"/Stored_25
 TV Tests::Refused_NextAfterLongView	REFUSED a call on a tree over a page variable that read a long view
 TV Tests::Refused_ExpandFalse	REFUSED Expand(false) on a tree over a page variable that read a long view
 TV Tests::Refused_ShortFilterKeepsTheRow	REFUSED a tree over a page variable: a filter after a long view
-TV Tests::Refused_GoToMissFurtherUp	REFUSED a tree over a page variable that read a long view: a GoToRecord that answers false
+TV Tests::Served_GoToMissFurtherUp	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_StyledOpen	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_StyledFilterAndExpand	ASSUMED tree-page-variable-long-view (corpus PR 2627)
+TV Tests::Served_HiddenRowNoKeyFieldTells	PINNED corpus:"LT Y28 Collapsed Tree Tests"/Y28_SetRangeChildrenInOnOpenPage

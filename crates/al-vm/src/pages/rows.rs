@@ -414,6 +414,10 @@ impl Session {
         rec.borrow_mut().filters.extend(cut);
         rec.borrow_mut().tree_rows = rows;
         r?;
+        // A read that waits for OnAfterGetCurrRecord goes on from the rows as the view holds them (`var_tree_read_after_current`).
+        if st.borrow().tree_read_pending {
+            return Ok(true);
+        }
         let level = self.tree_level_field(st)?;
         if level.is_none() && self.tree_var_slot(st).is_none() {
             return unsupported("a tree whose IndentationColumn is not an Integer field (not pinned)");

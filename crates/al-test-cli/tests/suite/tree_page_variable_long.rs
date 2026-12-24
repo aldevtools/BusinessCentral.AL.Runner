@@ -210,6 +210,126 @@ page 50207 "TV Tree Pinned"
     end;
 }
 
+page 50209 "TV Info"
+{
+    PageType = CardPart;
+    SourceTable = "TV Row";
+    layout { area(Content) { field(Name; Rec.Name) { } } }
+
+    procedure SetRow(EntryNo: Integer)
+    begin
+        Rec.SetRange("Entry No.", EntryNo);
+        CurrPage.Update(false);
+    end;
+}
+
+page 50210 "TV Tree Styled"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { StyleExpr = StyleVar; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "TV Info") { }
+        }
+    }
+    var
+        IndentVar: Integer;
+        StyleVar: Text;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        StyleVar := 'Strong';
+        Log.Add();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Info.Page.SetRow(Rec."Entry No.");
+    end;
+}
+
+table 50211 "TV Coded Row"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Level; Integer) { }
+        field(3; Name; Text[30]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+
+    trigger OnInsert()
+    begin
+    end;
+}
+
+page 50212 "TV Coded Info"
+{
+    PageType = CardPart;
+    SourceTable = "TV Coded Row";
+    layout { area(Content) { field(Name; Rec.Name) { } } }
+
+    procedure SetRow(EntryNo: Integer)
+    begin
+        Rec.SetRange("Entry No.", EntryNo);
+        CurrPage.Update(false);
+    end;
+}
+
+page 50213 "TV Tree Styled Coded"
+{
+    PageType = List;
+    SourceTable = "TV Coded Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field(Name; Rec.Name) { StyleExpr = StyleVar; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "TV Coded Info") { }
+        }
+    }
+    var
+        IndentVar: Integer;
+        StyleVar: Text;
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        StyleVar := 'Strong';
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Info.Page.SetRow(Rec."Entry No.");
+    end;
+}
+
 codeunit 50208 "TV Tests"
 {
     Subtype = Test;
@@ -293,6 +413,54 @@ codeunit 50208 "TV Tests"
     end;
 
     [Test]
+    procedure Served_StyledOpen()
+    var
+        P: TestPage "TV Tree Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+        Check(Format(Log.Take()), '48');
+        Check(P.Info.Name.Value(), 'N1');
+    end;
+
+    [Test]
+    procedure Served_StyledFilterAndExpand()
+    var
+        P: TestPage "TV Tree Styled";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 45, 5);
+        Seed('H', 1001, 30, 5);
+        P.OpenView();
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'H');
+        Check(Format(Log.Take()), '33');
+        Row.Get('H', 1006);
+        P.GoToRecord(Row);
+        P.Expand(true);
+        Row.Get('H', 1007);
+        P.GoToRecord(Row);
+        Check(P.Info.Name.Value(), 'N1007');
+    end;
+
+    [Test]
+    procedure Refused_StyledTableWithCode()
+    var
+        P: TestPage "TV Tree Styled Coded";
+        Row: Record "TV Coded Row";
+        i: Integer;
+    begin
+        for i := 1 to 45 do begin
+            Row."Entry No." := i;
+            Row.Level := 1;
+            if (i - 1) mod 5 = 0 then
+                Row.Level := 0;
+            Row.Insert();
+        end;
+        P.OpenView();
+    end;
+
+    [Test]
     procedure Served_GoToMissShowsTheLastRow()
     var
         P: TestPage "TV Tree";
@@ -306,6 +474,22 @@ codeunit 50208 "TV Tests"
         if P.GoToRecord(Row) then
             Error('found');
         Check(P.Facts.Name.Value(), 'N51');
+    end;
+
+    [Test]
+    procedure Served_GoToMissFurtherUp()
+    var
+        P: TestPage "TV Tree";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 61, 5);
+        P.OpenView();
+        Row.Get('G', 46);
+        P.GoToRecord(Row);
+        Row.Get('G', 47);
+        if P.GoToRecord(Row) then
+            Error('found');
+        Check(P.Facts.Name.Value(), 'N61');
     end;
 
     [Test]
