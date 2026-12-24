@@ -129,6 +129,12 @@ fn a_change_of_the_blob_is_seen() {
     assert_eq!(read_all(&mut lent, &mut v), b"abc".to_vec());
     assert!(lent.untouched(&v));
     b.borrow_mut().write_pos = 0;
+    crate::stream::write_bytes(&b, b"");
+    assert_eq!(
+        read_all(&mut lent, &mut v),
+        Vec::<u8>::new(),
+        "no bytes leave .NET at the end"
+    );
     crate::stream::write_bytes(&b, b"x");
     assert!(!lent.untouched(&v));
     assert_eq!(read_all(&mut lent, &mut v), b"bc".to_vec(), "behind the written byte");

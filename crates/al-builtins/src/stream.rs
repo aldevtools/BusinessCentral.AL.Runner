@@ -634,7 +634,9 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     if end == buf.bytes.len() {
         buf.dotnet_ahead = false;
     }
-    crate::stream_borrowed::put_at(&mut buf, end);
+    if !bytes.is_empty() {
+        crate::stream_borrowed::put_at(&mut buf, end);
+    }
     (appended, buf.write_pos)
 }
 

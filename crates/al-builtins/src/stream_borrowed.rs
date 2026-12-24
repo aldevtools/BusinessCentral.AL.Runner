@@ -6,7 +6,7 @@
 //! - A call on any `InStream` of the Blob, and a new `GZipStream` on it, puts it where that stream stands after the call
 //!   (GZipDotNet_CopyToOutStream_AfterALUsedTheInStream, .._AnotherInStreamUsed, .._AnotherInStreamThenTheFirst).
 //! - `Position := n` and `ResetPosition` put it where the stream stood before them (.._AfterPositionSet, .._AfterResetPosition).
-//! - A write to the Blob puts it at the end of the written bytes (.._BlobWrittenThenAUse, .._AUseThenBlobWritten). `Modify`,
+//! - An AL write of at least one byte puts it at the end of the written bytes (.._BlobWrittenThenAUse, .._AUseThenBlobWritten). `Modify`,
 //!   `CalcFields` and `CreateOutStream` alone leave it (.._BlobFieldStoredAndLoaded).
 //!
 //! `CreateInStream` into the same variable leaves the `GZipStream` with the stream it was made on (GZipDotNet_InStreamCreatedAgain).
