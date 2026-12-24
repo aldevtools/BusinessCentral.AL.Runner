@@ -164,7 +164,11 @@ impl Session {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v, unchanged)) = recv {
-            let how = if unchanged { Store::HandedBack } else { Store::Builtin(id) };
+            let how = if unchanged {
+                Store::HandedBack
+            } else {
+                Store::Builtin(id)
+            };
             self.write_native_back(p, v, f, id, how)?;
         }
         if !f.declared_reports.is_empty() {
