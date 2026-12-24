@@ -48,19 +48,19 @@ TM A::BFRORW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEdi
 TM A::BFRORW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRORW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFRORW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey wrong on main and on head (BC 28.5 value differs; the cited case does not measure this value), issue 11242
+TM A::BFRWCP_z0E	main's answer, differs from BC, issue 11242
 TM A::BFRWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey wrong on main and on head (BC 28.5 value differs; the cited case does not measure this value), issue 11242
+TM A::BFRWCW_z0E	main's answer, differs from BC, issue 11242
 TM A::BFRWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRWCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWRO_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey wrong on main and on head (BC 28.5 value differs; the cited case does not measure this value), issue 11242
+TM A::BFRWRO_z0E	main's answer, differs from BC, issue 11242
 TM A::BFRWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRWRO_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey wrong on main and on head (BC 28.5 value differs; the cited case does not measure this value), issue 11242
+TM A::BFRWRW_z0E	main's answer, differs from BC, issue 11242
 TM A::BFRWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
@@ -92,22 +92,6 @@ TM A::CTRWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCPCP_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546)
-TM A::FBCPCP_z0V	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCPCP_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::FBCPCP_z1V	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCPCW_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546)
-TM A::FBCPCW_z0V	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCPCW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::FBCPCW_z1V	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCPRO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCPRO_z0V	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCPRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCPRO_z1V	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCPRW_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546)
-TM A::FBCPRW_z0V	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCPRW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::FBCPRW_z1V	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
 TM A::FBCWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::FBCWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::FBCWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
@@ -301,21 +285,6 @@ TM B::CTRW_B_GoKey	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM B::CTRW_B_GoRec	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM B::CTRW_B_Next	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM B::CTRW_B_Prev	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_B_Find	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_B_First	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_B_GoKey	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_B_GoRec	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_B_Last	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_B_New	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_B_Next	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_B_Prev	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_E_Find	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_E_First	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_E_GoKey	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM B::FBCP_E_Last	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_E_New	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_E_Next	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
-TM B::FBCP_E_Prev	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::FBCW_B_Find	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::FBCW_B_First	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::FBCW_B_GoKey	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
@@ -483,14 +452,6 @@ TM E::CTROCW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wro
 TM E::CTROCW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM E::CTRORW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM E::CTRORW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
-TM E::FBCPCW_z0_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCPCW_z0_Set	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546)
-TM E::FBCPCW_z1_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCPCW_z1_Set	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCPRW_z0_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCPRW_z0_Set	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2515, corpus PR 2546)
-TM E::FBCPRW_z1_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCPRW_z1_Set	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
 TM E::FBCWCW_z0_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
 TM E::FBCWCW_z0_Set	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM E::FBCWCW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
