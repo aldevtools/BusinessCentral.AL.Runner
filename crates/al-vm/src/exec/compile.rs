@@ -665,11 +665,7 @@ impl<'a> Compiler<'a> {
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
-                let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| match p {
-                    ir::Place::Local(i) => self.locals_ty.get(*i),
-                    ir::Place::Global(i) => self.program.objects[self.object].globals.get(*i).map(|g| &g.ty),
-                    _ => None,
-                });
+                let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| self.variable_ty(p));
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -942,6 +938,15 @@ impl<'a> Compiler<'a> {
             out.push(arg);
         }
         Ok((regs, out))
+    }
+
+    /// The declared type of a local variable, a parameter or a global; `None` for any other place.
+    fn variable_ty(&self, p: &ir::Place) -> Option<&RtType> {
+        match p {
+            ir::Place::Local(i) => self.locals_ty.get(*i),
+            ir::Place::Global(i) => self.program.objects[self.object].globals.get(*i).map(|g| &g.ty),
+            _ => None,
+        }
     }
 
     /// The register of one call or builtin argument. A local is used in place when the arguments after it cannot write
