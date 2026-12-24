@@ -50,6 +50,14 @@ pub struct Subscriber {
     pub element: String,
 }
 
+impl Subscriber {
+    /// Whether it receives a raised event: a static one, or a `Manual` one while `bound` says an instance of its
+    /// codeunit is.
+    pub fn can_run(&self, bound: impl Fn(usize) -> bool) -> bool {
+        !self.manual || bound(self.object)
+    }
+}
+
 /// An `[IntegrationEvent]` / `[BusinessEvent]` / `[InternalEvent]` routine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Publisher {
@@ -1125,7 +1133,7 @@ impl Registry {
         self.note_assumed_event(object, event);
         self.subscribers
             .get(&(object, event.to_string()))
-            .is_some_and(|v| v.iter().any(|s| !s.manual || bound(s.object)))
+            .is_some_and(|v| v.iter().any(|s| s.can_run(&bound)))
             || self.missing.contains_key(&(object, event.to_string()))
     }
 

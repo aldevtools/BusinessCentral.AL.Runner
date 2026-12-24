@@ -533,7 +533,7 @@ impl Session {
             .get(&(key, event.to_string()))
             .into_iter()
             .flatten())
-        .find(|s| foreign(s.object) && (!s.manual || self.is_bound_object(s.object)));
+        .find(|s| foreign(s.object) && s.can_run(|o| self.is_bound_object(o)));
         if let Some(s) = compiled {
             let o = &heads[s.object];
             return Some(format!("{} \"{}\"", o.kind.label(), o.name));

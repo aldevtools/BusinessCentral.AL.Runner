@@ -698,7 +698,7 @@ impl crate::Session {
             .is_some_and(|subs| {
                 let mut live = subs
                     .iter()
-                    .filter(|s| !s.manual || self.is_bound_object(s.object))
+                    .filter(|s| s.can_run(|o| self.is_bound_object(o)))
                     .peekable();
                 live.peek().is_some()
                     && live.all(|s| {
@@ -947,14 +947,12 @@ impl crate::Session {
             .subscribers
             .get(&(p.object, p.event.clone()))
             .is_some_and(|subs| {
-                subs.iter()
-                    .filter(|s| !s.manual || self.is_bound_object(s.object))
-                    .any(|s| {
-                        let r = &program.objects[s.object].routines[s.routine];
-                        r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
-                            l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))
-                        })
+                subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o))).any(|s| {
+                    let r = &program.objects[s.object].routines[s.routine];
+                    r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
+                        l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))
                     })
+                })
             })
     }
 }
