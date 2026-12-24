@@ -1,0 +1,14 @@
+# key	entry
+TUT Refused::TableFilterName_CaptionML_NoUnit	ASSUMED tablefilter-name-forms
+TUT Tests::ControlCaptionClass_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::ControlCaptions_NoUnit	PINNED corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch
+TUT Tests::Enum_ForeignExtension_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
+TUT Tests::Enum_ForeignExtension_UnitOfAnotherValue	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
+TUT Tests::Enum_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate
+TUT Tests::ExtendedPage_NoUnit	PINNED corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch
+TUT Tests::OptionCaption_NoUnit	PINNED corpus:"LT EL Evaluate Language"/EL_Option_NLD_1043
+TUT Tests::PageCaption_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_SetByForeignPageExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::TableCaption_EmptyFileExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::TableCaption_ForeignExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::VariantOfOptionField_1033_NoUnit	ASSUMED variant-of-option-field-caption
