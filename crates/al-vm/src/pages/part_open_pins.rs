@@ -15,7 +15,7 @@
 //!
 //! Entry point: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`).
 
-use super::pinned_body::{Callees, Names, callees_deep_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_deep_or_trace_are, page_is, table_is};
 use super::*;
 
 /// How a measured cell's part reads at the open, after its open read.
@@ -226,7 +226,7 @@ impl Session {
             &mut names,
         ) && table_is(&engine, table(host), HOST_TABLE, &mut Vec::new(), &mut names)
             && table_is(&engine, table(part), ROW_TABLE, &mut Vec::new(), &mut names)
-            && callees_deep_are(&engine, &callees, cell.callees, &mut names)
+            && callees_deep_or_trace_are(&engine, &[table(host), table(part)], &callees, cell.callees, &mut names)
     }
 }
 

@@ -9,7 +9,7 @@
 //! that reads the view from its first row, for `refresh_after_validate_filter` and
 //! `code_inserted_new_line.rs`, which leaves out the last read of the row on its FactBox host).
 
-use super::pinned_body::{Callees, Names, callees_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::pages::state::RecCall;
@@ -761,7 +761,7 @@ impl Session {
 
     /// Whether page `st`, its source table and the procedures they call read line for line as the probe's (`FOUND_ROW_PAGE` after
     /// the PageType of `worksheet`, `FOUND_ROW_TABLE`, `FOUND_ROW_CALLEES`), with no extension and no subscriber of the page, the
-    /// table or a callee's object (`pinned_body::page_is`, `table_is`, `callees_are`).
+    /// table or a callee's object (`pinned_body::page_is`, `table_is`, `callees_are_or_trace`).
     fn found_row_code_is(&self, st: &St, worksheet: bool) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -775,7 +775,7 @@ impl Session {
         let (mut callees, mut names) = (Callees::new(), Names::default());
         page_is(&engine, object, &want, &mut callees, &mut names)
             && table_is(&engine, table, &FOUND_ROW_TABLE, &mut callees, &mut names)
-            && callees_are(&engine, &callees, &FOUND_ROW_CALLEES, &mut names)
+            && callees_are_or_trace(&engine, &[table], &callees, &FOUND_ROW_CALLEES, &mut names)
     }
 
     /// Rec stands on the first row of a view whose only filter is the one the cells' SetBatch sets (StaleUpdateNewLine.al:168-174):

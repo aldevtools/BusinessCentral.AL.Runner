@@ -32,7 +32,7 @@
 
 use super::part_refill_at_open::WriteCode;
 use super::part_refill_from_host::HostRefill;
-use super::pinned_body::{Names, callees_with_calls_are, routine_text};
+use super::pinned_body::{Names, callees_with_calls_or_trace_are, routine_text};
 use super::pinned_shape::TestCall;
 use super::state::UnreadEdges;
 use super::*;
@@ -215,6 +215,7 @@ impl Session {
     /// `HostAction_Update{False,True}_PartOnRow1_RereadsWindowFromRow1` and `..R1_PlainHost_Update{True,NoArg}`): no
     /// part's action and no host's that only logs.
     fn moved_rec_action_body(&self, st: &St, idx: usize, row_one: bool) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
         let engine = self.engine();
         let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") else {
             return false;
@@ -238,7 +239,7 @@ impl Session {
             .filter(|w| !w.contains("«C»") || control.is_some())
             .chain(host_bodies)
             .any(|w| names.line_is(&text, &exact_control(w, control.as_deref())));
-        found && callees_with_calls_are(&engine, &callees, ACTION_CALLEES, &mut names)
+        found && callees_with_calls_or_trace_are(&engine, &[table], &callees, ACTION_CALLEES, &mut names)
     }
 
     /// A value typed into control `idx` of part `st` (or, for `CurrPage.Update(false)` alone, of its host,
@@ -269,6 +270,8 @@ impl Session {
     pub(super) fn validate_part_call_code(&self, host: &St, r: usize) -> Option<WriteCode> {
         let engine = self.engine();
         let (part, control) = self.only_part_control(host)?;
+        let part_rec = self.page_rec(&host.borrow().parts[0].1);
+        let tables = [self.page_rec(host), part_rec].map(|r| r.borrow().table as usize);
         let mut callees = Vec::new();
         let text = routine_text(&engine.program, host.borrow().object as usize, r, &mut callees)?;
         let mut names = Names::default();
@@ -285,7 +288,7 @@ impl Session {
             return None;
         };
         (callees.iter().all(|&(o, _)| o == part)
-            && callees_with_calls_are(&engine, &callees, VALIDATE_CALLEES, &mut names))
+            && callees_with_calls_or_trace_are(&engine, &tables, &callees, VALIDATE_CALLEES, &mut names))
         .then_some(code)
     }
 
@@ -293,17 +296,18 @@ impl Session {
     /// the log codeunit's `Add` alone (`Some(WriteCode::Logs)`), or one of `VALIDATE_LOG_UPDATE_BODIES`
     /// (`Some(WriteCode::LogsUpdate)`); `None` for any other body.
     pub(super) fn validate_log_code(&self, page: &St, r: usize) -> Option<WriteCode> {
+        let table = self.page_rec(page).borrow().table as usize;
         let engine = self.engine();
         let mut callees = Vec::new();
         let text = routine_text(&engine.program, page.borrow().object as usize, r, &mut callees)?;
         let mut names = Names::default();
         if VALIDATE_LOG_BODIES.iter().any(|w| names.line_is(&text, w))
-            && callees_with_calls_are(&engine, &callees, VALIDATE_LOG_CALLEES, &mut names)
+            && callees_with_calls_or_trace_are(&engine, &[table], &callees, VALIDATE_LOG_CALLEES, &mut names)
         {
             return Some(WriteCode::Logs);
         }
         (VALIDATE_LOG_UPDATE_BODIES.iter().any(|w| names.line_is(&text, w))
-            && callees_with_calls_are(&engine, &callees, VALIDATE_LOG_UPDATE_CALLEES, &mut names))
+            && callees_with_calls_or_trace_are(&engine, &[table], &callees, VALIDATE_LOG_UPDATE_CALLEES, &mut names))
         .then_some(WriteCode::LogsUpdate)
     }
 
