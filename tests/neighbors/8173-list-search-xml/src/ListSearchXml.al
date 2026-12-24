@@ -207,6 +207,22 @@ codeunit 50100 "NB XL Tests"
     end;
 
     [Test]
+    procedure Declaration_ReadBack()
+    var
+        L: List of [XmlDeclaration];
+        D: XmlDocument;
+        V: XmlDeclaration;
+        S: XmlDeclaration;
+    begin
+        D := XmlDocument.Create();
+        V := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
+        D.SetDeclaration(V);
+        D.GetDeclaration(S);
+        L.Add(V);
+        AreEqual('1', Format(L.IndexOf(S)));
+    end;
+
+    [Test]
     procedure Document_WithoutRoot()
     var
         L: List of [XmlDocument];
@@ -370,6 +386,25 @@ codeunit 50100 "NB XL Tests"
         B[1].Add(XmlElement.Create('a'));
         L.Add(B[1]);
         AreEqual('Yes', Format(L.Contains(B[2])));
+    end;
+
+    [Test]
+    procedure Refused_DeclarationOfSecondDocument()
+    var
+        L: List of [XmlDeclaration];
+        D: XmlDocument;
+        D2: XmlDocument;
+        V: XmlDeclaration;
+        S: XmlDeclaration;
+    begin
+        D := XmlDocument.Create();
+        D2 := XmlDocument.Create();
+        V := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
+        D.SetDeclaration(V);
+        D2.SetDeclaration(V);
+        D2.GetDeclaration(S);
+        L.Add(V);
+        AreEqual('1', Format(L.IndexOf(S)));
     end;
 
     [Test]

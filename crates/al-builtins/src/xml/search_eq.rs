@@ -2,13 +2,13 @@
 //! site is `collections.rs`). BC compares the node, never its content: corpus:"COL List Search Xml" pins it for XmlNode,
 //! XmlElement, XmlDocument and XmlAttribute in one state each ([`pinned`]). The other states, the other node types and the
 //! variables without a node are measured by the open corpus probe "COL List Search Xml States" (assumption
-//! `list-search-xml`). Any other pair is
-//! [`SearchEq::Refused`].
+//! `list-search-xml`). Any other pair is [`SearchEq::Refused`].
 //! Entry: `list_search_equal`.
 //!
 //! The runner's node is its cell (`Handle`), so "the same node" is the same cell. That holds only while an edit keeps or
 //! replaces the cell where BC keeps or replaces the node; the probe measures it for a node added to a second parent
-//! (`edit::content_nodes` copies it), a removed node, and an attribute that is written or removed and set again.
+//! (`edit::content_nodes` copies it), a removed node, and an attribute that is written or removed and set again. It does not
+//! hold for an XmlDeclaration set into a second document ([`maybe_one_declaration`]).
 
 use super::*;
 use crate::library_kind::LibraryKind as K;
@@ -28,6 +28,9 @@ pub(crate) enum SearchEq {
 const NOT_MEASURED: &str = "how BC compares them is not measured";
 const MAYBE_ONE_ARRAY: &str = "two variables without an assigned value, which are one value in BC when they are elements of one \
                                array, are not supported";
+
+const MAYBE_ONE_DECLARATION: &str = "two XML declarations of documents, which are one node in BC when one declaration was set into \
+                                     two documents, are not supported";
 
 /// What an XML value holds.
 enum Held {
@@ -88,6 +91,7 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> SearchEq {
         // elements of one array are the same one (*_Search_OtherUnassigned, XmlDocumentList_Search_FilledArrayElement), and
         // the runner has one cell for each.
         (Held::Nothing | Held::Node(true), Held::Nothing | Held::Node(true)) => SearchEq::Refused(MAYBE_ONE_ARRAY),
+        (Held::Node(_), Held::Node(_)) if maybe_one_declaration(a, b) => SearchEq::Refused(MAYBE_ONE_DECLARATION),
         (Held::Node(_), Held::Node(_)) => SearchEq::Assumed(false),
         // One of the two holds a node: *_Search_UnassignedAndAssigned, *_Search_ClearedAndAssigned, *_AfterMissedSelect,
         // *_AfterMissedGet.
@@ -97,6 +101,12 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> SearchEq {
         },
         (Held::Other, _) | (_, Held::Other) => SearchEq::Refused(NOT_MEASURED),
     }
+}
+
+/// Two declarations that both are or were in a document. BC finds a declaration set into a second document through both
+/// (XmlDeclarationList_Search_SecondDocument), the runner copies it (`tree::set_declaration`), so its two cells may be one node.
+fn maybe_one_declaration(a: &Handle, b: &Handle) -> bool {
+    [a, b].iter().all(|h| kind(h) == "XmlDeclaration" && !never_attached(h))
 }
 
 /// Whether a search of an empty list for `needle` is measured (it finds nothing): the pin
@@ -136,6 +146,10 @@ fn site(ty: &K, h: &Handle) -> Site {
 /// - XmlElement: the root of a document found; a new element beside it, on either side, or two new ones not found.
 /// - XmlDocument: documents with a root element.
 /// - XmlAttribute: an attribute of an element found; a new one beside it, on either side, or two new ones not found.
+///
+/// It reads where the node stands, not what happened to it. So a node in one of these places that was edited, removed and
+/// added again or read by ReadFrom is answered without the assumption too; the probe measures the same answer for them
+/// (XmlElementList_Search_AfterEdit, XmlAttributeList_Search_AfterWrite, XmlDocumentList_Search_ReadFrom).
 fn pinned(ty: &K, stored: &Handle, needle: &Handle) -> bool {
     use Site::*;
     let filled = |h: &Handle| matches!(held(h), Held::Node(true));

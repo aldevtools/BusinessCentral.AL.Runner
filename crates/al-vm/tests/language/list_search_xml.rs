@@ -160,6 +160,26 @@ fn a_list_of_xml_views_and_managers_refuses() {
     }
 }
 
+/// The open probe's tests XmlDeclarationList_Search_ReadBack and _SecondDocument: BC finds the declaration through both
+/// documents, the runner's second document holds a copy, so two declarations of documents refuse.
+#[test]
+fn a_declaration_is_found_through_its_document_and_refuses_against_that_of_another() {
+    let vars = "D: XmlDocument; D2: XmlDocument; V: XmlDeclaration; W: XmlDeclaration; S: XmlDeclaration;";
+    let set = "D := XmlDocument.Create(); D2 := XmlDocument.Create(); V := XmlDeclaration.Create('1.0', 'utf-8', 'yes'); \
+               W := XmlDeclaration.Create('1.0', 'utf-8', 'yes'); D.SetDeclaration(V); L.Add(V);";
+    for (needle, answer) in [("S", "1"), ("W", "0")] {
+        take_hits();
+        let body = format!("{set} D.GetDeclaration(S); exit(Format(L.IndexOf({needle})));");
+        assert_eq!(text(search("XmlDeclaration", vars, &body)), answer, "{needle}");
+        assert_eq!(take_hits(), vec![Assumption::ListSearchXml], "{needle}");
+    }
+    let second = format!("{set} D2.SetDeclaration(V); D2.GetDeclaration(S);");
+    refuses("XmlDeclaration", vars, &second, "S", "XML declarations of documents");
+    let nodes = "D := XmlDocument.Create(); D2 := XmlDocument.Create(); V := XmlDeclaration.Create('1.0', 'utf-8', 'yes'); \
+                 D.SetDeclaration(V); D2.SetDeclaration(V); D2.GetDeclaration(S); L.Add(V.AsXmlNode());";
+    refuses("XmlNode", vars, nodes, "S.AsXmlNode()", "XML declarations of documents");
+}
+
 /// The refusal comes only when the search reaches the pair, and Remove has changed nothing then.
 #[test]
 fn a_pair_that_refuses_counts_only_before_the_hit() {
