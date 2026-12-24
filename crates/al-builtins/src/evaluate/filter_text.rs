@@ -6,19 +6,25 @@
 //! format number keeps the answer or the refusal of the number readers in `evaluate.rs`.
 
 use super::{Parsed, Place};
-use crate::native::{Ctx, Signal};
+use crate::native::{Ctx, Signal, unpinned_error_for};
 
 /// `read`, the answer of the number reader for `text`; where that reader refuses a measured filter text, the rejection BC gives.
-/// A text the reader answers keeps its answer.
+/// A text the reader answers keeps its answer. The corpus does not measure whether a used result of false leaves a last error, so
+/// reading the last error after it refuses.
 pub(super) fn or_rejected(
-    c: &dyn Ctx,
+    c: &mut dyn Ctx,
     place: Place,
     text: &str,
     read: Result<Parsed, Signal>,
 ) -> Result<Parsed, Signal> {
     match read {
         Err(Signal::Unsupported(_)) if place == Place::Number && measured(text) && crate::format::en_us_session(c) => {
-            Ok(Parsed::RejectedUsedUnknown)
+            if c.ret_used() {
+                c.set_last_error(unpinned_error_for(
+                    "the last error after an Evaluate of a filter text into a number whose result is used",
+                ));
+            }
+            Ok(Parsed::Rejected)
         }
         read => read,
     }
@@ -53,7 +59,7 @@ mod tests {
     #[test]
     fn the_texts_of_the_probe_are_measured() {
         for t in [
-            "<300", ">300", "<=300", ">=300", "<>300", "=300", "<", "<-1.5", "*", "300*", "<500", "<>0",
+            "<300", ">300", "<=300", ">=300", "<>300", "=300", "<", "<-1.5", "*", "300*", "<500", "<>0", "<-12.75",
         ] {
             assert!(measured(t), "{t:?}");
         }

@@ -78,9 +78,6 @@ enum Parsed {
     /// Rejected; with the result used a last error of this code is left whose text is not measured, the statement form raises the
     /// type's own error (`short_us_date`).
     RejectedUsedCode(&'static str),
-    /// Rejected; whether a used result leaves a last error, and which, is not measured (`filter_text`). The statement form
-    /// raises the type's own error.
-    RejectedUsedUnknown,
 }
 
 /// The DateTime at the start of the day `d` (UTC, one millisecond into it as the readers answer a date).
@@ -1442,8 +1439,7 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
         | Parsed::RejectedWith(..)
         | Parsed::RejectedLastError(..)
         | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_)
-        | Parsed::RejectedUsedUnknown => None,
+        | Parsed::RejectedUsedCode(_) => None,
     }
 }
 
@@ -2325,12 +2321,6 @@ fn evaluate_with_max(
             ));
             Ok(Value::Boolean(false))
         }
-        Parsed::RejectedUsedUnknown if c.ret_used() => {
-            c.set_last_error(crate::native::unpinned_error_for(
-                "the last error after an Evaluate of a filter text into a number whose result is used",
-            ));
-            Ok(Value::Boolean(false))
-        }
         Parsed::RejectedWith(message, code) => crate::native::raise(message, code),
         Parsed::RejectedLastError(message, code) => match crate::native::raise::<Value>(&message, code) {
             Err(Signal::Error(e)) if c.ret_used() => {
@@ -2341,10 +2331,7 @@ fn evaluate_with_max(
         },
         // The error of a failed statement form (corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts,
         // `evaluate_int_overflow_statement`; corpus:"PA Scalar Contracts"/Evaluate_BooleanFailureError).
-        Parsed::Rejected
-        | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_)
-        | Parsed::RejectedUsedUnknown
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
             if matches!(
                 a[0],
                 Value::Integer(_)
@@ -2466,10 +2453,7 @@ fn evaluate_with_max(
         Parsed::Rejected if matches!(a[0], Value::Guid(_)) => {
             crate::native::raise_same_text(crate::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
         }
-        Parsed::Rejected
-        | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_)
-        | Parsed::RejectedUsedUnknown => unsupported(format!(
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_) => unsupported(format!(
             "Evaluate of `{text}` failed with the result unused (error text not pinned yet)"
         )),
     }

@@ -181,6 +181,7 @@ codeunit 50102 "EFT Tests"
     procedure Text_LessNegativeDecimal()
     begin
         Rejected('<-1.5');
+        Rejected('<-12.75');
     end;
 
     [Test]
