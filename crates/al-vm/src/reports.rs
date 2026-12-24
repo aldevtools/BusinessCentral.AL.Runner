@@ -1717,6 +1717,7 @@ impl Session {
             );
             self.call(run.object, r, run.base.clone(), vec![payload])?;
         }
+        self.save_items_done(run);
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
         }
@@ -2388,7 +2389,7 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
-                if self.report_init(&inst)? {
+                if self.report_init(&inst).map_err(dataset_limit::unmeasured_cancel)? {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
                 if at == 0 {
@@ -2463,7 +2464,14 @@ impl Session {
                 )
             })
         });
-        let quit = if at == 0 { quit } else { self.report_init(&inst)? };
+        let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+        let quit = match at {
+            0 => quit,
+            _ => match self.static_save_init(&inst, &schema, &failed)? {
+                Ok(quit) => quit,
+                Err(answer) => return Ok(answer),
+            },
+        };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
@@ -2535,9 +2543,10 @@ impl Session {
             }
             Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
             Err(Signal::Error(e)) => {
-                let call =
-                    save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                self.save_trigger_error(e, &schema, call.after(&output, changes))
+                let failed = failed.after(&output, changes);
+                let standard = custom.is_none() && !document_ready;
+                self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)?;
+                self.save_trigger_error(e, &schema, failed)
             }
             Err(other) => Err(other),
         }

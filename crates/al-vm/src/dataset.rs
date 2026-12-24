@@ -479,6 +479,8 @@ pub(crate) struct Dataset {
     pub language: Option<String>,
     /// An element written, whatever its kind.
     pub rows: usize,
+    /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).
+    pub items_done: bool,
     /// The `Labels` block: (column name + `Caption`, text), in the order the columns come.
     pub labels: Vec<(String, String)>,
     /// Why the Labels block cannot be written (its order is not pinned). Refused when the dataset is written, not when the run

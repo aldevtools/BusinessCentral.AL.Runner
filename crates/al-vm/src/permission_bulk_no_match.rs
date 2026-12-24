@@ -263,23 +263,10 @@ impl Session {
     }
 
     /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
-    /// cells (corpus PR 2075) and of the unlowered arm's cells (corpus PR 2136) but cell 28 (`test_method_adds_no_permissions`).
+    /// cells (corpus PR 2075). True outside a test method (an install, an OnRun) when the codeunit has it.
     pub(crate) fn test_method_permissions_disabled(&self) -> bool {
-        self.test_permissions_disabled() && self.test_method_adds_no_permissions()
-    }
-
-    /// The running test method has the TestPermissions of its codeunit or `Disabled`: its own attribute brings no other value (a value
-    /// that only repeats the codeunit's reaches the platform as the codeunit's does, `effective_test_permissions`). True outside a test
-    /// method (an install, an OnRun). `[TestPermissions(Restrictive)]` and `(NonRestrictive)` in a codeunit of another value are cell 28
-    /// of corpus PR 2136 (Twin10 G5_28 :3246-:3345): what a read-permission call answers there differs by host (No on a local Windows
-    /// BC 29.0 container and Yes on the Linux CI container), so it is not measurable and stays refused.
-    pub(crate) fn test_method_adds_no_permissions(&self) -> bool {
-        match &self.test_method_permissions {
-            Some((object, v)) if *object == self.test_object() => {
-                v.eq_ignore_ascii_case("Disabled") || v.eq_ignore_ascii_case(self.codeunit_test_permissions())
-            }
-            _ => true,
-        }
+        let method = self.test_method_permissions.as_ref().filter(|(object, _)| *object == self.test_object());
+        self.test_permissions_disabled() && method.is_none_or(|(_, v)| v.eq_ignore_ascii_case("Disabled"))
     }
 
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.

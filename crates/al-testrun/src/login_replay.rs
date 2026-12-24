@@ -1245,7 +1245,7 @@ mod tests {
 
     // The reads of the test codeunit that are not noted (`Session::test_object_by_content`) are the key's and the decision's,
     // which hold the codeunit by content, and the two runner steps that keep the codeunit next to a method's TestPermissions
-    // (its reader `test_method_adds_no_permissions` compares it
+    // (its reader `test_method_permissions_disabled` compares it
     // through the noted read). A new caller here is a read the start does not know of: it needs its place in
     // ADR-073 (amendment 2026-12-19) first. The same list for al-vm is the test `unnoted_reads_are_listed`.
     #[test]

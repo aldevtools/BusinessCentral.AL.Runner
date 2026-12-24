@@ -6,6 +6,7 @@
 //! caller's transaction state at the call, a Commit in the trigger, more layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
 
 use super::column_source_error::ColumnSave;
+use super::dataset_limit::{is_cancel, refused_cancel};
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
 use crate::pages::relation_lookup_close::{CLOSING_ERRORS, closing_error};
@@ -21,6 +22,8 @@ pub(super) struct FailedSave<'a> {
     pub format: &'a str,
     /// `Rep.SaveAs(..)` on a report variable, not the static `Report.SaveAs(Id, ..)`.
     pub by_variable: bool,
+    /// The target is a stream, not a file.
+    pub to_stream: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
     pub result_used: bool,
@@ -45,6 +48,7 @@ impl<'a> FailedSave<'a> {
         FailedSave {
             format,
             by_variable: at == 0,
+            to_stream: matches!(target, SaveTarget::Stream(_)),
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
@@ -147,6 +151,26 @@ fn cells_insert(t: &TxWrite) -> bool {
 /// SetupPrinters subscriber).
 fn literal_error(e: &AlError) -> bool {
     e.code == "Dialog" && e.exception == ExceptionKind::Dialog
+}
+
+/// The error and the call of the cells of `saveas-init-and-post-report-error`, besides the `MaximumDatasetSize` cancel: an
+/// `Error('literal')` in a SaveAs to a stream without parameters and without a RecordRef.
+fn measured_error(e: &AlError, schema: &Schema, call: &FailedSave<'_>) -> bool {
+    literal_error(e) && call.plain_stream && measured_output(e, schema, call.format)
+}
+
+/// The outputs of those cells: the Xml dataset (no layout, an RDLC and a Word layout, with and without an extension), Word of
+/// a report with a Word layout, and after the cancel only (the save without an error did not render there) Pdf of a report
+/// with an RDLC layout, the last two without an extension.
+fn measured_output(e: &AlError, schema: &Schema, format: &str) -> bool {
+    let report = schema.report();
+    let layout = |kind: &str| report.default_layout_kind == kind && report.extensions.is_empty();
+    match format {
+        "Xml" => true,
+        "Word" => layout("word"),
+        "Pdf" => is_cancel(&e.code) && layout("rdlc"),
+        _ => false,
+    }
 }
 
 /// What measures the error of a SaveAs.
@@ -648,6 +672,73 @@ impl Session {
         };
     }
 
+    /// OnInitReport of a static SaveAs, which runs before the run of the SaveAs (`save_run`): whether it quit the report, or
+    /// the answer of a SaveAs whose result is used and that an error left there. That answer is false, the error stays the
+    /// last error and the stream is not touched, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
+    /// `Error('literal')` (assumption `saveas-init-and-post-report-error`). The statement form raises it, and so does a SaveAs on a report
+    /// variable, whose OnInitReport runs before this (`report_instance`). Any other error keeps main's answer: it is raised.
+    pub(super) fn static_save_init(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        call: &FailedSave<'_>,
+    ) -> Result<Result<bool, Value>, Signal> {
+        match self.report_init(inst) {
+            Err(Signal::Error(e)) if is_cancel(&e.code) && !call.to_stream => Err(refused_cancel()),
+            Err(Signal::Error(e)) if call.result_used && (is_cancel(&e.code) || measured_error(&e, schema, call)) => {
+                assumptions::assume(Assumption::SaveasInitAndPostReportError);
+                self.hold_error(*e)?;
+                Ok(Err(Value::Boolean(false)))
+            }
+            init => init.map(Ok),
+        }
+    }
+
+    /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
+    /// report that a trigger of it runs.
+    pub(super) fn save_items_done(&mut self, run: &Run) {
+        if let Some(dataset) = self.report.dataset.as_mut().filter(|_| run.dataset) {
+            dataset.items_done = true;
+        }
+    }
+
+    /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
+    /// whole output before the error is answered, as after a save without an error (assumption `saveas-init-and-post-report-error`). An error
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no OnDocumentReady.
+    /// Where the content has no cell, or cannot be written, a look at the stream is refused after a `MaximumDatasetSize`
+    /// cancel; after any other error the stream keeps main's answer, nothing.
+    pub(super) fn save_output_of_post_error(
+        &mut self,
+        e: &AlError,
+        schema: &Schema,
+        call: &FailedSave<'_>,
+        (target, standard): (SaveTarget, bool),
+        written: Option<Dataset>,
+    ) -> Result<(), Signal> {
+        let (SaveTarget::Stream(blob), Some(dataset)) = (&target, written.filter(|d| d.items_done)) else {
+            return Ok(());
+        };
+        let blob = blob.clone();
+        let limit = is_cancel(&e.code);
+        let measured = standard
+            && dataset.rows > 0
+            && call.plain_stream
+            && measured_output(e, schema, call.format)
+            && (limit || literal_error(e));
+        if !measured && !limit {
+            return Ok(());
+        }
+        assumptions::assume(Assumption::SaveasInitAndPostReportError);
+        let output = measured.then(|| self.dataset_header(schema).and_then(|header| dataset.finish_counted(&header)));
+        match output {
+            Some(Ok((bytes, rows, _))) => {
+                self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
+            }
+            _ => blob.borrow_mut().render_pending = Some(schema.name().into()),
+        }
+        Ok(())
+    }
+
     pub(super) fn save_trigger_error(
         &mut self,
         e: Box<AlError>,
@@ -655,7 +746,10 @@ impl Session {
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
         // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
-        if super::dataset_limit::is_cancel(&e.code) {
+        if is_cancel(&e.code) {
+            if !call.to_stream {
+                return Err(refused_cancel());
+            }
             if !call.result_used {
                 return Err(Signal::Error(e));
             }

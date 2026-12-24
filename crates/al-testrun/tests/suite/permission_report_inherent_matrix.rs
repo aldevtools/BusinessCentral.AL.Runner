@@ -607,62 +607,56 @@ codeunit 53704 "MX T Context" {
     }
 }
 
-/// The TestPermissions of the test codeunit does not decide: the session has no lowered permissions with any value, or none.
+/// The TestPermissions of the test codeunit and of the test method do not decide: with each pair of values, or none, the session has no
+/// lowered permissions, and `Report.Run` and a `SaveAs` with its result used end as with the twin N. Measured on the 28 series, minor 5
+/// (200 cells: the 25 pairs, the two starts, the letters X, E and B and the twin). What a read-permission call answers with a method
+/// value is not part of it (Twin10 G5_28 :3246-:3345: it differs by host).
 #[test]
-fn a_report_is_served_with_every_test_permissions_of_the_codeunit() {
-    let app = r#"
-report 53800 "MX Target" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var Log: Record "MX Log"; begin Log.Name := 'a'; if Log.Insert() then; end; }
-table 53001 "MX Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
-codeunit 53801 "MX T Disabled" { Subtype = Test; TestPermissions = Disabled; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
-codeunit 53802 "MX T Restrictive" { Subtype = Test; TestPermissions = Restrictive; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
-codeunit 53804 "MX T NonRestrictive" { Subtype = Test; TestPermissions = NonRestrictive; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
-codeunit 53803 "MX T Default" { Subtype = Test; [Test] procedure Run() begin Report.Run(Report::"MX Target", false); end; }
-"#;
-    let rt = run_app(app);
-    assert_eq!(rt.results().len(), 4);
-    for r in rt.results() {
-        assert_eq!(r.outcome, Outcome::Pass, "{}", r.codeunit_name);
-    }
-}
-
-/// Cell 28 (Twin10 G5_28_Restrictive_* :3246, :3279, G5_28_NonRestrictive_* :3312, :3345): BC's answer to the attribute differs by host (`read=No`
-/// on a local Windows BC 29.0 container, `read=Yes` on the Linux CI container), so the shape is not measurable and a test method with `[TestPermissions(Restrictive)]` or `(NonRestrictive)`
-/// in a codeunit with `TestPermissions = Disabled` serves nothing: `SaveAs` and `Run(Id, false)` keep main's refusal, while the
-/// Disabled controls (the same forms without the attribute) are served.
-#[test]
-fn a_method_attribute_serves_nothing() {
-    let app = r#"
+fn every_pair_of_test_permissions_ends_as_the_twin_without_the_property() {
+    const VALUES: [&str; 5] = ["", "Restrictive", "NonRestrictive", "InheritFromTestCodeunit", "Disabled"];
+    let mut app = String::from(
+        r#"
 table 54000 "MA Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
 table 54001 "MA Log" { fields { field(1; Name; Text[50]) { } } keys { key(PK; Name) { Clustered = true; } } }
-report 54010 "MA Pre Post X" { ProcessingOnly = true; UseRequestPage = false; InherentPermissions = X; trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; trigger OnPostReport() begin end; }
-report 54013 "MA Pair Pre X" { UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; InherentPermissions = X; dataset { dataitem(Row; "MA Row") { column(Id; Id) { } } } trigger OnPreReport() begin end; }
-codeunit 54020 "MA Tests"
-{
-    Subtype = Test; TestPermissions = Disabled;
-    local procedure Save(Id: Integer) var B: Record "MA Row" temporary; O: OutStream; R: Boolean; begin B.Data.CreateOutStream(O); R := Report.SaveAs(Id, '', ReportFormat::Xml, O); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
-    [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
-    [Test] [TestPermissions(TestPermissions::NonRestrictive)] procedure NonRestrictive_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
-    [Test] [TestPermissions(TestPermissions::Restrictive)] procedure Restrictive_PairPre_Run() begin Report.Run(Report::"MA Pair Pre X", false); end;
-    [Test] procedure Disabled_PrePost_Run() begin Report.Run(Report::"MA Pre Post X", false); end;
-    [Test] procedure Disabled_PairPre_Save() begin Save(Report::"MA Pair Pre X"); end;
-}
-"#;
-    let rt = run_app(app);
-    let served = |t: &str| served(&rt, t).unwrap_or_else(|e| panic!("{e}"));
-    for t in ["Disabled_PrePost_Run", "Disabled_PairPre_Save"] {
-        assert!(served(t), "{t}: the control cell");
+"#,
+    );
+    for (i, (letter, property)) in LETTERS.iter().enumerate() {
+        app += &format!(
+            r#"
+report {run} "MA Run {letter}" {{ ProcessingOnly = true; UseRequestPage = false; {property} trigger OnPreReport() var L: Record "MA Log"; begin L.Name := 'a'; if L.Insert() then; end; }}
+report {save} "MA Save {letter}" {{ UseRequestPage = false; DefaultLayout = RDLC; RDLCLayout = './src/Rx.rdlc'; {property} dataset {{ dataitem(Row; "MA Row") {{ column(Id; Id) {{ }} }} }} }}
+"#,
+            run = 54010 + i,
+            save = 54015 + i,
+        );
     }
-    for t in [
-        "Restrictive_PrePost_Run",
-        "NonRestrictive_PrePost_Run",
-        "Restrictive_PairPre_Save",
-        "NonRestrictive_PairPre_Save",
-        "Restrictive_PairPre_Run",
-    ] {
-        assert!(!served(t), "{t}: the attribute serves nothing");
+    let mut tests = Vec::new();
+    for (c, codeunit) in VALUES.iter().enumerate() {
+        let of_codeunit = if codeunit.is_empty() { String::new() } else { format!("TestPermissions = {codeunit};") };
+        app += &format!("codeunit {} \"MA Tests {c}\"\n{{\n    Subtype = Test; {of_codeunit}\n", 54020 + c);
+        for (m, method) in VALUES.iter().enumerate() {
+            let of_method =
+                if method.is_empty() { String::new() } else { format!("[TestPermissions(TestPermissions::{method})]") };
+            for (letter, _) in LETTERS {
+                app += &format!(
+                    r#"
+    [Test] {of_method} procedure Run_{c}{m}{letter}() begin Report.Run(Report::"MA Run {letter}", false); end;
+    [Test] {of_method} procedure Save_{c}{m}{letter}() var B: Record "MA Row" temporary; O: OutStream; begin B.Data.CreateOutStream(O); if not Report.SaveAs(Report::"MA Save {letter}", '', ReportFormat::Xml, O) then Error('false'); end;
+"#
+                );
+                tests.extend(["Run", "Save"].map(|form| format!("{form}_{c}{m}{letter}")));
+            }
+        }
+        app += "}\n";
     }
+    let rt = run_app(leak(app));
+    assert_eq!(rt.results().len(), 200);
+    let other: Vec<String> = tests
+        .iter()
+        .filter(|t| result(&rt, t).outcome != Outcome::Pass)
+        .map(|t| format!("{t}: {}", shape(&result(&rt, t).outcome, t)))
+        .collect();
+    assert!(other.is_empty(), "{} of {}:\n{}", other.len(), tests.len(), other.join("\n"));
 }
 
 /// A RecordRef made from a Variant that holds a record of the item's table (`Ref.GetTable(RecVar)`, the helper of S1_Plain_ResultUsed

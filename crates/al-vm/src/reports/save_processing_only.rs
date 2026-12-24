@@ -21,7 +21,7 @@ impl Session {
         // corpus:"LT PnH Ext Tests"/One_Extension_FullOrder_Execute_And_SaveAs). For the other formats that is not pinned and no trigger runs.
         if let Some(stream) = xml
             && at != 0
-            && self.report_init(inst)?
+            && self.report_init(inst).map_err(dataset_limit::unmeasured_cancel)?
         {
             return self.save_as_after_quit(schema, stream, result_used);
         }
