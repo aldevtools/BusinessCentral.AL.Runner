@@ -20,7 +20,9 @@ pub(super) fn variable(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::t
     let by_name = if t.is_empty() {
         members.iter().position(|m| m == " ")
     } else {
-        members.iter().position(|m| m.eq_ignore_ascii_case(t))
+        let named = |list: &[String]| list.iter().position(|m| m.eq_ignore_ascii_case(t));
+        // A subscriber's parameter that shows a field's captions reads the member names as well.
+        named(members).or_else(|| named(&c.option_names_behind(members)?))
     };
     Ok(match (ordinal(t), by_name) {
         (Some(n), _) => match i32::try_from(n) {
