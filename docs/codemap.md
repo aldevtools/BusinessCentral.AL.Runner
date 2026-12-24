@@ -134,6 +134,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
+- `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
 - `query_reopen_step.rs`: Query's reopen state. Entry: `ReopenStep`.
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
@@ -146,6 +147,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
+- `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
@@ -223,7 +225,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (21 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
+- `alcodes/` (22 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -474,9 +476,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
-- `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
+- `queries.rs`: Query objects. Entry: `query_op`.
+- `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
+- `query_reopen.rs`: Pinned second Query.Open. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `translations/class_field.rs`: The caption of a table field in the session language, with or without a `CaptionClass`, for the table reads and the error texts. Entry: `field_caption_checked`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
