@@ -577,7 +577,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
-        let (written, run) = self.request_page_report_run(st, object, &inst, &schema)?;
+        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, true)?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
         let parameters = self.save_as_xml_parameters();
@@ -651,7 +651,7 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        let (written, _) = self.request_page_report_run(st, object, &inst, &schema)?;
+        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, false)?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
         drop(written);
@@ -663,13 +663,15 @@ impl Session {
     }
 
     /// Runs the report of the open request page there and then, with the page's values: the part of `SaveAsXml`,
-    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote.
+    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `format_twice`:
+    /// `Dataset::format_evaluated_twice`, true for `SaveAsXml`, which alone is measured so.
     fn request_page_report_run(
         &mut self,
         st: &St,
         object: usize,
         inst: &Inst,
         schema: &crate::reports::Schema,
+        format_twice: bool,
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
@@ -687,7 +689,10 @@ impl Session {
                 .collect()
         };
         let run = self.report_run_for(object, inst, ext, true);
-        let outer = self.report.dataset.replace(crate::dataset::Dataset::default());
+        let outer = self
+            .report
+            .dataset
+            .replace(crate::dataset::Dataset::for_request_page(format_twice));
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {

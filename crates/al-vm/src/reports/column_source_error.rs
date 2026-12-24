@@ -45,7 +45,8 @@ const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
 /// The error codes the cells measure as wrapped when they leave a column's source call (ColumnSourceErrorsRaise.al: 74 raise sites
-/// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0). Each code is
+/// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0), and the two index and
+/// range codes, which the format expression cells of `report-column-format-procedure` measure (BC 28.5). Each code is
 /// the code of the error the runner gives the raise site the cell names, and each is served only by equality with it; a code
 /// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler`, a
 /// `DB:RecordExists`, every other `DB:` code, ...).
@@ -59,6 +60,8 @@ const WRAPPED_CODES: &[&str] = &[
     "StringLengthExceeded", // a text too long for a Text[5] or Code[3] parameter
     "AL:DivideByZero", // an operator in the body or in the arguments
     "AL:Overflow", // an overflow in the body or in the arguments
+    "IndexOutOfBounds", // an array index out of range (measured in an AutoFormatExpression, `Curs[0]`)
+    "OutsidePermittedRange", // a position out of range (measured in an AutoFormatExpression, `CopyStr(.., 0, 3)`)
     "DB:RecordNotFound", // Get, Modify, Delete, Rename and GetBySystemId of a missing row
     "DB:NothingInsideFilter", // FindFirst and FindSet of a missing row
 ];
@@ -146,8 +149,8 @@ fn reads_only(e: &ir::Expr) -> bool {
 
 impl Session {
     /// Evaluates the AutoFormatExpression of column `c` for a Decimal value, right after the column's source: BC does it once per
-    /// value, whatever the expression calls, and its error is the column's, whatever the source is (corpus-pr2670:"RX AFP Tests",
-    /// open: the assumption). An expression that only reads leaves nothing to see, so it is assumed only when it fails.
+    /// value, twice in a request page's `SaveAsXml` (`Dataset::format_evaluated_twice`), whatever the expression calls; a failing
+    /// call ends it, and its error is the column's, whatever the source is (corpus-pr2670:"RX AFP Tests", open: the assumption). An expression that only reads leaves nothing to see, so it is assumed only when it fails.
     /// What it answers is not used yet (`column_formatter.rs`).
     pub(super) fn evaluate_column_format(
         &mut self,
@@ -163,14 +166,18 @@ impl Session {
         if !silent {
             assume(Assumption::ReportColumnFormatProcedure);
         }
-        match self.call(object, format, owner.clone(), Vec::new()) {
-            Ok(_) => Ok(()),
-            Err(Signal::Error(e)) => {
-                assume(Assumption::ReportColumnFormatProcedure);
-                Err(self.column_source_error(c, name, true, e))
+        let twice = self.report.dataset.as_ref().is_some_and(|d| d.format_evaluated_twice);
+        for _ in 0..if twice { 2 } else { 1 } {
+            match self.call(object, format, owner.clone(), Vec::new()) {
+                Ok(_) => {}
+                Err(Signal::Error(e)) => {
+                    assume(Assumption::ReportColumnFormatProcedure);
+                    return Err(self.column_source_error(c, name, true, e));
+                }
+                Err(other) => return Err(other),
             }
-            Err(other) => Err(other),
         }
+        Ok(())
     }
 
     /// What a failed column source leaves: the conversion error wrapped as pinned, any other error of a source that calls a
