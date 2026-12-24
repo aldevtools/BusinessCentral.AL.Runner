@@ -63,8 +63,7 @@ pub(super) fn read_text_into(
     statement: Statement,
     raw_chars: bool,
 ) -> NResult {
-    // An empty variable the call leaves empty is no never-assigned one for Format (`emptied::untouched`).
-    emptied::mark_not_found(&a[out], false);
+    emptied::mark_output(&a[out]);
     let text = arg_text(a, 0)?;
     match parse_document_detail(&text, true, raw_chars)? {
         Ok(doc) => {
@@ -104,6 +103,7 @@ pub(super) fn read_text_into(
 /// wrote, a UTF-8 document with a byte order mark). The encoding is the byte order mark's, else UTF-8;
 /// a UTF-16 document and bytes that are not UTF-8 are refused (not pinned).
 pub(super) fn read_from_stream(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[1]);
     let (text, raw_chars) = match stream_text(c, &a[0]) {
         Ok(read) => read,
         Err(answer) => return answer,
@@ -203,6 +203,7 @@ fn measured_raw_chars_stream(facts: (bool, bool, bool, bool, crate::stream::Enco
 /// corpus:"LT XmT Doc ReadWrite" ReadFrom_InStream_Options_WhitespaceNodes and ReadFrom_InStream_Options_Invalid. The
 /// statement form of a read that fails is not pinned and is refused.
 pub(super) fn read_from_stream_options(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[2]);
     // Both PreserveWhitespace values read as the stream form does.
     match a.get(1) {
         Some(Value::Library(..)) => {}

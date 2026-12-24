@@ -115,6 +115,7 @@ pub(super) fn xpath_error_text(why: &str, path: &str) -> Option<String> {
 }
 
 pub(super) fn select_single_node(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[1]);
     let receiver = receiver_type(&r);
     let path = arg_text(a, 0)?;
     let h = recv_select(c, r, Method::Single, &path)?;
@@ -228,6 +229,7 @@ pub(super) fn select_nodes_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
 }
 
 pub(super) fn select_single_node_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[2]);
     let receiver = receiver_type(&r);
     let h = recv_text_kind_or_uninit(r)?;
     let prefixes = manager_prefixes(a, 1)?;

@@ -143,6 +143,40 @@ codeunit 50100 "XNT Kept"
         if Got <> ':k' then
             Error('got [%1]', Got);
     end;
+
+    [Test]
+    procedure IsXmlText_AfterMissedListGet_KeepsMain()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        L: XmlNodeList;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Doc.SelectNodes('/b', L);
+        if L.Get(1, N) then;
+        Got := Format(N.IsXmlText());
+        if Got <> 'No' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure GetParent_AfterRaisingSelect_KeepsMain()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        asserterror Doc.SelectSingleNode('/b', N);
+        asserterror Got := Format(N.GetParent(E));
+        Got := GetLastErrorCode();
+        if Got <> 'NotInitialized' then
+            Error('got [%1]', Got);
+    end;
 }
 
 codeunit 50101 "XNT Served"
@@ -765,6 +799,119 @@ codeunit 50102 "XNT Refused"
     begin
         if XmlDocument.ReadFrom('<a', Doc) then;
         asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentAfterReadOfNeverOpenedStream()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Got: Text;
+    begin
+        asserterror XmlDocument.ReadFrom(InS, Doc);
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentAfterOptionsReadOfNeverOpenedStream()
+    var
+        Doc: XmlDocument;
+        InS: InStream;
+        Opt: XmlReadOptions;
+        Got: Text;
+    begin
+        asserterror XmlDocument.ReadFrom(InS, Opt, Doc);
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterListGetOutOfRange()
+    var
+        Doc: XmlDocument;
+        L: XmlNodeList;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Doc.SelectNodes('/b', L);
+        if L.Get(1, N) then;
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterRaisingListGet()
+    var
+        L: XmlNodeList;
+        N: XmlNode;
+        Got: Text;
+    begin
+        asserterror L.Get(1, N);
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterSelectFoundNothing()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        if Doc.SelectSingleNode('/b', N) then;
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterRaisingSelect()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        asserterror Doc.SelectSingleNode('/b', N);
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterRaisingSelectWithManager()
+    var
+        Doc: XmlDocument;
+        N: XmlNode;
+        Mgr: XmlNamespaceManager;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        asserterror Doc.SelectSingleNode('/b', Mgr, N);
+        asserterror Got := Format(N);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NodeAfterSelectOnAttribute()
+    var
+        A: XmlAttribute;
+        N: XmlNode;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'v');
+        if A.SelectSingleNode('.', N) then;
+        asserterror Got := Format(N);
         Got := GetLastErrorCode();
         Error('no measured answer, got [%1]', Got);
     end;

@@ -22,6 +22,9 @@ pub enum Emptied {
     NotFound {
         measured: bool,
     },
+    /// Handed to a call as its output while empty, and still empty: the call failed or found nothing. Only `Format` asks
+    /// ([`untouched`]); every other reader answers as for a never-assigned variable, as main does ([`unmarked`]).
+    Output,
 }
 
 /// The registry length below which [`mark`] never drops dead entries.
@@ -41,7 +44,10 @@ fn mark(cell: &Handle, how: Emptied) {
             e.retain(|(w, _)| w.strong_count() > 0);
             PRUNE_AT.with(|p| p.set((2 * e.len()).max(PRUNE_FLOOR)));
         }
-        e.push((Rc::downgrade(cell), how));
+        match e.iter_mut().find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(cell))) {
+            Some(entry) => entry.1 = how,
+            None => e.push((Rc::downgrade(cell), how)),
+        }
     });
 }
 
@@ -58,6 +64,11 @@ pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
             .find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(cell)))
             .map(|&(_, how)| how)
     })
+}
+
+/// `cell` is neither cleared nor left empty by a call that found nothing, as far as the readers other than `Format` go.
+pub(super) fn unmarked(cell: &Handle) -> bool {
+    matches!(emptied_of(cell), None | Some(Emptied::Output))
 }
 
 /// The cell of `v` when it is an empty XmlNode or XmlAttribute.
@@ -94,16 +105,14 @@ pub fn mark_cleared(v: &Value) {
 
 /// Marks `v`, the XmlNode variable a SelectSingleNode that found nothing wrote no node to, when it was never assigned.
 pub(super) fn mark_not_found(v: &Value, measured: bool) {
-    if let Some(h) = markable(v).filter(|h| emptied_of(h).is_none()) {
+    if let Some(h) = markable(v).filter(|h| unmarked(h)) {
         mark(h, Emptied::NotFound { measured });
     }
 }
 
 /// The receiver is an XmlNode that was never assigned: empty and not marked.
 pub(super) fn never_assigned(r: &Option<&mut Value>) -> bool {
-    r.as_deref()
-        .and_then(empty_node)
-        .is_some_and(|h| emptied_of(h).is_none())
+    r.as_deref().and_then(empty_node).is_some_and(unmarked)
 }
 
 /// The receiver is an XmlNode that was never assigned before an XmlDocument.SelectSingleNode(path, N) that found nothing.
@@ -113,8 +122,15 @@ pub(super) fn not_found(r: &Option<&mut Value>) -> bool {
         .is_some_and(|h| emptied_of(h) == Some(Emptied::NotFound { measured: true }))
 }
 
-/// `v` is an XmlDocument, XmlElement, XmlNode or XmlAttribute that was never assigned and never an output of a call that
-/// found nothing.
+/// Marks `v`, the document, element or node variable a call is about to write. Every builtin with such an output calls this
+/// before anything that can fail, so that `Format` serves no variable a call left empty.
+pub(super) fn mark_output(v: &Value) {
+    if let Some(h) = markable(v).filter(|h| emptied_of(h).is_none()) {
+        mark(h, Emptied::Output);
+    }
+}
+
+/// `v` is an XmlDocument, XmlElement, XmlNode or XmlAttribute that was never assigned and never the output of a call.
 pub(super) fn untouched(v: &Value) -> bool {
     markable(v).is_some_and(|h| emptied_of(h).is_none())
 }
@@ -135,6 +151,14 @@ mod tests {
         mark_not_found(&other, false);
         // A cleared node a SelectSingleNode then found nothing for stays cleared.
         mark_not_found(&cleared, true);
+        // An output that stayed empty is a never-assigned node to every reader but Format.
+        let output = node();
+        assert!(untouched(&output));
+        mark_output(&output);
+        assert!(!untouched(&output));
+        assert!(never_assigned(&Some(&mut output.clone())));
+        mark_not_found(&output, true);
+        assert!(not_found(&Some(&mut output.clone())));
         let mut shared = missing.clone();
         let state = |v: &mut Value| {
             let r = Some(v);
