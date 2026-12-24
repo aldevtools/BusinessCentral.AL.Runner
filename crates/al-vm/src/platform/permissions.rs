@@ -17,6 +17,7 @@
 
 use super::mat::{Entry, Mat};
 use super::objects::{Catalog, prop, string_lit, truthy};
+use super::whole_type_grants::{self, WholeTypeRows};
 use super::{Providers, blank, pos};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::Value;
@@ -178,12 +179,12 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 
 /// One declared grant: the object type (the "Object Type" option ordinal), the object id and the five
-/// levels (0 blank, 1 Yes, 2 Indirect).
+/// levels (0 blank, 1 Yes, 2 Indirect, or `whole_type_grants::UNMEASURED`).
 #[derive(Clone)]
 pub(super) struct Grant {
-    kind: i32,
-    id: u32,
-    level: [u8; 5],
+    pub kind: i32,
+    pub id: u32,
+    pub level: [u8; 5],
 }
 
 fn merge(a: u8, b: u8) -> u8 {
@@ -191,7 +192,7 @@ fn merge(a: u8, b: u8) -> u8 {
 }
 
 /// Entries are split at commas outside double quotes; `//` comments are dropped first.
-fn split_entries(text: &str) -> Vec<String> {
+pub(super) fn split_entries(text: &str) -> Vec<String> {
     let text: String = text
         .lines()
         .map(|l| l.split("//").next().unwrap_or(""))
@@ -242,12 +243,12 @@ fn parse_grants<O: al_ir::ObjectInfo + ?Sized>(
 
 /// The grants of `o`'s `Permissions` property. With `wildcards`, a grant on a whole object type (`tabledata * = RIMD`,
 /// `system * = X`) merges its levels into the slot of that type ([`crate::permissions::kind_slot`]); without, it is an
-/// error, as for the grants tables, which do not list such a grant row by row.
+/// error; the grants tables list the measured ones (`whole_type_grants.rs`).
 ///
 /// With `unread_system`, a grant on one named system object (`system "Tools, Security, Roles" = X`) goes there instead of
 /// being an error: the program has no id for a system object, so the row is not built, and only a System access can
 /// depend on it (a row is keyed on object type and id, ADR-062 pin 10; al-runner issue 6717).
-fn parse_grants_with<O: al_ir::ObjectInfo + ?Sized>(
+pub(super) fn parse_grants_with<O: al_ir::ObjectInfo + ?Sized>(
     o: &O,
     ids: &dyn Fn(al_ir::ObjKind, &str) -> Result<u32, String>,
     mut wildcards: Option<&mut crate::permissions::Wildcards>,
@@ -401,7 +402,7 @@ pub(crate) fn system_entry_level(entry: &str, name: &str, slot: usize) -> u8 {
 
 /// The five levels a mask such as `RIMD` or `rX` gives (0 blank, 1 Yes, 2 Indirect); `None` for a letter that is not
 /// R, I, M, D or X.
-fn parse_mask(mask: &str) -> Option<[u8; 5]> {
+pub(super) fn parse_mask(mask: &str) -> Option<[u8; 5]> {
     let mut level = [0u8; 5];
     for c in mask.trim().chars() {
         let (slot, lvl) = match c {
@@ -430,8 +431,9 @@ pub(super) struct GSet {
     includes: Vec<String>,
     excluded: bool,
     declared: Result<Vec<Grant>, String>,
-    /// The Metadata Permission row of a set whose whole `Permissions` is the measured wildcard (`metadata_wildcard_row`).
-    metadata_wildcard: Option<Grant>,
+    /// The rows of a set with measured whole-type grants (`table * = X`). `declared` is an error for such a set, so a set
+    /// that includes it keeps refusing.
+    whole_type: Option<WholeTypeRows>,
 }
 
 pub(super) struct Built {
@@ -484,8 +486,9 @@ impl Grants {
                             includes,
                             excluded: prop(o, "ExcludedPermissionSets").is_some(),
                             declared: parse_grants(o, &ids),
-                            metadata_wildcard: metadata_wildcard_row(
+                            whole_type: whole_type_grants::rows(
                                 o,
+                                &ids,
                                 c.objects
                                     .iter()
                                     .any(|e| e.kind == al_ir::ObjKind::PermissionSetExtension && e.extends_id == o.id),
@@ -542,32 +545,6 @@ impl Grants {
     }
 }
 
-/// The one Metadata Permission row of a set that is exactly the pinned one (corpus:permissionset:"LT CO Perm Wild", corpus:"LT CO Permission Leads"/WildcardPagePermission_MetadataPermissionRows_CO):
-/// `Assignable = true`, no `IncludedPermissionSets`, no `ExcludedPermissionSets`, no permission set extension (`extended`), and
-/// `Permissions` exactly `page * = X`. BC lists Object Type Page, Object ID 0, Execute Yes and no other right (`row count` 1,
-/// `Page 0 R=  I=  M=  D=  X=Yes;`). Any other set or wildcard is not measured: `None`, and the read keeps the refusal of
-/// `parse_grants`. A Caption on the set and an upper-case `PAGE` run the same way (the Role Name is the existing rule; AL is
-/// case-insensitive).
-fn metadata_wildcard_row<O: al_ir::ObjectInfo + ?Sized>(o: &O, extended: bool) -> Option<Grant> {
-    if extended
-        || !prop(o, "Assignable").is_some_and(truthy)
-        || prop(o, "IncludedPermissionSets").is_some()
-        || prop(o, "ExcludedPermissionSets").is_some()
-    {
-        return None;
-    }
-    let entries = split_entries(prop(o, "Permissions")?);
-    let [entry] = entries.as_slice() else { return None };
-    let (head, mask) = entry.rsplit_once('=')?;
-    let (kind_word, name) = head.trim().split_once(char::is_whitespace)?;
-    let measured = kind_word.eq_ignore_ascii_case("page") && name.trim() == "*" && mask.trim() == "X";
-    measured.then_some(Grant {
-        kind: 8,
-        id: 0,
-        level: [0, 0, 0, 0, 1],
-    })
-}
-
 /// Which grants table is being read.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum GrantTable {
@@ -583,6 +560,9 @@ impl GrantTable {
 }
 
 fn level_option(t: &TableDef, id: u32, n: u8) -> Value {
+    if n == whole_type_grants::UNMEASURED {
+        return Value::Unknown(whole_type_grants::UNMEASURED_WHY.into());
+    }
     super::option(t, id, i32::from(n))
 }
 
@@ -656,12 +636,10 @@ pub(super) fn grants_mat(
             k[role_pos] = Value::Code(role.clone().into());
             k
         };
-        let grants = match which {
-            GrantTable::Metadata => match &s.metadata_wildcard {
-                Some(row) => Ok(Rc::new(vec![row.clone()])),
-                None => s.declared.clone().map(Rc::new),
-            },
-            _ => g.expanded(&b, i, &mut Vec::new()),
+        let grants = match (&s.whole_type, which) {
+            (Some(rows), _) => Ok(Rc::new(rows.of(which))),
+            (None, GrantTable::Metadata) => s.declared.clone().map(Rc::new),
+            (None, _) => g.expanded(&b, i, &mut Vec::new()),
         };
         match grants {
             // The set's key alone is known: a filter on the other key columns cannot rule the row out
