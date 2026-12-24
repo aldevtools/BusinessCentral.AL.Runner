@@ -78,13 +78,69 @@ pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
     r.load.partial = false;
 }
 
+/// An `Insert` stored the row of the partial record `r`: the row it holds is the inserted one, so a read of a field that
+/// is not loaded loads it from that row, under its key, and no longer from the row fetched before (al-runner PR 11106
+/// review round 2, cells `C_S29`, `C_S30`, `C_S49`, `C_S50`, corpus PR 2478: after `K := 'K9'; Insert` and a change of
+/// the fetched row K1 through another variable the read gives the inserted value; before the insert it follows K1,
+/// `C_S28`, `C_S48`).
+pub(crate) fn note_inserted(t: &TableDef, r: &mut al_builtins::value::RecordState) {
+    let row = row_id(t, &r.fields);
+    let fields = r.fields.to_vec();
+    if let Some(b) = &mut r.load.buffer
+        && r.load.partial
+        && !b.cleared
+        && !b.init
+        && b.fetched.0.is_some()
+    {
+        if b.row.as_ref() != Some(&row) {
+            assume(Assumption::XRecInsertDeleteCall);
+        }
+        b.fetched = al_builtins::value::FetchedRow(Some(std::rc::Rc::new(fields)));
+        b.row = Some(row);
+    }
+}
+
 /// The rows a full `Get` read in the running test: (table, SystemRowVersion, commits, rollbacks) at that Get
 /// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
 pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
 
+/// A partial buffer becomes a fully loaded one that holds the default of its type in each stored field it had not loaded:
+/// the by-value copy that moves into the session company (`Session::by_value_session_company`).
+pub(crate) fn default_unloaded_fields(t: &TableDef, r: &mut al_builtins::value::RecordState) {
+    for (p, f) in t.fields.iter().enumerate() {
+        if f.stored && !holds_field(r, p) {
+            r.fields[p] = Value::default_for(&f.ty);
+        }
+    }
+    note_full_fetch(r);
+}
+
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
+}
+
+/// Whether a partial fetch's buffer keeps its value `now` of field `p` when the missing fields are loaded: the field is
+/// loaded, assigned, or changed by AL code since the fetch (Validate, TransferFields, Init, ...), as an assignment is.
+/// `fetched` is the row as it was fetched, `None` when it is not known.
+fn in_hand(have: &FieldSet, assigned: &[usize], fetched: Option<&Vec<Value>>, p: usize, now: &Value) -> bool {
+    have.contains(p)
+        || assigned.contains(&p)
+        || fetched.is_some_and(|row| match (now, row.get(p)) {
+            (Value::Blob(_), _) => false,
+            (v, Some(f)) => !v.identical(f),
+            (_, None) => true,
+        })
+}
+
+/// Whether the record holds field `p`, so that a read of it loads nothing from the row (`load_missing_fields_of`).
+pub(crate) fn holds_field(r: &al_builtins::value::RecordState, p: usize) -> bool {
+    match &r.load.buffer {
+        Some(b) if r.load.partial && !b.cleared && !b.init => {
+            in_hand(&b.have, &b.assigned, b.fetched.0.as_deref(), p, &r.fields[p])
+        }
+        _ => true,
+    }
 }
 
 /// A Blob, Media or MediaSet field.
@@ -359,6 +415,7 @@ impl Session {
         };
         let cx = self.cx.clone();
         self.note_row_code_read();
+        self.note_field_load(rec);
         let stored = self
             .store_for(rec)?
             .get(&cx, &t, &pk)
@@ -382,24 +439,17 @@ impl Session {
         // A Time a database column holds past the day loads as 00:00:00 (`sqltime::read_back`).
         let mut stored = stored;
         crate::sqltime::read_back(&mut stored);
-        if let Some(p) = read {
-            if let Some(e) = self.jit_inconsistent_read(&t, &fields, &stored, p)? {
-                return Err(e);
-            }
+        if let Some(p) = read
+            && let Some(e) = self.jit_inconsistent_read(&t, (&fields, &fetched, &have), &stored, p)?
+        {
+            return Err(e);
         }
         let mut merged = fields;
         for p in 0..t.fields.len() {
-            if !t.fields[p].stored || have.contains(p) || assigned.contains(&p) || only.is_some_and(|o| !o.contains(&p))
+            if !t.fields[p].stored
+                || only.is_some_and(|o| !o.contains(&p))
+                || in_hand(&have, &assigned, Some(&fetched), p, &merged[p])
             {
-                continue;
-            }
-            // Changed by AL code since the fetch (Validate, TransferFields, Init, ...): kept, as an assignment is.
-            let changed = match (&merged[p], fetched.get(p)) {
-                (Value::Blob(_), _) => false,
-                (v, Some(f)) => !v.identical(f),
-                (_, None) => true,
-            };
-            if changed {
                 continue;
             }
             // A Blob is the same when the buffer's unwritten copy holds the row's bytes.
@@ -428,10 +478,18 @@ impl Session {
         if let Some(b) = &mut r.load.buffer {
             match only {
                 Some(o) => {
+                    // The fields a `LoadFields` statement loads were fetched now: a later read of a missing field
+                    // compares them as loaded now (`partial_gone.rs` `jit_inconsistent_read`), so it raises nothing
+                    // for a change made before this load, as on main (not measured).
+                    let mut fetched_now = b.fetched.0.take().map(|f| f.to_vec());
                     for &p in o {
                         b.have.add(p);
                         b.unsure.remove(p);
+                        if let Some(f) = fetched_now.as_mut().filter(|_| !matches!(stored[p], Value::Blob(_))) {
+                            f[p] = stored[p].clone();
+                        }
                     }
+                    b.fetched.0 = fetched_now.map(std::rc::Rc::new);
                 }
                 None => {
                     b.have = FieldSet::Of((0..t.fields.len()).collect());

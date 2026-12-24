@@ -12,7 +12,7 @@ JUnit files of the old pin (before/) and the new pin (after/).
 The body lists what is left for a person and decides none of it: a regression (ADR-065: a case not in the
 not-passing lists that does not pass), a case that fails on the
 new pin and did not on the old one, an assumption whose corpus pin landed, a corpus guard without a gate, a
-harness count, a stale golden file, a rename-map error (ADR-065 amendment 1). Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
+failing harness command, a stale golden file, a rename-map error (ADR-065 amendment 1). Each list is cut to stay under GitHub's limit of 65536 characters, with the full count.
 """
 import json
 import os
@@ -22,7 +22,10 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # python -I drops the script's directory
 import pass_loss_gate  # noqa: E402
+import pending_removal  # noqa: E402
 
+# The repository whose history the pending-removal count reads; the tests give a small one of their own.
+REPO = os.environ.get("CORPUS_BUMP_REPORT_REPO") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIST_CAP = 60  # lines per list
 TEXT_CAP = 4000  # characters per quoted output
 
@@ -117,8 +120,8 @@ def main(d):
     body.append(f"Corpus bump to master `{sha[:12]}` from `{old[:12]}`, made by the corpus bump bot from corpus run "
                 f"[{run}](https://github.com/{repo}/actions/runs/{run}).")
     body.append("")
-    body.append("The bot does not merge. It changed only the corpus pin, `oracle/`, the harness counts in "
-                "`crates/al-test-cli/tests/corpus_harness.rs` and the not-passing lists `metrics/*/not-passing*.txt` "
+    body.append("The bot does not merge. It changed only the corpus pin, `oracle/` "
+                "and the not-passing lists `metrics/*/not-passing*.txt` "
                 "(ADR-065): lines for new oracle cases that do not pass, and the deletion of stale lines. It never "
                 "adds a line for a case the old oracle had. In `crates/` and `docs/` it changed only citations by "
                 "name, rewritten to the new pin (ADR-065 amendment 2).")
@@ -154,8 +157,8 @@ def main(d):
         left.append(("Version guards without a gate, or gate evidence without a guard "
                      "(`cargo test -p al-test-cli --test gate_completeness`)", [quote(read(d, "gates.txt"))]))
     if code(d, "harness") != 0:
-        left.append(("The corpus harness test fails: a count the bump script does not update "
-                     "(`cargo test --release -p al-test-cli --test corpus_harness`)", [quote(read(d, "harness.txt"))]))
+        left.append(("The corpus harness command failed (`cargo test --release -p al-test-cli --test corpus_harness`)",
+                     [quote(read(d, "harness.txt"))]))
     if code(d, "golden") != 0:
         left.append(("Golden files compiled into the runtime are stale (`crates/al-builtins/src/pinned_columns.rs`): "
                      "regenerate with `UPDATE_GOLDEN=1 cargo test --release -p al-test-cli --test corpus_resolve_deps "
@@ -175,6 +178,9 @@ def main(d):
     if warnings:
         left.append(("Warnings of the bump script", capped(warnings)))
 
+    removal_counts, ask = pending_removal.summary(REPO)
+    if ask:
+        left.append((removal_counts[-1], []))
     body.append("")
     body.append("## Left for a person")
     body.append("")
@@ -216,6 +222,12 @@ def main(d):
     body.append("## Serving pending, per area (ADR-081; one runner issue per area)")
     body.append("")
     body.extend(f"- {l}" for l in pending) if pending else body.append("none")
+    removal = [l for l in read(d, "awaiting.txt").splitlines() if l.startswith("pending-remove ")]
+    body.append("")
+    body.append("## Pending removal (ADR-081 decision 3; landed assumptions the bump tool cannot remove by itself)")
+    body.append("")
+    body.extend(removal_counts)
+    body.extend(f"- {l}" for l in removal)
     summary = [l for l in read(d, "diff.txt").splitlines() if l.startswith("Baseline diff, ")]
     if summary:
         body.append("")

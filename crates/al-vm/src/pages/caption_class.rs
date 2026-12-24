@@ -10,6 +10,7 @@ impl Session {
     /// is parsed by its characters (the area before the first comma decides the resolver and the event), and the characters
     /// of rendered content are not known; table A3 of ADR-040 amendment 2026-11-12 has no CaptionClass row (loss mode L22).
     pub(crate) fn refuse_rendered_caption_class(v: &Value) -> Result<(), Signal> {
+        al_builtins::placeholder_output::size_read(v, "a CaptionClass text")?;
         match v {
             Value::Text(t) | Value::Code(t) if t.has_marker() && al_builtins::rendered_text::holds(t.audited_str()) => {
                 Err(al_builtins::rendered_text::refusal(
@@ -127,7 +128,7 @@ impl Session {
         if text != "3," {
             return self.caption_class_text(st, text);
         }
-        self.refuse_caption_class_translate()?;
+        self.refuse_caption_class_translate(text)?;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let me = &page.controls[idx];
@@ -175,7 +176,7 @@ impl Session {
         st: &St,
         text: &str,
     ) -> Result<(String, Option<String>), Signal> {
-        self.refuse_caption_class_translate()?;
+        self.refuse_caption_class_translate(text)?;
         if let Some(rest) = text.strip_prefix("3,") {
             if rest.is_empty() {
                 // corpus:"LT P84 Cap Tests" Page_NoSubscriber c06: a control whose CaptionClass is '3,' reads the caption of another
@@ -224,11 +225,11 @@ impl Session {
     }
 
     /// Whether `caption_class_translate` of `text`, a text `format::raises_resolve` holds for, would refuse before it raises an
-    /// event: a subscriber of UI Helper Triggers' CaptionClassTranslate (`refuse_caption_class_translate`), or a translation of
+    /// event: a subscriber of UI Helper Triggers' CaptionClassTranslate (`caption_class_translate_refusal`), or a translation of
     /// `text` the session made under another language (`caption_class_translate_unrefused`). Its other refusal is for a numeric
     /// area (`setup_caption_refusal`).
     pub(super) fn caption_class_translate_refuses_now(&self, text: &str) -> bool {
-        self.refuse_caption_class_translate().is_err()
+        self.caption_class_translate_refusal().is_err()
             || self
                 .caption_translations
                 .iter()
@@ -237,7 +238,7 @@ impl Session {
 
     /// `caption_class_translate` with the refusal of `setup_caption_refusal` returned beside the caption.
     pub(crate) fn caption_class_translate_deferring(&mut self, text: &str) -> Result<(String, Option<String>), Signal> {
-        self.refuse_caption_class_translate()?;
+        self.refuse_caption_class_translate(text)?;
         self.caption_class_translate_unrefused(text)
     }
 
@@ -365,12 +366,24 @@ impl Session {
             .any(|&(object, _)| !base(object))
     }
 
+    /// The one entry of every page path that translates the caption class `text`: [`Session::caption_class_translate_refusal`],
+    /// then, while a subscriber is listed but cannot run (a Manual one not bound), the text and language are recorded as a
+    /// `CaptionClassTranslate` statement records them (`note_caption_class_translated`), so a statement of the same text after a
+    /// bind answers as after a first statement (refused: whether BC raises the event again is not pinned).
+    pub(crate) fn refuse_caption_class_translate(&mut self, text: &str) -> Result<(), Signal> {
+        self.caption_class_translate_refusal()?;
+        if !text.is_empty() && self.ui_helper_caption_subscriber_listed() {
+            self.note_caption_class_translated(text);
+        }
+        Ok(())
+    }
+
     /// Every caption class the client translates raises `CaptionClassTranslate` of the platform codeunit `UI Helper Triggers`,
     /// area 3 included (corpus:"LT P114 Global Events"/P114_CaptionClassOnPage, corpus:"LT P114 Global Events"/P114_CaptionClassTranslateCall). The runtime does
     /// not raise it, so a translation while a subscriber listens is refused.
     /// A subscriber of a dependency app other than the System Application's "Caption Class Impl." refuses whatever the test can
     /// see (`receiving_dependency_subscriber`, al-runner issue 8470).
-    pub(crate) fn refuse_caption_class_translate(&self) -> Result<(), Signal> {
+    pub(crate) fn caption_class_translate_refusal(&self) -> Result<(), Signal> {
         let event = al_ir::CAPTION_CLASS_TRANSLATE.to_ascii_lowercase();
         if let Some(s) =
             self.receiving_dependency_subscriber(crate::events::UI_HELPER_TRIGGERS, &event, al_ir::CAPTION_CLASS_IMPL)
@@ -379,12 +392,10 @@ impl Session {
                 "a caption class is translated while the subscriber {s} of a dependency app subscribes to CaptionClassTranslate of UI Helper Triggers (what it does is not pinned)"
             ));
         }
-        let test = self.test_object.and_then(|t| self.engine.program.objects.get(t));
-        match (self.engine.events).unraised_subscriber(
+        match self.unraised_subscriber_active(
             &crate::events::unraised_key(al_ir::UI_HELPER_CODEUNIT),
             Some(&event),
-            test,
-            self.test_object,
+            None,
         ) {
             Some((_, sub)) => unsupported(format!(
                 "a caption class is translated while {sub} subscribes to CaptionClassTranslate of UI Helper Triggers, which the runtime does not raise"

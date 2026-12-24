@@ -46,11 +46,15 @@ impl Session {
     /// (corpus:"LT PV Provider Matrix" Provider_PageRun_OnRowWithoutLines `lines-row(0) | lines-row(0) | detail-row() |
     /// ...`, one `detail-row()`).
     pub(in crate::pages) fn land_on_part_open_line_runs(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
-        let runs = if self.provider_shows_no_row(st) || self.chain_part_in_factbox(st) {
-            runs.min(1)
-        } else {
-            runs
-        };
+        let runs = self.blank_line_runs(st, runs);
+        if self.part_takes_no_line(st) {
+            return self.blank_runs_of_part(st, runs);
+        }
+        self.part_blank_line(st, runs)
+    }
+
+    /// The runs of [`Self::land_on_part_open_line_runs`], leaving the part on its blank line.
+    pub(in crate::pages) fn part_blank_line(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         self.note_lower_key(st)?;
@@ -62,6 +66,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
+            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
@@ -145,7 +150,9 @@ impl Session {
             .host
             .as_ref()
             .and_then(|(h, _)| h.upgrade())
-            .is_some_and(|h| h.borrow().blank_on_open && h.borrow().host.is_none())
+            .is_some_and(|h| {
+                h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
+            })
             && !rec.borrow().temporary;
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;

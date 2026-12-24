@@ -9,7 +9,7 @@
 //! RecordRef parameter) is no copy of the record: it shares the record state (`recordref_variant::own_copy`) and so the
 //! grant; cells `EventStep_RefAssign`, `EventStep_RefThroughVariant` and `EventStep_RefTableParameter` measure it. A step gets it only by a row of
 //! [`RefStep`], and each row names the cell of corpus PR 2040 that measures that source or step. The mark of the copy
-//! stays main's (`BY_VALUE_VIEW`, `BY_VALUE_EVENT_READS`): every other reader of the mark answers as on main.
+//! stays main's (`BY_VALUE_VIEW`): every other reader of the mark answers as on main.
 
 use super::*;
 use al_builtins::value::ByValueRefSource;
@@ -38,8 +38,7 @@ pub(crate) enum RefStep<'a> {
         index: usize,
     },
     /// The copy of a temporary record bound to a stored Record parameter `index` of `call`
-    /// (`Session::temporary_into_stored_param`). Measured for an event subscriber's parameter (`EventRef_TemporaryRecord`,
-    /// `EventRef_TemporaryRecord_RowStored`, `_RowNotStored`) and an interface procedure's
+    /// (`Session::temporary_into_stored_param`). Measured for an interface procedure's parameter
     /// (`InterfaceRef_TemporaryRecord_RowStored`, `_RowNotStored`).
     TemporaryParam { call: &'a ByValueCall<'a>, index: usize },
     /// The target of record method `0` with the granted copy as its argument (`Session::by_value_view_marks`). Measured
@@ -57,7 +56,7 @@ pub(crate) enum RefStep<'a> {
 /// for the record `rec` of a RecordRef, whose mark is `why`: the copy has the grant and main's mark of a by-value copy.
 pub(super) fn served_member(rec: &RecordState, why: &str, kind: &str, method: &str, blob_field: bool) -> bool {
     rec.by_value_ref_source.0
-        && (why == BY_VALUE_VIEW || why == BY_VALUE_EVENT_READS)
+        && (why == BY_VALUE_VIEW)
         && match kind {
             "RecordRef" => method == "KeyIndex",
             "FieldRef" => method == "CalcField" && blob_field,
@@ -82,7 +81,7 @@ impl Session {
                 },
                 RefStep::TemporaryParam { call, index } => {
                     source.unpinned_buffer.is_none()
-                        && matches!(call.dispatch, Dispatch::Subscriber | Dispatch::Interface)
+                        && call.dispatch == Dispatch::Interface
                         && self.source_measured(call, index)
                 }
                 RefStep::RecordMethod(method) => method == RecordOp::Copy && source.by_value_ref_source.0,
@@ -99,16 +98,16 @@ impl Session {
     }
 
     /// Whether the by-value copy of argument `index` of `call`, made of a record without a mark, is a source corpus PR
-    /// 2040 measures. Each fact by equality: the Record parameter of an event subscriber of a codeunit's event
-    /// ([`EventArg::Measured`] and [`EventArg::PublisherByValue`]), of an interface procedure, or of a procedure of a
+    /// 2040 measures. Each fact by equality: the Record parameter of an interface procedure, or of a procedure of a
     /// callee of [`SERVED_CALLEES`] called by name; the interface call and the call by name from a codeunit (the cells'
     /// test codeunit) with an argument that is neither a page's `Rec` or local or global record nor a table's own local
-    /// ([`ArgOrigin::Other`]).
+    /// ([`ArgOrigin::Other`]). An event subscriber's copy holds no `BY_VALUE_VIEW` mark that this grant could answer
+    /// (`subscriber_view` gives it the fresh view), so it is no source.
     fn source_measured(&self, call: &ByValueCall, index: usize) -> bool {
         let objects = &self.engine.program.objects;
         let from_codeunit = self.caller_kind() == Some(ObjKind::Codeunit);
         match call.dispatch {
-            Dispatch::Subscriber => matches!(call.event_arg(index), EventArg::Measured | EventArg::PublisherByValue),
+            Dispatch::Subscriber => false,
             Dispatch::Interface => from_codeunit && call.origin(index) == ArgOrigin::Other,
             Dispatch::Direct => {
                 from_codeunit

@@ -86,7 +86,8 @@ pub(super) fn write_to_text_options(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 
 /// `XmlAttribute.WriteTo(OutStream)`: the attribute's text in UTF-8, without a byte order mark
 /// (xml/xml/P97AttrWrite.al:150 WriteTo_OutStream `k1`..`k6`: `a="plain"` is 9 bytes, the first
-/// character `a`). Into a stream that holds bytes it writes as `write_to_position` says (assumed `xml-stream-states`).
+/// character `a`). Into a stream that holds bytes it writes as `write_to_position` says
+/// (pinned, XmlWriteToStreamWriters.al:293 codeunit 77584 and XmlWriteToStreamReceivers.al:421 codeunit 77587).
 pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
     let mut placed = None;
@@ -97,7 +98,8 @@ pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value
 
 /// [`attribute_write_to_outstream`] of `h`; `placed`: where it wrote, `None` for main's write.
 fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Option<Placed>) -> NResult {
-    // A value XML allows writes where `write_to_position` says (corpus PR 1867); every other keeps main's write.
+    crate::stream_borrowed::over_the_copy(stream, || Ok(false))?;
+    // A value XML allows writes where `write_to_position` says (77584, 77587); every other keeps main's write.
     match serialize_checked(h, false)? {
         Ok(text) => {
             if let Some(p) = super::write_to_position::write_at_position(Receiver::Own, h, stream, &text, false)? {
@@ -171,6 +173,13 @@ fn write_node_to_outstream(
         },
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
+    // After a DotNet `GZipStream.CopyTo` a document without a declaration goes over the copied bytes (corpus PR 2641,
+    // GZipDotNet_CopyToOutStream_ThenXml); every other node keeps main's write.
+    let over_copy = crate::stream_borrowed::over_the_copy(&a[stream], || {
+        Ok(matches!(outstream_declaration(&h, options), Some(OutDecl::AddUtf8))
+            && with(&h, |d| matches!(d, XData::Document { decl: None, .. }))
+            && serialize_checked(&h, indent)?.is_ok())
+    })?;
     // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes.
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
@@ -235,6 +244,16 @@ fn write_node_to_outstream(
     let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
     if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
+    }
+    if let Some(blob) = over_copy {
+        let mark = if blob.borrow().write_pos == 0 {
+            super::write_to_position::UTF8_MARK
+        } else {
+            &[]
+        };
+        let bytes = [mark, text.as_bytes()].concat();
+        crate::stream_borrowed::write_routed(&blob, &bytes, crate::stream_borrowed::Route::Stays);
+        return Ok(Value::Boolean(true));
     }
     if (clean, utf16) == (true, false) {
         *placed = super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?;
@@ -326,7 +345,7 @@ enum Keep {
     Whole,
     /// What [`stream_unwritable`] keeps, the position left where it was (corpus PR 1856).
     Partial,
-    /// What [`super::write_to_position::kept_before_value`] keeps (corpus PR 1867).
+    /// What [`super::write_to_position::kept_before_value`] keeps (XmlWriteToStreamWriters.al:293, codeunit 77584).
     BeforeValue,
 }
 
@@ -388,7 +407,7 @@ pub(super) enum OutDecl {
     /// No declaration, or one without an encoding: the declaration says `utf-8`.
     AddUtf8,
     /// No declaration, a processing instruction and then the root, no options: the declaration says `utf-8`, written only where
-    /// `write_to_position` serves it (assumed `xml-stream-states`, corpus PR 1867 XmlWriteToStreamReceivers.al:380 `document
+    /// `write_to_position` serves it (pinned, XmlWriteToStreamReceivers.al:380 `document
     /// pi`); every other stream keeps main's refusal.
     PiFirst,
     /// `encoding="UTF-8"`: kept as written.
@@ -396,7 +415,7 @@ pub(super) enum OutDecl {
     /// `encoding="utf-16"`: UTF-16 LE with its byte order mark.
     Utf16,
     /// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`, no options: ISO-8859-1 bytes without a byte order mark (assumed
-    /// `xml-stream-states`, corpus PR 1867 XmlWriteToStreamWriters.al `DeclarationLatin1_*`, `write_to_position`).
+    /// pinned, XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*`, `write_to_position`).
     Latin1,
 }
 

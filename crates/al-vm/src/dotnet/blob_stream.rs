@@ -103,6 +103,7 @@ impl Session {
                 d.assembly
             ));
         }
+        al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
                 let mut buf = blob.borrow_mut();
@@ -340,9 +341,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
         let mut buf = blob.borrow_mut();
         stream::note_write(&mut buf);
         let at = pos.min(buf.bytes.len());
-        let overlap = bytes.len().min(buf.bytes.len() - at);
-        buf.bytes[at..at + overlap].copy_from_slice(&bytes[..overlap]);
-        buf.bytes.extend_from_slice(&bytes[overlap..]);
+        stream::write_over(&mut buf, at, bytes, None);
         buf.content_edits = buf.content_edits.wrapping_add(1);
         buf.loaded = true;
         buf.refetch = false;
@@ -440,6 +439,7 @@ fn read_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
     Ok(match next {
         Some(b) => {
             state.borrow_mut()[S_POS] = big(pos + 1);
+            al_builtins::stream_borrowed::read_by_dotnet(&blob, pos + 1);
             Value::Integer(i32::from(b))
         }
         // corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead#'read at end' `read at end`.
@@ -475,7 +475,7 @@ fn write_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
     };
     if is_closed(state) {
         // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite: no error; what the Blob holds after it is not pinned.
-        blob_of(state)?.borrow_mut().render_pending = Some(DOTNET_WRITE_AFTER_CLOSE.into());
+        blob_of(state)?.borrow_mut().put_mark(DOTNET_WRITE_AFTER_CLOSE.into());
         return Ok(Value::Null);
     }
     sync(state)?;

@@ -76,12 +76,14 @@ impl Session {
             one_action: false,
             first_ends: false,
             part_visible: false,
-            part_moves: false,
             no_writes: false,
             next: NextEnd::Refused,
             close: true,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
+            steps_assumption: None,
         });
         self.inserted_outside_view(st, idx)
     }

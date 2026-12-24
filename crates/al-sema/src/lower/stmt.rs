@@ -2,6 +2,7 @@
 //!
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
+use crate::workspace::Subscription;
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -38,9 +39,6 @@ impl Lowerer<'_> {
         }
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
-        }
-        if t.as_ref().is_some_and(verbatim_text_decl) {
-            self.local_verbatim_texts.insert(key.clone());
         }
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
@@ -81,13 +79,13 @@ impl Lowerer<'_> {
         self.local_variant_vars.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
-        self.local_verbatim_texts.clear();
         self.local_maxlength_labels.clear();
         self.local_var_attrs.clear();
         self.tys.clear();
         self.tys_on = true;
         let mut locals = Vec::new();
         let mut by_var = Vec::new();
+        let mut mock_value = Vec::new();
         let add = |lw: &mut Self, name: String, ty: Ty, locals: &mut Vec<ir::Slot>| match lw.rt(&ty) {
             Ok(rt) => {
                 lw.locals.insert(name.to_lowercase(), locals.len());
@@ -100,13 +98,17 @@ impl Lowerer<'_> {
             }
         };
         for p in r.params() {
-            by_var.push(p.is_var());
             let ty = p.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
+            let mock = !p.is_var() && self.is_mock_graph_query(self.file, &ty);
+            mock_value.push(mock);
+            by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
         }
         let params = locals.len();
         self.var_params.clone_from(&by_var);
+        self.mock_value_params = mock_value;
         self.reads_var_max_len = false;
+        self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));
         self.ret_decl = ret_ty.clone();
         let ret = match &ret_ty {
@@ -309,6 +311,7 @@ impl Lowerer<'_> {
             begin_pos,
             expr_tys,
             reads_var_max_len: self.reads_var_max_len,
+            has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -443,7 +446,7 @@ impl Lowerer<'_> {
     /// The OptionCaption entries of an Option table field passed as `arg`, as a comma list, when the field has a literal
     /// OptionCaption of as many entries as members that differs from them; for a field with OptionCaptionML, the property text
     /// and `true` (the captions of the session language are taken when it runs, format-evaluate/
-    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage CaptionML_ByLanguage). `None` for any other argument.
+    /// corpus:"LT Option Evaluate Captions"/CaptionML_ByLanguage). `None` for any other argument.
     pub(crate) fn option_field_captions(&mut self, arg: &SyntaxNode) -> Option<(String, OptionCaptions)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -476,9 +479,8 @@ impl Lowerer<'_> {
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("OptionCaption"))
         else {
-            // A field of an app's table that declares no caption: its members are its captions (record/filters/
-            // corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused, corpus:"LT AX Format Option":
-            // 187-212). The Option fields of platform tables keep the rules of their system options (`sysenum`).
+            // A field of an app's table that declares no caption: its members are its captions (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_ValidateAndEvaluate, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldWithoutCaption, corpus:"LT P137 Evaluate Opt"/P137_Evaluate_OptionFieldResultUnused,
+            // corpus:"LT AX Format Option"/BlankFirstMember_Evaluate). The Option fields of platform tables keep the rules of their system options (`sysenum`).
             return (!platform && !names.iter().any(|n| n.contains(',')))
                 .then(|| (names.join(","), OptionCaptions::None));
         };
@@ -487,8 +489,8 @@ impl Lowerer<'_> {
         if captions.len() != names.len() {
             return None;
         }
-        // Captions equal to the names, on a field of an app's table: al-builtins `evaluate::option_field` reads the shapes corpus
-        // PR 1577 and the reporter of al-runner issue 8355 measured, and the rest as a field without captions. A platform
+        // Captions equal to the names, on a field of an app's table: al-builtins `evaluate::option_field` reads the
+        // numbers `option_text::same_as_names_number` takes, and the rest as a field without captions. A platform
         // table's field with such captions keeps that reading (`None`): no evidence measured one.
         if captions.iter().zip(names).all(|(c, n)| c == n) {
             return (!platform).then(|| (list.to_string(), OptionCaptions::SameAsNames));
@@ -583,8 +585,8 @@ impl Lowerer<'_> {
             // `A2Dp`, DecimalPlaces 0:1: `1,234.5000` with a currency of 4:4 unit-amount places).
             (Some("2"), Some(e)) if !e.starts_with('\'') => None,
             // The same for an amount whose expression is a field of the row or a procedure: `DecimalPlaces = 2 : 5` or `0 : 5`
-            // beside it, the currency's places win (format-evaluate/Y17AfProcedure.al:405 AF_DecimalPlaces_T1_FieldOfRow
-            // `0.010` with a currency of 3:3, `0.00` without one; :441 AF_DecimalPlaces_T1_Procedure).
+            // beside it, the currency's places win (corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_FieldOfRow
+            // `0.010` with a currency of 3:3, `0.00` without one; corpus:"LT Y17 AF Procedure"/AF_DecimalPlaces_T1_Procedure).
             (Some("1"), Some(e)) if !e.starts_with('\'') => None,
             _ => Some(format!(
                 "Format of Decimal field {} with DecimalPlaces and an AutoFormat beside it (not pinned: only AutoFormatType = 1 \
@@ -632,10 +634,11 @@ impl Lowerer<'_> {
     /// `AutoFormatExpression` (type 10), else the 2:2 of a blank-expression amount (type 1) or 2:5 of a unit amount (type 2)
     /// (corpus:"LT P113 AutoFormat"/P113_AF_TableFieldFormatIsPlain, pages/properties/
     /// corpus:"LT P119 Table Tests"/P119_DecimalPlaces). An amount (type 1) without an `AutoFormatExpression` gives 2:2 from BC 28 only (the
-    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`, format-evaluate/AtPrecisionStandardFormat2.al:
-    /// 684-723); a unit amount (type 2) without one keeps every digit (:684 `1,234.5678`), except under the format strings measured
-    /// on fields, where it has 2:5 places on every BC version (mode 2: `.00` for `<Decimals>` of 5, :883-967 RO_FieldFormatStrings_
-    /// AutoFormatFields_*). Mode 0: the places always hold. `None` for any other argument or field.
+    /// mode 1 beside it: `Gate::AutoFormatAmountFieldRoundsFrom28`,
+    /// corpus:"LT AT Precision Std Format 2"/QS_AutoFormatFields_EnUs); a unit amount (type 2) without one keeps every digit
+    /// (the same test, `1,234.5678`), except under the format strings measured on fields, where it has 2:5 places on every BC
+    /// version (mode 2: `.00` for `<Decimals>` of 5, corpus:"LT AT Precision Std Format 2"/RO_FieldFormatStrings_AutoFormatFields_EnUs_1
+    /// and its siblings _2 to _4). Mode 0: the places always hold. `None` for any other argument or field.
     pub(crate) fn decimal_field_places(&mut self, arg: &SyntaxNode) -> Option<(String, i32)> {
         let Some(Res::Field { table, id: field }) = self.res(arg).cloned() else {
             return None;
@@ -731,7 +734,7 @@ impl Lowerer<'_> {
 
     /// Whether `arg` is a Decimal table field whose AutoFormatExpression is an expression (not a text): `Format` of it in
     /// code applies the field's AutoFormat, evaluated with the record when it runs (format-evaluate/
-    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
+    /// corpus:"LT QI Table Field AutoFormat"/QI_TableFieldExpression_FormatInCode). Gives the place of the record and the
     /// field's number, and 11 for AutoFormatType 11 (else 0): its expression, a text literal too, is the format string
     /// (corpus:"LT Y43 AF11 Tests").
     pub(crate) fn auto_format_expression_field(&mut self, arg: &SyntaxNode) -> Option<(ir::Place, usize, i32)> {
@@ -795,7 +798,7 @@ impl Lowerer<'_> {
     /// What `[EventSubscriber(ObjectType::<Kind>, <publisher>, ...)]` names as its publisher, resolved in this file
     /// (`Workspace::subscriber_publisher`); [`ir::PublisherRef::NotSubscriber`] for every other attribute. A publisher argument
     /// of another form than [`subscriber_publisher_parts`] reads is [`ir::PublisherRef::Unread`].
-    fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
+    pub(super) fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
         if !a.name().eq_ignore_ascii_case("EventSubscriber") {
             return ir::PublisherRef::NotSubscriber;
         }
@@ -809,7 +812,20 @@ impl Lowerer<'_> {
         // The kind as the scan of a dependency file reads it (`Workspace::subscribers_of`): `ObjectType::Table` names a table.
         let kind = ObjKind::from_keyword(kind.rsplit("::").next().unwrap_or_default().trim().trim_matches('"'));
         match subscriber_publisher_parts(publisher) {
-            Some(parts) => self.ws.subscriber_publisher(self.file, kind, &parts),
+            Some(parts) => {
+                let manual = a.syntax().ancestors().find_map(ast::Object::cast).is_some_and(|o| {
+                    o.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("EventSubscriberInstance")
+                            && p.value_text().eq_ignore_ascii_case("Manual")
+                    })
+                });
+                let sub = Subscription {
+                    event: args.get(2).map_or("", String::as_str),
+                    element: args.get(3).map_or("", String::as_str),
+                    manual,
+                };
+                self.ws.subscriber_publisher(self.file, kind, &parts, &sub)
+            }
             None => ir::PublisherRef::Unread,
         }
     }
@@ -854,6 +870,7 @@ impl Lowerer<'_> {
             begin_pos: ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -1057,8 +1074,7 @@ impl Lowerer<'_> {
     /// A call or other expression used as a statement. A try function called as a statement behaves like a normal method
     /// (doc: TryFunction attribute), so its errors propagate.
     /// `continue;` in an object that declares a procedure named Continue calls the procedure; the loop goes on with the
-    /// rest of the body (corpus types/PUContinue.al:166-180, Continue_WithProcedureNamedContinue, codeunit 82150 at
-    /// :221-272: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
+    /// rest of the body (corpus:"PU Continue Probe"/Continue_WithProcedureNamedContinue, codeunit 82150: `123|calls=1`). Only a procedure of the object itself without parameters or return value is pinned.
     fn continue_stmt(&mut self) -> L<ir::Stmt> {
         let found = self.members[self.oi]
             .procedures
@@ -1114,8 +1130,8 @@ impl Lowerer<'_> {
             _ if kids.len() < parts => Err(format!("{what} without its parts (the parser did not accept it)")),
             ExprStmt => {
                 // A call that passes `CurrFieldNo` to a `var` parameter: the callee works on a local that holds its value, and
-                // what the local holds afterwards becomes the record's CurrFieldNo (corpus:"LT P170 Curr Var":
-                // 103-106, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate; a copy of it is not the property, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty).
+                // what the local holds afterwards becomes the record's CurrFieldNo (corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_CalleeAssigns,
+                // corpus:"LT P170 Curr Var"/P170_CurrFieldNo_PassedToVarParameter_InValidate; a copy of it is not the property, corpus:"LT P170 Curr Var"/P170_CurrFieldNo_CopyIsNotTheProperty).
                 let outer = self.curr_field_args.replace(Vec::new());
                 let lowered = self.expr_stmt(&kids[0]);
                 let args = std::mem::replace(&mut self.curr_field_args, outer).unwrap_or_default();
@@ -1264,6 +1280,7 @@ impl Lowerer<'_> {
             // (corpus:"LT P114 With Statement",
             // corpus:"LT WithN"). The record is read as a place each time.
             WithStmt => {
+                self.has_with = true;
                 let start = usize::from(n.text_range().start());
                 let place = match self.ty_ref(&kids[0]) {
                     Ty::Record { .. } => self.place(&kids[0]),
@@ -1494,7 +1511,7 @@ impl Lowerer<'_> {
         // after Add, to '' and with a namespace (corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment, QZ_Attribute_ValueAssignment). The other Xml
         // properties alc lets code assign are the same call (al-runner issue 6045): XmlText, XmlCData and XmlComment
         // `Value`, on a variable and on the result of `AsXmlText()`, and XmlDeclaration `Version`, `Encoding` and
-        // `Standalone` (call forms pinned by xml/XmlDocReadWrite.al:622-624). XmlDocumentType and XmlProcessingInstruction
+        // `Standalone` (call forms pinned by corpus:"LT XmT Doc ReadWrite"/Document_SetDeclaration). XmlDocumentType and XmlProcessingInstruction
         // have Set methods, no property (alc: AL0132). A compound assignment stays refused.
         if kids[0].kind() == SyntaxKind::MemberExpr && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign) {
             let setter = match (
@@ -1661,7 +1678,7 @@ impl Lowerer<'_> {
                 let id = match id.as_str() {
                     "FieldRef.Value#1" => {
                         let recv = member.then(|| kids[0].children().next()).flatten();
-                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
+                        self.fieldref_written_id(&id, recv.as_ref(), Some(&kids[1]))
                             .map_or(id, str::to_string)
                     }
                     _ => id,
@@ -1811,8 +1828,7 @@ impl Lowerer<'_> {
             );
             return Ok(ir::Stmt::Assign(place, guarded));
         }
-        // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics":
-        // 250-251). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
+        // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
         // (corpus:"LT VaT Convert Errors"/BigIntegerVariant_To_Integer; corpus:"LT P85 Duration Convert"/Duration_Via_Variant).
         if matches!(op_kind, Some(SyntaxKind::Assign) | None) && !variant_into_text_field {
             let checked = match (&target_ty, self.ty_ref(&kids[1])) {
@@ -2552,7 +2568,7 @@ fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
         if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
-            && id.written_base() == FIELDREF_VALUE_1
+            && *id == al_builtins::builtin_id::ids::FIELDREF_VALUEINTEGER_1
         {
             *id = FIELDREF_VALUE_1;
         }

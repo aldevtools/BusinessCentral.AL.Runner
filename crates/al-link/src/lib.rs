@@ -1120,6 +1120,7 @@ impl Merges {
             for (e, p) in &contribs {
                 for m in &p.mods {
                     let c = &mut controls[at(&m.target)?];
+                    c.ext_modifies.push(*e);
                     for (name, val) in &m.props {
                         al_ir::apply_modify_prop(&mut c.props, &mut c.ext_replaced, name, val.clone());
                     }
@@ -1193,7 +1194,7 @@ impl Merges {
                     }
                 }
             }
-            for (e, c) in &adds {
+            for (_, c) in &adds {
                 for m in &c.modifies {
                     for f in table
                         .fields
@@ -1204,6 +1205,15 @@ impl Merges {
                         f.ext_after_validate.extend(m.after_validate.iter().copied());
                     }
                 }
+            }
+            // The extensions of one app give their keys in the order of their source paths, as lowering placed the
+            // Removed ones (assumption table-extension-key-order).
+            let mut by_path: Vec<_> = adds.iter().filter(|(_, c)| !c.keys.is_empty()).collect();
+            for run in by_path.chunk_by_mut(|a, b| a.1.file_order.0 == b.1.file_order.0) {
+                run.sort_by(|a, b| a.1.file_order.1.cmp(&b.1.file_order.1));
+            }
+            table.key_order_assumed |= !by_path.iter().map(|a| a.0).is_sorted();
+            for (e, c) in by_path {
                 for k in &c.keys {
                     table.keys.push(k.fields.clone());
                     table.unique_keys.push(k.unique);
@@ -1211,6 +1221,9 @@ impl Merges {
                     table.key_declared_in.push(Some(*e as u32));
                 }
             }
+            // Every extension: one may declare a `Removed` key and no other.
+            let removed = adds.iter().filter(|(_, c)| c.declares_removed_key);
+            table.removed_key_declared_in.extend(removed.map(|(e, _)| *e as u32));
         }
     }
 }
@@ -1497,6 +1510,12 @@ pub fn first_difference(a: &Program, b: &Program) -> Option<String> {
     if a.uncompiled_subscribers != b.uncompiled_subscribers {
         return Some("uncompiled_subscribers".into());
     }
+    if a.table_extension_order != b.table_extension_order {
+        return Some("table_extension_order".into());
+    }
+    if a.enum_value_order != b.enum_value_order {
+        return Some("enum_value_order".into());
+    }
     Some("programs differ in a part this report does not know".into())
 }
 
@@ -1586,6 +1605,7 @@ mod tests {
             begin_pos: al_ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: false,
             internal: false,
         }
@@ -1813,6 +1833,10 @@ mod tests {
                     unique_keys: vec![true],
                     key_props: vec![vec![]],
                     key_declared_in: vec![None],
+                    removed_key_declared_in: vec![],
+                    removed_keys: vec![],
+                    key_order_assumed: false,
+                    removed_row_order_assumed: false,
                     per_company: true,
                     extensions: vec![],
                     unsupported: vec![],
@@ -1846,7 +1870,9 @@ mod tests {
                 ..Default::default()
             };
             s.contribution.table = Some(TableContribution {
+                file_order: Default::default(),
                 fields: vec![field(field_id, name)],
+                declares_removed_key: field_id == 30,
                 keys: key_of
                     .map(|_| KeyDecl {
                         fields: vec![0, 1],
@@ -1873,6 +1899,8 @@ mod tests {
         assert_eq!(t.fields[0].properties, [("Caption".to_string(), "'New'".to_string())]);
         assert_eq!(t.keys, [vec![0], vec![2, 0]]);
         assert_eq!(t.unique_keys, [true, false]);
+        // Only the second extension declares a `Removed` key.
+        assert_eq!(t.removed_key_declared_in, [2]);
     }
 
     fn control(name: &str) -> al_ir::Control {
@@ -1889,6 +1917,7 @@ mod tests {
             ext_triggers: vec![],
             caption_modifies: vec![],
             ext_replaced: vec![],
+            ext_modifies: vec![],
             run_object: None,
             action_ref: None,
             prop_texts: vec![],
@@ -1911,6 +1940,8 @@ mod tests {
 
     /// A `modify` block that sets `Caption` or `CaptionML` of a symbolic base page's control adds (extension, the name as
     /// the block writes it) to `caption_modifies`, the extensions in program order; one that sets other properties does not.
+    /// Every `modify` block lists its extension in `ext_modifies`, also one that only adds a property the control does not
+    /// state (`visible` of Code), which leaves `ext_replaced` empty.
     #[test]
     fn a_modify_that_sets_a_caption_is_listed_on_the_control_of_a_symbolic_page() {
         use al_ir::sym::{ControlId, ControlMod, Join, ListKind, PageContribution};
@@ -1935,6 +1966,7 @@ mod tests {
                     action_areas: vec![],
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
+                    dropped_parts: 0,
                 }),
                 ..Default::default()
             },
@@ -1982,6 +2014,9 @@ mod tests {
             [(2, "amount".to_string()), (0, "Amount".to_string())]
         );
         assert!(controls[1].caption_modifies.is_empty());
+        assert_eq!(controls[0].ext_modifies, [2, 0]);
+        assert_eq!(controls[1].ext_modifies, [2]);
+        assert!(controls[1].ext_replaced.is_empty());
     }
 
     #[test]

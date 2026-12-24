@@ -12,6 +12,7 @@
 //! `ExecProgram::chunk`, `captured_chunk`, `debug_chunk`, `compile`, `Session::run_chunk`.
 
 mod compile;
+mod open_branch;
 mod run;
 mod types;
 
@@ -82,12 +83,6 @@ pub(crate) enum Op {
         /// The value is a compound assignment (`+=`, `-=`, `*=`, `/=`) into a Decimal record field, which al-sema marks
         /// (`ir::Expr::CompoundFieldValue`): its operator (`Store::AssignCompound`). `None` for an explicit `field := field op x`.
         own: Option<ir::BinOp>,
-    },
-    /// `place p := a`, `a` the value `Variant.Into#1` gives a Record slot at an assignment (`Record := Variant`,
-    /// `Session::store_record_of_variant`).
-    StoreRecordOfVariant {
-        p: u32,
-        a: u16,
     },
     /// `place p := a`, `a` the value of a variable of the `var` section stored into an element of an array of memberless
     /// Options (`ir::Expr::VarSectionValue`, `Session::store_var_section`).
@@ -367,11 +362,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    /// `lone`: what the body is when it is one statement ([`LoneBody`]).
     Assert {
         end: u32,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -473,6 +468,29 @@ impl Op {
             t,
             slot: None,
             site,
+        }
+    }
+}
+
+/// What an `asserterror` body is when it is one statement and nothing else (`Op::Assert`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LoneBody {
+    /// More than one statement, or one of another kind.
+    No,
+    /// One `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    FieldRefWrite,
+    /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
+    Insert,
+}
+
+impl LoneBody {
+    pub(crate) fn of(body: &[ir::Stmt]) -> Self {
+        if crate::fieldref_value_into::lone_write(body) {
+            LoneBody::FieldRefWrite
+        } else if crate::records::lone_insert(body) {
+            LoneBody::Insert
+        } else {
+            LoneBody::No
         }
     }
 }
@@ -673,13 +691,15 @@ pub(crate) struct ForSite {
     pub cap_loop: Option<u16>,
 }
 
-/// The compiled form of one routine.
-/// A statement a capture watches: its marker and the locals it writes by its shape.
+/// A statement a capture watches: its marker, the locals it writes and the field it assigns by its shape.
 pub(crate) struct CapSite {
     pub pos: u32,
     pub writes: Vec<usize>,
+    /// The record local and the position of the field (`capture::assigned_field`).
+    pub field: Option<(usize, usize)>,
 }
 
+/// The compiled form of one routine.
 pub(crate) struct Chunk {
     pub code: Vec<Op>,
     pub cap_sites: Vec<CapSite>,
@@ -690,6 +710,8 @@ pub(crate) struct Chunk {
     pub builtins: Vec<BuiltinSite>,
     pub fors: Vec<ForSite>,
     pub appends: Vec<AppendSite>,
+    /// The `if` and `case` statements an unknown comparison may leave open, in code order.
+    pub open_branches: Vec<open_branch::OpenBranch>,
     pub dotnets: Vec<DotNetSite>,
     pub aux: Vec<AuxSite>,
     pub foreachs: Vec<ForeachSite>,

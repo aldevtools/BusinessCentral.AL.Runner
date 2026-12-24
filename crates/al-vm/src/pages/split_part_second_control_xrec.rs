@@ -12,7 +12,7 @@
 //! `insert_draft`'s xRec; xRec is put back when the insert does not happen. Entry points:
 //! `insert_at_second_control` (by `activate`).
 
-use super::pinned_shape::{PartStep, PinnedPart, TestCall, code_stmts, table_code, text_log_routine};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall, code_stmts, field_of, log_call, table_code};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -75,6 +75,8 @@ impl Session {
             view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         let rec = self.page_rec(st);
         let (root, part) = Self::tree_root(st);
@@ -170,50 +172,6 @@ impl Session {
     }
 }
 
-/// Statement `s` of routine `routine` is a log call (`Log.Add('T-I ' + Format("Line No."))`): a procedure that only appends
-/// text (`text_log_routine`) of a codeunit in a local variable, not as a try call, with one argument built with `+` of text
-/// constants and `Format(x)` of a value `formatted` accepts.
-fn log_call(program: &ir::Program, routine: &ir::Routine, s: &ir::Stmt, formatted: &dyn Fn(&ir::Expr) -> bool) -> bool {
-    fn text(e: &ir::Expr, formatted: &dyn Fn(&ir::Expr) -> bool) -> bool {
-        match e.unconverted() {
-            ir::Expr::Const(ir::Const::Text(_)) => true,
-            ir::Expr::Binary(ir::BinOp::Add, a, b) => text(a, formatted) && text(b, formatted),
-            ir::Expr::Builtin {
-                id,
-                receiver: None,
-                args,
-                ..
-            } => {
-                id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1
-                    && matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
-            }
-            _ => false,
-        }
-    }
-    let ir::Stmt::Expr(ir::Expr::Call {
-        object,
-        routine: callee,
-        instance: Some(instance),
-        args,
-        try_call: false,
-    }) = s
-    else {
-        return false;
-    };
-    matches!(&**instance, ir::Expr::Load(ir::Place::Local(l))
-        if routine.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*object as u32)))
-        && text_log_routine(program, *object, *callee)
-        && matches!(args.as_slice(), [ir::Arg::Value(v)] if text(v, formatted))
-}
-
-/// `e` reads a field of the record in global `slot`.
-fn field_of(e: &ir::Expr, slot: usize) -> Option<usize> {
-    match e {
-        ir::Expr::Load(ir::Place::Field(base, f)) if matches!(**base, ir::Place::Global(g) if g == slot) => Some(*f),
-        _ => None,
-    }
-}
-
 /// The body of the part's trigger `name` (routine `r` of page `page`) is the probe's (page 62724, :153, :160): OnNewRecord a
 /// log call, OnInsertRecord a log call then `exit(true)`; the log text formats fields of Rec and xRec and the trigger's
 /// parameter.
@@ -227,7 +185,7 @@ fn measured_part_trigger_body(program: &ir::Program, page: usize, name: &str, r:
             || field_of(e, xrec).is_some()
             || matches!(e, ir::Expr::Load(ir::Place::Local(l)) if *l < routine.params)
     };
-    let log = |s: &ir::Stmt| log_call(program, routine, s, &formatted);
+    let log = |s: &ir::Stmt| log_call(program, routine, s, &formatted, &|_| false);
     let exits_true = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Const(ir::Const::Boolean(true)));
     let mut stmts = code_stmts(program, page, r);
     // The lowering ends a trigger with a return value by an `exit` of its default, unreachable after an `exit`.
@@ -263,8 +221,8 @@ fn measured_table_trigger_body(program: &ir::Program, t: usize, r: usize, rec: u
         matches!(**base, ir::Place::Global(g) if g == rec) && !key.contains(f) && value
     };
     match code_stmts(program, t, r).as_slice() {
-        [log] => log_call(program, routine, log, &formatted),
-        [log, w] => log_call(program, routine, log, &formatted) && write(w),
+        [log] => log_call(program, routine, log, &formatted, &|_| false),
+        [log, w] => log_call(program, routine, log, &formatted, &|_| false) && write(w),
         _ => false,
     }
 }

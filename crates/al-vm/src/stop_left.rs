@@ -163,6 +163,20 @@ impl crate::Session {
     /// read after a rollback or deferred error (al-testrun `suite_rows.rs`). Every field is named: a new one does not
     /// compile here until it is decided.
     pub fn open_tx_line_but_reads(&self) -> String {
+        self.open_tx_line(self.tx.open.moment)
+    }
+
+    /// [`Session::open_tx_line_but_reads`], also without whether a read ran since the transaction's moment began.
+    pub(crate) fn open_tx_line_but_any_read(&self) -> String {
+        self.open_tx_line(
+            self.tx
+                .open
+                .moment
+                .map(crate::reports::transaction_world::Moment::but_read),
+        )
+    }
+
+    fn open_tx_line(&self, moment: Option<crate::reports::transaction_world::Moment>) -> String {
         let crate::state::OpenTx {
             rows_touched,
             tables_inserted,
@@ -170,7 +184,7 @@ impl crate::Session {
             writes,
             writers_kept,
             table_writes,
-            reads_after_rollback,
+            reads,
             deferred_insert,
             insert_buffer,
             row_versions,
@@ -184,11 +198,18 @@ impl crate::Session {
                     isolation_lock_tables,
                     locking_reads,
                     db_reads: _,
+                    failed_insert_hook_get: _,
                     locking_read_tx_unpinned,
+                    recordref_locks,
                 },
-            moment,
+            moment: _,
             runner_tx,
+            // Set by a database read only, as the count of reads is.
+            read_started: _,
         } = &self.tx.open;
+        // The reads of an open transaction that began at a rollback that main's rollback rule saw, as before the reads of every
+        // open transaction were noted: a read the rule did not see changes nothing here.
+        let reads_after_rollback = self.tx.rolled_back.then_some(&reads.rollback);
         let locks = (
             lock_tx,
             lock_unpinned,
@@ -196,6 +217,7 @@ impl crate::Session {
             isolation_lock,
             isolation_lock_tables,
             locking_reads,
+            recordref_locks,
         );
         crate::state_render::content(&(
             (

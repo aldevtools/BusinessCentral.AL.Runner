@@ -91,6 +91,9 @@ pub(crate) enum PageRunCall {
     /// `SetTableView(Row)`, `SetRecord(Row)`, then `Run()`, and no other call on the Page variable (the reporter's repro of
     /// al-runner issue 10025, ReproPartNoRowLinkTest.Codeunit.al:57-60; `no_row_part_served.rs`).
     VariableAfterSetTableViewAndSetRecord,
+    /// `SetTableView(Row)` once, then `Run()`, and no other call on the Page variable (HandedFilterSources.al:920 of
+    /// corpus PR 2058, `filter_reading.rs`; see `set_table_view_then`).
+    VariableAfterSetTableView,
     /// Any other run.
     Other,
 }
@@ -114,12 +117,25 @@ impl PageRunCall {
             [PageMethod::SetTableView, PageMethod::SetRecord, PageMethod::Run] => {
                 Self::VariableAfterSetTableViewAndSetRecord
             }
+            calls if Self::set_table_view_then(calls, PageMethod::Run) => Self::VariableAfterSetTableView,
             _ => Self::Other,
         }
+    }
+
+    /// `calls` are exactly one `SetTableView`, then `last`, and nothing else: the one call the cells measure
+    /// (HandedFilterSources.al:920, HandedFilterPageFacts.al:2568). Two calls before one run have no cell and keep main's
+    /// answer.
+    pub(crate) fn set_table_view_then(calls: &[PageMethod], last: PageMethod) -> bool {
+        matches!(calls, [PageMethod::SetTableView, l] if *l == last)
     }
 }
 
 impl PageRun {
+    /// How AL code ran the page.
+    pub(crate) fn call(&self) -> PageRunCall {
+        self.call
+    }
+
     /// The run is AL code's static `Page.Run(Id, Rec)` ([`PageRunCall::StaticWithRecord`]).
     pub(crate) fn is_static_with_record(&self) -> bool {
         self.call == PageRunCall::StaticWithRecord
@@ -136,7 +152,7 @@ impl PageRun {
 }
 
 /// More calls than this are not kept in `PageState::code_calls`: a longer list is no pinned run.
-const KEPT_CODE_CALLS: usize = 3;
+pub(super) const KEPT_CODE_CALLS: usize = 3;
 
 /// Where the run of a `PageRun` page is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,7 +339,12 @@ impl Session {
     /// (`KEPT_CODE_CALLS`, `PageRunCall::of_variable`).
     pub(super) fn note_page_code_call(st: &St, method: PageOp) {
         let mut s = st.borrow_mut();
-        if method.recv() == PageRecv::Page && s.code_calls.len() < KEPT_CODE_CALLS {
+        s.set_table_view_called |= method.recv() == PageRecv::Page && method.method() == PageMethod::SetTableView;
+        if method.recv() != PageRecv::Page {
+            return;
+        }
+        s.code_called_but_caption |= method.method() != PageMethod::Caption;
+        if s.code_calls.len() < KEPT_CODE_CALLS {
             s.code_calls.push(method.method());
         }
     }
@@ -426,6 +447,16 @@ impl Session {
         let table_code = pinned_shape::table_code(&engine, table as usize)
             .is_some_and(|(triggers, more)| !more && triggers == ["oninsert", "onmodify"]);
         Ok(table_code.then_some((pinned, table)))
+    }
+
+    /// Whether page `object` is the Card or the List of the fixtures, as the pinned Page.Run cells have them
+    /// (`cem_page_code` of `PinnedRun::CardStatic` or `PinnedRun::ListStatic`).
+    pub(super) fn cem_plain_page_code(engine: &Engine, object: usize) -> bool {
+        match engine.object_facts[object].page_type_lower() {
+            "card" => Self::cem_page_code(engine, object, PinnedRun::CardStatic),
+            "list" => Self::cem_page_code(engine, object, PinnedRun::ListStatic),
+            _ => false,
+        }
     }
 
     /// Whether page `object` declares what the fixture page of `run` declares (see `pinned_run`).
@@ -826,14 +857,14 @@ impl Session {
         e: &Signal,
         modal: bool,
         caught_before: u64,
-    ) -> Result<(), Signal> {
+    ) -> Result<Option<AlError>, Signal> {
         if modal {
             return self.close_modal_after_handler_error(st, e, caught_before);
         }
         let end = match e {
             Signal::Error(e) if error_with_text(e) => HandlerEnd::Error,
             Signal::Error(e) if e.code == "TestActionNotFound" => HandlerEnd::Cancel,
-            _ => return Ok(()),
+            _ => return Ok(None),
         };
         if let Some(run) = st.borrow_mut().page_run.as_mut() {
             run.phase = PageRunPhase::HandlerFailed(end);
@@ -841,10 +872,10 @@ impl Session {
         let a = self.unattended_action(st);
         let c = self.page_run_close(st, a, false, false)?;
         if self.page_run_cell(st, c, None).is_none() {
-            return Ok(());
+            return Ok(None);
         }
         match self.close_with(st, a, false, false) {
-            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(()),
+            Ok(_) if !st.borrow().open && self.page_run_cell(st, c, None).is_some() => Ok(None),
             Ok(_) | Err(Signal::Error(_)) => unsupported(HANDLER_ERROR_CLOSE),
             Err(other) => Err(other),
         }

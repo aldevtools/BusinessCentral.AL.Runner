@@ -7,11 +7,11 @@
 //! object's triggers, and a page or report procedure only through a call (issue 6031), so a procedure
 //! only an action calls is refused when the action runs. `Assumed` says what a reader of a table only
 //! `SkippedInstall::assumed` holds gets (a test and the company open run marked with the assumption; for an OnRun and
-//! later install code the table counts as one the stopped install code touches, ADR-083 decision 2); `subscribers_reached_reading` is the reach without the table-event
+//! later install code the table counts as one the stopped install code touches, ADR-083 decision 2); `SubscriberWalk` (`reading`) is the reach without the table-event
 //! subscribers of a table every routine of the walk only reads (`table_reads.rs`). Entry points:
 //! `blocked_site`, `refused_when_run`, `is_action_trigger`, `calls_before_run`,
 //! `run_install_codeunits`, `skipped_install_hit`, `subscribers_reached_from`,
-//! `subscribers_reached_reading`.
+//! `SubscriberWalk`.
 use super::written::{ReachIndex, report_that_cannot_run};
 use super::*;
 
@@ -132,20 +132,20 @@ pub(crate) fn listed_from_objects(lowered: &Lowered, table: u32) -> bool {
 
 /// Tables whose records appear in the slots of anything `routine` can reach.
 pub(crate) fn tables_touched(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    record_tables_reached(lowered, object, routine, true)
+    record_tables_reached(lowered, &[(object, routine)], true)
 }
 
 /// [`tables_touched`] without the records declared temporary: a record declared temporary reads only its own rows, and its
 /// Insert and Modify leave the stored table as it was (corpus:"LT QD Stored To Temp Param"/StoredRecord_ToTemporaryParameter). A record
 /// variable not declared temporary counts, also when it is handed a temporary record. For install code that did not run to
-/// its end (`install::touched`).
-pub(crate) fn tables_touched_not_temporary(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    record_tables_reached(lowered, object, routine, false)
+/// its end (`install::written_over`).
+pub(crate) fn tables_touched_not_temporary(lowered: &Lowered, roots: &[(usize, usize)]) -> BTreeSet<u32> {
+    record_tables_reached(lowered, roots, false)
 }
 
-/// The tables of the record slots of anything `routine` of `object` can reach; those declared temporary only with
+/// The tables of the record slots of anything the routines `roots` can reach; those declared temporary only with
 /// `temporary`.
-fn record_tables_reached(lowered: &Lowered, object: usize, routine: usize, temporary: bool) -> BTreeSet<u32> {
+fn record_tables_reached(lowered: &Lowered, roots: &[(usize, usize)], temporary: bool) -> BTreeSet<u32> {
     let record_tables = |t: &al_builtins::value::RtType, out: &mut BTreeSet<u32>| {
         if let al_builtins::value::RtType::Record(id, temp) = t {
             if temporary || !temp {
@@ -155,7 +155,7 @@ fn record_tables_reached(lowered: &Lowered, object: usize, routine: usize, tempo
     };
     let mut out = BTreeSet::new();
     let mut seen = BTreeSet::new();
-    let mut stack = vec![(object, routine)];
+    let mut stack = roots.to_vec();
     while let Some((o, r)) = stack.pop() {
         if !seen.insert((o, r)) {
             continue;
@@ -167,6 +167,24 @@ fn record_tables_reached(lowered: &Lowered, object: usize, routine: usize, tempo
         lowered.calls_into(o, r, &mut stack);
     }
     out
+}
+
+/// Whether a routine that anything in `roots` calls (`Lowered::calls_into`, the roots included) does something whose
+/// write target its static reach does not name (`written::ReachIndex::writes_unresolved`): then it may write any table.
+pub(crate) fn writes_unresolved_in(engine: &Engine, lowered: &Lowered, roots: &[(usize, usize)]) -> bool {
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let mut seen = BTreeSet::new();
+    let mut stack = roots.to_vec();
+    while let Some((o, r)) = stack.pop() {
+        if !seen.insert((o, r)) {
+            continue;
+        }
+        if index.writes_unresolved(&engine.events, lowered, o, r) {
+            return true;
+        }
+        lowered.calls_into(o, r, &mut stack);
+    }
+    false
 }
 
 /// Subscriber routines (object, routine) that `routine` of `object` can set off
@@ -192,71 +210,82 @@ pub(crate) fn subscribers_reached_from(
     lowered: &Lowered,
     roots: &[(usize, usize)],
 ) -> BTreeSet<(usize, usize)> {
-    subscribers_reached_with(engine, lowered, roots, false)
+    let mut walk = SubscriberWalk::new(engine, lowered, false);
+    walk.grow(roots);
+    walk.reached
 }
 
-/// [`subscribers_reached_from`] without the subscribers of the ten table events of a table that every routine of the walk
-/// only reads, in a shape corpus PR 1431 measured (`table_reads::ReadOnlyTables`): the reach `install.rs` `touched`
-/// narrows on assumption `table-reads-raise-no-table-event`.
-pub(crate) fn subscribers_reached_reading(
-    engine: &Engine,
-    lowered: &Lowered,
-    roots: &[(usize, usize)],
-) -> BTreeSet<(usize, usize)> {
-    subscribers_reached_with(engine, lowered, roots, true)
+/// The walk of [`subscribers_reached_from`], which can grow: a caller that finds more roots in what it reached
+/// (`install::written_over`) walks only what they add. What it reaches is a set that only grows with the routines
+/// visited, so it does not depend on when a root came.
+pub(crate) struct SubscriberWalk<'a> {
+    engine: &'a Engine,
+    lowered: &'a Lowered,
+    seen: BTreeSet<(usize, usize)>,
+    reached: BTreeSet<(usize, usize)>,
+    read_only: Option<super::table_reads::ReadOnlyTables>,
 }
 
-/// The walk of [`subscribers_reached_from`] (`reading` false) and [`subscribers_reached_reading`] (`reading` true).
-fn subscribers_reached_with(
-    engine: &Engine,
-    lowered: &Lowered,
-    roots: &[(usize, usize)],
-    reading: bool,
-) -> BTreeSet<(usize, usize)> {
-    let events = &engine.events;
-    let objs = &lowered.program.objects;
-    let mut seen = BTreeSet::new();
-    let mut reached = BTreeSet::new();
-    let mut stack = roots.to_vec();
-    let mut read_only = reading.then(super::table_reads::ReadOnlyTables::default);
-    while let Some((o, r)) = stack.pop() {
-        if !seen.insert((o, r)) {
-            continue;
+impl<'a> SubscriberWalk<'a> {
+    /// `reading`: without the subscribers of the ten table events of a table that every routine of the walk only reads, in a
+    /// shape corpus PR 1431 measured (`table_reads::ReadOnlyTables`): the reach `install::written_over` narrows on
+    /// assumption `table-reads-raise-no-table-event`.
+    pub(crate) fn new(engine: &'a Engine, lowered: &'a Lowered, reading: bool) -> Self {
+        SubscriberWalk {
+            engine,
+            lowered,
+            seen: BTreeSet::new(),
+            reached: BTreeSet::new(),
+            read_only: reading.then(super::table_reads::ReadOnlyTables::default),
         }
-        lowered.calls_into(o, r, &mut stack);
-        let mut reach = |sub: (usize, usize)| {
-            if reached.insert(sub) {
-                stack.push(sub);
+    }
+
+    /// Adds the reach of each of `roots`; the subscribers it reaches that no earlier root did.
+    pub(crate) fn grow(&mut self, roots: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        let (engine, lowered, events) = (self.engine, self.lowered, &self.engine.events);
+        let objs = &lowered.program.objects;
+        let mut found = Vec::new();
+        let mut stack = roots.to_vec();
+        while let Some((o, r)) = stack.pop() {
+            if !self.seen.insert((o, r)) {
+                continue;
             }
-        };
-        if let Some(p) = events.publishers.get(&(o, r)) {
-            for sub in events
-                .subscribers
-                .get(&(p.object, p.event.clone()))
-                .into_iter()
-                .flatten()
-            {
-                reach((sub.object, sub.routine));
+            lowered.calls_into(o, r, &mut stack);
+            let mut reach = |sub: (usize, usize)| {
+                if self.reached.insert(sub) {
+                    stack.push(sub);
+                    found.push(sub);
+                }
+            };
+            if let Some(p) = events.publishers.get(&(o, r)) {
+                for sub in events
+                    .subscribers
+                    .get(&(p.object, p.event.clone()))
+                    .into_iter()
+                    .flatten()
+                {
+                    reach((sub.object, sub.routine));
+                }
             }
-        }
-        // Table events fire for any table whose record the routine uses: every event of the table object. The result is
-        // a set, so the order the subscribers are found in does not matter.
-        let mut tables = BTreeSet::new();
-        for s in objs[o].routines[r].locals.iter().chain(&objs[o].globals) {
-            if let al_builtins::value::RtType::Record(t, _) = &s.ty {
-                tables.insert(*t as usize);
+            // Table events fire for any table whose record the routine uses: every event of the table object. The result is
+            // a set, so the order the subscribers are found in does not matter.
+            let mut tables = BTreeSet::new();
+            for s in objs[o].routines[r].locals.iter().chain(&objs[o].globals) {
+                if let al_builtins::value::RtType::Record(t, _) = &s.ty {
+                    tables.insert(*t as usize);
+                }
             }
-        }
-        match &mut read_only {
-            Some(walk) => walk.visit(engine, lowered, (o, r), &tables, &mut reach),
-            None => {
-                for t in tables {
-                    events.subscribers_of(t).iter().copied().for_each(&mut reach);
+            match &mut self.read_only {
+                Some(walk) => walk.visit(engine, lowered, (o, r), &tables, &mut reach),
+                None => {
+                    for t in tables {
+                        events.subscribers_of(t).iter().copied().for_each(&mut reach);
+                    }
                 }
             }
         }
+        found
     }
-    reached
 }
 
 /// Why routine `routine` of `object` cannot run: the first reason found in

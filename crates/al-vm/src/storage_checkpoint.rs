@@ -7,8 +7,8 @@
 //! What the rollback of a runner codeunit's Function isolation leaves of a key or sequence the test changed is decided by
 //! `runner_rollback.rs` from the calls of OnRun and of the test (`begin_runner_log`): a measured one is kept or put back
 //! and its later readers pass through the assumption of its cell (`runner-function-storage`, corpus PR 1624;
-//! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884, in
-//! every later test of the codeunit); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
+//! `runner-function-no-commit`, corpus PR 1749, both in the next test only; `runner-function-next-kept`, corpus PR 1884, and
+//! `runner-function-range-commit`, corpus PRs 2260 and 2286, in every later test of the codeunit); the rest is put back and refused (al-runner issue 8002). Under BC's TestRunnerHub with
 //! RequiredTestIsolation = Function the same log decides which keys the end of a test puts back (`hub_rollback.rs`, assumption
 //! `hub-function-storage`, al-runner issue 9815); every other key stays as the test left it. Entry points: `storage_checkpoint`, `begin_runner_log`, `restore_storage_checkpoint`, `restore_hub_keys`,
 //! `refuse_unmeasured_key`, `refuse_unmeasured_sequence`, `clear_unmeasured`, `mark_numbers_unmeasured`.
@@ -17,9 +17,12 @@ mod hub_rollback;
 pub(crate) mod runner_rollback;
 pub use runner_rollback::TestEnd;
 
+use crate::caught_errors::TrappedBy;
 use crate::{Session, sessionops};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
+use al_builtins::value::Value;
+pub(crate) use runner_rollback::NotKept;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -34,15 +37,26 @@ pub struct StorageCheckpoint {
 }
 
 /// What a checkpoint held and a test changed or removed ([`Session::restore_storage_checkpoint`]): isolated storage
-/// slots by (scope, key) and number sequences by (company, name). `served_*`: those whose state corpus PR 1624 or 1749
-/// measures for the next test only (assumption `runner-function-storage` or `runner-function-no-commit`); the rest is not
-/// measured.
+/// slots by (scope, key) and number sequences by (company, name), each sequence with the first shape no cell has
+/// ([`UnkeptSequence`]). `served_*`: those whose state corpus PR 1624 or 1749 measures for the next test only (assumption
+/// `runner-function-storage` or `runner-function-no-commit`); the rest is not measured.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Unkept {
     pub isolated: Vec<Key>,
-    pub sequences: Vec<Key>,
+    pub sequences: Vec<UnkeptSequence>,
     pub served_isolated: Vec<Key>,
-    pub served_sequences: Vec<Key>,
+    pub served_sequences: Vec<UnkeptSequence>,
+    /// Sequences served to every later test (`runner_rollback::RULE_MARKS`) that the test that ended, which failed or did
+    /// something else, leaves without a cell: refused from now on, with that shape.
+    pub ended_by_test: Vec<UnkeptSequence>,
+}
+
+/// A number sequence (company, name) of [`Unkept`], and the first shape of it no cell has (the text of
+/// `runner_rollback::NotKept`), for the refusal of a later test.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnkeptSequence {
+    pub key: Key,
+    pub shape: String,
 }
 
 /// Isolated storage slots and number sequences a later test of the running codeunit may not reach, each with the reason
@@ -122,8 +136,26 @@ fn plain_at(checkpoint: &HashMap<Key, (String, bool, bool)>, slot: &Key) -> bool
         .is_some_and(|(_, enc, secret)| (*enc, *secret) == (false, false))
 }
 
-fn loose(scope: &str, name: &str) -> Key {
+pub(crate) fn loose(scope: &str, name: &str) -> Key {
     (scope.to_string(), name.trim_end_matches(' ').to_lowercase())
+}
+
+/// The report calls the cells of corpus PR 2437 have: the static Report.Run and Report.RunModal, and a static Report.SaveAs
+/// without parameters into a stream as Xml or Pdf ("LT SQBR J1 C" to "J8 C", "LT SQSF R1 F").
+fn measured_report_call(id: al_ir::BuiltinId, args: &[Value]) -> bool {
+    use al_builtins::builtin_id::ids;
+    match id {
+        ids::REPORT_RUN_3 | ids::REPORT_RUNMODAL_3 => true,
+        ids::REPORT_SAVEAS_2 => {
+            let no_parameters = matches!(args.get(1), Some(Value::Text(t)) if t.is_empty());
+            let format = match args.get(2) {
+                Some(Value::Option(n, names)) => names.get(*n as usize).map(|name| name.to_string()),
+                _ => None,
+            };
+            no_parameters && matches!(format.as_deref(), Some("Xml" | "Pdf"))
+        }
+        _ => false,
+    }
 }
 
 impl Session {
@@ -156,10 +188,142 @@ impl Session {
         self.unmeasured.runner_log = on.then(runner_rollback::Log::storage_only);
     }
 
+    /// A test method begins under the TransactionModel `model`. It is noted here, at the test's entry (pull request 10827, review
+    /// round 2): None is a step no cell has, and of AutoRollback the cells have only a test that does nothing the log sees
+    /// (`runner_rollback::Log::begins_auto_rollback`).
+    pub fn begin_test_model(&mut self, model: crate::transactions::TxModel) {
+        self.tx_model = model;
+        let changes = self.store.change_counter();
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.begins_test(changes);
+            match model {
+                crate::transactions::TxModel::AutoCommit => {}
+                crate::transactions::TxModel::AutoRollback => log.begins_auto_rollback(),
+                crate::transactions::TxModel::None => log.other_step(NotKept::TransactionModel),
+            }
+        }
+    }
+
     /// Logs the NumberSequence or IsolatedStorage (`kind`) call `method` on `key` ([`Session::begin_runner_log`]).
     pub(crate) fn runner_log_call(&mut self, kind: runner_rollback::Kind, method: &'static str, key: &Key) {
         if let Some(log) = &mut self.unmeasured.runner_log {
             log.call(kind, method, loose(&key.0, &key.1));
+        }
+    }
+
+    /// The running NumberSequence.Next or Range took its numbers ([`Session::begin_runner_log`]), from a sequence with a
+    /// negative increment when `descending`: no cell of corpus PRs 2260 and 2286 draws from one (I10 varies a positive
+    /// increment), so that draw is a step no cell has (pull request 10827, review round 2).
+    pub(crate) fn runner_log_drew(&mut self, descending: bool) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.drew();
+            if descending {
+                log.other_step(NotKept::Descending);
+            }
+        }
+    }
+
+    /// The test codeunit's code begins a step that is neither a draw nor an AL Commit() (`runner_rollback::Log::other_step`).
+    pub(crate) fn runner_log_other_step(&mut self, why: NotKept) {
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.other_step(why);
+        }
+    }
+
+    /// A Codeunit.Run begins (`runner_rollback::Beyond::Run`). Inside a TryFunction whose result is used, and under a
+    /// TransactionModel other than AutoCommit, no cell has one: there it is another step.
+    pub(crate) fn runner_log_run(&mut self) {
+        let not_measured = if self.used_try_running() {
+            Some(NotKept::RunInTryFunction)
+        } else {
+            self.other_transaction_model()
+        };
+        self.runner_log_beyond(not_measured, runner_rollback::Beyond::Run);
+    }
+
+    /// [`NotKept::TransactionModel`] under a TransactionModel other than AutoCommit.
+    fn other_transaction_model(&self) -> Option<NotKept> {
+        (self.tx_model != crate::transactions::TxModel::AutoCommit).then_some(NotKept::TransactionModel)
+    }
+
+    /// Runs `body`, the report method `id` with `args`: a report run it starts is one the cells have only when the method is
+    /// ([`measured_report_call`]). The outer call's answer comes back after it.
+    pub(crate) fn runner_logged_report_call<T>(
+        &mut self,
+        (id, args): (al_ir::BuiltinId, &[Value]),
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let set = |s: &mut Self, measured| match &mut s.unmeasured.runner_log {
+            Some(log) => std::mem::replace(&mut log.measured_report_call, measured),
+            None => false,
+        };
+        let outer = set(self, measured_report_call(id, args));
+        let result = body(self);
+        set(self, outer);
+        result
+    }
+
+    /// Runs `body`, a report run, between its begin and its end in the log (`runner_rollback::Log::report_begins`).
+    pub(crate) fn runner_logged_report<T>(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let not_measured = self.used_try_running().then_some(NotKept::ReportInTryFunction);
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.report_begins(not_measured);
+        }
+        let result = body(self);
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.report_ended(result.is_err());
+        }
+        result
+    }
+
+    /// AL code trapped an error (`runner_rollback::Beyond::TrappedError`). The cells have an asserterror directly in the test or
+    /// inside another asserterror, and a failed guarded run in either place or inside another run. An asserterror inside a
+    /// run, a trap in a TryFunction whose result is used, one under a TransactionModel other than AutoCommit, and any other
+    /// trap are another step. The run has lowered `tx_world` before its catch, so inside another run it is not 0. A TryFunction
+    /// that fails rolls nothing back and is no step of its own (`runner_rollback::statements_kept`).
+    pub(crate) fn runner_log_trapped(&mut self, by: TrappedBy) {
+        let not_measured = match by {
+            TrappedBy::TryFunction => return,
+            TrappedBy::AssertError if self.tx.tx_world != 0 => Some(NotKept::TrapInsideRun),
+            TrappedBy::AssertError | TrappedBy::GuardedRun if self.used_try_running() => {
+                Some(NotKept::TrapInTryFunction)
+            }
+            TrappedBy::AssertError | TrappedBy::GuardedRun => self.other_transaction_model(),
+            TrappedBy::IsolatedSubscriber => Some(NotKept::IsolatedEvent),
+            TrappedBy::TryArguments => Some(NotKept::TrapInArguments),
+            TrappedBy::FailedCommit => Some(NotKept::RunFailedAtCommit),
+        };
+        self.runner_log_beyond(not_measured, runner_rollback::Beyond::TrappedError);
+    }
+
+    /// Notes `step` of the test codeunit's own code, as another step when no cell has it there (`not_measured`, why).
+    fn runner_log_beyond(&mut self, not_measured: Option<NotKept>, step: runner_rollback::Beyond) {
+        let own = self.outside_uncounted_step();
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, own) {
+            log.went_beyond(step);
+            if let Some(why) = not_measured {
+                log.other_step(why);
+            }
+        }
+    }
+
+    /// The test that ends now is `name` (al-testrun `isolation.rs` `after_test`): a later refusal names it when it did a
+    /// step no cell has ([`NotKept::EarlierTest`]).
+    pub fn runner_log_ending_test(&mut self, name: &str) {
+        if let Some(log) = &mut self.unmeasured.runner_log {
+            log.ending_test(name);
+        }
+    }
+
+    /// The test codeunit's OnRun ran, from `writes` writes of the session.
+    pub(crate) fn runner_log_on_run(&mut self, writes: u64) {
+        if let (Some(log), true) = (&mut self.unmeasured.runner_log, self.tx.write_counts.all != writes) {
+            log.on_run_wrote();
         }
     }
 
@@ -192,6 +356,7 @@ impl Session {
         let mut test = None;
         if let Some(log) = &mut self.unmeasured.runner_log {
             sequences.extend(log.kept_values().map(|(k, now, _)| (k.clone(), now.clone())));
+            log.note_rows(self.store.change_counter());
             test = Some(log.end_test());
         }
         let mut changes = Unkept::default();
@@ -199,19 +364,36 @@ impl Session {
         let mut served_again = Vec::new();
         if self.isolated_storage != cp.isolated || self.sequences != sequences {
             changes.isolated = unkept(&cp.isolated, &self.isolated_storage);
-            changes.sequences = unkept(&sequences, &self.sequences);
+            let changed = unkept(&sequences, &self.sequences);
             // corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`), corpus PR 1749 on BC 28.4 and 29
             // (assumption `runner-function-no-commit`), corpus PR 1884 on BC 27.5, 28.5 and 29.0 (assumption
-            // `runner-function-next-kept`); another major inherits them (`serve_measured`). No target: none is served.
+            // `runner-function-next-kept`), as corpus PRs 2260 and 2286 (`runner-function-range-commit`); another major inherits them (`serve_measured`). No target: none is served.
             let target = self.engine.target.as_ref();
             if let (Some(end), Some(test), true) = (end, &test, target.is_some()) {
-                served_again = self.serve_measured(&mut changes, &mut sequences, &cp.isolated, end, test);
+                served_again = self.serve_measured(&mut changes, changed, &mut sequences, &cp.isolated, end, test);
+            } else {
+                let shape = NotKept::outside(end.is_some(), test.is_some(), target.is_some()).to_string();
+                let of_key = |key| UnkeptSequence {
+                    key,
+                    shape: shape.clone(),
+                };
+                changes.sequences = changed.into_iter().map(of_key).collect();
             }
         }
-        served_again.extend(changes.served_sequences.iter().cloned());
-        self.end_next_test_marks(ending, &served_again);
-        if let Some(log) = &mut self.unmeasured.runner_log {
-            log.note_ended(test);
+        served_again.extend(changes.served_sequences.iter().map(|s| s.key.clone()));
+        let other = self
+            .unmeasured
+            .runner_log
+            .as_mut()
+            .and_then(|log| log.note_ended(test, end));
+        self.end_next_test_marks(ending, &served_again, other.is_some());
+        if let Some(other) = other {
+            let shape = other.to_string();
+            let ended = |key| UnkeptSequence {
+                key,
+                shape: shape.clone(),
+            };
+            changes.ended_by_test = self.end_rule_marks(&served_again).into_iter().map(ended).collect();
         }
         self.isolated_storage = cp.isolated.clone();
         self.isolated_committed = cp.isolated.clone();
@@ -219,14 +401,16 @@ impl Session {
         (changes != Unkept::default()).then_some(changes)
     }
 
-    /// Moves out of `changes` what the corpus PRs of `runner_rollback::left` measure: a kept sequence goes into `sequences`
-    /// as the test left it, and every served key and sequence gets the assumption of its cell. Those of
+    /// Sorts the slots of `changes` and the sequences the test changed (`changed`) by what the corpus PRs of
+    /// `runner_rollback::left` measure: a kept sequence goes into `sequences` as the test left it, and every served key and
+    /// sequence gets the assumption of its cell; an unmeasured sequence goes into `changes.sequences`. Those of
     /// `runner-function-storage` and `runner-function-no-commit` go into the `served_*` lists (read in the next test only);
-    /// those of `runner-function-next-kept` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
+    /// those of `runner-function-next-kept` and of `runner_rollback::RULE_MARKS` keep their marks until the codeunit ends, and are returned. `checkpoint`: the
     /// slots at the checkpoint. On a major that inherits a probe's answer, a served cell's reader takes the inherited mark too.
     fn serve_measured(
         &mut self,
         changes: &mut Unkept,
+        changed: Vec<Key>,
         sequences: &mut HashMap<Key, sessionops::Sequence>,
         checkpoint: &HashMap<Key, (String, bool, bool)>,
         end: TestEnd,
@@ -239,18 +423,24 @@ impl Session {
             Assumption::RunnerFunctionStorage => al_version::runner_function_storage_measured(target),
             Assumption::RunnerFunctionNoCommit => al_version::runner_function_no_commit_measured(target),
             Assumption::RunnerFunctionNextKept => al_version::runner_function_next_kept_measured(target),
+            Assumption::RunnerFunctionRangeCommit
+            | Assumption::RunnerFunctionCodeunitRun
+            | Assumption::RunnerFunctionTrappedError
+            | Assumption::RunnerFunctionReportRun => al_version::runner_function_range_commit_measured(target),
             _ => None,
         };
-        let (e_cells, no_commit_cells, next_kept_cells) = (
+        let (e_cells, no_commit_cells, next_kept_cells, range_commit_cells) = (
             measured(Assumption::RunnerFunctionStorage).is_some(),
             measured(Assumption::RunnerFunctionNoCommit).is_some(),
             measured(Assumption::RunnerFunctionNextKept).is_some(),
+            measured(Assumption::RunnerFunctionRangeCommit).is_some(),
         );
         let company = self.cx.company.to_string();
         let Some(log) = &mut self.unmeasured.runner_log else {
             return Vec::new();
         };
-        // `present`: the key is there after the test, and was there at the checkpoint.
+        // `present`: the key is there after the test, and was there at the checkpoint. With what the rule leaves, why it
+        // does not keep the draws for every later test (`runner_rollback::not_kept`): read by a refusal only.
         let left = |log: &runner_rollback::Log, kind, key: &Key, scope, plain, present: (bool, bool)| {
             let loose = loose(&key.0, &key.1);
             let facts = Facts {
@@ -262,14 +452,18 @@ impl Session {
                 first_test: log.first_test(),
                 first: log.first_when_second(),
                 kept_before: log.kept(key),
+                other_before: log.other_before(),
+                beyond_before: log.beyond_before(),
                 end,
                 e_cells,
                 no_commit_cells,
                 next_kept_cells,
+                range_commit_cells,
                 now_present: present.0,
                 then_present: present.1,
             };
-            runner_rollback::left(&facts, log.on_run(), test)
+            let left = runner_rollback::left(&facts, log.on_run(), test);
+            (left, runner_rollback::not_kept(&facts, log.on_run(), test))
         };
         // A slot's scope: Module, or Company of the session's company (sessionops `storage_scope`).
         let company_scope = format!("company:{company}");
@@ -279,35 +473,50 @@ impl Session {
             _ => Scope::Other,
         };
         let (mut served_sequences, mut served_slots) = (Vec::new(), Vec::new());
-        changes.sequences.retain(|key| {
-            let present = (self.sequences.contains_key(key), sequences.contains_key(key));
-            match left(log, Kind::Sequence, key, Scope::Other, false, present) {
+        let mut ran_now = Vec::new();
+        for key in changed {
+            let present = (self.sequences.contains_key(&key), sequences.contains_key(&key));
+            let (left, not_kept) = left(log, Kind::Sequence, &key, Scope::Other, false, present);
+            // A kept-on sequence is refused only when the next test ends its second assumption (`end_next_test_marks`).
+            let not_kept = match left {
+                Left::KeptOn(..) => NotKept::OtherBetween,
+                _ => not_kept,
+            };
+            let shape = not_kept.to_string();
+            if let Left::KeptOn(_, on) = left {
+                log.kept_on.insert(loose(&key.0, &key.1), on);
+                // The first assumption's cells have no Codeunit.Run and no report: the assumption of either marks the next
+                // reader too (review of PR 10901, round 1).
+                if matches!(
+                    on,
+                    Assumption::RunnerFunctionCodeunitRun | Assumption::RunnerFunctionReportRun
+                ) {
+                    ran_now.push((key.clone(), on));
+                }
+            }
+            match left {
                 // `left` serves a kept or put-back sequence only when it was there at the checkpoint and is there
                 // after the test (gone after its own Delete for E5): a missing value is no cell's shape.
-                Left::Kept(a) => {
-                    if let (Some(now), Some(then)) = (self.sequences.get(key), sequences.get(key)) {
+                Left::Kept(a) | Left::KeptOn(a, _) => {
+                    if let (Some(now), Some(then)) = (self.sequences.get(&key), sequences.get(&key)) {
                         log.keep(key.clone(), now.clone(), then.clone());
                         sequences.insert(key.clone(), now.clone());
                     }
-                    served_sequences.push((key.clone(), a));
-                    false
+                    served_sequences.push((UnkeptSequence { key, shape }, a));
                 }
-                Left::Restored(a) => {
-                    served_sequences.push((key.clone(), a));
-                    false
-                }
-                Left::Unmeasured => true,
+                Left::Restored(a) => served_sequences.push((UnkeptSequence { key, shape }, a)),
+                Left::Unmeasured => changes.sequences.push(UnkeptSequence { key, shape }),
             }
-        });
+        }
         changes.isolated.retain(|slot| {
             let plain = plain_at(checkpoint, slot);
             let present = (self.isolated_storage.contains_key(slot), checkpoint.contains_key(slot));
-            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain, present) {
+            match left(log, Kind::Storage, slot, scope_of(&slot.0), plain, present).0 {
                 Left::Restored(a) => {
                     served_slots.push((slot.clone(), a));
                     false
                 }
-                Left::Kept(_) | Left::Unmeasured => true,
+                Left::Kept(_) | Left::KeptOn(..) | Left::Unmeasured => true,
             }
         });
         // A served cell of a major that inherits the answer: its reader takes the inherited mark too.
@@ -315,23 +524,33 @@ impl Session {
             |a: Assumption| measured(a).is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source));
         let sequence_marks: Vec<bool> = served_sequences.iter().map(|(_, a)| inherited(*a)).collect();
         let slot_marks: Vec<bool> = served_slots.iter().map(|(_, a)| inherited(*a)).collect();
-        for ((key, a), inherits) in served_sequences.iter().zip(sequence_marks) {
-            self.assume_sequence(key, *a);
+        for ((sequence, a), inherits) in served_sequences.iter().zip(sequence_marks) {
+            self.assume_sequence(&sequence.key, *a);
             if inherits {
-                self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
+                self.assume_sequence(&sequence.key, Assumption::VersionInheritsNearestMeasured);
             }
+        }
+        for (key, on) in &ran_now {
+            self.assume_kept_on(key, *on);
         }
         for ((slot, a), inherits) in served_slots.iter().zip(slot_marks) {
             self.unmeasured
                 .assumed_keys
                 .insert(loose(&slot.0, &slot.1), (*a, inherits));
         }
-        let (lasting, next_test): (Vec<_>, Vec<_>) = served_sequences
-            .into_iter()
-            .partition(|(_, a)| *a == Assumption::RunnerFunctionNextKept);
-        changes.served_sequences = next_test.into_iter().map(|(k, _)| k).collect();
+        let (lasting, next_test): (Vec<_>, Vec<_>) = served_sequences.into_iter().partition(|(_, a)| {
+            matches!(
+                a,
+                Assumption::RunnerFunctionNextKept
+                    | Assumption::RunnerFunctionRangeCommit
+                    | Assumption::RunnerFunctionCodeunitRun
+                    | Assumption::RunnerFunctionTrappedError
+                    | Assumption::RunnerFunctionReportRun
+            )
+        });
+        changes.served_sequences = next_test.into_iter().map(|(s, _)| s).collect();
         changes.served_isolated = served_slots.into_iter().map(|(k, _)| k).collect();
-        lasting.into_iter().map(|(k, _)| k).collect()
+        lasting.into_iter().map(|(s, _)| s.key).collect()
     }
 
     /// From the end of the next test on, a call on isolated storage slot `slot` (scope, key), served by
@@ -355,7 +574,13 @@ impl Session {
     /// ([`Session::refuse_key_after_next_test`]) loses its assumption and is refused from now on. Only al-runner's own
     /// runner is served (al-testrun `isolation::runner_function_measured`), and it skips no test, so each test ends here.
     /// `served_again`: the sequences the test that ended served for the tests after it, whose marks last on.
-    fn end_next_test_marks(&mut self, ending: Vec<(runner_rollback::Kind, Key, String)>, served_again: &[Key]) {
+    /// `other`: the test that ended failed or did something else, so a sequence it read keeps no second assumption.
+    fn end_next_test_marks(
+        &mut self,
+        ending: Vec<(runner_rollback::Kind, Key, String)>,
+        served_again: &[Key],
+        other: bool,
+    ) {
         let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
         for (kind, key, reason) in ending {
             match kind {
@@ -373,9 +598,44 @@ impl Session {
                             self.unmeasured.assumed.remove(&key);
                         }
                     }
-                    self.unmeasured.sequences.insert(key, reason);
+                    let log = self.unmeasured.runner_log.as_mut();
+                    if let Some(on) = log.and_then(|log| log.kept_on.remove(&key)).filter(|_| !other) {
+                        self.assume_kept_on(&key, on);
+                    } else {
+                        self.unmeasured.sequences.insert(key, reason);
+                    }
                 }
             }
+        }
+    }
+
+    /// The sequences served to every later test (`runner_rollback::RULE_MARKS`), but those in `served_again`, lose their marks;
+    /// the caller refuses them (`Unkept::ended_by_test`).
+    fn end_rule_marks(&mut self, served_again: &[Key]) -> Vec<Key> {
+        let again: Vec<Key> = served_again.iter().map(|k| loose(&k.0, &k.1)).collect();
+        let ended: Vec<Key> = self
+            .unmeasured
+            .assumed
+            .iter()
+            .filter(|(key, marks)| {
+                !again.contains(*key) && runner_rollback::RULE_MARKS.iter().any(|a| marks.contains(a))
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in &ended {
+            self.unmeasured.assumed.remove(key);
+        }
+        ended
+    }
+
+    /// From now on the calls on sequence `key` pass through `a`, the second assumption of `Left::KeptOn`.
+    fn assume_kept_on(&mut self, key: &Key, a: Assumption) {
+        let target = self.engine.target.as_ref();
+        let inherited = al_version::runner_function_range_commit_measured(target)
+            .is_some_and(|r| al_builtins::assumptions::inherited_noted(target, r.source));
+        self.assume_sequence(key, a);
+        if inherited {
+            self.assume_sequence(key, Assumption::VersionInheritsNearestMeasured);
         }
     }
 
@@ -451,6 +711,15 @@ impl Session {
             runner_log,
             ..Unmeasured::default()
         };
+        self.mark_later_codeunit_sequences();
+    }
+
+    /// What earlier codeunits' rules decided for the sequences this session holds (`restore_baseline`): every call on
+    /// them passes through the assumption noted beside them, in the codeunit's OnRun and in its tests.
+    pub(crate) fn mark_later_codeunit_sequences(&mut self) {
+        for (k, a) in self.later_codeunit_sequences.clone() {
+            self.assume_sequence(&k, a);
+        }
     }
 
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
@@ -497,6 +766,9 @@ impl Session {
         }
         for a in self.unmeasured.assumed.get(&key).into_iter().flatten() {
             assume(*a);
+        }
+        if self.access_notes.from_tests.contains(&key) {
+            assume(Assumption::DisabledTestSequenceNextCodeunit);
         }
         Ok(())
     }

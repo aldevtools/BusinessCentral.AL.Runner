@@ -211,6 +211,12 @@ pub trait Ctx: FormatCtx {
         Ok(())
     }
 
+    /// The code that raises runs directly in the body of a TryFunction whose result its caller uses (and no `asserterror` body
+    /// is running): that TryFunction catches the error. A context without TryFunctions answers `false`.
+    fn raised_in_own_used_try(&self) -> bool {
+        false
+    }
+
     fn last_error(&self) -> AlError;
     /// The code runs in a session that started with no error and has had none since, a page background task's worker
     /// (`GetLastErrorObject` answers null there); a context that does not know answers `false`.
@@ -227,10 +233,9 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
-    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
-    /// the answer marks this read). Without a target nothing is measured.
-    fn http_probe_1424_measured(&self) -> bool {
-        false
+    /// `al_version::http_handler_response_measured` for the run's target.
+    fn http_handler_response_measured(&self) -> bool {
+        true
     }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
@@ -422,10 +427,18 @@ pub trait Ctx: FormatCtx {
     fn evaluate_field_target(&mut self, _v: &Value) -> Option<Result<FieldTarget, Signal>> {
         None
     }
-    /// The declared values of enum object `id` as (ordinal, name), in declaration order with
-    /// extension values after them. `None` when the context has no program.
+    /// The declared values of enum object `id` as (ordinal, name), for a lookup by one of them: their order
+    /// is not the one AL sees ([`Self::enum_member_list`]). `None` when the context has no program.
     fn enum_members(&self, _id: u32) -> Option<Vec<(i32, String)>> {
         None
+    }
+    /// [`Self::enum_members`] in the order AL sees the list in.
+    fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
+        self.enum_members(id)
+    }
+    /// Whether an enumextension of the program extends enum object `id`.
+    fn enum_extended(&self, _id: u32) -> bool {
+        false
     }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {
@@ -674,13 +687,21 @@ pub trait Ctx: FormatCtx {
     }
     /// Whether `b` is the Blob field of a live record of a `TableType = Temporary` table in a local variable of a `[Test]`
     /// method, the field a CreateInStream or CreateOutStream of that method opened a stream on (al-vm
-    /// `temp_blob_impl_field`).
+    /// `temp_blob_impl_field`). No reader today: `stream_line_breaks` asks [`Ctx::is_temporary_table`].
     fn held_by_temporary_table_test_local(&self, _b: &crate::stream::BlobRef) -> bool {
         false
     }
     /// `al_version::temporary_table_blob_line_breaks_measured` for the run's target (`crate::assumptions::measured_in`: a
-    /// major that inherits the answer marks this read). Without a target nothing is measured.
+    /// major that inherits the answer marks this read). Without a target nothing is measured. No reader today.
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
+        false
+    }
+    /// `al_version::to_base64_leaves_dotnet_in_place` for the run's target.
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        true
+    }
+    /// Whether the table with object index `table` ([`crate::value::RecordState::table`]) declares `TableType = Temporary`.
+    fn is_temporary_table(&self, _table: u32) -> bool {
         false
     }
     /// The app name and object name of the AL routine that made the current call.

@@ -68,7 +68,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
                 translation_source: None,
                 runtime: None,
                 app_json_keys: Vec::new(),
-                platform_internals_visible_to: Vec::new(),
+                internals_visible_to: Vec::new(),
                 symbols: vec![],
             },
             Manifest {
@@ -92,7 +92,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
                 translation_source: None,
                 runtime: None,
                 app_json_keys: Vec::new(),
-                platform_internals_visible_to: Vec::new(),
+                internals_visible_to: Vec::new(),
                 symbols: vec![],
             },
         ],
@@ -286,11 +286,17 @@ fn two_writers_and_a_reader_never_see_half_a_file() {
     let dep = [&apps[1]];
     let key = compile_cache::key_for(&dep, &manifests[1..], None);
     let bytes = compile_cache::build_entry(vec![apps[1].clone()], &manifests[1..], None, &key);
+    // One entry is there before anything starts, so the reader's first read finds a file.
+    compile_cache::write_entry(dir.path(), &key, &bytes).unwrap();
     let stop = std::sync::atomic::AtomicBool::new(false);
+    // The writers wait for the reader's first read; the reader goes on until all writers are done.
+    // Load can delay either side without the reader missing the file or the writers finishing first.
+    let first_read = std::sync::Barrier::new(4);
     std::thread::scope(|scope| {
         let writers: Vec<_> = (0..3)
             .map(|_| {
                 scope.spawn(|| {
+                    first_read.wait();
                     for _ in 0..20 {
                         compile_cache::write_entry(dir.path(), &key, &bytes).unwrap();
                     }
@@ -299,12 +305,17 @@ fn two_writers_and_a_reader_never_see_half_a_file() {
             .collect();
         let reader = scope.spawn(|| {
             let mut seen = 0;
-            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                // A missing file is fine; a half file would be an Err (and would be removed).
+            let mut started = false;
+            while !started || !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                // The file always exists; a half file would be an Err (and would be removed).
                 match compile_cache::read_entry(dir.path(), &key) {
                     Ok(Some(_)) => seen += 1,
-                    Ok(None) => {}
+                    Ok(None) => panic!("the file vanished while it was replaced"),
                     Err(e) => panic!("a reader saw a damaged file: {e}"),
+                }
+                if !started {
+                    started = true;
+                    first_read.wait();
                 }
             }
             seen

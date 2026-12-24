@@ -23,9 +23,12 @@ pub struct SharedBaseline {
     company_built: bool,
     held_logins: crate::HeldLogins,
     codeunit_left: bool,
+    later_codeunit_sequences: super::LaterCodeunitMarks,
+    sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     company_unknown: Vec<(String, u32, String)>,
     full_copies: Vec<String>,
     restamped_rows: Vec<crate::state::RestampedRows>,
+    followed: std::sync::Arc<crate::records::RestoredBatches>,
     origin: u64,
     /// `Baseline::to_bytes` of the frozen baseline, to check at the end of a run that nothing wrote to it.
     bytes: Vec<u8>,
@@ -77,9 +80,12 @@ impl Baseline {
             // Not part of the bytes (`Baseline::held_logins`).
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
+            sequences_from_tests: self.sequences_from_tests.clone(),
             company_unknown: copy.company_unknown,
             full_copies: copy.full_copies,
             restamped_rows: copy.restamped_rows,
+            followed: copy.followed,
             origin: self.origin,
             bytes,
         })
@@ -104,10 +110,13 @@ impl SharedBaseline {
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
             codeunit_left: self.codeunit_left,
+            later_codeunit_sequences: self.later_codeunit_sequences.clone(),
+            sequences_from_tests: self.sequences_from_tests.clone(),
             install_rows: None,
             company_unknown: self.company_unknown.clone(),
             full_copies: self.full_copies.clone(),
             restamped_rows: self.restamped_rows.clone(),
+            followed: std::sync::Arc::clone(&self.followed),
             origin: self.origin,
         };
         match engine {

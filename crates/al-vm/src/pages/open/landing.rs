@@ -1,5 +1,17 @@
+use super::super::blank_record::{Cause, NoRow};
 use super::*;
 use al_builtins::record_op::RecordOp;
+
+/// How `land_on_new_line_staged` ended.
+pub(in crate::pages) enum Landing {
+    Done,
+    /// A stamped key value failed its validation, before OnNewRecord ran.
+    StampFailed(Box<al_builtins::native::AlError>),
+    /// The page's OnNewRecord trigger raised.
+    NewRecordFailed(Box<al_builtins::native::AlError>),
+    /// An OnNewRecordEvent subscriber raised.
+    NewRecordEventFailed(Box<al_builtins::native::AlError>),
+}
 
 impl Session {
     /// Whether the page carries the blank line past its data: an editable,
@@ -55,7 +67,7 @@ impl Session {
     }
 
     /// Whether a repeater of the page declares `Editable` with anything but the literal `true`.
-    pub(super) fn repeater_says_editable(&self, st: &St) -> bool {
+    pub(in crate::pages) fn repeater_says_editable(&self, st: &St) -> bool {
         let engine = self.engine();
         page_of(&engine, st).controls.iter().any(|c| {
             c.kind == ir::ControlKind::Repeater
@@ -147,42 +159,21 @@ impl Session {
     /// an empty view too (corpus the file header of corpus:"AFT Expression Timing Tests").
     /// Whether `rec` stands on the first row of its view (found on a copy, so `rec` does not move).
     pub(in crate::pages) fn on_first_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindFirst)
+    }
+
+    /// Whether `rec` stands on the last row of its view (found on a copy, so `rec` does not move).
+    pub(in crate::pages) fn on_last_row_of_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        self.on_end_row_of_view(rec, RecordOp::FindLast)
+    }
+
+    fn on_end_row_of_view(&mut self, rec: &Rec, end: RecordOp) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        ) {
+        if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
             return Ok(false);
         }
         Ok(Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
-    }
-
-    /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than
-    /// the first row of the view (the shape of AiListOrderTests.al:851, :871).
-    pub(super) fn onopenpage_left_rec_past_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if st.borrow().host.is_some() || !self.declares(st, "onopenpage") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        let key = self.row_key(&rec)?;
-        let table = self.table(&rec)?;
-        let blank: Vec<Value> = table.keys[0]
-            .iter()
-            .map(|&f| self.default_value(&table.fields[f].ty))
-            .collect();
-        if Self::same_key(&key, &blank) {
-            return Ok(false);
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if !matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(false);
-        }
-        Ok(!self.on_first_row_of_view(&rec)?)
     }
 
     pub(in crate::pages) fn page_first_row(&mut self, st: &St) -> Result<(), Signal> {
@@ -209,15 +200,14 @@ impl Session {
                 )
             };
             if std::mem::take(&mut st.borrow_mut().part_refind_forward) {
-                // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820).
+                // A part's read again after its own CurrPage.Update(true) (`part_refresh_find_forward.rs`, al-runner issue 7820),
+                // or its first read after its host moved its Rec (`host_moved_part_rec.rs`, al-runner issue 10668).
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if !lookup && self.is_list(st) && self.onopenpage_left_rec_past_the_first_row(st)? {
-                // A list whose OnOpenPage left Rec on a row that is not the first of its view is asked `=>`
-                // (pages/list-order/AiListOrderTests.al:851 OpenOnRow_SetPositionInOnOpenPage_LastRow_OpenLog
-                // `F:=>=Yes;R:R1006;...`, :871 _SecondLastRow_OpenLog `F:=>=Yes;R:R1005;...`). On the first row it is not pinned
-                // and keeps `=><`.
+            } else if self.onopenpage_row_asks_forward(st)? {
+                // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
+                // (`first_row_which.rs`).
                 "=>"
             } else {
                 "=><"
@@ -228,34 +218,43 @@ impl Session {
         self.page_first_row_from(st, which, false)
     }
 
+    /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
+    pub(in crate::pages) fn first_view_row_key(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        match self.record_op(RecordOp::FindFirst, &probe, &mut [])? {
+            Value::Boolean(true) => Ok(Some(self.row_key(&probe)?)),
+            _ => Ok(None),
+        }
+    }
+
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
     pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
+        st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).
         let first_key = if handed && self.is_list(st) {
-            let rec = self.page_rec(st);
-            let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-            self.ret_used = true;
-            if matches!(
-                self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-                Value::Boolean(true)
-            ) {
-                Some(self.row_key(&probe)?)
-            } else {
-                None
-            }
+            self.first_view_row_key(st)?
         } else {
             None
         };
         // A part of a Document or Card host opened for view on no row shows no row, though rows of the blank key exist
         // (pages/parts/PartLineBeforeHostKey.al:1797 QH_OpenView_NoRow_BlankKeyLinesExist
-        // `part_description=[]`). So does the part of such a host opened for edit over an empty table, which shows no row
+        // `part_description=[]`, a part linked by SubPageLink over a stored table), but for the measured unlinked parts that
+        // read as on a host with a row (`unlinked_part.rs`). So does the part of such a host opened for edit over an empty table, which shows no row
         // (`runs_on_blank_record`): :2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst, :3578
         // R6920_CardOpenPage_BlankRows_OpenEdit_EditableFirst and the other R6920_*_BlankRows_OpenEdit_* tests `description=[]`,
         // `open=[] fired at least once: LP.OnNewRecord` as without rows (:2727, :2733).
+        // The open's own read is the first read of the page; a later one follows a test filter (`blank_record.rs` `Cause`).
+        let cause = if st.borrow().before_first_open_row {
+            Cause::Open
+        } else {
+            Cause::Filter
+        };
         let engine = self.engine();
         let part_temporary = self.page_rec(st).borrow().temporary;
         let host_shows_no_row_as = |view: bool| {
@@ -270,7 +269,7 @@ impl Session {
                     } else {
                         // Pinned for a part linked by a field to the host's table, over a table of its own (the R6920 pages);
                         // an unlinked or temporary part of such a host keeps what it was handed, as before.
-                        hb.blank_on_open
+                        hb.no_row() != NoRow::Off
                             && !part_temporary
                             && page_of(&engine, &h).controls[c]
                                 .part_link
@@ -290,7 +289,24 @@ impl Session {
                 })
         };
         let edit_host_no_row = host_shows_no_row_as(false);
-        let host_shows_no_row = host_shows_no_row_as(true) || edit_host_no_row;
+        let view_host_no_row = host_shows_no_row_as(true);
+        drop(engine);
+        // The measured unlinked ListParts read their rows on such a host (`unlinked_part.rs`; corpus PR 2072
+        // OpenFirstRowWhich.al:989, corpus PR 2107 NoRowHostNeighbors.al); opened for edit they are not served.
+        let unlinked_reads = (view_host_no_row || edit_host_no_row) && self.unlinked_part_reads(st)?;
+        let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row;
+        // It is asked at every landing, as an open that is not served (OpenEdit and OpenNew too) marks the part's log.
+        if !unlinked_reads {
+            self.note_unserved_open(st)?;
+        }
+        // A part that filled its own temporary source starts that read from `=>`, as the cells measure (corpus PR 2072
+        // OpenFirstRowWhich.al:989 `F:=>=Yes;R:R1;...`; PR 2107 NoRowHostNeighbors.al:436, PR 2151
+        // NoRowHostNeighborsMore.al:1580); the stored part keeps `=><` (PR 2107 NoRowHostNeighbors.al:491).
+        let which = if unlinked_reads && which == "=><" && self.page_rec(st).borrow().temporary {
+            "=>"
+        } else {
+            which
+        };
         if !host_shows_no_row && self.nav_find(st, which)? {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
@@ -345,11 +361,14 @@ impl Session {
             let landed = self.row_key(&rec)?;
             let from_start =
                 self.is_list(st) && (!handed || first_key.as_ref().is_some_and(|k| Self::same_key(k, &landed)));
-            st.borrow_mut().window_from_start = from_start;
+            st.borrow_mut().window.from_start = from_start;
             Ok(())
         } else if let Some(cell) = self.empty_view_open_cell(st)? {
             // A measured open over an empty view (`empty_view_open.rs`, al-runner issue 10118).
             self.open_empty_view_cell(st, cell)
+        } else if self.land_over_empty_view(st, cause)? {
+            // The landing of a top-level page over an empty view (`blank_record.rs`).
+            self.populate_expressions(st)
         } else if st.borrow().new_line {
             // After the failed step of `failed_step_blank.rs` the page shows the new-row line one time fewer.
             let once = self.failed_step_lands_on_new_line(st);
@@ -368,27 +387,7 @@ impl Session {
             // xRec is blank again at the second OnNewRecord (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow
             // `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
             if self.is_list(st) && st.borrow().host.is_none() && !once {
-                let table = self.page_rec(st).borrow().table as usize;
-                let blank = self.initial_fields(table);
-                self.set_xrec_fields(st, blank.to_vec());
-                self.land_on_new_line_over_empty_view(st)?;
-                let stamped = !Self::same_values(&self.page_rec(st).borrow().fields, &blank);
-                st.borrow_mut().split_starts_low = stamped;
-            }
-            self.populate_expressions(st)
-        } else if self.runs_on_blank_record(st) || self.list_without_line_on_empty_view(st)? {
-            // A Card, a Document or a ListPlus page without a repeater, opened for edit over an empty view, runs OnNewRecord and
-            // OnAfterGetCurrRecord on a blank record after OnOpenPage (no OnAfterGetRecord), and shows no row afterwards: the controls
-            // read blank and are not editable (corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable,
-            // Document_OpenEdit_EmptyTable, ListPlus_OpenEdit_EmptyTable; the same pages opened with OpenView run OnOpenPage only,
-            // *_OpenView_EmptyTable).
-            // An error those triggers raise there: `land_on_new_line_over_empty_view`.
-            self.land_on_new_line_over_empty_view(st)?;
-            {
-                let mut s = st.borrow_mut();
-                s.cursor = Cursor::None;
-                s.draft = false;
-                s.blank_on_open = true;
+                self.second_new_line_landing(st)?;
             }
             self.populate_expressions(st)
         } else if self.empty_temp_navigate_page_by_set_record(st) {
@@ -409,11 +408,14 @@ impl Session {
                 .is_some_and(|h| h.borrow().cursor == Cursor::Row && !h.borrow().draft);
             let view_part = self.has_source(st)
                 && host_on_row
-                && st.borrow().mode == PageMode::View
+                && (st.borrow().mode == PageMode::View || self.read_only_chain_part(st))
                 && page_of(&self.engine(), st)
                     .controls
                     .iter()
                     .any(|c| c.kind == ir::ControlKind::Repeater);
+            if view_part && self.read_only_chain_part(st) {
+                self.note_read_only_chain_part_new_record(st);
+            }
             // A host over no row: the part runs OnNewRecord once too, with the blank link value and no validation, and
             // OnAfterGetCurrRecord once; the host runs neither (PartLineBeforeHostKey.al:1722 QH_OpenView_NoRow_Document
             // `[LP.OnNewRecord:]`, :1530 _TraceHost `[TH.OnOpenPage | CP.OnOpenPage | CP.OnNewRecord: below=Yes |
@@ -423,6 +425,7 @@ impl Session {
             let view_part_no_host_row = self.has_source(st)
                 && !host_on_row
                 && !host_shows_no_row
+                && !unlinked_reads
                 && st.borrow().host.is_some()
                 && st.borrow().mode == PageMode::View
                 && page_of(&self.engine(), st)
@@ -439,7 +442,11 @@ impl Session {
                     "OnNewRecord of a list part whose host was opened for view on no row (whether BC runs it is not pinned)",
                 );
             }
-            if view_part || (host_shows_no_row && self.has_source(st) && st.borrow().mode == PageMode::View) {
+            // A measured unlinked part over an empty stored table runs OnNewRecord there too, after its OnFindRecord found no
+            // row (corpus PR 2107 NoRowHostNeighbors.al:511 CardHostNoRow_OpenView_StoredPartEmpty `F:=><=No;W;`).
+            if view_part
+                || ((host_shows_no_row || unlinked_reads) && self.has_source(st) && st.borrow().mode == PageMode::View)
+            {
                 let rec = self.page_rec(st);
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
@@ -469,46 +476,22 @@ impl Session {
         }
     }
 
-    /// A top-level Card, Document or ListPlus page with a source table, no repeater, opened for edit.
-    pub(super) fn runs_on_blank_record(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        let card = matches!(
-            self.engine.object_facts[object].page_type,
-            Some(al_ir::PageType::Card | al_ir::PageType::Document | al_ir::PageType::ListPlus)
-        ) && !self.is_list(st);
-        (card || self.empty_worksheet_without_insert(st))
-            && st.borrow().mode == PageMode::Edit
-            && st.borrow().host.is_none()
-            && self.has_source(st)
-    }
-
-    /// A Worksheet with `InsertAllowed = false`, opened for edit over an empty view, runs OnNewRecord and OnAfterGetCurrRecord
-    /// once on a blank record, as a Card does, and shows no row (corpus:"LT Y50 NL Tests"/G520_NoNewLine_EmptyView_ToBatchWithRows
-    /// G520_NoNewLine_EmptyView_ToBatchWithRows `open` = `/:N:B3/0 below=Yes;C:B3/0`). A List, a tree and a repeater that says
-    /// Editable are not pinned: they open as before (Tests-SCM-Warehouse SCM Warehouse VII
-    /// PickWithUnreservedQuantityWithAlwaysCreatePickLine opens such a page).
-    fn empty_worksheet_without_insert(&self, st: &St) -> bool {
-        let object = st.borrow().object as usize;
-        matches!(
-            self.engine.object_facts[object].page_type,
-            Some(al_ir::PageType::Worksheet)
-        ) && self.tree_indentation(st).is_none()
-            && !self.repeater_says_editable(st)
-            && flag_denied(&self.engine(), object, "InsertAllowed").unwrap_or(false)
-    }
-
-    /// The landing of a top-level page on its new-row line or blank record over an empty view. OnNewRecord runs there
-    /// (pages/properties/PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises
-    /// there: the reporter of al-runner issue 8340 measured an OnNewRecord that raises an error on a Card opened with OpenEdit
-    /// over an empty table, and the open succeeded on BC 29.1. What becomes of the error is not pinned (no corpus case raises
-    /// one there), so it is refused, on every page type, also when a filter emptied the view after the open.
-    fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
-        let landed = self.land_on_new_line(st);
-        Self::refuse_empty_view_landing_error(landed)
+    /// The landing of a top-level page on its new-row line over an empty view that `blank_record.rs` does not own (a failed-step
+    /// line, a second run of a list's landing). OnNewRecord runs there (pages/properties/PageTypesEmptyTable.al:260
+    /// Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises there is not pinned for these shapes, so it is
+    /// refused (`blank_record.rs` `land_blank_record` serves the error of the landing it owns).
+    pub(in crate::pages) fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
+        match self.land_on_new_line_staged(st, false) {
+            Ok(Landing::Done) => Ok(()),
+            Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
+                Self::refuse_empty_view_landing_error(Err(Signal::Error(e)))
+            }
+            Err(e) => Self::refuse_empty_view_landing_error(Err(e)),
+        }
     }
 
     /// The refusal of `land_on_new_line_over_empty_view` for an error its landing raised.
-    pub(super) fn refuse_empty_view_landing_error(landed: Result<(), Signal>) -> Result<(), Signal> {
+    pub(in crate::pages) fn refuse_empty_view_landing_error(landed: Result<(), Signal>) -> Result<(), Signal> {
         match landed {
             Err(Signal::Error(_)) => unsupported(
                 "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open of a page over an empty view, or at a read of it after a filter emptied it (what BC does with the error is not pinned)",
@@ -532,6 +515,20 @@ impl Session {
         st: &St,
         empty_view_cell: bool,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
+        match self.land_on_new_line_staged(st, empty_view_cell)? {
+            Landing::Done => Ok(None),
+            Landing::StampFailed(e) => Ok(Some(e)),
+            Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
+        }
+    }
+
+    /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
+    /// of OnAfterGetCurrRecord comes out as `Err`.
+    pub(in crate::pages) fn land_on_new_line_staged(
+        &mut self,
+        st: &St,
+        empty_view_cell: bool,
+    ) -> Result<Landing, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, corpus:"LT Y65 RO Tests"/Y65_RO_List `new=ok:`).
         // Another expression is not pinned: Tests-ERM 139846 ShouldOpenJobQueueEntriesForCreatedJobQueuesIfOptionSelected walks
@@ -557,6 +554,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
+            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
@@ -583,17 +581,27 @@ impl Session {
             None => self.stamp_from_filters(st, true),
         };
         match stamped {
-            Err(Signal::Error(e)) => return Ok(Some(e)),
+            Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),
             other => other?,
         }
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
+            other => {
+                other?;
+            }
+        }
+        match self.page_event(st, "onnewrecordevent", None, Some(true)) {
+            Err(Signal::Error(e)) => return Ok(Landing::NewRecordEventFailed(e)),
+            other => {
+                other?;
+            }
+        }
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
         self.set_xrec(st);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-        Ok(None)
+        Ok(Landing::Done)
     }
 }
 

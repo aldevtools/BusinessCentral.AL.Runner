@@ -378,6 +378,7 @@ mod tests {
         OracleCase {
             id: id(cu, n),
             bc_failed,
+            bc_skipped: false,
         }
     }
     fn set(ids: &[(u32, &str)]) -> BTreeSet<CaseId> {

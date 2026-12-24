@@ -46,7 +46,7 @@ pub fn translated_member_text(
 /// a source caption names (`Posted Cap`, `Draft Cap`: false, the field unchanged). Each needs format 0, the result used and a
 /// text that is not blank. Every other shape and language is main's answer: the text read as `translated_member_text` gives
 /// it, against the source captions.
-pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], named: super::Named) -> Result<Value, Signal> {
     let (Some(Value::Integer(table)), Some(Value::Integer(field))) = (a.get(5).cloned(), a.get(6).cloned()) else {
         return unsupported("Evaluate into an Option field without its table and field numbers");
     };
@@ -55,7 +55,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         false => None,
     };
     let Some(list) = translated else {
-        return super::option_field(c, &mut a[..4], direct);
+        return super::option_field(c, &mut a[..4], named);
     };
     let (Some(text), Some(Value::Text(source)), Value::Option(_, names)) =
         (crate::native::text_of(&a[1]), a.get(3).cloned(), a[0].clone())
@@ -97,7 +97,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         }
         _ => {
             a[1] = translated_member_text(&a[1], &captions, &names.join(","), &source)?;
-            super::option_field(c, &mut a[..4], direct)
+            super::option_field(c, &mut a[..4], named)
         }
     }
 }
@@ -120,7 +120,7 @@ mod tests {
             Value::Text("Draft,Posted".into()),
             Value::Integer(TRANSLATABLE),
         ];
-        match field(&mut ctx, &mut a, true) {
+        match field(&mut ctx, &mut a, super::super::Named::Directly) {
             Err(Signal::Unsupported(m)) => assert!(m.contains("without its table and field numbers"), "{m}"),
             other => panic!("{other:?}"),
         }

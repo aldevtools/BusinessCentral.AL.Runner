@@ -7,7 +7,7 @@
 //! A must-not-compile difference is the exception: its cases carry `@from`/`@until`, not `#if` guards, so no gate can
 //! hold it and its function stays here after the bump, citing the pinned cases (`section_order_al0926`).
 //!
-//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
+//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `runner_function_storage_measured`.
 
 use crate::Target;
 use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
@@ -17,6 +17,62 @@ use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
 /// refused (no version to inherit from).
 fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved<()>> {
     target.map(|t| resolve(spans, Key::of(t, 0)))
+}
+
+/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
+/// serves on every major; open corpus PR 2136,
+/// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
+/// alone. A later major inherits them ([`measured_on`], flagged); 27 and 28 are `None` (main's refusal stands until the corpus CI
+/// has run the cells there). No target runs as the newest major, measured (as `crate::has` does) (assumption
+/// `report-inherent-permissions-execute`, al-vm `reports/permission_gates.rs`).
+pub fn report_inherent_twins_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    const SPANS: &[(Span, ())] = &[(Span::major(29), ())];
+    match target {
+        Some(t) if t.bc.major < 29 => None,
+        None => Some(resolve(SPANS, Key::new(29, 0, 0))),
+        t => measured_on(SPANS, t),
+    }
+}
+
+/// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
+/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
+/// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
+/// covers them. Not an inherited answer (owner decision 2026-12-11): major 27 keeps main's refusal; any other major, and no
+/// target, serve them.
+pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether a `Clear(xRec)` in a delete trigger of a row of a filtered `DeleteAll(true)` lets the statement go on to the rows
+/// after the filtered ones (al-vm `records/insert_delete_xrec.rs` `row_view_cleared`, assumption `xrec-insert-delete-call`,
+/// corpus PR 2478, open): it does on the 28 series, minor 5, and on the 29 series, minor 0. On the 27 series, minor 5, the
+/// statement ends after that row, which no cell of the al-runner neighbor app describes further: major 27 keeps main's
+/// refusal. Any other major, and no target, serve it.
+pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether the pinned cases of what an `[HttpClientHandler]` leaves on the response assert their values on the target's major:
+/// the Content-Type of a content it did not touch, `HttpHeaders.Contains('')` on its headers and content
+/// (corpus:"LT HtT Handler Response Shapes", under `#if BC29PLUS`). On 27 and 28 the cases discard what they observe, because
+/// the Linux images of those majors never call the handler, so they keep the default Content-Type and the refusals the
+/// runner had before the cases were pinned. No target runs as the newest major.
+pub fn http_handler_response_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major >= 29)
+}
+
+/// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
+/// (code `Evaluate:Argument`): `false` on 27, which raises `Invalid Conversion. Source: NavVariant, Destination: Nav<Type>.` with
+/// code `Argument`, `true` on 28 and 29 (open corpus PR 2531,
+/// tests/al-language/recordref-fieldref/fieldref/FieldRefMediaWrittenForms.al `AssertEvaluate`). A major the probe did not
+/// measure inherits the nearest one ([`resolve_for`]).
+pub fn fieldref_media_variant_evaluate_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Whether a temporary part that a Visible expression hid, on the Worksheet or List host of the journal shape, reads its rows
@@ -78,6 +134,19 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Whether a word given to `RecordRef.Rename` for an Integer key field raises the Evaluate error (code Evaluate:Format):
+/// `true` on 28 and 29; on 27 it raises `The type NavInteger is unknown.` (code NotSupportedType). Open corpus PR 2462,
+/// errors/last-error/LTExRaiseSitesExcludeFlag.al `RecRefRename_text_for_integer`, the `#if BC28PLUS` guard (al-vm
+/// `recordref_rename_value`).
+pub fn recordref_rename_text_into_integer_evaluates(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Where the target stands to the majors on which the cells of corpus PR 2030 ran (al-runner issue 10450): what the end of a
 /// test under TestIsolation = Function leaves of the values a SaveValues page stored, the same in every cell on local 27.5,
 /// 28.5 and 29.0 under a runner codeunit with TestIsolation = Function, and (`hub`) on local 28.5 and 29.0 under the
@@ -87,6 +156,21 @@ pub fn runner_function_no_commit_measured(target: Option<&Target>) -> Option<Res
 pub fn page_save_values_function_measured(target: Option<&Target>, hub: bool) -> Option<Resolved<()>> {
     const RUNNER: &[(Span, ())] = &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())];
     measured_on(if hub { &RUNNER[1..] } else { RUNNER }, target)
+}
+
+/// Whether the cells of corpus PRs 2260 and 2286 (tests/al-language-isolation-probe/src/SqRangeCommitFunction.al and
+/// SqRangeSpreadFunction.al, al-runner issue 10628) are measured on the target's major: what the end of a test under
+/// Function isolation leaves of a number sequence after draws (Next, Range) and AL Commit() statements, under runner codeunit
+/// 61300, the same on BC 27.5, 28.5 and 29.0; and those of corpus PR 2341 (SqCodeunitRunFunction.al, the same with a
+/// Codeunit.Run) and 2342 (SqTrappedErrorFunction.al, with a trapped error), on the same versions. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (assumptions `runner-function-range-commit`, `runner-function-codeunit-run`, `runner-function-trapped-error` and, with a report run,
+/// corpus PR 2437, `runner-function-report-run`, al-vm
+/// `storage_checkpoint/runner_rollback.rs`).
+pub fn runner_function_range_commit_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
 }
 
 /// Whether the NumberSequence.Next chains of open corpus PR 1884 (tests/al-language/codeunits/run-onrun/SeqCompanyChain.al,
@@ -115,12 +199,26 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 }
 
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
-/// the reporter of al-runner issue 9322 ran the repro on BC 28.4 (a CR LF at position 77, 138 characters, as the Temp Blob
-/// stream of corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines gives). Measured on 28; another major inherits it
-/// ([`measured_on`]); no target is `None`. The probe that measures 27, 28 and 29 is still to come (assumption
-/// `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
+/// the line breaks of corpus:"STR B64 Blob Holders"/ToBase64_TempTableLocalNotInserted_LineBreaks (a CR LF at position 77,
+/// 138 characters) are the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
+/// (al-builtins `Ctx::temporary_table_blob_line_breaks_measured`, which has no reader today).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    measured_on(&[(Span::major(28), ())], target)
+    measured_on(
+        &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
+        target,
+    )
+}
+
+/// Whether .NET stands after `Base64Convert.ToBase64(InStream ...)` where the stream stood before the call (`true` on 28 and 29) or
+/// at its end (27): what a DotNet `GZipStream` on the same Blob reads next. Open corpus PR 2641, GZipDotNetBadTrailer.al
+/// `GZipDotNet_CopyToOutStream_AfterToBase64`, the `#if BC28PLUS` guard (assumption `gzip-read-content`, al-builtins `stream_borrowed`).
+pub fn to_base64_leaves_dotnet_in_place(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
 }
 
 /// Whether the end of a test under al-runner's own runner with TestIsolation = Function is measured on the target's major:
@@ -128,21 +226,6 @@ pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Opt
 /// on 28; another major inherits it ([`measured_on`]); no target is `None`.
 pub fn runner_function_storage_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ())], target)
-}
-
-/// Whether `target` is a minor the HTTP probe of corpus PR 1424 measured: `HttpHeaders.Contains('')`
-/// (tests/al-language/http/HttpHeaders.al:531, :558, :579) and `HttpContent.WriteFrom(InStream)` after the Content-Type
-/// changed (tests/al-language/http/content/HttpContent.al:717-793). The writer ran it on local 27.5, 28.5 and 29.1 hosts
-/// and corpus CI on 29.0; the PR is merged, not yet pinned (runner PR 7870). Another minor inherits the nearest measured one
-/// ([`measured_on`]); no target is `None`.
-pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    const MEASURED: &[(Span, ())] = &[
-        (Span::minor(27, 5), ()),
-        (Span::minor(28, 5), ()),
-        (Span::minor(29, 0), ()),
-        (Span::minor(29, 1), ()),
-    ];
-    measured_on(MEASURED, target)
 }
 
 /// Whether `target` is a major on which open corpus PR 1594 (tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al,
@@ -246,6 +329,28 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
     (kind != BulkWrite::Truncate).then(|| resolve_for(TABLE, target, 0))
 }
 
+/// Whether the cells of corpus PR 2399 (tests/al-language/session-system/background-session/BgSessionRollback.al BR03 to BR06),
+/// corpus PR 2405 (BgSessionBoundaries.al S01 to S17) and corpus PR 2471 (BgSessionMatrix.al and BgSessionRecordLink.al;
+/// al-runner issue 10993) are measured on the target's major: what a background session that fails leaves of its writes (all
+/// of them since its last Commit are rolled back, for the kinds of write the cells run; what it committed stays), the same on
+/// BC 28.5 and 29.0. BC 27 has no reading of its own (its corpus harness refuses StartSession in a test): it inherits the row of
+/// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
+/// "Allow Once" at the outbound-request prompt (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run
+/// measured it and the runner keeps its earlier answer without asking the prompt (assumption `http-outbound-prompt`).
+pub fn prompt_allow_connection_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +358,19 @@ mod tests {
 
     fn target(v: &str) -> Target {
         Target::for_bc(crate::BcVersion::parse(v).unwrap())
+    }
+
+    #[test]
+    fn a_variant_into_a_media_field_raises_the_evaluate_error_from_28() {
+        let at = |v: &str| {
+            let r = fieldref_media_variant_evaluate_error(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (false, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (true, false));
+        assert_eq!(at("30.0"), (true, true));
+        assert!(fieldref_media_variant_evaluate_error(None).value);
     }
 
     #[test]
@@ -319,15 +437,25 @@ mod tests {
     }
 
     #[test]
-    fn the_http_probe_1424_minors_are_measured_and_others_inherit() {
-        let at = |v: &str| is(http_probe_1424_measured(Some(&target(v))));
-        for v in ["27.5", "28.5", "29.0", "29.1"] {
-            assert_eq!(at(v), Some(false), "{v}");
+    fn the_report_inherent_twins_are_measured_on_29_and_later_majors_inherit() {
+        let at = |v: &str| is(report_inherent_twins_measured(Some(&target(v))));
+        assert_eq!(at("27.5"), None);
+        assert_eq!(at("28.5"), None);
+        assert_eq!(at("29.0"), Some(false));
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(report_inherent_twins_measured(None)), Some(false));
+    }
+
+    #[test]
+    fn the_leading_parameter_cells_are_not_measured_on_27_and_inherit_nowhere() {
+        let at = |v: &str| xrec_leading_params_measured(Some(&target(v)));
+        for v in ["27.0", "27.5"] {
+            assert!(!at(v), "{v}");
         }
-        for v in ["27.4", "28.0", "28.6", "29.2", "30.0"] {
-            assert_eq!(at(v), Some(true), "{v}");
+        for v in ["28.0", "28.5", "29.1", "30.0"] {
+            assert!(at(v), "{v}");
         }
-        assert_eq!(is(http_probe_1424_measured(None)), None);
+        assert!(xrec_leading_params_measured(None));
     }
 
     #[test]
@@ -345,9 +473,8 @@ mod tests {
     #[test]
     fn the_reporter_measured_majors_inherit_to_the_others() {
         type Measured = fn(Option<&Target>) -> Option<Resolved<()>>;
-        let tables: [(Measured, &str); 3] = [
+        let tables: [(Measured, &str); 2] = [
             (web_service_session_measured, "web service"),
-            (temporary_table_blob_line_breaks_measured, "line breaks"),
             (runner_function_storage_measured, "runner storage"),
         ];
         for (f, name) in tables {
@@ -358,6 +485,16 @@ mod tests {
             }
             assert_eq!(is(f(None)), None, "{name}");
         }
+    }
+
+    #[test]
+    fn the_temporary_table_blob_line_breaks_are_measured_on_27_28_and_29_and_others_inherit() {
+        let at = |v: &str| is(temporary_table_blob_line_breaks_measured(Some(&target(v))));
+        for v in ["27.5", "28.4", "28.5", "29.0"] {
+            assert_eq!(at(v), Some(false), "{v}");
+        }
+        assert_eq!(at("30.0"), Some(true));
+        assert_eq!(is(temporary_table_blob_line_breaks_measured(None)), None);
     }
 
     #[test]

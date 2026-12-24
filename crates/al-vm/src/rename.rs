@@ -11,11 +11,12 @@
 //! Rename propagation to related tables. Entry points: `rename_references`, `propagate_rename`.
 
 use crate::Session;
+use crate::rename_blank_key::changes_to_or_from_blank;
 use crate::rename_short_field::RenameCall;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_data::{RenameOutcome, Scan, Store, TableDef, WriteOutcome, position};
 use al_ir as ir;
 use std::cmp::Ordering;
@@ -46,17 +47,100 @@ impl RenameRef {
     }
 }
 
+/// A field (of table object `table`, of type `ty`) whose relation to the renamed table the runner cannot read, and why.
+struct UnreadRef {
+    table: u32,
+    ty: RtType,
+    why: String,
+}
+
+/// Every relation to a renamed table (`Session::rename_references`). A rule that asks how many relations the table has
+/// counts the unread ones too.
+#[derive(Default)]
+pub(crate) struct References {
+    read: Vec<RenameRef>,
+    unread: Vec<UnreadRef>,
+}
+
+impl References {
+    /// No field relates to the table.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.unread.is_empty()
+    }
+
+    /// The one relation to the table, or `None` with none, with several and with an unread one.
+    pub(crate) fn sole(&self) -> Option<&RenameRef> {
+        match (self.read.as_slice(), self.unread.as_slice()) {
+            ([r], []) => Some(r),
+            _ => None,
+        }
+    }
+
+    /// The relations the runner reads.
+    pub(crate) fn read(&self) -> &[RenameRef] {
+        &self.read
+    }
+}
+
+/// The field's TableRelation as written: the text of each declaration and `modify()`.
+fn relation_shape(f: &ir::Field) -> String {
+    if !f.relation_texts.is_empty() {
+        return f.relation_texts.join(" / ");
+    }
+    f.properties
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
+        .map_or_else(String::new, |(_, v)| v.clone())
+}
+
 impl Session {
-    /// Every relation arm that points at table `t`, or why the rename cannot be done faithfully.
-    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<Vec<RenameRef>, Signal> {
+    /// Refuses the rename of a row of `t` from `old` to `new` where the outcome depends on what an unread relation says.
+    /// It does not when the field's table holds no row (nothing follows; corpus:"LT Y65 Rename Const Relation"/Y65_Rename_Reporter_Item
+    /// renames Item while "MD RelTwo XA Host", which holds such fields, is empty) and neither error that the declared
+    /// relation raises without a row can come: the one of a key that changes to or from blank (`rename_blank_key.rs`) and
+    /// the one of a key that does not convert to the field (`rename_short_field.rs`). Asked before the triggers and again
+    /// before the rows follow, as a trigger can insert a row or change the key.
+    pub(crate) fn refuse_unread_references(
+        &self,
+        t: &TableDef,
+        refs: &References,
+        old: &[Value],
+        new: &[Value],
+    ) -> Result<(), Signal> {
+        let changed = |k: &&usize| ops::compare(&old[**k], &new[**k]).ok() != Some(Ordering::Equal);
+        // Which key field an unread relation targets is not known, so each one that changes counts.
+        let changed: Vec<usize> = t.keys[0].iter().filter(changed).copied().collect();
+        for u in &refs.unread {
+            let converts = |v: &Value| ops::convert(v.clone(), &u.ty).is_ok();
+            let matters = if self.store.has_rows(u.table) {
+                "its table holds rows"
+            } else if changed.iter().any(|&k| changes_to_or_from_blank(t, k, old, new)) {
+                "the key changes to or from a blank or zero value"
+            } else if !changed.iter().all(|&k| converts(&old[k]) && converts(&new[k])) {
+                "the old or new key value does not convert to that field"
+            } else {
+                continue;
+            };
+            return unsupported(format!("Rename of {}: {}, and {matters}", t.name, u.why));
+        }
+        Ok(())
+    }
+
+    /// Every relation arm that points at table `t`, and the fields whose relation to it cannot be read.
+    pub(crate) fn rename_references(&self, t: &TableDef) -> Result<References, Signal> {
         let name = t.name.to_lowercase();
-        let mut refs = Vec::new();
+        let mut refs = References::default();
         for (oi, o) in self.engine.program.objects.heads().iter().enumerate() {
             let Some(schema) = &o.table else { continue };
             for (pos, f) in schema.fields.iter().enumerate() {
                 if !f.relation {
                     continue;
                 }
+                let unread = |why: String| UnreadRef {
+                    table: oi as u32,
+                    ty: f.ty.clone(),
+                    why,
+                };
                 // The arms with `Field = filter(x)` conditions are kept apart (`relation_runtime`); a rename follows them as
                 // validation does (assumption rename-follows-filter-condition-arms).
                 let arms = if f.relation_arms.is_empty() {
@@ -69,10 +153,12 @@ impl Session {
                         k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
                     });
                     if mentions {
-                        return unsupported(format!(
-                            "Rename of {}: {}.{} relates to it through a TableRelation shape that is not understood yet",
-                            t.name, o.name, f.name
-                        ));
+                        refs.unread.push(unread(format!(
+                            "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
+                            o.name,
+                            f.name,
+                            relation_shape(f)
+                        )));
                     }
                     continue;
                 }
@@ -88,15 +174,18 @@ impl Session {
                                 );
                             }
                             if arm.wheres.is_none() {
-                                return unsupported(format!(
-                                    "Rename of {}: the where() of {}.{}'s relation is not understood yet",
-                                    t.name, o.name, f.name
-                                ));
+                                refs.unread.push(unread(format!(
+                                    "the where() of {}.{}'s relation is not understood yet (TableRelation = {})",
+                                    o.name,
+                                    f.name,
+                                    relation_shape(f)
+                                )));
+                                continue;
                             }
                             for a in &arm.assumes {
                                 al_builtins::assumptions::assume(*a);
                             }
-                            refs.push(RenameRef {
+                            refs.read.push(RenameRef {
                                 table: oi,
                                 pos,
                                 arm: arm.clone(),
@@ -106,10 +195,10 @@ impl Session {
                         // An arm whose target the workspace does not declare may still be this table
                         // through a name we could not resolve.
                         None if crate::recmeta::mentions_table(&arm.table_name, &name) => {
-                            return unsupported(format!(
-                                "Rename of {}: {}.{} relates to a table of the same name this workspace cannot resolve",
-                                t.name, o.name, f.name
-                            ));
+                            refs.unread.push(unread(format!(
+                                "{}.{} relates to a table of the same name this workspace cannot resolve",
+                                o.name, f.name
+                            )));
                         }
                         _ => {}
                     }
@@ -125,12 +214,13 @@ impl Session {
         &mut self,
         rec: &crate::records::Rec,
         t: &TableDef,
-        refs: &[RenameRef],
+        refs: &References,
         old: &[Value],
         new: &[Value],
         statement_from_al: bool,
     ) -> Result<(), Signal> {
-        for r in refs {
+        self.refuse_unread_references(t, refs, old, new)?;
+        for r in refs.read() {
             let Some(child) = self.engine.tables[r.table].clone() else {
                 continue;
             };
@@ -261,6 +351,9 @@ impl Session {
                     // (`Session::last_used_row_version`).
                     self.tx.open.row_versions.handed_out += 1;
                     self.tx.open.row_versions.last = self.next_row_version;
+                    if let Value::BigInteger(stored) = row[i] {
+                        self.note_followed_row_kept(child.object, &None, (stored, self.next_row_version));
+                    }
                     changed[i] = Value::BigInteger(self.next_row_version);
                 }
                 self.stamp_row_modified(&child, &mut changed);
@@ -268,6 +361,7 @@ impl Session {
                 // The write gives the related row the stamp's write mark (`row_writes.rs`).
                 self.store.mark_next_write(mark);
                 let in_key = child.keys[0].contains(&r.pos);
+                let after = self.cap_row_copy(&changed);
                 let done = if in_key {
                     match self
                         .store
@@ -292,6 +386,7 @@ impl Session {
                         t.name, child.name
                     ));
                 }
+                self.cap_related_row(&child, &row, after, in_key);
             }
         }
         Ok(())

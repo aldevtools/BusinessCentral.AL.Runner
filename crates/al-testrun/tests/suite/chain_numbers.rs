@@ -65,7 +65,7 @@ fn app(id: &str, deps: &[&str], src: &str) -> AppSource {
     }
 }
 
-fn manifest(p: &str) -> Manifest {
+pub(super) fn manifest(p: &str) -> Manifest {
     Manifest {
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
@@ -87,7 +87,7 @@ fn manifest(p: &str) -> Manifest {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     }
 }

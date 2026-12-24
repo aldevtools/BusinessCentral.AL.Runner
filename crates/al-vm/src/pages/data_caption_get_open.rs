@@ -34,12 +34,14 @@ const GET_OPENED_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: false,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The start of a refusal of a page in this family's cells whose expression did what no cell measured.
@@ -225,7 +227,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut p = probe.borrow_mut();
-            p.filters = handed.filters.clone();
+            p.filters = handed.filters.clone().into();
             p.marks.clear();
             p.marked_only = false;
         }

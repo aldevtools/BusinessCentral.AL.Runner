@@ -42,28 +42,34 @@ pub struct FieldInfo {
     pub on_validate: Option<usize>,
     /// Offset of the field's OnLookup trigger node (in `declared_in`'s file).
     pub on_lookup: Option<usize>,
-    /// Every property of the field as written (`Caption`, `OptionCaption`, ...).
+    /// Every property of the field as written (`Caption`, `OptionCaption`, ...). A `modify` block overwrites a property
+    /// the field has, `TableRelation` too, as al-link does; `relations` keeps every relation text.
     pub properties: Vec<(String, String)>,
-    /// Per `TableRelation` entry of `properties`, in order: the table extension whose `modify` block set it, whose
-    /// scope names its tables (al-runner issue 6059: a base field related to a table of the extension's own app).
-    /// `None`, or no entry: the field's own declaration (`declared_in`).
-    pub relation_scopes: Vec<Option<usize>>,
+    /// Every `TableRelation` text of the field in order, with the table extension whose `modify` block set it, whose scope
+    /// names its tables (al-runner issue 6059: a base field related to a table of the extension's own app). `None`: the
+    /// field's own declaration (`declared_in`).
+    pub relations: Vec<(String, Option<usize>)>,
 }
 
 impl FieldInfo {
     /// Each `TableRelation` text of the field with the object whose scope resolves its names: the extension that set
     /// it by `modify`, else the declaring table or extension.
     pub fn relation_texts(&self) -> impl Iterator<Item = (&str, Option<usize>)> {
-        self.properties
+        self.relations
             .iter()
-            .filter(|(k, _)| k.eq_ignore_ascii_case("TableRelation"))
-            .enumerate()
-            .map(|(i, (_, v))| {
-                (
-                    v.as_str(),
-                    self.relation_scopes.get(i).copied().flatten().or(self.declared_in),
-                )
-            })
+            .map(|(text, scope)| (text.as_str(), scope.or(self.declared_in)))
+    }
+
+    /// What a table extension's `modify` did to the relation, for `ir::Field`: every `TableRelation` text when there is more than
+    /// one (`relation_texts`), and whether one `modify` or several set one (`relation_set_by`).
+    pub(crate) fn modified_relation(&self) -> (Vec<String>, al_ir::RelationSetBy) {
+        let texts: Vec<String> = self.relation_texts().map(|(t, _)| t.to_string()).collect();
+        let set_by = match self.relations.iter().filter(|(_, scope)| scope.is_some()).count() {
+            0 => al_ir::RelationSetBy::Declaration,
+            1 => al_ir::RelationSetBy::OneModify,
+            _ => al_ir::RelationSetBy::SeveralModifies,
+        };
+        (if texts.len() > 1 { texts } else { Vec::new() }, set_by)
     }
 }
 
@@ -252,32 +258,20 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                     // `FieldRef.Relation()` names it).
                     if k.eq_ignore_ascii_case("TableRelation") {
                         // A field that has a relation already keeps it, and the extension's arms come after its arms
-                        // (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition): the property is listed once more, and
+                        // (corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Conditional_ValidatePerCondition): its text is added to `relations`, and
                         // `relation_arms` in lower/tables.rs joins the arms (or refuses a combination that is not pinned).
-                        // The first entry stays what a single relation answers (`Field.RelationTableNo` names the base's
+                        // The first text stays what a single relation answers (`Field.RelationTableNo` names the base's
                         // table, corpus:"Test TableExt Field Relation"/TableExt_ModifyTableRelation_Unconditional_ValidateUsesWhichTable).
-                        if field.table_relation
-                            && field
-                                .properties
-                                .iter()
-                                .any(|(pk, _)| pk.eq_ignore_ascii_case("TableRelation"))
-                        {
+                        if field.table_relation && !field.relations.is_empty() {
                             field.relation_tables.extend(relation_targets(&v));
-                            let before = field
-                                .properties
-                                .iter()
-                                .filter(|(pk, _)| pk.eq_ignore_ascii_case("TableRelation"))
-                                .count();
-                            field.relation_scopes.resize(before, None);
-                            field.relation_scopes.push(Some(e));
-                            field.properties.push((k, v));
-                            continue;
+                            field.relations.push((v.clone(), Some(e)));
+                        } else {
+                            field.table_relation = true;
+                            field.relation_table = Some(relation_target(&v));
+                            field.relation_tables = relation_targets(&v);
+                            // The extension's own scope names the related table (al-runner issue 6059).
+                            field.relations = vec![(v.clone(), Some(e))];
                         }
-                        field.table_relation = true;
-                        field.relation_table = Some(relation_target(&v));
-                        field.relation_tables = relation_targets(&v);
-                        // The extension's own scope names the related table (al-runner issue 6059).
-                        field.relation_scopes = vec![Some(e)];
                     }
                     match field.properties.iter_mut().find(|(pk, _)| pk.eq_ignore_ascii_case(&k)) {
                         Some(slot) => slot.1 = v,
@@ -413,6 +407,15 @@ pub(crate) fn own_fields(ws: &Workspace, i: usize) -> Vec<(u32, FieldInfo)> {
         .collect()
 }
 
+/// Field `name` as object `i` (a table or a table extension) declares it, before any `modify`; a table's system fields too.
+pub(crate) fn own_field(ws: &Workspace, i: usize, name: &str) -> Option<FieldInfo> {
+    if !ws.usable(i) {
+        return None;
+    }
+    let own = own_members(ws, i).fields;
+    own.into_iter().find(|f| f.name.eq_ignore_ascii_case(name))
+}
+
 /// The values object `i` (an enum or an enum extension) declares itself (`--tdd`, `check::tdd_decl`).
 pub(crate) fn own_enum_values(ws: &Workspace, i: usize) -> Vec<(u32, String)> {
     own_members(ws, i).enum_values
@@ -477,7 +480,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     on_validate,
                     on_lookup,
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
-                    relation_scopes: Vec::new(),
+                    relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
                     caption_modified: false,
                     option_caption_modified: false,
                     modified: false,
@@ -544,7 +547,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     2000000004 => vec![("Caption".into(), "'Modified By'".into())],
                     _ => Vec::new(),
                 },
-                relation_scopes: Vec::new(),
+                relations: Vec::new(),
                 caption_modified: false,
                 option_caption_modified: false,
                 modified: false,
@@ -570,7 +573,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                         ("Caption".into(), format!("'{caption}'")),
                         ("FieldClass".into(), "FlowField".into()),
                     ],
-                    relation_scopes: Vec::new(),
+                    relations: Vec::new(),
                     caption_modified: false,
                     option_caption_modified: false,
                     modified: false,

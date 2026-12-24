@@ -197,10 +197,9 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`), with the placeholder's mark and the number type of
-    /// the slot that holds it: a number known only to be greater than 0, so only a comparison with 0 is answered
-    /// (`crate::placeholder_output::size`).
-    PlaceholderSize(std::sync::Arc<str>, SqlType),
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
+    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
 /// A counter value (`Value::SqlCount`, see `crate::sqlcount`).
@@ -282,6 +281,9 @@ pub enum DotNetKind {
 /// queue; `Drop` never calls the host (ADR-014 section 2).
 pub struct DotNetObject {
     pub kind: DotNetKind,
+    /// What an `Internal` object keeps outside its `state` because no `Value` holds it (al-vm `dotnet/gzip_read.rs`: a
+    /// decoder in the middle of a stream). A change of it also changes `state`, which every comparison of the object reads.
+    pub native: RefCell<Option<Box<dyn std::any::Any>>>,
     release: Option<Rc<RefCell<Vec<u64>>>>,
 }
 
@@ -290,12 +292,17 @@ impl DotNetObject {
     pub fn host(handle: u64, clr_type: String, release: Rc<RefCell<Vec<u64>>>) -> DotNetObject {
         DotNetObject {
             kind: DotNetKind::Host { handle, clr_type },
+            native: RefCell::default(),
             release: Some(release),
         }
     }
 
     pub fn new(kind: DotNetKind) -> DotNetObject {
-        DotNetObject { kind, release: None }
+        DotNetObject {
+            kind,
+            native: RefCell::default(),
+            release: None,
+        }
     }
 }
 
@@ -649,6 +656,46 @@ impl std::fmt::Debug for TempId {
     }
 }
 
+/// Names the last write of a record's filters by AL code: [`FilterGeneration::bump`] gives it a value no other write of any
+/// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
+/// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
+/// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
+/// leaves the record as declared. The second number names the last write of the key or direction the same way
+/// ([`FilterGeneration::bump_order`]; al-vm `pages/open/part_rec_row.rs` `restore_part_order`).
+#[derive(Clone, Copy, Default)]
+pub struct FilterGeneration(u32, u32);
+
+impl FilterGeneration {
+    /// Marks a write of the filters: a value never given before.
+    pub fn bump(&mut self) {
+        self.0 = Self::next();
+    }
+
+    pub fn get(self) -> u32 {
+        self.0
+    }
+
+    /// Marks a write of the key or direction.
+    pub fn bump_order(&mut self) {
+        self.1 = Self::next();
+    }
+
+    pub fn order(self) -> u32 {
+        self.1
+    }
+
+    fn next() -> u32 {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl std::fmt::Debug for FilterGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("-")
+    }
+}
+
 /// Everything a record variable carries.
 #[derive(Debug, Clone)]
 pub struct RecordState {
@@ -664,12 +711,22 @@ pub struct RecordState {
     /// at `None`), or on a record `Copy` took this one from. No method clears it. It only marks state the corpus does not
     /// measure: al-vm `modify_all_audit_field` refuses on it.
     pub change_company_called: bool,
+    /// A by-value parameter copy that moved into the session company, or a copy of one: a method that uses its company or
+    /// view records the assumption `by-value-session-company` (al-vm `by_value.rs`). Field reads do not.
+    pub moved_to_session_company: bool,
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
+    /// The table connection a record of a CRM table was opened under at its first use: moving it, its fields and its rows need no
+    /// default connection any more (al-vm `crm.rs`).
+    pub crm_opened: crate::crm_registration::CrmOpened,
     /// Field values in the table's field order.
     pub fields: crate::record_fields::Fields,
-    pub filters: Vec<crate::filter::FieldFilter>,
+    pub filters: crate::filter_set::FilterSet,
+    /// Counts the record methods that write the filters (`SetRange`, `SetFilter`, `Reset`, `SetView`, `CopyFilter`,
+    /// `CopyFilters`, `FilterGroup`, `Copy`), bumped by al-vm `record_op`. A page compares it around code it does not measure to
+    /// tell a filter write from none, also when the new filter equals the old one (`pages.rs` `page_call`).
+    pub filter_generation: FilterGeneration,
     /// Copies of the filters in `filters` that a measured setter set on a Decimal field whose SQL column cuts their values
     /// (al-vm `decimal_column::measured_setter`): a read compares such a filter cut only while the identical filter is here.
     /// `SetRange` and `SetFilter` drop the entry of their field and group; every copy of the record copies it with `filters`.
@@ -679,8 +736,8 @@ pub struct RecordState {
     /// Primary keys marked with `Mark(true)`, and whether `MarkedOnly` restricts the set to them.
     pub marks: Vec<Vec<Value>>,
     pub marked_only: bool,
-    /// `ReadIsolation` and `SecurityFiltering` as member indexes of their platform option types.
-    pub read_isolation: i32,
+    pub read_isolation: crate::read_isolation::ReadIsolation,
+    /// `SecurityFiltering` as a member index of its platform option type.
     pub security_filtering: i32,
     /// The SecurityFiltering value the variable was declared with (`[SecurityFiltering(x)]`, else Validated): `Clear` sets
     /// `security_filtering` back to it. An assignment and `Copy` change neither (al-vm `Session::slot_default`). A copy that is a
@@ -728,17 +785,27 @@ pub struct RecordState {
     /// This variable inserted its row since the last `Init` or `Clear`: a `CalcFields` of a Blob that finds the row gone
     /// (rolled back) empties the Blob (corpus:"LT PnE Record Misc"/TestField_Blob).
     pub inserted: bool,
+    /// The variable's Insert wrote what the buffer holds, and no row was read into it since. Unlike `inserted`, a read ends
+    /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
+    /// `committed_find_served`.
+    pub holds_own_insert: bool,
+    /// The row version the buffer holds and the SystemId of that row, `None` when it holds none (al-vm `version_entry.rs`
+    /// `held_row`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` and an `Insert`
+    /// that stores no row end it, `Init` keeps it and empties the version field. It does not count while that field holds
+    /// another version: a page that puts another row's fields into the buffer brings that row's version. Read only by al-vm
+    /// `changed_system_id.rs`.
+    pub row_id: Option<(i64, [u8; 16])>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
     pub fields_from_other: bool,
-    /// One of those writes since the last `Clear` was none that corpus PR 1949 measures before an `Insert(true)` or
-    /// `Delete(true)` (al-vm `records/whole_write_cells.rs` `Session::whole_write_measured`). Read only by the measured call
-    /// of al-vm `records/write_call_xrec.rs` (`Session::write_call_miss`).
-    pub whole_write_unmeasured: bool,
     /// A `Record.Copy` or `RecordRef.Copy` put another record's buffer and view into this one since the last `Clear` (al-vm
     /// `recmeta.rs` `record_copy`). Read only by the measured call of al-vm `records/insert_delete_xrec.rs`.
     pub copied_in: bool,
+    /// The variable is an element of an array of records (al-vm `lib.rs` `Session::default_value`), and so is a clone of it. An
+    /// unmeasured source of a nested statement: no cell runs a record from an array element. A property of the variable:
+    /// `Clear` keeps it. Read only by al-vm `records/write_call_xrec.rs` `nested_statement_miss`.
+    pub array_element: bool,
     /// What a RecordRef last read or wrote into the buffer: `RecordRef.IsDirty` compares with it, not with the stored row
     /// (corpus:"LT RecRef IsDirty Edges"/IsDirty_TwoRefs_OtherModifies). `None` when the
     /// buffer came from elsewhere (GetTable, Init).
@@ -748,9 +815,9 @@ pub struct RecordState {
     /// The row this variable's last Modify wrote. A later Modify of the unchanged buffer, after a rollback undid that write,
     /// writes nothing (corpus:"LT P98 StaleBuffer"/P98_Stale_BufferNotReassigned).
     pub last_modify: Option<Vec<Value>>,
-    /// The row version the buffer held when its Insert answered false (the key existed): a Modify through the buffer then raises
-    /// DB:RecordChanged when the stored row's version is newer (corpus:"LT Y71 Failed Insert Modify").
-    pub failed_insert: Option<i64>,
+    /// The buffer's Insert that answered false (the key existed): a Modify through the buffer then raises DB:RecordChanged when
+    /// the stored row's version is newer than the buffer's was (corpus:"LT Y71 Failed Insert Modify").
+    pub failed_insert: Option<Rc<crate::failed_insert::FailedInsert>>,
     /// Where the buffer's row version came from: the variable's own Insert or a Get (with that version and the number of
     /// commits of the session then). A stale buffer from the Insert of the transaction the last Commit closed may still be
     /// written (corpus:"Test Record Stale Buffer Write"/RuInsertRow, corpus:"Test Record Stale Buffer Write"/RuChangeAndCommit, corpus:"Test Record Stale Buffer Write"/RuModifyStale, corpus:"Test Record Stale Buffer Write"/RuModifyRefused, corpus:"Test Record Stale Buffer Write"/RuDeleteStale, corpus:"Test Record Stale Buffer Write"/RuDeleteRefused, corpus:"Test Record Stale Buffer Write"/RuObserveStored, corpus:"Test Record Stale Buffer Write"/RuCleanup, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_WriterModifiesAgainUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetOnly, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_OtherGetModifyUnchanged_ThenCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetModifyUnchanged, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherLockTableGet, corpus:"Test Record Stale Buffer Write"/RU_Stale_GetBuffer_OtherGetChangeModify, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged, `Session::stale_verdict`).
@@ -772,9 +839,9 @@ pub struct RecordState {
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
-    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks it. Clones of the state
-    /// keep it; `Reset`, `SetView` and `Clear` end it.
-    pub view_assumption: Option<crate::assumptions::Assumption>,
+    /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
+    /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
+    pub view_assumptions: std::collections::BTreeSet<crate::assumptions::Assumption>,
     /// An xRec a test can read only on an assumption: `xrec-copy-at-call` (the copy of Rec at the call that al-vm
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
@@ -799,6 +866,35 @@ pub struct RecordState {
     pub methods: crate::record_op::MethodTrail,
     /// The buffer holds the row a Get or FindFirst of codeunit code read (see [`CodeunitRead`]).
     pub codeunit_read: CodeunitRead,
+    /// Where the row the buffer holds came from, for the hand-on of assumption `by-value-validate-hand-on` (see
+    /// [`RowSource`]).
+    pub row_source: RowSource,
+    /// The marks of this state (ADR-088, [`crate::marks`]). No kind exists yet, so it is always empty. `marks` above is
+    /// AL's `Mark` method.
+    pub value_marks: crate::marks::Marks,
+}
+
+/// Where the row a record variable holds came from, for assumption `by-value-validate-hand-on` (corpus PR 2060,
+/// record/filters/ByValueHandOnView.al and ByValueHandOnTableProcedure.al). al-vm `records/row_source.rs` sets it after each
+/// record method and whole-record write; a copy (`Record.Copy`, `:=`, a record passed by value, xRec) carries it, except a copy
+/// of a page's Rec, which is [`RowSource::Unmeasured`]. A new variable holds [`RowSource::Measured`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RowSource {
+    /// A source a cell measures: no row yet, Get, FindLast, Find with '+', '-', '>' or '<', a whole record from such a row.
+    #[default]
+    Measured,
+    /// A FindFirst or FindSet, or a Next with no count after one: the reads a cell moves with Next.
+    Forward,
+    /// None a cell measures (another Find, GetBySystemId, a Next after any other read, Rename, Delete, TransferFields). It
+    /// stays until a measured read finds a row, or a Clear.
+    Unmeasured,
+}
+
+impl RowSource {
+    /// Whether a cell measures the source.
+    pub fn is_measured(self) -> bool {
+        self != RowSource::Unmeasured
+    }
 }
 
 /// The buffer holds the row a `Get` or `FindFirst` statement of codeunit code (no event subscriber) read into this variable,
@@ -958,7 +1054,7 @@ pub struct OwnReadAt {
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
 /// `stale_own_modify.rs` `check_failed_insert_stale`, al-runner issue 8721) and by the xRec of a nested Validate (al-vm
 /// `records/nested_validate.rs` `buffer_version_measured`). A clone of the record state marks it
-/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter and RecordRef.GetTable carry it as themselves
+/// [`VersionVia::Cloned`]; `:=`, Record.Copy, a by-value parameter, RecordRef.GetTable and RecordRef.SetTable carry it as themselves
 /// ([`VersionEntry::carried`]). Empty when no read or write of the buffer gave it its version (a TransferFields with
 /// the key copies one: the buffer neither read nor wrote that row).
 #[derive(Debug, Default)]
@@ -977,6 +1073,7 @@ impl VersionEntry {
             source: Rc::new(source),
             via: VersionVia::Own,
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: false,
             deleted: false,
             fields_replaced: false,
@@ -985,12 +1082,13 @@ impl VersionEntry {
     }
 
     /// The entry a copy of the buffer takes, made by `via`: the same source, no failed Insert of its own yet, and
-    /// whether the buffer or a copy it came from had one.
+    /// whether the buffer or a copy it came from had one. A copy of what came through a RecordRef.SetTable stays [`VersionVia::SetTable`].
     pub fn carried(&self, via: VersionVia) -> VersionEntry {
         VersionEntry(self.0.as_ref().map(|h| HeldVersion {
             source: Rc::clone(&h.source),
-            via,
+            via: h.via.then(via),
             failed_inserts: 0,
+            failed_insert_hook: DatabaseHookEffect::Unmeasured,
             failed_insert_before_copy: h.failed_insert_before_copy || h.failed_inserts > 0,
             deleted: h.deleted,
             fields_replaced: h.fields_replaced,
@@ -1001,13 +1099,20 @@ impl VersionEntry {
     /// This copy came by `via`: what [`VersionEntry::carried`] gives a copy that is already a clone of the buffer.
     pub fn now_via(&mut self, via: VersionVia) {
         if let Some(h) = self.0.as_mut() {
-            h.via = via;
+            h.via = h.via.then(via);
         }
     }
 }
 
-/// One copy's hold of a [`VersionSource`]. The source is what the read or write stamped and every copy shares it; the
-/// rest is the copy's own.
+/// What the failed Insert or the following Modify observed in its database callback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DatabaseHookEffect {
+    Unmeasured,
+    Unchanged,
+    OneReadOrFilter,
+}
+
+/// The shared version source and the facts that belong to this particular copy.
 #[derive(Debug, Clone)]
 pub struct HeldVersion {
     pub source: Rc<VersionSource>,
@@ -1015,6 +1120,8 @@ pub struct HeldVersion {
     pub via: VersionVia,
     /// The guarded Inserts of this copy at this version that answered false.
     pub failed_inserts: u32,
+    /// The effect observed across the duplicate Insert database callback.
+    pub failed_insert_hook: DatabaseHookEffect,
     /// A copy this copy was made from, directly or through other copies, had a guarded Insert at this version that
     /// answered false before the copy ([`HeldVersion::failed_inserts`] counts only this copy's own).
     pub failed_insert_before_copy: bool,
@@ -1056,9 +1163,17 @@ pub struct VersionSource {
 pub enum VersionHow {
     /// `Get`.
     Get,
-    /// FindFirst, FindLast, FindSet, Find or Next.
+    /// A Find or Next that does not carry the specific FindSet provenance below.
     Find,
-    /// Another read: GetBySystemId, a read through a RecordRef, any other load.
+    /// An argument-free FindSet on a forward scan.
+    FindSet,
+    /// The first argument-free Next on that same FindSet buffer, in the same transaction.
+    FindSetNext,
+    /// A forward Next in a FindSet loop after the previous row's target was modified.
+    FindSetNextAfterModify,
+    /// `GetBySystemId`.
+    GetBySystemId,
+    /// Another read: one through a RecordRef, any other load.
     OtherRead,
     /// The variable's own Insert, Modify or Rename (a plain Rename that rewrote no related row).
     OwnInsert,
@@ -1081,8 +1196,17 @@ pub enum VersionVia {
     ByValue,
     /// A RecordRef that took it by GetTable.
     GetTable,
+    /// A variable that took it by RecordRef.SetTable, or any copy of it.
+    SetTable,
     /// Any other copy of the record state.
     Cloned,
+}
+
+impl VersionVia {
+    /// The way of a copy made by `next` of a buffer that this way gave the version.
+    fn then(self, next: VersionVia) -> VersionVia {
+        if self == VersionVia::SetTable { self } else { next }
+    }
 }
 
 /// What the open transaction had written or locked of a table, in one company, since the last Commit or rollback (al-vm
@@ -1126,8 +1250,9 @@ pub struct RowOrigin {
     pub own_modified: bool,
     /// A read by a Find, FindFirst, FindLast, FindSet or Next, not by Get, gave the buffer its committed version.
     pub from_find: bool,
-    /// Which read gave the buffer its version, committed or written in the open transaction. Read only by the xRec rule of
-    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`).
+    /// Which read gave the buffer its version, committed or written in the open transaction. Read by the xRec rule of
+    /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `measured_buffer`) and by the lock in another
+    /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
     pub read_by: ReadBy,
     /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
     /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
@@ -1301,6 +1426,39 @@ impl DirtyBase {
 }
 
 impl RecordState {
+    /// Copies the whole record buffer of `src`: the fields and the mark of the row version they hold. Every copy of one
+    /// buffer into another calls this, or `take_buffer_marks` where the copy converts the fields itself.
+    pub fn take_buffer(&mut self, src: &RecordState) {
+        self.fields = src.fields.clone();
+        self.take_buffer_marks(src);
+    }
+
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
+    pub fn take_buffer_marks(&mut self, src: &RecordState) {
+        self.holds_own_insert = src.holds_own_insert;
+        self.row_id = src.row_id;
+    }
+
+    /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
+    pub fn copy_buffer(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer(&src.borrow());
+        }
+    }
+
+    /// `take_buffer_marks` between two record variables, which may be one and the same (`CurrPage.GetRecord(Rec)`).
+    pub fn copy_buffer_marks(dst: &std::cell::RefCell<RecordState>, src: &std::cell::RefCell<RecordState>) {
+        if !std::ptr::eq(dst, src) {
+            dst.borrow_mut().take_buffer_marks(&src.borrow());
+        }
+    }
+
+    /// Takes the record's filters off as a write of them (`Page.SetSelectionFilter` into a record, Rec of a list page included).
+    pub fn clear_filters(&mut self) {
+        self.filters.clear();
+        self.filter_generation.bump();
+    }
+
     /// How many of the record's own copies of its fields hold Blob buffer `b` at position `pos`: the fields and the snapshots
     /// IsDirty, RecordRef.IsDirty and Modify compare with (`is_dirty_base`, `dirty_base`, `last_modify`).
     pub fn blob_copies_of(&self, pos: usize, b: &crate::stream::BlobRef) -> usize {
@@ -1332,6 +1490,7 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     pub fn copy_as_new_variable(&self) -> RecordState {
         let mut st = self.clone();
+        st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
         if self.security_filtering_array {
@@ -1719,25 +1878,60 @@ pub enum HeaderKind {
     Default,
 }
 
+/// One header name of a [`HeaderBag`], with its values in order.
+#[derive(Debug, Clone)]
+pub struct Header {
+    pub name: String,
+    pub values: Vec<String>,
+    /// Some value was added as `SecretText`, which makes the name secret as a whole: only `ContainsSecret`,
+    /// `GetSecretValues` and `Keys` see it (`http::headers`).
+    pub secret: bool,
+    /// Some value was added as text.
+    pub plain: bool,
+    /// The reads of this entry that rest on http-secret-header-names because of the content write that made it.
+    pub unpinned: UnpinnedReads,
+}
+
+/// See [`Header::unpinned`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum UnpinnedReads {
+    #[default]
+    None,
+    /// `WriteFrom(SecretText)` set it: every read but `Contains`, which corpus:"LT P97 Content Secret" pins.
+    Values,
+    /// `WriteFrom(InStream)` left a secret entry standing: every read.
+    All,
+}
+
 /// The headers of a request, response, content or client: names with the casing they were first added with,
-/// each with its values in order. Secret values (added as `SecretText`) are kept apart.
+/// in first-add order, plain and secret ones in one list.
 #[derive(Debug, Default)]
 pub struct HeaderBag {
     pub kind: HeaderKind,
-    pub items: Vec<(String, Vec<String>)>,
-    pub secret: Vec<(String, Vec<String>)>,
-    /// The headers of a content written from a SecretText: they list one header that is not the Content-Type, which no test
-    /// names (corpus:"LT P97 Content Secret"/Secret_Content_Headers `keys` 1, `has_type` No). Reading
-    /// the list, or a header other than the Content-Type, is refused.
-    pub unnamed_secret_header: bool,
+    pub items: Vec<Header>,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
-    /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
-    /// Remove, Clear, a second WriteFrom(Text), a WriteFrom(InStream) or a SecretText of its content, any ReadAs of its content, or the collection
-    /// came from `HttpContent.Clear`, a content copy (`HttpContentState::deep_copy`) or a client rebuild.
-    /// `HttpHeaders.Contains('')` is measured only on collections without it (`http::headers::contains_empty_measured`).
-    /// Nothing clears it: a collection keeps it while it lives.
-    pub edited: bool,
+    /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
+    /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
+    pub contains_empty_unmeasured: bool,
+}
+
+impl Header {
+    /// An entry whose values were all added as text, or all as SecretText.
+    pub fn new(name: String, values: Vec<String>, secret: bool) -> Header {
+        Header {
+            name,
+            values,
+            secret,
+            plain: !secret,
+            unpinned: UnpinnedReads::None,
+        }
+    }
+
+    /// The `Content-Type` a fresh or cleared content holds.
+    pub fn default_content_type() -> Header {
+        Header::new("Content-Type".into(), vec!["text/plain; charset=utf-8".into()], false)
+    }
 }
 
 /// The headers of an `HttpContent`, request, response or client, shared with every `HttpHeaders` handed out.
@@ -1794,8 +1988,6 @@ pub struct HttpContentState {
     pub uninitialized: bool,
     /// The bytes were handed out as an `InStream`: a second `ReadAs(InStream)` gets an empty stream.
     pub stream_taken: bool,
-    /// A `WriteFrom` has put a body here (a second one may add a Content-Length, see `write_body`).
-    pub written: bool,
     /// The value is a copy an assignment or a by-value parameter made (`deep_copy`), not the content a request handed out.
     /// On an uninitialized content it decides what is not pinned for a copy: `ReadAs(InStream)` as a statement and
     /// `GetHeaders` with the result used refuse (`ReadAs(Text)` answers the same for both). It is also part of the rule
@@ -1808,37 +2000,29 @@ pub struct HttpContentState {
     /// The calls made on the content so far, as far as the evidence for `ReadAs(SecretText)` follows them
     /// (`http::SecretReadShape`).
     pub secret_read: crate::http::SecretReadShape,
+    /// The content of a response a test handler filled, on a major whose handler cases assert nothing
+    /// (`Ctx::http_handler_response_measured`). It stays on the content, also after `Clear`.
+    pub handler_unmeasured: bool,
     /// No method was called on this content yet; it was only assigned, passed by value or handed on otherwise
     /// (`http::content_handed_on`). It stands for the variable main keeps as `LibraryValue::Empty` (`http::content_unused`).
     pub untouched: bool,
-    /// A `ReadAs` ran since the last `WriteFrom` or `Clear`. A stream write after a changed Content-Type is measured only
-    /// without it (`http::content::keep_stream_content_type`).
-    pub read_since_write: bool,
-    /// The content of a response a test handler filled (`http::send`). A stream write after a changed Content-Type is
-    /// measured only on a content the test made (`http::content::keep_stream_content_type`).
-    pub handler_filled: bool,
 }
 
 impl Default for HttpContentState {
     fn default() -> Self {
         let headers = new_header_list(HeaderKind::Content);
-        headers
-            .borrow_mut()
-            .items
-            .push(("Content-Type".into(), vec!["text/plain; charset=utf-8".into()]));
+        headers.borrow_mut().items.push(Header::default_content_type());
         HttpContentState {
             data: Vec::new(),
             headers,
             uninitialized: false,
             stream_taken: false,
-            written: false,
             copied: false,
             from_stream: false,
             secret: false,
             secret_read: crate::http::SecretReadShape::Other,
             untouched: false,
-            read_since_write: false,
-            handler_filled: false,
+            handler_unmeasured: false,
         }
     }
 }
@@ -1917,14 +2101,23 @@ pub struct TestHttpRequestState {
     pub request_type: Value,
 }
 
+/// How a request no handler answered ends (`http::failed_connection`, `http::blocked`).
+#[derive(Debug, Clone)]
+pub struct FailedRequest {
+    /// The approval prompt was answered with a block.
+    pub blocked: bool,
+    pub message: String,
+    pub code: String,
+    /// `GetLastErrorText(true)` of the error is measured: it is the text.
+    pub measured_text: bool,
+}
+
 /// What a `TestHttpResponseMessage` holds: what a `[HttpClientHandler]` answers.
 #[derive(Debug, Clone)]
 pub struct TestHttpResponseState {
-    /// The request went out for real (no handler answered it) and failed before any connection
-    /// (`http::failure_without_connection`): the response reads status 0 and keeps nothing of the handler's.
-    pub request_failed: bool,
-    /// The error a failed request leaves as the last error (text, code) when the call's result is used.
-    pub failure: Option<(String, String)>,
+    /// No handler answered the request and it failed or was blocked (`http::answer_failed`): the response keeps nothing
+    /// of the handler's.
+    pub failed: Option<FailedRequest>,
     pub status: i32,
     pub reason: String,
     /// The handler set `ReasonPhrase`; when it did not, BC gives the reason phrase of the status.
@@ -1975,6 +2168,8 @@ pub struct ErrorInfoState {
     pub actions: u32,
     /// How the ErrorInfo was built, for `GetLastErrorText(true)` after `FieldError(Field, ErrorInfo)`.
     pub built: ErrorInfoBuilt,
+    /// The Message of the copy a measured `FieldError` collected (al-vm `field_error_flag.rs`).
+    pub collected_field_error: Option<String>,
     /// Set only on the copy a measured collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_measured`, from `Error` and `TestField`); every copy keeps it.
     pub collected_internal: Option<CollectedInternal>,
@@ -1990,12 +2185,14 @@ pub struct CollectedInternal {
 }
 
 /// How an `ErrorInfo` was built: `Create()` and nothing set after it, `Create('literal')` with one string literal and
-/// nothing set after it, or any other way (a Label, a variable, more arguments, a property set, an action added, or the
-/// `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` make it `Other`.
+/// nothing set after it, only as corpus PR 2462 built one (`Create` with at most the record and field number; Message,
+/// Title, DetailedMessage, DataClassification or ErrorType set), or any other way (another property set, an action added,
+/// more arguments, or the `CustomDimensions` dictionary handed out). The setters of `errorinfo.rs` change it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorInfoBuilt {
     CreateNoMessage,
     CreateLiteral,
+    Measured,
     Other,
 }
 
@@ -2115,6 +2312,8 @@ pub enum EmptiedRef {
     ClearedOpenRecordRef,
     /// A RecordRef never opened, after an `Open(0)` that raised nothing.
     ZeroOpenedRecordRef,
+    /// The same after an `Open` of table 0 in another form (temporary, a company, a number in a Variant), which no probe used.
+    ZeroOpenedOtherForm,
     /// A KeyRef that held a key, after `Clear`.
     ClearedAssignedKeyRef,
     /// A RecordRef that holds nothing after another sequence: `Clear` of one that was not open, or an `Open` or a `Get` that left
@@ -2135,9 +2334,9 @@ pub enum LibraryValue {
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,
-    /// A RecordRef after `Close`: not open, as one never opened (`Empty`), but the corpus measured fewer of its members
-    /// (al-vm `unopened_refs.rs`). `recordref_closed::not_open` tells both apart from an open one.
-    ClosedRecordRef,
+    /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
+    /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
+    ClosedRecordRef(crate::recordref_closed::ClosedBy),
     /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),
@@ -2193,6 +2392,9 @@ pub enum LibraryValue {
     Notification(NotificationState),
     /// A `ModuleInfo`: what one app reports about itself.
     ModuleInfo(ModuleInfoState),
+    /// A `ModuleInfo` a `GetModuleInfo` that found no module left behind: every member read ends the run
+    /// ([`crate::moduleinfo`]).
+    ModuleInfoNotFound,
     /// A `DataTransfer` that `SetTables` staged: (source table, destination table).
     DataTransfer(Option<(i32, i32)>),
     /// A `DataTransfer` staged inside install code: what its copy will do (al-vm `datatransfer`).
@@ -2243,10 +2445,11 @@ pub enum LibraryValue {
     /// An InStream: a snapshot being read.
     InStream(crate::stream::InState),
     /// An OutStream: appends to a Blob buffer. The third part is what the VM kept when the stream was opened on a Blob field
-    /// of a temporary record ([`crate::stream::OutOpen`]). The last part is the buffer's
+    /// of a temporary record ([`crate::stream::OutOpen`]). The fourth is the buffer's
     /// [`crate::stream::BlobBuf::content_edits`] right after the `Blob.CreateOutStream` that made this stream (`None` for a
     /// stream made otherwise): every OutStream of one Blob shares its buffer, so this tells them apart (al-vm
-    /// `zip_blob_writes`).
+    /// `zip_blob_writes`). A `File.CreateOutStream` stores the file's stream generation there instead
+    /// ([`crate::stream::BlobBuf::file_streams`]).
     OutStream(
         crate::stream::BlobRef,
         crate::stream::Encoding,
@@ -2478,8 +2681,8 @@ impl Value {
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(_, ty) => {
-                k == match ty {
+            Value::PlaceholderSize(n) => {
+                k == match n.ty {
                     SqlType::Integer => "integer",
                     SqlType::BigInteger => "biginteger",
                     SqlType::Decimal => "decimal",
@@ -2758,6 +2961,10 @@ mod version_entry_tests {
         let before = |e: &VersionEntry| e.0.as_ref().expect("an entry").failed_insert_before_copy;
         let assigned = fresh.carried(VersionVia::Assigned);
         let again = assigned.carried(VersionVia::Assigned);
+        // What came through a RecordRef.SetTable stays so in every copy.
+        let mut set = fresh.carried(VersionVia::SetTable).carried(VersionVia::Assigned);
+        set.now_via(VersionVia::ByValue);
+        assert_eq!(per_copy(&set).0, VersionVia::SetTable);
         assert_eq!((before(&fresh), before(&assigned), before(&again)), (false, true, true));
         let mut clean = own_entry(vec![Value::Integer(1)]);
         clean.0.as_mut().expect("an entry").failed_inserts = 0;

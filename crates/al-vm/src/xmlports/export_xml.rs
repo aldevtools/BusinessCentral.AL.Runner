@@ -1,6 +1,7 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
+use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
     pub(super) fn xp_export(&mut self, inst: &Inst, schema: &Schema, guarded: bool) -> Result<Value, Signal> {
@@ -10,6 +11,7 @@ impl Session {
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
         let result = self.xp_export_inner(inst, schema, guarded);
+        let result = self.xp_export_node_failed(inst, guarded, result);
         self.xp_pass_views.retain(|(a, _, _)| *a != addr);
         self.xp_unlinked_passes.retain(|(a, _, _)| *a != addr);
         // After the export the row a linked MaxOccurs = Once element was left on is as unpinned as its view.
@@ -34,7 +36,7 @@ impl Session {
             let linked_once = n.max_unbounded == Some(false) && n.link_node.is_some() && !n.link_fields.is_empty();
             if n.source_view.is_none() && linked_once {
                 if let Ok(rec) = self.xp_record(inst, schema.node(i)) {
-                    self.xp_hide_link_filter(&rec, n);
+                    self.xp_hide_link_filter(&rec, schema, n);
                 }
             }
             if n.source_view.is_some() {
@@ -43,7 +45,7 @@ impl Session {
                     // PR 896, corpus:"LT NP4 XmlPort Tests" Y9_XmlPort_LinkedOnceOnce_* `held ...|filters=`). It is kept
                     // with the view's own filters, which count but do not show.
                     if !n.link_fields.is_empty() {
-                        self.xp_hide_link_filter(&rec, n);
+                        self.xp_hide_link_filter(&rec, schema, n);
                     }
                     if rec.borrow().unpinned_buffer != Some(crate::records::XP_ROW_AFTER_ONCE) {
                         rec.borrow_mut().unpinned_buffer = Some(crate::records::XP_VIEW_AFTER_EXPORT);
@@ -55,9 +57,12 @@ impl Session {
     }
 
     /// Moves the link filter of linked table element `n` out of sight: it still counts, GetFilters no longer reads it.
-    fn xp_hide_link_filter(&mut self, rec: &Rec, n: &ir::XmlNode) {
+    /// An ANDed link ([`link_group`]) leaves group 0 to the passed record's filters, which a later export on the instance
+    /// applies again (XpRtLink.al).
+    fn xp_hide_link_filter(&mut self, rec: &Rec, schema: &Schema, n: &ir::XmlNode) {
+        let link = link_group(schema, n).unwrap_or(0);
         for f in rec.borrow_mut().filters.iter_mut() {
-            if f.group == 0 && n.link_fields.iter().any(|(own, _)| *own == f.field) {
+            if f.group == link && n.link_fields.iter().any(|(own, _)| *own == f.field) {
                 f.group = XP_VIEW_GROUP;
             }
         }
@@ -89,7 +94,11 @@ impl Session {
             Value::Null => al_builtins::stream::new_blob(),
             _ => return unsupported("XmlPort export without SetDestination (a download is not supported)"),
         };
-        al_builtins::stream::write_bytes(&blob, br#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#);
+        write_routed(
+            &blob,
+            br#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,
+            Route::Unmeasured,
+        );
         Ok(Value::Boolean(true))
     }
 
@@ -164,12 +173,17 @@ impl Session {
                         "XmlPort export of a table element root with InlineSchema or namespaces (not pinned)",
                     );
                 }
-                let mut rows = match self.xp_export_table(inst, schema, top) {
+                let mut rows = Vec::new();
+                match self.xp_export_table(inst, schema, top, &mut rows) {
+                    Err(e) if Self::xp_node_failed(inst) => {
+                        Self::xp_write_partial(&blob, &rows, xp.xml_utf8);
+                        return Err(e);
+                    }
                     Err(Signal::Error(_)) if guarded => {
                         return unsupported("an error inside an Export whose result is used (not pinned)");
                     }
                     other => other?,
-                };
+                }
                 if declares {
                     // Every root declares the namespaces again, one root element after the other (streams/
                     // corpus:"LT Y72 XP EInvoice Shapes" DeepAttrLeaf_RealTableRoot_TwoRows: a real table root, two rows, `<Invoice xmlns:cac=...>`
@@ -196,12 +210,12 @@ impl Session {
                 } else {
                     al_builtins::xmlport::utf16_bom_bytes(&text)
                 };
-                al_builtins::stream::write_bytes(&blob, &bytes);
+                write_routed(&blob, &bytes, Route::Unmeasured);
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if xp.inline_schema {
                 let text = self.xp_export_inline(inst, schema, top)?;
-                al_builtins::stream::write_bytes(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text));
+                write_routed(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text), Route::Unmeasured);
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if root_triggers {
@@ -237,7 +251,7 @@ impl Session {
                 }
                 Ok(root) if xp.xml_utf8 => al_builtins::xmlport::serialize_as(&root, "UTF-8").into_bytes(),
                 Ok(root) => al_builtins::xmlport::utf16_bom_bytes(&al_builtins::xmlport::serialize(&root)),
-                Err(Signal::Error(_)) if guarded => {
+                Err(Signal::Error(_)) if guarded && !Self::xp_node_failed(inst) => {
                     return unsupported("an error inside an Export whose result is used (not pinned)");
                 }
                 Err(e) => return Err(e),
@@ -245,7 +259,13 @@ impl Session {
         } else {
             self.xp_export_text(inst, schema, top)?
         };
-        al_builtins::stream::write_bytes(&blob, &bytes);
+        let measured = xp.format == ir::XmlFormat::Xml && !xp.xml_utf8;
+        let bytes = if measured {
+            unmarked_behind_bytes(&blob, &bytes)
+        } else {
+            &bytes
+        };
+        write_routed(&blob, bytes, if measured { Route::ToTheEnd } else { Route::Unmeasured });
         Ok(if guarded { Value::Boolean(true) } else { Value::Null })
     }
 
@@ -720,9 +740,10 @@ impl Session {
                     }
                 }
                 ir::XmlNodeKind::Table => {
-                    for e in self.xp_export_table(inst, schema, child)? {
-                        out.children.push(Node::Elem(e));
-                    }
+                    let mut rows = Vec::new();
+                    let r = self.xp_export_table(inst, schema, child, &mut rows);
+                    out.children.extend(rows.into_iter().map(Node::Elem));
+                    r?;
                     if Self::xp_quit(inst) {
                         return Ok(());
                     }
@@ -818,6 +839,7 @@ impl Session {
                 "a text variable an XmlPort exports",
             ));
         }
+        al_builtins::placeholder_output::size_text_seen(&text, "a text variable an XmlPort exports")?;
         Ok(text)
     }
 
@@ -865,6 +887,10 @@ impl Session {
             self.record_op(RecordOp::CalcFields, &rec, &mut [Value::Integer(pos as i32)])?;
         }
         let v = rec.borrow().fields[pos].clone();
+        {
+            let r = rec.borrow();
+            crate::platform::relation_field_no_readers::relation_field_no_value_read(&r.fields, pos);
+        }
         // A column the platform row leaves unknown is not exported.
         if let Some(why) = v.unknown() {
             return Err(Signal::unsupported(why.to_string()));

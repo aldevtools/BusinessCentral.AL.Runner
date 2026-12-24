@@ -82,11 +82,11 @@ impl Session {
     /// The part holds `window`, its whole view read from the start, and stands on a stored row of it.
     fn hold_whole_view(st: &St, window: Vec<crate::pages::WindowRow>) {
         let mut s = st.borrow_mut();
-        s.window = window;
-        s.window_from_start = true;
-        s.window_eof = true;
-        s.window_whole = true;
-        s.view_read_to_end = false;
+        s.window.set_rows(window);
+        s.window.from_start = true;
+        s.window.eof = true;
+        s.window.whole = true;
+        s.window.read_to_end = false;
         s.window_read_up = false;
         s.window_top_unread = false;
         s.read_up_from_last = ReadUpFromLast::Off;
@@ -209,11 +209,11 @@ impl Session {
         st.borrow_mut().dirty = true;
         self.save_row(st)?;
         let rec = self.page_rec(st);
-        let rows = self.view_rows(&rec, Self::WINDOW + 1)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
         let held = self.row_key(&rec)?;
         match rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held)) {
-            Some(at) if rows.len() <= Self::WINDOW => Ok((rows, at)),
+            Some(at) if !exceeds_a_load(rows.len()) => Ok((rows, at)),
             _ => unsupported(
                 "a tree part that saved its typed row and whose view no longer holds it or is longer than a window (not pinned)",
             ),

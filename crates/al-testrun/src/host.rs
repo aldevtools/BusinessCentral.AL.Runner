@@ -123,6 +123,21 @@ pub fn set_server_url(url: Option<String>) {
     }
 }
 
+/// The public base addresses the service tier of the run sets (corpus job "BC HttpsUrls"); a pass of `al-test-cli` sets them.
+static PUBLIC_BASE_URLS: std::sync::RwLock<Option<al_host::PublicBaseUrls>> = std::sync::RwLock::new(None);
+
+/// Sets the public base addresses of the service tier; `None` is a tier that sets none (the default).
+pub fn set_public_base_urls(urls: Option<al_host::PublicBaseUrls>) {
+    if let Ok(mut w) = PUBLIC_BASE_URLS.write() {
+        *w = urls;
+    }
+}
+
+/// The public base addresses set by [`set_public_base_urls`].
+pub fn public_base_urls() -> Option<al_host::PublicBaseUrls> {
+    PUBLIC_BASE_URLS.read().ok().and_then(|r| r.clone())
+}
+
 /// The server base address the system host answers `GetUrl` with, and whether it is the default.
 pub fn server_url() -> (String, bool) {
     match SERVER_URL.read().ok().and_then(|r| r.clone()) {
@@ -286,7 +301,9 @@ fn host_in_company_perturbed(clock: RunClock, company: Option<&str>, p: &crate::
         p.environment
             .unwrap_or_else(|| ENVIRONMENT.get().copied().unwrap_or_default()),
     );
-    let host = host.with_server_url(&server_url().0);
+    let host = host
+        .with_server_url(&server_url().0)
+        .with_public_base_urls(public_base_urls());
     match FILES_DIR.get() {
         Some(dir) => host.with_files(DirFileSystem::new(dir.clone())),
         None => host,

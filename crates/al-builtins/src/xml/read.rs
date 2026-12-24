@@ -82,10 +82,6 @@ pub(super) fn read_text_into(
             || invalid_char
             || super::read_stream_states::options_statement_raises(&text, &message) =>
         {
-            if statement == Statement::InvalidCharOnly && !invalid_char {
-                // Measured for the statement form with options too (assumed `xml-stream-states`, corpus PR 1867).
-                crate::assumptions::assume(crate::assumptions::Assumption::XmlStreamStates);
-            }
             Err(xml_data_error(&message, line, pos))
         }
         Err(_) if statement == Statement::InvalidCharOnly => unsupported(
@@ -124,6 +120,7 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
         Value::Library(_, h) => match &mut *h.borrow_mut() {
             LibraryValue::InStream(s) => {
                 crate::stream_live_view::follow_for_read(s).map_err(Err)?;
+                crate::stream_borrowed::read_to_end(s);
                 (s.rest(), s.enc, s.pos)
             }
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),

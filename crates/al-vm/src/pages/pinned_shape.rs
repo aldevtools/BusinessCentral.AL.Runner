@@ -23,8 +23,11 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::part_refill_at_open::{Served, WriteCode};
+use super::pinned_body::table_lines;
 use super::*;
-use crate::pages::state::PreviousOnTopRow;
+use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
+use al_builtins::builtin_id::ids;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// One call of the test client on a page (a TestPage, TestField, TestAction or TestFilter method; the page's own `CurrPage`
@@ -75,7 +78,7 @@ pub enum PartStep {
 /// What a page lets through after a rule pinned for one scenario ran (`PageState::pinned_end`): with `close` Close of the page, with
 /// `reads` a read of a control's value or an `AssertEquals`, with `part_reads` a value read of a part's control, with
 /// `one_action` one action's Invoke, with `first_ends` a `First`, which ends the limit, with `part_visible` the `Visible` of a
-/// part, with `part_moves` the moves of a part and with `next` one `Next`, as the scenario makes them. With `no_writes` every
+/// part, and with `next` one `Next`, as the scenario makes them. With `no_writes` every
 /// call is refused once the calls no longer tell what the page shows (`PageState::tree_calls_unknown`: the test wrote to the
 /// store between two calls, or made more calls than are kept).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,17 +96,24 @@ pub struct PinnedEnd {
     pub first_ends: bool,
     /// `Visible` of a part of the page (`P.Part.Visible()`) is let through.
     pub part_visible: bool,
-    /// `First`, `Last` and `Next` of a part of the page are let through.
-    pub part_moves: bool,
     pub no_writes: bool,
     pub next: NextEnd,
-    /// `Close` of the page is let through.
+    /// `Close` of the page is let through; with `part_steps`, after calls that are the start of one of its lists.
     pub close: bool,
-    /// `OK()` of the page is let through; then only one `Invoke` (of that action) is.
+    /// `OK()` of the page is let through, with `part_steps` as `close`; then only one `Invoke` (of that action) is.
     pub ok: bool,
     /// `P.Filter.GetFilter` and the page's `First`, `Next` and `GoToKey` are let through, any number of times (the walks of a
     /// scenario that reads the rows back).
     pub walk: bool,
+    /// The test's calls on a part of the page are let through while those since the page opened, past the calls that only
+    /// read (`part_steps_past_reads`), are the start of one of these lists; a call on the page itself that only reads
+    /// (`call_only_reads`) is let through. Empty: none is, and the other fields decide.
+    pub part_steps: &'static [&'static [PartStep]],
+    /// After the page's `Close`, the test's next `OpenView`, `OpenEdit` or `OpenNew` of it is let through; the open drops
+    /// the end (`PageState::forget_pinned_scenario`).
+    pub reopen: bool,
+    /// The assumption a call `part_steps` lets through runs under, when its cells are not those of the rule that set the end.
+    pub steps_assumption: Option<al_builtins::assumptions::Assumption>,
 }
 
 impl PinnedEnd {
@@ -117,12 +127,14 @@ impl PinnedEnd {
             one_action: true,
             first_ends: false,
             part_visible: false,
-            part_moves: false,
             no_writes: false,
             next: NextEnd::Refused,
             close: false,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
+            steps_assumption: None,
         }
     }
 }
@@ -212,6 +224,11 @@ pub(super) struct PinnedPart<'a> {
     pub sibling_parts: bool,
     /// The test's own filter (filter group 0) may be set on the part, next to the link's.
     pub user_filter: bool,
+    /// The host is over a temporary source: it declares SourceTableTemporary and its Rec is temporary. Else it declares only
+    /// plain properties.
+    pub host_temporary: bool,
+    /// The part's Rec is temporary. Else it is a stored table.
+    pub part_temporary: bool,
 }
 
 /// Properties that run nothing and change no read.
@@ -252,6 +269,11 @@ impl Session {
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         let (root, part) = Self::tree_root(st);
+        // A marked log refuses a call on the served part that does more than read. The host's calls run no part code, but
+        // for a Close or OK that reads the part, refused there (`unlinked_parts_read_at_end`).
+        if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
+            self.refuse_marked_since_open(&root)?;
+        }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
@@ -259,11 +281,34 @@ impl Session {
             return unsupported(end.reason);
         }
         let let_through = match call {
-            // Not a call of the test client (`note_test_call`).
+            // No call to the refusals (`note_test_call`): page code's own, or the order read on a served host.
             None => true,
-            Some(TestCall::Page(PageMethod::Close)) => end.close && part.is_none(),
-            Some(TestCall::Page(PageMethod::OK)) if end.ok && part.is_none() => {
-                root.borrow_mut().pinned_end = Some(PinnedEnd::after_ok(end.reason));
+            // A call on a part that only reads is let through also once the calls no longer tell what the part shows (a
+            // write to the store between two calls): a property read, and a value read of a part over a temporary table,
+            // whose rows no write to the store changes. A value read of a stored part then is refused.
+            Some(c) if part.is_some() && !end.part_steps.is_empty() => {
+                Self::steps_measured(st, &end)
+                    || (Self::call_only_reads(c)
+                        && root.borrow().tree_calls_unknown
+                        && (!Self::call_reads_row(c) || self.page_rec(st).borrow().temporary))
+            }
+            // A call on the page itself, as its parts see it (`PartStep::Host`); one that only reads the page takes no step,
+            // also once the calls no longer tell what the parts show.
+            Some(c) if part.is_none() && !end.part_steps.is_empty() && Self::call_only_reads(c) => true,
+            Some(_) if part.is_none() && !end.part_steps.is_empty() && Self::host_call_measured(&root, &end) => true,
+            Some(TestCall::Page(PageMethod::Close)) => {
+                end.close && part.is_none() && Self::ends_measured_steps(&root, &end)
+            }
+            Some(TestCall::Page(PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::OpenNew)) => {
+                end.reopen && part.is_none() && !root.borrow().open
+            }
+            Some(TestCall::Page(PageMethod::OK))
+                if end.ok && part.is_none() && Self::ends_measured_steps(&root, &end) =>
+            {
+                root.borrow_mut().pinned_end = Some(PinnedEnd {
+                    reopen: end.reopen,
+                    ..PinnedEnd::after_ok(end.reason)
+                });
                 true
             }
             Some(TestCall::Page(PageMethod::First)) if end.first_ends && part.is_none() => {
@@ -285,9 +330,6 @@ impl Session {
             Some(TestCall::Other(PageMethod::GetFilter)) if end.walk => part.is_none(),
             Some(TestCall::Page(PageMethod::Caption)) => end.caption && part.is_none(),
             Some(TestCall::Page(PageMethod::Visible)) => end.part_visible && part.is_some(),
-            Some(TestCall::Page(PageMethod::First | PageMethod::Last | PageMethod::Next)) if end.part_moves => {
-                part.is_some()
-            }
             Some(TestCall::Read) => self.read_let_through(st, end.reads, control) || (end.part_reads && part.is_some()),
             Some(TestCall::Other(PageMethod::Invoke)) if end.one_action && part.is_none() => {
                 root.borrow_mut().pinned_end = Some(PinnedEnd {
@@ -302,6 +344,84 @@ impl Session {
             _ => false,
         };
         if let_through { Ok(()) } else { unsupported(end.reason) }
+    }
+
+    /// Whether the test's calls on the host of part `st` and its parts since the host opened, as `st` sees them, are the
+    /// start of one of `end.part_steps` (`part_steps_past_reads`).
+    fn steps_measured(st: &St, end: &PinnedEnd) -> bool {
+        let Some(steps) = Self::part_steps_past_reads(st) else {
+            return false;
+        };
+        let measured = end.part_steps.iter().any(|measured| measured.starts_with(&steps));
+        // A read takes no step: only a call that does runs under the steps' assumption.
+        if measured
+            && !steps.is_empty()
+            && let Some(a) = end.steps_assumption
+        {
+            al_builtins::assumptions::assume(a);
+        }
+        measured
+    }
+
+    /// Whether the test's Close or OK on `host`, the running call, ends calls `end.part_steps` measures: as one of its parts
+    /// sees them, the calls before it are the start of one of the lists. With no lists, any calls.
+    fn ends_measured_steps(host: &St, end: &PinnedEnd) -> bool {
+        if end.part_steps.is_empty() {
+            return true;
+        }
+        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        let measured = parts.iter().any(|p| {
+            Self::part_steps_past_reads(p).is_some_and(|steps| {
+                steps
+                    .split_last()
+                    .is_some_and(|(_, before)| end.part_steps.iter().any(|measured| measured.starts_with(before)))
+            })
+        });
+        // The Close or OK takes a step: it runs under the steps' assumption, as a call of the lists does (`steps_measured`).
+        if measured && let Some(a) = end.steps_assumption {
+            al_builtins::assumptions::assume(a);
+        }
+        measured
+    }
+
+    /// Whether the test's call on `host` itself is let through by `end.part_steps`, as one of its parts sees it.
+    fn host_call_measured(host: &St, end: &PinnedEnd) -> bool {
+        let parts: Vec<St> = host.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
+        parts.iter().any(|p| Self::steps_measured(p, end))
+    }
+
+    /// `part_steps` without the calls on the host or on the part that only read them (`call_only_reads`), whatever they
+    /// answered: what `PinnedEnd::part_steps` compares (review of al-runner PR 10724: a read of the host's own control is no
+    /// step).
+    pub(super) fn part_steps_past_reads(part: &St) -> Option<Vec<PartStep>> {
+        let mut steps = Self::part_steps(part)?;
+        steps.retain(|s| {
+            !matches!(s, PartStep::Host(c) | PartStep::HostNo(c) | PartStep::Own(c) | PartStep::OwnNo(c)
+                if Self::call_only_reads(*c))
+        });
+        Some(steps)
+    }
+
+    /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
+    /// the page's `Filter`, which only hands the filter out.
+    fn call_only_reads(call: TestCall) -> bool {
+        match call {
+            TestCall::Read => true,
+            TestCall::Page(PageMethod::Filter) => true,
+            TestCall::Page(m) | TestCall::Other(m) => {
+                m != PageMethod::Value && (Self::method_only_reads(m) || Self::filter_read(m))
+            }
+            TestCall::Write(_) => false,
+        }
+    }
+
+    /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
+    fn call_reads_row(call: TestCall) -> bool {
+        match call {
+            TestCall::Read => true,
+            TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),
+            TestCall::Write(_) => false,
+        }
     }
 
     /// Whether `reads` lets the `Value()` read of `control` on `st` through.
@@ -328,6 +448,10 @@ impl Session {
             return None;
         }
         let m = method.method();
+        // Reading the filter's order runs no page code: after a served open on no row it is no call to the refusals.
+        if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
+            return None;
+        }
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
@@ -340,6 +464,7 @@ impl Session {
         };
         self.note_tree_call(st, call, on);
         let mut s = st.borrow_mut();
+        listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {
@@ -365,7 +490,22 @@ impl Session {
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
+        self.moved_rec_unmark_row_one(st, &root, call, control);
         let nested = root.borrow().host.is_some();
+        let validated = match call {
+            TestCall::Write(i) => self.moved_rec_validated_write(st, i),
+            _ => None,
+        };
+        let plain_write = match call {
+            TestCall::Write(i) => self.runs_only_the_write(st, i) || validated.is_some(),
+            _ => false,
+        };
+        let served = match (call, control) {
+            (TestCall::Write(_), _) if validated.is_some_and(WriteCode::calls_part) => Served::PartCall,
+            (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
+            (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
+            _ => Served::No,
+        };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -373,22 +513,34 @@ impl Session {
         if nested || part.is_some() || r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.tree_calls_eventful = true;
         }
-        if part.is_none() && !r.tree_call_kinds.contains(&call) {
-            r.tree_call_kinds.push(call);
-        }
+        let written = r.tree_calls_mark.is_some_and(|m| m != mark);
+        r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
                 .tree_call_end
                 .is_some_and(|end| self.inserts_only_since(end, page.as_ref()));
-            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only);
+            let deleted_other_table = r
+                .tree_call_end
+                .is_some_and(|end| self.deletes_other_table_since(end, page.as_ref()));
+            r.tree_gap = r.tree_gap.then(r.tree_calls.len(), inserts_only, deleted_other_table);
             r.tree_calls_unknown = true;
         }
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+        let kind = Self::after_open_call(part.is_some(), call, control, plain_write, served);
+        // A part the host's OnValidate moved Rec of shows its client row until a call that is no value read or Close
+        // (`moved_rec_actions.rs` `moved_rec_after_part_call`).
+        if !matches!(kind, AfterOpenCall::Read | AfterOpenCall::Close) {
+            for (_, p) in &r.parts {
+                p.borrow_mut().client_row = None;
+            }
+        }
+        if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
+            r.calls_after_open.leave_steps();
+        }
+        r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -401,8 +553,13 @@ impl Session {
         }
     }
 
-    /// The test's call on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
-    pub(super) fn test_call_ended(&self, st: &St, result: &Result<Value, Signal>) {
+    /// The test's call `method` on `st` ended with `result`: its answer, whether it raised, and the store's write mark are noted.
+    /// A call of the page's own code (`CurrPage.Update` inside a trigger) is no test call (`note_test_call`): the test's call
+    /// that runs it still runs.
+    pub(super) fn test_call_ended(&self, method: PageOp, st: &St, result: &Result<Value, Signal>) {
+        if method.recv() == PageRecv::Page {
+            return;
+        }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
         let mut r = root.borrow_mut();
@@ -411,6 +568,7 @@ impl Session {
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
+        r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {
             r.tree_calls_eventful = true;
         }
@@ -512,8 +670,9 @@ impl Session {
     /// - the part control: a SubPageLink of `field(..)` entries only, on the leading fields of the part's primary key in
     ///   their order (none at all with `pin.unlinked`), no Provider, and a SubPageView that only sorts (no `where`; with
     ///   `pin.view_filter` any); the part's own SourceTableView only sorts;
-    /// - the part's Rec: a stored table, no marks, and no filter in any filter group but the link's on the link's fields (with
-    ///   `pin.view_filter` on any field, with `pin.user_filter` also the test's own, filter group 0).
+    /// - the part's Rec: a stored table (with `pin.part_temporary` a temporary one), no marks, and no filter in any filter
+    ///   group but the link's on the link's fields (with `pin.view_filter` on any field, with `pin.user_filter` also the
+    ///   test's own, filter group 0).
     pub(super) fn part_pages_are(&self, part: &St, pin: &PinnedPart) -> Result<bool, Signal> {
         let (host, Some(idx)) = Self::tree_root(part) else {
             return Ok(false);
@@ -528,8 +687,14 @@ impl Session {
             |p: &St, triggers: &[&str], properties: &[&str]| self.page_declares_within(p, triggers, properties);
         let plain_field = |c: &ir::Control| matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty();
         let host_page = page_of(&engine, &host);
+        let host_properties: &[&str] = if pin.host_temporary {
+            &["sourcetabletemporary"]
+        } else {
+            &[]
+        };
         let host_ok = page_type(&host) == Some(pin.host_type.clone())
-            && declares_within(&host, pin.host_triggers, &[])
+            && declares_within(&host, pin.host_triggers, host_properties)
+            && (!pin.host_temporary || (self.has_source(&host) && self.page_rec(&host).borrow().temporary))
             && host_page.controls.iter().enumerate().all(|(i, c)| match c.kind {
                 ir::ControlKind::Group => true,
                 ir::ControlKind::Field => plain_field(c),
@@ -604,7 +769,7 @@ impl Session {
                     .map(|(_, v)| v.as_str()),
             );
         let r = rec.borrow();
-        let rec_ok = !r.temporary
+        let rec_ok = r.temporary == pin.part_temporary
             && !r.marked_only
             && r.filters.iter().all(|f| {
                 (f.group == super::parts::LINK_GROUP && (pin.view_filter || link_fields.contains(&f.field)))
@@ -624,7 +789,7 @@ impl Session {
     /// holds for any number of calls: a count of calls is no shape (CLAUDE.md rule 3).
     pub(super) fn test_calls_since_open_only(st: &St, kinds: &[TestCall]) -> bool {
         let s = st.borrow();
-        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_kinds.iter().all(|c| kinds.contains(c))
+        s.host.is_none() && !s.tree_calls_eventful && s.tree_call_set.all(|_, c| kinds.contains(&c))
     }
 
     /// The calls the test made on the top-level page `st` since it opened, the running one last, when every call before the
@@ -793,7 +958,7 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         {
             let mut rows = probe.borrow_mut();
-            rows.filters = filters;
+            rows.filters = filters.into();
             rows.marks.clear();
             rows.marked_only = false;
         }
@@ -902,6 +1067,26 @@ pub(super) fn codeunit_var_call(program: &ir::Program, object: usize, e: &ir::Ex
 /// text of its codeunit (`text_log_routine`): the log call of the probe pages of corpus:"PG6 RT Trigger Return" and
 /// corpus:"PG6 FL Reopen State".
 pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Expr) -> bool {
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine)
+    })
+}
+
+/// As `rec_text_log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the log call of the
+/// pages of corpus:"LT FB Tests" (LTFBLog.Codeunit.al:61, :89, :99 at corpus b9d177abd).
+pub(super) fn rec_text_or_trace_log_call(
+    sess: &crate::Session,
+    object: usize,
+    e: &ir::Expr,
+    page_tables: &[usize],
+) -> bool {
+    let program = &sess.engine.program;
+    rec_log_call(program, object, e, &|callee, routine| {
+        text_log_routine(program, callee, routine) || trace_log_routine(&sess.engine, callee, routine, page_tables)
+    })
+}
+
+fn rec_log_call(program: &ir::Program, object: usize, e: &ir::Expr, callee_ok: &dyn Fn(usize, usize) -> bool) -> bool {
     fn rec_text(rec: usize, e: &ir::Expr) -> bool {
         match e {
             ir::Expr::Const(_) => true,
@@ -916,7 +1101,7 @@ pub(super) fn rec_text_log_call(program: &ir::Program, object: usize, e: &ir::Ex
     };
     codeunit_var_call(program, object, e)
         && matches!(e, ir::Expr::Call { object: callee, routine, args, .. }
-            if text_log_routine(program, *callee, *routine)
+            if callee_ok(*callee, *routine)
                 && args.iter().all(|a| matches!(a, ir::Arg::Value(v) if rec_text(rec, v))))
 }
 
@@ -980,6 +1165,156 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
             }
             s => same_log(append(s)),
         })
+}
+
+/// `e` is log text: text constants, `Format(x)` of a value `formatted` accepts and the values `leaf` accepts, joined with `+`.
+pub(super) fn log_text(e: &ir::Expr, formatted: &dyn Fn(&ir::Expr) -> bool, leaf: &dyn Fn(&ir::Expr) -> bool) -> bool {
+    match e.unconverted() {
+        ir::Expr::Const(ir::Const::Text(_)) => true,
+        ir::Expr::Binary(ir::BinOp::Add, a, b) => log_text(a, formatted, leaf) && log_text(b, formatted, leaf),
+        ir::Expr::Builtin {
+            id,
+            receiver: None,
+            args,
+            ..
+        } if id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1 => {
+            matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
+        }
+        e => leaf(e),
+    }
+}
+
+/// Statement `s` of routine `routine` is a log call (`Log.Add('T-I ' + Format("Line No."))`): a procedure that only appends
+/// text (`text_log_routine`) of a codeunit in a local variable, not as a try call, with one argument that is `log_text`.
+pub(super) fn log_call(
+    program: &ir::Program,
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+) -> bool {
+    let ir::Stmt::Expr(ir::Expr::Call {
+        object,
+        routine: callee,
+        instance: Some(instance),
+        args,
+        try_call: false,
+    }) = s
+    else {
+        return false;
+    };
+    matches!(&**instance, ir::Expr::Load(ir::Place::Local(l))
+        if routine.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*object as u32)))
+        && text_log_routine(program, *object, *callee)
+        && matches!(args.as_slice(), [ir::Arg::Value(v)] if log_text(v, formatted, leaf))
+}
+
+/// `e` reads a field of the record in global `slot`.
+pub(super) fn field_of(e: &ir::Expr, slot: usize) -> Option<usize> {
+    match e {
+        ir::Expr::Load(ir::Place::Field(base, f)) if matches!(**base, ir::Place::Global(g) if g == slot) => Some(*f),
+        _ => None,
+    }
+}
+
+/// The declaration of the shared trace's entry table, as `table_lines` writes it (SHTrace.Codeunit.al, table "SH Trace Entry",
+/// at corpus b9d177abd): an AutoIncrement Integer field, the Text[250] field the trace's Add assigns, and the clustered key on
+/// the first.
+const TRACE_ENTRY_TABLE: &[&str] = &[
+    "DataClassification = SystemMetadata",
+    "field 1 \"Seq\": Integer AutoIncrement",
+    "field 2 \"Line\": Text[250]",
+    "key \"Seq\" {Clustered=true}",
+];
+
+/// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
+/// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
+/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
+/// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
+/// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
+/// codeunit has a subscriber.
+/// The Boolean is never on: nothing in the program sets it (`trace_boolean::never_on`; no case of the pinned corpus calls
+/// `WriteTable(true)`, corpus b9d177abd), so the answer does not depend on when it is asked; a program that can set it keeps
+/// the answer of main. With it off the call changes nothing a page shows: the pins that
+/// call it are the corpus cases of the issue 11008 (PGORLogH.Codeunit.al:540, OpenNewTempOnOpenPageRow.al:348,
+/// PGR7820Log.Codeunit.al:146, ListValidateViewReads.al:443, LTFBLog.Codeunit.al:136 at corpus b9d177abd), which have the same
+/// asserts as the private log they replaced.
+pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: usize, page_tables: &[usize]) -> bool {
+    let program = &engine.program;
+    let o = &program.objects[callee];
+    let Some(r) = o.routines.get(routine) else {
+        return false;
+    };
+    let plain = o.kind == ir::ObjKind::Codeunit
+        && !o.uncompiled
+        && engine.object_facts[callee].single_instance
+        && !r.is_trigger
+        && r.ret.is_none()
+        && r.attributes.is_empty()
+        && r.params == 1
+        && r.by_var == [false]
+        && r.locals.len() == 2
+        && matches!(r.locals[0].ty, RtType::Text(_));
+    let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
+        return false;
+    };
+    let table = *table as usize;
+    let global = |g: usize, want: fn(&RtType) -> bool| o.globals.get(g).is_some_and(|s| want(&s.ty));
+    let param = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Load(ir::Place::Local(0)));
+    let int = |a: &ir::Arg, v: i32| matches!(a, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(i))) if *i == v);
+    let stmts = code_stmts(program, callee, routine);
+    let [
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: add,
+            receiver: Some(list),
+            args: add_args,
+            ..
+        }),
+        ir::Stmt::If(ir::Expr::Load(ir::Place::Global(on)), then, otherwise),
+    ] = stmts.as_slice()
+    else {
+        return false;
+    };
+    let then = without_pos(then);
+    let [
+        ir::Stmt::Assign(ir::Place::Field(base, field), copy),
+        ir::Stmt::Expr(ir::Expr::Builtin {
+            id: insert,
+            receiver: Some(rec),
+            args: insert_args,
+            ..
+        }),
+    ] = then.as_slice()
+    else {
+        return false;
+    };
+    // The assigned field is a Text of the length the CopyStr constant cuts to.
+    let length = |t: &ir::Object| match t.table.as_ref().and_then(|t| t.fields.get(*field)).map(|f| &f.ty) {
+        Some(RtType::Text(Some(n))) => i32::try_from(*n).ok(),
+        _ => None,
+    };
+    plain
+        && *add == ids::LIST_ADD_1
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
+        && global(*on, |t| matches!(t, RtType::Boolean))
+        && otherwise.is_empty()
+        && matches!(**base, ir::Place::Local(1))
+        && matches!(copy.unconverted(), ir::Expr::Builtin { id, receiver: None, args, .. }
+            if *id == ids::TEXT_COPYSTR_1
+                && matches!(args.as_slice(), [ir::Arg::Value(e), one, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(n)))]
+                    if param(e) && int(one, 1) && Some(*n) == length(&program.objects[table])))
+        && *insert == ids::RECORD_INSERT_1
+        && matches!(&**rec, ir::Arg::Ref(ir::Place::Local(1)))
+        && insert_args.is_empty()
+        && !page_tables.contains(&table)
+        && table_lines(program, table, &mut Vec::new())
+            .is_some_and(|l| l.iter().map(String::as_str).eq(TRACE_ENTRY_TABLE.iter().copied()))
+        && !engine.events.any_subscriber_of(callee)
+        && !engine.events.any_subscriber_of(table)
+        && super::trace_boolean::never_on(engine, callee, *on)
 }
 
 /// Whether trigger `name` (routine `r`) of page `object` has the body the pages of the close-errors fixtures give it

@@ -170,7 +170,7 @@ impl FilterExpr {
     pub fn placeholder_size(&self) -> Option<&std::sync::Arc<str>> {
         fn held(v: &Value) -> Option<&std::sync::Arc<str>> {
             match v {
-                Value::PlaceholderSize(m, _) => Some(m),
+                Value::PlaceholderSize(n) => Some(&n.mark),
                 _ => None,
             }
         }
@@ -1993,13 +1993,18 @@ pub fn row_passes_checked(row: &[Value], filters: &[FieldFilter]) -> bool {
 /// [`crate::ops::key_orderable`] lets into a key, which always compare (the store refuses the others, al-runner issue 7644).
 /// No assertion here: a `debug_assert!` on the result cost 4.5 % of the instructions of a write-heavy run in release.
 pub fn key_cmp(a: &[Value], b: &[Value]) -> Ordering {
-    for (x, y) in a.iter().zip(b) {
+    key_cmp_of(a.iter(), a.len(), b)
+}
+
+/// [`key_cmp`] of a key given as `len` values from an iterator (a row's key columns, with no key vector made) against `b`.
+pub fn key_cmp_of<'a>(a: impl Iterator<Item = &'a Value>, len: usize, b: &[Value]) -> Ordering {
+    for (x, y) in a.zip(b) {
         match crate::ops::compare_key_value(x, y).unwrap_or(Ordering::Equal) {
             Ordering::Equal => continue,
             o => return o,
         }
     }
-    a.len().cmp(&b.len())
+    len.cmp(&b.len())
 }
 
 /// A Date filter text that is one of the letters `M`, `D`, `CM` or `Y` alone, in an English session

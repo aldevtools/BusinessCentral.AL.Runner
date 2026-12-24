@@ -34,12 +34,14 @@ const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: true,
     ok: false,
     walk: true,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The Boolean words after the `=` the corpus measured on a List, as written: corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts

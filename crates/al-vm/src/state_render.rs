@@ -30,7 +30,7 @@
 
 use crate::Session;
 use al_builtins::library_kind::LibraryKind;
-use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
+use al_builtins::value::{Instance, LibraryValue, RecordState, TableGlobals, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -47,11 +47,13 @@ pub(crate) fn content(x: &dyn std::fmt::Debug) -> String {
 }
 
 /// The record state the state comparisons compare: a clone without what is not the record's content, the temporary
-/// table's id (`temp_tables` numbers it) and the record methods the variable ran (al-builtins `MethodTrail`).
+/// table's id (`temp_tables` numbers it), the record methods the variable ran (al-builtins `MethodTrail`) and the source of
+/// its row (`RowSource`, the runtime's own bookkeeping for the hand-on of a Validate, not AL-visible state).
 pub(crate) fn compared(r: &RecordState) -> RecordState {
     let mut view = r.clone();
     view.temp_id = None;
     view.methods = Default::default();
+    view.row_source = Default::default();
     view
 }
 
@@ -334,6 +336,8 @@ impl<'a> Render<'a> {
         let mut view = compared(&r);
         view.row_origin = None;
         view.version_entry = Default::default();
+        // The IsDirty base is the record's own; a clone blanks it (`DirtyBase`'s `Clone`).
+        view.is_dirty_base = r.is_dirty_base.copy();
         let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
         let mut text = format!(
             "{table}: {} origin version {} held version {} own read {} probed {}",
@@ -343,9 +347,16 @@ impl<'a> Render<'a> {
             self.own_read(&r, temp),
             crate::blob_transfer::probed_reading(&r, self.session.commits)
         );
+        text.push_str(&self.table_globals(&r.globals, depth)?);
+        Ok(text)
+    }
+
+    /// The instances of a record's table globals, and of its xRec's, by number: nothing for a set nothing was called on.
+    pub(crate) fn table_globals(&mut self, globals: &TableGlobals, depth: u8) -> Out {
+        let mut text = String::new();
         for (what, set) in [
-            ("globals", r.globals.instances()),
-            ("xRec globals", r.globals.xrec_instances()),
+            ("globals", globals.instances()),
+            ("xRec globals", globals.xrec_instances()),
         ] {
             if set.is_empty() {
                 continue;
@@ -432,6 +443,7 @@ impl<'a> Render<'a> {
             source,
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -473,6 +485,7 @@ impl<'a> Render<'a> {
         let held = (
             via,
             failed_inserts,
+            failed_insert_hook,
             failed_insert_before_copy,
             deleted,
             fields_replaced,
@@ -481,7 +494,7 @@ impl<'a> Render<'a> {
         format!(
             "{} {}",
             self.version_of(temp, *version),
-            content(&((key, how, table_written, company), stamped, held))
+            content(&((key, how, table_written, company), stamped, held)),
         )
     }
 
@@ -570,7 +583,7 @@ impl Render<'_> {
                 Some(how) => format!("{kind} (empty) {}", content(&how)),
                 None => format!("{kind} (empty)"),
             }),
-            L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
+            L::ClosedRecordRef(by) => Ok(format!("RecordRef (closed) {}", content(by))),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream
             | L::XmlNodeOfUnassignedElement
@@ -586,6 +599,7 @@ impl Render<'_> {
             | L::SessionSettings(_)
             | L::Notification(_)
             | L::ModuleInfo(_)
+            | L::ModuleInfoNotFound
             | L::DataTransfer(_)
             | L::DataTransferPlan(_)
             | L::Cookie(_)
@@ -746,7 +760,7 @@ impl Render<'_> {
     /// A JSON or XML node's content: its own data, its children by [`Render::child`].
     fn node(&mut self, kind: &LibraryKind, lv: &LibraryValue, depth: u8) -> Out {
         use al_builtins::json::JsonNode;
-        use al_builtins::xml::XData;
+        use al_builtins::xml::{EndTag, XData};
         if depth > DEEPEST {
             return Err(format!("{kind}: nested more than {DEEPEST} deep"));
         }
@@ -795,13 +809,17 @@ impl Render<'_> {
                     ns,
                     attrs,
                     children,
-                    open,
-                    filled,
+                    end_tag,
                 } => Ok(format!(
-                    "element {} attributes {} children {} open {open} filled {filled}",
+                    "element {} attributes {} children {} end tag {}",
                     content(&(prefix, local, ns)),
                     kids(self, attrs)?,
-                    kids(self, children)?
+                    kids(self, children)?,
+                    match end_tag {
+                        EndTag::No => "No",
+                        EndTag::Parsed => "Parsed",
+                        EndTag::Given => "Given",
+                    }
                 )),
                 other => Ok(content(other)),
             },
@@ -938,7 +956,7 @@ mod tests {
                 "SQL counter value (its number counts the reads of its own session)",
             ),
             (
-                Value::PlaceholderSize("zq9".into(), SqlType::Integer),
+                al_builtins::placeholder_output::size(&"zq9".into()),
                 "byte size of a placeholder report output (it answers only in the session that wrote it)",
             ),
             (
@@ -1005,6 +1023,67 @@ mod tests {
         );
     }
 
+    // A record's version entry and IsDirty base are read from the record itself: a clone marks the entry `Cloned`, drops
+    // its failed Inserts (al-builtins `VersionEntry::carried`) and blanks the base, so a render through the clone alone
+    // could not tell two records apart that differ there (issue 9148).
+    #[test]
+    fn a_records_version_entry_and_dirty_base_are_rendered_as_the_record_holds_them() {
+        const SRC: &str = "table 50100 Row { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+            codeunit 50100 Keeper { var R: Record Row; procedure Fill() begin R.Id := 1; R.Insert(); end; }";
+        let (ws, l) = al_sema::lower::compile(
+            vec![al_sema::workspace::AppSource {
+                id: "a".into(),
+                name: "a".into(),
+                dependencies: vec![],
+                files: vec![("f.al".into(), SRC.into())],
+            }],
+            &Default::default(),
+        );
+        assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+        let engine = crate::Engine::new(l.program, Vec::new());
+        let at = engine.program.objects.iter().position(|o| o.name == "Keeper").unwrap();
+        let ri = engine.program.objects[at]
+            .routines
+            .iter()
+            .position(|r| r.name == "Fill")
+            .unwrap();
+        let mut session = Session::new(engine);
+        let inst = session.codeunit_instance(at);
+        session.call(at, ri, inst.clone(), vec![]).expect("Fill");
+        let Value::Record(r) = inst.borrow().globals[0].clone() else {
+            panic!("a record global")
+        };
+        // The record is held twice here (the global and `r`): its text is the render's line of the shared handle.
+        let text = |s: &Session| {
+            let mut render = Render::new(s);
+            render.value(&Value::Record(r.clone()), 0).expect("a comparable record");
+            render.lines.join("\n")
+        };
+        let own = text(&session);
+        let held = |r: &Rc<RefCell<RecordState>>| r.borrow().version_entry.0.is_some();
+        assert!(held(&r), "the Insert gave the buffer its version");
+        // A clone keeps only whether there was a failed Insert, and the way the copy came by as `carried_from`.
+        let mut seen = vec![own];
+        type Change = fn(&mut al_builtins::value::HeldVersion);
+        let changes: [(&str, Change); 4] = [
+            ("one failed Insert", |h| h.failed_inserts = 1),
+            ("two failed Inserts", |h| h.failed_inserts = 2),
+            ("via", |h| h.via = al_builtins::value::VersionVia::Assigned),
+            ("carried_from", |h| {
+                h.carried_from = Some(al_builtins::value::VersionVia::Copied)
+            }),
+        ];
+        for (what, change) in changes {
+            change(r.borrow_mut().version_entry.0.as_mut().unwrap());
+            let now = text(&session);
+            assert!(!seen.contains(&now), "{what}");
+            seen.push(now);
+        }
+        // The IsDirty base, which a clone blanks.
+        r.borrow_mut().is_dirty_base = al_builtins::value::DirtyBase::Fresh;
+        assert!(!seen.contains(&text(&session)), "is_dirty_base");
+    }
+
     // Nesting deeper than the limit and a value in use are named as such.
     #[test]
     fn too_deep_and_in_use_are_named() {
@@ -1062,6 +1141,7 @@ mod tests {
             custom_dimensions: None,
             actions: 0,
             built: al_builtins::value::ErrorInfoBuilt::Other,
+            collected_field_error: None,
             collected_internal: None,
         };
         let kind = LibraryKind::from("ErrorInfo");

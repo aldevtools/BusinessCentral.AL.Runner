@@ -37,12 +37,14 @@ const AFTER_MOVE: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: false,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Refused,
     close: false,
     ok: true,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 impl Session {
@@ -225,7 +227,7 @@ impl Session {
                 stored: f.to_vec(),
                 shown: f.into_vec(),
             });
-            if rest.len() >= Self::WINDOW {
+            if fills_a_load(rest.len()) {
                 return unsupported(
                     "First after an action stored more rows than a window behind the new-row line of an empty list (not pinned)",
                 );
@@ -237,18 +239,18 @@ impl Session {
         {
             let shown = rec.borrow().fields.to_vec();
             let mut s = st.borrow_mut();
-            s.window = vec![crate::pages::WindowRow {
+            s.window.set_rows(vec![crate::pages::WindowRow {
                 key,
                 stored: fields.into_vec(),
                 shown,
-            }];
-            s.window_from_start = true;
+            }]);
+            s.window.from_start = true;
             // With more rows the client holds them all and walks them as on a list it opened, then onto its new-row line
             // (corpus:"LT RM Ws Gone Row Tests" SH_WsWithNew_EmptyOpen_FillThenWalk `walk log = R:10000;R:10000;C:10000;R:20000;R:20000;
             // C:20000;N:0;C:0;`; registered assumption `empty-worksheet-filled-by-action`).
             if !rest.is_empty() {
                 s.window.extend(rest);
-                s.view_read_to_end = true;
+                s.window.read_to_end = true;
             }
         }
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;

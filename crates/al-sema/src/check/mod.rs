@@ -1534,7 +1534,7 @@ fn binary_ty(op: &str, l: &Ty, r: &Ty) -> Ty {
             (Ty::DateTime, _) => Ty::DateTime,
             // Time - Time is a number of milliseconds, not a Duration (types/operators-expressions/
             // corpus:"LT Binary DateTime Ops"/P195_Binary_TimeAndDateTimeOperands: `Format(T1 - T2, 0, 9)` is `-9000000`); the result is an Integer
-            // (types/PBinaryUnaryExpressions.al:147, TypeOf is Integer; a Time is under 86 400 000 so it always fits).
+            // (corpus:"LT P Binary Unary Expressions"/PBinary_ResultTypes, TypeOf is Integer; a Time is under 86 400 000 so it always fits).
             (Ty::Time, Ty::Time) if op == "-" => Ty::Integer,
             (Ty::Time, _) => Ty::Time,
             // Duration +/- Duration is a BigInteger of milliseconds (corpus:"LT DurAdd Arithmetic").
@@ -1628,10 +1628,12 @@ pub(crate) use enum_overload::EnumFit;
 pub(crate) use infer::in_request_page;
 mod fit;
 mod fold_overflow;
+mod for_loop;
 mod infer;
 mod joker_compound;
 mod member;
 mod object;
+mod option_values;
 pub(crate) mod posmap;
 mod protected_member;
 mod recordref_record_arg;

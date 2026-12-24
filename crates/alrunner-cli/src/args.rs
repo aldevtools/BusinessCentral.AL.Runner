@@ -890,6 +890,7 @@ PROFILE (docs/manual/profiling.md)
     --profile-mode M     instrumentation (default: exact times, call counts, statement times) or sampling
                          (a sample of every thread each --profile-interval, BC's kind 1 file).
     --profile-interval US  Microseconds between samples (default 1000, at least 50).
+    --profile-filter-values  Put the filter values into alRunner.recordOperations (test data).
 
 IMPACT (ADR-043)
     --impact-of APP      Measure what an extension changes in the tests of the APPs (for example
@@ -1114,7 +1115,7 @@ SERVE
                          --cache-dir, --no-download, --test-data, ...); --recipe and --impact-of are
                          refused. A runTests request carries
                          sourcePaths, packagePaths, test, excludeTests, excludeTestsExact, testIsolation, coverage,
-                         perTestCoverage, captureValues, iterationTracking, announceStart, serverUrl,
+                         perTestCoverage, captureValues, iterationTracking, recordEvents, announceStart, serverUrl,
                          tdd (`serve --tdd` makes it the default), affectedOnly, includeFailing,
                          strictEnvironment (as --affected and its options; the summary gets `selection`),
                          entries (several runs on one compile and one install baseline, each with its own

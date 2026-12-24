@@ -216,7 +216,8 @@ GitHub's runners have no instruction counter, so the budgets above only warn the
 varies by half between runs of the same code. Two checks of the corpus job catch a slower run anyway:
 
 - **Work ratchet** (`al-test-cli/src/work.rs`). The normal corpus run counts, per pass (`main`, and one per set of extra
-  apps such as `extra apps: Tests-TestLibraries, Data Archive`) and in `total`, what it did: `compiles`, `objects_loaded`,
+  apps such as `extra apps: Tests-TestLibraries, Data Archive`, one per suite with an environment of its own such as
+  `suite: install-session`) and in `total`, what it did: `compiles`, `objects_loaded`,
   `objects_lowered` and `routines_lowered` (the workspace's), `dependency_objects_lowered` and
   `dependency_routines_lowered` (what the demand-driven compile reached), `objects_from_cache`, `objects_from_kept`
   (objects a pass took from the main pass's kept compile, ADR-063), `dependency_apps`,
@@ -235,9 +236,18 @@ varies by half between runs of the same code. Two checks of the corpus job catch
   - The counts depend on the Microsoft build of the dependency apps; another build of the same minor changes them by
     far less than 10 %. The file records the build it was made with.
 - **Step time guard** (`tools/step_time_guard.py`). The step of the normal run fails when it took more than 1.5 times
-  the median of the same step in main's last 10 successful CI runs on a push (read with the workflow token through the GitHub
-  API). Only the time of the normal run counts, so the nightly run, whose step also holds the eager and fresh runs
-  (owner, 2026-11-04), is compared like for like. With fewer than 5 earlier runs, or when the API cannot be read, it prints a note and passes.
+  the median of the same step of the same job in main's last 10 successful CI runs on a push (read with the workflow
+  token through the GitHub API). Since 2026-12-19 the corpus step runs once per BC version, in the jobs `corpus run BC
+  27`, `28` and `29`, and each leg is compared with the same leg (`--job`). Only the time of the normal run counts, so the nightly run, whose step also holds the eager and fresh runs
+  (owner, 2026-11-04), is compared like for like. Only runs on the same corpus version count
+  (2026-12-19): a time on another set of tests measures the corpus, not the runner. With fewer than 5 of
+  them, as after a corpus bump, or when the API cannot be read, it prints the time with a note and passes. The pull
+  request of a corpus bump therefore states the old and the new time of the step, per test and with its reason.
+  The limit stays at 1.5, and the guard is weak on a shared runner: the same step took 896 s in one run and 1464 s in
+  another, on the same binary, image and test counts. Every CPU-bound step of the slow run was 1.45 to 1.65 times
+  slower, and only the runner region differed (centralus against eastus2). A run on a slow runner can therefore
+  fail the guard, or a real slowdown of less than 1.5 times can pass on a fast one. Read a failure of the guard
+  together with the other steps of the same job before you blame the code.
 
 `cargo run --release -p al-test-cli --example phases` prints timings per
 phase. `--example compile_dump` dumps every compile output so a performance

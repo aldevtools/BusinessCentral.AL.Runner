@@ -174,6 +174,7 @@ const DOTNET: &str = "dotnet { assembly(\"netstandard\") {
     type(\"Microsoft.Dynamics.Nav.LicensingService.Model.UserInfo\"; \"UserInfo\") { }
     type(\"Microsoft.Dynamics.Nav.LicensingService.Model.ServicePlanInfo\"; \"ServicePlanInfo\") { }
     type(\"Microsoft.Dynamics.Nav.LicensingService.Model.TenantInfo\"; \"TenantInfo\") { }
+    type(\"Microsoft.Dynamics.Nav.LicensingService.Model.LicenseInfo\"; \"LicenseInfo\") { }
   }
   assembly(\"mscorlib\") {
     type(\"System.IO.Stream\"; \"Stream\") { }
@@ -742,7 +743,7 @@ fn policy_refusals_name_the_rule_and_never_reach_the_host() {
 #[test]
 fn an_unregistered_server_class_is_refused_before_the_host() {
     let host = Fake::new(|r| panic!("the host must not be called: {r:?}"));
-    let r = run(&host, "H: DotNet UserInfo;", "H.ToString();", "");
+    let r = run(&host, "H: DotNet LicenseInfo;", "H.ToString();", "");
     let why = unsupported(&r);
     assert!(
         why.contains("server class") && why.contains("neither registered nor classified pure"),
@@ -2150,6 +2151,14 @@ fn the_declared_result_types_match_the_registry() {
             al_builtins::dotnet_sigs::NAV_BLOB_STREAM_TYPE,
             // Needs an AL InStream and a handler made from one; corpus lt-image-handler (PR 1848) runs it.
             al_builtins::dotnet_sigs::IMAGE_HANDLER,
+            // The in-memory Graph and its model classes need a receiver; the corpus Y58MockGraphQuery.al runs them.
+            al_builtins::dotnet_sigs::MOCK_GRAPH_QUERY,
+            al_builtins::dotnet_sigs::USER_INFO,
+            al_builtins::dotnet_sigs::GROUP_INFO,
+            al_builtins::dotnet_sigs::ROLE_INFO,
+            al_builtins::dotnet_sigs::SERVICE_PLAN_INFO,
+            al_builtins::dotnet_sigs::SKU_INFO,
+            al_builtins::dotnet_sigs::GRAPH_LIST,
         ]
         .contains(clr)
         {
@@ -2163,7 +2172,7 @@ fn the_declared_result_types_match_the_registry() {
             // Needs the Access Control table; al-test-cli tests/platform_tables.rs runs it.
             "IsPermissionSetAssigned" => continue,
             // Need streams; tests/gzip.rs runs them.
-            "GZipStream" | "CopyTo" | "Dispose" | "Close" => continue,
+            "GZipStream" | "CopyTo" | "Read" | "Dispose" | "Close" => continue,
             // Need other runtime objects; tests/host/bitmap.rs runs them.
             "Bitmap" | "Save" | "FromImage" | "FillEllipse" | "FromHtml" | "SolidBrush" => continue,
             // Need an exception object; tests/host/last_error_object.rs runs them.
@@ -2178,6 +2187,13 @@ fn the_declared_result_types_match_the_registry() {
             "GetGroupPage" | "GetGroupInfo" | "FindFirstGroupInfoForDisplayName" | "GetUser" => continue,
             // Answers a null reference by design; graph_get_current_user_returns_null_without_an_error runs it.
             "GetCurrentUser" | "GetTenantDetail" => continue,
+            // Need a GraphQuery(mock) or a MockGraphQuery and its model objects; the corpus Y58MockGraphQuery.al runs them.
+            "TryGetUserByObjectId"
+            | "GetUserByAuthorizationEmail"
+            | "GetUserAssignedPlans"
+            | "GetDirectoryRoles"
+            | "GetGroupMembers"
+            | "GetDirectorySubscribedSkus" => continue,
             // The service-tier camera creates nothing; the al-vm language test
             // a_camera_provider_without_run_on_client_is_not_available_and_creates_null runs it.
             "Create" if *clr == al_builtins::dotnet_sigs::CAMERA_PROVIDER => continue,

@@ -14,7 +14,7 @@
 //!
 //! The host and part tables must read line for line as the probe's (`tables_are`): their trigger bodies and field properties
 //! decide what the save writes and logs, and a failing, writing or otherwise different trigger is no cell, so it keeps main's
-//! path. The save itself is `save_host_edit_at_part_call` (`unlinked_part_saves_host_edit.rs`), the one entry point of the
+//! path. The save itself is `save_host_edit_at_part_call` (`part_call_saves_host_edit.rs`), the one entry point of the
 //! save at a part's first call, linked or not.
 
 use super::new_host_part_bodies::{LOG_ADD, fields_plain, unlinked_controls_plain};
@@ -107,6 +107,8 @@ impl Session {
             view_filter: false,
             sibling_parts: false,
             user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
         };
         if !self.part_pages_are(child, &pin)? || !self.source_table_empty(child) {
             return Ok(false);

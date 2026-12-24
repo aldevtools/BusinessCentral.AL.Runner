@@ -183,7 +183,7 @@ impl Session {
         };
         let part_shape = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.stale && s.window_from_start && s.window.len() == 2
+            s.cursor == Cursor::Row && !s.draft && !s.stale && s.window.from_start && s.window.len() == 2
         };
         // Each cell moves with the test's first call on the part, a GoToKey.
         let first_call = matches!(
@@ -336,6 +336,6 @@ fn opened_view_as_is(s: &PageState) -> bool {
 }
 
 /// The record's view is sorted by its primary key, ascending, with no ad hoc sort (as the cells' hosts are).
-fn sorted_by_primary_key(r: &al_builtins::value::RecordState) -> bool {
+pub(super) fn sorted_by_primary_key(r: &al_builtins::value::RecordState) -> bool {
     r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
 }

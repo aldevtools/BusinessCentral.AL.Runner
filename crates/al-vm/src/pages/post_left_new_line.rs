@@ -293,12 +293,14 @@ impl Session {
             one_action: false,
             first_ends: false,
             part_visible: false,
-            part_moves: false,
             no_writes: false,
             next: NextEnd::Refused,
             close: true,
             ok: false,
             walk: false,
+            part_steps: &[],
+            reopen: false,
+            steps_assumption: None,
         });
         Ok(Some(match cell {
             NewLineCell::Variant((_, rows, ..)) => self.extra_blank_pairs(rows),
@@ -630,7 +632,7 @@ fn fresh_from_reset(r: &al_builtins::value::RecordState) -> bool {
 fn handed_as_inserted(h: &al_builtins::value::RecordState, row: &[Value]) -> bool {
     fresh_from_reset(h)
         && matches!(h.filters.as_slice(), [f] if batch_b1_in(f, 0))
-        && (h.filter_group, h.read_isolation) == (0, 0)
+        && (h.filter_group, h.read_isolation.assigned()) == (0, 0)
         && h.security_filtering == h.declared_security_filtering
         && h.auto_calc.is_empty()
         && (h.load.list.request().is_none(), h.load.partial) == (true, false)

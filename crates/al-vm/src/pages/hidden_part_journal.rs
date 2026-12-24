@@ -60,12 +60,14 @@ const TURN_END: PinnedEnd = PinnedEnd {
     one_action: false,
     first_ends: false,
     part_visible: true,
-    part_moves: false,
     no_writes: false,
     next: NextEnd::Once,
     close: true,
     ok: false,
     walk: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
 };
 
 /// The source of the measured part page: temporary rows its procedure refills (page 75313, `SourceTableTemporary = true`), or

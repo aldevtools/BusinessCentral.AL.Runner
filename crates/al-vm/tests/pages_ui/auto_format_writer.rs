@@ -322,14 +322,13 @@ codeunit 69483 "AfW Sub"
     refused(s.call(ci, ri, inst, vec![]).map(|(v, _)| v));
 }
 
-/// A child column over its parent's AutoFormatType 1 field in the layout of assumption `report-column-parent-field-format`
-/// (corpus PR 1652, DataItemNamesDottedQualifier.al at cf6884b9: parent Amt no. 4 :33, child Price no. 4 :55, columns :113,
-/// :128, :130), with subscriber `sub`. `without_own_column` drops the parent's own column `DAmt` from the lowered report, so the
-/// child column is the first one over the field. Returns the column line and whether the run went through the assumption.
+/// A child column over its parent's AutoFormatType 1 field in the layout of corpus
+/// DataItemNamesDottedQualifier.al (parent Amt no. 4 :33, child Price no. 4 :55, columns :113, :128, :130), with subscriber `sub`. `without_own_column` drops the parent's own column `DAmt` from the lowered report, so the
+/// child column is the first one over the field. Returns the column line.
 fn parent_amt_column(
     sub: &str,
     without_own_column: bool,
-) -> (Result<al_builtins::value::Value, al_builtins::native::Signal>, bool) {
+) -> Result<al_builtins::value::Value, al_builtins::native::Signal> {
     let src = format!(
         r#"
 table 69490 "AfW P"
@@ -390,7 +389,6 @@ codeunit 69493 C
 }}
 "#
     );
-    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
     let mut l = al_testkit::compile(&src);
     if without_own_column {
         let program = std::sync::Arc::make_mut(&mut l.program);
@@ -399,35 +397,24 @@ codeunit 69493 C
             .columns
             .retain(|c| c.name != "DAmt");
     }
-    clear_hits();
-    let r = al_testkit::Built::new(l).run_in("C", "ParentAmt");
-    (r, take_hits().contains(&Assumption::ReportColumnParentFieldFormat))
+    al_testkit::Built::new(l).run_in("C", "ParentAmt")
 }
 
-/// The parent column's AutoFormatType 1 field with a writer outside Microsoft's apps keeps main's rule (`#,##0.00`), not flagged and
-/// not refused: main took no AutoFormatType for another item's field. In the measured layout the parent's own column `DAmt`
-/// over the field refuses first, as on main; without it the child column alone shows the rule. Without a writer the assumption
+/// The parent column's AutoFormatType 1 field with a writer outside Microsoft's apps keeps main's rule (`#,##0.00`), not
+/// refused: main took no AutoFormatType for another item's field. In the measured layout the parent's own column `DAmt`
+/// over the field refuses first, as on main; without it the child column alone shows the rule. Without a writer the pin
 /// serves the column.
 #[test]
 fn a_writer_leaves_the_parent_field_column_on_mains_rule() {
-    let (r, flagged) = parent_amt_column("", false);
     assert_eq!(
-        (al_testkit::text(r).as_str(), flagged),
-        (
-            "<Column name=\"CParentAmt\" decimalformatter=\"#,##0.####\">1234.5</Column>",
-            true
-        )
+        al_testkit::text(parent_amt_column("", false)),
+        "<Column name=\"CParentAmt\" decimalformatter=\"#,##0.####\">1234.5</Column>"
     );
-    let (r, flagged) = parent_amt_column(WRITER, true);
     assert_eq!(
-        (al_testkit::text(r).as_str(), flagged),
-        (
-            "<Column name=\"CParentAmt\" decimalformatter=\"#,##0.00\">1234.5</Column>",
-            false
-        )
+        al_testkit::text(parent_amt_column(WRITER, true)),
+        "<Column name=\"CParentAmt\" decimalformatter=\"#,##0.00\">1234.5</Column>"
     );
-    let (r, flagged) = parent_amt_column(WRITER, false);
-    assert!(!flagged);
+    let r = parent_amt_column(WRITER, false);
     let e = format!("{r:?}");
     assert!(e.contains("Unsupported") && e.contains("AfW Sub"), "{e}");
 }

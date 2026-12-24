@@ -24,6 +24,7 @@
 //! `RunnerReset::of`, `before`, `after`, `test_permissions`.
 
 use super::*;
+pub(crate) use al_vm::effective_test_permissions as test_permissions;
 
 /// The codeunits the runner runs, found once per program.
 #[derive(Debug, Default, Clone)]
@@ -66,6 +67,7 @@ impl RunnerReset {
         // ClearLastError and ApplicationArea('') (ALTestRunnerResetEnvironment.Codeunit.al:26-27).
         session.last_error = Default::default();
         session.start_test_method();
+        session.test_method_permissions = Some((session.test_object_by_content(), test_permissions(obj, routine)));
         run(
             session,
             &self.reset_state,
@@ -165,28 +167,4 @@ fn run(session: &mut Session, codeunit: &Option<(u32, String)>, at: &str) -> Res
             other.describe()
         )),
     }
-}
-
-/// The TestPermissions the platform passes for a test method: the method's `[TestPermissions]` attribute unless it is
-/// InheritFromTestCodeunit, else the codeunit's property. With neither, BC passes Restrictive (AL Runner v2,
-/// AlRunner/TestRunnerMgtEvents.cs:164-169, read from the platform's NavTestExecution.BeforeTestRunAsync; not pinned by
-/// the corpus). Only "Disabled or not" matters here.
-pub(crate) fn test_permissions(obj: &al_ir::Object, routine: &al_ir::Routine) -> String {
-    routine
-        .attributes
-        .iter()
-        .filter(|a| a.name.eq_ignore_ascii_case("TestPermissions"))
-        .filter_map(|a| {
-            a.text
-                .split_once("::")
-                .map(|(_, v)| v.trim_end_matches([')', ']', ' ']).trim().to_string())
-        })
-        .find(|v| !v.eq_ignore_ascii_case("InheritFromTestCodeunit"))
-        .or_else(|| {
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
-                .map(|(_, v)| v.trim().to_string())
-        })
-        .unwrap_or_else(|| "Restrictive".into())
 }

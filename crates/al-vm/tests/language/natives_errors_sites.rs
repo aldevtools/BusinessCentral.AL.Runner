@@ -204,11 +204,18 @@ fn the_flag_answers_the_sites_measured_by_the_second_probe() {
 
 #[test]
 fn the_flag_refuses_unmeasured_sites_that_share_a_measured_text() {
-    // Statement forms of `Get(i, var)` and `JsonArray.Get`, and `Substring(Start, Length)` with the start past the end: the
-    // probe measured only the forms with the result used, and a length within reach.
-    for routine in ["ListGetVar", "SubstringCount", "JsonGet", "DictGetVar"] {
+    // Statement forms of `List.Get(i, var)` and `Dictionary.Get`, and `Substring(Start, Length)` with the start past the end:
+    // the probe measured only the forms with the result used, and a length within reach.
+    for routine in ["ListGetVar", "SubstringCount", "DictGetVar"] {
         refused(routine);
     }
+}
+
+#[test]
+fn the_flag_answers_a_json_array_get_past_the_end() {
+    // corpus-pr2462:"LT EXS Raise Sites" JsonArrayIndex_AssertError `get_past_end` (the statement form), through assumption
+    // `last-error-flag-runtime-errors`.
+    assert_eq!(text(run("JsonGet")), "Index out of bounds.");
 }
 
 #[test]
@@ -363,8 +370,8 @@ fn a_form_feed_reads_as_a_blank_only_after_a_colon() {
 #[test]
 fn a_raw_control_character_in_a_key_or_single_quoted_string_reads_in_the_measured_cells() {
     // json/JsonReadFrom.al:549 `tok_tab_in_key`, :550 `tok_tab_single_quoted`, :458-474 TokenReadFromRawControlInString;
-    // the cells of assumption `json-readfrom-raw-control` (corpus pull request 1582): a Text, codes 1-31, a double-quoted
-    // key and a member value in either quote, read by a JsonToken.
+    // corpus:"LT JsT ReadFrom CtlChars": a Text, codes 1-31, a double-quoted key and a member value in either quote, read
+    // by a JsonToken.
     for routine in [
         "TabInKey",
         "TabSingleQuoted",
@@ -380,7 +387,6 @@ fn a_raw_control_character_in_a_key_or_single_quoted_string_reads_in_the_measure
 
 #[test]
 fn readfrom_instream_reads_a_raw_control_in_a_double_quoted_member_value() {
-    // The same assumption, InStream cell: a member value in double quotes, read by a JsonObject (code 9 here).
-    // json/JsonReadFrom.al:440-509 pins ReadFrom(Text) only.
+    // corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromStream_DoubleQuotedValue_Codes0To15 (code 9 here).
     assert_eq!(text(run("StreamTab")), "Yes");
 }

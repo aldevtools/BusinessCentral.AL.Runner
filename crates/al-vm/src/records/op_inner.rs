@@ -3,10 +3,25 @@
 //! `record_op_inner`, the dispatch of every Record method (moved out of `records.rs`), and
 //! `clear_record` (`Clear` of a record).
 
+use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
+    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
+    /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
+    pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if method.writes_filters() {
+            rec.borrow_mut().filter_generation.bump();
+        }
+        if method.writes_order(args.len()) {
+            rec.borrow_mut().filter_generation.bump_order();
+        }
+        if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
+            target.borrow_mut().filter_generation.bump();
+        }
+    }
+
     /// The record methods that read the database: a call of one on a database record starts the transaction when nothing has
     /// yet (`TxPhase::Read`).
     pub(super) fn is_read_call(method: RecordOp) -> bool {
@@ -48,7 +63,12 @@ impl Session {
         {
             return false;
         }
-        let r = rec.borrow();
+        Self::unfiltered_in_own_company(&rec.borrow()) && !self.install_scope
+    }
+
+    /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
+    /// MarkedOnly.
+    pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
         !r.temporary
             && r.company.is_none()
             && !r.change_company_called
@@ -56,12 +76,11 @@ impl Session {
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
-            && r.view_assumption.is_none()
-            && !self.install_scope
+            && r.view_assumptions.is_empty()
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
-    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+    pub(super) fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         if matches!(
             method,
             RecordOp::Find
@@ -92,6 +111,23 @@ impl Session {
         Ok(())
     }
 
+    /// A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
+    /// Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
+    /// 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
+    /// it is not pinned.
+    fn get_rounded_key(rec: &Rec, mut pk: Vec<Value>, from_id: bool) -> Result<(Vec<Value>, bool), Signal> {
+        let rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
+        if rounds {
+            if from_id {
+                return unsupported(
+                    "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
+                );
+            }
+            pk = crate::sqltime::rounded_key(&pk);
+        }
+        Ok((pk, rounds))
+    }
+
     /// The table of `rec`, after marking a record op on it for al-vm `AppGraph::mark_reached` (a table of an app whose
     /// compile used an implied dependency, or one such an app extends; temporary records too).
     fn table_reached(&self, rec: &Rec) -> Result<std::sync::Arc<TableDef>, Signal> {
@@ -101,12 +137,32 @@ impl Session {
     }
 
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
-        self.connection_check(rec)?;
+        self.method_connection_check(rec, method)?;
+        self.note_session_company_use(method, rec, args);
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
         self.view_and_source_marks(method, rec, args)?;
         let t = self.table_reached(rec)?;
+        let _operation = self.begin_operation_of(method, rec, args);
+        let temporary = rec.borrow().temporary;
+        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+            s.record_op_checked(t, method, rec, args)
+        });
+        if !temporary {
+            self.note_company_open_read(method, args, &done);
+        }
+        done
+    }
+
+    /// The rest of [`Self::record_op_inner`], past the entry of the operation (`begin_operation_of`).
+    fn record_op_checked(
+        &mut self,
+        t: std::sync::Arc<TableDef>,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         crate::blob_transfer::record_write_starts(method, &rec.borrow());
         Self::refuse_filter_in_unpinned_group(method, rec)?;
         if !rec.borrow().temporary {
@@ -123,11 +179,11 @@ impl Session {
         }
         self.table_op_checks(&t, rec, method, args)?;
         self.note_table(t.object, method.writes());
+        self.bg_note_record_method(method, rec, &t);
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
-        self.note_row_code_record_op(method, rec);
-        self.read_checks(method, rec, &t)?;
+        self.read_checks_noted(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -187,19 +243,8 @@ impl Session {
         // stay buffered: corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension, where
         // `R2.Insert(true)` succeeds and the next Modify raises it). A Get of a page background task's worker in the measured
         // shapes raises nothing (`worker_get_past_deferred`); its other reads are refused before (`hide_queued_from_worker`).
-        if insert_buffer::sends_queue(method)
-            && !rec.borrow().temporary
-            && !self.worker_get_past_deferred(method, t.object)
-            && self
-                .tx
-                .open
-                .deferred_insert
-                .as_ref()
-                .is_some_and(|d| d.table == t.object as usize)
-        {
-            let e = self.tx.open.deferred_insert.take().expect("checked").error;
-            self.tx.deferred_raised += 1;
-            return Err(Signal::Error(Box::new(e)));
+        if insert_buffer::sends_queue(method) && !self.worker_get_past_deferred(method, t.object) {
+            self.raise_deferred_insert_of(&t, rec)?;
         }
         if let Some(schema) = self.engine.program.objects[t.object as usize]
             .table
@@ -391,7 +436,7 @@ impl Session {
                 sends,
                 self.measured_send_read(method, find_form, &rec.borrow()),
             );
-            self.restamped_find(&cx, &t, &rec.borrow(), method)?;
+            self.restamped_find(&cx, &t, &rec.borrow(), method, find_form)?;
             use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
             // The assignment of a locking isolation opened the write transaction (`RecordOp::ReadIsolation`), the read does
             // not: a Get, Find('='), IsEmpty, Count, Next or CalcFields under UpdLock or RepeatableRead set in an earlier
@@ -407,7 +452,7 @@ impl Session {
             };
             self.tx.open.locks.db_reads += 1;
             let locks = &mut self.tx.open.locks;
-            match rec.borrow().read_isolation {
+            match rec.borrow().read_isolation.assigned() {
                 ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
                     if locks.lock_tx && matches!(method, RecordOp::FindFirst | RecordOp::FindSet) =>
                 {
@@ -420,9 +465,7 @@ impl Session {
                     }
                     // Another cause already recorded is kept: `lock_unpinned` names this read only while such reads are its
                     // only cause (see `read_of_others_only` in the stale-buffer decision).
-                    if locks.lock_unpinned.is_none_or(|w| w == UnpinnedLock::LockingRead) {
-                        locks.lock_unpinned = Some(UnpinnedLock::LockingRead);
-                    }
+                    locks.note_unpinned(UnpinnedLock::LockingRead);
                     locks.note_isolation_lock(t.object, rec.borrow().company.clone());
                 }
                 _ => {}
@@ -456,7 +499,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        r.fields[i] = v;
+                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -487,6 +530,7 @@ impl Session {
                 // xRec in the insert triggers is the buffer as it was before the SystemId is given: the SystemId an
                 // earlier insert left in the variable, else the null Guid (Insert_Events_TriggerFalseAndTrue).
                 let before_ins = before_insert(&t, rec);
+                let _held = super::changed_system_id::HeldBeforeInsert::of(rec);
                 let at_call = self.rec_at_ext_before_call(&t, run, "OnBeforeInsert", "OnInsert", false, rec);
                 let call = self.insert_delete_call(&t, CallKind::Insert, of_al, rec, None, run);
                 self.assign_system_id(&t, rec, keep_id);
@@ -494,6 +538,7 @@ impl Session {
                 // The id the platform gave the row, before any event or trigger could change it.
                 let assigned = id_slot.map(|i| rec.borrow().fields[i].clone());
                 self.table_event(&t, "onbeforeinsertevent", rec, None, run, None)?;
+                self.company_insert_after_before_event(&t, rec, run)?;
                 // xRec in the insert triggers is the buffer without the SystemId it was just given
                 // (corpus:"Test xRec Stamp Fields"/XRecStamp_Insert_XRecSystemFieldsAreDefaultInOnInsert).
                 let insert_xrec = id_slot.map(|i| {
@@ -535,7 +580,7 @@ impl Session {
                 }
                 // The database event follows the table's triggers and precedes the write
                 // (corpus:"Test Trigger Dispatch Order"/TriggerOrder_Insert_RecordPipeline_IsStable).
-                self.global_trigger_of(&t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
+                let insert_hook = self.insert_db_hook(&t, rec, of_al, [statement, run, keep_id])?;
                 // The platform's own User trigger runs below the events and triggers (usertable.rs).
                 let user_row = self.is_user_row(&t, rec.borrow().temporary);
                 if user_row {
@@ -559,19 +604,12 @@ impl Session {
                         // An id another row holds: Insert with a return value answers false and the variable does not keep it
                         // (corpus:"LT QR SystemId Events"/InsertDuplicate, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, `caller has first id No`; which id it holds instead is not pinned, docs/probes-needed.md);
                         // the statement form raises DB:RecordExists (corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/InsertDuplicateStatement, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow_Statement).
-                        if rec.borrow().temporary {
-                            if self.system_id_taken(rec, &t)? {
-                                return unsupported(
-                                    "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
-                                );
-                            }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t) {
-                            if self.ret_used && matches!(e, Signal::Error(_)) {
-                                rec.borrow_mut().fields[i] = platform;
-                                return Ok(Value::Boolean(false));
-                            }
-                            return Err(e);
+                        // The guarded answer does not depend on whether the primary key exists too, so it is given before the write.
+                        if self.ret_used && !rec.borrow().temporary && self.system_id_taken(rec, &t)? {
+                            rec.borrow_mut().fields[i] = platform;
+                            return Ok(Value::Boolean(false));
                         }
+                        self.check_system_id_unique(rec, &t)?;
                     }
                 }
                 if keep_id {
@@ -594,7 +632,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -638,23 +676,19 @@ impl Session {
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
                 let pre_ops = (!self.sql.active && !rec.borrow().temporary).then(al_data::memory::store_ops);
-                call.0.iter().for_each(|c| c.writes());
-                call.1.iter().for_each(|w| w.call().writes());
-                let store = self.store_for(rec)?;
-                store.mark_next_write(mark);
                 // A whole key the counter gave is an append for the store's watch (al-data `append_watch.rs`).
-                match store
-                    .insert_appending(&cx, &t, stored, appended_key::counter_gave_the_key(&t, auto, taken))
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?
-                {
+                let appends = appended_key::counter_gave_the_key(&t, auto, taken);
+                match self.store_insert(rec, &cx, &t, stored, mark, appends)? {
                     (InsertOutcome::Inserted, appended) => {
                         let plain = !run && auto.is_none() && rec.borrow().company.is_none();
                         self.sql.pre_insert(t.object, plain, pre_ops);
                         self.note_insert(rec, &t, before, run);
+                        self.note_row_written(rec, &t);
                         self.queue_stored_row(rec, &t);
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
                         self.note_inserted_row(&t, rec);
+                        crate::partial::note_inserted(&t, &mut rec.borrow_mut());
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
@@ -737,7 +771,7 @@ impl Session {
                             self.null_system_id_after_failed_insert(rec, id_slot, &before_ins, [run, keep_id]);
                         }
                         let r = self.fail(&t, &row, true);
-                        self.note_failed_insert(&t, rec, &r);
+                        self.note_failed_insert(&t, rec, &r, insert_hook);
                         // A guarded Insert of the key whose statement-form Insert is pending drops that pending error: a Commit
                         // or a read after it raises nothing, and GetLastErrorText gives its text (corpus:"LT Y38 DK Tests"
                         // DK_AfterEvent_Statement_ThenGuardedInsert,
@@ -782,6 +816,7 @@ impl Session {
             }
             RecordOp::Modify => {
                 let run = arg_bool(args, 0)?;
+                let ret_used = self.ret_used;
                 let caller = self.take_modify_caller();
                 let read_rolled = Self::modify_read_the_rolled_row(rec, &t, caller);
                 self.tenant_license_state_refuses(&t, "modify")?;
@@ -799,7 +834,11 @@ impl Session {
                         None => unsupported(format!("a Modify of a {} row that does not exist (not pinned)", t.name)),
                     };
                 }
-                if let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())? {
+                // The SystemId error comes after the triggers and before the stale-row one (`changed_system_id.rs`).
+                let other_id = caller.is_al_statement() && Self::holds_other_system_id(&t, rec);
+                if !other_id
+                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored.as_deref())?
+                {
                     return Ok(answer);
                 }
                 // Modify never changes the stored SystemId, whatever the buffer carries
@@ -812,6 +851,7 @@ impl Session {
                 // same for the events). A row a page saves carries the page's own previous row
                 // (corpus:"Test xRec Page Contracts"/Record_Modify_FromPage_xRecHoldsPreviousValue).
                 let stored_row = stored.clone();
+                let entry_counter = self.store.change_counter();
                 // The buffer's version before this Modify and its origin, for the own Modify after an own Insert or Get below.
                 let version_before = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| {
                     let r = rec.borrow();
@@ -821,6 +861,8 @@ impl Session {
                         r.row_origin,
                     )
                 });
+                let entry_version =
+                    super::stale::entry_version(version_before.map(|(i, b, _)| (i, b)), stored_row.as_deref());
                 if let Some(old) = &stored {
                     self.check_modify_auto_increment(&t, rec, old, run)?;
                     self.refuse_rolled_modify_with_code(&t, old, run)?;
@@ -839,8 +881,7 @@ impl Session {
                     b.have = al_builtins::value::FieldSet::All;
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
-                let (xrec, _write_call) =
-                    self.modify_xrec(rec, run && caller == super::sql_range::ModifyCaller::Statement);
+                let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let xrec = Some(xrec);
                 self.serve_modify_all_pk_xrec(caller, xrec.as_ref());
                 self.table_event(&t, "onbeforemodifyevent", rec, xrec.as_ref(), run, None)?;
@@ -851,12 +892,24 @@ impl Session {
                     }
                     self.run_ext_trigger(&t, "OnModify", rec, xrec.as_ref())?;
                 }
-                self.global_trigger(&t, GlobalOp::Modify, rec, xrec.as_ref())?;
-                if self.is_user_row(&t, rec.borrow().temporary) {
-                    self.user_before_modify(&t, rec)?;
+                if caller.is_al_statement() {
+                    self.changed_system_id(&t, rec)?;
                 }
-                self.check_code_storage(&t, rec, true)?;
-                self.check_failed_insert_stale(&t, rec, stored_row.as_deref())?;
+                // A trigger put the id back: the check left out above (corpus PR 2555 `SidRestored_*`; with the id assigned
+                // BC raises DB:RecordChanged on a stale buffer, main's stale rule answers without an error).
+                if other_id
+                    && let Some(answer) = self.modify_version_checks(&t, rec, &cx, &pk, run, stored_row.as_deref())?
+                {
+                    return Ok(answer);
+                }
+                let failed_insert_source_version = self.finish_modify_database_checks(
+                    &t,
+                    rec,
+                    xrec.as_ref(),
+                    stored_row.as_deref(),
+                    (run, ret_used),
+                    (&pk, entry_version.as_ref(), entry_counter),
+                )?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
                 let (old_version, mark) = self.marked(|s| s.modify_row_version(&t, rec, stored_row.as_deref()));
                 self.sql_timestamp_after(&t, rec);
@@ -870,7 +923,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -907,16 +960,11 @@ impl Session {
                 }
                 self.blobs_to_modify(rec, &mut stored, stored_row.as_deref());
                 let changed = Self::modified_fields(&t, stored_row.as_deref(), &stored);
-                self.modify_before_insert_write(&t, rec)?;
                 let before = self.store.change_counter();
-                let store = self.store_for(rec)?;
-                store.mark_next_write(mark);
-                match store
-                    .modify(&cx, &t, stored)
-                    .map_err(|e| Signal::unsupported(format!("{e}")))?
-                {
+                match self.store_modify(rec, &cx, &t, stored, mark)? {
                     WriteOutcome::Done => {
-                        self.note_modify(rec, &t, &pk, before, (run, changed));
+                        self.note_modify(rec, &t, &pk, before, (run, changed), failed_insert_source_version);
+                        self.note_row_written(rec, &t);
                         Self::clear_blob_written(rec);
                         Self::take_stored_system_id(rec, &t, stored_row.as_deref());
                         if !rec.borrow().temporary {
@@ -1020,20 +1068,7 @@ impl Session {
                     ));
                 }
                 let key = self.get_key(rec, &t, args, from_id.is_some())?;
-                let mut pk = key.pk.clone();
-                // A Time or DateTime key value the SQL column rounds looks for the rounded row: Get('A', 10:00:00.001) and
-                // Get('A', 10:00:00) find the row stored from 10:00:00.001, Get('A', 10:00:00.002) does not, as it looks for
-                // 10:00:00.003 (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_InsertGet, corpus:"LT P130 Date Filters"/RH_DateTimeKey_Milliseconds_InsertGet). Through a RecordId
-                // it is not pinned.
-                let get_rounds = !rec.borrow().temporary && crate::sqltime::key_rounds(&pk);
-                if get_rounds {
-                    if from_id.is_some() {
-                        return unsupported(
-                            "Get of a RecordId whose Time or DateTime key value the SQL column rounds (not pinned)",
-                        );
-                    }
-                    pk = crate::sqltime::rounded_key(&pk);
-                }
+                let (pk, get_rounds) = Self::get_rounded_key(rec, key.pk.clone(), from_id.is_some())?;
                 match self.cached_get(rec, &cx, &t, &pk, args.len(), from_id.is_none() && !get_rounds)? {
                     Some(row) => {
                         self.get_load = true;
@@ -1064,6 +1099,7 @@ impl Session {
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
                 let via = empty_find_origin::FindVia::take(self);
+                crate::recmeta::note_find_for_update(rec, method, args);
                 let asc = {
                     let r = rec.borrow();
                     r.ascending
@@ -1171,9 +1207,10 @@ impl Session {
                     Some(row) => {
                         // Every form of Find gives the origin FindFirst gives (corpus:"LT Y89 Stale Find",
                         // Y89_Part1_find_*, against corpus:"LT Y76 Stale Buffers" Y76_Part1_*).
-                        self.find_load = true;
+                        self.find_load =
+                            Some(self.find_version_how(rec, method == RecordOp::FindSet && args.is_empty() && asc));
                         let loaded = self.as_find_first(method, rec, |s| s.load(rec, row));
-                        self.find_load = false;
+                        self.find_load = None;
                         loaded?;
                         Ok(Value::Boolean(true))
                     }
@@ -1337,9 +1374,9 @@ impl Session {
                         Some(row) => {
                             // A row Next loads gives the origin FindFirst gives (corpus:"LT Y89 Stale Find"/Y89_Part1_next, corpus:"LT Y89 Stale Find"/Y89_Part1_next_back_forth, corpus:"LT Y89 Stale Find"/Y89_Part1_findset_next, corpus:"LT Y89 Stale Find"/Y89_Part1_descending_next,
                             // Y89_Part1_next, Y89_Part1_findset_next, Y89_Part1_descending_next; corpus:"LT Y89 Stale Find"/Y89_Part1_transfer_find_plus transfer_next).
-                            self.find_load = true;
+                            self.find_load = Some(self.next_version_how(rec, &t, forward && args.is_empty()));
                             let loaded = self.load(rec, row);
-                            self.find_load = false;
+                            self.find_load = None;
                             loaded?;
                             moved += 1;
                         }
@@ -1372,6 +1409,7 @@ impl Session {
                     n
                 };
                 let n = self.cached_count(rec, &cx, &t, method, flow_field_filters.is_empty(), n)?;
+                self.note_row_code_not_empty(method, n as usize);
                 Ok(if method == RecordOp::Count {
                     Value::Integer(n as i32)
                 } else {
@@ -1386,7 +1424,7 @@ impl Session {
                 let mut r = rec.borrow_mut();
                 r.position = None;
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // A FlowField filter in the OR group is dropped: GetFilters does not show it and no row is filtered by it
                 // (corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ, `getFilters`, `flowFieldOnly`, `nameOrFlowField`).
@@ -1414,7 +1452,7 @@ impl Session {
                 if text.trim().is_empty() || self.setfilter_equals_text(&t, pos, &text, args.len())? {
                     let mut r = rec.borrow_mut();
                     let group = r.filter_group;
-                    r.filters.retain(|f| !(f.field == pos && f.group == group));
+                    r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
                 self.check_set_filter_text(&t, pos, &text, &ty)?;
@@ -1575,7 +1613,7 @@ impl Session {
                 let or_flowfield = self.is_flowfield(&t, pos);
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
-                r.filters.retain(|f| !(f.field == pos && f.group == group));
+                r.filters.remove_key(pos, group);
                 r.decimal_cut_filters.retain(|f| !(f.field == pos && f.group == group));
                 // corpus:"PW FilterGroup Or Probe"/OrGroup_FlowFieldFilter_BQ (`nameOrFlowField`: SetFilter too).
                 if group == al_builtins::filter::OR_GROUP && or_flowfield {
@@ -1590,7 +1628,7 @@ impl Session {
             RecordOp::Reset => {
                 // Reset also sets the table's globals back to their initial values (ADR-021
                 // decision 4; corpus probe TableGlobals_Reset_WhatHappensToTheGlobals).
-                self.reset_table_globals(rec);
+                self.reset_table_globals(rec)?;
                 // SetAutoCalcFields survives Reset and Clear (corpus:"Probe CalcFields Truncate":
                 // SetAutoCalcFields_SurvivesResetAndClear).
                 let mut r = rec.borrow_mut();
@@ -1606,7 +1644,7 @@ impl Session {
                 r.ascending = true;
                 r.field_descending = 0;
                 // Reset sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-                r.read_isolation = 0;
+                r.read_isolation = Default::default();
                 // Reset drops the SetLoadFields request: the next fetch loads every field, the fields in hand stay loaded until
                 // then (record/ResetClearsLoadFields.al:59-179, after AddLoadFields and with filters too; Init
                 // keeps the request, :181, and Clear drops it, :196).
@@ -1636,10 +1674,7 @@ impl Session {
                         }
                     }
                 }
-                match t.keys[..declared]
-                    .iter()
-                    .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                {
+                match self.first_key_starting_with(t.object, &t.keys[..declared], &wanted) {
                     Some(k) => {
                         let mut r = rec.borrow_mut();
                         // Another sorting starts ascending again; the same one keeps its directions
@@ -1874,16 +1909,19 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    rec.borrow_mut().fields[pos] = v;
+                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
                     .or_else(|| self.write_call_validate_xrec(rec))
+                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
                 let outermost = outer.is_none().then_some(before);
-                self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
+                let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
-                })?;
+                });
+                self.validate_xrec_back(rec, &xrec);
+                validated?;
                 if sum_flowfield {
                     self.finish_flowfield_validate(rec, &t, pos, flowfield_error, args.get(1).cloned(), old_value)?;
                 }
@@ -1900,7 +1938,7 @@ impl Session {
                 }
                 // Fields that relate to this table follow the rename; a temporary record has none.
                 let refs = if rec.borrow().temporary {
-                    Vec::new()
+                    crate::rename::References::default()
                 } else {
                     self.rename_references(&t)?
                 };
@@ -1927,31 +1965,18 @@ impl Session {
                 // content from before the Rename, also a write since the last Insert or Modify
                 // (corpus:"LT BW Cross App Tests"/Rename_BlobOnlyExtensionOfAnotherApp_BlobAndOldKey, corpus:"LT BW Cross App Tests"/Rename_UnsavedBlobWrites_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_BlobsWrittenBeforeInsert_OwnFieldAndTwoExtensionFields, corpus:"LT BW Cross App Tests"/Rename_UnsavedOverwriteOfInsertedBlobs_OwnFieldAndTwoExtensionFields; a table of the caller's
                 // own app: corpus:"LT BW Cross App Tests"/Rename_BlobOfTableOfThisApp_VariableAfterRename).
-                let database_blobs: Vec<usize> = if rec.borrow().temporary {
-                    Vec::new()
-                } else {
-                    t.fields
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| matches!(old.get(*i), Some(Value::Blob(_))))
-                        .map(|(i, _)| i)
-                        .collect()
-                };
+                let database_blobs = Self::renamed_database_blobs(rec, &old);
                 // More values than the primary key has fields (corpus:"LT RfT Write"/Rename_Variants `rename_too_many`).
                 if args.len() > t.keys[0].len() {
-                    return Err(Signal::Error(Box::new(AlError {
-                        message: "The number of field arguments does not match the primary key size.".into(),
-                        code: "RenameArgument".into(),
-                        call_stack: String::new(),
-                        ..Default::default()
-                    })));
+                    return Err(self.rename_argument_count_error());
                 }
                 for (n, &field) in t.keys[0].iter().enumerate() {
                     let ty = t.fields[field].ty.clone();
                     if let Some(v) = args.get(n) {
-                        new[field] = ops::convert(v.clone(), &ty)?;
+                        new[field] = self.rename_argument(v, &ty)?;
                     }
                 }
+                self.refuse_unread_references(&t, &refs, &old, &new)?;
                 self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;
                 let auto_increment_refusal = self.check_rename_values(rec, &t, &old, &mut new)?;
                 if self.is_profile_row(&t, rec.borrow().temporary) {
@@ -1960,7 +1985,11 @@ impl Session {
                 // After the All Profile key check: a tenant profile renamed from the empty App ID gets that error
                 // (corpus:"Test All Profile Table"/AllProfile_RenameTenantProfileOntoAnInstalledAppId_IsRefused).
                 // A stale record gets DB:RecordChanged before the blank-key error (stale_rename.rs).
-                self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0)?;
+                // Rec with another SystemId than its row's: after the triggers, behind that error (`changed_system_id.rs`).
+                let mut stale = self.stale_rename(&cx, rec, &t, &refs, &old, &new, from_al, rename_note.0);
+                if !from_al || !Self::holds_other_system_id(&t, rec) {
+                    std::mem::replace(&mut stale, Ok(()))?;
+                }
                 let blank_key = self.blank_key_rename(&cx, rec, &t, &refs, &old, &new, from_al)?;
                 // The row is found under the key the column holds (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete: the record holds 10:00:00 after
                 // Get('A', 10:00:00.001) and its Rename to 12:00:00.001 is found under 12:00:00).
@@ -1986,21 +2015,35 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                rec.borrow_mut().fields = new.clone().into();
-                let (xrec, _write_call) = self.write_call_xrec(CallKind::Rename, from_al, rec, old.clone());
+                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // Rename always runs the trigger; RunTrigger is true (docs/probes-needed.md).
+                let view = self.rename_view(rec);
                 self.table_event(&t, "onbeforerenameevent", rec, Some(&xrec), true, None)?;
                 self.run_ext_trigger(&t, "OnBeforeRename", rec, Some(&xrec))?;
                 if let Some(tr) = self.table_trigger(&t, "OnRename") {
                     self.run_trigger(t.object as usize, tr, rec, Some(&xrec))?;
                 }
                 self.run_ext_trigger(&t, "OnRename", rec, Some(&xrec))?;
+                // Names the new key (`changed_system_id.rs`).
+                // Either error leaves Rec as it was before the Rename, a trigger's writes undone too (corpus PR 2555 `SidMatrix_*`,
+                // the variable after the error).
+                let system_id = if from_al {
+                    self.changed_system_id(&t, rec)
+                } else {
+                    Ok(())
+                };
+                if let Err(e) = system_id.and(stale) {
+                    rec.borrow_mut().fields = old.clone().into();
+                    return Err(e);
+                }
+                self.before_row_write(&t, rec, None)?;
                 self.raise_deferred_auto_increment(&cx, &t, rec, &xrec, (&old_pk, &old), auto_increment_refusal)?;
                 self.blank_key_rename_raise(&t, rec, blank_key, &old)?;
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
                     rec.borrow_mut().fields = old.clone().into();
                     return self.fail_unique(&t, unique_key, &row);
                 }
@@ -2033,23 +2076,10 @@ impl Session {
                 // stamps it (corpus:"Test Record SystemId"/Record_Rename_ToTheSameKey_MovesSystemModifiedAt, corpus:"Test Record SystemId"/Initialize).
                 let same_key = ops::compare_keys(&old_pk, &Self::sql_key(rec, &t, &row))?;
                 let before_store = self.store.change_counter();
-                self.store_for(rec)?.mark_next_write(mark);
-                let outcome = if same_key {
-                    match self
-                        .store_for(rec)?
-                        .modify(&cx, &t, stored.clone())
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                    {
-                        WriteOutcome::Done => RenameOutcome::Renamed,
-                        WriteOutcome::NotFound => RenameOutcome::NotFound,
-                    }
-                } else {
-                    self.store_for(rec)?
-                        .rename(&cx, &t, &old_pk, stored.clone())
-                        .map_err(|e| Signal::unsupported(format!("{e}")))?
-                };
-                match outcome {
+                match self.store_rename(rec, &cx, &t, (&old_pk, same_key), stored, mark)? {
                     RenameOutcome::Renamed => {
+                        self.note_row_written(rec, &t);
+                        self.rename_handed_xrecs(rec, &old);
                         // A Rename of another key with nothing written before it (no trigger write) is noted as one write of the
                         // row (`table_writes_known`). Fields of other tables that relate to the table do not matter while no row
                         // follows the rename: the rows of ALT Universal, which fields of other tables relate to, are renamed this way
@@ -2068,25 +2098,7 @@ impl Session {
                             let company = rec.borrow().company.clone();
                             self.end_row_version_write(t.object, &company);
                         }
-                        // The variable's own Rename after its own Insert, in that transaction, makes the buffer's new version its own
-                        // write (record/crud/SbStaleOwnModify.al:268-298). After a Get it is not pinned: the origin
-                        // is left behind, as before.
-                        if !rec.borrow().temporary
-                            && let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005)
-                        {
-                            let mut r = rec.borrow_mut();
-                            let (was, now) = match (&old[i], &r.fields[i]) {
-                                (Value::BigInteger(a), Value::BigInteger(b)) => (*a, *b),
-                                _ => (0, 0),
-                            };
-                            if let Some(o) = r.row_origin
-                                && o.version == was
-                                && now != was
-                            {
-                                let keep = o.own_write && !o.read_in_write_tx && o.commits == self.commits;
-                                r.row_origin = keep.then_some(al_builtins::value::RowOrigin { version: now, ..o });
-                            }
-                        }
+                        self.origin_after_rename(&t, rec, &old);
                         self.note_own_rename(&t, rec, rename_note);
                         // The record itself shows no Blob value after a Rename of a temporary record; the row keeps one only when a write came
                         // after the last Insert or Modify (record/PnABlobAssignRename.al:RenameTemporary_* `A..E-rec-content`).
@@ -2141,6 +2153,7 @@ impl Session {
                             self.permissions = sets;
                             moved?;
                         }
+                        self.rename_view_back(rec, &xrec, view);
                         self.run_ext_trigger(&t, "OnAfterRename", rec, Some(&xrec))?;
                         self.table_event(&t, "onafterrenameevent", rec, Some(&xrec), true, None)?;
                         self.renamed(rec, &xrec, t.object as usize, from_al)
@@ -2189,7 +2202,8 @@ impl Session {
     ///   Insert(false, true) with an id set before; a database record by Insert(false, true) with an id set before. The
     ///   variable keeps the mark until a read of its SystemId marks the assumption (`failed_insert_id_read`).
     ///
-    /// Every other shape keeps what the variable holds (main).
+    /// Every other shape keeps what the variable holds (main). The row the variable held ends with the Insert
+    /// (`changed_system_id.rs` `HeldBeforeInsert`).
     fn null_system_id_after_failed_insert(
         &self,
         rec: &Rec,
@@ -2247,7 +2261,7 @@ impl Session {
     /// and SystemRowVersion (corpus:"LT QR Temp Timestamp"/QR_Temp_ModifyAllStamp, `shared copy insert`).
     fn init_fields(&mut self, t: &TableDef, rec: &Rec) -> al_builtins::record_fields::Fields {
         let mut fresh = self.initial_fields(t.object as usize);
-        if self.temp_never_stamps(t, rec) {
+        if self.temp_never_stamps(rec) {
             let r = rec.borrow();
             let facts = &self.engine.table_facts[t.object as usize].sql_timestamp;
             for (i, f) in t.fields.iter().enumerate() {
@@ -2268,12 +2282,12 @@ impl Session {
         let old_row_id = Some(crate::partial::row_id(t, &rec.borrow().fields));
         // Clear sets the table's globals back to their initial values (ADR-021 decision 4;
         // corpus probe TableGlobals_Clear_WhatHappensToTheGlobals).
-        self.reset_table_globals(rec);
+        self.reset_table_globals(rec)?;
         let mut r = rec.borrow_mut();
         r.fields = fresh;
+        r.row_id = None;
         r.assigned = false;
         r.fields_from_other = false;
-        r.whole_write_unmeasured = false;
         r.copied_in = false;
         r.inserted = false;
         r.filters.clear();
@@ -2286,7 +2300,7 @@ impl Session {
         r.field_descending = 0;
         r.position = None;
         // Clear sets ReadIsolation back to Default (corpus:"LT CV Read Isolation Tests"/GetterAfterRecordOperations).
-        r.read_isolation = 0;
+        r.read_isolation = Default::default();
         // Clear sets SecurityFiltering back to the value the variable was declared with, also after a SecurityFiltering(x) call.
         r.security_filtering_clear();
         // A Clear leaves the record's record of what it fetched: the fields in hand stay loaded for a later
@@ -2386,7 +2400,7 @@ impl Session {
             rec.borrow_mut().page_view = Default::default();
         }
         if let Some(Value::Record(src)) = args.first() {
-            if let Some(why) = copy_refused_mark(src) {
+            if let Some(why) = copy_refused_mark(src).filter(|why| !self.shared_views.copy_served(why, method)) {
                 return unsupported(format!("Record.{}() from a record: {why}", method.name()));
             }
         }
