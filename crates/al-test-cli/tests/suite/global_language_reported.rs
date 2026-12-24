@@ -476,8 +476,11 @@ codeunit 58321 T
     );
     refused(&o, "DanishDateTextUnderEnUsRegion");
     refused(&o, "DanishTrueWord");
-    refused(&o, "OptionWordWithDigit");
-    refused(&o, "EnumNotAMember");
+    // corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter (`M9`) and
+    // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033 (`Purple`).
+    for t in ["OptionWordWithDigit", "EnumNotAMember"] {
+        assert_eq!(get(&o, t), ("Pass", &[][..]), "{t}");
+    }
 }
 
 // Round-2 review neighbors of al-runner issue 8197 shape 1: only Record.SetFilter with the whole filter text equal to one word,
@@ -525,6 +528,8 @@ fn option_non_member_neighbors() {
     let outcome = |name: &str| get(&o, name);
     assert_eq!(outcome("Alternatives"), ("Pass", &[][..]));
     assert_eq!(outcome("NotEqual"), ("Pass", &[][..]));
+    // corpus:"LT GL Filter NonMember"/Option_NonMember_Danish1030
+    assert_eq!(outcome("Danish"), ("Pass", &[][..]));
     assert_eq!(
         outcome("Caption"),
         (
@@ -539,7 +544,7 @@ fn option_non_member_neighbors() {
             "{name}"
         );
     }
-    for name in ["LeadingBlank", "TrailingBlank", "Placeholder", "Danish"] {
+    for name in ["LeadingBlank", "TrailingBlank", "Placeholder"] {
         refused(&o, name);
     }
 }
