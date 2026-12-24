@@ -2,7 +2,8 @@
 //! ColumnFilter: after each of these calls on a new query variable, in this order, and after no other
 //! (al-runner issue 11363). Entry point: `read_after`.
 
-use al_builtins::value::{ColumnFilterCall, QueryState};
+use al_builtins::query_column_filter::ColumnFilterCall;
+use al_builtins::value::QueryState;
 use al_ir as ir;
 
 use ColumnFilterCall::{SetFilter, SetFilterBlank, SetRangeBlank, SetRangeValue};

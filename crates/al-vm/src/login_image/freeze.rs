@@ -332,7 +332,7 @@ impl<'a> Walker<'a> {
         }
         let mut plain = Vec::with_capacity(filters.len());
         for (field, state) in filters {
-            let al_builtins::value::ColumnFilterState::Set(expr, call) = state else {
+            let al_builtins::query_column_filter::ColumnFilterState::Set(expr, call) = state else {
                 return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
             };
             let f = al_builtins::filter::FieldFilter {

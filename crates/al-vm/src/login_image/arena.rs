@@ -5,7 +5,7 @@
 //! by its types.
 
 use super::plain::{Plain, PlainFilterExpr};
-use al_builtins::value::ColumnFilterCall;
+use al_builtins::query_column_filter::ColumnFilterCall;
 
 /// The number of a node: its index in [`Arena::nodes`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

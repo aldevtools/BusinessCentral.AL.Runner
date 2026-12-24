@@ -495,7 +495,7 @@ fn fill(m: &mut Maker<'_>) {
                         };
                         (
                             *field,
-                            al_builtins::value::ColumnFilterState::Set(f.filter().expr, *call),
+                            al_builtins::query_column_filter::ColumnFilterState::Set(f.filter().expr, *call),
                         )
                     })
                     .collect();

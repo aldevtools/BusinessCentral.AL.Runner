@@ -824,6 +824,8 @@ pub struct Report {
     /// `ExcelLayoutMultipleDataSheets = true`.
     #[serde(default)]
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit (al-vm `reports/dataset_limit.rs`).
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable (a `var` section of its own).
     #[serde(default)]
     pub declares_globals: bool,
@@ -1845,6 +1847,10 @@ impl Control {
     pub fn trigger(&self, name: &str) -> Option<usize> {
         self.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r)
     }
+    /// A part control without a SubPageLink, SubPageView or Provider: its part does not follow its host's row.
+    pub fn part_unlinked(&self) -> bool {
+        (self.part_link.as_ref()).is_none_or(|l| l.entries.is_empty() && l.view.is_none() && l.provider.is_none())
+    }
 }
 
 /// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
@@ -2163,7 +2169,7 @@ pub struct Slot {
     pub label: bool,
     /// A local variable declared `Record X temporary`. `ty` cannot tell it apart from a local of a `TableType = Temporary`
     /// table declared without `temporary`: both lower to a temporary record (al-sema `convert`). Read by al-vm
-    /// `temp_blob_impl_field` (assumption `base-convert-line-breaks-temporary-table-blob` measures the record without it).
+    /// `temp_blob_impl_field` (the repro of al-runner issue 9322 declares the record without it).
     #[serde(default)]
     pub declared_temporary: bool,
 }
