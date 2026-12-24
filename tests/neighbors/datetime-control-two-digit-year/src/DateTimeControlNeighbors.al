@@ -1,6 +1,6 @@
 // Shapes next to the texts a DateTime or Date control reads (assumption `testpage-typed-date-text`, corpus PR 2681). Each test
-// expects what BC 28.5 answers there, except six that expect main's answer because the change must not reach them although BC
-// does something else: Unchanged_Word, _HourAlone, _SixDigits, _TimeAfterT, _NoYear and VariantHoldingText_Time_Unchanged.
+// expects what BC 28.5 answers there, except three that expect main's answer because the change must not
+// reach them although BC does something else: Unchanged_Word, Unchanged_FirstDayWithATime and VariantHoldingText_Time_Unchanged.
 table 70340 "NB DT Row"
 {
     fields
@@ -278,45 +278,40 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure Unchanged_HourAlone()
-    begin
-        CardRefuses('02/04/27 5 PM', 'The date is not valid.');
-    end;
-
-    [Test]
-    procedure Unchanged_SixDigits()
-    begin
-        CardRefuses('020427 05:06 PM', 'The date is not valid.');
-    end;
-
-    [Test]
-    procedure Unchanged_TimeAfterT()
-    begin
-        CardRefuses('02/04/27T17:06', 'The date is not valid.');
-    end;
-
-    [Test]
-    procedure Unchanged_NoYear()
-    begin
-        CardRefuses('02/04 05:06 PM', 'The date is not valid.');
-    end;
-
-    [Test]
     procedure Unchanged_YearFirstSlashes()
     begin
         CardRefuses('2027/02/04', 'The date is not valid.');
     end;
 
     [Test]
-    procedure Regrouped_Day()
+    procedure Read_ZeroDateTime()
     begin
-        CardReads('02/004/27 05:06 PM', '2/27/0004 5:06 PM');
+        CardReads('1/1/0001 12:00 AM', '');
     end;
 
     [Test]
-    procedure Regrouped_Minute()
+    procedure Unchanged_ThreeBlanksBeforeTime()
     begin
-        CardReads('02/04/27 5:006 PM', '2/4/2027 5:00 PM');
+        CardReads('2/4/2027   5:06 PM', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure Unchanged_NarrowNoBreakSpaceBeforePm()
+    var
+        Space: Char;
+    begin
+        Space := 8239;
+        CardReads('2/4/2027 5:06' + Format(Space) + 'PM', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure Unchanged_FirstDayWithATime()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        asserterror Card.DtVarCtl.SetValue('1/1/0001 5:06 PM');
+        Contains(GetLastErrorText(), 'date');
     end;
 
     [Test]
@@ -417,30 +412,6 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure VariantHoldingText_DateTime()
-    var
-        Card: TestPage "NB DT Card";
-        Typed: Variant;
-    begin
-        OpenCard(Card);
-        Typed := '2/4/2027 5:06 PM';
-        asserterror Card.DtVarCtl.SetValue(Typed);
-        Same(GetLastErrorCode(), 'Evaluate:Conversion');
-    end;
-
-    [Test]
-    procedure VariantHoldingText_Date()
-    var
-        Card: TestPage "NB DT Card";
-        Typed: Variant;
-    begin
-        OpenCard(Card);
-        Typed := '02/04/2027';
-        asserterror Card.DateVarCtl.SetValue(Typed);
-        Same(GetLastErrorCode(), 'Evaluate:Conversion');
-    end;
-
-    [Test]
     procedure VariantHoldingText_Time_Unchanged()
     var
         Card: TestPage "NB DT Card";
@@ -475,28 +446,6 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure Language1030_TwoDigitYear()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1030);
-        Card.DtVarCtl.SetValue('02/04/27 05:06 PM');
-        Same(Card.DtVarCtl.Value(), '2/4/2027 5:06 PM');
-    end;
-
-    [Test]
-    procedure Language1030_DateYear31()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1030);
-        Card.DateVarCtl.SetValue('02/04/31');
-        Same(Card.DateVarCtl.Value(), '2/4/2031');
-    end;
-
-    [Test]
     procedure Language1030_DateYear30_Unchanged()
     var
         Card: TestPage "NB DT Card";
@@ -505,17 +454,6 @@ codeunit 70345 "NB DT Tests"
         GlobalLanguage(1030);
         Card.DateVarCtl.SetValue('02/04/30');
         Same(Card.DateVarCtl.Value(), '2/4/2030');
-    end;
-
-    [Test]
-    procedure Language1031_Refused()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('02/30/27 05:06 PM');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
     end;
 
     [Test]
@@ -626,6 +564,119 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         Card.DtVarCtl.SetValue('02/04/27 05:06 PM');
         Card.DtVarCtl.AssertEquals('2/4/2027 5:06 PM');
+    end;
+
+    // Refused by the runner, so they run last.
+
+    [Test]
+    procedure NotModelled_HourAlone()
+    begin
+        CardReads('02/04/27 5 PM', '2/4/2027 5:00 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_SixDigits()
+    begin
+        CardReads('020427 05:06 PM', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_TimeAfterT()
+    begin
+        CardReads('02/04/27T17:06', '2/4/2027 12:00 AM');
+    end;
+
+    [Test]
+    procedure NotModelled_NoYear()
+    begin
+        CardReads('02/04 05:06 PM', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 5:06 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_LetterP()
+    begin
+        CardReads('02/04/27 5:06 P', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_MixedSeparators()
+    begin
+        CardReads('02/04-27 05:06 PM', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure ThreeBlanksBeforeTime_TwoDigitYear()
+    begin
+        CardReads('2/4/27   5:06 PM', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure Regrouped_Day()
+    begin
+        CardReads('02/004/27 05:06 PM', '2/27/0004 5:06 PM');
+    end;
+
+    [Test]
+    procedure Regrouped_Minute()
+    begin
+        CardReads('02/04/27 5:006 PM', '2/4/2027 5:00 PM');
+    end;
+
+    [Test]
+    procedure VariantHoldingText_DateTime()
+    var
+        Card: TestPage "NB DT Card";
+        Typed: Variant;
+    begin
+        OpenCard(Card);
+        Typed := '2/4/2027 5:06 PM';
+        asserterror Card.DtVarCtl.SetValue(Typed);
+        Same(GetLastErrorCode(), 'Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure VariantHoldingText_Date()
+    var
+        Card: TestPage "NB DT Card";
+        Typed: Variant;
+    begin
+        OpenCard(Card);
+        Typed := '02/04/2027';
+        asserterror Card.DateVarCtl.SetValue(Typed);
+        Same(GetLastErrorCode(), 'Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure Language1030_TwoDigitYear()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        Card.DtVarCtl.SetValue('02/04/27 05:06 PM');
+        Same(Card.DtVarCtl.Value(), '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure Language1030_DateYear31()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        Card.DateVarCtl.SetValue('02/04/31');
+        Same(Card.DateVarCtl.Value(), '2/4/2031');
+    end;
+
+    [Test]
+    procedure Language1031_Refused()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('02/30/27 05:06 PM');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
     end;
 
     [RequestPageHandler]

@@ -57,6 +57,8 @@ pub struct ControlFormat {
     /// (corpus:"LT X Table Props Tests"/TableExt_ModifyClosingDates_FormatAndValidate, pages/extensions/ZModifyControls.al:290-291).
     /// Without it a closing date shows its plain day.
     pub closing_dates: bool,
+    /// The text is the one a page control shows, not a part of a caption.
+    pub shown_in_control: bool,
 }
 
 /// `2 : 2`, `0 : 5` or `3` as (min, max) places.
@@ -280,7 +282,7 @@ pub fn control_text(v: &Value, f: &ControlFormat, enum_caption: &dyn Fn(u32, i32
             let (h12, ap) = hour12(tod / 3_600_000);
             format!(
                 "{mo}/{d}/{} {h12}:{:02} {ap}",
-                typed_datetime::shown_year(y),
+                typed_datetime::shown_year(y, f),
                 tod / 60_000 % 60
             )
         }
@@ -311,7 +313,7 @@ pub fn parse_control_text(
     if matches!(ty, T::Date) && f.closing_dates && t.strip_prefix('c').is_some_and(|r| r.contains('/')) {
         return Err(ParseError::Unsupported);
     }
-    if matches!(ty, T::DateTime) && typed_datetime::read(t, f) == typed_datetime::Typed::Regrouped {
+    if matches!(ty, T::DateTime) && typed_datetime::read(t, f) == typed_datetime::Typed::NotModelled {
         return Err(ParseError::Unsupported);
     }
     parse_typed(text, t, ty, f, enum_by_text).ok_or(match ty {
@@ -435,12 +437,12 @@ fn parse_typed(
                 }
                 let mut p = t.split('/');
                 let (m, d, y) = (p.next()?, p.next()?, p.next()?);
-                let (m, d, mut yy): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
+                let (m, d, typed): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
+                let mut yy = typed;
                 if y.len() <= 2 {
                     // The century of Evaluate (corpus:"W2 Value Tests"/Date_SessionFormatTwoDigitYear_Later, `06/15/30` is
                     // 2030-06-15, and Date_SessionFormatTwoDigitYear_Earlier, `06/15/99` is 1999-06-15); 31 to 49 are the
                     // assumption `testpage-typed-date-text`.
-                    typed_datetime::note_date_century(yy);
                     yy = crate::evaluate::two_digit_year(yy);
                 }
                 if p.next().is_some()
@@ -450,6 +452,9 @@ fn parse_typed(
                     || d > crate::iso::days_in_month(yy, m)
                 {
                     return None;
+                }
+                if yy != typed {
+                    typed_datetime::note_date_century(typed);
                 }
                 Value::Date(crate::format::day_from_civil(yy, m, d), false)
             }

@@ -40,3 +40,11 @@ NB DT Tests::Date_TableField_Year31	ASSUMED testpage-typed-date-text (corpus PR 
 NB DT Tests::ClosingDates_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::RequestPage	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::AssertEquals_ComparesShownText	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::NotModelled_HourAlone	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_SixDigits	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_TimeAfterT	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_NoYear	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_LetterP	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_MixedSeparators	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::ThreeBlanksBeforeTime_TwoDigitYear	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Read_ZeroDateTime	ASSUMED testpage-typed-date-text (corpus PR 2681)

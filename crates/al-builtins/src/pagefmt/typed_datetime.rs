@@ -18,10 +18,9 @@ pub(super) enum Typed {
     NotEvaluated,
     /// `The date is not valid.`
     NotValid,
-    /// Three or more digits for a month, a day, an hour or a minute: BC groups the digits in another way
-    /// (`02/004/27` is 27 February of the year 4), which is not modelled.
-    Regrouped,
-    /// No shape the probe measures.
+    /// BC reads the text, but how is not modelled (`not_modelled`).
+    NotModelled,
+    /// None of these: the plain refusal.
     Other,
 }
 
@@ -98,53 +97,96 @@ enum Clock {
     AfternoonTwice,
 }
 
-/// The reading, and whether the text has the form the control shows (zeros in front allowed): a four-digit year between slashes
-/// and an hour from 1 to 12 with AM or PM.
+/// The reading, and whether it needs no assumption: the form the control shows (zeros in front allowed), a four-digit year between
+/// slashes and an hour from 1 to 12 with AM or PM.
 fn classify(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (date, rest) = t.split_once(' ').unwrap_or((t, ""));
     // One blank more before the time is dropped (`02/04/27  05:06 PM`).
     let time = rest.strip_prefix(' ').unwrap_or(rest);
-    if regrouped(date, time) {
-        return (Typed::Regrouped, false);
-    }
     let clock = if time.is_empty() {
         Some((Clock::Is(0), false))
     } else {
         clock(time)
     };
     let (Some((day, year_as_shown)), Some((clock, clock_as_shown))) = (day(date, f), clock) else {
-        return (Typed::Other, false);
+        return match shown_form_with_other_blanks(date, rest, f) {
+            Some(v) => (Typed::Value(v), true),
+            None if not_modelled(date, rest) => (Typed::NotModelled, false),
+            None => (Typed::Other, false),
+        };
     };
     let typed = match (day, clock) {
         (Day::DoesNotExist, _) | (_, Clock::DoesNotExist) => Typed::NotEvaluated,
         (_, Clock::AfternoonTwice) => Typed::NotValid,
         // The first moment of the calendar is the undefined DateTime (`1/1/0001 12:00 AM`).
-        (Day::Is(1), Clock::Is(0)) => Typed::Value(0),
-        (Day::Is(day), Clock::Is(ms)) => Typed::Value(i64::from(day - 1) * 86_400_000 + ms + 1),
+        (Day::Is(1), Clock::Is(0)) => return (Typed::Value(0), false),
+        (Day::Is(day), Clock::Is(ms)) => Typed::Value(moment(day, ms)),
     };
     (typed, year_as_shown && clock_as_shown && rest.len() == time.len())
 }
 
-fn digits(s: &str, lens: std::ops::RangeInclusive<usize>) -> bool {
-    lens.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+/// `Value::DateTime` of `ms` milliseconds after the midnight of `day`.
+fn moment(day: i32, ms: i64) -> i64 {
+    i64::from(day - 1) * 86_400_000 + ms + 1
 }
 
-/// Three or more digits for the month, the day, the hour or a later part of the time, or seven or more for the year, in a text
-/// that would name a day and a 12-hour time if zeros in front did not count.
-fn regrouped(date: &str, time: &str) -> bool {
-    let number = |s: &str| digits(s, 1..=9).then(|| s.parse::<u32>().ok()).flatten();
-    let parts: Vec<&str> = date.split('/').collect();
-    let [m, d, y] = parts.as_slice() else {
-        return false;
+/// The form the control shows with blanks the probe has no cell for: three or more before the time, or a narrow no-break space
+/// before AM or PM, as `Format` writes it.
+fn shown_form_with_other_blanks(date: &str, time: &str, f: &ControlFormat) -> Option<i64> {
+    let ms = super::parse_time(time.trim()).filter(|_| !has_long_group(time))?;
+    match day(date, f)? {
+        (Day::Is(day), true) => Some(moment(day, ms)),
+        _ => None,
+    }
+}
+
+/// Whether BC reads the text in a way that is not modelled (corpus-pr2681:"TP DateTime Text More Tests"):
+/// - three or more digits for the month, the day, the hour or a later part of the time, or seven or more for the year: the digits are
+///   grouped in another way (`02/004/27` is 27 February of the year 4);
+/// - an hour alone (`5`, `5 PM`), or A or P for AM or PM; a time after T, which is dropped (`02/04/27T17:06`);
+/// - six digits, two different separators or no year in the date.
+///
+/// And a two-digit year with blanks of `shown_form_with_other_blanks`, which no cell measures.
+fn not_modelled(date: &str, time: &str) -> bool {
+    let date = date.split_once(['T', 't']).map_or(date, |(d, _)| d);
+    let parts: Vec<&str> = date.split(['/', '-', '.']).collect();
+    let mut separators = date.chars().filter(|c| !c.is_ascii_digit());
+    let first = separators.next();
+    let slashes_or_mixed = first == Some('/') || separators.any(|c| Some(c) != first);
+    let names_a_day = match parts.as_slice() {
+        [ymd] => ymd.len() == 6,
+        [m, d] | [m, d, _] => slashes_or_mixed && in_range(m, 1..=12) && in_range(d, 1..=31),
+        _ => false,
     };
-    let named = number(m).is_some_and(|m| (1..=12).contains(&m))
-        && number(d).is_some_and(|d| (1..=31).contains(&d))
-        && digits(y, 1..=usize::MAX);
-    let clock = &time[..time
-        .find(|c: char| !c.is_ascii_digit() && c != ':')
-        .unwrap_or(time.len())];
-    named
-        && (m.len() > 2 || d.len() > 2 || y.len() > 6 || (clock.contains(':') && clock.split(':').any(|p| p.len() > 2)))
+    names_a_day && parts.iter().all(|p| digits(p, 1..=usize::MAX)) && (time.is_empty() || names_a_time(time.trim()))
+}
+
+/// Zeros in front do not count.
+fn in_range(s: &str, range: std::ops::RangeInclusive<u32>) -> bool {
+    s.parse().is_ok_and(|n| range.contains(&n))
+}
+
+/// Hours, minutes and seconds, or an hour alone, with nothing, A, P, AM or PM after them.
+fn names_a_time(time: &str) -> bool {
+    let (clock, rest) = time.split_at(
+        time.find(|c: char| !c.is_ascii_digit() && c != ':')
+            .unwrap_or(time.len()),
+    );
+    let hours = match rest.trim_matches([' ', '\u{202f}']).to_ascii_uppercase().as_str() {
+        "" => 0..=23,
+        "A" | "P" | "AM" | "PM" => 0..=12,
+        _ => return false,
+    };
+    let mut parts = clock.split(':');
+    parts.next().is_some_and(|h| in_range(h, hours)) && parts.all(|p| in_range(p, 0..=59))
+}
+
+fn has_long_group(time: &str) -> bool {
+    time.split(|c: char| !c.is_ascii_digit()).any(|g| g.len() > 2)
+}
+
+fn digits(s: &str, lens: std::ops::RangeInclusive<usize>) -> bool {
+    lens.contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The day of a date text, and whether its year has four digits between slashes. `None`: no measured shape.
@@ -235,11 +277,13 @@ fn clock(time: &str) -> Option<(Clock, bool)> {
     Some((Clock::Is(((hour * 60 + m) * 60 + s) * 1000 + ms), shown_form))
 }
 
-/// The year of a DateTime as a control shows it: four digits, zeros in front (`2/4/0027 5:06 PM`).
-pub(super) fn shown_year(y: i32) -> String {
-    if y < 1000 {
-        assume(Assumption::TestPageTypedDateText);
+/// The year of a DateTime: a control shows four digits, zeros in front (`2/4/0027 5:06 PM`); other texts, such as a page caption, are
+/// not measured and have the plain number.
+pub(super) fn shown_year(y: i32, f: &ControlFormat) -> String {
+    if y >= 1000 || !f.shown_in_control {
+        return y.to_string();
     }
+    assume(Assumption::TestPageTypedDateText);
     format!("{y:04}")
 }
 
@@ -287,35 +331,64 @@ mod tests {
         }
     }
 
-    /// The shapes the probe does not measure or that BC groups in another way: no value.
     #[test]
-    fn texts_outside_the_measured_shapes_give_no_value() {
-        for (text, want) in [
-            ("02/004/27 05:06 PM", "Regrouped"),
-            ("002/04/27 05:06 PM", "Regrouped"),
-            ("02/04/27 005:06 PM", "Regrouped"),
-            ("2/4/27 5:006 PM", "Regrouped"),
-            ("02/04/1202700 05:06 PM", "Regrouped"),
-            ("2027/02/04 05:06 PM", "Other"),
-            ("02 04 27 05:06 PM", "Other"),
-            ("020427 05:06 PM", "Other"),
-            ("02/04-27 05:06 PM", "Other"),
-            ("02/04 05:06 PM", "Other"),
-            ("02/04/27 5", "Other"),
-            ("02/04/27 5 PM", "Other"),
-            ("02/04/27 5:06 P", "Other"),
-            ("02/04/27T17:06", "Other"),
-            ("02/04/27 5:06:07.12 PM", "Other"),
-            ("02/04/27   5:06 PM", "Other"),
-            ("02/04/27 13:60 PM", "Other"),
-            ("2-4-7 5:06 PM", "Other"),
-            ("+2/4/27 5:06 PM", "Other"),
-            ("noon", "Other"),
-            ("é 5:06 PM", "Other"),
-            ("02/04/27 5é", "Other"),
+    fn texts_bc_reads_in_a_way_not_modelled_are_kept_apart_from_other_texts() {
+        for text in [
+            "02/004/27 05:06 PM",
+            "002/04/27 05:06 PM",
+            "02/04/27 005:06 PM",
+            "2/4/27 5:006 PM",
+            "2/4/2027 5:006 PM",
+            "02/04/1202700 05:06 PM",
+            "020427 05:06 PM",
+            "02/04-27 05:06 PM",
+            "02/04 05:06 PM",
+            "02/04/27 5",
+            "02/04/27 5 PM",
+            "02/04/27 5:06 P",
+            "02/04/27T17:06",
+            "02/04/27   5:06 PM",
+            "2/4/27 5:06\u{202f}PM",
         ] {
-            assert_eq!(stored(text), want, "{text}");
+            assert_eq!(stored(text), "NotModelled", "{text}");
         }
+        for text in [
+            "2027/02/04 05:06 PM",
+            "2027-2-4 17:06",
+            "2026-03-04T17:06:00Z",
+            "02 04 27 05:06 PM",
+            "05:06 PM",
+            "2-4-7 5:06 PM",
+            "02/04/27 13:60 PM",
+            "02/04/27 5:06:07.12 PM",
+            "+2/4/27 5:06 PM",
+            "02/04/27 noon",
+            "noon",
+            "é 5:06 PM",
+            "02/04/27 5é",
+        ] {
+            assert_eq!(stored(text), "Other", "{text}");
+        }
+    }
+
+    /// Main read these; the probe has no cell for the blanks.
+    #[test]
+    fn the_shown_form_with_other_blanks_is_read_without_the_assumption() {
+        for text in ["2/4/2027 5:06\u{202f}PM", "2/4/2027   5:06 PM"] {
+            assert_eq!(stored(text), "2027-02-04 17:06:00.000", "{text}");
+            assert!(classify(text, &f()).1, "{text}");
+        }
+        assert_eq!(classify("1/1/0001 12:00 AM", &f()), (Typed::Value(0), false));
+    }
+
+    #[test]
+    fn only_a_control_pads_the_year() {
+        let control = ControlFormat {
+            shown_in_control: true,
+            ..Default::default()
+        };
+        assert_eq!(shown_year(27, &control), "0027");
+        assert_eq!(shown_year(27, &ControlFormat::default()), "27");
     }
 
     #[test]
