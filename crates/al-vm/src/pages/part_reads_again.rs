@@ -51,8 +51,8 @@ pub(super) struct ValidateStart {
     pub(super) mark: WriteLogMark,
     /// The fields of the record of the page whose control is set (empty without a source table).
     host_row: Vec<Value>,
-    /// The blank line (xRec) of a part that stands on its new row.
-    pub(super) new_line: Option<Vec<Value>>,
+    /// A part that stands on its new row (`part_new_row_update.rs`).
+    pub(super) new_line: Option<super::part_new_row_update::NewLineStart>,
 }
 
 /// Why one part reads again after the validate.
@@ -247,11 +247,10 @@ impl Session {
         } else {
             Vec::new()
         };
-        let new_row = st.borrow().draft && st.borrow().host.is_some();
         Ok(ValidateStart {
             mark: self.tx.write_log_mark(),
             host_row,
-            new_line: new_row.then(|| self.page_xrec_fields(st)),
+            new_line: self.new_line_start(st),
         })
     }
 

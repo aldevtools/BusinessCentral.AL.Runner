@@ -3,15 +3,27 @@
 //! `host_after_part_update` (parts.rs). Pins: corpus:"LT QJ Part Propagation Tests" QL_*_NewPartRow_* and QN_*_NewPartRow_*; the
 //! other shapes: assumption `new-part-row-update` (open corpus pull request 2710, `NPR Tests`, 81 cells).
 
+use super::pinned_shape::{TestCall, TreeCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
+
+/// A part on its new row when the SetValue began.
+pub(super) struct NewLineStart {
+    /// The blank line as it was set up (xRec).
+    pub line: Vec<Value>,
+    /// The host's row as the host read it. The insert of the part's row reads the host's stored row into the host's page without
+    /// its triggers (draft.rs), so the host's xRec tells nothing after `CurrPage.Update(true)`.
+    pub host_read: Vec<Value>,
+}
 
 /// What the refresh of a part's new row is decided by.
 pub(super) struct NewRowUpdate {
-    /// The blank line as it was set up (xRec) when the SetValue began.
-    pub new_line: Vec<Value>,
-    /// The typed row is stored now (`CurrPage.Update(true)` inserted it).
+    pub start: NewLineStart,
+    /// `CurrPage.Update(true)`, not `Update(false)`; an `Update(false)` in the OnInsertRecord it runs changes nothing.
+    pub saves: bool,
+    /// The typed row is stored now.
     pub stored: bool,
     /// UpdatePropagation = Both.
     pub both: bool,
@@ -20,11 +32,34 @@ pub(super) struct NewRowUpdate {
 }
 
 impl Session {
+    /// The new row the part `st` stands on, `None` for a stored row and for a page that is no part.
+    pub(super) fn new_line_start(&self, st: &St) -> Option<NewLineStart> {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())?;
+        st.borrow().draft.then(|| NewLineStart {
+            line: self.page_xrec_fields(st),
+            host_read: self.page_xrec_fields(&host),
+        })
+    }
+
+    /// `CurrPage.Update(true)` in a control's OnValidate inserts a new line only page code changed (the control shows a page
+    /// variable) on a Card host as on the Document host `new_row_part_pinned` pins (`NPR Tests` Card_Var_*).
+    pub(super) fn update_saves_code_changed_line(&self, st: &St) -> bool {
+        let measured = st.borrow().control_onvalidate.is_some() && self.new_row_part_on(st, &PageType::Card);
+        if measured {
+            assume(Assumption::NewPartRowUpdate);
+        }
+        measured
+    }
+
     /// The host reads its row before the part with Both, and after it without Both when its stored row changed. The part stays on a
     /// row the update stored, keeps a typed row that is not stored with Both (it reads nothing), and drops it without Both: it reads
     /// its rows from the first and comes back to a blank line. The host page type (Card, Document, ListPlus) changes nothing.
     /// `None`: not a shape of this rule, the caller goes on.
     pub(super) fn new_part_row_update(&mut self, st: &St, host: &St, u: NewRowUpdate) -> Result<Option<bool>, Signal> {
+        // A row the part's code stored itself before `Update(false)`.
+        if u.stored && !u.saves {
+            return Ok(None);
+        }
         let page_type = self.engine.object_facts[host.borrow().object as usize].page_type.clone();
         let host_ok = matches!(page_type, Some(PageType::Card | PageType::Document | PageType::ListPlus)) && !self.is_list(host);
         if u.both && !u.stored {
@@ -35,7 +70,7 @@ impl Session {
                 assume(Assumption::NewPartRowUpdate);
             }
             st.borrow_mut().refresh.cancel();
-            self.host_reads_alone(host)?;
+            self.host_reads_alone(host, u.start.host_read)?;
             return Ok(Some(true));
         }
         let rec = self.page_rec(st);
@@ -70,11 +105,21 @@ impl Session {
                 && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed)
         };
         if !pinned {
+            if u.saves && !u.stored {
+                return unsupported(
+                    "a part's CurrPage.Update(true) on a new part row that stored no row, UpdatePropagation not Both (not pinned)",
+                );
+            }
             assume(Assumption::NewPartRowUpdate);
         }
         st.borrow_mut().refresh.cancel();
         if u.both {
-            self.host_reads_alone(host)?;
+            self.host_reads_alone(host, u.start.host_read.clone())?;
+        }
+        if !u.stored {
+            // The dropped line is gone with the row it was started below: the next one stands after the last row
+            // (`NPR Tests` 2Rows_UpdateFalse `close stored = 10000 20000 30000`).
+            st.borrow_mut().take_after_new();
         }
         if rows.is_empty() {
             for _ in 0..3 {
@@ -84,26 +129,48 @@ impl Session {
             {
                 let mut p = st.borrow_mut();
                 (p.draft, p.dirty, p.cursor) = (false, false, Cursor::Row);
-                p.agr_xrec = Some(u.new_line);
+                p.agr_xrec = Some(u.start.line);
             }
             if !u.stored {
                 self.read_refilled_row(st, &rec, &rows[0])?;
             }
             self.read_part_rows_around(st, &rows, at)?;
             if !u.stored {
-                // OnNewRecord sees the last row of the view as xRec, as after `New()`.
-                self.set_xrec_fields(st, rows[rows.len() - 1].clone());
+                // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row
+                // as xRec, as after `New()`.
+                let last = rows[rows.len() - 1].clone();
+                rec.borrow_mut().fields = last.clone().into();
+                self.set_xrec_fields(st, last);
                 self.land_on_new_line(st)?;
             }
         }
         if !u.both && u.host_changed {
-            self.host_reads_alone(host)?;
+            if u.stored && Self::first_update_in_modal_host(&host.borrow()) {
+                host.borrow_mut().agcr_xrec = None;
+            }
+            self.host_reads_alone(host, u.start.host_read)?;
         }
         Ok(Some(true))
     }
 
-    /// The host reads its row again without its parts, its triggers seeing the row read before as xRec.
-    fn host_reads_alone(&mut self, host: &St) -> Result<(), Signal> {
+    /// The host is the page of a `Page.RunModal(Id, Rec)` whose handler called only `New()` on the part and typed one value there:
+    /// the host's OnAfterGetCurrRecord then sees a blank xRec, not the row it read at the open (`NPR Tests` *_RunModal_HostChanged
+    /// `H.AGR(t=2 x.t=1) H.AGCR(t=2 x.t=0)`; opened by the test it sees that row). A later update there is not measured.
+    fn first_update_in_modal_host(host: &PageState) -> bool {
+        host.static_run_modal_with_record()
+            && !host.tree_calls_unknown
+            && matches!(
+                host.tree_calls.as_slice(),
+                [
+                    TreeCall { part: Some(new), call: TestCall::Page(PageMethod::New), .. },
+                    TreeCall { part: Some(typed), call: TestCall::Write(_), .. },
+                ] if new == typed
+            )
+    }
+
+    /// The host reads its row again without its parts, its triggers seeing the row read before (`read`) as xRec.
+    fn host_reads_alone(&mut self, host: &St, read: Vec<Value>) -> Result<(), Signal> {
+        self.set_xrec_fields(host, read);
         host.borrow_mut().refresh.ask_host_reread(true);
         let r = self.run_refresh(host);
         host.borrow_mut().refresh.host_reread_done();

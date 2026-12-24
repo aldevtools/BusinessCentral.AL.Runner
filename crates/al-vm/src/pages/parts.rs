@@ -2,7 +2,7 @@
 //! (the `TestPart` handle is that child's `Value::TestPage`). The child opens right after the
 //! host's OnOpenPage, and its rows follow the host's current row through `SubPageLink`.
 
-use super::part_new_row_update::NewRowUpdate;
+use super::part_new_row_update::{NewLineStart, NewRowUpdate};
 use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
 use super::part_reload_reads::Reread;
@@ -1697,7 +1697,7 @@ impl Session {
     /// pages/parts/QjPartPropagation.al:508 (QJ_Both_), :545 (QJ_SubPart_) and :582 (QJ_Default_PartModifiesHost_
     /// ThenHostSave `log-part-edit`). A part that stood on its new row: `part_new_row_update.rs`.
     /// Returns whether the part's own refresh was done here.
-    pub(super) fn host_after_part_update(&mut self, st: &St, new_line: Option<Vec<Value>>) -> Result<bool, Signal> {
+    pub(super) fn host_after_part_update(&mut self, st: &St, new_line: Option<NewLineStart>) -> Result<bool, Signal> {
         let Some((host, c)) = st
             .borrow()
             .host
@@ -1730,8 +1730,8 @@ impl Session {
         let Some(stored) = self.stored_row(&hrec)? else {
             return Ok(false);
         };
-        let read = self.page_xrec_fields(&host);
-        let host_changed = !Self::same_values(&stored, &read);
+        let host_read = self.page_xrec_fields(&host);
+        let host_changed = !Self::same_values(&stored, &host_read);
         if host_changed && host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
@@ -1740,13 +1740,19 @@ impl Session {
         let prec = self.page_rec(st);
         let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         // A part that stood on its new row (`part_new_row_update.rs`).
-        let new_line = new_line.or_else(|| (!part_stored).then(|| self.page_xrec_fields(st)));
-        if let Some(new_line) = new_line.filter(|_| !host.borrow().dirty) {
+        let start = new_line.or_else(|| {
+            (!part_stored).then(|| NewLineStart {
+                line: self.page_xrec_fields(st),
+                host_read,
+            })
+        });
+        if let Some(start) = start.filter(|_| !host.borrow().dirty) {
             let update = NewRowUpdate {
-                new_line,
+                host_changed: !Self::same_values(&stored, &start.host_read),
+                start,
+                saves: st.borrow().saved_by_update,
                 stored: part_stored,
                 both,
-                host_changed,
             };
             if let Some(done) = self.new_part_row_update(st, &host, update)? {
                 return Ok(done);
@@ -1952,6 +1958,11 @@ impl Session {
 
     /// The page is a ListPart shown in a Document page.
     pub(super) fn list_part_on_document_host(&self, st: &St) -> bool {
+        self.list_part_on_host(st, &al_ir::PageType::Document)
+    }
+
+    /// The page is a ListPart shown in a page of type `host_type`.
+    pub(super) fn list_part_on_host(&self, st: &St, host_type: &al_ir::PageType) -> bool {
         let engine = self.engine();
         let own = &engine.object_facts[st.borrow().object as usize].page_type;
         matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
@@ -1961,7 +1972,7 @@ impl Session {
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
                 .is_some_and(|h| {
-                    engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
+                    engine.object_facts[h.borrow().object as usize].page_type.as_ref() == Some(host_type)
                 })
     }
 
