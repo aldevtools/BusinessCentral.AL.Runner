@@ -5,9 +5,10 @@
 //!
 //! Entry points: `Blank`, `ControlFormat`, `parse_decimal_places`, `parse_precision`.
 
+mod other_datetime;
 mod typed_datetime;
 
-pub use typed_datetime::{AssumedDateText, assumed as assumed_date_text, refusal as datetime_refusal};
+pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
 
 use crate::describe::Describe;
 use crate::value::Value;
@@ -53,12 +54,21 @@ pub struct ControlFormat {
     pub work_date: Option<i32>,
     /// Today's date as a day number, for the shorthand `t` (corpus:"W5 WorkDate Tests").
     pub today: Option<i32>,
+    /// The GlobalLanguage in which a Date or DateTime control reads a typed text. `None` is 1033.
+    pub language: Option<i32>,
     /// `ClosingDates = true` on the control or the source field: a closing date shows as `C12/31/2025`
     /// (corpus:"LT X Table Props Tests"/TableExt_ModifyClosingDates_FormatAndValidate, pages/extensions/ZModifyControls.al:290-291).
     /// Without it a closing date shows its plain day.
     pub closing_dates: bool,
     /// The text is the one a page control shows, not a part of a caption.
     pub shown_in_control: bool,
+}
+
+impl ControlFormat {
+    /// Whether the probe of the assumption `testpage-typed-date-text` has cells for the language.
+    fn typed_date_language_measured(&self) -> bool {
+        matches!(self.language, None | Some(1033 | 1031))
+    }
 }
 
 /// `2 : 2`, `0 : 5` or `3` as (min, max) places.
@@ -313,6 +323,13 @@ pub fn parse_control_text(
     if matches!(ty, T::Date) && f.closing_dates && t.strip_prefix('c').is_some_and(|r| r.contains('/')) {
         return Err(ParseError::Unsupported);
     }
+    // The century of the years 31 to 49 is measured under 1033 and 1031 only.
+    if matches!(ty, T::Date)
+        && !f.typed_date_language_measured()
+        && month_first_date(t).is_some_and(|(_, assumed)| assumed)
+    {
+        return Err(ParseError::Unsupported);
+    }
     if matches!(ty, T::DateTime) && typed_datetime::read(t, f) == typed_datetime::Typed::NotModelled {
         return Err(ParseError::Unsupported);
     }
@@ -372,13 +389,7 @@ fn first_and_last_8(chars: &[char]) -> String {
 fn month_first_date(t: &str) -> Option<(i32, bool)> {
     let mut p = t.split('/');
     let (m, d, y) = (p.next()?, p.next()?, p.next()?);
-    let (m, d, typed): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
-    let two_digits = y.len() <= 2;
-    let year = if two_digits {
-        crate::evaluate::two_digit_year(typed)
-    } else {
-        typed
-    };
+    let (m, d, year): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, typed_datetime::year_of(y)?);
     if p.next().is_some()
         || !(1..=12).contains(&m)
         || !(1..=9999).contains(&year)
@@ -389,7 +400,7 @@ fn month_first_date(t: &str) -> Option<(i32, bool)> {
     }
     Some((
         crate::format::day_from_civil(year, m, d),
-        two_digits && (31..50).contains(&typed),
+        y.len() <= 2 && (2031..2050).contains(&year),
     ))
 }
 

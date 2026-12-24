@@ -672,6 +672,254 @@ codeunit 70345 "NB DT Tests"
         CardRefuses('02/04/2027 13:00:00 PM', 'Your entry of ''02/04/20...00:00 PM''');
     end;
 
+    [Test]
+    procedure Refused_Word()
+    begin
+        CardRefuses('noon', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_WordAfterDate()
+    begin
+        CardRefuses('02/04/27 noon', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_LetterPWithoutDate()
+    begin
+        CardRefuses('5:06 P', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_HourPWithoutDate()
+    begin
+        CardRefuses('5 P', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Language1031_Refused()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('02/30/27 05:06 PM');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_Word_t()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('t');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_Word_today()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('today');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_Word_w()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('w');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_Word_workdate()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('workdate');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_TimeWithoutDate()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('05:06 PM');
+        Contains(GetLastErrorText(), 'Das Datum ist ungültig.');
+    end;
+
+    [Test]
+    procedure Refused_NoYear_BadMonth()
+    begin
+        CardRefuses('13/04', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_NoYear_BadDay()
+    begin
+        CardRefuses('2/32', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_DayAlone0()
+    begin
+        CardRefuses('0', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_DayAlone32()
+    begin
+        CardRefuses('32', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_DayAlone45()
+    begin
+        CardRefuses('45', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_BadMonth_HourAlone()
+    begin
+        CardRefuses('13/04/27 5 PM', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_BadDay_PmHour13Alone()
+    begin
+        CardRefuses('02/30/27 13 PM', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_Hour24Alone()
+    begin
+        CardRefuses('02/04/27 24', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_BadDay_TimeAfterT()
+    begin
+        CardRefuses('02/30/27T17:06', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_SixDigits_BadDay()
+    begin
+        CardRefuses('023027', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_DateWord_PmHour13()
+    begin
+        CardRefuses('t 13:00 PM', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_DateWord_Word()
+    begin
+        CardRefuses('t noon', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_SymbolFirst()
+    begin
+        CardRefuses('?', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure Refused_ClosingLetter()
+    begin
+        CardRefuses('c', 'Cannot specify a closing date.');
+    end;
+
+    [Test]
+    procedure Refused_ZerosBeforeYear()
+    begin
+        CardRefuses('2/4/02027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_ClockWithoutDate()
+    begin
+        CardRefuses('17:06', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_NoYear_Hour24()
+    begin
+        CardRefuses('2/4 24', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_MonthName()
+    begin
+        CardRefuses('4 Feb 2027', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_YearInFront()
+    begin
+        CardRefuses('2027.02.04', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Language1031_Word_noon()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('noon');
+        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure Language1031_ClosingLetter()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('u');
+        Contains(GetLastErrorText(), 'Hier kann kein Ultimodatum angegeben werden.');
+    end;
+
+    [Test]
+    procedure Language1030_Word_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        asserterror Card.DtVarCtl.SetValue('noon');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Language1030_TimeWithoutDate_Unchanged()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        asserterror Card.DtVarCtl.SetValue('05:06 PM');
+        Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
     // Refused by the runner, so they run last.
 
     [Test]
@@ -695,7 +943,7 @@ codeunit 70345 "NB DT Tests"
     [Test]
     procedure NotModelled_NoYear()
     begin
-        CardReads('02/04 05:06 PM', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 5:06 PM');
+        CardReads('02/04 05:06 PM', '2/4/' + Format(Date2DMY(WorkDate(), 3)) + ' 5:06 PM');
     end;
 
     [Test]
@@ -775,26 +1023,15 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure Language1031_Refused()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('02/30/27 05:06 PM');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
-    end;
-
-    [Test]
     procedure NotModelled_NoYear_Dash()
     begin
-        CardReads('02-04', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 12:00 AM');
+        CardReads('02-04', '2/4/' + Format(Date2DMY(WorkDate(), 3)) + ' 12:00 AM');
     end;
 
     [Test]
     procedure NotModelled_NoYear_Dot()
     begin
-        CardReads('02.04 05:06 PM', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 5:06 PM');
+        CardReads('02.04 05:06 PM', '2/4/' + Format(Date2DMY(WorkDate(), 3)) + ' 5:06 PM');
     end;
 
     [Test]
@@ -828,83 +1065,15 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure NotModelled_LetterPWithoutDate()
-    begin
-        CardRefuses('5:06 P', 'can''t be evaluated into type DateTime.');
-    end;
-
-    [Test]
-    procedure NotModelled_HourPWithoutDate()
-    begin
-        CardRefuses('5 P', 'can''t be evaluated into type DateTime.');
-    end;
-
-    [Test]
     procedure NotModelled_DayAlone()
     begin
-        CardReads('5', Format(Date2DMY(Today(), 2)) + '/5/' + Format(Date2DMY(Today(), 3)) + ' 12:00 AM');
+        CardReads('5', Format(Date2DMY(WorkDate(), 2)) + '/5/' + Format(Date2DMY(WorkDate(), 3)) + ' 12:00 AM');
     end;
 
     [Test]
     procedure NotModelled_HourAlone_WordT()
     begin
         CardReads('t 5 PM', Format(Today(), 0, '<Month>/<Day>/<Year4>') + ' 5:00 PM');
-    end;
-
-    [Test]
-    procedure Language1031_Word_t()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('t');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
-    end;
-
-    [Test]
-    procedure Language1031_Word_today()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('today');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
-    end;
-
-    [Test]
-    procedure Language1031_Word_w()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('w');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
-    end;
-
-    [Test]
-    procedure Language1031_Word_workdate()
-    var
-        Card: TestPage "NB DT Card";
-    begin
-        OpenCard(Card);
-        GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('workdate');
-        Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
-    end;
-
-    [Test]
-    procedure NotModelled_Word()
-    begin
-        CardRefuses('noon', 'can''t be evaluated into type DateTime.');
-    end;
-
-    [Test]
-    procedure NotModelled_WordAfterDate()
-    begin
-        CardRefuses('02/04/27 noon', 'can''t be evaluated into type DateTime.');
     end;
 
     [Test]
@@ -922,18 +1091,41 @@ codeunit 70345 "NB DT Tests"
     [Test]
     procedure NotModelled_NoYear_FourDigitsTime()
     begin
-        CardReads('02/04 1706', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 5:06 PM');
+        CardReads('02/04 1706', '2/4/' + Format(Date2DMY(WorkDate(), 3)) + ' 5:06 PM');
     end;
 
     [Test]
-    procedure Language1031_TimeWithoutDate()
+    procedure NotModelled_DateWordCutShort()
+    begin
+        CardReads('tod', Format(Today(), 0, '<Month>/<Day>/<Year4>') + ' 12:00 AM');
+    end;
+
+    [Test]
+    procedure NotModelled_ClockAsDate()
+    begin
+        CardReads('5:06', '5/6/' + Format(Date2DMY(WorkDate(), 3)) + ' 12:00 AM');
+    end;
+
+    [Test]
+    procedure Language1030_DayThatDoesNotExist()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        asserterror Card.DtVarCtl.SetValue('02/30/27 05:06 PM');
+        Contains(GetLastErrorText(), '');
+    end;
+
+    [Test]
+    procedure Language1031_Word_h()
     var
         Card: TestPage "NB DT Card";
     begin
         OpenCard(Card);
         GlobalLanguage(1031);
-        asserterror Card.DtVarCtl.SetValue('05:06 PM');
-        Contains(GetLastErrorText(), 'Das Datum ist ungültig.');
+        Card.DtVarCtl.SetValue('h');
+        Same(Card.DtVarCtl.Value(), Format(Today(), 0, '<Month>/<Day>/<Year4>') + ' 12:00 AM');
     end;
 
     [RequestPageHandler]

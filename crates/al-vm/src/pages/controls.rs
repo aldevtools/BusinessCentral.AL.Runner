@@ -436,6 +436,7 @@ impl Session {
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
             today: Some(self.today_day_number()),
+            language: Some(self.global_language()),
             ..self.control_format(st, idx)?
         };
         let mut arg = args.first().cloned().unwrap_or(Value::Null);
@@ -446,7 +447,7 @@ impl Session {
         if from_variant && matches!(ty, RtType::Enum(_) | RtType::Option(_)) {
             self.variant_choice_text(st, idx, &ty, &mut arg)?;
         }
-        self.typed_date_entry(&ty, &arg, from_variant, &fmt)?;
+        self.typed_date_entry(&ty, &arg, from_variant)?;
         // An Integer on an Enum control selects the value of that ordinal, also when its caption is blank (all spaces), although
         // that caption trims to '' and the empty text is refused: on a card with a row, for a control bound to a table field
         // and one bound to a page variable (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank
