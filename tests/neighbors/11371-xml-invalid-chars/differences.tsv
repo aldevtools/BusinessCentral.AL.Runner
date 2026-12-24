@@ -41,7 +41,7 @@ NB XI AfterStop::Kept_Utf8OutStream	PINNED corpus:"Xml Invalid Chars Paths"/Elem
 NB XI AfterStop::Kept_WriteOfByte	ASSUMED xml-invalid-chars
 NB XI AfterStop::Kept_AfterWriteText	ASSUMED xml-write-to-after-stop
 NB XI AfterStop::Kept_CopyFromReadStream	ASSUMED xml-invalid-chars
-NB XI AfterStop::Kept_CopyAfterMeasuredWriter	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::Kept_CopyAfterMeasuredWriter	ASSUMED copystream-cuts-blob,xml-write-to-after-stop
 NB XI NextWrite::NewOutStream_XmlWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
 NB XI NextWrite::NewOutStream_Copies	ASSUMED copystream-same-blob-doubles,xml-invalid-chars,xml-write-to-after-stop
 NB XI NextWrite::NewOutStream_OtherWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
