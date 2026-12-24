@@ -147,6 +147,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
+- `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
@@ -323,6 +324,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
 - `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
+- `write_reach.rs`: Tables a static reach writes. Entry: `tables_written`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
 - `company_open_marks.rs`: Install marks of the company-open step. Entry: `Followed::finish`.
@@ -399,6 +401,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
+- `setup_ask_left.rs`: Whether an ask of the database event setup left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
@@ -409,7 +412,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
-- `pages/` (185 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `pages/closed_on_no_row.rs`: A page variable's page closed on no row. Entry: `selection_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
@@ -445,7 +448,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
-- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
+- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/open_branch.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
 - `profile_ops.rs`: Record operations per statement and shape. Entry: `OpStat`.
