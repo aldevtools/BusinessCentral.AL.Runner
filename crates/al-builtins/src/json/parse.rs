@@ -24,6 +24,8 @@ pub(super) struct Parser<'a> {
     pub(super) arrays_outside_members: usize,
     /// The zero bytes a stream's strings kept where a clean corpus case pins them (`keeps_raw_control`).
     pub(super) zeros_pinned: usize,
+    /// A stream that holds a zero byte: `blank`, `keeps_raw_control` and `tolerated` read it (`Assumption::JsonStreamZeroByte`).
+    pub(super) zero_stream: bool,
     /// Set when a string kept a character that was measured only in a text that is one JSON document from end to end.
     pub(super) whole_document_only: bool,
     /// Who reads the text: what a string may hold raw and where a form feed is a blank were measured per reader.
@@ -79,7 +81,7 @@ impl Parser<'_> {
     /// Whether `b` separates tokens. A zero byte does so in a stream only (`parse_at`): it ends a number and breaks a
     /// word, a sign or an escape it stands inside, because none of those readers takes it.
     fn blank(&self, b: u8) -> bool {
-        matches!(b, b' ' | b'\t' | b'\n' | b'\r') || b == 0 && self.reader == Reader::ReadFromStream
+        matches!(b, b' ' | b'\t' | b'\n' | b'\r') || b == 0 && self.zero_stream
     }
     /// Blanks and `/* */` comments (corpus:"LT JsT ReadFrom"/ObjectReadFromErrors `comment`).
     pub(super) fn ws(&mut self) {
@@ -175,6 +177,10 @@ impl Parser<'_> {
                 }
                 self.i += "Infinity".len();
                 new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }))
+            }
+            // A root that starts with a comma is `undefined`; the rest is text after it.
+            Some(b',') if at == StringAt::Root && self.zero_stream && self.tolerated(Tolerated::EmptyElement, Some(at)) => {
+                new_handle(JsonNode::Scalar(Scalar::Undefined))
             }
             _ => return Err(ParseError::Invalid),
         };
@@ -429,6 +435,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         arrays_outside_members: 0,
         zeros_pinned: 0,
         whole_document_only: false,
+        zero_stream: reader == Reader::ReadFromStream && text.contains('\0'),
         reader,
         into,
     };

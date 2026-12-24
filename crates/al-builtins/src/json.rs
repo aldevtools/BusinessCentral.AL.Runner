@@ -1202,29 +1202,30 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
             _ => return unsupported("ReadFrom with an argument that is not text"),
         }
     };
-    let used = c.ret_used();
     let reader = if from_stream {
         Reader::ReadFromStream
     } else {
         Reader::ReadFromText
     };
-    let answer = read_text_into(used, r, &text, want, reader)?;
-    // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
-    // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
-    // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
-    // and JsonValue). A stream leaves it only when it holds a zero byte (corpus PR 2680,
-    // `JsonReadFromUtf16NoBom.al`; `Assumption::JsonStreamZeroByte`); every other stream keeps the answer it had.
-    let leaves_last_error = if from_stream {
-        text.contains('\0') && parse_by(&text, reader, Some(ReadInto::of(want)))?.is_none()
-    } else {
-        parse_read_from(&text, want)?.is_none()
+    let Some(unread) = load_text(r, &text, want, reader)? else {
+        return Ok(Value::Boolean(true));
     };
-    if used && matches!(answer, Value::Boolean(false)) && leaves_last_error {
-        if let Signal::Error(e) = invalid_json() {
-            c.set_last_error(*e);
+    if !c.ret_used() {
+        return Err(unread.error);
+    }
+    // A false leaves the statement's error as the last error without raising it, for a text that is no JSON at all:
+    // "The data does not represent a valid JSON token." (InvalidJsonData; corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
+    // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
+    // and JsonValue). A stream leaves it only when it holds a zero byte, and then for JSON of another kind too (corpus
+    // PR 2680, `JsonReadFromUtf16NoBom.al`; `Assumption::JsonStreamZeroByte`); every other stream keeps the answer it had.
+    let zero_stream = from_stream && text.contains('\0');
+    if zero_stream || (!from_stream && unread.not_json) {
+        match unread.error {
+            Signal::Error(e) => c.set_last_error(*e),
+            other => return Err(other),
         }
     }
-    Ok(answer)
+    Ok(Value::Boolean(false))
 }
 
 /// Whether every marker (`CALL_STACK_MARK`, `CARRIED_TEXT_MARK`) of `text` sits inside a JSON string that is a value, not
@@ -1287,8 +1288,7 @@ pub fn evaluate_array(c: &mut dyn Ctx, slot: &mut Value, text: &str) -> Result<V
     }
 }
 
-/// Replaces the content of the receiver's node with `text` parsed as the wanted kind; a text that is not one answers false
-/// when `ret_used`, else raises the statement form's error.
+/// `load_text`, answering a text it cannot read with false when `ret_used`, else with the statement form's error.
 fn read_text_into(
     ret_used: bool,
     r: Option<&mut Value>,
@@ -1296,6 +1296,22 @@ fn read_text_into(
     want: Option<&str>,
     reader: Reader,
 ) -> Result<Value, Signal> {
+    match load_text(r, text, want, reader)? {
+        None => Ok(Value::Boolean(true)),
+        Some(_) if ret_used => Ok(Value::Boolean(false)),
+        Some(unread) => Err(unread.error),
+    }
+}
+
+/// A text `load_text` did not read: the statement form's error (or refusal, for a kind whose name is not pinned), and
+/// whether the text is no JSON at all.
+struct Unread {
+    error: Signal,
+    not_json: bool,
+}
+
+/// Replaces the content of the receiver's node with `text` parsed as the wanted kind; `Some`: the node stays as it was.
+fn load_text(r: Option<&mut Value>, text: &str, want: Option<&str>, reader: Reader) -> Result<Option<Unread>, Signal> {
     let mut r = r;
     let mut h = recv(r.as_deref_mut())?;
     let mut moved = false;
@@ -1326,10 +1342,9 @@ fn read_text_into(
         })
     });
     let Some(parsed) = parsed else {
-        return if ret_used {
-            Ok(Value::Boolean(false))
-        } else if syntax.is_none() {
-            Err(invalid_json())
+        let not_json = syntax.is_none();
+        let error = if not_json {
+            invalid_json()
         } else {
             // corpus:"PA Json Contracts"/ReadFrom_ArrayIntoObject_Statement, ReadFrom_ObjectIntoArray_Statement.
             // A scalar names its own type (corpus:"LT PnA Json ReadKinds"/StatementForm_WrongKind: Integer, String,
@@ -1345,16 +1360,17 @@ fn read_text_into(
                     _ => None,
                 })
             });
-            let Some(Some(kind)) = kind else {
-                return unsupported(
-                    "ReadFrom of a number with a fraction into an object or array (token type name not pinned)",
-                );
-            };
-            Err(error(
-                format!("JSON tokens of type '{kind}' are not supported by this implementation."),
-                "InvalidJsonType",
-            ))
+            match kind {
+                Some(Some(kind)) => error(
+                    format!("JSON tokens of type '{kind}' are not supported by this implementation."),
+                    "InvalidJsonType",
+                ),
+                _ => Signal::Unsupported(
+                    "ReadFrom of a number with a fraction into an object or array (token type name not pinned)".into(),
+                ),
+            }
         };
+        return Ok(Some(Unread { error, not_json }));
     };
     let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
         unreachable!("parse builds JSON nodes")
@@ -1369,7 +1385,7 @@ fn read_text_into(
     }
     // The children were adopted by the temporary root; re-point them at the receiver.
     adopt_children(&h);
-    Ok(Value::Boolean(true))
+    Ok(None)
 }
 
 fn parent_link(h: &Handle) -> Option<Weak<RefCell<LibraryValue>>> {

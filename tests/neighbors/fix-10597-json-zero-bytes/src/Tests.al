@@ -485,22 +485,6 @@ codeunit 50101 "Zero Byte Json Refused"
     Subtype = Test;
 
     [Test]
-    procedure SingleQuoteRefused()
-    var
-        J: JsonArray;
-        TempBlob: Codeunit "Temp Blob";
-        InStr: InStream;
-        Out: Text;
-    begin
-        Fill(TempBlob, '[''a'']', TextEncoding::UTF16);
-        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
-        if not J.ReadFrom(InStr) then
-            Error('false %1', GetLastErrorText());
-        J.WriteTo(Out);
-        Error('read %1', Out);
-    end;
-
-    [Test]
     procedure DuplicateKeyRefused()
     var
         J: JsonObject;
@@ -560,6 +544,484 @@ codeunit 50101 "Zero Byte Json Refused"
         Tab := ' ';
         Tab[1] := 9;
         TempBlob.CreateOutStream(OutStr, Encoding);
+        Document := Document.Replace('^', Tab);
+        // '~' is a zero byte.
+        while Document.IndexOf('~') > 0 do begin
+            OutStr.WriteText(CopyStr(Document, 1, Document.IndexOf('~') - 1));
+            OutStr.Write(B);
+            Document := CopyStr(Document, Document.IndexOf('~') + 1);
+        end;
+        OutStr.WriteText(Document);
+    end;
+}
+
+codeunit 50102 "Zero Byte Json Shapes"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TrailingDotBeforeZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"a":1.~}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TrailingDotStatement()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"a":1.~}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure LeadingDotMember()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('{"a":.5}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TrailingDotElement()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('[5.]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure HexRoot()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('0x10');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure MinusInfinityMember()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('{"a":-Infinity}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UndefinedElement()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('[undefined]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UndefinedRootValue()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('undefined');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure LeadingCommaElement()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('[,1]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure LeadingCommaRoot()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write(',1');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure LeadingCommaObject()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('{,"a":1}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UnquotedKeyBeforeZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{a~:1}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UnquotedKeyAfterZero()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{~a:1}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UnquotedKeyCutByZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{a~b:1}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UnquotedKeyUtf16OneChar()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{~a~:~1~}~');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure UnquotedKeyUtf16TwoChars()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{~a~b~:~1~}~');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure SingleQuoted()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{''a'':''x~y''}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure SingleQuotedUtf16()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '[~''~a~''~]~');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TabBesideZeroInKey()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"k^~z":1}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TabBesideZeroDeep()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"o":{"a":"x^~y"}}');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure StringForObjectUsed()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~"b"');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure StringForObjectStatement()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '"b"~');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure StringForArrayUsed()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~"b"');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure OpenStringForValueUsed()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '"x~y');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure OpenStringForValueStatement()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '"x~y');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ArrayForValueUsed()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~[1]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    local procedure Fill(var TempBlob: Codeunit "Temp Blob"; Document: Text)
+    var
+        OutStr: OutStream;
+        Tab: Text;
+        B: Byte;
+    begin
+        Tab := ' ';
+        Tab[1] := 9;
+        TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
         Document := Document.Replace('^', Tab);
         // '~' is a zero byte.
         while Document.IndexOf('~') > 0 do begin

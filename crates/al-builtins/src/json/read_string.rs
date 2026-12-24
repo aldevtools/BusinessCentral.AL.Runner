@@ -64,8 +64,9 @@ impl Parser<'_> {
             (ReadFromStream, Some(Object | Token), Member, 2, b'"', 0)
             | (ReadFromStream, Some(Array), Element, 2, b'"', 0)
             | (ReadFromStream, Some(Value), Root, 1, b'"', 0) => Some(Kept::PinnedZero),
-            // Every other string of a stream keeps it too (`Assumption::JsonStreamZeroByte`, `parse_at`).
-            (ReadFromStream, Some(_), _, _, b'"', 0) => Some(Kept::InAnyText),
+            // Every other string of a stream with a zero byte keeps it too, in either quote, and every other control
+            // character next to it (`Assumption::JsonStreamZeroByte`, `parse_at`).
+            (ReadFromStream, Some(_), _, _, _, 0..=0x1f) if self.zero_stream => Some(Kept::InAnyText),
             (ReadFromText, Some(Object | Token), Member, 2, b'"' | b'\'', 1..=0x1f)
             | (ReadFromText, Some(Object | Token), Key, 1, b'"', 1..=0x1f)
             | (ReadFromText, Some(Array), Element, 2, b'"' | b'\'', 1..=0x1f)
@@ -234,8 +235,8 @@ mod tests {
         ));
     }
 
-    /// A zero byte of a stream is a blank between tokens and a character of a double-quoted string, at any place
-    /// (`Assumption::JsonStreamZeroByte`); each text here is a cell BC 28 read so. In single quotes it stays refused.
+    /// A zero byte of a stream is a blank between tokens and a character of a string in either quote, at any place
+    /// (`Assumption::JsonStreamZeroByte`); each text here is a cell BC 28 read so.
     #[test]
     fn a_zero_byte_of_a_stream_is_a_blank_or_a_string_character() {
         use ReadInto::{Array, Object, Token, Value};
@@ -260,6 +261,16 @@ mod tests {
             ("[\"x\0y\"] more", Array),
             ("\"x\0y\" more", Value),
             ("{\"a\":\"x\0y\"}\r\n", Object),
+            ("{'a':'x\0y'}", Object),
+            ("{'k\0z':1}", Object),
+            ("['x\0y']", Array),
+            ("'x\0y'", Value),
+            ("{\"o\":{\"a\":\"x\n\0y\"}}", Object),
+            ("{\"k\u{1}\0z\":1}", Object),
+            ("{'a':'x\u{1f}\0y'}", Object),
+            ("{a\0:1}", Object),
+            ("{\0a:1}", Token),
+            ("{\"o\":{a\0:1}}", Object),
         ] {
             assert!(kept(text, S, into), "{text:?} {into:?}");
         }
@@ -271,10 +282,36 @@ mod tests {
             ("{\"a\":\"x\0y\",\"b\" 1}", Object),
             ("[\"x\0y\" 1]", Array),
             ("{/\0**/\"a\":1}", Object),
+            ("{a\0b:1}", Object),
+            ("{,\"a\":1}\0", Object),
         ] {
             assert!(matches!(parse_by(text, S, Some(into)), Ok(None)), "{text:?} {into:?}");
         }
-        assert!(refused("{'a':'x\0y'}", S, Object));
+    }
+
+    /// The shapes a stream with a zero byte takes, where a Text or a stream without one keeps its answer.
+    #[test]
+    fn a_stream_with_a_zero_byte_takes_the_shapes_bc_read_from_one() {
+        use ReadInto::{Array, Object, Token, Value};
+        use Reader::ReadFromStream as S;
+        for (text, into) in [
+            ("{\"a\":1.\0}", Object),
+            ("{\"a\":.5}\0", Object),
+            ("[5.]\0", Array),
+            ("0x10\0", Value),
+            ("{\"a\":-Infinity}\0", Token),
+            ("[undefined]\0", Array),
+            ("undefined\0", Value),
+            ("{\"o\":{\"a\":[.5]}}\0", Object),
+            ("[,1]\0", Token),
+            ("{\"a\":[,1]}\0", Object),
+            (",1\0", Value),
+            (",1\0", Token),
+        ] {
+            assert!(matches!(parse_by(text, S, Some(into)), Ok(Some(_))), "{text:?} {into:?}");
+        }
+        assert!(matches!(parse_by("{\"a\":.5}", S, Some(Object)), Ok(None)));
+        assert!(matches!(parse_by("[,1]", S, Some(Token)), Err(Signal::Unsupported(_)) | Ok(None)));
     }
 
     /// A code read only deeper than the root's own values is measured in a text that is one JSON document from end to end.
