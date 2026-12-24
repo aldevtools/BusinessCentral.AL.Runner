@@ -274,6 +274,23 @@ codeunit 50976 "PSA Served"
     end;
 
     [Test]
+    procedure OneArmAndSafeDivisors()
+    var A: Text; N: Integer; D: Decimal; I: Integer;
+    begin
+        I := S.Size();
+        if S.Size() > 1000 then A := 'x';
+        case S.Size() of
+            1: N := 7 div 1;
+            2: N := 7 div -2;
+        end;
+        if S.Size() > 1000 then D := I / 1 else D := I / -2;
+        if N < 0 then N := 0;
+        N := Round(S.Size() / 1024, 1);
+        N := Abs(Round(S.Size() / 1024, 10, '<'));
+        N := I div 2;
+    end;
+
+    [Test]
     procedure TextsMade()
     var A: Text; B: Text;
     begin
@@ -375,4 +392,15 @@ codeunit 50977 "PSA Refused"
     [Test] procedure DifferenceAgainstZero() begin if S.Size() - 1 = 0 then Error('one byte'); end;
     [Test] procedure RoundToZero() begin if Round(S.Size() / 1024, 1) = 0 then Error('zero'); end;
     [Test] procedure RoundPrecisionUnknown() var D: Decimal; begin D := Round(10, S.Size()); end;
+
+    [Test] procedure TernaryOnTheSize() var A: Text; begin A := S.Size() > 1000 ? 'x' : 'y'; end;
+    [Test] procedure BranchDividesByMinusOne() var N: Integer; M: Integer; begin M := 5; if S.Size() > 1000 then N := M div -1; end;
+    [Test] procedure BranchTakesModOfMinusOne() var N: Integer; M: Integer; begin M := 5; if S.Size() > 1000 then N := M mod -1; end;
+    [Test] procedure BranchDividesByVariable() var N: Decimal; D: Decimal; begin D := 2; if S.Size() > 1000 then N := 10 / D; end;
+    [Test] procedure BranchHasTernary() var A: Text; F: Boolean; begin if S.Size() > 1000 then A := F ? 'x' : 'y'; end;
+    [Test] procedure BranchAssignsShortText() var A: Text[3]; begin if S.Size() > 1000 then A := 'x' else A := 'y'; end;
+    [Test] procedure HalfIntoInteger() var N: Integer; begin N := (S.Size() - 1) * 0.5; end;
+    [Test] procedure ThirdOfRemainderIntoInteger() var N: Integer; begin N := (S.Size() mod 3) / 3; end;
+    [Test] procedure StoreInVariant() var V: Variant; begin V := S.Size() / 1024; end;
+    [Test] procedure StoreTextInVariant() var V: Variant; begin V := Format(S.Size()); end;
 }

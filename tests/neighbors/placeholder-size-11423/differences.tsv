@@ -9,3 +9,4 @@ PSA Served::GlobalsAssigned	ASSUMED report-html-placeholder the same with codeun
 PSA Served::KnownConditionKeepsItsValues	ASSUMED report-html-placeholder main ran it after the refused steps of the codeunit, so it also carried ran-after-refused-step; head refuses none of them
 PSA Served::NestedAndCombined	ASSUMED report-html-placeholder nested branches and computed numbers that no assertion reads
 PSA Served::TextsMade	ASSUMED report-html-placeholder Format and StrSubstNo of the size give size texts, which nothing observes
+PSA Served::OneArmAndSafeDivisors	ASSUMED report-html-placeholder one-armed branches and constant divisors that cannot raise; all arms run
