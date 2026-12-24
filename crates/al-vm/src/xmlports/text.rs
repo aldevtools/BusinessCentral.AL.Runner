@@ -126,7 +126,7 @@ impl Session {
         if assigned::set_in_run(inst).is_some() && !import_encoding::decoded_in_run(inst) {
             return unsupported("a VariableText import whose TextEncoding the program set (not pinned)");
         }
-        let record_sep = non_empty(assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?)?;
+        let record_sep = non_empty(record_separator(inst, xp)?)?;
         let variable = xp.format == ir::XmlFormat::VariableText;
         let nested = text_nested::child_table(schema, table).filter(|_| variable);
         let unbound = unbound_column(schema, fields, variable)?;
@@ -334,7 +334,7 @@ impl Session {
                 // `xmlport-text-table-without-record`).
                 let record_separator = match &seps {
                     Some(s) => s.record.clone(),
-                    None => assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
+                    None => record_separator(inst, xp)?,
                 };
                 let separator = table_separator(inst, xp)?;
                 out.end_table(&record_separator, &separator);
@@ -528,7 +528,7 @@ impl Session {
                 childless |= !wrote;
                 // The child records are written with the parent's RecordSeparator; one set since is not pinned once a parent
                 // had no child record.
-                let record_now = assigned::separator(inst, 2, schema.xp().record_separator.as_deref(), "\r\n")?;
+                let record_now = record_separator(inst, schema.xp())?;
                 if childless && record_now != seps.record {
                     return unsupported(NESTED_SEPARATOR_SET);
                 }
@@ -659,7 +659,7 @@ impl RowSeparators {
                 String::new()
             },
             delimiter: assigned::separator(inst, 0, xp.field_delimiter.as_deref(), "\"")?,
-            record: assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
+            record: record_separator(inst, xp)?,
             table: nested.then(|| table_separator(inst, xp)).transpose()?,
         };
         let first = first.get_or_insert_with(|| now.clone());
@@ -675,6 +675,10 @@ impl RowSeparators {
 }
 
 const NESTED_SEPARATOR_SET: &str = "a separator set after the first row of a nested export (not pinned)";
+
+fn record_separator(inst: &Inst, xp: &ir::XmlPort) -> Result<String, Signal> {
+    assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")
+}
 
 fn table_separator(inst: &Inst, xp: &ir::XmlPort) -> Result<String, Signal> {
     assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")
