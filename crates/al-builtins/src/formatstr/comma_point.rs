@@ -133,34 +133,30 @@ const CELLS: &[(&[Kind], &str, &[i32])] = &[
 ];
 
 /// The Decimal strings that end in one `<Comma,x>` element and that the corpus pins: the string without the element, the
-/// characters x measured after it, and whether only Length 0 is pinned.
-const PINNED_END: &[(&str, &[char], bool)] = &[
-    ("<Sign><Integer><Decimals>", &['.', ','], false),
+/// characters x measured after it. A number reaches the strings only without a length (`formatstr::format_with_places`).
+const PINNED_END: &[(&str, &[char])] = &[
+    ("<Sign><Integer><Decimals>", &['.', ',']),
     // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031 (BC 27, 28, 29): width 3
-    // includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
-    ("<Sign><Integer><Decimals,3>", &['.'], true),
-    ("<Decimals>", &['.'], false),
+    // includes the point; a longer fraction is `***`, not rounded.
+    ("<Sign><Integer><Decimals,3>", &['.']),
+    ("<Decimals>", &['.']),
     // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
     // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
-    ("<Precision,2:2><Sign><Integer><Decimals>", &['.', ','], false),
-    ("<Precision,2:2><Integer Thousand><Decimals>", &[','], false),
+    ("<Precision,2:2><Sign><Integer><Decimals>", &['.', ',']),
+    ("<Precision,2:2><Integer Thousand><Decimals>", &[',']),
     // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
-    ("<Precision,0:0><Integer><Decimals>", &[','], false),
-    ("<Precision,1:3><Integer Thousand><Decimals>", &['.'], false),
+    ("<Precision,0:0><Integer><Decimals>", &[',']),
+    ("<Precision,1:3><Integer Thousand><Decimals>", &['.']),
     // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot, _OtherCommaChars): the
     // character after `Comma,` is the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-    (
-        "<Precision,3:3><Sign><Integer><Decimals>",
-        &[',', '.', ';', ' ', 'x'],
-        false,
-    ),
-    ("<Precision,0:3><Sign><Integer><Decimals>", &['.'], false),
-    ("<Precision,3:5><Sign><Integer><Decimals>", &['.'], false),
-    ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.'], false),
+    ("<Precision,3:3><Sign><Integer><Decimals>", &[',', '.', ';', ' ', 'x']),
+    ("<Precision,0:3><Sign><Integer><Decimals>", &['.']),
+    ("<Precision,3:5><Sign><Integer><Decimals>", &['.']),
+    ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.']),
     // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma,
     // Y7_Prec03_Integer_Decimals_Comma: with `<Integer Thousand>` and without `<Sign>`.
-    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.'], false),
-    ("<Precision,0:3><Integer><Decimals>", &['.'], false),
+    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.']),
+    ("<Precision,0:3><Integer><Decimals>", &['.']),
 ];
 
 /// The string without its `<Comma,..>` elements, and per element its character and the length of the text before it (the
@@ -186,14 +182,10 @@ fn split(template: &str) -> Result<Elements, ()> {
 }
 
 /// The pinned Decimal rows of [`PINNED_END`]: the string without its one trailing element, and x.
-pub(super) fn pinned_end(template: &str, length: i32) -> Option<(String, char)> {
+pub(super) fn pinned_end(template: &str) -> Option<(String, char)> {
     let (plain, elements) = split(template).ok()?;
     let [(x, at)] = elements[..] else { return None };
-    (at == plain.len()
-        && PINNED_END
-            .iter()
-            .any(|(p, xs, length0)| *p == plain && xs.contains(&x) && (length == 0 || !length0)))
-    .then_some((plain, x))
+    (at == plain.len() && PINNED_END.iter().any(|(p, xs)| *p == plain && xs.contains(&x))).then_some((plain, x))
 }
 
 /// The `<Precision,A:B>` pairs of the rows that the pinned gate in `numeric_of` does not take.
@@ -324,15 +316,14 @@ mod tests {
         let en = Session(1033, None);
         let before = "<Precision,2:3><Sign><Integer><Comma,,><Decimals>";
         assert_eq!(run(&dec("1234.5678"), 0, before, (0, false), &en), None);
-        assert_eq!(pinned_end(before, 0), None);
-        assert_eq!(pinned_end("<Sign><Integer><Decimals,3><Comma,.>", 5), None);
+        assert_eq!(pinned_end(before), None);
         assert_eq!(
-            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>", 0),
+            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>"),
             None,
             "two trailing elements are not a pinned row"
         );
         assert_eq!(
-            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>", 0),
+            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>"),
             Some(("<Precision,3:3><Sign><Integer><Decimals>".into(), ';'))
         );
     }

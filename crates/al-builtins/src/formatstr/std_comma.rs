@@ -21,14 +21,9 @@ const PINNED: &[(&str, u8, &[char])] = &[
     ("", 9, &[',']),
 ];
 
-/// `Format(v, length, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
+/// `Format(v, 0, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
 /// `<Comma,x>` element. `None`: not such a template, or a shape the probe does not pin (the caller refuses it).
-pub(super) fn standard_comma(
-    v: &Value,
-    length: i32,
-    template: &str,
-    ctx: &dyn FormatCtx,
-) -> Option<Result<String, String>> {
+pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
     const P11_STD0: &str = "<Precision,1:1><Standard Format,0>";
     match v {
         // An Integer and a BigInteger write their digits (:620 Format_Std0CommaComma_OtherTypes_En).
@@ -37,7 +32,7 @@ pub(super) fn standard_comma(
                 "<Precision,1:1><Standard Format,0><Comma,,>",
                 "<Standard Format,0><Comma,,>",
             ];
-            if length != 0 || !pinned.contains(&template) {
+            if !pinned.contains(&template) {
                 return None;
             }
             return Some(Ok(match v {
@@ -102,11 +97,7 @@ pub(super) fn standard_comma(
         Some(x) => out.replacen('.', &x.to_string(), 1),
         None => out,
     };
-    // A Length pads on the left (:601, Length 12); a negative one, or one shorter than the text, is not pinned.
-    if length < 0 || (length > 0 && out.chars().count() > length as usize) {
-        return None;
-    }
-    Some(Ok(crate::format::pad(out, length)))
+    Some(Ok(out))
 }
 
 #[cfg(test)]

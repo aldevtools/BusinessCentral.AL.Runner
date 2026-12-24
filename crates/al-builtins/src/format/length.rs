@@ -5,6 +5,8 @@
 //! RecordRef in `native/format_fns.rs`). Every unmeasured tuple refuses (issue 8389), except the
 //! cells of an open probe, which run through the `format-length-*` assumption entries.
 
+use super::region::Region;
+use super::region_in_force;
 use super::{FormatCtx, FormatFail, format_value, pad};
 use crate::describe::Describe;
 use crate::value::Value;
@@ -163,7 +165,7 @@ const SECOND_DEC: &str = "<Second dec.>";
 /// The format string of corpus:"FLN Date Lengths"/FormatString_Year4_Length.
 const YEAR4_MONTH_DAY: &str = "<Year4>-<Month,2>-<Day,2>";
 
-/// `Format(v, length, template)` gives `out` and, with length 0, `bare`: whether the format string's text may take
+/// `Format(v, length, template)` of a value that is no number gives, with length 0, `bare`: whether the format string's text may take
 /// the length. The pinned shapes, each by its value type, the sign of the length and how the text compares with it, and the
 /// string where a cited line measures only one. A template that is one `<Standard Format,N>` code is not this function's:
 /// `lone_standard_format`.
@@ -172,20 +174,12 @@ pub(crate) fn with_format_string(
     length: i32,
     template: &str,
     bare: &str,
-    out: &str,
     ctx: &dyn FormatCtx,
 ) -> Result<(), String> {
     use Ordering::{Equal, Greater, Less};
     let chars = bare.chars().count();
     let fit = fit(chars, length);
     let measured = match (v, length > 0, fit) {
-        // A Decimal, shorter (right-aligned), as long, or longer (cut): corpus:"LT P86 Format Decimal"/Len_WithFormatString
-        // (Len_WithFormatString, `l1`-`l9`), corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En (length 12); language/
-        // corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_A, corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_B, corpus:"LT R6901 Dec Field Format"/R6901_IntFill4Dec4Len8_C (`0000.000` and `0001****` in 8).
-        (Value::Decimal(_), true, Less | Equal | Greater) => true,
-        // An Integer as long as the length: `R01` from `'R' + Format(1, 2, '<Integer,2><Filler Character,0>')`
-        // (corpus:"LT SG List Key Moves"/SeedThirty, corpus:"LT SG List Key Moves"/SG_Pk_ThirtyRows_Moves; corpus:"LT WD Modal GoToKey Desc"/Seed, corpus:"LT WD Modal GoToKey Desc"/WD_ModalGoToKey_Descending_Last).
-        (Value::Integer(_), true, Equal) => template == INTEGER_2_FILLER_0,
         // A defined Date, longer: cut, only under the measured string (corpus:"LT DtT Format"/Format_Length_Truncation#'date len 5 custom', `date len 5 custom`).
         (Value::Date(day, false), true, Greater) => *day != 0 && template == YEAR4_MONTH,
         // The undefined DateTime's empty text in a positive length: blanks, only under the measured string (corpus:"LT DtT Format"/Y64_DateTime_Format_SecondDecPeriod_Undefined).
@@ -202,10 +196,6 @@ pub(crate) fn with_format_string(
     if length == 0 || measured || (culture && string_length_cell(STRING_LENGTH_CELLS, v, length, template, chars)) {
         return Ok(());
     }
-    if string_cell(integer_kind(v), INTEGER_STRING_CELLS, template, length > 0, fit) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthIntegerString);
-        return Ok(());
-    }
     if culture && string_cell(temporal_kind(v), DATE_STRING_CELLS, template, length > 0, fit) {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateString);
         return Ok(());
@@ -214,20 +204,85 @@ pub(crate) fn with_format_string(
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStringMore);
         return Ok(());
     }
-    // An Integer, a BigInteger or a Decimal fits any format string's text the same way (corpus PR 2711,
-    // format-evaluate/format-length/FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string).
-    // Only where the string's own path gave that text: a `<Comma,x>` or a text code can pad a longer text without cutting it.
-    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) && out == fitted(bare, length) {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
-        return Ok(());
-    }
     Err(format!(
         "Format of {} with length {length} and a format string (not pinned)",
         v.describe()
     ))
 }
 
-/// Whether a value is an Integer (`false`) or a BigInteger (`true`), for the cells of `INTEGER_STRING_CELLS`.
+/// The format strings measured with a length under de-DE and fr-FR (corpus PR 2711, FormatLengthNumberString.al):
+/// their text is the one without a region, with the region's two separators.
+const REGION_NUMBER_STRINGS: [&str; 4] = [
+    "<Integer Thousand>",
+    "<Integer Thousand><Decimals>",
+    "<Sign><Integer><Decimals>",
+    "<Precision,2:2><Standard Format,0>",
+];
+
+/// `Format(v, length, template)` of an Integer, a BigInteger or a Decimal whose text without a length is `bare`: that
+/// text `fitted` to the length (the one rule of every format string: corpus PR 2711, format-evaluate/format-length/
+/// FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string). The cells the pinned corpus
+/// measures run unmarked: a Decimal in a positive length (corpus:"LT P86 Format Decimal"/Len_WithFormatString,
+/// corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En), `PINNED_NUMBER_STRING_CELLS`, and a lone
+/// `<Standard Format,N>` by `lone_standard_format`. Under a region other than en-US only the strings of
+/// `REGION_NUMBER_STRINGS` under de-DE and fr-FR are measured; any other call runs only where one of those pins names it,
+/// with its unmarked text.
+pub(crate) fn number_in_length(
+    v: &Value,
+    length: i32,
+    template: &str,
+    bare: &str,
+    ctx: &dyn FormatCtx,
+) -> Result<String, String> {
+    let out = fitted(bare, length);
+    let pinned = match lone_standard_format(v, length, template, &out, ctx) {
+        Some(gate) => gate.is_ok(),
+        None => {
+            matches!((v, length > 0), (Value::Decimal(_), true))
+                || string_cell(
+                    integer_kind(v),
+                    PINNED_NUMBER_STRING_CELLS,
+                    template,
+                    length > 0,
+                    fit(bare.chars().count(), length),
+                )
+        }
+    };
+    let region = region_in_force(ctx);
+    let read = ctx.region_unpinned().is_none();
+    let plain = read && matches!(region.as_deref(), None | Some("en-US"));
+    let measured = match region.as_deref() {
+        Some(name @ ("de-DE" | "fr-FR")) if read && REGION_NUMBER_STRINGS.contains(&template) => {
+            Region::parse(name).map(Region::separators)
+        }
+        _ => None,
+    };
+    let out = match measured {
+        Some((thousands, decimal)) => {
+            let text: String = bare
+                .chars()
+                .map(|c| match c {
+                    ',' => thousands,
+                    '.' => decimal,
+                    c => c,
+                })
+                .collect();
+            fitted(&text, length)
+        }
+        None if pinned => return Ok(out),
+        None if plain => out,
+        None => {
+            return Err(format!(
+                "Format of {} with length {length} and a format string under this format region (not pinned)",
+                v.describe()
+            ));
+        }
+    };
+    crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
+    Ok(out)
+}
+
+/// Whether a value is an Integer (`false`) or a BigInteger (`true`), for the cells of `PINNED_NUMBER_STRING_CELLS`.
 fn integer_kind(v: &Value) -> Option<bool> {
     match v {
         Value::Integer(_) => Some(false),
@@ -236,11 +291,11 @@ fn integer_kind(v: &Value) -> Option<bool> {
     }
 }
 
-/// The cells of corpus PR 1505 (open; format-evaluate/format-length/FormatLengthIntegerString.al, assumption
-/// `format-length-integer-string`): BigInteger or not, the exact format string, a positive length or not, and how the text
-/// without a length compares with it. The probe line of each cell follows it. A positive length pads a shorter text on the
-/// left and cuts a longer one; a negative length keeps a shorter text and cuts a longer one (the cut: `formatstr::format_codes`).
-const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
+/// The pinned cells of an Integer and a BigInteger under a format string: BigInteger or not, the exact format string, a
+/// positive length or not, and how the text without a length compares with it. The line of each cell is in
+/// corpus:"FLF Integer" (format-evaluate/format-length/FormatLengthIntegerString.al); an Integer as long as the length is
+/// `R01` from `'R' + Format(1, 2, '<Integer,2><Filler Character,0>')` (corpus:"LT SG List Key Moves"/SeedThirty).
+const PINNED_NUMBER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
     use Ordering::{Equal, Greater, Less};
     &[
         (false, "<Integer>", true, Less),           // :26, :28, :38, :41, :68, :71-72, :77, :169
@@ -251,6 +306,7 @@ const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
         (false, "<Sign><Integer>", true, Less),     // :79, :81, :84
         (false, "<Sign><Integer>", true, Equal),    // :78, :82
         (false, INTEGER_2_FILLER_0, true, Less),    // :109
+        (false, INTEGER_2_FILLER_0, true, Equal),   // SeedThirty
         (false, INTEGER_2_FILLER_0, true, Greater), // :110
         (false, "<Integer,4>", true, Less),         // :111
         (false, "<Integer,4>", true, Greater),      // :112
@@ -281,20 +337,13 @@ fn fitted(s: &str, length: i32) -> String {
     pad(s.chars().take(length.unsigned_abs() as usize).collect(), length)
 }
 
-/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a number (corpus PR 2711),
-/// a Date, a Time and a DateTime (the `DATE_STRING_CELLS` rule), in a positive or a negative one. A negative length cuts a Date, a closing Date and a Time under a lone `<Standard Format,0>` too
-/// (corpus:"FLN Length Neighbors"/StandardFormatString_Length_1, corpus:"FLN Length Neighbors"/StandardFormatString_Length_2). Read by `formatstr::format_codes`; the gate decides
-/// separately whether the call runs.
+/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a Date, a Time and a
+/// DateTime (the `DATE_STRING_CELLS` rule), in a positive or a negative one. A negative length cuts a Date, a closing Date and a
+/// Time under a lone `<Standard Format,0>` too (corpus:"FLN Length Neighbors"/StandardFormatString_Length_1,
+/// corpus:"FLN Length Neighbors"/StandardFormatString_Length_2). Read by `formatstr::format_codes`; the gate decides
+/// separately whether the call runs. A number never reaches it with a length: `number_in_length`.
 pub(crate) fn cuts_to_length(v: &Value, length: i32) -> bool {
-    match v {
-        Value::Integer(_)
-        | Value::BigInteger(_)
-        | Value::Decimal(_)
-        | Value::Date(..)
-        | Value::Time(_)
-        | Value::DateTime(_) => length != 0,
-        _ => false,
-    }
+    matches!(v, Value::Date(..) | Value::Time(_) | Value::DateTime(_)) && length != 0
 }
 
 /// The kind of a Date, Time or DateTime that the cells of `DATE_STRING_CELLS` name.
@@ -561,7 +610,7 @@ const DATE_STRING_MORE_CELLS: &[(Temporal, &str, usize, &[i32])] = {
 /// with no `CurrReport.FormatRegion` in force and none a report reads unpinned. No cited line measures a format string with a
 /// length under a region.
 fn measured_culture(ctx: &dyn FormatCtx) -> bool {
-    super::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()
+    region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()
 }
 
 /// Whether `Format(v, length, template)`, whose text without a length has `chars` characters, is a cell of `cells`
@@ -986,17 +1035,17 @@ mod tests {
     }
 
     /// An Integer as long as the length runs unmarked only under the cited string (corpus:"LT SG List Key Moves"/SeedThirty); under
-    /// `<Integer>` it runs through the assumption of corpus PR 1505 (FormatLengthIntegerString.al:33).
+    /// `<Integer>` it runs unmarked (corpus:"FLF Integer", FormatLengthIntegerString.al:33).
     #[test]
     fn an_integer_as_long_as_the_length_runs_unmarked_only_under_the_cited_string() {
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer,2><Filler Character,0>");
         assert_eq!((r.unwrap().as_str(), hits.is_empty()), ("12", true));
         let (r, hits) = fmt_string_hits(&Value::Integer(12), 2, "<Integer>");
         assert_eq!(r.unwrap(), "12");
-        assert_eq!(hits, [crate::assumptions::Assumption::FormatLengthIntegerString]);
+        assert_eq!(hits, []);
     }
 
-    /// Issue 8652: the cells of corpus PR 1505 (FormatLengthIntegerString.al) give the probe's text through the assumption.
+    /// Issue 8652: the cells of corpus:"FLF Integer" (FormatLengthIntegerString.al) give its text unmarked.
     #[test]
     fn the_integer_string_cells_run_flagged() {
         let int = Value::Integer;
@@ -1019,11 +1068,7 @@ mod tests {
         ] {
             let (r, hits) = fmt_string_hits(&v, length, template);
             assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
-            assert_eq!(
-                hits,
-                [crate::assumptions::Assumption::FormatLengthIntegerString],
-                "{v:?} {length} {template}"
-            );
+            assert_eq!(hits, [], "{v:?} {length} {template}");
         }
     }
 
@@ -1051,6 +1096,62 @@ mod tests {
                 [crate::assumptions::Assumption::FormatLengthNumberString],
                 "{v:?} {length} {template}"
             );
+        }
+    }
+
+    /// Review 11676 r1 (HIGH 1, HIGH 2): a string whose own path pads a longer text without cutting it (`<Comma,x>`) or
+    /// that takes no length (`<1000Character,x>`) is formatted without the length, then fitted to it.
+    #[test]
+    fn a_comma_or_separator_string_is_fitted_like_any_other() {
+        const COMMA: &str = "<Sign><Integer><Decimals><Comma,.>";
+        const THOUSANDS: &str = "<Integer><1000Character,.>";
+        let decimal = Value::Decimal(Decimal::new(12345, 1));
+        let int = Value::Integer(1234567);
+        let big = Value::BigInteger(1234567);
+        for (v, length, template, want) in [
+            (&decimal, 3, COMMA, "123"),
+            (&decimal, 6, COMMA, "1234.5"),
+            (&decimal, 8, COMMA, "  1234.5"),
+            (&decimal, -3, COMMA, "123"),
+            (&decimal, -6, COMMA, "1234.5"),
+            (&decimal, -8, COMMA, "1234.5"),
+            (&int, 4, THOUSANDS, "1.23"),
+            (&int, 9, THOUSANDS, "1.234.567"),
+            (&int, 12, THOUSANDS, "   1.234.567"),
+            (&int, -4, THOUSANDS, "1.23"),
+            (&int, -9, THOUSANDS, "1.234.567"),
+            (&int, -12, THOUSANDS, "1.234.567"),
+            (&big, 4, THOUSANDS, "1.23"),
+            (&big, 12, THOUSANDS, "   1.234.567"),
+        ] {
+            let (r, _) = fmt_string_hits(v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
+        }
+    }
+
+    /// Review 11676 r1 (HIGH 3): under de-DE and fr-FR the measured strings write the region's separators, fitted to the
+    /// length; en-US keeps the text without a region; another string or region keeps the refusal.
+    #[test]
+    fn a_number_under_a_format_region_writes_the_region_separators() {
+        const BOTH: &str = "<Integer Thousand><Decimals>";
+        let decimal = Value::Decimal(Decimal::new(12345675, 1));
+        for (region, length, want) in [
+            ("de-DE", 14, "   1.234.567,5"),
+            ("de-DE", -5, "1.234"),
+            ("fr-FR", -5, "1\u{a0}234"),
+            ("en-US", -5, "1,234"),
+        ] {
+            crate::assumptions::clear_hits();
+            let r = crate::formatstr::format_with_string(&decimal, length, BOTH, &Ctx(Some(region)));
+            assert_eq!(r.as_deref(), Ok(want), "{region} {length}");
+            assert_eq!(
+                crate::assumptions::take_hits(),
+                [crate::assumptions::Assumption::FormatLengthNumberString]
+            );
+        }
+        for (region, template) in [("de-DE", "<Integer>x"), ("da-DK", BOTH)] {
+            let r = crate::formatstr::format_with_string(&decimal, -5, template, &Ctx(Some(region)));
+            assert!(refused_by_string(&r), "{region} {template}: {r:?}");
         }
     }
 

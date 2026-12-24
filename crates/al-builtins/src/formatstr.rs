@@ -229,6 +229,12 @@ fn format_with_places(
     if let Some(out) = option_number_in_length(v, length, template) {
         return Ok(out);
     }
+    // An Integer, a BigInteger or a Decimal: the string's text without a length, fitted to it. A string's own path never
+    // sees the length (some pad without cutting, some refuse or raise with one).
+    if length != 0 && matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) {
+        let bare = format_codes(v, 0, template, places, ctx)?;
+        return crate::format::length::number_in_length(v, length, template, &bare, ctx);
+    }
     let out = format_codes(v, length, template, places, ctx)?;
     if length != 0 {
         // Whether the text may take the length (owner: `format::length`): a lone `<Standard Format,N>` by `Format(v, length, N)`,
@@ -237,7 +243,7 @@ fn format_with_places(
             gate?;
         } else {
             let bare = format_codes(v, 0, template, places, ctx)?;
-            crate::format::length::with_format_string(v, length, template, &bare, &out, ctx)?;
+            crate::format::length::with_format_string(v, length, template, &bare, ctx)?;
         }
     }
     Ok(out)
@@ -276,12 +282,12 @@ fn format_pieces(
         ));
     }
     if template.contains("<1000Character,") && !template.contains("<Comma") {
-        if let Some(r) = separators_template(v, length, template) {
+        if let Some(r) = separators_template(v, template) {
             return r;
         }
     }
     if template.contains("<Comma") {
-        if let Some(r) = std_comma::standard_comma(v, length, template, ctx) {
+        if let Some(r) = std_comma::standard_comma(v, template, ctx) {
             return r;
         }
         return comma_template(v, length, template, ctx);
@@ -483,13 +489,9 @@ fn format_pieces(
             out.push_str(text);
         }
     }
-    // A result longer than the length is cut to it (corpus:"LT P86 Format Decimal"/Len_WithFormatString#'l4' `l4`; a Date: corpus:"LT DtT Format"/Format_Length_Truncation
-    // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
-    // (`cuts_to_length`, the gate's own type list). An Integer, a BigInteger or a Decimal is cut to its first |length| characters
-    // in either sign (corpus PR 2711, FormatLengthNumberString.al; assumption `format-length-number-string`, marked by the gate),
-    // as are a Date, a Time and a DateTime. The cut also reaches the lone `<Standard Format,0>` gate (`lone_standard_format`):
-    // corpus:"FLN Length Neighbors"/StandardFormatString_Length_3 (BigInteger) and corpus:"FLN Length Neighbors"/StandardFormatString_Length_4
-    // (Integer, Decimal).
+    // A result longer than the length is cut to it (a Date: corpus:"LT DtT Format"/Format_Length_Truncation `date len 5 custom`;
+    // a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
+    // (`cuts_to_length`, the gate's own type list). A number never has one here (`format_with_places`).
     let cut = crate::format::length::cuts_to_length(v, length);
     if cut && out.chars().count() > length.unsigned_abs() as usize {
         return Ok(out.chars().take(length.unsigned_abs() as usize).collect());
@@ -498,11 +500,7 @@ fn format_pieces(
 }
 
 /// A template with `<1000Character,x>` or `<Comma,y>` on a number, read by [`separators::format`]; `None` when it is not of that family.
-fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<String, String>> {
-    // Only Length 0 is pinned for this family.
-    if length != 0 {
-        return None;
-    }
+fn separators_template(v: &Value, template: &str) -> Option<Result<String, String>> {
     let (value, whole) = match v {
         Value::Decimal(d) => (*d, false),
         Value::Integer(i) => (Decimal::from(*i), true),
@@ -510,7 +508,7 @@ fn separators_template(v: &Value, length: i32, template: &str) -> Option<Result<
         _ => return None,
     };
     Some(match separators::format(value, whole, template)? {
-        Ok(out) => Ok(crate::format::pad(out, length)),
+        Ok(out) => Ok(out),
         Err(()) => Err(format!("{INVALID_FORMAT_MARK}{template}")),
     })
 }
@@ -569,7 +567,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
     match v {
         Value::Decimal(_) => {
             // The strings that end in one `<Comma,x>` element: one owner, one scanner (`comma_point::pinned_end`).
-            if let Some((plain, point)) = comma_point::pinned_end(template, length) {
+            if let Some((plain, point)) = comma_point::pinned_end(template) {
                 let out = format_with_string(v, 0, &plain, ctx)?;
                 return Ok(crate::format::pad(write_point(out, point), length));
             }
@@ -591,7 +589,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                     return Ok(crate::format::pad(format_with_string(v, 0, plain, ctx)?, length));
                 }
                 _ => {
-                    if let Some(r) = separators_template(v, length, template) {
+                    if let Some(r) = separators_template(v, template) {
                         return r;
                     }
                     return Err(format!(
@@ -602,8 +600,8 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
             let out = format_with_string(v, 0, plain, ctx)?;
             Ok(crate::format::pad(write_point(out, point), length))
         }
-        Value::Integer(_) if separators_template(v, length, template).is_some() => {
-            separators_template(v, length, template).expect("checked")
+        Value::Integer(_) if separators_template(v, template).is_some() => {
+            separators_template(v, template).expect("checked")
         }
         Value::Integer(_) | Value::Text(_) | Value::Date(..) => {
             if template == "<Comma,.>" {
@@ -629,8 +627,8 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
             | "<Integer Thousand><Comma,.><Decimals>"
             | "<Integer><Comma,,><Decimals>" => invalid(),
             _ if matches!(v, Value::DateTime(_)) => time_comma(v, length, template, ctx),
-            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, length, template).is_some() => {
-                separators_template(v, length, template).expect("checked")
+            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template).is_some() => {
+                separators_template(v, template).expect("checked")
             }
             _ => Err(format!(
                 "format string `{template}`: the `<Comma` element is pinned for six strings only"
