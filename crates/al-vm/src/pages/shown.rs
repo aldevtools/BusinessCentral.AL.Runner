@@ -459,8 +459,10 @@ impl Session {
         s.shown_doubt_call = None;
     }
 
-    /// Every page of the tree of `st` computes its kept values as it opens.
+    /// The top page `st` opened: notes whether it stands on a row; every page of its tree computes its kept values.
     pub(super) fn shown_opened(&mut self, st: &St) {
+        let on_row = st.borrow().cursor == Cursor::Row;
+        st.borrow_mut().opened_on_no_row = !on_row;
         for p in shown_tree(st) {
             self.shown_refresh(&p);
         }
