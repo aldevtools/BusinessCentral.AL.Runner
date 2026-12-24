@@ -10,3 +10,5 @@ SP 6::CardGoToKeyFirstCall	ASSUMED sourceless-part-not-read-at-host-move main pa
 SP 7::PlusGoToKeyFirstCall	ASSUMED sourceless-part-not-read-at-host-move main panics; head leaves the part without a source table unread at the host move (measured BC 28.5; corpus PR 2693 for Document, Card, ListPlus)
 SP 8::ListGoToKeyFirstCall	ASSUMED sourceless-part-not-read-at-host-move main panics; head leaves the part without a source table unread at the host move (measured BC 28.5; corpus PR 2693 for Document, Card, ListPlus)
 SP 9::MixedGoToKeyFirstCall	ASSUMED sourceless-part-not-read-at-host-move main panics; head leaves the part without a source table unread at the host move (measured BC 28.5; corpus PR 2693 for Document, Card, ListPlus)
+SP 21::DocFilterCaptionPart	ASSUMED sourceless-part-not-read-at-host-move a host filter does not evaluate the CaptionClass of a part without a source table again
+SP 22::DocFilterSubscribedPart	ASSUMED sourceless-part-not-read-at-host-move a host filter raises no row event of a part without a source table

@@ -530,11 +530,14 @@ impl Session {
         // A move of `Sync::Move` and a Document host that stayed leave these parts out below, so they need no assumption there.
         let left_out_below = matches!(how, Sync::Move { .. }) || (how == Sync::Stayed && document_host);
         if (self.host_move_running.is_some() || how == Sync::HostRows) && !left_out_below {
-            let read = parts.len();
-            parts.retain(|(_, child)| self.has_source(child));
-            if parts.len() != read {
+            // Only a dropped part whose row read would run code makes the outcome differ from reading it.
+            if parts
+                .iter()
+                .any(|(_, child)| !self.has_source(child) && self.no_source_row_runs_code(child))
+            {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartNotReadAtHostMove);
             }
+            parts.retain(|(_, child)| self.has_source(child));
         }
         if how == Sync::GoToKeyMoved {
             let mut read = Vec::new();
