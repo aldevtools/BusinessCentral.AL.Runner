@@ -354,6 +354,11 @@ fn pending_of(v: Option<&Value>) -> Option<std::sync::Arc<str>> {
     }
 }
 
+/// The arguments the AL call wrote; an omitted optional one is Null.
+fn given_args(a: &[Value]) -> usize {
+    a.iter().take_while(|v| !matches!(v, Value::Null)).count()
+}
+
 /// The media an ImportStream makes, or `None` when it makes none (`media_word_package::StreamImport::Nothing`, only into an empty
 /// Media: `empty_media`).
 fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Option<Id>, Signal> {
@@ -387,7 +392,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
     let stream_call = StreamCall {
-        args: a.iter().take_while(|v| !matches!(v, Value::Null)).count(),
+        args: given_args(a),
         into_empty_media: empty_media,
     };
     let word = match pending {
@@ -481,8 +486,9 @@ fn empty_import(c: &mut dyn Ctx, a: &[Value], into_empty_media: bool) -> Result<
         origin: crate::native::ErrorOrigin::SameText,
         ..Default::default()
     };
-    // corpus:"LT StT Media"/MediaImportEmptyStream pins the call into an empty Media with its result used: no error, no value.
-    if !(into_empty_media && c.ret_used()) {
+    // corpus:"LT StT Media"/MediaImportEmptyStream pins one call: a stream and a description (no MIME type) into an empty Media,
+    // the result used: no error, no value.
+    if !(into_empty_media && c.ret_used() && given_args(a) == 2) {
         assume(Assumption::MediaImportEmptyStream);
     }
     if c.ret_used() {

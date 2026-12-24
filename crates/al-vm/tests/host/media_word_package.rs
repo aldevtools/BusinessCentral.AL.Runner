@@ -343,6 +343,27 @@ fn an_empty_file_with_the_word_mime_type_raises_the_empty_stream_error() {
     }
 }
 
+// Only the argument count and MIME type of corpus:"LT StT Media"/MediaImportEmptyStream (a description, no MIME type) run
+// unflagged into an empty Media with the result used; a MIME type or a file name takes the assumption.
+#[test]
+fn an_unpinned_argument_count_of_an_empty_media_import_takes_the_assumption() {
+    for bc in MAJORS {
+        for (args, assumed) in [("'x'", false), ("'x', 'text/plain'", true), ("'x', ''", true)] {
+            take_hits();
+            let r = run(
+                bc,
+                &format!(
+                    "{} id := Rec.Picture.ImportStream(ins, {args}); exit(Format(IsNullGuid(id)));",
+                    open("empty.bin")
+                ),
+            );
+            assert_eq!(r.unwrap(), "Yes", "{bc} {args}");
+            let hit = take_hits().contains(&Assumption::MediaImportEmptyStream);
+            assert_eq!(hit, assumed, "{bc} {args}");
+        }
+    }
+}
+
 // Neighbors that keep main's answer: a package imported from a stream with no MIME type exports its bytes
 // (corpus:"LT Y44 Media ExportStream"/Media_Binary_ExportStream Media_Binary_ExportStream; MediaDocxRezip.al:563 Docx_MediaImportStream_NoMime
 // measures it too), application/zip over text or with a file name keeps the refusal of a look at the export, and a .zip file keeps
