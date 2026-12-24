@@ -105,9 +105,40 @@ pageextension 52100 "TUT Ext Card Ext" extends "TUT Ext Card"
 pageextension 52101 "TUT Own Cap Card Ext" extends "TUT Own Cap Card"
 {
     Caption = 'Caption of the page extension';
+
+    layout
+    {
+        addlast(Content)
+        {
+            field(Seen; SeenCaption) { ApplicationArea = All; Caption = 'Seen'; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        SeenCaption := CurrPage.Caption;
+    end;
+
+    var
+        SeenCaption: Text;
 }
 
 pageextension 52102 "TUT Two Cap Card Ext B" extends "TUT Two Cap Card"
 {
     Caption = 'Caption of extension B';
+}
+
+page 52104 "TUT No Caption Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+
+    layout { area(Content) { field(ClassText; Rec.Opt) { ApplicationArea = All; CaptionClass = '3,Class caption'; } } }
+}
+
+page 52105 "TUT Host"
+{
+    PageType = Card;
+
+    layout { area(Content) { part(OwnCap; "TUT Own Cap Card") { ApplicationArea = All; } part(Class; "TUT Card") { ApplicationArea = All; } } }
 }

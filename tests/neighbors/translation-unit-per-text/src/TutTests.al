@@ -218,6 +218,32 @@ codeunit 52100 "TUT Tests"
         Same('Two cap card caption', A);
     end;
 
+    [Test]
+    procedure PageCaption_CurrPageReadOfExtendedPage()
+    var
+        P: TestPage "TUT Own Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Seen.Value();
+        P.Close();
+        Same('Own cap card caption', A);
+    end;
+
+    [Test]
+    procedure PageCaption_ExtendedPageAsPart()
+    var
+        P: TestPage "TUT Host";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.OwnCap.Caption();
+        P.Close();
+        Same('Own cap card caption', A);
+    end;
+
     local procedure Same(Expected: Text; Actual: Text)
     begin
         GlobalLanguage(1033);
@@ -412,5 +438,50 @@ codeunit 52101 "TUT Refused"
         GlobalLanguage(1033);
         if Expected <> Actual then
             Error('Expected <%1>, actual <%2>', Expected, Actual);
+    end;
+
+    [Test]
+    procedure ControlCaptionClass_PageWithoutCaption()
+    var
+        P: TestPage "TUT No Caption Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.ClassText.Caption();
+        P.Close();
+        GlobalLanguage(1033);
+        if A = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure ControlCaptionClass_OnPart()
+    var
+        P: TestPage "TUT Host";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Class.ClassText.Caption();
+        P.Close();
+        GlobalLanguage(1033);
+        if A = '' then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure PageCaption_ExtendedPageAsPart_1031()
+    var
+        P: TestPage "TUT Host";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.OwnCap.Caption();
+        P.Close();
+        GlobalLanguage(1033);
+        if A = '' then
+            Error('empty');
     end;
 }

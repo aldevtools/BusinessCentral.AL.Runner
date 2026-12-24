@@ -1279,18 +1279,13 @@ impl Session {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
         }
-        let object = st.borrow().object as usize;
-        if let Some(c) = self.page_extension_caption(object) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit);
-            return c;
-        }
-        self.declared_page_caption(object)
+        self.declared_page_caption(st.borrow().object as usize)
     }
 
     /// The caption a page extension gives page `object` under 1031 or 1033: the one extension of the page, of another app,
     /// declares a literal `Caption`, as the page itself does (assumption `xliff-caption-without-unit`,
     /// corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension). Every other set of extensions
-    /// keeps the page's own caption, and a page part does not read this.
+    /// keeps the page's own caption. Read by `test_page_caption` alone, and not for a page part.
     pub(super) fn page_extension_caption(&self, object: usize) -> Option<String> {
         let engine = self.engine();
         let page = &engine.program.objects[object];
@@ -1374,12 +1369,12 @@ impl Session {
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
-        let base = self.page_caption(st);
+        let mut base = self.page_caption(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).
         if st.borrow().caption.is_none() {
-            if let Some(why) = self.page_caption_refusal(object) {
+            if let Some(why) = self.page_caption_refusal(st) {
                 return unsupported(why);
             }
         }
@@ -1392,6 +1387,14 @@ impl Session {
         // A part shows its own caption alone on the shapes `part_caption.rs` measures.
         if let Some(caption) = self.part_caption(st)? {
             return Ok(caption);
+        }
+        let unassigned_top_page = {
+            let s = st.borrow();
+            s.caption.is_none() && s.host.is_none()
+        };
+        if unassigned_top_page && let Some(c) = self.page_extension_caption(object) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit);
+            base = c;
         }
         // A request page with a source table shows its caption alone on a stored row, whatever DataCaptionFields or
         // DataCaptionExpression say (corpus:"LT Y Request Page Tests"/SourceTableView_RequestPageRecord_HasTheView, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_True_Succeed, corpus:"LT Y Request Page Tests"/DataCaptionFields_RequestPage_Caption, corpus:"LT Y Request Page Tests"/DataCaptionExpression_RequestPage_Caption, corpus:"LT Y Request Page Tests"/CardPageIdLinksAllowedPopulateAllFields_RequestPage_Opens, corpus:"LT Y Request Page Tests"/LinksAllowed_True_RequestPage_Opens). On a new

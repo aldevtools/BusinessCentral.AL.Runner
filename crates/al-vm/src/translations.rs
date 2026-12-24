@@ -80,8 +80,7 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
         })
 }
 
-/// The part of an XLIFF id after its object for the property `property` of member `name` of kind `kind` (`Field`,
-/// `EnumValue`): `Field <hash> - Property <hash>`.
+/// Whether `properties` declare `name`, in any case.
 pub(crate) fn has_property(properties: &[(String, String)], name: &str) -> bool {
     properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
 }
@@ -94,6 +93,8 @@ pub(crate) fn literal_caption_only(o: &al_ir::Object) -> Option<&str> {
         .map(|(_, v)| v.as_str())
 }
 
+/// The part of an XLIFF id after its object for the property `property` of member `name` of kind `kind` (`Field`,
+/// `EnumValue`): `Field <hash> - Property <hash>`.
 pub(crate) fn member_part(kind: &str, name: &str, property: &str) -> String {
     format!(
         "{} - {}",

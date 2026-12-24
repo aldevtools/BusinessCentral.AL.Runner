@@ -197,19 +197,12 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
-    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
-    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
-    /// context without a program answers `false`.
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        let _ = table;
-        false
-    }
-
-    /// [`Self::source_option_captions_in_force`] for one field: a file of the language without a unit for the OptionCaption
-    /// of field number `field` leaves the source captions in force.
+    /// Whether the source OptionCaption of field number `field` that table `table` declares is the text a reader sees: the
+    /// language in force is 1033 and no translation file of it has a unit for that OptionCaption
+    /// (`conv::option_field_variant`). A context without a program answers `false`.
     fn source_option_caption_in_force(&self, table: i32, field: i32) -> bool {
-        let _ = field;
-        self.source_option_captions_in_force(table)
+        let _ = (table, field);
+        false
     }
 
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass

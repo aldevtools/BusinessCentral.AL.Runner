@@ -150,7 +150,7 @@ impl Session {
         }
         let what = || format!("the caption of {} {}", o.kind.label(), o.name);
         // Any other reader of a CaptionML keeps the per-file refusal: the plain read is its ENU entry.
-        let ml = !ml_entry_read && o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
+        let ml = !ml_entry_read && crate::translations::has_property(&o.properties, "CaptionML");
         let part = al_ir::xliff_part("Property", "Caption");
         // An extended object keeps the per-file refusal too: [`Self::table_caption_translation`] serves what is measured of it.
         let per_text = !ml && !self.extended(object);

@@ -83,11 +83,15 @@ impl Session {
     /// Why the caption of page `object` is refused: a translation file of the page's app, or of the app of an extension of it,
     /// in the language in force (ADR-053 step 1). Served without a unit only in the measured shapes
     /// ([`Self::page_caption_without_unit`]).
-    pub(super) fn page_caption_refusal(&self, object: usize) -> Option<String> {
+    pub(super) fn page_caption_refusal(&self, st: &St) -> Option<String> {
+        let (object, part) = {
+            let s = st.borrow();
+            (s.object as usize, s.host.is_some())
+        };
         let why = self.translated_read_refusal(object, || {
             format!("the caption of page {}", self.engine.program.objects[object].name)
         })?;
-        if !self.page_caption_without_unit(object) {
+        if part || !self.page_caption_without_unit(object) {
             return Some(why);
         }
         assume(Assumption::XliffCaptionWithoutUnit);
@@ -124,7 +128,7 @@ impl Session {
             self.translated_read_refusal(table as usize, what)
         })?;
         let field = self.control_field(st, idx);
-        if !self.caption_class_without_unit(page, ctl, field.as_ref()) {
+        if st.borrow().host.is_some() || !self.caption_class_without_unit(page, ctl, field.as_ref()) {
             return Some(why);
         }
         assume(Assumption::XliffCaptionWithoutUnit);
@@ -137,6 +141,7 @@ impl Session {
         let po = &self.engine.program.objects[page];
         al_builtins::format::FormatCtx::language(self) == 1031
             && po.kind == ir::ObjKind::Page
+            && literal_caption_only(po).is_some()
             && !self.extended(page)
             && matches!(ctl.prop("captionclass"), Some(ir::PropVal::Lit(c)) if unquote(c).starts_with("3,"))
             && ctl.prop("caption").is_none()
