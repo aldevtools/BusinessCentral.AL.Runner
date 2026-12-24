@@ -22,7 +22,10 @@
 //! (`heard_contract`) and places (`heard_place`) the probe measured, through `heard_publisher_caller`
 //! (assumption var-option-heard-publisher, al-runner issue 8384; a parameter with members, a number a
 //! subscriber leaves outside it `heard_finals`; the call refuses when it ends in an error,
-//! `heard_publisher_error`), and refuses every other place; one no subscriber hears changes nothing:
+//! `heard_publisher_error`), and refuses every other place. A publisher parameter without members is
+//! heard the same way for a codeunit publisher: its subscribers see the caller's members
+//! (`memberless_publisher_place`, assumption var-option-heard-memberless-publisher). A publisher that
+//! no subscriber hears (a `Manual` one counts only while bound) changes nothing:
 //! for the places `unheard_publisher_caller` names it returns the arguments whose write-back
 //! `interp.rs::write_backs` skips, and refuses every other place; and a memberless subscriber under a
 //! publisher with members unless the argument is a procedure's `var` parameter its caller handed a
@@ -147,10 +150,11 @@ fn unheard_publisher_caller(p: &al_ir::Place, param: &RtType, running: &al_ir::R
 
 /// The refusal of an error that ends a call `Session::heard_publisher_caller` lets run: on BC the caller's variable keeps
 /// what the subscriber wrote before it raised the error (OptionVarMemberlessHeard.al:368, :371), and the run keeps only what
-/// the subscribers before it wrote back (`Session::publish`).
+/// the subscribers before it wrote back (`Session::publish`). Measured with a publisher parameter with members; a
+/// parameter without members (assumption var-option-heard-memberless-publisher) refuses the same way.
 pub(crate) fn heard_publisher_error() -> Signal {
     Signal::unsupported(
-        "an error raised while an event publisher runs that was handed directly an Option variable of another member list: BC keeps the write the subscriber made before it (assumption var-option-heard-publisher)",
+        "an error raised while an event publisher runs that was handed directly an Option variable of another member list: BC keeps the write the subscriber made before it (assumptions var-option-heard-publisher, var-option-heard-memberless-publisher)",
     )
 }
 
@@ -525,6 +529,7 @@ impl crate::Session {
     /// its own caller handed (:268-274), and a global, which its subscribers alias (`Session::publish`), so they would read
     /// its own list where BC shows the publisher's (:232-244); every place, publisher and parameter the cells do not have.
     /// An error raised while the call runs refuses too (`heard_publisher_error`).
+    /// All of the above is for a publisher parameter with members. One without members: `memberless_publisher_place`.
     fn heard_publisher_caller(
         &mut self,
         object: usize,
@@ -579,6 +584,8 @@ impl crate::Session {
     /// procedure of a codeunit (no trigger, no attribute other than `Test`), or of a page that raises it itself from a place
     /// `heard_page_place` names, whose subscribers are codeunits' static ones, or on a page's measured places manual ones
     /// bound by BindSubscription, that take parameter `i` by `var` with the publisher's member list or do not take it.
+    /// A parameter without members: a codeunit publisher only, raised also from a procedure of a table, heard by static
+    /// and bound manual subscribers. A `Manual` subscriber that is not bound is never counted.
     fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<HeardPlace> {
         let program = &self.engine.program;
         let events = &self.engine.events;
@@ -610,7 +617,10 @@ impl crate::Session {
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
             .is_some_and(|subs| {
-                let mut live = subs.iter().filter(|s| !s.manual || self.is_bound_object(s.object)).peekable();
+                let mut live = subs
+                    .iter()
+                    .filter(|s| !s.manual || self.is_bound_object(s.object))
+                    .peekable();
                 live.peek().is_some()
                     && live.all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
@@ -632,6 +642,7 @@ impl crate::Session {
             && !publisher.isolated
             && options == 1
             && subscribers_measured
+            // Without members, only a codeunit publisher is measured: a page, report or table publisher is refused.
             && (!memberless_publisher || place == HeardPlace::Codeunit))
             .then_some(place)
     }
@@ -816,8 +827,8 @@ impl crate::Session {
         match p {
             Local(_) | Global(_) => Some(true),
             Field(base, pos) => {
-                let any_number = matches!(base.as_ref(), Local(s) if declared(*s))
-                    && self.field_without_captions(base, *pos, f);
+                let any_number =
+                    matches!(base.as_ref(), Local(s) if declared(*s)) && self.field_without_captions(base, *pos, f);
                 matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary).then_some(any_number)
             }
             Index(base, _) => match base.as_ref() {
@@ -852,12 +863,14 @@ impl crate::Session {
             .subscribers
             .get(&(p.object, p.event.clone()))
             .is_some_and(|subs| {
-                subs.iter().filter(|s| !s.manual || self.is_bound_object(s.object)).any(|s| {
-                    let r = &program.objects[s.object].routines[s.routine];
-                    r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
-                        l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))
+                subs.iter()
+                    .filter(|s| !s.manual || self.is_bound_object(s.object))
+                    .any(|s| {
+                        let r = &program.objects[s.object].routines[s.routine];
+                        r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
+                            l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))
+                        })
                     })
-                })
             })
     }
 }
