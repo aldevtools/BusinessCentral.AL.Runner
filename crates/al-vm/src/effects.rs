@@ -43,7 +43,6 @@ const PLAIN_SYSTEM: &[&str] = &[
     "EvaluateEnumVariable",
     "EvaluateMemberlessVarOption",
     "EvaluateMemberlessVarOptionElement",
-    "EvaluateNumber",
     "EvaluateOptionField",
     "EvaluateVariableOption",
     "Format",
