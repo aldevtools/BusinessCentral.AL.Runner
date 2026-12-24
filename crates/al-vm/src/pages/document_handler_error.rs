@@ -13,6 +13,7 @@
 //! `document_close_page_error`, `document_part_save_error` (by `close_with`), `end_after_refused_line` (by `answer_page`).
 
 use super::held_page_part::own_part;
+use super::page_run_close::error_with_text;
 use super::pinned_shape::{PinnedEnd, TestCall, TreeCall};
 use super::relation_lookup_close::closing_error;
 use super::*;
@@ -24,10 +25,17 @@ use al_builtins::page_op::PageMethod;
 /// What a handler does after `close_at_ok_with_refused_line`.
 const AFTER_REFUSED_LINE: &str = "what a ModalPageHandler does after OK closed a Document whose ListPart line the table refused to save (not pinned)";
 
+/// What the write transaction OK left holds (`close_at_ok_with_refused_line`), as the refusals of its readers name it.
+const REFUSED_LINE_SAVE: UnpinnedLock =
+    UnpinnedLock::Other("the save of a line its table refused at OK of a modal Document");
+
+/// The write mark and the count of commits: equal at two points when nothing was written or committed between them.
+type StoreMoment = ((i64, u64), u64);
+
 /// The session where OK closed the pinned page over a refused line (`PageState::refused_line_at_ok`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RefusedLineAtOk {
-    writes: (i64, u64),
+    store: StoreMoment,
     caught: u64,
 }
 
@@ -370,6 +378,7 @@ impl Session {
         st: &St,
         saved: &Result<(), Signal>,
         via_action: bool,
+        before_save: StoreMoment,
     ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let Err(Signal::Error(e)) = saved else {
             return Ok(None);
@@ -377,7 +386,7 @@ impl Session {
         if e.code != "Dialog" || !self.document_close_pinned(st)? {
             return Ok(None);
         }
-        if via_action && self.line_refused_at_ok_pinned(st, e)? {
+        if via_action && self.store_moment() == before_save && self.line_refused_at_ok_pinned(st, e)? {
             self.close_at_ok_with_refused_line(st);
             return Ok(Some(Ok(Value::Null)));
         }
@@ -394,19 +403,24 @@ impl Session {
     /// (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError,
     /// corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_QueryCloseError,
     /// corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_ClosePageError), next to `document_close_pinned`:
-    /// - `Page.RunModal(Id, Rec)`, a record and no field, compiled in the body of the test's `asserterror`, and OK invoked by
-    ///   the handler's own statement (not under an `asserterror`, not in a procedure or TryFunction it calls);
+    /// - `Page.RunModal(Id, Rec)`, a record and no field, compiled in the body of an `asserterror` of the test method itself,
+    ///   and OK invoked by the handler's own statement (not under an `asserterror`, not in a procedure or TryFunction it calls);
     /// - the handler's calls are mode 12 of corpus:"CEM Document Tests"/CemDocModal: `First` on the part, a value typed into a
     ///   Decimal field of it, OK;
-    /// - the error has a text, and nothing is written and not committed (whether BC keeps such a write is not measured).
+    /// - the error is an `Error` with a literal text (no ErrorInfo), and nothing is written and not committed: whether BC keeps
+    ///   such a write is not measured. The caller checks that the table's OnModify wrote and committed nothing.
     fn line_refused_at_ok_pinned(&self, st: &St, e: &AlError) -> Result<bool, Signal> {
         let run = {
             let s = st.borrow();
             s.static_run_record_only && !s.lookup_page_from_table
         };
-        // The innermost `asserterror` runs in the frame that called the handler.
-        let own_statement = self.tx.assert_frames.last().map(|depth| depth + 1) == Some(self.call_stack.len());
-        if !run || !own_statement || e.message.is_empty() || self.store.has_uncommitted() {
+        // The innermost `asserterror` runs in the frame that called the handler, a test method's.
+        let asserted = self.tx.assert_frames.last().copied().unwrap_or(0);
+        let own_statement = asserted + 1 == self.call_stack.len()
+            && asserted
+                .checked_sub(1)
+                .is_some_and(|i| self.is_test_method(self.frames[i], self.call_stack[i].routine));
+        if !run || !own_statement || !error_with_text(e) || self.store.has_uncommitted() {
             return Ok(false);
         }
         let typed = match st.borrow().tree_calls.as_slice() {
@@ -455,11 +469,9 @@ impl Session {
         // The refused Modify started a write transaction and changed nothing: whether BC leaves it open is not measured, so
         // whatever asks refuses (`in_write_transaction`) until a write or the end of the transaction settles it.
         self.tx.phase = TxPhase::Read;
-        self.tx.open.locks.note_unpinned(UnpinnedLock::Other(
-            "the save of a line its table refused at OK of a modal Document",
-        ));
+        self.tx.open.locks.note_unpinned(REFUSED_LINE_SAVE);
         let at_ok = RefusedLineAtOk {
-            writes: self.write_mark(),
+            store: self.store_moment(),
             caught: self.caught_errors(),
         };
         let mut s = st.borrow_mut();
@@ -471,8 +483,24 @@ impl Session {
         });
     }
 
+    /// The store as it is now (`StoreMoment`).
+    pub(super) fn store_moment(&self) -> StoreMoment {
+        (self.write_mark(), self.commits)
+    }
+
+    /// A page run modally fails in a write transaction on BC, and whether the save `close_at_ok_with_refused_line` ended left
+    /// one open is not measured: such a run is refused until a write or the end of the transaction settles it.
+    pub(super) fn refuse_modal_run_after_refused_line(&self, modal: bool) -> Result<(), Signal> {
+        if modal && self.tx.phase != TxPhase::Write && self.tx.open.locks.lock_unpinned == Some(REFUSED_LINE_SAVE) {
+            return unsupported(
+                "a page run modally after OK closed a Document over a line its table refused (whether a write transaction is open is not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// The handler of `st` ended with `handled`. After an OK that closed the page over a refused line the cells' handler does
-    /// nothing more: an error it raised, a write or a caught error since is refused. A handler that caught an error before it
+    /// nothing more: an error it raised, a write, a commit or a caught error since is refused. A handler that caught an error before it
     /// handled the page closes it the same way (corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_NoError,
     /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_QueryCloseError,
     /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_ClosePageError, with `asserterror`);
@@ -489,7 +517,7 @@ impl Session {
         if matches!(handled, Err(Signal::Unsupported(_))) {
             return handled;
         }
-        if handled.is_err() || self.write_mark() != at_ok.writes || self.caught_errors() != at_ok.caught {
+        if handled.is_err() || self.store_moment() != at_ok.store || self.caught_errors() != at_ok.caught {
             return unsupported(AFTER_REFUSED_LINE);
         }
         if at_ok.caught != caught_before {

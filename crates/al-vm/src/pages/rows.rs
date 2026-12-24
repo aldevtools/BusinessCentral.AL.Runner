@@ -2495,6 +2495,7 @@ impl Session {
         let handed = record.clone();
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
+        self.refuse_modal_run_after_refused_line(modal)?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {
             // Pinned for `Page.Run(Id)` and `Page.RunModal(Id)` alone (corpus:"LT RL Install Ui Subs"/TryPageRun, corpus:"LT CM Install"/TryPageRunModal).
             if (record.is_some() || field) && matches!(refused, Signal::Error(_)) {

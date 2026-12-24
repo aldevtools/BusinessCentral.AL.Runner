@@ -549,6 +549,54 @@ codeunit 50120 "RL Tests"
         P.OK().Invoke();
     end;
 
+    // The table trigger writes a row and commits before it raises.
+    [Test]
+    [HandlerFunctions('TriggerCommitsHandler')]
+    procedure TriggerCommits()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'commit');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerCommitsHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The table trigger raises an ErrorInfo.
+    [Test]
+    [HandlerFunctions('ErrorInfoErrorHandler')]
+    procedure ErrorInfoError()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'errorinfo');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure ErrorInfoErrorHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
     // The table trigger raises a TestField error.
     [Test]
     [HandlerFunctions('TestFieldErrorHandler')]
@@ -616,6 +664,50 @@ codeunit 50120 "RL Tests"
 
     [ModalPageHandler]
     procedure WriteTransactionAfterRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // A second RunModal after the first.
+    [Test]
+    [HandlerFunctions('ModalRunAfterRunHandler')]
+    procedure ModalRunAfterRun()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Res := Page.RunModal(Page::"RL Info", Row);
+        end;
+        Error(GetLastErrorText());
+    end;
+
+    [ModalPageHandler]
+    procedure ModalRunAfterRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The asserterror and RunModal in a procedure the test calls.
+    [Test]
+    [HandlerFunctions('AssertErrorInProcedureHandler')]
+    procedure AssertErrorInProcedure()
+    var
+        Row: Record "RL Row";
+    begin
+        Setup(Row, '');
+        AssertedRun(Row);
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure AssertErrorInProcedureHandler(var P: TestPage "RL Doc")
     begin
         P.Lines.First();
         P.Lines.Qty.SetValue(-1);
@@ -870,6 +962,16 @@ codeunit 50120 "RL Tests"
     local procedure RunDoc(var Row: Record "RL Row"): Action
     begin
         exit(Page.RunModal(Page::"RL Doc", Row));
+    end;
+
+    local procedure AssertedRun(var Row: Record "RL Row")
+    var
+        Res: Action;
+    begin
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
     end;
 
     local procedure InvokeOk(var P: TestPage "RL Doc")

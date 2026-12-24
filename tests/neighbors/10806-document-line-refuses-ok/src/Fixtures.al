@@ -106,6 +106,14 @@ codeunit 50103 "RL Log"
                 end;
             'empty':
                 Error('');
+            'errorinfo':
+                Error(ErrorInfo.Create('line refused'));
+            'commit':
+                begin
+                    Trace.Id := 1;
+                    Trace.Insert();
+                    Commit();
+                end;
             'testfield':
                 Line.TestField(Remark);
         end;
