@@ -150,3 +150,13 @@ NB LL Held Search::Miss_FromMiddleRow_Forward	PINNED corpus:"LT PnG GoTo Scan"/G
 NB LL Held Search::Miss_FromLastRow_Backward	ASSUMED last-long-list-code (corpus PR 2632, cell GCPl_View_3R_Lst_MissFp)
 NB LL Held Search::Miss_AfterLast_20Rows_GetRecordAlone	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2632, cell GPl_View_20R_Lst_MissFf)
 NB LL Held Search::Unmeasured_FunctionColumn_Fails	REFUSED control CalcCol shows an expression that failed when the list read the row
+# The kinds of list of HeldKinds.al: the test has the name of its cell. Main_* rows stay as on main and have no entry.
+NB LL Held Kinds::GCFiltView_3R_Lst_MissFf	ASSUMED last-long-list-code (corpus PR 2632, cell GCFiltView_3R_Lst_MissFf)
+NB LL Held Kinds::GCKeyView_3R_Lst_Last2	ASSUMED last-long-list-code (corpus PR 2632, cell GCKeyView_3R_Lst_Last2)
+NB LL Held Kinds::GCOnlyFind_3R_Gk_GkUp	ASSUMED last-long-list-code (corpus PR 2632, cell GCOnlyFind_3R_Gk_GkUp)
+NB LL Held Kinds::GCPartView_3R_Gk_GkUp	ASSUMED last-long-list-code (corpus PR 2632, cell GCPartView_3R_Gk_GkUp)
+NB LL Held Kinds::GCPartView_3R_Lst_Last2	ASSUMED last-long-list-code (corpus PR 2632, cell GCPartView_3R_Lst_Last2)
+NB LL Held Kinds::GCStyView_3R_Gk_MissFf	ASSUMED last-long-list-code (corpus PR 2632, cell GCStyView_3R_Gk_MissFf)
+NB LL Counts::EditNoC_OpenEdit_20Rows_Last	ASSUMED last-long-list-code (corpus PR 2632, cell GPl_Edit_20R_Open_LastR1)
+NB LL Held Search::Miss_AfterLast_20Rows_BlankLine	ASSUMED last-long-list-code (corpus PR 2632, cell GPl_Edit_20R_Lst_MissFf)
+NB LL Held Kinds::Unmeasured_OnNextRecordGivesAnExtraRow_20R_Gk_GkDn	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2632, cell GCPl_Find_20R_Gk_GkDn; no cell has a page whose OnNextRecord gives a row past the view, main runs it too)

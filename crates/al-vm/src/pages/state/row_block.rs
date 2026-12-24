@@ -76,6 +76,8 @@ pub struct RowBlock {
     /// `Last` ran over exactly one load, where nothing pins it (`last_walks_to_end`): a later step refuses once one of these
     /// rows is gone (`held_position`). It lives as long as the rows.
     pub last_over_one_load: bool,
+    /// The stamp of the table and the number of rows held when the table last had every one of them (`held_rows_alive`).
+    pub alive_at: Option<(u64, usize)>,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
 }
@@ -99,6 +101,7 @@ impl RowBlock {
         self.rows = rows.into();
         self.by_last = false;
         self.last_over_one_load = false;
+        self.alive_at = None;
         self.dropped = 0;
     }
 

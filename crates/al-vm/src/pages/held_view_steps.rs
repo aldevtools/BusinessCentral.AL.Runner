@@ -208,10 +208,31 @@ impl Session {
         if holds { self.held_kind(st, one_load) } else { None }
     }
 
-    /// Whether the table still has every row the client holds.
+    /// Whether the table still has every row the client holds. It is asked at every step, so the rows are read only when the
+    /// table changed or the client holds another number of rows (`RowBlock::alive_at`).
     fn held_rows_alive(&mut self, st: &St) -> bool {
         let rows = st.borrow().window.len();
-        (0..rows).all(|i| matches!(self.held_row_alive(st, i), Ok(true)))
+        let now = self.page_table_stamp(st).map(|stamp| (stamp, rows));
+        if now.is_some() && st.borrow().window.alive_at == now {
+            return true;
+        }
+        let alive = (0..rows).all(|i| matches!(self.held_row_alive(st, i), Ok(true)));
+        st.borrow_mut().window.alive_at = now.filter(|_| alive);
+        alive
+    }
+
+    /// A number that changes when the rows of the page's table change: for a table whose rows are computed, at any write.
+    fn page_table_stamp(&mut self, st: &St) -> Option<u64> {
+        let rec = self.page_rec(st);
+        let engine = self.engine();
+        let table = engine.tables[rec.borrow().table as usize].as_ref()?;
+        let cx = self.cx_for(&rec, table).ok()?;
+        let store = self.store_for(&rec).ok()?;
+        Some(if store.is_virtual(table) {
+            store.change_counter()
+        } else {
+            store.table_stamp(&cx, table)
+        })
     }
 
     /// The kind of the list page `st`; `None` keeps the older answers. `unread_end`: the client has not asked for the row after

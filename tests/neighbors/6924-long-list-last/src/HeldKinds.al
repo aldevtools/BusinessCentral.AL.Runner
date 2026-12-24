@@ -590,7 +590,7 @@ codeunit 63569 "NB LL Held Kinds"
     end;
 
     [Test]
-    procedure Refused_OnNextRecordGivesAnExtraRow_20R_Gk_GkDn()
+    procedure Unmeasured_OnNextRecordGivesAnExtraRow_20R_Gk_GkDn()
     var
         P: TestPage "NB LL K ExtraRow";
     begin
