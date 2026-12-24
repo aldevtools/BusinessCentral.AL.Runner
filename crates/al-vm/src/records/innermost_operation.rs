@@ -29,8 +29,6 @@ pub(crate) struct SharedXrec {
     pub(crate) x: Rec,
     /// The fields at the start, when this use answers for the flag of assumption `xrec-innermost-operation` on the xRec.
     before: Option<Fields>,
-    /// The mark this module set on the xRec, off while a pinned step reads it.
-    suspended: Option<Assumption>,
 }
 
 /// An operation running on a record variable: the frame depth of its triggers, its xRec, and the method.
@@ -98,7 +96,7 @@ impl Session {
         let Some(op) = (self.operations_on(rec)).and_then(|mut on| around(on.pop()?)) else {
             return false;
         };
-        let (pinned, table) = (self.pinned_step(rec), rec.borrow().table as usize);
+        let (pinned, table) = (self.pinned_step(rec, true), rec.borrow().table as usize);
         if pinned && op.method == RecordOp::Validate && self.field_on_validate_at(table, op.depth) {
             return false;
         }
@@ -133,28 +131,32 @@ impl Session {
     ///   innermost one started (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger;
     ///   an assigned field is no touch, corpus:"XRR Tests"/AfterEvent_TriggerAssigns_TableProc), or at another site ([`Self::pinned_site`]);
     /// - the field OnValidate of the table, or that or the OnAfterValidate of an extension, of the one `Record.Validate` of Rec calls
-    ///   the procedure itself (corpus:"XTP XRec Table Proc Tests"/Stored, /Fresh, record/validate/XRecTableProcCalls.al:186-339):
-    ///   who called the Validate, what ran on Rec and an operation around the Validate are no facts;
+    ///   the procedure itself (corpus:"XTP XRec Table Proc Tests"/Stored, /Fresh, record/validate/XRecTableProcCalls.al:186-339) or
+    ///   through a procedure of the table and a codeunit ([`Self::through_own_procedure`]): who called the Validate, what ran on
+    ///   Rec and an operation around the Validate are no facts;
     /// - one `Insert(true)`, `Modify(true)` or `Delete(true)` from there, in the triggers of [`Self::pinned_host`], Rec as the
     ///   trigger found it (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc), or with fields assigned, in the subscriber of an
     ///   event the table's OnInsert or OnDelete itself raises, with or without xRec as a parameter
     ///   (events/xrec-manual-binding/XRecManualBindTrigInsTests.al:50, :171, XRecManualBindTrigDelTests.al:48,
     ///   XRecManualBindTrigSITests.al:372, :695);
     /// - the frames from the trigger to the caller: [`Self::pinned_hop`].
-    pub(super) fn pinned_step(&self, rc: &Rec) -> bool {
+    ///
+    /// `by_validate`: the caller is a `Record.Validate` of Rec that starts now, itself the one record method noted since.
+    pub(super) fn pinned_step(&self, rc: &Rec, by_validate: bool) -> bool {
         let (handle, table, top) = (Rc::as_ptr(rc) as usize, rc.borrow().table as usize, self.frames.len());
         let from_test = |depth: usize| self.only_test_codeunit_frames(0, top.saturating_sub(depth));
         let hops = |from: usize, to: usize, write: bool| (from + 1..to).all(|d| self.pinned_hop(d, table, write));
+        let untouched = |v: &super::ValidateRun| v.touches.len() == usize::from(by_validate);
         let writes = self.running_ops.borrow();
         let writes: Vec<_> = writes.iter().filter(|o| o.handle() == handle).collect();
         let validates: Vec<_> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
         match (writes.as_slice(), validates.as_slice()) {
             (_, [v])
-                if top == v.depth + 1
-                    && self.table_or_its_extension(self.frames[v.depth], table)
-                    && self.sole_validate_from_al_at(handle, v.depth) =>
+                if self.sole_validate_from_al_at(handle, v.depth)
+                    && ((top == v.depth + 1 && self.table_or_its_extension(self.frames[v.depth], table))
+                        || self.through_own_procedure(v.depth, table)) =>
             {
-                self.pinned_host(v.depth, table, RecordOp::Validate)
+                self.pinned_host(v.depth, table, RecordOp::Validate) && hops(v.depth, top, false)
             }
             ([op], [v]) => {
                 (op.facts.method, op.facts.statement()) == (RecordOp::Modify, true)
@@ -163,14 +165,14 @@ impl Session {
                     && self.pinned_host(v.depth, table, RecordOp::Validate)
             }
             ([], [v]) => {
-                let from_al = self.al_validates_at(handle, v.depth).is_some() && !v.touched() && from_test(v.depth);
+                let from_al = self.al_validates_at(handle, v.depth).is_some() && untouched(v) && from_test(v.depth);
                 (from_al || self.pinned_site(v, rc, table))
                     && self.pinned_host(v.depth, table, RecordOp::Validate)
                     && hops(v.depth, top, false)
             }
             ([], [outer, .., inner]) => {
                 self.al_validates_at(handle, inner.depth).is_some()
-                    && !inner.touched()
+                    && untouched(inner)
                     && from_test(outer.depth)
                     && validates
                         .iter()
@@ -190,6 +192,18 @@ impl Session {
             }
             _ => false,
         }
+    }
+
+    /// Whether the field OnValidate of table `table` in frame `depth` calls a procedure of the table, and that a codeunit's
+    /// procedure (also through an interface) that is the caller now (corpus:"XTC XRec Through Cu Tests"/Way3_PlainCodeunit_AfterInsert,
+    /// corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterInsert).
+    fn through_own_procedure(&self, depth: usize, table: usize) -> bool {
+        self.frames.len() == depth + 3
+            && self.field_on_validate_at(table, depth)
+            && self.frames[depth + 1] == table
+            && !self.call_stack[depth + 1].event
+            && !self.routine_at(depth + 1).1.is_trigger
+            && self.engine.program.objects[self.frames[depth + 2]].kind == ObjKind::Codeunit
     }
 
     /// Whether the one Validate `v` on `rc` runs at a site other than `Record.Validate` in test code that the pinned corpus
@@ -319,25 +333,15 @@ impl Session {
     }
 
     /// A table procedure starts that runs with `how`; true when it shares an operation's xRec ([`Self::leave_shared_xrec`] ends
-    /// it). In a pinned step ([`Self::pinned_step`]) no read is flagged; in an assumed one every read of a value is.
+    /// it). A pinned step ([`Self::pinned_step`]) flags no read of its own, and a value an assumed step wrote stays flagged in it;
+    /// in an assumed one every read of a value is flagged.
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
-        match how {
-            ProcXrec::SharedPinned(x) => {
-                let innermost = |a: &mut Assumption| *a == Assumption::XrecInnermostOperation;
-                let suspended = x.borrow_mut().buffer_assumption.take_if(innermost);
-                self.shared_xrecs.push(SharedXrec {
-                    x: x.clone(),
-                    before: None,
-                    suspended,
-                });
-            }
-            ProcXrec::SharedAssumed(x) => {
-                let blank = self.initial_fields(x.borrow().table as usize);
-                let read = !Self::same_values(&x.borrow().fields, &blank);
-                self.enter_assumed_xrec(x, read);
-            }
-            _ => return false,
-        }
+        let ProcXrec::SharedAssumed(x) = how else {
+            return false;
+        };
+        let blank = self.initial_fields(x.borrow().table as usize);
+        let read = !Self::same_values(&x.borrow().fields, &blank);
+        self.enter_assumed_xrec(x, read);
         true
     }
 
@@ -348,22 +352,15 @@ impl Session {
         if flag && before.is_some() {
             xs.buffer_assumption = Some(Assumption::XrecInnermostOperation);
         }
-        self.shared_xrecs.push(SharedXrec {
-            x: x.clone(),
-            before,
-            suspended: None,
-        });
+        self.shared_xrecs.push(SharedXrec { x: x.clone(), before });
     }
 
     /// The newest use of an operation's xRec ended: a read of the xRec is no longer flagged, unless the use changed it.
     pub(crate) fn leave_shared_xrec(&mut self) {
-        let Some(SharedXrec { x, before, suspended }) = self.shared_xrecs.pop() else {
+        let Some(SharedXrec { x, before }) = self.shared_xrecs.pop() else {
             return;
         };
         let mut xs = x.borrow_mut();
-        if suspended.is_some() {
-            xs.buffer_assumption = suspended;
-        }
         if let Some(before) = before
             && matches!(xs.buffer_assumption, None | Some(Assumption::XrecInnermostOperation))
         {

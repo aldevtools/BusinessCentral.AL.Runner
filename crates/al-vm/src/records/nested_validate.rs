@@ -607,7 +607,7 @@ impl Session {
         if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(mark);
         }
-        let pinned = self.pinned_step(rc);
+        let pinned = self.pinned_step(rc, false);
         // The copy of a running write call has the values of the rule plus the view of the call (`write_call_xrec.rs`), and
         // it is the only answer in a row of a `DeleteAll`. After a write to xRec in a procedure it no longer holds them.
         if !pinned

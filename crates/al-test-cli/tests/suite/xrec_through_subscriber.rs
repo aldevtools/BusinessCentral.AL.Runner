@@ -352,6 +352,11 @@ table 50202 "XS Line"
                             Log.Add('try ok');
                     'cu-single':
                         SingleHelper.CallExt(Rec);
+                    'cu-single-write':
+                        begin
+                            SingleHelper.CallExtWrite(Rec);
+                            Helper.CallExt(Rec);
+                        end;
                 end;
             end;
         }
@@ -434,6 +439,7 @@ tableextension 50203 "XS Line Ext" extends "XS Line"
         }
     }
     procedure ExtRead(Tag: Text) var Log: Codeunit "XS Log"; begin Log.Add(Tag + ' x=' + Log.Fmt(xRec)); end;
+    procedure ExtWrite() begin xRec.Series := 'SET'; end;
     procedure ExtAssign() var Log: Codeunit "XS Log"; begin Log.Add('XS x=' + Log.Fmt(xRec)); xRec.Series := 'SET'; end;
     procedure ExtAssignThenError() begin xRec.Series := 'SET'; Error('stop'); end;
     procedure ExtAssignAndRestore() var Old: Code[20]; begin Old := xRec.Series; xRec.Series := 'SET'; xRec.Series := Old; end;
@@ -627,6 +633,7 @@ codeunit 50211 "XS Single Helper"
 {
     SingleInstance = true;
     procedure CallExt(var Line: Record "XS Line") begin Line.ExtRead('C'); end;
+    procedure CallExtWrite(var Line: Record "XS Line") begin Line.ExtWrite(); end;
     procedure ValidateMode(var Line: Record "XS Line") begin Line.Validate(Mode, Line.Mode::Production); end;
 }
 
@@ -855,6 +862,8 @@ codeunit 50207 "XS Tests"
     [Test] procedure OneXrec_Nested_ProcedureMarksXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-marked', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
     // Shapes no cell measured (review of PR 8304, 2026-11-20): each refuses a read of xRec.
     [Test] procedure Assumed_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    // The value an assumed step wrote stays assumed when a pinned step reads it.
+    [Test] procedure Assumed_Codeunit_PinnedReadOfAssumedWrite() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single-write', 'V x=0/NEW/I1;C x=0/SET/I1;'); end;
     [Test] procedure Assumed_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
@@ -919,6 +928,6 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
             wrong.push(format!("{name}: {outcome} {hits:?}"));
         }
     }
-    assert_eq!(o.len(), 71);
+    assert_eq!(o.len(), 72);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
