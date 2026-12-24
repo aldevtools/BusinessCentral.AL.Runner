@@ -77,7 +77,8 @@ impl ReceiverHandles {
     }
 
     /// Notes the arguments `values` of a call of `r` that are variables of the caller, whose instance is `caller`. `raises`:
-    /// `r` is an event publisher.
+    /// `r` is an event publisher. One object passed to two `var` parameters of the call is noted once: the second parameter
+    /// counts as a second name.
     pub(crate) fn bind_arguments(
         &mut self,
         r: &al_ir::Routine,
@@ -86,8 +87,11 @@ impl ReceiverHandles {
         caller: &Rc<RefCell<Instance>>,
         raises: bool,
     ) {
+        let start = self.bound.len();
         for (i, (a, v)) in args.iter().zip(values).enumerate() {
-            if let (al_ir::Arg::Ref(p), Some(true)) = (a, r.by_var.get(i)) {
+            if let (al_ir::Arg::Ref(p), Some(true)) = (a, r.by_var.get(i))
+                && !self.bound_since(start, v)
+            {
                 let global = match p {
                     al_ir::Place::Global(g) if raises => Some((caller, *g)),
                     _ => None,
@@ -95,6 +99,14 @@ impl ReceiverHandles {
                 self.bind(v, global);
             }
         }
+    }
+
+    fn bound_since(&self, start: usize, v: &Value) -> bool {
+        let Value::Library(_, cell) = v else {
+            return false;
+        };
+        let mut new = self.bound[start..].iter();
+        new.any(|b| std::ptr::eq(b.object.as_ptr(), Rc::as_ptr(cell)))
     }
 
     /// The global `g` of `instance` and the parameter that stands for it both hold `now`. The handle of the global is noted

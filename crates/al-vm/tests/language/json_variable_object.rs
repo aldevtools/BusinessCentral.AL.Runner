@@ -448,7 +448,6 @@ fn a_write_through_var_parameters_with_one_name_stays_clean() {
         ("OneSetValue", r#""m"{"a":"b"}"#),
         ("OneTwoLevels", r#"[1]{"a":[]}"#),
         ("OneWriteAfterTheCall", r#"[1]{"a":[]}"#),
-        ("OneAsBothParameters", r#"[1]{"a":[]}"#),
         ("OneGlobal", r#"[1]{"a":[]}"#),
         ("OneElement", r#"[1]{"a":[]}"#),
         ("OneElementOfAnArrayParameter", r#"[1]{"a":[]}"#),
@@ -472,13 +471,14 @@ fn a_write_through_var_parameters_with_one_name_stays_clean() {
 }
 
 /// The second name may be written itself, may be the one the parameter was assigned from, or may be the value a running
-/// statement took before the write.
+/// statement took before the write. One variable passed to two `var` parameters of one call counts as two names.
 #[test]
 fn a_write_through_var_parameters_with_two_names_is_flagged() {
     let two = [
         ("TwoReadFrom", r#"[1][1]{"a":[]}"#),
         ("TwoTwoLevels", r#"[1][1]{"a":[]}"#),
         ("TwoByValue", r#"[1]{"a":[]}"#),
+        ("OneAsBothParameters", r#"[1]{"a":[]}"#),
         ("TwoWriteThroughTheOther", r#"[1][1]{"a":[]}"#),
         ("TwoAssignedInTheCall", r#"[1][1]{"a":[]}"#),
         ("TwoThroughASubscriber", r#"[1][1]{"a":[]}"#),
