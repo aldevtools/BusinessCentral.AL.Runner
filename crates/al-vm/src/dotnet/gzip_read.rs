@@ -140,7 +140,7 @@ fn check(member: &str, faults: &[(bool, CallFault)]) -> Result<(), Signal> {
         (None, _) => Ok(()),
         (Some((text, code)), None) => raise(
             format!("A call to System.IO.Compression.GZipStream.{member} failed with this message: {text}"),
-            *code,
+            code,
         ),
         _ => unsupported(format!(
             "DotNet GZipStream.{member} with two faults in one call (which error BC gives is not measured)"

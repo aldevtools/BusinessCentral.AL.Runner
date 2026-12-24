@@ -1,12 +1,12 @@
 # Code map
 
-Read this before you open a source file. One line per module: the path, what it owns, the entry point.
-The full description of a module is the `//!` header at the top of its file. Read that header before you
-change the file. Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
+Read this before a source file. One line per module: the path, what it owns, the entry point.
+The full description of a module is the `//!` header of its file. Read it before you change the file.
+Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 `docs/agents/workflow.md`.
 
-A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or directory no longer
-exists, and when this file passes 40,000 bytes. A new module gets one line here, short; detail goes in its
+A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
+exists, and when this file passes 40,000 bytes. A new module gets a short line here; detail goes in its
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
@@ -143,7 +143,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
-- `stream_borrowed.rs`: The `InStream` a `GZipStream` reads from, unmoved. Entry: `peek_rest`.
+- `stream_borrowed.rs`: Unmoved read. Entry: `peek_rest`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.

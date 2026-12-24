@@ -25,6 +25,7 @@ use std::io::Write;
 use std::rc::Rc;
 
 const PIN: &str = "tests/al-language/types/PZGzip.al:11";
+const READ_PIN: &str = "tests/al-language-onprem-dotnet/dotnet/dotnet/GZipDotNetBadTrailer.al:187";
 
 // State of a GZipStream: the stream it wraps, the mode (`CompressionMode` ordinal), the bytes written
 // so far (compressing), whether it was disposed, and how many `gzip_read` calls ran (what they left is in
@@ -299,7 +300,10 @@ pub fn types() -> Vec<RegistryType> {
                     ..call("GZipStream", gzip_new)
                 },
                 call("CopyTo", gzip_copy_to),
-                call("Read", super::gzip_read::read),
+                RegistryMember {
+                    pin: Pin::Corpus(READ_PIN.into()),
+                    ..call("Read", super::gzip_read::read)
+                },
                 call("Dispose", gzip_dispose),
                 call("Close", gzip_close),
             ],
