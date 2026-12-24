@@ -127,10 +127,15 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
         (holder != Some(a), id, ws.objects[e].id, e)
     };
     if let Some(p) = holder {
-        // The holder's extensions apply first; ids against that path are not measured.
-        let top_holder = by_id.iter().filter(|&&e| app(e) == p).map(|&e| ws.objects[e].id).max();
-        let low_other = by_id.iter().filter(|&&e| app(e) != p).map(|&e| ws.objects[e].id).min();
-        if top_holder > low_other {
+        // The holder's extensions apply first. An extension of another app with a lower object id than one of the holder's is
+        // measured only where the order of the two cannot be seen (corpus pull request 2717: 99000858 and 99000965 of Base
+        // Application against 68753 to 68755).
+        let inverted = |h: usize, o: usize| app(h) == p && app(o) != p && ws.objects[h].id > ws.objects[o].id;
+        if by_id.iter().any(|&h| {
+            by_id
+                .iter()
+                .any(|&o| inverted(h, o) && crate::reports::extensions_meet(ws, h, o))
+        }) {
             return Err(refused());
         }
     }

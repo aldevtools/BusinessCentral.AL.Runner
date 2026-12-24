@@ -1661,13 +1661,106 @@ pub(crate) fn direct_report_dependency(ws: &Workspace, consumer: usize, owner: u
     consumer != owner && ws.declares_dependency(consumer, &ws.apps[owner].id)
 }
 
+/// The data items of other report extensions a consumer extension may name (ADR-075): the pinned addlast shape of one owner
+/// (`addlast_dependency_items`), else every measured item of every owner (`sibling_dependency_items`).
+pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+    let addlast = addlast_dependency_items(ws, extension, base);
+    if addlast.is_empty() {
+        sibling_dependency_items(ws, extension, base)
+    } else {
+        addlast
+    }
+}
+
+/// The items extensions of directly depended-on apps add with addbefore or addafter of a nested base item, each judged alone,
+/// whatever the number of extensions. Measured by corpus pull request 2717, RMIModifyAddedDataItems.Codeunit.al: reports 302 and 35
+/// (assumption `report-dependency-sibling-items`). An item with a name another item or a variable of the consumer has, a temporary
+/// item, and an item nested in an added item are not measured: the consumer's reference to one refuses.
+fn sibling_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+    let obj = ws.object_ast(extension);
+    let own = ext_layout(&obj).items;
+    let base_items = layout(&ws.object_ast(base), None).items;
+    let owners: Vec<(usize, Vec<RawItem>)> = ws
+        .extensions_of(base)
+        .iter()
+        .copied()
+        .filter(|&e| e != extension && ws.usable(e))
+        .map(|e| (e, ext_layout(&ws.object_ast(e)).items))
+        .collect();
+    let taken: Vec<String> = obj
+        .var_decls()
+        .chain(obj.request_page_var_decls())
+        .flat_map(|v| v.names())
+        .map(|name| name.to_lowercase())
+        .chain(
+            base_items
+                .iter()
+                .chain(&own)
+                .chain(owners.iter().flat_map(|(_, items)| items))
+                .map(|item| item.name.to_lowercase()),
+        )
+        .collect();
+    let unique = |item: &RawItem| taken.iter().filter(|name| **name == item.name.to_lowercase()).count() == 1;
+    let mut found = Vec::new();
+    for (owner, items) in owners {
+        if direct_report_dependency(ws, extension, owner) {
+            let measured = |item: &RawItem| {
+                is_nested_base_sibling(item, &base_items) && !uses_temporary(&item.section) && unique(item)
+            };
+            found.extend(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, item)| measured(item))
+                    .map(|(index, item)| (owner, index, item)),
+            );
+        }
+    }
+    found
+}
+
+/// Whether an extension adds `item` with addbefore or addafter of a base item that is nested in another base item.
+fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
+    item.parent.is_none()
+        && matches!(item.place, Place::Before | Place::After)
+        && item.target.as_ref().is_some_and(|target| {
+            base_items
+                .iter()
+                .any(|base| base.name.eq_ignore_ascii_case(target) && base.parent.is_some())
+        })
+}
+
+/// Whether the order of two extensions of one report can be seen: both modify, extend or anchor at one data item, or both have
+/// a report trigger or a label.
+pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
+    let facts = |e: usize| {
+        let obj = ws.object_ast(e);
+        let layout = ext_layout(&obj);
+        let touched: Vec<String> = layout
+            .modifies
+            .iter()
+            .chain(&layout.adds)
+            .map(|(name, _)| name.to_lowercase())
+            .chain(
+                layout
+                    .items
+                    .iter()
+                    .filter_map(|item| item.target.as_ref().map(|t| t.to_lowercase())),
+            )
+            .collect();
+        (touched, obj.triggers().next().is_some(), !layout.labels.is_empty())
+    };
+    let ((items_a, triggers_a, labels_a), (items_b, triggers_b, labels_b)) = (facts(a), facts(b));
+    items_a.iter().any(|name| items_b.contains(name)) || (triggers_a && triggers_b) || (labels_a && labels_b)
+}
+
 /// The owner extension's data items a consumer extension may name (ADR-075), all or none. Pinned shape
 /// (corpus:"RPT Dependency Tests"/Report_SaveAs_DependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/Report_SaveAs_RisingDependencyExtension_UsesOwnedDataItem, corpus:"RPT Dependency Tests"/AssertDependencyDataset): exactly two extensions change the run and the
 /// consumer's app depends directly on the owner's; the owner adds its items with addlast of a top-level base item
 /// (corpus:reportextension:"RPT Dependency Adds Rows"); no owner item is temporary or shares its name with another
 /// item or a variable the consumer sees; the consumer modifies an owner top item as `measured_dependency_modify` says.
-/// Any other shape gives none, and the consumer's references to the owner's items refuse.
-pub(crate) fn dependency_dataset_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
+/// Any other shape gives none here.
+fn addlast_dependency_items(ws: &Workspace, extension: usize, base: usize) -> Vec<(usize, usize, RawItem)> {
     let mut changing = ws
         .extensions_of(base)
         .iter()
@@ -1746,6 +1839,20 @@ pub(crate) fn measured_dependency_modify(sec: &ast::Section) -> bool {
             .next()
             .is_some_and(|t| t.name().eq_ignore_ascii_case("OnAfterAfterGetRecord"))
         && triggers.next().is_none()
+}
+
+/// A consumer's `modify` of an item of `sibling_dependency_items`: no property, and one or more of the six triggers
+/// (corpus pull request 2717, reportextension 68753 "RMI Modify Zeta" has all six on ServiceOrderLine and AssemblyLine).
+fn measured_sibling_modify(sec: &ast::Section) -> bool {
+    sec.properties().next().is_none() && sec.triggers().next().is_some()
+}
+
+/// Whether an added item stands beside a base item, the place of every item of `sibling_dependency_items`.
+pub(crate) fn is_sibling_place(place: &ir::AddedPlace) -> bool {
+    matches!(
+        place,
+        ir::AddedPlace::Before(ir::ItemAnchor::Base(_)) | ir::AddedPlace::After(ir::ItemAnchor::Base(_))
+    )
 }
 
 /// Everything `build_ext` needs to know about the reportextension being lowered.
@@ -1874,9 +1981,11 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
                     .get(&(cx.oi, usize::from(x.syntax().text_range().start())))
             })
         };
-        match target_index(name)
-            .filter(|item| !matches!(item, ir::ItemAnchor::Foreign(_)) || measured_dependency_modify(sec))
-        {
+        match target_index(name).filter(|item| match item {
+            ir::ItemAnchor::Foreign(p) if is_sibling_place(&foreign_item(*p).place) => measured_sibling_modify(sec),
+            ir::ItemAnchor::Foreign(_) => measured_dependency_modify(sec),
+            _ => true,
+        }) {
             Some(item) => modifies.push(ir::ReportExtModify {
                 item,
                 request_filter_fields: sec
