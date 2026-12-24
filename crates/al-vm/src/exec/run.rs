@@ -513,8 +513,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
-                // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
-                Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
+                // The store of a `var` parameter reads the value in its register (`var_param_aux`).
+                Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -842,6 +842,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
+        self.note_handler_call(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -887,8 +888,8 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
-            AuxSite::VarDecimal { i, store } => {
-                self.var_decimal_store(f, *i, *store, &v)?;
+            AuxSite::VarParam { i, store } => {
+                self.var_param_store(f, *i, *store, &v)?;
                 v
             }
             AuxSite::TddStub { stub, ty } => {
@@ -1237,6 +1238,7 @@ impl Session {
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
             hook.note_call(site.id);
         }
+        self.note_handler_call(Some(site.id));
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
@@ -1740,17 +1742,17 @@ fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(
 }
 
 impl Session {
-    /// `Some` when `site` is the store of a `var` Decimal parameter, emitted with `d == a` (the value stays in its register):
-    /// `Session::var_decimal_store` reads the value in register `a` where it is, and a frame with no bound field skips the
+    /// `Some` when `site` is the store of a `var` parameter, emitted with `d == a` (the value stays in its register):
+    /// `Session::var_param_store` reads the value in register `a` where it is, and a frame with no bound field skips the
     /// call (nothing to check or mark). `None` for any other site.
     #[inline]
-    fn var_decimal_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
-        let (AuxSite::VarDecimal { i, store }, true) = (site, d == a) else {
+    fn var_param_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
+        let (AuxSite::VarParam { i, store }, true) = (site, d == a) else {
             return None;
         };
-        if f.decimal_fields.is_none() {
+        if f.bound_fields.is_none() {
             return Some(Ok(()));
         }
-        Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+        Some(self.var_param_store(f, *i, *store, &f.locals[a as usize]))
     }
 }

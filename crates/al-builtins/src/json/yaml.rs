@@ -17,6 +17,7 @@ use super::{
 use crate::assumptions::{Assumption, assume};
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
+use std::borrow::Cow;
 
 mod read;
 use read::{Fail, Yaml};
@@ -74,7 +75,7 @@ fn yaml_text(t: &str, at: At) -> Result<String, Signal> {
 
 fn yaml_scalar(c: &Handle, at: At) -> Result<String, Signal> {
     let scalar = with_node(c, |n| match n {
-        JsonNode::Scalar(Scalar::Val(v)) => Some(v.clone()),
+        JsonNode::Scalar(s) => s.al_value().map(Cow::into_owned),
         _ => None,
     });
     match scalar {

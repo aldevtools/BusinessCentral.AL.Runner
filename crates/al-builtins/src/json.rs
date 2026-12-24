@@ -15,9 +15,12 @@ use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{LibraryValue, Value};
+use rust_decimal::Decimal;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+mod double;
 mod filter;
 mod parse;
 pub use parse::object_from_text;
@@ -75,8 +78,12 @@ pub enum Scalar {
     /// A typed AL value: Boolean, Integer, BigInteger, Byte, Decimal, Text, Code,
     /// Char, Date, Time, DateTime, Duration or Option.
     Val(Value),
+    /// A number with a fraction or an exponent read from JSON text: BC holds it as a double. The Decimal is the number as it
+    /// is written back; it parses back to the same double. Every reader reads that Decimal, except `AsDecimal`,
+    /// which converts the double (`double.rs`). A Decimal set from AL is a `Val`.
+    Double(Decimal),
     /// A number the way .NET writes it, when no AL value holds it: an exponent form, `-0.0`, an integer beyond a
-    /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; no AL read of it is pinned.
+    /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; `AsDecimal` reads the double (`double.rs`).
     Raw(String),
     /// A double beyond the range of numbers (`Infinity`, `1e400`), written as the text `"Infinity"` or `"-Infinity"`
     /// (corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2). Only writing it and asking its kind are
@@ -86,6 +93,17 @@ pub enum Scalar {
     },
 }
 
+impl Scalar {
+    /// The AL value readers see: the one it was set from, or the Decimal a number read as a double is written as.
+    fn al_value(&self) -> Option<Cow<'_, Value>> {
+        match self {
+            Scalar::Val(v) => Some(Cow::Borrowed(v)),
+            Scalar::Double(d) => Some(Cow::Owned(Value::Decimal(*d))),
+            Scalar::Null | Scalar::Undefined | Scalar::Raw(_) | Scalar::Infinite { .. } => None,
+        }
+    }
+}
+
 fn error(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(crate::native::AlError {
         message: message.into(),
@@ -93,6 +111,22 @@ fn error(message: impl Into<String>, code: &str) -> Signal {
         call_stack: String::new(),
         ..Default::default()
     }))
+}
+
+const RENDERING_PAYLOAD_CODE: &str = "ReportRendering:Json";
+
+/// A report's rendering payload that Business Central cannot read
+/// (corpus:"LT AB Tests"/RenderSaveAsPdf).
+pub fn rendering_payload_unreadable() -> Signal {
+    error(
+        "Unable to deserialize report rendering payload.",
+        RENDERING_PAYLOAD_CODE,
+    )
+}
+
+/// Whether `e` is [`rendering_payload_unreadable`].
+pub fn is_rendering_payload_unreadable(e: &crate::native::AlError) -> bool {
+    e.code == RENDERING_PAYLOAD_CODE
 }
 
 /// A failed conversion, as .NET words it (corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode).
@@ -310,6 +344,31 @@ fn write_string(out: &mut String, s: &str) {
     out.push('"');
 }
 
+/// Writes a decimal into JSON text.
+fn write_decimal(d: Decimal, out: &mut String) {
+    // A decimal keeps its scale: 1.50 is written as 1.50
+    // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
+    // A decimal beyond 18 significant digits is cut there (corpus:"PA Json Contracts"/WriteTo_NumberForms:
+    // 12345678901234567890.0 is written 12345678901234567900.0).
+    let digits = d.abs().mantissa().to_string().len();
+    let text = if digits > 18 {
+        // The zeros the cut leaves behind are not written (corpus:"LT JsT WriteTo Streams"/NumberFormattingInWriteTo, 12345678901234567900.0).
+        let t = d.round_sf(18).unwrap_or(d).to_string();
+        if t.contains('.') {
+            t.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            t
+        }
+    } else {
+        d.to_string()
+    };
+    // A whole decimal is written with `.0` (corpus:"LT P101 Array Add"/P101_Add_Decimal: 0 is `0.0`).
+    out.push_str(&text);
+    if !text.contains('.') {
+        out.push_str(".0");
+    }
+}
+
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
 /// (corpus:"Test Json Xml Deep Contracts", corpus:"Test JsonObject" JsonObject_WriteTo_SerializesJSON). An undefined value and an
 /// infinite number are refused: only `WriteTo(Text)` was measured with them (`write_to_text`).
@@ -376,6 +435,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
         Step::Scalar(Scalar::Infinite { .. }) => {
             return unsupported("writing an infinite JSON number here (not pinned)");
         }
+        Step::Scalar(Scalar::Double(d)) => write_decimal(d, out),
         Step::Scalar(Scalar::Raw(t)) => out.push_str(&t),
         Step::Scalar(Scalar::Val(v)) => match v {
             Value::Boolean(b) => out.push_str(if b { "true" } else { "false" }),
@@ -385,29 +445,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
             // A Duration is its milliseconds (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime, `"dur":1500`).
             Value::Duration(n) => out.push_str(&n.to_string()),
             Value::Option(n, _) => out.push_str(&n.to_string()),
-            // A decimal keeps its scale: 1.50 is written as 1.50
-            // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
-            // A decimal beyond 18 significant digits is cut there (corpus:"PA Json Contracts"/WriteTo_NumberForms:
-            // 12345678901234567890.0 is written 12345678901234567900.0).
-            Value::Decimal(d) => {
-                let digits = d.abs().mantissa().to_string().len();
-                let text = if digits > 18 {
-                    // The zeros the cut leaves behind are not written (corpus:"LT JsT WriteTo Streams"/NumberFormattingInWriteTo, 12345678901234567900.0).
-                    let t = d.round_sf(18).unwrap_or(d).to_string();
-                    if t.contains('.') {
-                        t.trim_end_matches('0').trim_end_matches('.').to_string()
-                    } else {
-                        t
-                    }
-                } else {
-                    d.to_string()
-                };
-                // A whole decimal is written with `.0` (corpus:"LT P101 Array Add"/P101_Add_Decimal: 0 is `0.0`).
-                out.push_str(&text);
-                if !text.contains('.') {
-                    out.push_str(".0");
-                }
-            }
+            Value::Decimal(d) => write_decimal(d, out),
             // An undefined Date, Time and DateTime are written as the first day, midnight and the first day at midnight, the
             // date-time without the `Z` (corpus:"LT P101 Array Add"/P101_Add_Date `0001-01-01`, P101_Add_Time
             // `00:00:00`, P101_Add_DateTime `0001-01-01T00:00:00.0000000`).
@@ -694,7 +732,7 @@ fn token_type_name(h: &Handle) -> Result<&'static str, Signal> {
         },
         JsonNode::Scalar(Scalar::Undefined) => unsupported("the JSON type name of an undefined value"),
         JsonNode::Scalar(Scalar::Infinite { .. }) => unsupported("the JSON type name of an infinite number"),
-        JsonNode::Scalar(Scalar::Raw(_)) => Ok("Float"),
+        JsonNode::Scalar(Scalar::Double(_) | Scalar::Raw(_)) => Ok("Float"),
     })
 }
 
@@ -999,12 +1037,13 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
         let mut at = None;
         for (i, k) in kids.iter().enumerate() {
             let same = with_node(k, |n| match n {
-                JsonNode::Scalar(Scalar::Val(v)) => {
+                JsonNode::Scalar(s @ (Scalar::Val(_) | Scalar::Double(_))) => {
+                    let v = &*s.al_value()?;
                     // A Text against a Code element and the other way round: texts that differ also when the case is
                     // ignored do not match (corpus:"LT P101 Code Label"/P101_ArrayCodeLabelValues, `indexof_label` 1 and
                     // `indexof_text10` 2 pass the Code "ABC" at 0). Texts that differ only in case, or are equal, are not pinned.
                     let strings = matches!(
-                        (&*v, needle),
+                        (v, needle),
                         (Value::Text(_), Value::Code(_)) | (Value::Code(_), Value::Text(_))
                     );
                     if strings {
@@ -1029,7 +1068,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                             Value::Char(n) => Some(i64::from(*n)),
                             _ => None,
                         };
-                        match (&*v, needle) {
+                        match (v, needle) {
                             // A stored Char and an Integer compare as numbers (corpus:"LT JsonTyped Char Read":
                             // 132 `idx_int_70` 0, corpus:"LT JsonTyped Char Read"/P192_Array_Char_Insert_Set_IndexOf#'idx_missing' `idx_missing` passes the Integer 2 for Char 72).
                             (Value::Char(_), Value::Integer(_)) | (Value::Integer(_), Value::Char(_)) => {
@@ -1075,9 +1114,9 @@ fn pinned_token_place(kids: &[Handle], at: usize, target: &Handle) -> bool {
         with_node(h, |n| {
             matches!(
                 n,
-                JsonNode::Scalar(Scalar::Val(
-                    Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
-                ))
+                JsonNode::Scalar(
+                    Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Double(_)
+                )
             )
         })
     };
@@ -2046,7 +2085,9 @@ fn put_secret(root: &Handle, path: &str, secret: &str) -> Result<bool, Signal> {
     let kind = with_node(&cur, |n| match n {
         JsonNode::Scalar(Scalar::Val(Value::Text(_))) => Some(true),
         JsonNode::Scalar(
-            Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Raw(_),
+            Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_))
+            | Scalar::Double(_)
+            | Scalar::Raw(_),
         )
         | JsonNode::Object(_) => Some(false),
         _ => None,

@@ -68,7 +68,7 @@ fn measured_tree(h: &Handle) -> bool {
         }) => match node {
             JsonNode::Object(fields) => fields.iter().all(|(_, kid)| measured_tree(kid)),
             JsonNode::Array(items) => items.iter().all(measured_tree),
-            JsonNode::Scalar(Scalar::Null | Scalar::Val(_)) => true,
+            JsonNode::Scalar(Scalar::Null | Scalar::Val(_) | Scalar::Double(_)) => true,
             JsonNode::Scalar(Scalar::Undefined | Scalar::Raw(_) | Scalar::Infinite { .. }) => false,
         },
         _ => false,
@@ -184,7 +184,7 @@ fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
             crate::native::text_of(m)? == crate::native::text_of(n)?
         }
         // A number never equals a text or a number with a fraction, nor true the text "true" (:478-:480, :490, :650-:651).
-        (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_))) => false,
+        (Scalar::Val(BigInteger(_) | Integer(_)), Scalar::Val(Text(_) | Decimal(_)) | Scalar::Double(_)) => false,
         (Scalar::Val(Boolean(_)), Scalar::Val(Text(_))) => false,
         // null equals null (:485); a number is not null (:653).
         (Scalar::Null, Scalar::Null) => true,
