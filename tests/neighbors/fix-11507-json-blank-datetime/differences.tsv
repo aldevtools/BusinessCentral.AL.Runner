@@ -1,0 +1,5 @@
+# key	entry
+Nb JsonDt Tests::InsertEarlyBlobTable	ASSUMED datetime-early-blob-insert
+Nb JsonDt Tests::ReadMidnightNoZone	ASSUMED json-datetime-near-minimum
+Nb JsonDt Tests::ReadSecondDay	ASSUMED json-datetime-near-minimum
+Nb JsonDt Tests::ReadUnderflowWraps	ASSUMED json-datetime-near-minimum

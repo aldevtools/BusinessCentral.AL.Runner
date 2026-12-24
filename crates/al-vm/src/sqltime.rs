@@ -218,6 +218,9 @@ pub(crate) enum InsertEvidence {
     /// corpus:"LT SD Floor 1753"/Outside_Date_Insert, corpus:"LT SD Floor 1753"/Outside_Date_Modify, corpus:"LT SD Floor 1753"/Outside_DateTime_Insert, Outside_Date_Insert, Outside_DateTime_Insert): the Date 1700-01-01,
     /// the DateTimes 1700-01-01 12:00 and 1752-12-31 23:59.
     ProbeOutside,
+    /// Measured only by the Insert() of a row with empty Blob fields and a key no row has, into a table without insert code:
+    /// the values of `inserted_into_blob_table`.
+    EarlyBlob,
 }
 
 /// The kinds of value the column cannot hold that a write gate names.
@@ -239,6 +242,8 @@ pub(crate) enum BadKind {
     DatePre1753,
     /// The DateTime 1700-01-01 12:00 or 1752-12-31 23:59.
     DateTimePre1753,
+    /// A DateTime of `inserted_into_blob_table`.
+    DateTimeEarly,
     /// A DateTime that rounds past 9999-12-31.
     PastMax,
 }
@@ -331,6 +336,14 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
                 insert: InsertEvidence::Pinned,
             }));
         }
+        _ if inserted_into_blob_table(day, in_day) => {
+            return Ok(Some(shown_datetime(
+                day,
+                in_day,
+                BadKind::DateTimeEarly,
+                InsertEvidence::EarlyBlob,
+            )));
+        }
         (d, _) if d < d1700 => return Err(refuse()),
         _ => {}
     }
@@ -346,15 +359,11 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
     if !(in_1753 || measured_before_1753) {
         return Err(refuse());
     }
-    let (hour, minute) = (in_day / 3_600_000, in_day / 60_000 % 60);
-    let hour12 = if hour % 12 == 0 { 12 } else { hour % 12 };
-    let (y, m, dd) = al_builtins::format::civil_from_day(day as i32);
-    let half = if hour < 12 { "AM" } else { "PM" };
     let (kind, insert) = match (
         in_1753,
         day == d1753 && in_day == 0,
         same_minute,
-        matches!(hour12, 10..=12),
+        matches!(twelve_hours(in_day).0, 10..=12),
     ) {
         (false, _, _, _) => (BadKind::DateTimePre1753, InsertEvidence::ProbeOutside),
         (true, true, _, _) => (BadKind::DateTime1753, InsertEvidence::Pinned),
@@ -362,11 +371,36 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
         (true, false, true, false) => (BadKind::DateTime1753, InsertEvidence::ProbeHour),
         (true, false, false, _) => (BadKind::DateTime1753, InsertEvidence::ProbePlain),
     };
-    Ok(Some(Shown {
+    Ok(Some(shown_datetime(day, in_day, kind, insert)))
+}
+
+/// The values before 1700 measured only by the Insert of a row with an empty Blob field, as milliseconds in the day:
+/// 0000-01-01 00:00, 0001-01-01 00:00:00.001, 00:00:01, 02:00 and 22:00, 0001-01-03 00:00 and 1601-01-01 00:00
+/// (corpus-pr2690:"JSON BlankDateTime Tests").
+fn inserted_into_blob_table(day: i64, in_day: i64) -> bool {
+    let on = |y, m, d| day == i64::from(day_from_civil(y, m, d));
+    match in_day {
+        0 => on(0, 1, 1) || on(1, 1, 3) || on(1601, 1, 1),
+        1 | 1_000 | 7_200_000 | 79_200_000 => on(1, 1, 1),
+        _ => false,
+    }
+}
+
+fn twelve_hours(in_day: i64) -> (i64, i64, &'static str) {
+    let (hour, minute) = (in_day / 3_600_000, in_day / 60_000 % 60);
+    let hour12 = if hour % 12 == 0 { 12 } else { hour % 12 };
+    (hour12, minute, if hour < 12 { "AM" } else { "PM" })
+}
+
+/// The refusal of a DateTime as the error shows it: MM/DD/YYYY hh:mm and AM or PM.
+fn shown_datetime(day: i64, in_day: i64, kind: BadKind, insert: InsertEvidence) -> Shown {
+    let (y, m, dd) = al_builtins::format::civil_from_day(day as i32);
+    let (hour12, minute, half) = twelve_hours(in_day);
+    Shown {
         value: format!("{m:02}/{dd:02}/{y:04} {hour12:02}:{minute:02} {half}"),
         kind,
         insert,
-    }))
+    }
 }
 
 /// Field `i` of database table `t` holding `v`: `Some` when its column cannot hold the value (`bad_date`, `bad_datetime`).
