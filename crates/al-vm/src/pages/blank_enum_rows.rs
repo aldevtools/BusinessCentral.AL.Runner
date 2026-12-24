@@ -16,7 +16,8 @@
 //!
 //! The second file, corpus:"EBN Enum Blank OpenNew Tests" (EnumBlankCaptionOpenNew.al, BC 27, 28 and 29), widens it to an enum
 //! with three members and to a Card the test opened with OpenNew after it typed the header's key, for the text and the member
-//! (not the Integer 0): the cells of `new_cell_pinned`, which also lists those served under an assumption. Only the pinned pages, control, enum and a table that runs no code
+//! (not the Integer 0). Which line the part stands on is `part_line_cursor.rs`; `blank_member_line` says which lines take the
+//! blank member, and which of those only under the assumption. Only the pinned pages, control, enum and a table that runs no code
 //! for the field. An empty text typed into a Text control of that ListPart's clean new-row line leaves it clean, so nothing is
 //! stored for it (assumption `blank-enum-new-line-empty-values`). Entry points, all by `control_set_value_now` in
 //! `controls.rs`: `blank_enum_list_rows_pinned`, `blank_enum_new_line_unchanged` and `blank_text_leaves_new_line`.
@@ -86,7 +87,7 @@ impl Session {
     /// - the input: a Text of one space (:299-:302 `TextInput := ' '`, :305 `Format` of the member, which is ' ' by :401), the
     ///   Integer 0 (:316-:319; the first file's cells only) or the member itself (:322), none handed in through a Variant
     ///   (`from_variant`);
-    /// - the enum: two members (ordinals 0 and 1) or, in the cells of `new_cell_pinned`, three (0, 1 and 2); the caption of 0 is
+    /// - the enum: two members (ordinals 0 and 1) or, on a ListPart, three (0, 1 and 2); the caption of 0 is
     ///   ' ' (one space), the others have a caption that is not blank; no
     ///   CaptionML; no enumextension extends it (:20-:26); the session language is 1033, the corpus run's default, so no
     ///   translation applies (the IR does not keep `Locked`, which only stops a translation);
@@ -95,9 +96,8 @@ impl Session {
     /// - the page: a List opened by the test with OpenEdit (:341 `List.OpenEdit()`) in its plain view (primary key, no filter,
     ///   no marks), with no trigger, no property but the plain ones, no extension or subscriber, and only a repeater of fields
     ///   of Rec without a trigger (:64-:82 page 62430); or the
-    ///   ListPart of `PART_PAGES` with exactly AutoSplitKey = true and DelayedInsert = true (:84-:89) on a Card the test opened
-    ///   with OpenEdit (:239 `Host.OpenEdit()`) or, in the cells of `new_cell_pinned`, with OpenNew, whose table runs no code
-    ///   (:36-:46) and which brought the part there by the steps of `new_cell_steps` (OpenView too, under the assumption);
+    ///   ListPart of `PART_PAGES` with exactly AutoSplitKey = true and DelayedInsert = true (:84-:89) on a Card whose table
+    ///   runs no code (:36-:46): with two members and OpenEdit every line, else the lines of `blank_member_line`;
     /// - the table: writing the field and storing the row run no code: no table trigger, no trigger on the field, no table
     ///   extension and no subscriber (:48-:62).
     pub(super) fn blank_enum_list_rows_pinned(
@@ -224,9 +224,9 @@ impl Session {
     /// gives no stored line after the Close, also when the blank enum member is typed next; assumption
     /// `blank-enum-new-line-empty-values`, corpus PR 2561). Pinned cell, every fact required: the ListPart of `PART_PAGES`
     /// with AutoSplitKey and DelayedInsert on a Card the test opened with OpenEdit, or with OpenNew after it typed the
-    /// header's key, no stored row holding that key (`unsaved_host_key_free`); Last and Next and the writes of `line_writes`, none failed, the running write last (how many writes came before
-    /// is no fact: the line is clean); the control is a Text field control of the line (`blank_enum_control_pinned`) over an
-    /// empty value; neither table runs code; under OpenNew no row is stored under the link. A text from a Variant too.
+    /// header's key, not the key of a stored record; Last and Next and the writes of `writes_after_last_next`,
+    /// none failed, the running write last (how many writes came before is no fact: the line is clean); the control is a Text field control of the line (`blank_enum_control_pinned`) over an
+    /// empty value; neither table runs code. How many lines are stored is no fact (corpus PR 2572). A text from a Variant too.
     pub(super) fn blank_text_leaves_new_line(&mut self, st: &St, idx: usize, arg: &Value) -> Result<bool, Signal> {
         if !matches!(arg, Value::Text(t) if t.is_empty()) || line_position(st) != LinePosition::NewClean {
             return Ok(false);
@@ -256,9 +256,7 @@ impl Session {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object as usize;
         let empty = matches!(&rec.borrow().fields[field], Value::Text(t) if t.is_empty());
-        let cell = empty
-            && self.table_runs_no_code_for(table, field)
-            && (part.open == HostOpen::Edit || self.header_and_lines(st, &part)?.1 == 0);
+        let cell = empty && self.table_runs_no_code_for(table, field);
         if cell {
             assume(Assumption::BlankEnumNewLineEmptyValues);
         }

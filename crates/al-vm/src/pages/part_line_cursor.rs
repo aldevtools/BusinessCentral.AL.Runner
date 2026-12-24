@@ -263,9 +263,9 @@ impl Session {
 
     /// New() on a part that has no new line: DB:ClientInsertDenied under OpenView, with or without a header, and under a taken key
     /// (rule point 2).
-    pub(super) fn new_denied_by_header(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn new_denied_by_header(&mut self, st: &St, m: PageMethod) -> Result<(), Signal> {
         let (host, idx) = Self::tree_root(st);
-        if idx.is_none() || !(host.borrow().test_open_view() || Self::may_lack_line(st)) {
+        if m != PageMethod::New || idx.is_none() || !(host.borrow().test_open_view() || Self::may_lack_line(st)) {
             return Ok(());
         }
         let Some(part) = self.key_linked_part(st)? else {
@@ -278,10 +278,16 @@ impl Session {
         Err(self.new_denied_error(st)?)
     }
 
-    /// A write (`write`) or a read of a control's value on a part that stands on no line (rule point 3). `None`: the part stands
-    /// on a line, or is no part of the shape.
-    pub(super) fn control_without_line(&mut self, st: &St, write: bool) -> Result<Option<Value>, Signal> {
-        if !Self::may_lack_line(st) {
+    /// A read of a control's value, or a write of one (`given`: with an argument), on a part that stands on no line (rule
+    /// point 3). `None`: another call, a part that stands on a line, or one that is no part of the shape.
+    pub(super) fn control_without_line(
+        &mut self,
+        st: &St,
+        m: PageMethod,
+        given: bool,
+    ) -> Result<Option<Value>, Signal> {
+        let write = given && matches!(m, PageMethod::SetValue | PageMethod::Value);
+        if !(write || (m == PageMethod::Value && !given)) || !Self::may_lack_line(st) {
             return Ok(None);
         }
         let Some(part) = self.key_linked_part(st)? else {

@@ -1378,10 +1378,7 @@ impl Session {
         let st = &c.page;
         let m = method.method();
         let field_read = m == PageMethod::Value && args.is_empty();
-        let write = matches!(m, PageMethod::SetValue | PageMethod::Value) && !args.is_empty();
-        if (field_read || write)
-            && let Some(blank) = self.control_without_line(st, write)?
-        {
+        if let Some(blank) = self.control_without_line(st, m, !args.is_empty())? {
             return Ok(blank);
         }
         self.first_part_access(st, m, Some(&c.target), field_read, args)?;
