@@ -108,6 +108,7 @@ pub mod placeholder_output;
 pub mod platform;
 pub mod platform_native;
 pub mod query_column_filter;
+pub mod query_run;
 pub mod querybuiltins;
 pub mod record_fields;
 pub mod record_into_recordref;

@@ -18,8 +18,9 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
+use al_builtins::query_run::{QueryRow, QueryRun};
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
-use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
+use al_builtins::value::{QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
 
@@ -1055,9 +1056,7 @@ impl Session {
         let row = run.rows[run.next].clone();
         run.next += 1;
         run.returned += 1;
-        if run.returned == 1 {
-            run.read_at = self.store.change_counter();
-        }
+        run.read_at = self.store.change_counter();
         run.current = Some(row.columns);
         run.last_key = Some(row.key);
         Ok(Value::Boolean(true))

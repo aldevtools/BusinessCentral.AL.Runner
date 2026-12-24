@@ -16,7 +16,8 @@ use crate::state::TxWriteKind;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
-use al_builtins::value::{QueryRun, QueryState, RtType, WriteLogMark};
+use al_builtins::query_run::{QueryOpenedAt, QueryRun};
+use al_builtins::value::{QueryState, RtType};
 use al_ir as ir;
 use std::cell::RefCell;
 
@@ -30,9 +31,13 @@ pub(crate) struct RowsLeft {
 
 impl Session {
     /// What `QueryRun::opened_at` keeps of an `Open` that runs now.
-    pub(crate) fn query_opened_at(&self) -> (WriteLogMark, u32, u64) {
-        let changes = self.store.change_counter();
-        (self.tx.write_log_mark(), self.pages.test_methods_started, changes)
+    pub(crate) fn query_opened_at(&self) -> QueryOpenedAt {
+        QueryOpenedAt {
+            log: self.tx.write_log_mark(),
+            test_method: self.pages.test_methods_started,
+            changes: self.store.change_counter(),
+            caught_errors: self.caught_errors(),
+        }
     }
 
     /// The part of `Open` before OnBeforeOpen, on a query that may be open. `Some` when it starts the query over while rows
@@ -230,15 +235,18 @@ impl Session {
             && (sums == 0 || (sums == 1 && columns == 2))
     }
 
-    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since; or, after
-    /// the first Read, one Record Insert into the table of a query without a Sum
+    /// Since the first `Open`, which the same test method ran, no transaction ended, AL code caught no error, and nothing was
+    /// written; or, after the last Read, one Record Insert into the table of a query without a Sum
     /// (corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll).
     fn reopen_store_measured(&self, def: &ir::Query, run: &QueryRun) -> bool {
-        let (mark, test, changes) = run.opened_at;
-        if test != self.pages.test_methods_started || changes != run.read_at {
+        let opened = &run.opened_at;
+        if opened.test_method != self.pages.test_methods_started
+            || opened.caught_errors != self.caught_errors()
+            || opened.changes != run.read_at
+        {
             return false;
         }
-        let Some(writes) = self.tx.writes_since(mark) else {
+        let Some(writes) = self.tx.writes_since(opened.log) else {
             return false;
         };
         let now = self.store.change_counter();

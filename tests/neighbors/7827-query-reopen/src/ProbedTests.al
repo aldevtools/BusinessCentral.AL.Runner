@@ -76,6 +76,41 @@ codeunit 50103 "NRO Probed Tests"
         Rows(Q, '1,2,3,');
     end;
 
+    [TryFunction]
+    local procedure TryFail()
+    begin
+        Error('stop');
+    end;
+
+    [Test]
+    procedure Probed_InsertThenRead()
+    var
+        Q: Query "NRO Rows";
+        R: Record "NRO Row";
+    begin
+        Seed();
+        Q.Open();
+        Q.Read();
+        R.Id := 4;
+        R.Insert();
+        Q.Read();
+        Q.Open();
+        Rows(Q, '1,2,3,4,');
+    end;
+
+    [Test]
+    procedure Probed_CaughtTryError()
+    var
+        Q: Query "NRO Rows";
+    begin
+        Seed();
+        Q.Open();
+        Q.Read();
+        if TryFail() then;
+        Q.Open();
+        Rows(Q, '1,2,3,');
+    end;
+
     [Test]
     procedure Probed_TwoInserts()
     var

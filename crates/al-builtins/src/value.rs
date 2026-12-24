@@ -344,7 +344,7 @@ pub struct QueryState {
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
-    pub run: Option<QueryRun>,
+    pub run: Option<crate::query_run::QueryRun>,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -377,65 +377,6 @@ impl QueryState {
             plain_variable: false,
         }
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryRun {
-    /// Whether the query has run. `Open` does not run it: the first `Read` does, so a row written
-    /// in between is read (corpus:"Probe Query Outer Desc SaveAs").
-    pub started: bool,
-    /// A SetRange or SetFilter came after `Open` and before the first `Read`: `Read` raises until the query is opened again
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead, SetRangeBeforeOpen_ThenChangedBeforeFirstRead).
-    pub filters_changed: bool,
-    /// The rows still to read, in the query's order.
-    pub rows: Vec<QueryRow>,
-    pub next: usize,
-    /// The column values of the row `Read` returned last (`None` before the first and after the last).
-    pub current: Option<Vec<Value>>,
-    /// Sort key of the last row returned: after a write the result is read again from there.
-    pub last_key: Option<Vec<Value>>,
-    /// Rows returned since `Open`, against `TopNumberOfRows`.
-    pub returned: usize,
-    /// Version of each table the query reads (table object, stamp) when `rows` were read.
-    pub stamps: Vec<(u32, u64)>,
-    /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
-    /// marks it.
-    pub removal_assumed: bool,
-    /// Where the open transaction and its write log stood at `Open`, the test method that ran `Open`, and the store's change
-    /// counter then (al-vm `query_reopen`).
-    pub opened_at: (WriteLogMark, u32, u64),
-    /// The store's change counter at the first `Read` that returned a row (al-vm `query_reopen`).
-    pub read_at: u64,
-    /// `SaveAsXml`, `SaveAsJson` or `SaveAsCsv` ran on the variable since `Open` (al-vm `query_reopen`).
-    pub saved_as: bool,
-}
-
-impl QueryRun {
-    /// What `Open` leaves: opened, not run yet. `opened_at`: see the field.
-    pub fn opened(opened_at: (WriteLogMark, u32, u64)) -> QueryRun {
-        QueryRun {
-            started: false,
-            filters_changed: false,
-            rows: Vec::new(),
-            next: 0,
-            current: None,
-            last_key: None,
-            returned: 0,
-            stamps: Vec::new(),
-            removal_assumed: false,
-            opened_at,
-            read_at: 0,
-            saved_as: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryRow {
-    /// One value per query column (`Null` for filter elements).
-    pub columns: Vec<Value>,
-    /// The sort key: the `OrderBy` columns, then the primary key of each dataitem.
-    pub key: Vec<Value>,
 }
 
 /// The identity of the private table of a temporary record. Records that share the table (a record

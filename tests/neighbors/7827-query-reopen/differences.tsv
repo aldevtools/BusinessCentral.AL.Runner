@@ -23,6 +23,8 @@ NRO Tests::Served_SumWithoutFilter	PINNED corpus:"QRY Reopen Rows Left Tests"/Su
 NRO Tests::Served_ColumnTypes	PINNED corpus:"LT XpT Query Basic"/Open_TwiceAfterRead
 NRO Tests::Served_OnBeforeOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen
 NRO Probed Tests::Probed_LastRowReturned	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InsertThenRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_CaughtTryError	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_TwoInserts	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_Modify	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_Delete	ASSUMED query-reopen-rows-left corpus pull request 2750

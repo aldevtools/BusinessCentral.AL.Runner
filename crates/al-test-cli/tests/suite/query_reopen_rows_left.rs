@@ -145,6 +145,7 @@ codeunit 62812 T
     local procedure OpenIn(var P: Query "QR Rows") begin P.Open(); end;
     local procedure ByValue(P: Query "QR Rows") begin P.Open(); end;
     local procedure ByValueThenVar(P: Query "QR Rows") begin OpenIn(P); end;
+    [TryFunction] local procedure TryFail() begin Error('stop'); end;
     [TryFunction] local procedure TryOpen() begin Q.Open(); end;
     {procs}
 }}"#
@@ -190,6 +191,7 @@ fn a_second_open_while_rows_are_left_starts_the_query_over() {
             run("ReadOpenReadOpen", format!("{PRE} Q.Open(); Q.Read(); Q.Open(); {ALL}")),
             run("AfterAnEarlierRun", format!("Seed(); Q.Open(); ReadAll(); Q.Open(); Q.Read(); Q.Open(); {ALL}")),
             run("AfterAClose", format!("{PRE} Q.Close(); Q.Open(); Q.Read(); Q.Open(); {ALL}")),
+            run("ACaughtTryErrorBeforeOpen", format!("Seed(); if TryFail() then; Q.Open(); Q.Read(); Q.Open(); {ALL}")),
             // Reads of the query's names and filters change nothing.
             run(
                 "GettersBetween",
@@ -286,6 +288,12 @@ fn a_second_open_with_one_probed_fact_starts_over_on_the_assumption() {
                 "AnInsertThenARead",
                 "R.Id := 4; R.Insert(); Q.Read(); R.Id := 5; R.Insert();",
                 "1,2,3,4,5,",
+            ),
+            between("OneInsertThenARead", "R.Id := 4; R.Insert(); Q.Read();", "1,2,3,4,"),
+            between("ACaughtTryError", "if TryFail() then;", all),
+            run(
+                "ACaughtTryErrorBeforeTheFirstRead",
+                &format!("Seed(); Q.Open(); if TryFail() then; Q.Read(); Q.Open(); {ALL}"),
             ),
             between("AWriteToAnotherTable", "C.Id := 9; C.Insert();", all),
             between("ACommit", "Commit();", all),
