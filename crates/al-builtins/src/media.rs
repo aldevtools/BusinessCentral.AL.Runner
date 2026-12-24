@@ -509,8 +509,9 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return Ok(Value::Guid(current));
     }
     // An empty stream makes no set: the field keeps the null Guid and `Count` is 0 (assumption `load-fields-written`; corpus
-    // PR 2606, AreFieldsLoadedForms.al "AFM Loaded Forms Tests" MSetEmptyValue).
-    if empty_stream(a)? {
+    // PR 2606, AreFieldsLoadedForms.al "AFM Loaded Forms Tests" MSetEmptyValue). The cells pass a stream and a description;
+    // with a MIME type the call keeps the import below.
+    if a.len() == 2 && empty_stream(a)? {
         crate::assumptions::assume(crate::assumptions::Assumption::LoadFieldsWritten);
         return Ok(Value::Guid([0; 16]));
     }
