@@ -1091,13 +1091,7 @@ impl Session {
             }
             RecordOp::FindFirst | RecordOp::FindSet | RecordOp::FindLast | RecordOp::Find => {
                 let via = empty_find_origin::FindVia::take(self);
-                // FindSet(ForUpdate = true) on a database table, also one that finds nothing (`recmeta.rs` answers from it).
-                if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) {
-                    let mut r = rec.borrow_mut();
-                    if !r.temporary {
-                        r.read_isolation.note_find_for_update();
-                    }
-                }
+                crate::recmeta::note_find_for_update(rec, method, args);
                 let asc = {
                     let r = rec.borrow();
                     r.ascending

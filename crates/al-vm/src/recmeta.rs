@@ -2884,6 +2884,14 @@ pub(crate) const ISOLATION_READ_UNCOMMITTED: i32 = 1;
 pub(crate) const ISOLATION_REPEATABLE_READ: i32 = 3;
 pub(crate) const ISOLATION_UPDLOCK: i32 = 4;
 
+/// FindSet(ForUpdate = true) on a database table, also one that finds nothing: `ReadIsolation()` answers from it.
+pub(crate) fn note_find_for_update(rec: &RefCell<RecordState>, method: RecordOp, args: &[Value]) {
+    let mut r = rec.borrow_mut();
+    if method == RecordOp::FindSet && matches!(args.first(), Some(Value::Boolean(true))) && !r.temporary {
+        r.read_isolation.note_find_for_update();
+    }
+}
+
 /// What a table field's caption read gives for field `pos` (see `Session::field_caption_written`).
 pub(crate) enum WrittenCaption {
     /// The caption, as written.
