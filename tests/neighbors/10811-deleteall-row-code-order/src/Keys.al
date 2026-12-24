@@ -52,6 +52,40 @@ codeunit 50130 "DN Mask Keys"
     end;
 
     [Test]
+    procedure Mask4_DeleteStored_ChangedField()
+    var
+        Row: Record "DN Mask Row";
+    begin
+        Lib.Seed(Database::"DN Mask Row", 1);
+        Row.Get(1);
+        Row.Info := 'x';
+        Row.Delete(true);
+    end;
+
+    [Test]
+    procedure Mask4_DeleteStored_SetLoadFields()
+    var
+        Row: Record "DN Mask Row";
+    begin
+        Lib.Seed(Database::"DN Mask Row", 1);
+        Row.SetLoadFields(Id);
+        Row.Get(1);
+        Row.Delete(true);
+    end;
+
+    // The row code of a RecordRef write empties another table of the mask 4 through a Record variable.
+    [Test]
+    procedure Mask4_DeleteAllOfAnEmptyTable_InRowCodeOfARecordRef()
+    var
+        RecRef: RecordRef;
+    begin
+        Lib.Seed(Database::"DN Db Row", 1);
+        Mode.Set('empty mask row');
+        RecRef.Open(Database::"DN Db Row");
+        RecRef.DeleteAll(true);
+    end;
+
+    [Test]
     procedure Mask4_InsertNew_Result()
     var
         RecRef: RecordRef;

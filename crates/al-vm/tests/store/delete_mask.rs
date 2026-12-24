@@ -24,7 +24,7 @@ table 69804 "DM No Mask"
 {
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { } }
-    trigger OnDelete() var Ctl: Codeunit "DM Ctl"; begin if Ctl.Mode() = 'ondelete' then Ctl.AskWebhook(); end;
+    trigger OnDelete() var Ctl: Codeunit "DM Ctl"; R: Record "DM Row"; begin if Ctl.Mode() = 'ondelete' then Ctl.AskWebhook(); if Ctl.Mode() = 'empty' then R.DeleteAll(false); end;
 }
 table 69805 "DM Other" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 2000000095 "API Webhook Subscription"
@@ -144,6 +144,9 @@ codeunit 69808 C
     procedure DeleteMissing() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Id := 9; asserterror R.Delete(false); end;
     procedure DeleteMissingUsed() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Id := 9; if R.Delete(false) then; end;
     procedure DeleteUsed() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); if R.Delete(false) then; end;
+    procedure DeleteChanged() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); R.Info := 'x'; R.Delete(true); end;
+    procedure DeletePartial() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.SetLoadFields(Id); R.Get(1); R.Delete(true); end;
+    procedure EmptyInRefRowCode() var RR: RecordRef; begin Seed(Database::"DM No Mask", 1); Ctl.SetMode('empty'); RR.Open(Database::"DM No Mask"); RR.DeleteAll(true); end;
     procedure InsertDuplicate() begin Seed(Database::"DM Row", 1); Again(); end;
     local procedure Again() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; asserterror RR.Insert(false); end;
     procedure InsertUsed() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; if RR.Insert(false) then; end;
@@ -230,6 +233,9 @@ fn other_writes_and_setups_under_the_mask_4_are_refused() {
         "DeleteMissing",
         "DeleteMissingUsed",
         "DeleteUsed",
+        "DeleteChanged",
+        "DeletePartial",
+        "EmptyInRefRowCode",
         "InsertDuplicate",
         "InsertUsed",
         "DeleteAllNoMatch",

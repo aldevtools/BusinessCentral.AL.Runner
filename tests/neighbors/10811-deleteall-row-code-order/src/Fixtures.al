@@ -10,9 +10,12 @@ table 50100 "DN Db Row"
     trigger OnDelete()
     var
         Mode: Codeunit "DN Mode";
+        MaskRow: Record "DN Mask Row";
     begin
         if Mode.Get() = 'ondelete' then
             Mode.ReadWebhook();
+        if Mode.Get() = 'empty mask row' then
+            MaskRow.DeleteAll(false);
     end;
 }
 

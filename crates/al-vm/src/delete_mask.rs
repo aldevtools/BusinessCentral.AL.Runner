@@ -4,7 +4,7 @@
 //! measures the mask for these writes, on a normal table of an app, with a setup that turns `OnDatabaseDelete` alone on:
 //! - `DeleteAll` of a Record or RecordRef over one or more rows, and the Seed's `RecordRef.DeleteAll(false)` without a
 //!   filter, also over an empty table;
-//! - the statement `Record.Delete` of a row the record holds as it is stored;
+//! - the statement `Record.Delete` of a row the record read in full and holds as it is stored;
 //! - the statement `RecordRef.Insert(false)` of a key that is not stored.
 //!
 //! Every other write is refused: at its start when the setup is known, else where it asks the setup, before the setup
@@ -148,23 +148,30 @@ impl Session {
         if !flow_field_filters.is_empty() {
             return Ok(false);
         }
-        let of_the_seed = filters.is_empty() && write.through_recordref && !write.options[0];
+        let of_the_seed = filters.is_empty() && write.through_recordref && !write.of_record && !write.options[0];
         Ok(of_the_seed || self.permission_row_count(&write.rec, &filters)? > 0)
     }
 
-    /// Whether the row with the key of `rec` is stored with the version `rec` holds.
+    /// Whether `rec` was read in full and holds the row of its key as it is stored: every stored field, the row version
+    /// among them. A Blob counts as unchanged while no stream wrote it.
     fn holds_the_stored_row(&mut self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
-        let Some(i) = t.fields.iter().position(|f| f.id == 2_000_000_005) else {
+        if rec.borrow().load.partial || !t.fields.iter().any(|f| f.id == 2_000_000_005) {
             return Ok(false);
-        };
+        }
         let cx = self.cx_for(rec, t)?;
         let pk = Self::sql_key(rec, t, &rec.borrow().fields);
         let stored = al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-        Ok(match (stored.as_ref().map(|row| &row[i]), &rec.borrow().fields[i]) {
-            (Some(Value::BigInteger(theirs)), Value::BigInteger(mine)) => theirs == mine,
-            _ => false,
-        })
+        let Some(row) = stored else {
+            return Ok(false);
+        };
+        let held = rec.borrow();
+        Ok((0..t.fields.len())
+            .filter(|&i| t.fields[i].stored)
+            .all(|i| match (&held.fields[i], &row[i]) {
+                (Value::Blob(mine), Value::Blob(_)) => !mine.borrow().written,
+                (mine, theirs) => mine.identical(theirs),
+            }))
     }
 
     /// Whether a row holds the primary key of `rec` or its values of a unique key.
