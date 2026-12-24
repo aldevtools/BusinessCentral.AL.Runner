@@ -211,9 +211,12 @@ fn a_control_without_caption_shows_its_field_caption_class() {
 }
 
 #[test]
-fn a_control_caption_over_a_field_caption_class_is_refused() {
-    let r = al_testkit::run_in(CAPTION_SRC, "C", "CaptionOverClass");
-    assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+fn a_control_caption_over_a_field_caption_class_shows_the_class_caption() {
+    // BC 28.5 for exactly this source.
+    assert_eq!(
+        text(al_testkit::run_in(CAPTION_SRC, "C", "CaptionOverClass")),
+        "Class caption"
+    );
 }
 
 const UNPINNED_SRC: &str = r#"

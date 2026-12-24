@@ -99,11 +99,8 @@ codeunit 50789 T {{ procedure F(): Text var R: Record Row; begin exit(R.FieldCap
         )
     };
     assert_eq!(text(al_testkit::run_in(&src("Other"), "T", "F")), "Plain label text");
-    let r = al_testkit::run_in(&src("Plain label text"), "T", "F");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("which a subscriber resolves")),
-        "{r:?}"
-    );
+    // An OnAfterCaptionClassResolve subscriber that replaces exactly this text: BC 28.5 gives the replacement.
+    assert_eq!(text(al_testkit::run_in(&src("Plain label text"), "T", "F")), "changed");
 }
 
 /// `Enum.AsInteger` in the table's own CaptionClass expression leaves nothing behind (al-runner issue 7379; the corpus cases
