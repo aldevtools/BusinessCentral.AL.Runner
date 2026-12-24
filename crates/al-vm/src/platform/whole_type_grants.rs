@@ -34,7 +34,7 @@ impl WholeTypeRows {
 /// The rows of `o` when it is a set of a measured shape that grants a whole object type; `None` for every other set.
 ///
 /// The measured sets are assignable, include and exclude no set and have no permission set extension (`extended`). They
-/// grant one, two or all eight object types as a whole, alone or beside named grants.
+/// grant one object type as a whole or all eight, each with a row of its own, so any number of types is served.
 pub(super) fn rows<O: al_ir::ObjectInfo + ?Sized>(
     o: &O,
     ids: &dyn Fn(al_ir::ObjKind, &str) -> Result<u32, String>,

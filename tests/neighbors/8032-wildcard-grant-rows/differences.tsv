@@ -40,7 +40,7 @@ NW Tests::SystemAlone_Permission	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_W
 NW Tests::IndirectBesideDirect_Count_Metadata	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu
 NW Tests::IndirectBesideDirect_Count_Expanded	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu
 NW Tests::IndirectBesideDirect_Count_Permission	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu
-NW Tests::IndirectBesideDirect_Metadata	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixCu
+NW Tests::IndirectBesideDirect_Metadata	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WMixData for the named row as declared; lower case as Indirect: corpus:"PERM Wildcard Grant Rows"/Rows_WInd
 NW Tests::GetByKey_ObjectIdZero	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WTable
 NW Tests::GetByKey_ObjectOfTheTypeHasNoRow	PINNED corpus:"PERM Wildcard Grant Rows"/Rows_WTable
 NW Tests::ObjectName_ObjectIdZero	PINNED corpus:"FFM Lookup Tests"/FlowFieldLookupText_NoMatchingRows_EmptyResult for the lookup; the row: corpus:"PERM Wildcard Grant Rows"/Rows_WTable
