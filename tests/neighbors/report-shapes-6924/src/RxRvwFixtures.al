@@ -19,7 +19,7 @@
 table 96862 "RX Rvw Row"
 {
     DataClassification = SystemMetadata;
-    fields { field(1; Id; Integer) { } field(2; Txt; Text[50]) { } field(3; Alt; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Txt; Text[50]) { } field(3; Alt; Integer) { } field(4; Cnt; Integer) { FieldClass = FlowField; CalcFormula = count("RX Rvw Kid" where(Ref = field(Id))); } }
     keys { key(PK; Id) { Clustered = true; } }
 }
 

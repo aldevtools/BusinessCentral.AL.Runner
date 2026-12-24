@@ -1102,3 +1102,276 @@ report 84872 "RX Rvw S OrderReminder"
         Calc: Integer;
         Started: Boolean;
 }
+
+// local object: served shape InitInsert; the declaration of the report is what the tests check.
+report 84874 "RX Rvw S InitInsert"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp31.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    trigger OnInitReport()
+    var
+        Row: Record "RX Rvw Row";
+    begin
+        Row.Init();
+        Row.Id := 1000;
+        Row.Insert();
+    end;
+}
+
+// local object: served shape PreInsert; the declaration of the report is what the tests check.
+report 84875 "RX Rvw S PreInsert"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp32.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Row: Record "RX Rvw Row";
+    begin
+        Row.Init();
+        Row.Id := 1000;
+        Row.Insert();
+    end;
+}
+
+// local object: served shape PrintIfDetail; the declaration of the report is what the tests check.
+report 84876 "RX Rvw S PrintIfDetail"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp33.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            PrintOnlyIfDetail = true;
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+}
+
+// local object: served shape CalcFields; the declaration of the report is what the tests check.
+report 84877 "RX Rvw S CalcFields"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp34.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            CalcFields = Cnt;
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+}
+
+// local object: served shape PageOpen; the declaration of the report is what the tests check.
+report 84878 "RX Rvw S PageOpen"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp35.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    requestpage
+    {
+        layout { area(Content) { field(TextField; PageText) { ApplicationArea = All; } } }
+        trigger OnOpenPage()
+        begin
+            PageText := 'open';
+        end;
+    }
+
+    var
+        PageText: Text;
+}
+
+// local object: refused shape, a rendering layout together with a view on the top item.
+report 84879 "RX Rvw S RenderView"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp36.docx';
+    DefaultRenderingLayout = Body;
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            DataItemTableView = sorting(Id);
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    rendering
+    {
+        layout(Body) { Type = Word; LayoutFile = './reports/html-email-body/RxRvwShp36.docx'; }
+    }
+}
+
+// local object: refused shape, an OnPostReport trigger.
+report 84880 "RX Rvw S PostReport"
+{
+    UsageCategory = None;
+    UseRequestPage = false;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp37.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    trigger OnPostReport()
+    begin
+        Done := true;
+    end;
+
+    var
+        Done: Boolean;
+}
+
+// local object: refused shape, a request page trigger other than OnOpenPage.
+report 84881 "RX Rvw S PageInit"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = './reports/html-email-body/RxRvwShp38.docx';
+
+    dataset
+    {
+        dataitem(Head; "RX Rvw Row")
+        {
+            column(HeadCol; Id) { }
+            dataitem(Line; "RX Rvw Kid")
+            {
+                DataItemLink = Ref = field(Id);
+                column(LineCol; Id) { }
+            }
+            dataitem(Note; Integer)
+            {
+                DataItemTableView = sorting(Number) where(Number = const(1));
+                column(NoteCol; Number) { }
+            }
+        }
+    }
+
+    requestpage
+    {
+        layout { area(Content) { field(TextField; PageText) { ApplicationArea = All; } } }
+        trigger OnInit()
+        begin
+            PageText := 'init';
+        end;
+    }
+
+    var
+        PageText: Text;
+}
