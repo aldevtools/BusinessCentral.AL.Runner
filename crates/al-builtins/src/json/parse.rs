@@ -419,6 +419,12 @@ pub(super) const STREAM_NUL: &str =
 
 /// `parse_by`, with whether only blanks follow the first value (`true`) or more text (ignored by `parse_by`).
 pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Result<Option<(Handle, bool)>, Signal> {
+    if reader == Reader::ReadFromStream
+        && let Some(into) = into
+        && let Some(doc) = super::read_utf16::document(text)
+    {
+        return super::read_utf16::read(&doc, into);
+    }
     let mut p = Parser {
         s: text.as_bytes(),
         i: 0,
@@ -434,7 +440,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
     const FORM_FEED: &str =
         "a form feed in JSON text other than right after the colon of a member in ReadFrom(Text) (not pinned)";
     let root = p.value(StringAt::Root);
-    // UTF-16 bytes read as UTF-8 hold NUL characters between the tokens: what BC makes of them is not pinned.
+    // A NUL between the tokens of any other text (`read_utf16` takes the whole UTF-16 shape): not pinned.
     if reader == Reader::ReadFromStream && text.bytes().filter(|b| *b == 0).count() != p.nuls_kept {
         return unsupported(STREAM_NUL);
     }

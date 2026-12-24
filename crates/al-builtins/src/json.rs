@@ -24,6 +24,7 @@ use parse::parse;
 pub(crate) use parse::{ObjectRead, invalid_json, read_object};
 use parse::{PResult, ParseError, Parser, ReadInto, Reader, parse_at, parse_by, parse_read_from};
 mod read_stream;
+mod read_utf16;
 mod search_eq;
 mod unassigned_null;
 pub(crate) use search_eq::list_search_equal;
@@ -1173,8 +1174,15 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
     // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
     // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
     // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
-    // and JsonValue). Only the text argument is pinned: a stream keeps the answer it had.
-    if used && !from_stream && matches!(answer, Value::Boolean(false)) && parse_read_from(&text, want)?.is_none() {
+    // and JsonValue). Besides the text argument, one stream
+    // shape is measured: every other stream keeps the answer it had.
+    // UTF-16 bytes leave it too (corpus PR 2680, `JsonReadFromUtf16NoBom.al`).
+    let leaves_last_error = if from_stream {
+        read_utf16::document(&text).is_some()
+    } else {
+        parse_read_from(&text, want)?.is_none()
+    };
+    if used && matches!(answer, Value::Boolean(false)) && leaves_last_error {
         if let Signal::Error(e) = invalid_json() {
             c.set_last_error(*e);
         }

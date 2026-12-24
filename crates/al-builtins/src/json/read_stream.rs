@@ -19,11 +19,12 @@ use crate::value::Value;
 /// - JsonToken, result used, the stream holds one whole string: read as that value (corpus:"LT P166 Json Token Stream"/JsonToken_ReadFromStream_Scalars,
 ///   corpus:"LT P166 Json Token Stream"/JsonToken_ReadFromStream_Scalars, `string_json` `"s"`, `string_isValue` Yes).
 ///
-/// Every other shape is refused: a JsonArray, the JsonObject result used, the JsonValue and JsonToken statement forms, and
+/// UTF-16 bytes go on to `read_utf16`. Every other shape is refused: a JsonArray, the JsonObject result used, the JsonValue and JsonToken statement forms, and
 /// a JsonValue string followed by more text.
 pub(super) fn stream_text(c: &mut dyn Ctx, stream: &mut Value, want: Option<&str>) -> Result<String, Signal> {
     let text = crate::stream::read_serialised_text(stream)?;
-    if !text.trim_start().starts_with('"') {
+    // UTF-16 bytes are measured per type and form, a string first too (`read_utf16`).
+    if !text.trim_start().starts_with('"') || super::read_utf16::document(&text).is_some() {
         return Ok(text);
     }
     let into = ReadInto::of(want);
