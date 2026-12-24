@@ -762,8 +762,6 @@ pub struct PageState {
     pub refused: bool,
     /// How the last close ended (`close.rs`).
     pub close: CloseOutcome,
-    /// OK in the handler closed the page over a line the table refused; taken when the handler ends (`document_handler_error.rs`).
-    pub refused_line_at_ok: Option<crate::pages::document_handler_error::HandlerMoment>,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
     /// The current run is a `RunModal` compiled in the method body of the innermost running `asserterror`

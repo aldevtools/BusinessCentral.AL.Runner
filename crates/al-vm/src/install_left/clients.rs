@@ -93,6 +93,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         // Read only for TestPage opens (`part_find_again_at_open.rs`), which install code cannot make.
         host_objects_opened: _,
         watched_calls,
+        handler_run,
         client_depth,
         code_close_vetoes,
         open_vetoed,
@@ -140,6 +141,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && shown_controls.is_empty()
         && trigger_kinds.is_empty()
         && watched_calls.is_none()
+        && handler_run.is_none()
         && *client_depth == 0
         && code_close_vetoes.is_empty()
         && weaks.none(open_vetoed, reads::lives)

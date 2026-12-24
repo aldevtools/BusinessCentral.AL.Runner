@@ -1029,7 +1029,9 @@ impl Session {
         self.tx.committed_row_version = self.next_row_version;
         self.note_restamped_committed();
         // A transaction a lock opened counts as one that wrote: MinimumActiveRowVersion after it is not pinned.
-        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write || self.tx.open.locks.lock_tx;
+        self.tx.last_commit_wrote = self.tx.phase == crate::transactions::TxPhase::Write
+            || self.tx.open.locks.lock_tx
+            || self.refused_line_save_open();
         self.tx.last_commit = Some(crate::state::LastCommit {
             ended: self.tx.ended + 1,
             statement: false,

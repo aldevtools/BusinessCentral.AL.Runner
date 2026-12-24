@@ -116,6 +116,17 @@ codeunit 50103 "RL Log"
                 end;
             'testfield':
                 Line.TestField(Remark);
+            'storage':
+                IsolatedStorage.Set('rl', 'v');
+            'lock':
+                Trace.LockTable();
+            'emptydelete':
+                begin
+                    Trace.SetRange(Id, 99);
+                    Trace.DeleteAll();
+                end;
+            'read':
+                if Trace.FindFirst() then;
         end;
         Error('line refused');
     end;

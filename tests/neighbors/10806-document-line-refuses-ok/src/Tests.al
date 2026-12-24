@@ -7,6 +7,7 @@ codeunit 50120 "RL Tests"
 
     var
         Log: Codeunit "RL Log";
+        Handled: Boolean;
 
     // The pinned cell.
     [Test]
@@ -32,21 +33,23 @@ codeunit 50120 "RL Tests"
         P.OK().Invoke();
     end;
 
-    // A second RunModal after the first.
+    // A modal run of another page after it.
     [Test]
-    [HandlerFunctions('ModalRunAfterRunHandler')]
+    [HandlerFunctions('ModalRunAfterRunHandler,NextPageHandler')]
     procedure ModalRunAfterRun()
     var
         Row: Record "RL Row";
+        Second: Record "RL Row";
         Res: Action;
     begin
         Setup(Row, '');
+        Second.Get('R1');
         asserterror begin
             Res := Page.RunModal(Page::"RL Doc", Row);
-            Res := Page.RunModal(Page::"RL Doc", Row);
+            Res := Page.RunModal(Page::"RL Card", Second);
             Error('END %1 %2', Res, Log.Peek());
         end;
-        if GetLastErrorText() <> 'END None L-mod; L-mod; ' then
+        if GetLastErrorText() <> 'END LookupCancel L-mod; Q LookupCancel; C; ' then
             Error(GetLastErrorText());
     end;
 
@@ -56,6 +59,11 @@ codeunit 50120 "RL Tests"
         P.Lines.First();
         P.Lines.Qty.SetValue(-1);
         P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure NextPageHandler(var P: TestPage "RL Card")
+    begin
     end;
 
     // The pinned cell after an error the handler caught.
@@ -723,6 +731,502 @@ codeunit 50120 "RL Tests"
         P.Lines.First();
         P.Lines.Qty.SetValue(-1);
         P.OK().Invoke();
+    end;
+
+    // The handler goes on after OK: a Message.
+    [Test]
+    [HandlerFunctions('MessageStatementAfterOkHandler,NoteHandler')]
+    procedure MessageStatementAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure MessageStatementAfterOkHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        Message('note');
+    end;
+
+    // The handler begins with a Message.
+    [Test]
+    [HandlerFunctions('MessageStatementBeforeHandler,NoteHandler')]
+    procedure MessageStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure MessageStatementBeforeHandler(var P: TestPage "RL Doc")
+    begin
+        Message('note');
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler goes on after OK: IsolatedStorage.Set.
+    [Test]
+    [HandlerFunctions('StorageStatementAfterOkHandler')]
+    procedure StorageStatementAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure StorageStatementAfterOkHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        IsolatedStorage.Set('rl', 'v');
+    end;
+
+    // The handler begins with IsolatedStorage.Set.
+    [Test]
+    [HandlerFunctions('StorageStatementBeforeHandler')]
+    procedure StorageStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure StorageStatementBeforeHandler(var P: TestPage "RL Doc")
+    begin
+        IsolatedStorage.Set('rl', 'v');
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler goes on after OK: LockTable.
+    [Test]
+    [HandlerFunctions('LockStatementAfterOkHandler')]
+    procedure LockStatementAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure LockStatementAfterOkHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        Other.LockTable();
+    end;
+
+    // The handler begins with LockTable.
+    [Test]
+    [HandlerFunctions('LockStatementBeforeHandler')]
+    procedure LockStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure LockStatementBeforeHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        Other.LockTable();
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler goes on after OK: DeleteAll of no row.
+    [Test]
+    [HandlerFunctions('EmptyDeleteStatementAfterOkHandler')]
+    procedure EmptyDeleteStatementAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure EmptyDeleteStatementAfterOkHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        Other.SetRange("Code", 'NONE');
+        Other.DeleteAll();
+    end;
+
+    // The handler begins with DeleteAll of no row.
+    [Test]
+    [HandlerFunctions('EmptyDeleteStatementBeforeHandler')]
+    procedure EmptyDeleteStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure EmptyDeleteStatementBeforeHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        Other.SetRange("Code", 'NONE');
+        Other.DeleteAll();
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler goes on after OK: a record read.
+    [Test]
+    [HandlerFunctions('ReadStatementAfterOkHandler')]
+    procedure ReadStatementAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure ReadStatementAfterOkHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        if Other.FindFirst() then;
+    end;
+
+    // The handler begins with a record read.
+    [Test]
+    [HandlerFunctions('ReadStatementBeforeHandler')]
+    procedure ReadStatementBefore()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure ReadStatementBeforeHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
+    begin
+        if Other.FindFirst() then;
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The handler sets a variable after OK.
+    [Test]
+    [HandlerFunctions('AssignmentAfterOkHandler')]
+    procedure AssignmentAfterOk()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure AssignmentAfterOkHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+        Handled := true;
+    end;
+
+    // OnModify calls IsolatedStorage.Set before its error.
+    [Test]
+    [HandlerFunctions('TriggerStorageHandler')]
+    procedure TriggerStorage()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'storage');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerStorageHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // OnModify calls LockTable before its error.
+    [Test]
+    [HandlerFunctions('TriggerLockHandler')]
+    procedure TriggerLock()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'lock');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerLockHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // OnModify calls DeleteAll of no row before its error.
+    [Test]
+    [HandlerFunctions('TriggerEmptydeleteHandler')]
+    procedure TriggerEmptydelete()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'emptydelete');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerEmptydeleteHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // OnModify reads a table before its error.
+    [Test]
+    [HandlerFunctions('TriggerReadHandler')]
+    procedure TriggerRead()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, 'read');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerReadHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The test locks a table before the run.
+    [Test]
+    [HandlerFunctions('LockBeforeRunHandler')]
+    procedure LockBeforeRun()
+    var
+        Row: Record "RL Row";
+        Other: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        Other.LockTable();
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure LockBeforeRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The test calls DeleteAll of no row before the run.
+    [Test]
+    [HandlerFunctions('EmptyDeleteBeforeRunHandler')]
+    procedure EmptyDeleteBeforeRun()
+    var
+        Row: Record "RL Row";
+        Other: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        Other.SetRange("Code", 'NONE');
+        Other.DeleteAll();
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure EmptyDeleteBeforeRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // The filters of the record passed in, after the run.
+    [Test]
+    [HandlerFunctions('RowFiltersAfterRunHandler')]
+    procedure RowFiltersAfterRun()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        Row.SetRange("Code", 'R1');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            if Row.GetFilters() = '' then
+                Error('no filter');
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure RowFiltersAfterRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    // A field of the record passed in, after the run.
+    [Test]
+    [HandlerFunctions('RowFieldAfterRunHandler')]
+    procedure RowFieldAfterRun()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            if Row."Code" <> 'R1' then
+                Error('other row');
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        ExpectNone();
+    end;
+
+    [ModalPageHandler]
+    procedure RowFieldAfterRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
+    [MessageHandler]
+    procedure NoteHandler(Note: Text)
+    begin
     end;
 
     // The asserterror and RunModal in a procedure the test calls.
