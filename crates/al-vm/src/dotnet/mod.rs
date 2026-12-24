@@ -808,6 +808,7 @@ impl Session {
             Ok(r) => {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
+                gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
                 let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
@@ -2178,7 +2179,8 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
 /// Marks `blob` as holding bytes a .NET call wrote over after its bridge had handed them back: reading it is refused, as what it
 /// holds then is not pinned (al-runner issue 7947).
 fn mark_overwritten(blob: &BlobRef) {
-    blob.borrow_mut().render_pending = Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
+    blob.borrow_mut()
+        .put_mark(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
 }
 
 /// Whether saved bytes hold `CARRIED_TEXT_MARK` (U+FDD1) in UTF-8, UTF-16 little endian or UTF-16 big endian.

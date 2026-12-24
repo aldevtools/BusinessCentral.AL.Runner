@@ -439,6 +439,7 @@ fn read_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
     Ok(match next {
         Some(b) => {
             state.borrow_mut()[S_POS] = big(pos + 1);
+            al_builtins::stream_borrowed::read_by_dotnet(&blob, pos + 1);
             Value::Integer(i32::from(b))
         }
         // corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead#'read at end' `read at end`.
@@ -474,7 +475,7 @@ fn write_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
     };
     if is_closed(state) {
         // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite: no error; what the Blob holds after it is not pinned.
-        blob_of(state)?.borrow_mut().render_pending = Some(DOTNET_WRITE_AFTER_CLOSE.into());
+        blob_of(state)?.borrow_mut().put_mark(DOTNET_WRITE_AFTER_CLOSE.into());
         return Ok(Value::Null);
     }
     sync(state)?;

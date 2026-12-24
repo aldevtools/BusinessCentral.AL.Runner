@@ -17,7 +17,7 @@ use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
-use al_builtins::stream_borrowed::{Route, write_routed};
+use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
@@ -513,7 +513,11 @@ impl Session {
         } else {
             Route::Stays
         };
-        write_routed(&blob, &bytes, route);
+        let bytes = match route {
+            Route::Stays => unmarked_behind_bytes(&blob, &bytes),
+            _ => &bytes,
+        };
+        write_routed(&blob, bytes, route);
         Ok(Value::Boolean(true))
     }
 

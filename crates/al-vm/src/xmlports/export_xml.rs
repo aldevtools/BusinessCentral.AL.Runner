@@ -1,7 +1,7 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
-use al_builtins::stream_borrowed::{Route, write_routed};
+use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
     pub(super) fn xp_export(&mut self, inst: &Inst, schema: &Schema, guarded: bool) -> Result<Value, Signal> {
@@ -260,11 +260,12 @@ impl Session {
             self.xp_export_text(inst, schema, top)?
         };
         let measured = xp.format == ir::XmlFormat::Xml && !xp.xml_utf8;
-        write_routed(
-            &blob,
-            &bytes,
-            if measured { Route::ToTheEnd } else { Route::Unmeasured },
-        );
+        let bytes = if measured {
+            unmarked_behind_bytes(&blob, &bytes)
+        } else {
+            &bytes
+        };
+        write_routed(&blob, bytes, if measured { Route::ToTheEnd } else { Route::Unmeasured });
         Ok(if guarded { Value::Boolean(true) } else { Value::Null })
     }
 

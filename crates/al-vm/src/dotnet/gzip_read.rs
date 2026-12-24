@@ -12,7 +12,7 @@
 //! a writable `MemoryStream`. `CopyTo(OutStream)` over such an `InStream` keeps main's answer; after a use or a write it goes on from
 //! the .NET position of the Blob.
 //!
-//! Entry points: `read`, `copy_to_memory`, `copy_to_out`, `opened`.
+//! Entry points: `read`, `copy_to_memory`, `copy_to_out`, `opened`, `note_stream_reader`.
 
 use super::compression::{is_compressing, is_disposed, source_of, touch};
 use super::gzip_inflate::{self, Copied, ReadAnswer, Reader, invalid_data};
@@ -21,7 +21,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::stream::drain_in;
-use al_builtins::stream_borrowed::{self, Lent};
+use al_builtins::stream_borrowed::{self, Kept, Lent};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use al_host::dotnet::{DotNetFailure, DotNetHandle, DotNetReply, DotNetTarget, DotNetValue};
 use std::rc::Rc;
@@ -321,5 +321,21 @@ impl Session {
             } => Ok(n),
             _ => unsupported("the Length of a .NET Byte[] came back as something that is not an Integer"),
         }
+    }
+}
+
+/// A `StreamReader` was made over an `InStream` or read it to its end, which moves where .NET stands in the Blob
+/// (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net reader made`, `net reader`). `recv`, `args` and `result` are those of the
+/// call that ended. Its other members are not measured and keep main's answer.
+pub(super) fn note_stream_reader(clr_type: &str, member: &str, recv: &Value, args: &[Value], result: &Value) {
+    if clr_type != "System.IO.StreamReader" {
+        return;
+    }
+    if let (Value::DotNet(made), Some(kept)) = (result, args.first().and_then(stream_borrowed::kept_by_dotnet)) {
+        *made.native.borrow_mut() = Some(Box::new(kept));
+    } else if let (Value::DotNet(reader), "ReadToEnd") = (recv, member)
+        && let Some(kept) = reader.native.borrow().as_ref().and_then(|n| n.downcast_ref::<Kept>())
+    {
+        kept.read_to_end();
     }
 }

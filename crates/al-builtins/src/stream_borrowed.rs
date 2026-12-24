@@ -142,6 +142,33 @@ pub fn handed_to_dotnet(v: &Value) {
     in_state_of(v, used_by_al);
 }
 
+/// .NET read `blob` through a `Stream` variable and stands at byte `at` (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net
+/// stream byte`).
+pub fn read_by_dotnet(blob: &BlobRef, at: usize) {
+    put_at(&mut blob.borrow_mut(), at);
+}
+
+/// The Blob of an `InStream` a .NET object keeps and reads later, when a `GZipStream` was made on that Blob before.
+pub struct Kept(Weak<BlobCell>);
+
+/// [`Kept`] of the `InStream` `v`.
+pub fn kept_by_dotnet(v: &Value) -> Option<Kept> {
+    in_state_of(v, |s| {
+        let blob = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some())?;
+        Some(Kept(Arc::downgrade(blob)))
+    })?
+}
+
+impl Kept {
+    /// The object read its stream to the end.
+    pub fn read_to_end(&self) {
+        if let Some(blob) = self.0.upgrade() {
+            let end = blob.borrow().visible().len();
+            read_by_dotnet(&blob, end);
+        }
+    }
+}
+
 /// The `InStream` a `GZipStream` was made on, as the `GZipStream` last saw it. The Blob reference is weak, because the Blob code
 /// counts the strong ones.
 #[derive(Clone, Debug)]
@@ -331,6 +358,20 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
     let (blob, _) = out_buf(Some(stream))?;
     write_routed(&blob, bytes, route);
     Ok(())
+}
+
+/// `bytes` as an XMLport or a query as Xml writes them over the bytes of a `CopyTo(OutStream)`: without the byte order mark when the copy
+/// starts behind other bytes (GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport `xmlport, after a write`, `query xml, after a write`). A
+/// report keeps the mark there.
+pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
+    let buf = blob.borrow();
+    if !buf.dotnet_ahead || buf.write_pos == 0 {
+        return bytes;
+    }
+    let unmarked = bytes.strip_prefix(&[0xFF, 0xFE]);
+    unmarked
+        .or_else(|| bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]))
+        .unwrap_or(bytes)
 }
 
 /// The position goes behind the bytes of the last `CopyTo(OutStream)`, where main leaves it: for a write no cell measures there.

@@ -20,6 +20,7 @@ pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
+pub(crate) mod stream_bigtext;
 pub mod stream_borrowed;
 mod stream_call_stack;
 pub mod stream_cleared;

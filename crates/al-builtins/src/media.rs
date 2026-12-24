@@ -367,7 +367,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         // InsertAttachment, ADR-040 amendment 2026-11-11); a read of the content stays refused.
         Some(mark) if crate::placeholder_output::is_placeholder(mark) => match a.first() {
             Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-                LibraryValue::InStream(s) => s.drain_placeholder(),
+                LibraryValue::InStream(s) => s.drain_for_import(),
                 _ => Vec::new(),
             },
             _ => Vec::new(),
@@ -553,7 +553,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             return unsupported("Media.ExportStream to a value that is not an OutStream");
         };
         write_routed(blob, &obj.bytes, Route::Unmeasured);
-        blob.borrow_mut().render_pending = Some(mark.clone());
+        blob.borrow_mut().put_mark(mark.clone());
         return Ok(Value::Boolean(true));
     }
     if let Some(report) = obj.pending.as_ref().filter(|_| !docx_mark) {
@@ -568,7 +568,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             buf.bytes.clear();
             buf.loaded = true;
             buf.written = true;
-            buf.render_pending = Some(crate::stream::MEDIA_DOCX_REZIPPED.into());
+            buf.put_mark(crate::stream::MEDIA_DOCX_REZIPPED.into());
         }
         // A Word package imported as application/zip comes back unchanged (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::zip_package_exports_unchanged(&obj) => {
@@ -602,7 +602,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             buf.bytes.clear();
             buf.loaded = true;
             buf.written = true;
-            buf.render_pending = Some(crate::stream::MEDIA_REENCODED.into());
+            buf.put_mark(crate::stream::MEDIA_REENCODED.into());
         }
         other => return unsupported(format!("an OutStream was expected, got {}", other.describe())),
     }
