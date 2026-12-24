@@ -469,11 +469,14 @@ impl Session {
         }
     }
 
+    /// Whether `a` and `b` hold the same values, field by field. AL compares no Blobs, so two Blobs are the same when they hold
+    /// the same bytes: without that, a row of a table with a Blob field never equals itself.
     pub(crate) fn same_values(a: &[Value], b: &[Value]) -> bool {
         a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
+            && a.iter().zip(b).all(|(x, y)| match (x, y) {
+                (Value::Blob(_), Value::Blob(_)) => value_codec::same_stored(x, y),
+                _ => ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false),
+            })
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
