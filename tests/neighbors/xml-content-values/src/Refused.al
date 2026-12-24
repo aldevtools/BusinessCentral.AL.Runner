@@ -92,32 +92,6 @@ codeunit 50111 "NB Xml Content Refused"
         asserterror Doc.Add(0D);
     end;
 
-    [Test]
-    procedure BeforeSelfBehindTextNode()
-    var
-        E: XmlElement;
-        C: XmlElement;
-    begin
-        E := XmlElement.Create('r', '', 'x');
-        C := XmlElement.Create('c');
-        E.Add(C);
-        C.AddBeforeSelf(5);
-        Check(Dump(E), '<r>x5<c /></r> n=2 empty=No');
-    end;
-
-    [Test]
-    procedure ReplaceWithBehindTextNode()
-    var
-        E: XmlElement;
-        C: XmlElement;
-    begin
-        E := XmlElement.Create('r', '', 'x');
-        C := XmlElement.Create('c');
-        E.Add(C);
-        C.ReplaceWith(5);
-        Check(Dump(E), '<r>x5</r> n=1 empty=No');
-    end;
-
     local procedure Dump(E: XmlElement): Text
     var
         L: XmlNodeList;

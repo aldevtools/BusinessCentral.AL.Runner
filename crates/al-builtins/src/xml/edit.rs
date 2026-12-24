@@ -157,6 +157,7 @@ pub(super) fn join_strings(args: &[Value]) -> Vec<Value> {
 
 pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Content, Signal> {
     let args = as_content(container, args)?;
+    let converted = matches!(args, Cow::Owned(_));
     let args = &*args;
     let strings = args
         .iter()
@@ -172,10 +173,38 @@ pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Cont
     if strings_joined {
         assume(Assumption::XmlEmptyStringContent);
     }
-    Ok(Content {
-        empty_string,
-        nodes: content_nodes(&joined)?,
-    })
+    let mut nodes = content_nodes(&joined)?;
+    if converted {
+        nodes = append_strings_to_text(None, &joined, nodes);
+    }
+    Ok(Content { empty_string, nodes })
+}
+
+/// Content with a converted value in it: a string behind a text node is appended to that node, as .NET's XML tree does
+/// it. The text node is the sibling the content lands behind (`previous`) or the one an earlier argument gave (an XmlText
+/// argument or a string). A CDATA node takes no string, an XmlText argument stays its own node, and an attribute does not
+/// part two strings (corpus PR 2762, `XmlElement_Content_*BehindText*` and `*_TextNodeThenValue`). `args` are the
+/// arguments `nodes` were made from, one each.
+pub(super) fn append_strings_to_text(previous: Option<Handle>, args: &[Value], nodes: Vec<Handle>) -> Vec<Handle> {
+    let is_text = |h: &Handle| with(h, |d| matches!(d, XData::Text(_)));
+    let mut last = previous.filter(is_text);
+    let mut out = Vec::with_capacity(nodes.len());
+    for (arg, node) in args.iter().zip(nodes) {
+        match (&last, arg) {
+            (Some(before), Value::Text(t) | Value::Code(t)) => with(before, |d| {
+                if let XData::Text(x) = d {
+                    x.push_str(t);
+                }
+            }),
+            _ => {
+                if kind(&node) != "XmlAttribute" {
+                    last = Some(node.clone()).filter(is_text);
+                }
+                out.push(node);
+            }
+        }
+    }
+    out
 }
 
 impl Content {

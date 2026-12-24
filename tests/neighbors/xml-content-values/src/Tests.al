@@ -835,6 +835,312 @@ codeunit 50110 "NB Xml Content Values"
         Check(V.Replace('Nein', 'No'), '<a>1234.5 2026-03-05 true 14:30:15</a> n=1 empty=No');
     end;
 
+    [Test]
+    procedure BeforeSelfBehindTextNode()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(5);
+        Check(Nodes(E), 'T[x5]E[c]');
+    end;
+
+    [Test]
+    procedure ReplaceWithBehindTextNode()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.ReplaceWith(5);
+        Check(Nodes(E), 'T[x5]');
+    end;
+
+    [Test]
+    procedure BehindTextBefore()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(D);
+        Check(Nodes(E), 'T[x2026-03-05]E[c]');
+    end;
+
+    [Test]
+    procedure BehindTextReplace()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.ReplaceWith(D);
+        Check(Nodes(E), 'T[x2026-03-05]');
+    end;
+
+    [Test]
+    procedure BehindTextStringValue()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf('s', D);
+        Check(Nodes(E), 'T[xs2026-03-05]E[c]');
+    end;
+
+    [Test]
+    procedure BehindTextValueElement()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(D, XmlElement.Create('d'));
+        Check(Nodes(E), 'T[x2026-03-05]E[d]E[c]');
+    end;
+
+    [Test]
+    procedure BehindTextElementValue()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(XmlElement.Create('d'), D);
+        Check(Nodes(E), 'T[x]E[d]T[2026-03-05]E[c]');
+    end;
+
+    [Test]
+    procedure BehindCData()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        E.Add(XmlCData.Create('x')); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(D);
+        Check(Nodes(E), 'CD[x]T[2026-03-05]E[c]');
+    end;
+
+    [Test]
+    procedure BehindTextThenText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); Z := XmlText.Create('z'); E.Add(Z); C.ReplaceWith(D);
+        Check(Nodes(E), 'T[x2026-03-05]T[z]');
+    end;
+
+    [Test]
+    procedure BeforeSecondText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); Z := XmlText.Create('z'); E.Add(Z); Z.AddBeforeSelf(D);
+        Check(Nodes(E), 'T[x2026-03-05]T[z]');
+    end;
+
+    [Test]
+    procedure CDataReplacedBehindText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); CD := XmlCData.Create('q'); E.Add(CD); CD.ReplaceWith(D);
+        Check(Nodes(E), 'T[x2026-03-05]');
+    end;
+
+    [Test]
+    procedure XmlTextArgThenValueBefore()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); C.AddBeforeSelf(XmlText.Create('t'), D);
+        Check(Nodes(E), 'T[x]T[t2026-03-05]E[c]');
+    end;
+
+    [Test]
+    procedure XmlTextArgThenValueCreate()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        E := XmlElement.Create('r', '', XmlText.Create('t'), D);
+        Check(Nodes(E), 'T[t2026-03-05]');
+    end;
+
+    [Test]
+    procedure XmlTextArgThenValueAddFirst()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        E.AddFirst(XmlText.Create('t'), D);
+        Check(Nodes(E), 'T[t2026-03-05]');
+    end;
+
+    [Test]
+    procedure XmlTextArgThenValueReplaceNodes()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        E.ReplaceNodes(XmlText.Create('t'), D);
+        Check(Nodes(E), 'T[t2026-03-05]');
+    end;
+
+    [Test]
+    procedure AttributeDoesNotPartValues()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        E.ReplaceNodes(D, XmlAttribute.Create('n', 'v'), D);
+        Check(Nodes(E), 'T[2026-03-052026-03-05]');
+    end;
+
+    [Test]
+    procedure ValueBeforeAttributeElement()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); C := XmlElement.Create('c'); E.Add(C); asserterror C.AddBeforeSelf(D, XmlAttribute.Create('n', 'v'));
+        Check(Nodes(E), 'T[x]E[c]');
+    end;
+
+    [Test]
+    procedure ValueBeforeAttributeText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        D: Date;
+    begin
+        D := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r');
+        X := XmlText.Create('x'); E.Add(X); asserterror X.AddAfterSelf(D, XmlAttribute.Create('n', 'v'));
+        Check(Nodes(E), 'T[x]');
+    end;
+
+    local procedure Nodes(E: XmlElement): Text
+    var
+        L: XmlNodeList;
+        N: XmlNode;
+        K: Text;
+    begin
+        L := E.GetChildNodes();
+        foreach N in L do
+            if N.IsXmlText() then
+                K += 'T[' + N.AsXmlText().Value() + ']'
+            else
+                if N.IsXmlCData() then
+                    K += 'CD[' + N.AsXmlCData().Value() + ']'
+                else
+                    K += 'E[' + N.AsXmlElement().Name() + ']';
+        exit(K);
+    end;
+
     local procedure Dump(E: XmlElement): Text
     var
         L: XmlNodeList;
