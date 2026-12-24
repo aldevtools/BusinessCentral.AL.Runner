@@ -324,18 +324,21 @@ impl Session {
     }
 }
 
-/// A `StreamReader` was made over an `InStream` or read it to its end, which moves where .NET stands in the Blob
-/// (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net reader made`, `net reader`). `recv`, `args` and `result` are those of the
-/// call that ended. Its other members are not measured and keep main's answer.
+/// A `StreamReader` was made over an `InStream` or read it, which moves where .NET stands in the Blob
+/// (GZipDotNet_CopyToOutStream_AfterDotNetUsedTheInStream `net reader made`, `net reader`: `StreamReader(InStream)` after the
+/// `GZipStream`, then `ReadToEnd`). `recv`, `args` and `result` are those of the call that ended. Another constructor or member, and a
+/// reader made before the `GZipStream`, are not measured: they keep main's answer, marked.
 pub(super) fn note_stream_reader(clr_type: &str, member: &str, recv: &Value, args: &[Value], result: &Value) {
     if clr_type != "System.IO.StreamReader" {
         return;
     }
-    if let (Value::DotNet(made), Some(kept)) = (result, args.first().and_then(stream_borrowed::kept_by_dotnet)) {
-        *made.native.borrow_mut() = Some(Box::new(kept));
-    } else if let (Value::DotNet(reader), "ReadToEnd") = (recv, member)
+    if let (Value::DotNet(made), Some(stream)) = (result, args.first()) {
+        if let Some(kept) = stream_borrowed::kept_by_dotnet(stream, args.len() == 1) {
+            *made.native.borrow_mut() = Some(Box::new(kept));
+        }
+    } else if let Value::DotNet(reader) = recv
         && let Some(kept) = reader.native.borrow().as_ref().and_then(|n| n.downcast_ref::<Kept>())
     {
-        kept.read_to_end();
+        kept.read(member == "ReadToEnd");
     }
 }

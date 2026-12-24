@@ -652,6 +652,9 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
         buf.render_pending = None;
     }
     let end = buf.write_pos;
+    if buf.dotnet_ahead {
+        buf.live_view.copied_end = buf.live_view.copied_end.max(end);
+    }
     if end == buf.bytes.len() {
         buf.dotnet_ahead = false;
     }

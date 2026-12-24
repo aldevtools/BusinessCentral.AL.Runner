@@ -451,7 +451,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            30,
+            31,
             "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }

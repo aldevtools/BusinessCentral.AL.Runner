@@ -195,9 +195,7 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
     ] {
         clear_hits();
         let b = new_blob();
-        let state = LibraryValue::OutStream(b.clone(), Encoding::default(), None, None, Default::default());
-        let mut out = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(state)));
-        write_in_place(&mut out, b"abcd").expect("served");
+        write_in_place(&mut out_on(&b), b"abcd").expect("served");
         write_routed(&b, b"XY", route);
         assert_eq!(
             (&b.borrow().bytes[..], b.borrow().write_pos),
@@ -218,5 +216,55 @@ fn a_write_after_a_copy_goes_where_its_route_says() {
         write_routed(&plain, b"XY", route);
         assert_eq!((&plain.borrow().bytes[..], plain.borrow().write_pos), (&b"XY"[..], 2));
     }
+    clear_hits();
+}
+
+fn out_on(b: &BlobRef) -> Value {
+    let state = LibraryValue::OutStream(b.clone(), Encoding::default(), None, None, Default::default());
+    Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(state)))
+}
+
+#[test]
+fn an_unmeasured_writer_goes_behind_everything_written_since_the_first_copy() {
+    // A longer export over the copy, and a short copy over a long one.
+    let b = new_blob();
+    write_in_place(&mut out_on(&b), b"abcd").expect("served");
+    write_routed(&b, b"QUERY!", Route::Stays);
+    write_routed(&b, b"json", Route::Unmeasured);
+    assert_eq!(&b.borrow().bytes[..], b"QUERY!json");
+    let b = new_blob();
+    write_in_place(&mut out_on(&b), b"abcdef").expect("served");
+    write_in_place(&mut out_on(&b), b"xy").expect("served");
+    write_routed(&b, b"json", Route::Unmeasured);
+    assert_eq!(&b.borrow().bytes[..], b"xycdefjson");
+    clear_hits();
+}
+
+#[test]
+fn every_later_use_is_marked_until_the_stream_is_created_again() {
+    let b = blob(b"abc");
+    let mut v = on(&b);
+    let mut lent = open(&v).expect("a Blob");
+    read_all(&mut lent, &mut v);
+    for _ in 0..2 {
+        clear_hits();
+        al_uses(&mut v);
+        assert!(marked());
+    }
+    clear_hits();
+    al_uses(&mut on(&b));
+    assert!(!marked());
+    clear_hits();
+}
+
+#[test]
+fn a_whole_copy_cuts_only_where_a_cell_shows_it() {
+    let b = blob(b"abcd");
+    assert!(!copy_cuts(&b, b""), "no GZipStream");
+    let _lent = open(&on(&b)).expect("a Blob");
+    assert!(copy_cuts(&b, b""));
+    assert!(!copy_cuts(&b, b"x"), "not measured");
+    write_in_place(&mut out_on(&b), b"xy").expect("served");
+    assert!(copy_cuts(&b, b"x"));
     clear_hits();
 }

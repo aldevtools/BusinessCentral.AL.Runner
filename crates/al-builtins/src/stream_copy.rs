@@ -127,9 +127,11 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             }
         }
         None => {
-            let ahead = out.borrow().dotnet_ahead;
+            let cuts = crate::stream_borrowed::copy_cuts(&out, &bytes);
             write_bytes(&out, &bytes);
-            crate::stream_borrowed::cut_after_copy(&out, ahead);
+            if cuts {
+                crate::stream_borrowed::cut_after_copy(&out);
+            }
             crate::stream_call_stack::carry(&out, call_stack, &bytes);
         }
     }

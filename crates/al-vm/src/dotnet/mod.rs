@@ -1447,9 +1447,11 @@ impl Session {
                 if count.is_some() {
                     write_routed(&blob, &bytes, Route::Unmeasured);
                 } else {
-                    let ahead = blob.borrow().dotnet_ahead;
+                    let cuts = blob.borrow().dotnet_ahead;
                     al_builtins::stream::write_bytes(&blob, &bytes);
-                    al_builtins::stream_borrowed::cut_after_copy(&blob, ahead);
+                    if cuts {
+                        al_builtins::stream_borrowed::cut_after_copy(&blob);
+                    }
                 }
                 self.close_temporary_entry_stream(src)
             }

@@ -44,14 +44,14 @@ pub struct Stand {
 pub struct Borrowed {
     /// Tells the stream from one created again in the same variable.
     token: Arc<()>,
-    /// A .NET call read from it since AL's last use.
+    /// A .NET call read from it: what AL and .NET find in it from then on rests on `gzip-read-content`.
     read: bool,
 }
 
 /// An AL use of the stream starts, by any route (`stream_live_view::follow`). After a .NET read, what AL finds is
 /// `gzip-read-content`'s.
 pub(crate) fn used_by_al(s: &mut InState) {
-    if s.borrowed.as_mut().is_some_and(|b| std::mem::take(&mut b.read)) {
+    if s.borrowed.as_ref().is_some_and(|b| b.read) {
         assume(Assumption::GZipReadContent);
     }
     let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()).cloned() else {
@@ -148,23 +148,34 @@ pub fn read_by_dotnet(blob: &BlobRef, at: usize) {
     put_at(&mut blob.borrow_mut(), at);
 }
 
-/// The Blob of an `InStream` a .NET object keeps and reads later, when a `GZipStream` was made on that Blob before.
-pub struct Kept(Weak<BlobCell>);
+/// The Blob of an `InStream` a .NET object keeps and reads later.
+pub struct Kept {
+    blob: Weak<BlobCell>,
+    /// A cell shows where such an object leaves .NET.
+    measured: bool,
+}
 
-/// [`Kept`] of the `InStream` `v`.
-pub fn kept_by_dotnet(v: &Value) -> Option<Kept> {
+/// [`Kept`] of the `InStream` `v`; `measured` when a cell has an object made this way on a Blob a `GZipStream` was made on before.
+pub fn kept_by_dotnet(v: &Value, measured: bool) -> Option<Kept> {
     in_state_of(v, |s| {
-        let blob = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some())?;
-        Some(Kept(Arc::downgrade(blob)))
+        let blob = s.live_blob()?;
+        Some(Kept {
+            blob: Arc::downgrade(blob),
+            measured: measured && blob.borrow().live_view.dotnet.is_some(),
+        })
     })?
 }
 
 impl Kept {
-    /// The object read its stream to the end.
-    pub fn read_to_end(&self) {
-        if let Some(blob) = self.0.upgrade() {
+    /// The object read its stream, `to_end` when to the end. Without a cell .NET stays where it stood, as on main, and what comes next
+    /// is marked.
+    pub fn read(&self, to_end: bool) {
+        let Some(blob) = self.blob.upgrade() else { return };
+        if self.measured && to_end {
             let end = blob.borrow().visible().len();
             read_by_dotnet(&blob, end);
+        } else if let Some(stand) = &mut blob.borrow_mut().live_view.dotnet {
+            stand.by_al = true;
         }
     }
 }
@@ -206,7 +217,7 @@ pub fn open(v: &Value) -> Option<Lent> {
     in_state_of(v, |s| {
         let blob = s.live_blob().filter(|b| !b.borrow().file)?.clone();
         let b = s.borrowed.get_or_insert_default();
-        if std::mem::take(&mut b.read) {
+        if b.read {
             assume(Assumption::GZipReadContent);
         }
         dotnet_at(&blob, s.pos);
@@ -374,7 +385,8 @@ pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
         .unwrap_or(bytes)
 }
 
-/// The position goes behind the bytes of the last `CopyTo(OutStream)`, where main leaves it: for a write no cell measures there.
+/// The position goes behind every byte written since the first `CopyTo(OutStream)`, where main leaves it: for a write no cell measures
+/// there.
 pub fn past_the_copy(blob: &BlobRef) {
     let mut buf = blob.borrow_mut();
     if std::mem::take(&mut buf.dotnet_ahead) {
@@ -387,13 +399,19 @@ pub fn past_the_copy(blob: &BlobRef) {
     }
 }
 
-/// `CopyStream` of the rest of a stream ended in `out`: a Blob a `GZipStream` wrote or reads ends there too, so nothing is left behind
-/// the copied bytes (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64, .._AfterAWriteOfNothing). `written` is
-/// [`BlobBuf::dotnet_ahead`] before the copy.
-pub fn cut_after_copy(out: &BlobRef, written: bool) {
+/// Whether a `CopyStream` of a whole stream that writes `bytes` to `out` ends the Blob behind them: after a `CopyTo(OutStream)` into it
+/// (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64), and for no bytes into a Blob a `GZipStream` reads
+/// (.._AfterAWriteOfNothing). Any other copy keeps main's answer.
+pub fn copy_cuts(out: &BlobRef, bytes: &[u8]) -> bool {
+    let buf = out.borrow();
+    buf.dotnet_ahead || (bytes.is_empty() && buf.live_view.dotnet.is_some())
+}
+
+/// The Blob ends where the `CopyStream` that [`copy_cuts`] ended.
+pub fn cut_after_copy(out: &BlobRef) {
     let mut buf = out.borrow_mut();
     let end = buf.write_pos;
-    if end < buf.bytes.len() && (written || buf.live_view.dotnet.is_some()) {
+    if end < buf.bytes.len() {
         assume(Assumption::GZipReadContent);
         buf.bytes.truncate(end);
         buf.dotnet_ahead = false;
@@ -405,12 +423,17 @@ pub fn cut_after_copy(out: &BlobRef, written: bool) {
 pub fn write_in_place(target: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
     let (b, _) = out_buf(Some(target))?;
     let at = b.borrow().write_pos;
+    let before = if b.borrow().dotnet_ahead {
+        b.borrow().live_view.copied_end
+    } else {
+        0
+    };
     let (_, end) = write_bytes_at_pos(&b, at, bytes);
     let mut buf = b.borrow_mut();
     if !buf.file && !bytes.is_empty() {
         buf.write_pos = end - bytes.len();
         buf.dotnet_ahead = true;
-        buf.live_view.copied_end = end;
+        buf.live_view.copied_end = end.max(before);
     }
     Ok(())
 }
