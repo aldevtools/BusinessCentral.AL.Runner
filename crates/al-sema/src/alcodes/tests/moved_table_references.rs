@@ -993,8 +993,8 @@ fn a_modify_block_changes_a_member_another_extension_adds() {
     }
 }
 
-// Corpus PR 2394, 5762 and 5763 (a table field), 5764 to 5771 (a page control, an action, a request page control and a
-// report data item): the other extension is in a dependency.
+// Corpus PR 2406, 5762 and 5763 (a table field), and corpus PR 2657, 6100 to 6107 (a page control, an action, a request
+// page control and a report data item): the other extension is in a dependency.
 #[test]
 fn a_modify_block_changes_a_member_an_extension_of_a_dependency_adds() {
     let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";

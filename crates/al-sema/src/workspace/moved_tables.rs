@@ -291,8 +291,8 @@ impl Workspace {
         }
     }
 
-    /// Whether a name in a trigger of a `modify` block of `member` in extension `ext` is judged, by the matrix of corpus PR
-    /// 2394 (5623 to 5628, 5633 to 5771: a table field, a page control or action, a
+    /// Whether a name in a trigger of a `modify` block of `member` in extension `ext` is judged, by the matrix of corpus PRs
+    /// 2394, 2406 and 2657 (5623 to 5628, 5633 to 5763, 6100 to 6107: a table field, a page control or action, a
     /// report data item or request page control; a Record variable and `Database::`, the same on BC 27, 28 and 29). The
     /// compiler gives AL0797 whatever the state of the base member and of the extension, and whatever the state of the
     /// extended object: a table in each state, a page or a report that is not marked, `Pending` or `Removed`. The member is
@@ -360,7 +360,7 @@ impl Workspace {
     /// request page control may share a name) and is declared by `extended` or by another extension of it (the compiler
     /// accepts the `modify` of a member another extension adds, corpus PR 2394 round 8). Another extension counts when
     /// BC lets `ext`'s app see its app, which includes the same app ([`Self::sees_on_bc`]; 5730 to 5761 the same app,
-    /// 5762 to 5771 a dependency). `None` when no such member is found.
+    /// 5762, 5763 and 6100 to 6107 a dependency). `None` when no such member is found.
     fn modified_member(
         &self,
         ext: usize,
