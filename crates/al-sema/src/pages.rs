@@ -93,6 +93,24 @@ pub fn synthetic_name(prop: &str, offset: usize) -> String {
     format!("__{}_{offset}", prop.to_ascii_lowercase())
 }
 
+/// Whether `r`, a routine of `obj`, was made by [`expand`] for a control of the object's `requestpage`: it stands at the
+/// end of the object, so the offset in its name ([`synthetic_name`]) says which node it is for.
+pub(crate) fn request_page_control_routine(obj: &ast::Object, r: &ast::Routine) -> bool {
+    let name = r.name();
+    let Some(offset) = name
+        .strip_prefix("__")
+        .and_then(|n| n.rsplit_once('_'))
+        .and_then(|(_, o)| o.parse::<usize>().ok())
+    else {
+        return false;
+    };
+    let at = usize::from(obj.syntax().text_range().start()) + offset;
+    obj.sections().any(|s| {
+        let r = s.syntax().text_range();
+        s.name().eq_ignore_ascii_case("requestpage") && (usize::from(r.start())..usize::from(r.end())).contains(&at)
+    })
+}
+
 /// Name of the synthetic routine that returns a page's `DataCaptionExpression`.
 pub fn data_caption_routine() -> String {
     let name = synthetic_name("datacaption", 0);

@@ -69,6 +69,10 @@ impl Lowerer<'_> {
         globals: &[ir::Slot],
         reasons: &[String],
     ) -> ir::Page {
+        // On a request page a plain name finds the request page's own variable first, as in its triggers: the controls
+        // look names up in the slots' names, so give them that view.
+        let request_view = request_section.map(|_| with_request_page_names(globals, &self.request_page_globals));
+        let globals = request_view.as_deref().unwrap_or(globals);
         let (mut unsupported, mut big_integer_expressions) = (reasons.to_vec(), Vec::new());
         let ext_assumes = std::cell::RefCell::new(layout.assumes.clone());
         let arithmetic = std::cell::RefCell::new(Vec::new());
@@ -101,7 +105,7 @@ impl Lowerer<'_> {
                     };
                     std::rc::Rc::new(Owner {
                         object,
-                        names: owner_names(&obj, o.is_some()),
+                        names: owner_names(&obj),
                         base: usize::from(obj.syntax().text_range().start()),
                         obj,
                         routines: std::cell::OnceCell::new(),
@@ -1053,17 +1057,29 @@ fn data_item_control(name: &str, binding: ir::Binding) -> ir::Control {
     }
 }
 
-/// The variable names a control's source of this owner can name: its globals, and for an extension the variables of its request
-/// page too (corpus:"LT Y80 RX Tests", `ExtNum`).
-fn owner_names(obj: &ast::Object, is_extension: bool) -> std::collections::BTreeSet<String> {
-    let mut names = crate::pages::global_names(obj);
-    if is_extension {
-        names.extend(
-            obj.request_page_var_decls()
-                .flat_map(|v| v.names())
-                .map(|n| n.to_lowercase()),
-        );
+/// `globals` with each request page variable under its plain name; a report global of that name is hidden.
+fn with_request_page_names(globals: &[ir::Slot], request_page: &HashMap<String, usize>) -> Vec<ir::Slot> {
+    let mut view = globals.to_vec();
+    for slot in &mut view {
+        if request_page.contains_key(&slot.name.to_lowercase()) {
+            slot.name.clear();
+        }
     }
+    for (name, &i) in request_page {
+        view[i].name.clone_from(name);
+    }
+    view
+}
+
+/// The variable names a control's source of this owner can name: its globals and the variables of its request page (of a
+/// reportextension: corpus:"LT Y80 RX Tests", `ExtNum`).
+fn owner_names(obj: &ast::Object) -> std::collections::BTreeSet<String> {
+    let mut names = crate::pages::global_names(obj);
+    names.extend(
+        obj.request_page_var_decls()
+            .flat_map(|v| v.names())
+            .map(|n| n.to_lowercase()),
+    );
     names
 }
 

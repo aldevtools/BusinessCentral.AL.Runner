@@ -208,6 +208,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         globals: Default::default(),
         request_page_globals: Default::default(),
         in_request_page: false,
+        sees_request_page_vars: false,
         in_report_init_with_rec: None,
         locals: Default::default(),
         local_char_option_byte_vars: Default::default(),
@@ -676,6 +677,7 @@ pub(crate) fn lower_object<'a>(
                 .ancestors()
                 .filter_map(ast::Section::cast)
                 .any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+        lw.sees_request_page_vars = lw.in_request_page || crate::pages::request_page_control_routine(&obj, r);
         lw.in_report_init_with_rec = (o.kind == ObjKind::Report
             && table_of[oi].is_some()
             && r.is_trigger()

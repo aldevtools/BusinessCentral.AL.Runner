@@ -2186,7 +2186,7 @@ impl Lowerer<'_> {
                 // the file header of corpus:"Probe Page Ext Base Access", Shadow).
                 Some(Res::Global(name)) if name == "rec" && self.declared_rec_slot.is_some() => self.declared_rec_place(n),
                 Some(Res::Global(name)) => self
-                    .in_request_page
+                    .sees_request_page_vars
                     .then(|| self.request_page_globals.get(name))
                     .flatten()
                     .or_else(|| self.globals.get(name))

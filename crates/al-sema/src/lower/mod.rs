@@ -261,6 +261,9 @@ pub(crate) struct Lowerer<'a> {
     /// finds them before the report's own variables.
     request_page_globals: HashMap<String, usize>,
     in_request_page: bool,
+    /// The routine's plain names find `request_page_globals` first: a request page's own code (`in_request_page`) or a
+    /// routine made for a control of it (`pages::request_page_control_routine`).
+    sees_request_page_vars: bool,
     /// The id of the report whose OnInitReport is being lowered, when its request page states `SourceTable`: a statement
     /// that names `Rec` raises ReportRequestPageNotInitialized when it runs (`run_failures`).
     in_report_init_with_rec: Option<i64>,

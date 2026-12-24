@@ -115,6 +115,7 @@ mod request_page_filter_blank;
 mod request_page_seed_bare_root;
 mod request_page_source_rec;
 mod request_page_source_table_props;
+mod request_page_variable_control;
 mod required_isolation;
 mod resource_stream_encoding;
 mod run_request_page_static_view;
