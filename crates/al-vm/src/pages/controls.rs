@@ -6,6 +6,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -17,6 +18,7 @@ impl Session {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
+        self.refuse_line_typed_under_provider_without_row(st)?;
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
@@ -1011,6 +1013,14 @@ impl Session {
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
         st.borrow_mut().dirty |= rec_bound;
         let from_page_trigger = std::cell::Cell::new(false);
+        // Set when the validation raised outside the control's own trigger: the table, a page event, a page extension trigger.
+        let from_validation = std::cell::Cell::new(false);
+        let measured_type = super::empty_table_error::measured_value_type(&parsed);
+        // A failure to read it counts only where the quiet end needs it.
+        let stored_before = match measured_type && rec_bound {
+            true => self.stored_before_validation(st, ctl.trigger("onvalidate").is_some()),
+            false => Ok(None),
+        };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
         let result = (|| -> Result<(), Signal> {
@@ -1018,7 +1028,8 @@ impl Session {
                 ir::Binding::Field(pos) => {
                     self.ret_used = false;
                     let rec = rec.clone().expect("rec-bound");
-                    self.validate_table_field(st, &rec, pos, parsed.clone())?;
+                    self.validate_table_field(st, &rec, pos, parsed.clone())
+                        .inspect_err(|_| from_validation.set(true))?;
                     let before = before.as_deref().expect("rec-bound");
                     self.validate_step_begin(st, pos, before, was_dirty, &ext_after)?;
                 }
@@ -1043,10 +1054,12 @@ impl Session {
             // blocks runs after the page's OnBeforeValidateEvent (TT_TableOnValidate_Order_WithEvents on writer TT's branch).
             let element = page_of(&self.engine(), st).controls[idx].name.clone();
             if rec_bound {
-                self.page_validate_event(st, "onbeforevalidateevent", &element)?;
+                self.page_validate_event(st, "onbeforevalidateevent", &element)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             for (e, r) in &ext_before {
-                self.owner_routine(st, Some(*e), *r)?;
+                self.owner_routine(st, Some(*e), *r)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             if let Some(r) = ctl.trigger("onvalidate") {
                 if self.has_source(st) {
@@ -1059,10 +1072,12 @@ impl Session {
                 }
             }
             for (e, r) in &ext_after {
-                self.owner_routine(st, Some(*e), *r)?;
+                self.owner_routine(st, Some(*e), *r)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             if rec_bound {
-                self.page_validate_event(st, "onaftervalidateevent", &element)?;
+                self.page_validate_event(st, "onaftervalidateevent", &element)
+                    .inspect_err(|_| from_validation.set(true))?;
             }
             Ok(())
         })();
@@ -1094,56 +1109,20 @@ impl Session {
                 // An error of the write through an expression source (a text too long for the field) is a TestValidation
                 // error, as for a variable (corpus:"LT PnG Temp Control"/SetValueTooLongAndInvalid).
                 // The text goes into a TestValidation error or the page's error list.
-                // An error with an empty text (`Error('')`) out of a card control's own OnValidate ends the SetValue quietly: the
-                // test goes on, the entry does not stay, the last error has the empty text and code NSValidateField:Dialog, and
-                // the rows the trigger wrote stay (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror
-                // QI_EE_EmptyValidate_NoAsserterror). The same on a List and a Worksheet page opened on its own, and on a card part
-                // of a card (testpage/Np4EmptyError.al:200 NP4_EE_ControlValidate_List, :224 _Worksheet, :248
-                // _PartOfCard: the control shows the old value and the stored row keeps it). The same on a ListPart inside a Card
-                // or a Document page (corpus PR 896, corpus:"LT NP4 EE Tests" Y9_EE_ControlValidate_ListPartInCard,
-                // Y9_EE_ControlValidate_DocumentLinePart). A list part in another host and another page type with a repeater
-                // are not pinned.
+                // Out of the control's own OnValidate (`empty_control_error_allowed`).
                 if from_page_trigger.get() && e.message.is_empty() {
-                    let own = &engine.object_facts[st.borrow().object as usize].page_type;
-                    let host = st.borrow().host.as_ref().map(|(h, _)| h.upgrade());
-                    let pinned_list = match host {
-                        None => matches!(own, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)),
-                        Some(Some(h)) => {
-                            matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
-                                && matches!(
-                                    engine.object_facts[h.borrow().object as usize].page_type,
-                                    Some(al_ir::PageType::Card | al_ir::PageType::Document)
-                                )
-                        }
-                        Some(None) => false,
-                    };
-                    if self.is_list(st) && !pinned_list {
-                        return unsupported(
-                            "an error with an empty text out of a list control's OnValidate (what the test client does with it is not pinned)",
-                        );
-                    }
+                    self.empty_control_error_allowed(st)?;
                     return self.end_set_value_quietly(*e);
                 }
-                // Out of the table's OnValidate (or anything else than the control's own trigger) only an error with a text is
-                // pinned (corpus:"LT P81 Page Validate" below); for `Error('')` the corpus pins the card control's trigger alone
-                // (corpus:"LT QI EE Tests"/QI_EE_EmptyValidate_NoAsserterror). Corpus issue 712 queues the probe.
-                // Out of the table field's OnValidate of a control bound to a field of Rec, on a control without its own OnValidate,
-                // it ends the SetValue quietly as well, on a List and a Card, directly and after a Confirm answered No: the test goes
-                // on, the last error has the empty text and code NSValidateField:Dialog, the control shows the old value and the
-                // stored row keeps it (corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_ConfirmNo_List_Asserterror _Asserterror,
-                // corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_List_NoAsserterror _Direct_List_NoAsserterror, corpus:"LT QI EE Tests"/QZ_EE_TableValidate_Direct_Card_NoAsserterror _Direct_Card_NoAsserterror). The same on a ListPart inside a Card, where a
-                // later edit of the control is stored (corpus:"LT Y13 PV Tests"/Y13_PV_TableValidateEmptyError_ListPartInCard, corpus master).
-                let page_type = |s: &St| engine.object_facts[s.borrow().object as usize].page_type.clone();
-                let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-                let pinned_shape = match &host {
-                    None => matches!(page_type(st), Some(al_ir::PageType::List | al_ir::PageType::Card)),
-                    Some(h) => {
-                        h.borrow().host.is_none()
-                            && matches!(page_type(st), Some(al_ir::PageType::Other(o)) if o == "listpart")
-                            && page_type(h) == Some(al_ir::PageType::Card)
-                    }
-                };
-                if e.message.is_empty() && rec_bound && ctl.trigger("onvalidate").is_none() && pinned_shape {
+                if e.message.is_empty()
+                    && rec_bound
+                    && self.empty_table_error_ends_quietly(
+                        st,
+                        ctl.trigger("onvalidate").is_some(),
+                        from_validation.get() && measured_type,
+                        stored_before,
+                    )?
+                {
                     return self.end_set_value_quietly(*e);
                 }
                 // `RequestPage.Activate` in a request page control's OnValidate aborts the page: the error reaches the test as it
@@ -1790,6 +1769,11 @@ impl Session {
             // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
+            // The key field of a loaded row keeps its value (`stored_key_write.rs`).
+            PageMethod::SetValue if self.stored_key_write_ignored(st, idx)? => {
+                assume(Assumption::TestpageStoredKeySetvalue);
+                Ok(Value::Null)
+            }
             PageMethod::SetValue => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.set_value_reading_held_row(st, idx, args)?;
