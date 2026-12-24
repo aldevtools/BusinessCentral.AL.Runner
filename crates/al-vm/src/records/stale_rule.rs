@@ -28,6 +28,7 @@
 //! Entry points: `stale_verdict`, `open_tx_contact`, `trapped_error_rollback`.
 
 use super::*;
+use crate::globaltriggers::GlobalOp;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::state::{ReadSource, TxWrite, TxWriteKind};
 use al_builtins::assumptions::{Assumption, assume};
@@ -210,6 +211,30 @@ impl Session {
             return Self::stale_delete_hooks_unpinned(t);
         }
         Ok(())
+    }
+
+    /// Whether the database triggers of `t` are the measured ones for this Delete: none, or OnDatabaseDelete alone with
+    /// Delete(true) (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough; its Delete(false), "SDD Quiet Row"
+    /// and "SDD Other Row" cells have no value).
+    pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef, run: bool) -> Result<bool, Signal> {
+        for op in [GlobalOp::Insert, GlobalOp::Modify, GlobalOp::Rename] {
+            if self.global_enabled(t, op)? {
+                return Ok(false);
+            }
+        }
+        Ok(run || !self.global_enabled(t, GlobalOp::Delete)?)
+    }
+
+    /// OnDatabaseDelete of a `stale_delete_one_commit` Delete: after the OnDelete trigger, with the deleting variable's
+    /// buffer, before the raise (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough
+    /// `log=before(Yes);trigger;db(1);`; not after a trigger that raised, DbDelete_Stale_OnDeleteRaises). A subscriber
+    /// that raises has no cell.
+    pub(super) fn stale_delete_database_trigger(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
+        match self.global_trigger(t, GlobalOp::Delete, rec, None) {
+            Ok(()) => Ok(()),
+            Err(e @ Signal::Unsupported(_)) => Err(e),
+            Err(_) => Self::stale_delete_hooks_unpinned(t),
+        }
     }
 
     /// The refusal of a stale Delete whose triggers or events no cell covers.
