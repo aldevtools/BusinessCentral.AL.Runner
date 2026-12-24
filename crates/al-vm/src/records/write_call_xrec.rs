@@ -1575,7 +1575,7 @@ impl Session {
     }
 
     /// The newest call running on `rc` while it is still in its measured shape.
-    fn live_write_call(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
+    pub(super) fn live_write_call(&self, rc: &Rec) -> Option<Rc<WriteCall>> {
         let handle = Rc::as_ptr(rc) as usize;
         let calls = self.write_calls.borrow();
         let call = calls.iter().rev().find(|c| c.handle == handle)?;
@@ -1825,9 +1825,6 @@ impl Session {
     /// xRec"). A Validate in other code keeps main's answer, and so does one after code wrote Rec's view in a row of a
     /// `DeleteAll`, outside the act and the views of the TV cells ([`Self::row_view_served`]).
     pub(crate) fn write_call_validate_xrec(&mut self, rec: &Rec) -> Option<Rec> {
-        if self.in_pinned_write_proc(rec) {
-            return None;
-        }
         let (call, t) = self.call_of_running_trigger(rec)?;
         let handle = Rc::as_ptr(rec) as usize;
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {

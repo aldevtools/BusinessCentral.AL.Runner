@@ -22,13 +22,6 @@ use std::rc::Rc;
 /// `..._NestedValidateInThirdTableProcedure` corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInThirdTableProcedure).
 pub(super) const NESTING_PROCEDURES_MEASURED: usize = 3;
 
-/// The refusal when a procedure that shared the trigger's xRec under a Validate the table's own code nested
-/// changed it: real BC keeps one xRec for both Validates, so an assignment shows to the trigger of the outer Validate too
-/// (record/validate/XRecTableProcThroughSubscriber.al:750 `I after x=0/SET/I1`) and a filter in both triggers (:1078
-/// `I filters=Series: F`), where this runner keeps the two triggers' xRecs apart: in every shape `nested_validate_xrec` does not
-/// share.
-pub(crate) const XREC_CHANGED_UNDER_NESTED_VALIDATE: &str = "a change to xRec (an assignment, a filter or another view of it) in a table procedure called through an event subscriber under a Validate that the table's own code nested: real BC shows it to the outer Validate's trigger too, which this runner keeps apart";
-
 /// The facts of a buffer's origin `origin_facts` reads: own write, read in the write transaction, lock rule, own Modify, Find of a
 /// committed version, the read.
 pub(super) type OriginFacts = (bool, bool, bool, bool, bool, al_builtins::value::ReadBy);
@@ -360,8 +353,6 @@ impl Session {
 }
 
 /// What a reader can tell apart on an xRec besides its field values: filters, filter group, marks, MarkedOnly, key and sort.
-/// Under a nested Validate the two xRecs this runner keeps must agree on all of it at the call, and the shared one must keep
-/// it to the end of the call (`interp.rs`, `ProcXrec::SharedReadOnly`).
 pub(crate) struct XrecView {
     filters: Vec<al_builtins::filter::FieldFilter>,
     filter_group: i32,

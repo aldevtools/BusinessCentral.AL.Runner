@@ -1863,8 +1863,7 @@ impl Session {
                     flowfield_error = self.validate_flowfield(rec, &t, pos, value.as_ref())?;
                 }
                 // A Validate nested in an OnValidate of the same record gets the outer call's before-image as xRec
-                // (corpus record/TestXRecContracts.al:133): in the measured nest the outer Validate's own xRec handle
-                // (`nested_validate_xrec`), else a copy of it (`validate_xrec_handle`).
+                // (corpus record/TestXRecContracts.al:133): the xRec handle of the operation around it (`nested_validate_xrec`).
                 // `handle` is the address of `rec`, which this call borrows for as long as the entry exists, and the
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
@@ -1906,14 +1905,18 @@ impl Session {
                     crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate)
+                    .or_else(|| self.nested_validate_xrec(rec))
                     .or_else(|| self.write_call_validate_xrec(rec))
-                    .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
+                let nest = self.enter_nested_validate(rec, &xrec, &before.0);
                 let outermost = outer.is_none().then_some(before);
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)
                 });
+                if nest {
+                    self.leave_shared_xrec();
+                }
                 self.validate_xrec_back(rec, &xrec);
                 validated?;
                 if sum_flowfield {

@@ -203,7 +203,7 @@ impl Session {
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
-            shared_proc_xrec: _,
+            shared_xrecs: _,
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,

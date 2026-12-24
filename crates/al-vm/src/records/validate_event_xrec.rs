@@ -8,8 +8,7 @@ use al_ir::ObjKind;
 
 impl Session {
     /// Whether the record `rc` is as the Validate `run` found it: no record method ran on it since, its fields are those it had
-    /// when the Validate's triggers started, and its buffer came from no TransferFields. Also read by `cell_facts` in
-    /// `running_call_xrec.rs`.
+    /// when the Validate's triggers started, and its buffer came from no TransferFields.
     pub(super) fn untouched_since(&self, run: &ValidateRun, rc: &Rec) -> bool {
         let r = rc.borrow();
         !run.touched() && Self::same_values(&r.fields, &run.entered) && r.row_origin.is_none_or(|o| !o.lock_only)
@@ -52,7 +51,7 @@ impl Session {
 
     /// Whether frame `i` runs a subscriber of the OnAfterModifyEvent of table `table`, and of nothing else, in a codeunit that is
     /// neither bound manually nor SingleInstance.
-    fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
+    pub(super) fn after_modify_subscriber_at(&self, i: usize, table: usize) -> bool {
         let (o, cf) = (self.frames[i], self.call_stack[i]);
         let facts = &self.engine.object_facts[o];
         self.engine.program.objects[o].kind == ObjKind::Codeunit
