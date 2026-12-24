@@ -846,6 +846,8 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
+    pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
     /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.

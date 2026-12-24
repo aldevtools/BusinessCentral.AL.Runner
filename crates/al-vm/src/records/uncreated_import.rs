@@ -1,0 +1,199 @@
+//! A record after `Media.ImportStream` or `MediaSet.ImportStream` from an InStream that was never created: the import itself, and
+//! what the variable then runs (corpus:"LT UH Streams After Import"). The cells are listed by
+//! `al_builtins::stream_cleared::UncreatedImport`; this module checks the facts of the record and the call.
+//!
+//! The import marks the record with `UNCREATED_IMPORT_BUFFER`, under which every use of its buffer refuses. The note
+//! `RecordState::uncreated_import` lets the measured uses through: a read of the imported field by `HasValue`, `MediaId` or
+//! `Count` ([`Session::read_media_receiver`]), and the `Insert()` or `Modify()` that follows
+//! ([`Session::uncreated_import_write`]). The note ends at any record method on the variable (the measured write too), any
+//! write of one of its fields and any builtin given the variable, and a copy never holds it; the mark stays.
+
+use super::*;
+use crate::Frame;
+use crate::exec::BuiltinSite;
+use crate::globaltriggers::GlobalOp;
+use crate::hostvalues::{SYSTEM_ID, position_of};
+use crate::state::WriteOfAl;
+use al_builtins::builtin_id::{BuiltinId, ids};
+use al_builtins::stream_cleared::{ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
+use al_ir as ir;
+
+/// Whether builtin `id` reads its Media or MediaSet receiver through [`Session::read_media_receiver`].
+pub(crate) fn reads_imported_media(id: BuiltinId) -> bool {
+    matches!(
+        id,
+        ids::MEDIA_HASVALUE_1 | ids::MEDIA_MEDIAID_1 | ids::MEDIASET_COUNT_1 | ids::MEDIASET_MEDIAID_1
+    )
+}
+
+/// A builtin given record variables as operands (Page.GetRecord, RecordRef.SetTable, ...) may write their buffers: it ends
+/// their note.
+#[inline]
+pub(crate) fn uncreated_import_end_for_operands(operands: &[Value]) {
+    for v in operands {
+        if let Value::Record(r) = v
+            && r.borrow().uncreated_import.0.is_some()
+        {
+            r.borrow_mut().uncreated_import.0 = None;
+        }
+    }
+}
+
+impl Session {
+    /// `Media.ImportStream` and `MediaSet.ImportStream` from an InStream never created, on a field of a record: hands the
+    /// record that holds the field to the owner of the measured cells (`al_builtins::stream_cleared::import_from_uncreated`).
+    /// `None` to go on.
+    pub(crate) fn media_import_from_uncreated(
+        &mut self,
+        site: &BuiltinSite,
+        recv: Option<&Value>,
+        values: &[Value],
+        f: &mut Frame,
+    ) -> Result<Option<Value>, Signal> {
+        let set = match site.id {
+            ids::MEDIA_IMPORTSTREAM_1 | ids::MEDIA_IMPORTSTREAM_2 => false,
+            ids::MEDIASET_IMPORTSTREAM_1 => true,
+            _ => return Ok(None),
+        };
+        let uncreated = matches!(values.first(), Some(Value::Library(_, h))
+            if matches!(&*h.borrow(), al_builtins::value::LibraryValue::Empty));
+        let Some(ir::Arg::Ref(ir::Place::Field(rec, field))) = &site.receiver_arg else {
+            return Ok(None);
+        };
+        if !uncreated {
+            return Ok(None);
+        }
+        let Value::Record(r) = self.read(rec, f)? else {
+            return Ok(None);
+        };
+        let blank = matches!(recv, Some(Value::Guid(g)) if *g == [0; 16]);
+        // The probe's records are local variables.
+        let into = match &**rec {
+            ir::Place::Local(_) => self.imported_into(&r)?,
+            _ => None,
+        };
+        let note = into.map(|into| UncreatedImport {
+            field: *field,
+            set,
+            into,
+            commits: self.commits,
+            store_changes: self.store_changes(&r),
+        });
+        Ok(al_builtins::stream_cleared::import_from_uncreated(
+            site.ret_used,
+            set,
+            blank,
+            &mut r.borrow_mut(),
+            values,
+            note,
+        ))
+    }
+
+    /// Which record of corpus:"LT UH Streams After Import"/Step `rec` is: `None` for any other state.
+    fn imported_into(&mut self, rec: &Rec) -> Result<Option<ImportedInto>, Signal> {
+        let t = self.table(rec)?;
+        let store_changes = self.store_changes(rec);
+        let r = rec.borrow();
+        if !crate::assigned_audit::default_variable(&r) || r.position.is_some() || r.unpinned_buffer.is_some() {
+            return Ok(None);
+        }
+        // An Insert under way has given its record the SystemId.
+        let no_system_id =
+            position_of(&t, SYSTEM_ID).is_some_and(|i| matches!(&r.fields[i], Value::Guid(g) if *g == [0; 16]));
+        let never_stored = !r.inserted && r.row_origin.is_none() && no_system_id;
+        // Nothing but the variable's own `Insert()`: no other record method, Commit or write to the store after it.
+        let own_insert = r.inserted
+            && r.own_read
+                .0
+                .as_ref()
+                .is_some_and(|m| !m.got && !m.cleared && m.commits == self.commits && m.store_changes == store_changes);
+        Ok(match (r.temporary, never_stored, own_insert) {
+            (false, true, false) => Some(ImportedInto::New),
+            (false, false, true) => Some(ImportedInto::Inserted),
+            (true, true, false) => Some(ImportedInto::Temporary),
+            _ => None,
+        })
+    }
+
+    /// The Media or MediaSet value at `place`, the receiver of builtin `id` ([`reads_imported_media`]): the field an import
+    /// from an InStream never created left empty where the corpus measured `id` on it, else the plain read.
+    pub(crate) fn read_media_receiver(
+        &mut self,
+        place: &ir::Place,
+        id: BuiltinId,
+        f: &mut Frame,
+    ) -> Result<Value, Signal> {
+        let ir::Place::Field(base, field) = place else {
+            return self.read(place, f);
+        };
+        let record = self.read(base, f)?;
+        let marked = match &record {
+            Value::Record(r) => {
+                let s = r.borrow();
+                let measured = s.unpinned_buffer == Some(UNCREATED_IMPORT_BUFFER)
+                    && (s.uncreated_import.0).is_some_and(|i| i.field == *field && i.measures_read(id));
+                measured.then(|| r.clone())
+            }
+            _ => None,
+        };
+        let Some(r) = marked else {
+            return self.read_record_field(record, *field);
+        };
+        r.borrow_mut().unpinned_buffer = None;
+        let v = self.read_record_field(record, *field);
+        r.borrow_mut().unpinned_buffer = Some(UNCREATED_IMPORT_BUFFER);
+        v
+    }
+
+    /// Record method `method` on a record marked `UNCREATED_IMPORT_BUFFER`: ends the note, and runs the measured write, the
+    /// statement `Insert()` or `Modify()` that runs no AL code and writes its row, with no Commit and no write to the store
+    /// since the import. `None`: any other call, for the rules of the mark. A write that fails or finds its key taken is not
+    /// measured and refuses.
+    pub(super) fn uncreated_import_write(
+        &mut self,
+        method: RecordOp,
+        rec: &Rec,
+        args: &mut [Value],
+    ) -> Result<Option<Value>, Signal> {
+        let Some(import) = std::mem::take(&mut rec.borrow_mut().uncreated_import).0 else {
+            return Ok(None);
+        };
+        let (of_al, global, events) = match method {
+            RecordOp::Insert => (
+                WriteOfAl::Insert,
+                GlobalOp::Insert,
+                ["onbeforeinsertevent", "onafterinsertevent"],
+            ),
+            RecordOp::Modify => (
+                WriteOfAl::Modify,
+                GlobalOp::Modify,
+                ["onbeforemodifyevent", "onaftermodifyevent"],
+            ),
+            _ => return Ok(None),
+        };
+        let statement = args.is_empty()
+            && !self.ret_used
+            && !self.through_recordref
+            && self.tx.write_of_al == Some(of_al)
+            && self.tx.try_depth == 0;
+        let nothing_between = import.commits == self.commits && import.store_changes == self.store_changes(rec);
+        if !import.measures_write(method) || !statement || !nothing_between {
+            return Ok(None);
+        }
+        let t = self.table(rec)?;
+        if self.listened(&t, events[0], None)?
+            || self.listened(&t, events[1], None)?
+            || self.global_enabled(&t, global)?
+        {
+            return Ok(None);
+        }
+        let mark = rec.borrow_mut().unpinned_buffer.take();
+        let r = self.record_op_inner(method, rec, args);
+        rec.borrow_mut().unpinned_buffer = mark;
+        match r {
+            Ok(v) if rec.borrow().inserted => Ok(Some(v)),
+            Err(Signal::Error(_)) | Ok(_) => unsupported(UNCREATED_IMPORT_BUFFER),
+            Err(other) => Err(other),
+        }
+    }
+}

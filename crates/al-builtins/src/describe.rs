@@ -349,6 +349,7 @@ pub(crate) mod tests {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
             failed_insert_id: false,

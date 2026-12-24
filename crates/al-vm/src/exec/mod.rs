@@ -61,12 +61,11 @@ pub(crate) enum Op {
         i: u32,
         kind: SingleWriteKind,
     },
-    /// `d := read(place p)` (any place: fields, array elements, base globals). `value` is true where the expression reads the
-    /// place as a value (`Expr::Load`), false where the place is taken by reference (`Session::read_place`).
+    /// `d := read(place p)` (any place: fields, array elements, base globals), read as `how` says.
     ReadPlace {
         d: u16,
         p: u32,
-        value: bool,
+        how: PlaceRead,
     },
     /// Local `i := a`; a Record or a Library value goes through `write` (copy semantics).
     StoreLocal {
@@ -506,6 +505,17 @@ pub(crate) enum FieldValueSite {
     Measured,
     /// `exit(FR.Value())` into a Text or Code return (`fieldref_value_text::fieldref_value_at_exit`).
     TextExit,
+}
+
+/// How `Op::ReadPlace` reads its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceRead {
+    /// An expression reads the place as a value (`Expr::Load`).
+    Value,
+    /// The place is taken by reference (`Session::read_place`).
+    Reference,
+    /// A Media or MediaSet field taken by reference as the receiver of this builtin (`Session::read_media_receiver`).
+    MediaReceiver(al_builtins::builtin_id::BuiltinId),
 }
 
 pub(crate) struct CallSite {

@@ -1831,6 +1831,9 @@ impl Session {
         let mut r = rc.borrow_mut();
         if let Some(why) = r.unpinned_buffer {
             crate::records::held_part_field_write(why)?;
+            if how != Store::HandedBack {
+                r.uncreated_import.0 = None;
+            }
         }
         let transfer = if assign {
             crate::blob_transfer::assign_into(&r, &v)

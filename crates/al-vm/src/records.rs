@@ -102,7 +102,9 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod uncreated_import;
 mod write_notes;
+pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
@@ -2202,6 +2204,11 @@ impl Session {
     /// ([`RUN_PAGE_LINK_OPEN`]) is narrower, see [`Self::run_page_link_open_op`].
     fn unpinned_buffer_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let why = rec.borrow().unpinned_buffer.unwrap_or_default();
+        if why == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
+            && let Some(answer) = self.uncreated_import_write(method, rec, args)?
+        {
+            return Ok(answer);
+        }
         if why == RUN_PAGE_LINK_OPEN || why == RUN_PAGE_LINK_OPEN_FILLED {
             return self.run_page_link_open_op(method, rec, args);
         }

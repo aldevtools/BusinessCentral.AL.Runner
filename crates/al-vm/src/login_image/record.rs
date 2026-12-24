@@ -275,6 +275,8 @@ impl Walker<'_> {
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
             row_source,
+            // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
+            uncreated_import: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -665,6 +667,7 @@ impl Maker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: *buffer_assumption,
+            uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),

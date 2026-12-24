@@ -567,7 +567,11 @@ impl<'a> Compiler<'a> {
             E::Load(p) => {
                 let rp = self.rplace(p)?;
                 let p = self.place(&rp);
-                self.emit(Op::ReadPlace { d, p, value: true });
+                self.emit(Op::ReadPlace {
+                    d,
+                    p,
+                    how: PlaceRead::Value,
+                });
             }
             E::Unary(ir::UnOp::Not, a) if self.tys.expr_ty(a) == Some(Ty::Boolean) => {
                 let a = self.expr_any(a)?;
@@ -957,6 +961,11 @@ impl<'a> Compiler<'a> {
                 self.keep(d);
                 Ok((d, ir::Arg::Ref(p.clone())))
             }
+            // A Media or MediaSet field whose read depends on the method (`records/uncreated_import.rs`).
+            ir::Arg::Ref(p @ ir::Place::Field(..)) if receiver_of.is_some_and(crate::records::reads_imported_media) => {
+                let how = PlaceRead::MediaReceiver(receiver_of.expect("checked"));
+                self.ref_reg(p, how)
+            }
             _ => self.arg_reg(a, rest_pure),
         }
     }
@@ -978,14 +987,17 @@ impl<'a> Compiler<'a> {
             ir::Arg::Ref(ir::Place::Local(i)) if rest_pure => {
                 Ok((u16::try_from(*i).map_err(|_| ())?, ir::Arg::Ref(ir::Place::Local(*i))))
             }
-            ir::Arg::Ref(p) => {
-                let rp = self.rplace(p)?;
-                let d = self.alloc()?;
-                let pi = self.place(&rp);
-                self.emit(Op::ReadPlace { d, p: pi, value: false });
-                Ok((d, ir::Arg::Ref(rp)))
-            }
+            ir::Arg::Ref(p) => self.ref_reg(p, PlaceRead::Reference),
         }
+    }
+
+    /// The register of an argument passed by reference at `p`, read as `how` says.
+    fn ref_reg(&mut self, p: &'a ir::Place, how: PlaceRead) -> R<(u16, ir::Arg)> {
+        let rp = self.rplace(p)?;
+        let d = self.alloc()?;
+        let pi = self.place(&rp);
+        self.emit(Op::ReadPlace { d, p: pi, how });
+        Ok((d, ir::Arg::Ref(rp)))
     }
 
     /// Keeps a temporary allocated past the end of the expression that made it.
@@ -1440,7 +1452,7 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::ReadPlace {
                         d: old,
                         p: pi,
-                        value: false,
+                        how: PlaceRead::Reference,
                     });
                     let a = self.expr_any(r)?;
                     self.chunk.appends.push(AppendSite {
