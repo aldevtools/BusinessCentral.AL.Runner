@@ -142,7 +142,8 @@ codeunit 72110 "N10580 Neighbors"
     end;
 }
 
-// The tests no corpus case measures: each one is refused, in a codeunit of its own so that no served test follows a refusal.
+// The tests of shapes without a case of their own: some are still refused, so all sit apart from the codeunits above and no
+// served test there follows a refusal.
 codeunit 72115 "N10580 Refusals"
 {
     Subtype = Test;
