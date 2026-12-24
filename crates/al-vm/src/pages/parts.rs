@@ -513,6 +513,15 @@ impl Session {
             self.read_blank_before_parts_turning_visible(st)?;
         }
         self.note_hidden_part_found_visible(st, &parts, opening)?;
+        // A part without a source table has no rows: BC reads nothing of it when its host moves, neither a row nor its
+        // triggers (corpus PR 2693 "LT GKM"; al-runner issue 11548).
+        if self.host_move_running.is_some() {
+            let read = parts.len();
+            parts.retain(|(_, child)| self.has_source(child));
+            if parts.len() != read {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartNotReadAtHostMove);
+            }
+        }
         if how == Sync::GoToKeyMoved {
             let mut read = Vec::new();
             for (i, child) in parts {
