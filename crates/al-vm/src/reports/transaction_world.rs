@@ -149,6 +149,13 @@ enum Cell {
     World,
 }
 
+impl Moment {
+    /// The moment without whether a read ran since it began.
+    pub(crate) fn but_read(self) -> Self {
+        Moment { read: false, ..self }
+    }
+}
+
 impl Session {
     /// Whether a step of `m` runs in the code its steps run in; the first step after the test's start decides it.
     fn moment_depth(&self, m: &mut Moment) -> bool {
