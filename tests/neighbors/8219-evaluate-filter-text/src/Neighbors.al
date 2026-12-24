@@ -104,7 +104,49 @@ codeunit 50102 "EFT Tests"
         if Evaluate(D, '<300') then;
     end;
 
-    // Served, or answered by main. They run first: a test after a refused one is flagged `ran-after-refused-step`.
+    // Answered by main.
+    [Test]
+    procedure Main_Equal_Decimal()
+    begin
+        RejectedDecimal('=300');
+    end;
+
+    [Test]
+    procedure Main_Star_Integer()
+    begin
+        RejectedInteger('300*');
+    end;
+
+    [Test]
+    procedure Main_Range_BigInteger()
+    begin
+        RejectedBigInteger('300..400');
+    end;
+
+    [Test]
+    procedure Main_NumbersRead()
+    var
+        D: Decimal;
+        I: Integer;
+        B: BigInteger;
+    begin
+        Evaluate(D, '1,234.5');
+        Evaluate(I, ' 300');
+        Evaluate(B, '300 ');
+        Same('1234.5 300 300', Format(D, 0, 9) + ' ' + Format(I, 0, 9) + ' ' + Format(B, 0, 9));
+    end;
+
+    [Test]
+    procedure Main_LastErrorAfterUsedFalse_EqualIntoDecimal()
+    var
+        D: Decimal;
+    begin
+        ClearLastError();
+        if Evaluate(D, '=300') then;
+        Same('', GetLastErrorText());
+    end;
+
+    // Served. They run before the refused ones: a test after a refused one is flagged `ran-after-refused-step`.
     [Test]
     procedure Text_Less()
     begin
@@ -207,47 +249,6 @@ codeunit 50102 "EFT Tests"
         if Evaluate(D, '<300') then;
         asserterror Error('later');
         Same('later', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Main_Equal_Decimal()
-    begin
-        RejectedDecimal('=300');
-    end;
-
-    [Test]
-    procedure Main_Star_Integer()
-    begin
-        RejectedInteger('300*');
-    end;
-
-    [Test]
-    procedure Main_Range_BigInteger()
-    begin
-        RejectedBigInteger('300..400');
-    end;
-
-    [Test]
-    procedure Main_NumbersRead()
-    var
-        D: Decimal;
-        I: Integer;
-        B: BigInteger;
-    begin
-        Evaluate(D, '1,234.5');
-        Evaluate(I, ' 300');
-        Evaluate(B, '300 ');
-        Same('1234.5 300 300', Format(D, 0, 9) + ' ' + Format(I, 0, 9) + ' ' + Format(B, 0, 9));
-    end;
-
-    [Test]
-    procedure Main_LastErrorAfterUsedFalse_EqualIntoDecimal()
-    var
-        D: Decimal;
-    begin
-        ClearLastError();
-        if Evaluate(D, '=300') then;
-        Same('', GetLastErrorText());
     end;
 
     // No cell measures these: main's refusal stays.

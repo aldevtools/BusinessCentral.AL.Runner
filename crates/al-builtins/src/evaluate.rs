@@ -2412,10 +2412,7 @@ fn evaluate_with_max(
         // text as a date filter gives, SetFilter on a Date).
         // In English every text gives this error (corpus:"LT Y49 Evaluate Date Blanks": blanks,
         // `,`, `_`, `!`, with and without number 9).
-        Parsed::Rejected
-        | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_)
-        | Parsed::RejectedUsedUnknown
+        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
             if matches!(a[0], Value::Date(..))
                 && (any_date_text
                     || c.language() == 1033
