@@ -1,6 +1,7 @@
 //! Attribute and `XmlAttributeCollection` natives.
 
 use super::*;
+use crate::assumptions::{Assumption, assume};
 
 pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     recv(r)?;
@@ -321,33 +322,76 @@ pub(super) fn attrs_get_name(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     res
 }
 
+/// `Get(Name, var Attribute)` finds the attribute of that local name that is in no namespace; a default declaration read from
+/// text is found as `xmlns` (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling `get_xmlns`). One in a namespace is not found
+/// (corpus:"LT XmT Attributes"/Attribute_Prefixed_Read `get_local_only`, SetGet_Attribute_Namespace `get_no_ns`), however it was
+/// made and wherever it stands: the open probe "XML Attribute Get By Name" (assumption `xml-attribute-get-by-name`). A name
+/// `{namespace}local` is an expanded name (the same probe).
 fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let name = arg_text(a, 0)?;
-    // An attribute SetAttribute made with a namespace is not found by its plain name (`set_by_set_attribute`).
-    let found = attrs_of(&owner).into_iter().find(|x| {
-        with(
-            x,
-            |d| matches!(d, XData::Attribute { prefix, local, .. } if qname(prefix, local) == name),
-        ) && !set_by_set_attribute(x)
-    });
+    let found = if let Some((uri, local)) = expanded_name(&name) {
+        assume(Assumption::XmlAttributeGetByName);
+        attrs_of(&owner).into_iter().find(|x| {
+            with(
+                x,
+                |d| matches!(d, XData::Attribute { local: l, ns, .. } if l == local && ns == uri),
+            )
+        })
+    } else if is_ncname(&name) {
+        let plain = attrs_of(&owner)
+            .into_iter()
+            .find(|x| has_local_name(x, &name) && !in_unprefixed_namespace(x));
+        if skips_a_namespaced_one(&owner, &name, c.ret_used() || plain.is_some()) {
+            assume(Assumption::XmlAttributeGetByName);
+        }
+        plain
+    } else {
+        // BC stops the test with an exception no TryFunction or asserterror catches (the head comment of the probe).
+        return unsupported("XmlAttributeCollection.Get of a name that is no XML name");
+    };
     match found {
         Some(at) => {
             a[1] = tagged("XmlAttribute", at);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // The statement form when only an attribute in a namespace has that local name is not pinned.
-        None if namespaced_local(&owner, &name) => unsupported(
-            "XmlAttributeCollection.Get by the plain name of an attribute in a namespace, result unused (not pinned)",
-        ),
-        // The statement raises XmlNodeNotFound naming the attribute (corpus master, corpus PR 886:
-        // corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement `missing, two arguments`). A qualified name is not pinned.
-        None if !name.contains(':') => Err(attr_not_found(&name)),
-        None => unsupported(
-            "XmlAttributeCollection.Get of a missing qualified name, result unused (error text not pinned yet)",
-        ),
+        // The statement raises XmlNodeNotFound naming the attribute (corpus:"LT Y7 Xml Attr Get Missing"/
+        // Y7_AttrGet_EmptyNamespace_Statement `missing, two arguments`).
+        None => Err(attr_not_found(&name)),
     }
+}
+
+/// The namespace and the local name of `{namespace}local`. `None` also for the reserved namespaces, which the probe has not.
+fn expanded_name(name: &str) -> Option<(&str, &str)> {
+    let (uri, local) = name.strip_prefix('{')?.rsplit_once('}')?;
+    (!uri.is_empty() && uri != XMLNS_URI && uri != XML_URI && is_ncname(local)).then_some((uri, local))
+}
+
+/// An attribute without a prefix whose local name is `name`.
+fn has_local_name(x: &Handle, name: &str) -> bool {
+    with(
+        x,
+        |d| matches!(d, XData::Attribute { prefix, local, .. } if prefix.is_empty() && local == name),
+    )
+}
+
+/// An attribute in a namespace that has no prefix of its own: made by a call, not read from text. The default declaration
+/// `xmlns` is stored in the xmlns namespace and is none.
+fn in_unprefixed_namespace(x: &Handle) -> bool {
+    with(
+        x,
+        |d| matches!(d, XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && !ns.is_empty() && !(local == "xmlns" && ns == XMLNS_URI)),
+    )
+}
+
+/// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made. The pin
+/// `get_no_ns` has the one [`set_by_set_attribute`] with the result used; `measured` tells that form, or a hit, from a miss
+/// as a statement.
+fn skips_a_namespaced_one(owner: &Handle, name: &str, measured: bool) -> bool {
+    attrs_of(owner)
+        .iter()
+        .any(|x| has_local_name(x, name) && in_unprefixed_namespace(x) && !(measured && set_by_set_attribute(x)))
 }
 
 /// A Get that found nothing leaves its XmlAttribute variable empty and marked, so a later SelectNodes on it is told
@@ -358,18 +402,9 @@ fn marked_on_miss(res: &NResult, out: &Value) {
     }
 }
 
-/// Whether `owner` has an attribute [`set_by_set_attribute`] whose local name is `name`.
-fn namespaced_local(owner: &Handle, name: &str) -> bool {
-    attrs_of(owner)
-        .iter()
-        .any(|x| set_by_set_attribute(x) && with(x, |d| matches!(d, XData::Attribute { local, .. } if local == name)))
-}
-
 /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made with a namespace and that still has no prefix:
-/// Get by its plain name does not find it (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace with corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_no_ns' SetGet_Attribute_Namespace `get_no_ns`: No). The
-/// gate is that origin, kept on the attribute's cell: an attribute made by `XmlAttribute.Create(Name, NamespaceUri, Value)` and
-/// added, set through `XmlAttributeCollection.Set` with a namespace, or set in the xmlns namespace, is not measured and keeps
-/// main's answer (found; a default declaration `xmlns` read from text is found, corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling Attribute_Xmlns_Handling `get_xmlns`).
+/// Get by its plain name does not find it, pinned by corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace `get_no_ns`. One
+/// made by another call is in the open probe only.
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {

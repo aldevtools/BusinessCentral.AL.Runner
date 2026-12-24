@@ -1,7 +1,8 @@
-//! XmlAttributeCollection.Get by a plain name when SetAttribute set the attribute with a namespace and no prefix (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace
-//! with corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_no_ns' SetGet_Attribute_Namespace `get_no_ns`: the answer is No). The statement form is not pinned and refuses; an
-//! attribute without a namespace is still found.
+//! XmlAttributeCollection.Get by a plain name when an attribute of that name is in a namespace: it is not found, pinned for
+//! SetAttribute with the result used (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace `get_no_ns`) and assumed otherwise
+//! (`xml-attribute-get-by-name`). A name that is no XML name refuses.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
 
 const SRC: &str = r#"
@@ -86,25 +87,64 @@ fn a_default_namespace_declaration_is_found_by_xmlns() {
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "DefaultDecl")), "urn:d");
 }
 
+const MISS: &str = "The XML node with the name 'a' could not be found.";
+
+/// The open probe "XML Attribute Get By Name", its tests of SetAttribute and Create: a miss as a statement raises.
 #[test]
-fn the_statement_form_refuses() {
-    let r = al_testkit::run_in(SRC, "C", "Statement");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(m)) if m.contains("in a namespace")),
-        "{r:?}"
-    );
+fn the_statement_raises_and_a_created_attribute_is_not_found() {
+    for (case, answer) in [
+        ("Statement", None),
+        ("CreatedThenAdded", Some("No")),
+        ("CreatedThenAddedStatement", None),
+    ] {
+        take_hits();
+        let r = al_testkit::run_in(SRC, "C", case);
+        match answer {
+            Some(text) => assert_eq!(al_testkit::text(r), text, "{case}"),
+            None => assert!(
+                matches!(&r, Err(Signal::Error(e)) if e.message == MISS),
+                "{case}: {r:?}"
+            ),
+        }
+        assert_eq!(take_hits(), vec![Assumption::XmlAttributeGetByName], "{case}");
+    }
 }
 
-/// An attribute in the same state made by `XmlAttribute.Create(Name, NamespaceUri, Value)` and added is not measured: it keeps
-/// main's answer, found.
+/// Answers the corpus pins stay clean.
 #[test]
-fn an_attribute_created_with_a_namespace_and_added_keeps_main() {
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "CreatedThenAdded")),
-        "Yes"
-    );
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "CreatedThenAddedStatement")),
-        "1"
-    );
+fn a_pinned_answer_is_clean() {
+    for case in ["Answer", "Plain", "DefaultDecl"] {
+        take_hits();
+        al_testkit::run_in(SRC, "C", case).unwrap();
+        assert!(take_hits().is_empty(), "{case}");
+    }
+}
+
+/// BC stops the test at a name that is no XML name, so there is no answer to give. A prefixed name was found before.
+#[test]
+fn a_name_that_is_no_xml_name_refuses() {
+    for name in [
+        "p:a",
+        "a:",
+        ":a",
+        "",
+        " ",
+        "a b",
+        "1a",
+        "{}a",
+        "{urn:p}",
+        "{urn:p",
+        "{http://www.w3.org/2000/xmlns/}p",
+    ] {
+        let src = format!(
+            "codeunit 69979 D {{ procedure F(): Text var Doc: XmlDocument; E: XmlElement; A: XmlAttribute; begin \
+             XmlDocument.ReadFrom('<e xmlns:p=\"urn:p\" p:a=\"1\"/>', Doc); Doc.GetRoot(E); \
+             exit(Format(E.Attributes().Get('{name}', A))); end; }}"
+        );
+        let r = al_testkit::run_in(&src, "D", "F");
+        assert!(
+            matches!(&r, Err(Signal::Unsupported(m)) if m.contains("no XML name")),
+            "{name}: {r:?}"
+        );
+    }
 }
