@@ -17,9 +17,18 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
         let refused = [
             ("_Ok_TimeSet", "closed by OK (not pinned)"),
             ("_HandlerError_FlagSet", "closed by a handler error (not pinned)"),
-            ("_LeftOpen_FlagSet", "closed by a handler that left it open (not pinned)"),
-            ("_RunAfterAHandlerError", "a second run of a report variable after an error"),
-            ("_RunModalAfterAnErrorInTheRun", "a second run of a report variable after an error"),
+            (
+                "_LeftOpen_FlagSet",
+                "closed by a handler that left it open (not pinned)",
+            ),
+            (
+                "_RunAfterAHandlerError",
+                "a second run of a report variable after an error",
+            ),
+            (
+                "_RunModalAfterAnErrorInTheRun",
+                "a second run of a report variable after an error",
+            ),
             ("_RunWithoutThePage_OverAStoredValue", "a run without its request page"),
             ("_VarArgumentWithoutAWrite_OverAStoredValue", "gave the value it held"),
         ];

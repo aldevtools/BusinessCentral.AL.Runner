@@ -1,6 +1,6 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::RtType;
+use al_builtins::value::{Instance, RtType};
 
 use crate::caller_writes::{ExtWrite, ExtWrites};
 use std::rc::Weak;
