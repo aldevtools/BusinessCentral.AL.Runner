@@ -3096,11 +3096,6 @@
 77099 GridExpressionTrue
 77099 GridInputOnEditableAndNonEditable
 77099 PageEvtCloseVetoedBySubscriber
-77099 RenderPlainExtensionSaveAsPdf
-77099 RenderRunWithoutOutput
-77099 RenderSaveAsPdf
-77099 RenderSaveAsWord
-77099 RenderSaveAsXml
 77099 ReqPageBaseReportCancel
 77099 ReqPageBaseReportOk
 77099 ReqPageBaseReportQueryCloseVeto
@@ -5223,7 +5218,6 @@
 84549 CloseError_RunModal_Cancel
 84549 CloseError_RunModal_Ok
 84549 CloseError_Run_Ok
-84549 Order_SaveAsXml_BaseAndExtension
 84549 Order_SaveAsXml_QuitInOnPreDataItem
 84549 Order_SaveAsXml_QuitInOnPreReport
 84549 Params_Execute_Handwritten

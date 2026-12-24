@@ -1294,6 +1294,7 @@ fn walk_report_ext<V: RefVisitor>(e: &mut ReportExt, v: &mut V) {
         base,
         on_pre: _,
         on_post: _,
+        on_pre_rendering: _,
         aliases,
         modifies,
         added,
