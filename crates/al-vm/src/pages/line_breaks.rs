@@ -35,9 +35,7 @@ impl Session {
         }
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let measured = matches!(v, Value::Text(_))
-            && matches!(ctl.binding, ir::Binding::Var(_))
-            && matches!(self.control_type(st, idx, v), Some(RtType::Text(None)))
+        let measured = self.over_text_variable(st, idx, v)
             && !self.is_request_page(st)
             // The properties that change nothing in the shown text, without the two that do or may here.
             && ctl.props.iter().all(|(name, _)| {

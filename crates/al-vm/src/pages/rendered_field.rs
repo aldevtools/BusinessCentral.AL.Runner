@@ -51,6 +51,15 @@ impl Session {
         }
     }
 
+    /// Whether control `idx` is over a page variable of an unbounded Text and `v` is a Text: the only control both rules of a page
+    /// field's shown text (this one and `line_breaks`) are measured for.
+    pub(super) fn over_text_variable(&self, st: &St, idx: usize, v: &Value) -> bool {
+        let engine = self.engine();
+        matches!(v, Value::Text(_))
+            && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Var(_))
+            && matches!(self.control_type(st, idx, v), Some(RtType::Text(None)))
+    }
+
     /// Whether control `idx` shows `v` to `read` in a way that is known: always, unless `v` holds rendered content.
     pub(super) fn rendered_text_shows(&self, st: &St, idx: usize, v: &Value, read: ControlRead) -> Result<(), Signal> {
         let Some(t) = Self::rendered(v) else {
@@ -64,9 +73,7 @@ impl Session {
         }
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let measured = matches!(v, Value::Text(_))
-            && matches!(ctl.binding, ir::Binding::Var(_))
-            && matches!(self.control_type(st, idx, v), Some(RtType::Text(None)))
+        let measured = self.over_text_variable(st, idx, v)
             && ctl.props.iter().all(|(name, value)| match (name.as_str(), value) {
                 ("extendeddatatype", ir::PropVal::Lit(datatype)) => {
                     MEASURED_DATATYPES.contains(&datatype.trim().to_ascii_lowercase().as_str())

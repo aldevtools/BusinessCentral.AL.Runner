@@ -331,6 +331,13 @@ codeunit 50990 "PSF Tests"
         P.GoToRecord(R);
         exit(P.Id.Value());
     end;
+    procedure SizeComparedWithItself(): Boolean
+    var A: Integer; B: Integer;
+    begin
+        A := Size();
+        B := A;
+        exit((A = B) and (A <= B) and (A >= B) and not (A <> B) and not (A < B) and not (A > B));
+    end;
     procedure IsDirtyOfRecord(): Boolean var R: Record "PSF Row"; begin Stored(R); R.Get(1); exit(R.IsDirty()); end;
     procedure PageOnOrdinaryRow(): Text
     var R: Record "PSF Row"; P: TestPage "PSF Card";
@@ -485,6 +492,11 @@ fn placeholder_size_in_a_field_is_refused_by_exports_and_pages() {
 fn placeholder_size_in_a_field_is_refused_by_a_record_comparison() {
     // IsDirty refuses a field whose kind it does not compare (`isdirty.rs`, main's refusal, kept).
     assert!(matches!(run("IsDirtyOfRecord"), Err(Signal::Unsupported(_))));
+}
+
+#[test]
+fn placeholder_size_compared_with_itself_by_an_operator_answers() {
+    assert!(matches!(run("SizeComparedWithItself"), Ok(Value::Boolean(true))));
 }
 
 #[test]

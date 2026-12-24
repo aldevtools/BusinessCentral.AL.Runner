@@ -205,22 +205,25 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     }
 }
 
+/// Whether `l` and `r` are one unknown number: every slot that holds the same `Rc` holds a copy of it (a row and its earlier copy).
+/// The mark does not say that, it names the report, and two renders of one report have the same mark. Only the AL comparison
+/// operators ask (`ops::compare_operator`, [`compare`]): whatever BC's number is, it equals itself. The comparisons of a record or a
+/// page row (`IsDirty`, `Modify`, a page save) keep their refusal.
+pub fn same_number(l: &Value, r: &Value) -> bool {
+    matches!((l, r), (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) if Rc::ptr_eq(a, b))
+}
+
 /// The order of `l` and `r` where either is unknown, when it is certain. `None`: it has no answer.
-///
-/// An unknown number equals itself: every slot that holds the same `Rc` holds a copy of one number (a row and its earlier copy). The
-/// mark does not say that, it names the report, and two renders of one report have the same mark.
 pub fn order(l: &Value, r: &Value) -> Option<Ordering> {
-    if let (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) = (l, r)
-        && Rc::ptr_eq(a, b)
-    {
-        return Some(Ordering::Equal);
-    }
     same_everywhere(l, r, |o| o)
 }
 
-/// The answer of `l op r` where either is unknown, when it is certain. It answers more than [`order`]: a size of at least 1 is not
-/// `< 1`, although it can be equal to 1 or greater. `None`: it has no answer.
+/// The answer of `l op r` where either is unknown, when it is certain: a number equals itself ([`same_number`]), else the ranges
+/// decide. It answers more than [`order`]: a size of at least 1 is not `< 1`, although it can be equal to 1 or greater.
 pub fn compare(op: Cmp, l: &Value, r: &Value) -> Option<bool> {
+    if same_number(l, r) {
+        return Some(op.holds(Ordering::Equal));
+    }
     order(l, r)
         .map(|o| op.holds(o))
         .or_else(|| same_everywhere(l, r, |o| op.holds(o)))
@@ -330,7 +333,8 @@ mod tests {
     fn an_unknown_number_equals_itself_and_no_other_one_of_the_same_report() {
         for stream in [false, true] {
             let n = a_size(stream);
-            assert_eq!(order(&n, &n.clone()), Some(Ordering::Equal));
+            assert!(same_number(&n, &n.clone()) && !same_number(&n, &a_size(stream)));
+            assert_eq!(order(&n, &n.clone()), None);
             assert_eq!(
                 answers(&n, &n.clone()),
                 [true, false, false, true, false, true].map(Some)

@@ -1385,6 +1385,9 @@ pub fn compare_operator(l: &Value, r: &Value, ordered: bool) -> Result<Ordering,
     if let Some(at) = lone_half_beside_other(l, r) {
         return Err(Signal::unsupported(crate::text::unaudited_reason(at)));
     }
+    if crate::unknown_number::same_number(l, r) {
+        return Ok(Ordering::Equal);
+    }
     // A comparison cell of the conversion matrix (`conv`).
     if let Some(o) = crate::conv::compare_cell(l, r, ordered) {
         return o;
