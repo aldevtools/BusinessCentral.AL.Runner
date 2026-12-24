@@ -1,4 +1,4 @@
-T2::T4	the fix: controls of a request page read its own variables of every type, an array element and property expressions (name lookup only)
-T2::T5	the fix: flagged on main only because it ran after the refused test before it
-T::T2	the fix: a control sees the request page variable of the same name as none of the report
-T::T3	the fix: flagged on main only because it ran after the refused test before it
+T2::T4	PINNED corpus:"LT Y80 RX Tests" a request page control names a request page variable (name lookup only): every type, an array element, property expressions
+T2::T5	PINNED corpus:"LT Y80 RX Tests" flagged on main only because it ran after the refused test before it
+T::T2	PINNED corpus:"LT Y80 RX Tests" a control sees the request page variable, here with no report variable of that name
+T::T3	PINNED corpus:"LT Y80 RX Tests" flagged on main only because it ran after the refused test before it
