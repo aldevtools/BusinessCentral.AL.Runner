@@ -97,6 +97,18 @@ impl Session {
             }
             return Ok(false);
         }
+        // A call on a field-linked part in `area(FactBoxes)` inserts nothing: the Card inserts its new row at Close
+        // (assumption factbox-part-call-no-insert). A part of a Provider chain that a page extension added keeps the insert at the
+        // call: serving the assumption there flags corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
+        // which passes clean and does not observe the insert.
+        let factbox =
+            idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
+        if factbox && pinned_call && !reached_before && !host.borrow().dirty {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
+            // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
+            host.borrow_mut().new_host_part_rows = false;
+            return Ok(false);
+        }
         if !pinned_call || reached_before || host.borrow().dirty {
             if shows_rows {
                 return unsupported(format!(
