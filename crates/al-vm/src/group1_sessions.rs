@@ -640,9 +640,9 @@ pub(crate) enum Group1Use {
 /// How a SetFilter or SetRange in filter group 1 changes the session's entry ([`Session::set_global_group_filter`]).
 #[derive(Clone, Copy)]
 enum Group1Set {
-    /// The set becomes the record's own group 1 filters. A record that holds the set changes it (corpus:"LT P145 Page Run
-    /// View"); a database record with no set for its table; or a record that
-    /// holds no group 1 filter takes back the set's one filter
+    /// The set becomes the record's own group 1 filters. A record that holds the set changes it
+    /// (corpus:"LT P145 Page Run View"); a database record with no set for its table; or a record
+    /// that holds no group 1 filter takes back the set's one filter
     /// (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh variable reads
     /// every row, :762 and :797, and an empty group 1, :763).
     Setter,
