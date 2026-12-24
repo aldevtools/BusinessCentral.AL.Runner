@@ -120,7 +120,7 @@ reportextension 50867 "SVX Saved Ext" extends "SVX Saved"
         Quantity: Decimal;
 }
 
-report 50869 "SVX Timed"
+report 50875 "SVX Timed"
 {
     ProcessingOnly = true;
     UsageCategory = None;
@@ -140,7 +140,7 @@ report 50869 "SVX Timed"
     }
 }
 
-reportextension 50869 "SVX Timed Ext" extends "SVX Timed"
+reportextension 50875 "SVX Timed Ext" extends "SVX Timed"
 {
     requestpage
     {
@@ -161,7 +161,7 @@ reportextension 50869 "SVX Timed Ext" extends "SVX Timed"
         At: Time;
 }
 
-report 50871 "SVX Viewed"
+report 50876 "SVX Viewed"
 {
     UsageCategory = None;
 
@@ -191,7 +191,7 @@ report 50871 "SVX Viewed"
         BaseNo: Integer;
 }
 
-reportextension 50871 "SVX Viewed Ext" extends "SVX Viewed"
+reportextension 50876 "SVX Viewed Ext" extends "SVX Viewed"
 {
     requestpage
     {

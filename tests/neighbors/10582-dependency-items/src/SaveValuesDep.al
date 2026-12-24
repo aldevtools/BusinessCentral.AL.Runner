@@ -1,5 +1,5 @@
 // A dependency app's report: one extension in this app; then one in the report's own app beside one in this app.
-reportextension 50873 "SVX Dep Saved Ext" extends "SVX Dep Saved"
+reportextension 50877 "SVX Dep Saved Ext" extends "SVX Dep Saved"
 {
     requestpage { layout { addlast(Content) { field(Quantity; Quantity) { ApplicationArea = All; } } } }
 
@@ -11,7 +11,7 @@ reportextension 50873 "SVX Dep Saved Ext" extends "SVX Dep Saved"
         Quantity: Integer;
 }
 
-reportextension 50874 "SVX Dep Two Ext" extends "SVX Dep Two"
+reportextension 50878 "SVX Dep Two Ext" extends "SVX Dep Two"
 {
     requestpage { layout { addlast(Content) { field(Quantity; Quantity) { ApplicationArea = All; } } } }
 
