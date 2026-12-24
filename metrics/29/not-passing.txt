@@ -6486,9 +6486,6 @@
 88802 Job_Insert_Temporary
 88945 SA_Editable_Visible
 88945 SA_Option_SetValue
-88974 CallerMarksTemp_InnerInsertsXCommitsAndFails
-88974 CallerMarksX_InnerInsertsXCommitsAndFails
-88974 CallerMarksY_InnerInsertsXCommitsAndFails
 88974 CallerNoMark_InnerInsertsXCommitsMarksAndFails
 88974 CallerNoMark_InnerMarksXInsertsCommitsAndFails
 88974 Inner_MarkXMarkY_CommitUnderCommitBehaviorError
@@ -8150,11 +8147,6 @@
 99562 Page_Order_PlainCommit
 99562 Page_Quote_Ends
 99562 Page_Quote_PlainCommit
-99574 NoRec_CallerMarksReleasedByB_Ends
-99574 NoRec_CallerMarksReleasedByB_Fails
-99574 NoRec_CallerMarksTemp_Ends
-99574 NoRec_CallerMarks_Ends
-99574 NoRec_CallerMarks_Fails
 99574 NoRec_OuterNested_StartX_Ends
 99574 PageVRec_MarkTempX_Ends
 99574 PageZAssign_StartX_MarkYByA_Ends
@@ -8190,14 +8182,6 @@
 99574 RecX_OuterNested_StartX_Ends
 99574 RecY_MarkXByA_MarkYByA_TrueYByRec_Ends
 99574 RecZG2_MarkRec_MarkYByA_Fails
-99574 RecZTwo_CallerMarks_Ends
-99574 RecZTwo_CallerMarks_Fails
-99574 RecZ_CallerMarksReleasedByB_Ends
-99574 RecZ_CallerMarksReleasedByB_Fails
-99574 RecZ_CallerMarksReleasedByB_StartX_Ends
-99574 RecZ_CallerMarksTemp_Ends
-99574 RecZ_CallerMarksTemp_Fails
-99574 RecZ_CallerMarksTemp_StartX_Fails
 99574 RecZ_MarkRec_MarkYByA_Ends
 99574 RecZ_MarkTempZ_Ends
 99574 RecZ_MarkTempZ_MarkYByA_Fails

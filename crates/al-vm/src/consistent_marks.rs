@@ -21,8 +21,10 @@
 //! CommitBehavior, and its outer run's ends, of corpus PR 2340 (merged, pin pending) run through
 //! `guarded-run-nested-drop-cells` (`nested_drop.rs`).
 //!
-//! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start` and
-//! `guarded_run_end_marks` (by `codeunit_run`); `commit_mark_error` (by `commit_builtin`); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
+//! A mark still held ends a guarded run before OnRun, and a Commit (`held.rs`).
+//!
+//! Entry points: `Session::set_consistent`; `mark_snapshot`, `refuse_write_and_mark_at_run_start`,
+//! `guarded_run_end_marks` (by `codeunit_run`), `held.rs` (run start, Commit); `inconsistent_error`; `refuse_inconsistent_end` (an unguarded run, a
 //! TestPage operation); `inconsistent_table` (the test runner's commit at the end of a test).
 
 use crate::Session;
@@ -38,6 +40,7 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 mod arg_facts;
+mod held;
 mod nested_drop;
 mod other_vars;
 mod page_args;
@@ -84,6 +87,10 @@ pub(crate) struct ConsistentMark {
     /// The variable whose `Consistent(false)` gave `MarkedAgainByAnother`.
     again_by: Weak<RefCell<RecordState>>,
     pub(crate) state: MarkState,
+    /// A variable that set the mark called Consistent(true) and the mark stayed, in a shape no probe measured
+    /// (`Session::held_mark`). The setter's after another variable's Consistent(false) alone leaves the mark held
+    /// (corpus PR 2622, GCMStart.Codeunit.al M_ff_rela).
+    marker_released: bool,
     /// The session's commit count when the mark was set (`Session::commits`): `consistent_marks/preview_args.rs` reads
     /// whether a lifted mark was set after a Commit of the run.
     pub(crate) commits_at_set: u64,
@@ -440,6 +447,7 @@ impl Session {
                     released_by: Weak::new(),
                     again_by: Weak::new(),
                     state: MarkState::Marked,
+                    marker_released: false,
                     commits_at_set: self.commits,
                     site,
                     lift_site: None,
@@ -454,6 +462,11 @@ impl Session {
         let mark = &mut self.tx.open.inconsistent[i];
         let is = |w: &Weak<RefCell<RecordState>>| w.upgrade().is_some_and(|b| Rc::ptr_eq(&b, rec));
         let (same, releaser, again) = (is(&mark.by), is(&mark.released_by), is(&mark.again_by));
+        if consistent && (same || again) {
+            let setter_after_again =
+                !again && mark.state == MarkState::MarkedAgainByAnother && mark.released_by.ptr_eq(&Weak::new());
+            mark.marker_released |= !setter_after_again;
+        }
         match (mark.state, same, consistent) {
             (MarkState::Marked, true, true) => self.lift_mark(i, site),
             (MarkState::Marked, true, false) => {}
@@ -699,25 +712,6 @@ impl Session {
     /// The name of the marked table `table`, for a refusal text.
     fn table_name(&self, table: u32) -> &str {
         &self.engine.program.objects[table as usize].name
-    }
-
-    /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After
-    /// `Consistent(true)` on another variable the Commit raises it too (ConsistentGuardedRunEnd.al
-    /// Commit_FalseOnOneVariable_TrueOnAnother, Commit_StateStartedAndStopped); any other call by another variable is
-    /// refused.
-    pub(crate) fn commit_mark_error(&self) -> Option<Signal> {
-        let m = self.tx.open.inconsistent.first()?;
-        match m.state {
-            MarkState::Marked => {}
-            MarkState::ReleasedByAnother => assume(Assumption::GuardedRunConsistentEnd),
-            MarkState::MarkedAgainByAnother | MarkState::Unmeasured => {
-                return Some(Signal::unsupported(format!(
-                    "Commit after another variable of table {} called Consistent on its Consistent(false) mark (not measured)",
-                    self.table_name(m.table)
-                )));
-            }
-        }
-        Some(self.inconsistent_error(m.table as usize))
     }
 
     /// The inconsistency error of table `table` (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit, code DB:TableInConsistent). It names

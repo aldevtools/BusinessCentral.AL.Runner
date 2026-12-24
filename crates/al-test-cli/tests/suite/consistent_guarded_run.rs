@@ -1,7 +1,8 @@
 //! Consistent(false) marks and a guarded Codeunit.Run (al-runner issues 7586 item 4 and 8970). The pinned shapes raise
 //! the inconsistency error as the run ends (corpus:"ERR Consist Run Tests") and are clean passes. The shapes of corpus
 //! PR 1568 (ConsistentGuardedRunEnd.al) pass flagged with `guarded-run-consistent-end`. Every refusal the end-of-run check
-//! and the Commit check have is reached here.
+//! and the Commit check have is reached here. A guarded run by id that starts while the caller holds one mark raises
+//! before OnRun runs, a clean failure (ConsistentGuardedRunRecArg.al).
 
 use super::y48_platform_probes::outcomes_with_hits_app_alone;
 use al_builtins::assumptions::Assumption;
@@ -48,7 +49,7 @@ codeunit 50000 T { Subtype = Test;
   [Test] procedure CommitAfterOther() var M: Record "C Row"; U: Record "C Row"; begin
     M.Consistent(false); U.Consistent(true); asserterror Commit(); Error(GetLastErrorCode()); end;
   [Test] procedure CommitAfterTemporaryOther() var M: Record "C Row"; U: Record "C Row" temporary; begin
-    M.Consistent(false); U.Consistent(true); Commit(); end;
+    M.Consistent(false); U.Consistent(true); asserterror Commit(); Error(GetLastErrorCode()); end;
   [Test] procedure InnerMarksAndFails() var Ok: Boolean; begin
     Commit(); Ok := Codeunit.Run(Codeunit::"C Mark Fail"); if Ok then Error('run succeeded'); Commit(); end;
   [Test] procedure InnerMarksAndFailsOtherCode() var Ok: Boolean; begin
@@ -125,40 +126,60 @@ fn guarded_run_with_consistent_marks() {
     assert_eq!(get("InnerMarksAndFails"), (Outcome::Pass, true));
     // A failed run inside another guarded run that then fails with an empty Error (Preview_OuterGuardedRun_InnerStartsStateAndFails).
     assert_eq!(get("NestedDropOuterFails"), (Outcome::Pass, true));
-    // A caller mark raises after an inner Get fails (GuardedRunId_CallerMarks_InnerGetFails), and after the inner
-    // codeunit marks another table and fails (GuardedRunId_CallerMarksOther_InnerStartsStateAndFails).
-    assert_eq!(
-        get("CallerMarksGetFails"),
-        (Outcome::Fail("DB:TableInConsistent".into()), true)
-    );
-    assert_eq!(
-        get("CallerMarksOtherInnerMarksFails"),
-        (Outcome::Fail("DB:TableInConsistent".into()), true)
-    );
-    assert_eq!(
-        get("WithRecordOfOtherTable"),
-        (Outcome::Fail("DB:TableInConsistent".into()), true)
-    );
+    // A guarded run by id that starts while the caller holds one mark raises before OnRun runs, a clean failure
+    // (errors/ConsistentGuardedRunRecArg.al: NoRec_CallerMarks_Fails :3393, NoRec_CallerMarksReleasedByB_Fails :3438,
+    // RecZ_CallerMarksReleasedByB_Fails :2052): with no argument, also when OnRun would fail, mark another table or be
+    // refused, and with a database record of another table that read a row, without a filter.
+    // The record argument read no row, which no pinned cell has (corpus PR 2622, A_norow): flagged.
+    let (_, _, hits) = o.iter().find(|(n, _, _)| n == "WithRecordOfOtherTable").unwrap();
+    assert!(hits.contains(&Assumption::GuardedRunConsistentStart), "{hits:?}");
+    let start = |name: &str| {
+        let (_, _, hits) = o.iter().find(|(n, _, _)| n == name).unwrap();
+        assert!(hits.is_empty(), "{name}: {hits:?}");
+    };
+    for name in ["CallerMarksGetFails", "CallerMarksOtherInnerMarksFails"] {
+        assert_eq!(
+            get(name),
+            (Outcome::Fail("DB:TableInConsistent".into()), false),
+            "{name}"
+        );
+        start(name);
+    }
+    for name in [
+        "CallerReleasedGetFails",
+        "CallerMarksOtherInnerMarksDivides",
+        "CallerMarksOtherInnerMarksTwoFails",
+    ] {
+        assert_eq!(get(name), (Outcome::Pass, false), "{name}");
+        start(name);
+    }
     let refused = |name: &str, text: &str| match get(name).0 {
         Outcome::NotRun(why) => assert!(why.contains(text), "{name}: {why}"),
         other => panic!("{name}: {other:?}"),
     };
-    refused(
-        "CommitAfterTemporaryOther",
-        "called Consistent on its Consistent(false) mark (not measured)",
+    // A temporary variable's Consistent(true) leaves a database variable's mark: the Commit raises (corpus PR 2622,
+    // GCMStart.Codeunit.al M_db_rel_tmp_u).
+    assert_eq!(
+        get("CommitAfterTemporaryOther"),
+        (Outcome::Fail("DB:TableInConsistent".into()), true)
     );
+    for name in ["InnerMarksAndFailsOtherCode", "InnerMarksAndCommits"] {
+        refused(name, "in a shape no probe measured");
+    }
+    // A held mark ends the run before OnRun also with a record of the marked table, a temporary record, two marked tables
+    // and a nested start (corpus PR 2622, GCMStart.Codeunit.al A_marked_row, A_temp, M_xy, N_id_ok).
     for name in [
-        "InnerMarksAndFailsOtherCode",
-        "InnerMarksAndCommits",
-        "CallerReleasedGetFails",
-        "CallerMarksOtherInnerMarksDivides",
-        "CallerMarksOtherInnerMarksTwoFails",
         "WithRecordOfMarkedTable",
         "WithTemporaryRecord",
         "NestedRaise",
         "TwoTables",
     ] {
-        refused(name, "in a shape no probe measured");
+        let (_, out, hits) = o.iter().find(|(n, _, _)| n == name).unwrap();
+        assert_eq!(out, &Outcome::Pass, "{name}");
+        assert!(
+            hits.contains(&Assumption::GuardedRunConsistentStart),
+            "{name}: {hits:?}"
+        );
     }
     // A failed run inside another guarded run is measured only when the outer run then fails with no commit since it
     // started (Preview_OuterGuardedRun_InnerStartsStateAndFails): an outer run that succeeds, or one in which a second
@@ -190,6 +211,11 @@ fn guarded_run_with_consistent_marks() {
     // pinned error stays.
     refused("CallerWritesThenMarks", "uncommitted write");
     assert_eq!(get("CallerWritesNoMark"), (Outcome::Fail("DB:Ok".into()), false));
-    // An inner refusal keeps its own reason: the Consistent mark does not replace it.
-    refused("InnerRefused", "SetTaskReady");
+    // The run raises before OnRun runs, so a refusal inside OnRun is never reached (NoRec_CallerMarks_Ends :3378).
+    assert!(
+        matches!(get("InnerRefused"), (Outcome::Fail(_), false)),
+        "{:?}",
+        get("InnerRefused")
+    );
+    start("InnerRefused");
 }

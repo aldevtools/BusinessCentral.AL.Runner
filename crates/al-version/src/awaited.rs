@@ -19,6 +19,19 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
+/// Whether a guarded `Codeunit.Run` inside a TryFunction whose result is used keeps the held Consistent(false) mark after it
+/// raises before OnRun, so that a later Commit still finds it: `false` on 27 and 28, `true` on 29 (open corpus PR 2622,
+/// tests/al-language/datatypes/record/consistent/GCMStart.Codeunit.al `T_tryused_*`, in its CI on BC 27.5, 28.5 and 29.0).
+/// Consumed by `al-vm` consistent_marks/held.rs.
+pub fn try_used_run_keeps_held_mark(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
 /// serves on every major; open corpus PR 2136,
 /// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
