@@ -24,15 +24,15 @@ NB XI Inside::AttributeBesideCData	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeBesideComment	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeBesideProcessingInstruction	ASSUMED xml-innerxml-char-refs
 # The stream after a WriteTo that raised (corpus PR 2704).
-NB XI AfterStop::CallsThatWriteNothing	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::CopyOfAnotherBlob	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::CopyOfTheSameBlob	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::SameStopAgain	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::SecondOutStream	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::TextThenValidDocument	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::TextWriters	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::ValidDocument	ASSUMED xml-write-to-after-stop
-NB XI AfterStop::ValidDocumentWithoutOptions	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::CallsThatWriteNothing	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::CopyOfAnotherBlob	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::CopyOfTheSameBlob	ASSUMED copystream-same-blob-doubles,xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::SameStopAgain	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::SecondOutStream	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::TextThenValidDocument	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::TextWriters	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::ValidDocument	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::ValidDocumentWithoutOptions	ASSUMED xml-invalid-chars,xml-write-to-after-stop
 NB XI AfterStop::ValidElement	ASSUMED xml-write-to-after-stop
 # The next write is main's; what the first one kept and raised is new.
 NB XI AfterStop::Kept_CopyWithCount	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
