@@ -1731,7 +1731,8 @@ impl Session {
             return Ok(false);
         };
         let host_read = self.page_xrec_fields(&host);
-        let host_changed = !Self::same_values(&stored, &host_read);
+        // Both are images of the store, so a Blob is compared by its bytes: a host table with a Blob field did not change by that.
+        let host_changed = !Self::same_stored_images(&stored, &host_read);
         if host_changed && host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update after its code changed the host's stored row while the host holds an unsaved edit (not pinned)",
@@ -1748,7 +1749,7 @@ impl Session {
         });
         if let Some(start) = start.filter(|_| !host.borrow().dirty) {
             let update = NewRowUpdate {
-                host_changed: !Self::same_values(&stored, &start.host_read),
+                host_changed: !Self::same_stored_images(&stored, &start.host_read),
                 start,
                 saves: st.borrow().saved_by_update,
                 stored: part_stored,

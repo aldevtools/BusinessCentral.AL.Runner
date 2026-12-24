@@ -44,7 +44,9 @@ impl Session {
     /// A ListPart on a Card host saved its row by `CurrPage.Update(true)`: on a row other than its first it stays there, as on the
     /// Document host `part_keeps_later_row` pins (`NPR Tests` Card_Var_1Rows_* `qty log`).
     pub(super) fn update_true_on_card_host(&self, st: &St) -> bool {
-        let measured = st.borrow().saved_by_update && self.list_part_on_host(st, &PageType::Card);
+        let measured = st.borrow().saved_by_update
+            && self.declares(st, "onaftergetcurrrecord")
+            && self.list_part_on_host(st, &PageType::Card);
         if measured {
             assume(Assumption::NewPartRowUpdate);
         }
@@ -88,6 +90,12 @@ impl Session {
             self.host_reads_alone(host, u.start.host_read)?;
             return Ok(Some(true));
         }
+        // The row is read twice at the end of the walk for OnAfterGetCurrRecord. A part without that trigger ends the walk before
+        // (corpus:"PG NV New Row Page Variable" *VariableWithUpdate* `AGR 0 | AGR 10000 | AGR 0`): the stored-row path reads it.
+        let reads_current = self.declares(st, "onaftergetcurrrecord");
+        if u.stored && !reads_current {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let part_ok = self.is_list(st)
@@ -128,6 +136,11 @@ impl Session {
                     "a part's CurrPage.Update(true) on a new part row that stored no row, UpdatePropagation not Both (not pinned)",
                 );
             }
+            if !reads_current {
+                return unsupported(
+                    "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord on other than one stored row (not pinned)",
+                );
+            }
             assume(Assumption::NewPartRowUpdate);
         }
         st.borrow_mut().refresh.cancel();
@@ -137,7 +150,12 @@ impl Session {
         if !u.stored {
             // The dropped line is gone with the row it was started below: the next one stands after the last row
             // (`NPR Tests` 2Rows_UpdateFalse `close stored = 10000 20000 30000`).
-            st.borrow_mut().take_after_new();
+            // The focus stays on the control of the row that is gone, as after `New()` (`start_draft`): the first value typed in
+            // another control does not insert the blank line first (corpus pull request 2724, `CardNoDI_3Rows_On2_ItemValidate_UpdateFalse`
+            // `next log = L.Q(0  q=7) L.Q.end(0 )`, DelayedInsert not set).
+            let mut p = st.borrow_mut();
+            p.take_after_new();
+            p.focus_in_row = false;
         }
         if rows.is_empty() {
             for _ in 0..3 {

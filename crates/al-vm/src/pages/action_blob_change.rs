@@ -1,5 +1,5 @@
-//! Whether an action left changes in Rec for the page to save. A Blob never compares equal here (`same_without_blob`); a
-//! Blob no stream wrote is no change for Modify (corpus:"LT PnA SF Tests"/Modify_StampsOnlyWhenStoredFieldDiffers
+//! Whether an action left changes in Rec for the page to save. `same_values` gives no answer for two Blobs, so a Blob never
+//! compares equal; a Blob no stream wrote is no change for Modify (corpus:"LT PnA SF Tests"/Modify_StampsOnlyWhenStoredFieldDiffers
 //! Modify_StampsOnlyWhenStoredFieldDiffers), and an action that changes nothing else in Rec saves nothing on a List with
 //! Editable = false and ModifyAllowed = false (corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Plain_OpenView_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenEdit_Open, corpus:"LT RM Read Only Blob Tests"/RM_Blob_OpenView_OnlyMessage, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenView_ReadStack, corpus:"LT RM Read Only Blob Tests"/RM_Blob_WithValue_OpenEdit_ReadStack, corpus:"LT RM Read Only Blob Tests"/KeepMessageHandler). Those pages keep the paths of `save_row`.
 //! An editable page (Editable and ModifyAllowed left true) saves nothing there either, with and without a Commit in the action's
@@ -23,7 +23,7 @@ impl Session {
         was_dirty: bool,
     ) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        if Self::same_without_blob(&rec.borrow().fields, before) {
+        if Self::same_values(&rec.borrow().fields, before) {
             return Ok(false);
         }
         // A Document action that only calculated a FlowField of Rec and committed its write through another buffer saves
@@ -55,12 +55,6 @@ impl Session {
             return Ok(true);
         }
         Ok(false)
-    }
-
-    /// `same_values`, but a Blob is never the same here: whether an action left a Blob to save depends on whether a stream
-    /// wrote it (`same_but_unwritten_blobs`), not on its bytes.
-    fn same_without_blob(a: &[Value], b: &[Value]) -> bool {
-        a.iter().all(|v| !matches!(v, Value::Blob(_))) && Self::same_values(a, b)
     }
 
     /// The measured shape (corpus:"PAG DocumentFlowField Tests"/CalculatedFieldDoesNotSaveStaleDocument, action
@@ -119,7 +113,7 @@ impl Session {
         {
             return Ok(false);
         }
-        let same = |a, b| Self::same_without_blob(std::slice::from_ref(a), std::slice::from_ref(b));
+        let same = |a, b| Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b));
         let schema = self.engine.program.objects[table.object as usize]
             .table
             .as_ref()
