@@ -1738,7 +1738,7 @@ fn is_nested_base_sibling(item: &RawItem, base_items: &[RawItem]) -> bool {
 }
 
 /// Whether the order of two extensions of one report can be seen: both modify, extend or anchor at one data item, or both have
-/// a report trigger, a trigger of the request page or a label.
+/// a report trigger, a request page section (its triggers run and RunRequestPage lists its fields in an order) or a label.
 pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
     let facts = |e: usize| {
         let obj = ws.object_ast(e);
@@ -1755,10 +1755,8 @@ pub(crate) fn extensions_meet(ws: &Workspace, a: usize, b: usize) -> bool {
                     .filter_map(|item| item.target.as_ref().map(|t| t.to_lowercase())),
             )
             .collect();
-        let page_trigger = obj
-            .sections()
-            .any(|s| s.name().eq_ignore_ascii_case("requestpage") && s.triggers().next().is_some());
-        let shared = [obj.triggers().next().is_some(), page_trigger, !layout.labels.is_empty()];
+        let request_page = obj.sections().any(|s| s.name().eq_ignore_ascii_case("requestpage"));
+        let shared = [obj.triggers().next().is_some(), request_page, !layout.labels.is_empty()];
         (touched, shared)
     };
     let ((items_a, shared_a), (items_b, shared_b)) = (facts(a), facts(b));

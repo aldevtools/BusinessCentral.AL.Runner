@@ -262,7 +262,8 @@ fn run_request_page_and_word_xml_part_refuse() {
 /// extension adds; `owner` and `consumer` are (dataset part, other part) of the two extensions.
 fn lower_id_in_the_consumer(owner: (&str, &str), consumer: (&str, &str)) -> Outcome {
     let base = "table 50850 R { fields { field(1; K; Integer) { } field(2; Data; Blob) { } } keys { key(PK; K) { } } }
-        report 50850 Rep { dataset { dataitem(Root; R) { column(K; K) { } dataitem(Nested; R) { column(N; K) { } } } } }";
+        report 50850 Rep { dataset { dataitem(Root; R) { column(K; K) { } dataitem(Nested; R) { column(N; K) { } } } }
+            requestpage { layout { area(Content) { } } } }";
     let owner = format!(
         "reportextension 50862 Own extends Rep {{ dataset {{ addafter(Nested) {{ dataitem(Added; R) {{ }} }} {} }} {} }}",
         owner.0, owner.1
@@ -292,6 +293,13 @@ fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
     let modify = "modify(Nested) { trigger OnAfterPreDataItem() begin end; }";
     let report_trigger = "trigger OnPreReport() begin end;";
     let page_trigger = "requestpage { trigger OnOpenPage() begin end; }";
+    // RunRequestPage lists the fields of both extensions in an order.
+    let page_field = |name: &str| {
+        format!(
+            "requestpage {{ layout {{ addlast(Content) {{ field({name}; {name}) {{ }} }} }} }} var {name}: Integer;"
+        )
+    };
+    let (field_a, field_b) = (page_field("A"), page_field("B"));
     for (what, owner, consumer) in [
         ("one item", (modify, ""), (modify, "")),
         (
@@ -301,6 +309,7 @@ fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
         ),
         ("report triggers", ("", report_trigger), ("", report_trigger)),
         ("request page triggers", ("", page_trigger), ("", page_trigger)),
+        ("request page fields", ("", &field_a), ("", &field_b)),
     ] {
         let outcome = lower_id_in_the_consumer(owner, consumer);
         assert!(

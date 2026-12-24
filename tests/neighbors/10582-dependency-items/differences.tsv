@@ -42,3 +42,4 @@ NB Flow Tests::RunModal_Break_InAProcedure_BeforePre	ASSUMED report-dependency-s
 NB Flow Tests::RunModal_Break_ItemWithAChild_BeforePre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Lower Id::SaveById_ColumnsAndTriggersOnTwoBaseItems	ASSUMED report-ext-independent-app-order (corpus PR 2717)
