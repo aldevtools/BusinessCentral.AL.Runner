@@ -106,6 +106,21 @@ impl RecordOp {
         )
     }
 
+    /// Whether the method, called with `args` arguments, writes the key or direction of the record it is called on
+    /// (`Ascending()` only reads): al-vm `record_op` notes it on `RecordState::filter_generation`.
+    pub fn writes_order(self, args: usize) -> bool {
+        match self {
+            RecordOp::SetCurrentKey
+            | RecordOp::SetAscending
+            | RecordOp::Reset
+            | RecordOp::SetView
+            | RecordOp::Copy
+            | RecordOp::Clear => true,
+            RecordOp::Ascending => args > 0,
+            _ => false,
+        }
+    }
+
     pub const ALL: [RecordOp; 81] = [
         RecordOp::AddLink,
         RecordOp::AddLoadFields,
