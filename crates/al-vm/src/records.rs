@@ -1253,7 +1253,7 @@ impl Session {
     /// primary key of the row being rewritten (Modify, Rename), which does not count. For an
     /// Insert, a row with the same primary key is the duplicate-key failure instead. A key `key_enabled` calls disabled is
     /// no violation; `direct` says whether the write is the form its pin measures (`KeyUse::UniqueCheck`).
-    fn unique_violation(
+    pub(crate) fn unique_violation(
         &mut self,
         rec: &Rec,
         t: &TableDef,

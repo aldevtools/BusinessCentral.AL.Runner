@@ -105,6 +105,7 @@ mod crm;
 mod data_file_types;
 mod dataset;
 mod datatransfer;
+mod delete_mask;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;

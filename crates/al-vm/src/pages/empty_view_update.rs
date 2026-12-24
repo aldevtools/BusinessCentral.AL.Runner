@@ -117,7 +117,6 @@ impl Session {
                 one_action: true,
                 first_ends: true,
                 part_visible: false,
-                part_moves: false,
                 no_writes: false,
                 next: NextEnd::Refused,
                 close: true,

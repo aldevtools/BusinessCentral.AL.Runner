@@ -29,6 +29,7 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, raise, unsupported};
 use crate::stream::{drain_in, write_raw_bytes};
+use crate::stream_borrowed::read_by_base64;
 use crate::value::Value;
 
 type Out = Result<Value, Signal>;
@@ -575,10 +576,10 @@ fn to_base64_stream(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &m
     }
     // CR LF after each 76 characters, none after the last line (corpus:"B64 LineBreaks InStream"/ToBase64_InStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream114Bytes_TwoFullLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream120Bytes_ThreeLines).
     let bytes = if line_breaks {
-        line_broken_source(&mut a[0], false)?
+        read_by_base64(c, &mut a[0], |v| line_broken_source(v, false))?
     } else {
         // The bytes from the read position on; the stream moves to its end (corpus:"PV Base64 Probe"/Base64_Streams, from position 0).
-        drain_in(&mut a[0])?
+        read_by_base64(c, &mut a[0], drain_in)?
     };
     Ok(Value::Text(b64_encode(&bytes, line_breaks).into()))
 }
@@ -589,9 +590,9 @@ fn to_base64_stream_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a
     let bytes = if line_breaks {
         let (source, rest) = a.split_at_mut(1);
         crate::stream_line_breaks::refuse_unmeasured_line_break_target(c, &mut rest[1], &source[0])?;
-        line_broken_source(&mut a[0], true)?
+        read_by_base64(c, &mut a[0], |v| line_broken_source(v, true))?
     } else {
-        drain_in(&mut a[0])?
+        read_by_base64(c, &mut a[0], drain_in)?
     };
     write_raw_bytes(&mut a[2], b64_encode(&bytes, line_breaks).as_bytes())?;
     Ok(Value::Null)
@@ -621,7 +622,7 @@ fn from_base64_text_enc_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value
 
 fn from_base64_text_out(_: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let bytes = b64_decode(&text_arg(&a[0])?)?;
-    write_raw_bytes(&mut a[1], &bytes)?;
+    crate::stream_borrowed::write_raw_routed(&mut a[1], &bytes, crate::stream_borrowed::Route::Stays)?;
     Ok(Value::Null)
 }
 
