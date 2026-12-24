@@ -66,6 +66,11 @@ impl Lowerer<'_> {
         if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
             return "System.EvaluateLocalVariable#1";
         }
+        // A number without a format number: the filter texts of al-builtins `evaluate/filter_text.rs` were measured on these
+        // targets only.
+        if arity == 2 && self.measured_number_target(a) {
+            return "System.EvaluateNumber#1";
+        }
         if matches!(self.ty_of(a), Ty::Text(Some(_)) | Ty::Code(Some(_))) {
             return "System.EvaluateBounded#1";
         }
@@ -75,6 +80,22 @@ impl Lowerer<'_> {
     /// Whether `a` is typed RecordId.
     pub(super) fn is_record_id(&self, a: &SyntaxNode) -> bool {
         matches!(self.ty_of(a), Ty::Builtin(b) if b.eq_ignore_ascii_case("RecordId"))
+    }
+
+    /// `a` is a Decimal, Integer or BigInteger variable of the routine's `var` section or `var` parameter, or a Decimal field
+    /// `R.F` of a Record that is one (corpus:"LT ECF Probe"/CellDec, corpus:"LT ECF Probe"/CellInt, corpus:"LT ECF Probe"/CellBig, corpus:"LT ECF Probe"/CellField and the `Try` procedures they
+    /// call). A global, a value parameter, a return value, an array element and every other field keep the plain id.
+    fn measured_number_target(&self, a: &SyntaxNode) -> bool {
+        let own = |v: &SyntaxNode| self.declared_local(v) || self.var_parameter(v);
+        match a.kind() {
+            SyntaxKind::NameRef => matches!(self.ty_of(a), Ty::Decimal | Ty::Integer | Ty::BigInteger) && own(a),
+            SyntaxKind::MemberExpr => {
+                matches!(self.ty_of(a), Ty::Decimal)
+                    && matches!(self.res(a), Some(Res::Field { .. }))
+                    && a.children().next().is_some_and(|record| own(&record))
+            }
+            _ => false,
+        }
     }
 
     /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.

@@ -1,0 +1,15 @@
+# key	entry
+EFT Tests::Text_Less	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Text_LessOtherNumber	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison the digits are the value of the measured form
+EFT Tests::Text_NotZero	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison the digits are the value of the measured form
+EFT Tests::Text_GreaterOrEqual	PINNED corpus:"LT ECF Evaluate Tests"/BigInteger_Comparison the digits are the value of the measured form
+EFT Tests::Text_LessAlone	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Text_LessNegativeDecimal	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Text_NumberStar_BigInteger	PINNED corpus:"LT ECF Evaluate Tests"/BigInteger_Other the digits are the value of the measured form
+EFT Tests::Target_VarParameter	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Target_VarParameterOfGlobal	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::Target_QuotedField	PINNED corpus:"LT ECF Evaluate Tests"/DecimalField_Comparison
+EFT Tests::Target_TemporaryRecordField	PINNED corpus:"LT ECF Evaluate Tests"/DecimalField_Comparison
+EFT Tests::Target_LocalOfTrigger	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::LastError_ClearedAfterUsedFalse	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison
+EFT Tests::LastError_ReplacedAfterUsedFalse	PINNED corpus:"LT ECF Evaluate Tests"/Decimal_Comparison

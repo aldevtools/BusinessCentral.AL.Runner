@@ -272,6 +272,7 @@ const NEUTRAL_SYSTEM: &[&str] = &[
     "EvaluateLocalVariable",
     "EvaluateMemberlessVarOption",
     "EvaluateMemberlessVarOptionElement",
+    "EvaluateNumber",
     "EvaluateOptionField",
     "EvaluateVariableOption",
     "ExportEncryptionKey",

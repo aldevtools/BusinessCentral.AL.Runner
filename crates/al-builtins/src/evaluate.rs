@@ -8,6 +8,7 @@ mod date_forms;
 mod datetime_forms;
 mod duration;
 mod enum_text;
+mod filter_text;
 mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
@@ -77,6 +78,9 @@ enum Parsed {
     /// Rejected; with the result used a last error of this code is left whose text is not measured, the statement form raises the
     /// type's own error (`short_us_date`).
     RejectedUsedCode(&'static str),
+    /// Rejected; whether a used result leaves a last error, and which, is not measured (`filter_text`). The statement form
+    /// raises the type's own error.
+    RejectedUsedUnknown,
 }
 
 /// The DateTime at the start of the day `d` (UTC, one millisecond into it as the readers answer a date).
@@ -1438,7 +1442,8 @@ pub fn read_text(ty: &crate::value::RtType, text: &str) -> Option<Value> {
         | Parsed::RejectedWith(..)
         | Parsed::RejectedLastError(..)
         | Parsed::RejectedUsedRefused(_)
-        | Parsed::RejectedUsedCode(_) => None,
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedUsedUnknown => None,
     }
 }
 
@@ -1542,6 +1547,11 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
     evaluate_with_max(c, a, false, None, false, Place::Field)
 }
 
+/// `Evaluate` without a format number into a number variable or a Decimal field: `filter_text` reads the texts measured there.
+pub fn evaluate_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::Number)
+}
+
 /// The place the lowering chose an `Evaluate` id for, where a reader needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
@@ -1551,6 +1561,9 @@ pub(super) enum Place {
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
+    /// `System.EvaluateNumber#1`: a number target the filter texts were measured on, without a format number (al-sema
+    /// `measured_number_target`).
+    Number,
     /// Any other target, and every caller that is no `Evaluate` statement of AL code.
     Other,
 }
@@ -1970,7 +1983,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
     } else {
         let read = match place {
             Place::Variable => c.evaluate_record_id_variable(text, number),
-            Place::Field | Place::Other => c.evaluate_record_id(text, number),
+            Place::Field | Place::Number | Place::Other => c.evaluate_record_id(text, number),
         };
         match read {
             Some(Ok(Some(v))) => v,
@@ -2207,9 +2220,9 @@ fn evaluate_with_max(
             short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
         }
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
-        Value::Integer(_) => integer(&text, number)?,
-        Value::BigInteger(_) => big_integer(&text, number)?,
-        Value::Decimal(_) => decimal(&text, number)?,
+        Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
+        Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
+        Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
         Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
         Value::Guid(_) => guid(&text)?,
@@ -2312,6 +2325,12 @@ fn evaluate_with_max(
             ));
             Ok(Value::Boolean(false))
         }
+        Parsed::RejectedUsedUnknown if c.ret_used() => {
+            c.set_last_error(crate::native::unpinned_error_for(
+                "the last error after an Evaluate of a filter text into a number whose result is used",
+            ));
+            Ok(Value::Boolean(false))
+        }
         Parsed::RejectedWith(message, code) => crate::native::raise(message, code),
         Parsed::RejectedLastError(message, code) => match crate::native::raise::<Value>(&message, code) {
             Err(Signal::Error(e)) if c.ret_used() => {
@@ -2322,7 +2341,10 @@ fn evaluate_with_max(
         },
         // The error of a failed statement form (corpus:"PA Misc Contracts"/Arithmetic_ErrorTexts,
         // `evaluate_int_overflow_statement`; corpus:"PA Scalar Contracts"/Evaluate_BooleanFailureError).
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
+        Parsed::Rejected
+        | Parsed::RejectedUsedRefused(_)
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedUsedUnknown
             if matches!(
                 a[0],
                 Value::Integer(_)
@@ -2390,7 +2412,10 @@ fn evaluate_with_max(
         // text as a date filter gives, SetFilter on a Date).
         // In English every text gives this error (corpus:"LT Y49 Evaluate Date Blanks": blanks,
         // `,`, `_`, `!`, with and without number 9).
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_)
+        Parsed::Rejected
+        | Parsed::RejectedUsedRefused(_)
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedUsedUnknown
             if matches!(a[0], Value::Date(..))
                 && (any_date_text
                     || c.language() == 1033
@@ -2444,7 +2469,10 @@ fn evaluate_with_max(
         Parsed::Rejected if matches!(a[0], Value::Guid(_)) => {
             crate::native::raise_same_text(crate::native::INVALID_GUID_FORMAT, "InvalidGuidFormat")
         }
-        Parsed::Rejected | Parsed::RejectedUsedRefused(_) | Parsed::RejectedUsedCode(_) => unsupported(format!(
+        Parsed::Rejected
+        | Parsed::RejectedUsedRefused(_)
+        | Parsed::RejectedUsedCode(_)
+        | Parsed::RejectedUsedUnknown => unsupported(format!(
             "Evaluate of `{text}` failed with the result unused (error text not pinned yet)"
         )),
     }
