@@ -9,3 +9,9 @@ LWN Tests::OnOpenPageSetsAFilter	REFUSED Lookup over a TableRelation with a wher
 LWN Tests Two::CardWithoutAPageType	ASSUMED lookup-list-where-relation (corpus PR 2625)
 LWN Tests Two::NoMatchingRowOK	REFUSED Lookup over a TableRelation with a where() clause that matches no row
 LWN Tests Two::NoMatchingRowCancel	REFUSED Lookup over a TableRelation with a where() clause that matches no row
+LWN Tests Two::CardControlNotEditableFieldCondition	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsAction	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsCaption	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsHiddenColumn	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsParts	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsSystemPart	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)

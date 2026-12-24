@@ -936,6 +936,8 @@ pub struct Layout {
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The `systempart`, `customaction`, `usercontrol` and `fileuploadaction` the tree holds as anchors and no control.
     pub dropped_parts: usize,
+    /// Those of `dropped_parts` that are a hidden `systempart` Links or Notes (`hidden_links_or_notes`).
+    pub hidden_system_parts: usize,
 }
 
 /// A control in the tree the extensions are merged into.
@@ -1034,6 +1036,15 @@ struct Tree {
     assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The nodes of `separator`s: an anchor of `addafter`/`addbefore` only (`find_anchor`).
     separators: Vec<usize>,
+    hidden_system_parts: usize,
+}
+
+/// Whether `s`, a `systempart`, is Links or Notes with `Visible = false`.
+fn hidden_links_or_notes(s: &ast::Section) -> bool {
+    let kind = s.args().get(1).map(|a| a.to_ascii_lowercase());
+    matches!(kind.as_deref(), Some("links" | "notes"))
+        && s.properties()
+            .any(|p| p.name().eq_ignore_ascii_case("visible") && p.value_text().eq_ignore_ascii_case("false"))
 }
 
 /// Areas of `layout` a page extension may add to on a Card page that declares none: corpus:"BC Implicit Areas"
@@ -1096,6 +1107,7 @@ fn layout_of(
         nodes: Vec::new(),
         areas: Vec::new(),
         reasons: Vec::new(),
+        hidden_system_parts: 0,
         implicit_areas,
         implicit_assume,
         assumes: Vec::new(),
@@ -1191,6 +1203,7 @@ impl Tree {
             // `modify` can name them, and are dropped from the controls the page lowers, so a TestPage
             // reference to one is refused ("control ... is not in the page layout"), never answered.
             "systempart" | "customaction" | "usercontrol" | "fileuploadaction" => {
+                self.hidden_system_parts += usize::from(name == "systempart" && hidden_links_or_notes(s));
                 let idx = self.nodes.len();
                 self.nodes.push(Node {
                     name: arg0,
@@ -1673,6 +1686,7 @@ impl Tree {
             areas,
             reasons,
             mut assumes,
+            hidden_system_parts,
             ..
         } = self;
         assumes.dedup();
@@ -1733,6 +1747,7 @@ impl Tree {
             // addlast/addfirst on the implicit group of a legacy promoted category: corpus:"LT PCat Tests".
             assumes,
             dropped_parts,
+            hidden_system_parts,
         }
     }
 }

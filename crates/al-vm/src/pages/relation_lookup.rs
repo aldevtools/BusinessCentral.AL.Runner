@@ -272,14 +272,14 @@ impl Session {
     ///   (TempDialog_FieldByField_BlankHostField :369), `const()` of one value (TempDialog_FieldByConst_FirstRow_OK :385,
     ///   TempDialog_ControlByConst_SecondRow_OK :469) or `filter(x | '')` (TempDialog_FieldByFilter_FirstRow_OK :402,
     ///   TempDialog_ControlByFilter_SecondRow_OK :486); the fields are Code and the value fits the related one;
-    /// - the looked-up control is blank (the file header: a held value is not measured), editable and enabled;
+    /// - the looked-up control is blank (the file header: a held value is not measured); one that is not editable or not
+    ///   enabled only on a Card opened for editing with `field()`;
     /// - the page is a StandardDialog over a temporary or a stored table, a Card over a stored table
     ///   (Card_OpenNew_FieldByField_FirstRow_OK :520 to Card_OpenEdit_ControlByConst_FirstRow_OK :621) or, for `const()`
     ///   and `filter()` on a control, a StandardDialog over page variables (VariableDialog_ControlByConst_SecondRow_OK
     ///   :638, _ControlByFilter_FirstRow_OK :653), opened by the test;
-    /// - the lookup page is the related table's LookupPageId: a List with `Editable = false`, plain columns and no code
-    ///   but an OnOpenPage (page "LKW Child List"). Of what that OnOpenPage does, `lookup_through_page` checks the
-    ///   filter list only.
+    /// - the lookup page is the related table's LookupPageId: a List with `Editable = false` and the parts of
+    ///   `where_list_page_measured`. Of what its OnOpenPage does, `lookup_through_page` checks the filter list only.
     fn where_lookup_filter(
         &mut self,
         st: &St,
@@ -327,9 +327,16 @@ impl Session {
         if !(bound_as_measured && host_measured && opened_by_test && plain_host) {
             return Ok(None);
         }
-        // A page or control that is not editable or not enabled: open cells (LookupRelationWhere.al
-        // ControlNotEditable_SecondRow_OK :771 to ControlRelationNotEditable_SecondRow_OK :849).
-        if self.says_editable_false(st) || !self.control_editable(st, idx)? || !self.control_enabled(st, idx)? {
+        // A page or control that is not editable, or a control not enabled: BC writes the pick all the same, measured on a
+        // Card opened for editing with a field() condition (LookupRelationWhere.al ControlNotEditable_SecondRow_OK :771
+        // to ControlRelationNotEditable_SecondRow_OK :849). Another host or condition has no cell.
+        let writable =
+            !self.says_editable_false(st) && self.control_editable(st, idx)? && self.control_enabled(st, idx)?;
+        if !writable
+            && !(matches!(host_type, Some(ir::PageType::Card) | None)
+                && st.borrow().mode == PageMode::Edit
+                && matches!(condition, ir::RelationWhere::Field { .. }))
+        {
             return Ok(None);
         }
         if !matches!(self.control_value(st, idx)?, Value::Code(v) if v.to_string().is_empty()) {
@@ -411,27 +418,50 @@ impl Session {
                 .find(|(k, _)| k.eq_ignore_ascii_case(name))
                 .map(|(_, v)| v.trim().trim_matches('"'))
         };
-        let code_is = |triggers: &'static [&'static str]| {
+        // The parts of a real list page, one list each and all together (LookupRelationWhereLists.al
+        // DataCaptionFields_FirstRow_OK, NoOnOpenPage_, HiddenColumns_, HiddenSystemParts_, NavigationRunObject_,
+        // PlainAction_, AfterGetTriggers_, AllTogether_FirstRow_OK).
+        let code_is = |triggers: &'static [&'static str], control_triggers: &'static [&'static str]| {
             self.page_own_code_is(
                 &page,
                 &PinnedCode {
                     triggers,
-                    control_triggers: &[],
-                    properties: &["editable"],
-                    // DataCaptionFields (`properties`), `visible` and `systempart` (here) and a RunObject action
-                    // (`action_props`) are open cells (LookupRelationWhereLists.al).
-                    control_props: Some(&["applicationarea", "caption", "tooltip"]),
-                    action_props: None,
+                    control_triggers,
+                    properties: &["editable", "datacaptionfields"],
+                    control_props: Some(&[
+                        "applicationarea",
+                        "caption",
+                        "tooltip",
+                        "visible",
+                        "systempart",
+                        "runobject",
+                        "runpagelink",
+                    ]),
+                    action_props: Some(&[]),
                     part_props: None,
                     table_triggers: &[],
-                    action_groups: false,
+                    action_groups: true,
                 },
             )
         };
+        let triggers_measured = [&[][..], &["onaction"]]
+            .into_iter()
+            .any(|actions| code_is(&[], actions) || code_is(&["onaftergetrecord", "onaftergetcurrrecord"], actions))
+            || code_is(&["onopenpage"], &[]);
+        // A hidden column and a hidden systempart Links or Notes; a part that shows has no cell.
+        let definition = page_of(&engine, &page);
+        let hidden_parts_only = definition.dropped_parts == definition.hidden_system_parts
+            && definition.controls.iter().all(|c| {
+                c.props.iter().all(|(k, v)| {
+                    !k.eq_ignore_ascii_case("visible")
+                        || matches!(v, ir::PropVal::Lit(text) if text.trim().eq_ignore_ascii_case("false"))
+                })
+            });
         engine.object_facts[page_object].page_type == Some(ir::PageType::List)
             && property("editable").is_some_and(|v| v.eq_ignore_ascii_case("false"))
             && property("sourcetable").is_some_and(|t| named(&engine.program.objects[related.object as usize], t))
-            && (code_is(&["onopenpage"]) || code_is(&[]))
+            && triggers_measured
+            && hidden_parts_only
     }
 
     /// The lookup page of a relation opens modally on a blank field and a confirmed pick is written back through the

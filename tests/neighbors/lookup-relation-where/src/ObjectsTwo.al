@@ -235,6 +235,26 @@ table 51240 "LWN Host Two"
             TableRelation = "LWN Action".Code where("Parent Code" = const('P2'));
         }
         field(30; Plain; Code[10]) { }
+        field(31; "By Parent"; Code[10])
+        {
+            TableRelation = "LWN Child".Code where("Parent Code" = field("Parent Code"));
+        }
+        field(40; "By Parts"; Code[10])
+        {
+            TableRelation = "LWN Parts".Code where("Parent Code" = const('P2'));
+        }
+        field(41; "By ShownPart"; Code[10])
+        {
+            TableRelation = "LWN ShownPart".Code where("Parent Code" = const('P2'));
+        }
+        field(42; "By ShowCaption"; Code[10])
+        {
+            TableRelation = "LWN ShowCaption".Code where("Parent Code" = const('P2'));
+        }
+        field(43; "By ShownColumn"; Code[10])
+        {
+            TableRelation = "LWN ShownColumn".Code where("Parent Code" = const('P2'));
+        }
     }
 
     keys
@@ -267,6 +287,11 @@ page 51225 "LWN Card Two"
                 field(CBySystemPart; Rec."By SystemPart") { ApplicationArea = All; }
                 field(CByCaption; Rec."By Caption") { ApplicationArea = All; }
                 field(CByAction; Rec."By Action") { ApplicationArea = All; }
+                field(CByParentLocked; Rec."By Parent") { ApplicationArea = All; Editable = false; }
+                field(CByParts; Rec."By Parts") { ApplicationArea = All; }
+                field(CByShownPart; Rec."By ShownPart") { ApplicationArea = All; }
+                field(CByShowCaption; Rec."By ShowCaption") { ApplicationArea = All; }
+                field(CByShownColumn; Rec."By ShownColumn") { ApplicationArea = All; }
             }
         }
     }
@@ -324,6 +349,190 @@ page 51227 "LWN Card Disabled"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(CByConst; Rec."By Const") { ApplicationArea = All; Enabled = false; }
+            }
+        }
+    }
+}
+table 51241 "LWN Parts"
+{
+    LookupPageId = "LWN Parts List";
+
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+page 51241 "LWN Parts List"
+{
+    PageType = List;
+    SourceTable = "LWN Parts";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Touch)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Error('not invoked');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+table 51242 "LWN ShownPart"
+{
+    LookupPageId = "LWN ShownPart List";
+
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+page 51242 "LWN ShownPart List"
+{
+    PageType = List;
+    SourceTable = "LWN ShownPart";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+        area(FactBoxes)
+        {
+            systempart(Links; Links) { ApplicationArea = All; }
+        }
+    }
+}
+table 51243 "LWN ShowCaption"
+{
+    LookupPageId = "LWN ShowCaption List";
+
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+page 51243 "LWN ShowCaption List"
+{
+    PageType = List;
+    SourceTable = "LWN ShowCaption";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+table 51244 "LWN ShownColumn"
+{
+    LookupPageId = "LWN ShownColumn List";
+
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+page 51244 "LWN ShownColumn List"
+{
+    PageType = List;
+    SourceTable = "LWN ShownColumn";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; Visible = true; }
+            }
+        }
+    }
+}
+page 51245 "LWN Dialog Locked"
+{
+    PageType = StandardDialog;
+    SourceTable = "LWN Host Two";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(CByParentLocked; Rec."By Parent") { ApplicationArea = All; Editable = false; }
             }
         }
     }

@@ -184,6 +184,84 @@ codeunit 51231 "LWN Tests Two"
         Check(P.CByAction.Value());
     end;
 
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure CardControlNotEditableFieldCondition()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParentLocked.Lookup();
+        Check(P.CByParentLocked.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickParts')]
+    procedure RelatedListIsParts()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParts.Lookup();
+        Check(P.CByParts.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickShownPart')]
+    procedure RelatedListIsShownPart()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByShownPart.Lookup();
+        Check(P.CByShownPart.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickShowCaption')]
+    procedure RelatedListIsShowCaption()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByShowCaption.Lookup();
+        Check(P.CByShowCaption.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickShownColumn')]
+    procedure RelatedListIsShownColumn()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByShownColumn.Lookup();
+        Check(P.CByShownColumn.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure DialogControlNotEditable()
+    var
+        P: TestPage "LWN Dialog Locked";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParentLocked.Lookup();
+        Check(P.CByParentLocked.Value());
+    end;
+
     [ModalPageHandler]
     procedure Pick(var L: TestPage "LWN Child List")
     begin
@@ -248,7 +326,27 @@ codeunit 51231 "LWN Tests Two"
         SystemPart: Record "LWN SystemPart";
         Caption: Record "LWN Caption";
         Action: Record "LWN Action";
+        ShownColumnRow: Record "LWN ShownColumn";
+        ShowCaptionRow: Record "LWN ShowCaption";
+        ShownPartRow: Record "LWN ShownPart";
+        PartsRow: Record "LWN Parts";
     begin
+        PartsRow.DeleteAll();
+        PartsRow."Parent Code" := 'P2';
+        PartsRow."Code" := 'B1';
+        PartsRow.Insert();
+        ShownPartRow.DeleteAll();
+        ShownPartRow."Parent Code" := 'P2';
+        ShownPartRow."Code" := 'B1';
+        ShownPartRow.Insert();
+        ShowCaptionRow.DeleteAll();
+        ShowCaptionRow."Parent Code" := 'P2';
+        ShowCaptionRow."Code" := 'B1';
+        ShowCaptionRow.Insert();
+        ShownColumnRow.DeleteAll();
+        ShownColumnRow."Parent Code" := 'P2';
+        ShownColumnRow."Code" := 'B1';
+        ShownColumnRow.Insert();
         Child.DeleteAll();
         Child."Parent Code" := 'P2';
         Child."Code" := 'B1';
@@ -275,7 +373,36 @@ codeunit 51231 "LWN Tests Two"
         Action.Insert();
         Host.DeleteAll();
         Host."No." := 'H1';
+        Host."Parent Code" := 'P2';
         Host."Long Parent" := 'ABCDEFGHIJKL';
         Host.Insert();
+    end;
+
+    [ModalPageHandler]
+    procedure PickParts(var L: TestPage "LWN Parts List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickShownPart(var L: TestPage "LWN ShownPart List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickShowCaption(var L: TestPage "LWN ShowCaption List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickShownColumn(var L: TestPage "LWN ShownColumn List")
+    begin
+        L.First();
+        L.OK().Invoke();
     end;
 }
