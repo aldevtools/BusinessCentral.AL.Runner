@@ -1,5 +1,6 @@
-//! The install baseline on disk and the run clock. The rows of a baseline carry the time the run that made them began.
-//! A later run that reads the file must start its own clock at that instant, as if it had begun then and run the
+//! The install baseline on disk and the run clock. The rows of a baseline carry the install clock, 1 hour before the
+//! time the run that made them began.
+//! A later run that reads the file must start its own clock at that run's instant, as if it had begun then and run the
 //! install code: a run that does not sees rows stamped with a time that its own clock never showed, which an uncached
 //! run cannot show.
 //!
@@ -25,11 +26,14 @@ codeunit 50101 Installer
 }
 "#;
 
+// BC measured the order: the session that runs the tests logs in after the install rows are written (corpus pull request
+// 2395, InstallSession_LogSequence_EventsAndInstallCode). The size of 1 hour is our own choice, accepted by the owner on
+// 2026-12-24.
 const SOURCE_MAIN: &str = r#"
 codeunit 60101 ClockTests
 {
     Subtype = Test;
-    [Test] procedure RowStampEqualsTheRunClock() var S: Record Setting; begin S.Get('SEEDED'); if S.Stamp <> Format(CurrentDateTime, 0, 9) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
+    [Test] procedure RowStampIsOneHourBeforeTheRunClock() var S: Record Setting; begin S.Get('SEEDED'); if S.Stamp <> Format(CurrentDateTime - 3600000, 0, 9) then Error('row stamped %1, clock says %2', S.Stamp, Format(CurrentDateTime, 0, 9)); end;
 }
 "#;
 
@@ -88,7 +92,7 @@ fn run(cache: &Path) -> Outcome {
     .expect("the run starts");
     rt.results()
         .iter()
-        .find(|r| r.test == "RowStampEqualsTheRunClock")
+        .find(|r| r.test == "RowStampIsOneHourBeforeTheRunClock")
         .map(|r| r.outcome.clone())
         .expect("the test ran")
 }
