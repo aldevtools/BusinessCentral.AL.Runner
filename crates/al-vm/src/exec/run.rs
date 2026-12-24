@@ -666,6 +666,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
+        self.note_handler_call(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));

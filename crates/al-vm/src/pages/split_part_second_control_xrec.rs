@@ -12,7 +12,7 @@
 //! `insert_draft`'s xRec; xRec is put back when the insert does not happen. Entry points:
 //! `insert_at_second_control` (by `activate`).
 
-use super::pinned_shape::{PartStep, PinnedPart, TestCall, code_stmts, field_of, log_call, table_code};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall, code_stmts, field_of, log_or_trace_call, table_code};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -129,12 +129,13 @@ impl Session {
 
     /// Every trigger the part declares has the probe's body (`measured_part_trigger_body`).
     fn part_trigger_bodies_measured(&self, st: &St) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
         let engine = self.engine();
         let object = st.borrow().object as usize;
         page_of(&engine, st)
             .triggers
             .iter()
-            .all(|(name, r)| measured_part_trigger_body(&engine.program, object, name, *r))
+            .all(|(name, r)| measured_part_trigger_body(&engine, &[table], object, name, *r))
     }
 
     /// The last primary key field of the line (its Integer number) still holds 0: nothing numbered the line yet.
@@ -167,7 +168,7 @@ impl Session {
                         None => routine.name.eq_ignore_ascii_case("OnInsert"),
                         Some(f) => routine.name.eq_ignore_ascii_case("OnValidate") && !key.contains(&f),
                     };
-                kind && measured_table_trigger_body(program, t, r, rec_slot, key)
+                kind && measured_table_trigger_body(&engine, t, r, rec_slot, key)
             })
     }
 }
@@ -175,7 +176,8 @@ impl Session {
 /// The body of the part's trigger `name` (routine `r` of page `page`) is the probe's (page 62724, :153, :160): OnNewRecord a
 /// log call, OnInsertRecord a log call then `exit(true)`; the log text formats fields of Rec and xRec and the trigger's
 /// parameter.
-fn measured_part_trigger_body(program: &ir::Program, page: usize, name: &str, r: usize) -> bool {
+fn measured_part_trigger_body(engine: &crate::Engine, tables: &[usize], page: usize, name: &str, r: usize) -> bool {
+    let program = &engine.program;
     let o = &program.objects[page];
     let (Some(routine), Some(rec), Some(xrec)) = (o.routines.get(r), o.rec_slot, o.xrec_slot) else {
         return false;
@@ -185,7 +187,7 @@ fn measured_part_trigger_body(program: &ir::Program, page: usize, name: &str, r:
             || field_of(e, xrec).is_some()
             || matches!(e, ir::Expr::Load(ir::Place::Local(l)) if *l < routine.params)
     };
-    let log = |s: &ir::Stmt| log_call(program, routine, s, &formatted, &|_| false);
+    let log = |s: &ir::Stmt| log_or_trace_call(engine, tables, routine, s, &formatted, &|_| false);
     let exits_true = |e: &ir::Expr| matches!(e.unconverted(), ir::Expr::Const(ir::Const::Boolean(true)));
     let mut stmts = code_stmts(program, page, r);
     // The lowering ends a trigger with a return value by an `exit` of its default, unreachable after an `exit`.
@@ -202,7 +204,8 @@ fn measured_part_trigger_body(program: &ir::Program, page: usize, name: &str, r:
 /// The body of trigger `r` of table `t` (Rec in global `rec`, primary key `key`) is a log call of fields of Rec, then at most
 /// one write of a constant or of the field itself plus a constant to a field of Rec outside the primary key (see
 /// `part_table_code_measured`).
-fn measured_table_trigger_body(program: &ir::Program, t: usize, r: usize, rec: usize, key: &[usize]) -> bool {
+fn measured_table_trigger_body(engine: &crate::Engine, t: usize, r: usize, rec: usize, key: &[usize]) -> bool {
+    let program = &engine.program;
     let Some(routine) = program.objects[t].routines.get(r) else {
         return false;
     };
@@ -221,8 +224,8 @@ fn measured_table_trigger_body(program: &ir::Program, t: usize, r: usize, rec: u
         matches!(**base, ir::Place::Global(g) if g == rec) && !key.contains(f) && value
     };
     match code_stmts(program, t, r).as_slice() {
-        [log] => log_call(program, routine, log, &formatted, &|_| false),
-        [log, w] => log_call(program, routine, log, &formatted, &|_| false) && write(w),
+        [log] => log_or_trace_call(engine, &[t], routine, log, &formatted, &|_| false),
+        [log, w] => log_or_trace_call(engine, &[t], routine, log, &formatted, &|_| false) && write(w),
         _ => false,
     }
 }
