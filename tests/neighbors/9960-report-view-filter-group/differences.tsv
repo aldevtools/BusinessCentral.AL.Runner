@@ -16,19 +16,19 @@ NFG Tests::Modifyall	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the d
 NFG Tests::Getview	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the view text is main's
 NFG Tests::Refind	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the row found is main's
 NFG Tests::SetTableViewGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the shape of the cell
-NFG Tests::RunTwicePlain	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
-NFG Tests::RunTwiceOther	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the second run starts without the filter code set, as on main
+NFG Tests::RunTwicePlain	PINNED corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset the second run is a run of a new instance, as the first; the view: corpus:"BTS Scope Page Tests"/Report_Run_Plain
+NFG Tests::RunTwiceOther	PINNED corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset the second run starts without the filter code set; the view: corpus:"BTS Scope Page Tests"/Report_Run_Plain
 NFG Tests::LinkedChildAndFlowFilter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the link stays in group 4
 NFG Tests::TemporaryItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_TemporaryItem_IsInFilterGroup2)
-NFG Tests::RequestRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
-NFG Tests::RequestParametersThenRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view is in force once; main holds it twice
+NFG Tests::RequestRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the group; how the request page shows the filter is not asserted
+NFG Tests::RequestParametersThenRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain pins the group only. That the second call runs is main's answer; BC raises an error there (corpus PR 2708: Report_RunAfterRunRequestPage_Outcome)
 NFG Tests::AddedItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ItemOfReportExtension_IsInFilterGroup2)
 NFG Tests::Page	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
 NFG Tests::Pagevar	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
 NFG Tests::Second	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ViewHandedFromAnotherReport_IsReplacedOnTheSameField)
 NFG Tests::Narrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain and corpus:"LT RcA FilterInfo"/FilterGroup_Values_And_Isolation: SetRange in the group replaces its filter on the field
 NFG Tests::Clear	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange without a value clears the filter of the current group
-NFG Tests::RunTwiceNarrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange in the group replaces its filter on the field; the second run starts without it, as on main
+NFG Tests::RunTwiceNarrow	PINNED corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset the second run starts without the filter code set; the view: corpus:"BTS Scope Page Tests"/Report_Run_Plain
 NFG Tests::Reset	PINNED corpus:"LT RcA FilterInfo"/FilterGroup_Reset_Clears_All_Groups the view is in group 2 before the Reset
 NFG Tests::Copy	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups Copy hands all groups, as CopyFilters
 NFG Tests::Copyfilters	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups
@@ -42,7 +42,7 @@ NFG By Value Tests::OtherValue	ASSUMED by-value-report-procedure (corpus PR 1450
 NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
 NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is replaced by one that code set in group 2
 NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
-NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are main's
+NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are not asserted, BC gives another Name than main and the head
 NFG Gate Tests::CopyFilterByValue	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain CopyFilter in group 2 finds the filter of the view; what the callee gets is main's
 NFG Tests::ProcedureGroup2SameField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
 NFG Tests::SetTableViewGroup2SameField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
@@ -88,3 +88,7 @@ NFG Origin Request Tests::RequestPageTwiceIdenticalSetTableView	REFUSED a data i
 NFG Origin Request Tests::RequestPageTwiceDifferentSetTableView	REFUSED a data item filter in a filter group other than 0 in the request page parameters
 NFG Origin Request Tests::RequestPageTwiceReportProcedure	REFUSED a data item filter in a filter group other than 0 in the request page parameters
 NFG Origin Request Tests::RequestPageTwiceReportProcedureIdentical	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::ReportProcedureCancelledPageThenParameters	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::ReportProcedureCancelledPageThenRun	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there
+NFG Origin Request Tests::CancelledPageThenResetThenParameters	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there
+NFG Origin Request Tests::CancelledPageThenSetTableViewThenParameters	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone) for the first start; that the second call runs is main's answer, BC raises an error there

@@ -44,10 +44,28 @@ pub(crate) struct ItemView {
     object: usize,
     on_after_get: Option<usize>,
     filters: Vec<FieldFilter>,
-    /// [`StartFilters::changed_of_code`].
+    /// [`StartFilters::changed`] and [`StartFilters::changed_of_code`], of this start or an earlier one ([`ItemView::carried`]).
+    changed: bool,
     changed_of_code: bool,
     /// The key the record held when the view was put in force (`item_view_key`).
     key: usize,
+}
+
+impl ItemView {
+    /// What an earlier start changed on the same record, `(changed, changed_of_code)`. A cancelled request page keeps the
+    /// instance, and its start already took the filters of code away, so the next start cannot see them. Code that replaced or
+    /// cleared the view since then (`now`: the record's filters) starts over, as a SetTableView does (`forget_changes`).
+    fn carried(&self, now: &FilterSet) -> (bool, bool) {
+        let held = self.filters.iter().all(|f| now.is_item_view(f) && is_one_of(f, now));
+        (held && self.changed, held && self.changed_of_code)
+    }
+
+    /// A SetTableView gives `rec` its filters anew.
+    pub(crate) fn forget_changes(&mut self, rec: &Rec) {
+        if std::ptr::eq(self.rec.as_ptr(), Rc::as_ptr(rec)) {
+            (self.changed, self.changed_of_code) = (false, false);
+        }
+    }
 }
 
 /// Whether `f` is one of `filters`: field, group and expression.
@@ -176,6 +194,11 @@ impl Session {
         if clauses.filters {
             let handed = self.report.handed_filters_of(&rec).cloned().unwrap_or_default();
             start = StartFilters::of(&kept, &handed, &rec.borrow().filters);
+            if let Some(earlier) = self.item_view_of(&rec) {
+                let (changed, of_code) = earlier.carried(&kept);
+                start.changed |= changed;
+                start.changed_of_code |= of_code;
+            }
             if start.changed || !matches!(r, ItemRef::Base(_)) || rec.borrow().temporary {
                 assume(Assumption::ReportItemViewFilters);
             }
@@ -193,6 +216,7 @@ impl Session {
             object: run.object,
             on_after_get,
             filters: start.view,
+            changed: start.changed,
             changed_of_code: start.changed_of_code,
             key: rec.borrow().key,
         });

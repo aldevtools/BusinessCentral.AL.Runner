@@ -535,7 +535,7 @@ page 70971 "NFG View List"
 {
     PageType = List;
     SourceTable = "NFG Row";
-    SourceTableView = where(Status = filter(Open | Released), Amt = filter(< 40));
+    SourceTableView = sorting(Id) where(Status = filter(Open | Released), Amt = filter(< 40));
     ApplicationArea = All;
 
     layout

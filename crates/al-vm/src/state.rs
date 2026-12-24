@@ -1136,6 +1136,7 @@ impl ReportState {
         self.set_view_filters
             .retain(|(w, ..)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
         self.set_view_filters.push((Rc::downgrade(rec), origin, filters));
+        self.item_views.iter_mut().for_each(|v| v.forget_changes(rec));
     }
 }
 

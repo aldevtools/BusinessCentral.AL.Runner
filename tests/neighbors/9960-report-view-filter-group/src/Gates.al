@@ -90,7 +90,7 @@ table 70983 "NFG Gate Row"
 
     local procedure Views() T: Text
     begin
-        T := 'xrec ' + xRec.Name + ' [' + xRec.GetFilters() + ']';
+        T := 'xrec [' + xRec.GetFilters() + ']';
         Rec.FilterGroup(2);
         T += ' group 2 [' + xRec.GetFilters() + ']';
         Rec.FilterGroup(0);
@@ -292,7 +292,8 @@ codeunit 70986 "NFG Gate Tests"
     begin
         Seed(SetIds);
         Run('modify', true);
-        Verify('trigger xrec new [Id: 1] group 2 [Id: 1]; procedure xrec  [Id: 1] group 2 [Id: 1]; ');
+        // The filters only: BC's xRec also holds the new Name in the procedure, main's and the head's does not.
+        Verify('trigger xrec [Id: 1] group 2 [Id: 1]; procedure xrec [Id: 1] group 2 [Id: 1]; ');
     end;
 
     [Test]
@@ -310,13 +311,15 @@ codeunit 70986 "NFG Gate Tests"
             if TenantMedia.Get(Id) then
                 Kept += 1;
         Log.Add('rows ' + Format(Row.Count()) + ' set items kept ' + Format(Kept));
+        // Main's answer: BC keeps 1 set item.
         Verify('rows 0 set items kept 2; ');
     end;
 
     [RequestPageHandler]
     procedure RequestHandler(var P: TestRequestPage "NFG Request")
     begin
-        Log.Add('request status=' + P.Row.GetFilter(Status));
+        // Not the value: BC shows an option filter as its number here, main and the head as its name.
+        Log.Add('request filters status ' + Format(P.Row.GetFilter(Status) <> ''));
         P.OK().Invoke();
     end;
 
@@ -327,7 +330,7 @@ codeunit 70986 "NFG Gate Tests"
         Log.Take();
         Report.Run(Report::"NFG Hands To Request");
         // The parameters leave out the view that the first report handed over.
-        Verify('request status=Released; <?xml version="1.0" standalone="yes"?><ReportParameters name="NFG Request" id="70968">' +
+        Verify('request filters status Yes; <?xml version="1.0" standalone="yes"?><ReportParameters name="NFG Request" id="70968">' +
             '<DataItems><DataItem name="Row">VERSION(1) SORTING(Field1)</DataItem></DataItems></ReportParameters>; ');
     end;
 
