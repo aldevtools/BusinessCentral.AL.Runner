@@ -16,6 +16,7 @@ pub mod instance_cycles;
 pub mod library_kind;
 pub mod load_list;
 pub mod metadata_not_found;
+pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
