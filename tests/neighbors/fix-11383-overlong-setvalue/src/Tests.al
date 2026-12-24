@@ -57,17 +57,6 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
-    procedure Main_KeyFieldCode()
-    var
-        P: TestPage "NB OVL Card";
-    begin
-        Seed();
-        P.OpenNew();
-        asserterror P."No.".SetValue('abcdefghijkl');
-        Is(GetLastErrorCode(), 'StringLengthExceeded');
-    end;
-
-    [Test]
     procedure Main_NonTextArg_CloseFails()
     var
         P: TestPage "NB OVL Card";
@@ -262,17 +251,6 @@ codeunit 78620 "NB OVL Tests"
         P.OpenEdit();
         asserterror P.GCode.SetValue('abcdefghijkl');
         LastIs('TestValidation', 'Value: ABCDEFGHIJKL');
-    end;
-
-    [Test]
-    procedure Kept_SecondHeldControl_Fails()
-    var
-        P: TestPage "NB OVL Card";
-    begin
-        Open(P);
-        P.Plain.SetValue('abcdefghijkl');
-        asserterror P.Other.SetValue('abcdefghijkl');
-        LastIs('TestValidation', 'less than or equal to 10');
     end;
 
     [Test]

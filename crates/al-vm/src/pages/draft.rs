@@ -1035,6 +1035,10 @@ impl Session {
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+        // The save of the new row failed on an entry longer than its field (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New_Other).
+        if st.borrow().held_entries.failed().is_some() {
+            return Ok(());
+        }
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);

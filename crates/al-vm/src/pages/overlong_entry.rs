@@ -82,6 +82,13 @@ pub(super) fn length_message(text: &str, max: usize) -> String {
     format!("The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {text}")
 }
 
+/// The message of a Numeric control or field about an entry with another character.
+pub(super) fn not_numeric_message(text: &str, caption: &str) -> String {
+    format!(
+        "Your entry of '{text}' is not an acceptable value for '{caption}'. Only numeric characters are allowed in field."
+    )
+}
+
 impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, with the entry as the field
     /// would hold it, if it is one: a Text variable given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError),
@@ -140,7 +147,8 @@ impl Session {
     /// Whether something validates an entry of control `idx`, so that BC raises its length at SetValue (corpus-pr2633:"LT OVL Tests"):
     /// a variable or global-record control; an OnValidate of the control or the table field; an OnBeforeValidate or
     /// OnAfterValidate of `modify` in a table or page extension; a subscriber to a validate event of the table's or the page's
-    /// field, a manual one that is not bound too; a TableRelation of the field or the control.
+    /// field, a manual one that is not bound too; a TableRelation of the field or the control; a FlowField, editable or not
+    /// (corpus-pr2633:"LT OVH Shape Tests"/E_FlowField, E_FlowFieldEditable).
     pub(super) fn entry_is_validated(&self, st: &St, idx: usize) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -161,6 +169,7 @@ impl Session {
             || !field.ext_before_validate.is_empty()
             || !field.ext_after_validate.is_empty()
             || field.relation
+            || (!field.stored && !field.flow_filter)
         {
             return true;
         }
@@ -224,11 +233,14 @@ impl Session {
     }
 
     /// RunModal answers None for a page tree that held an entry to its end, but LookupCancel after a Cancel in the handler
-    /// (corpus-pr2633:"LT OVH Modal Tests"/G_Card_OK, G_CardLookup_Cancel, G_CardLookup_Close). A ConfirmationDialog keeps its action.
+    /// (corpus-pr2633:"LT OVH Modal Tests"/G_Card_OK, G_CardLookup_Cancel, G_CardLookup_Close, G_Host_Part_OK). A ConfirmationDialog keeps its action.
     pub(super) fn modal_result_with_entry(&self, st: &St, left_open: bool) {
         let touched = |p: &St| !p.borrow().held_entries.is_untouched();
         let cancelled = !left_open && st.borrow().result.as_deref() == Some("LookupCancel");
-        let tree = touched(st) || st.borrow().parts.iter().any(|(_, p)| touched(p));
+        let tree = {
+            let s = st.borrow();
+            touched(st) || s.parts.iter().chain(&s.closed_parts).any(|(_, p)| touched(p))
+        };
         if tree && !cancelled && !self.is_confirmation_dialog(st) {
             assume(Assumption::OverlongEntryHeldForSave);
             st.borrow_mut().result = Some("None".into());
@@ -516,6 +528,7 @@ impl Session {
         parsed: &Value,
         from_text: bool,
         refuse: &dyn Fn(String) -> Signal,
+        refuse_held: &dyn Fn(String) -> Signal,
     ) -> Option<Result<Value, Signal>> {
         let validated = self.entry_is_validated(st, idx);
         if validated {
@@ -525,11 +538,17 @@ impl Session {
                 s.held_entries.fail(FailedBy::Validation);
                 s.dirty = false;
                 drop(s);
-                return Some(Err(refuse(message)));
+                return Some(Err(refuse_held(message)));
             }
         }
+        // A FlowFilter field takes the entry as its filter (corpus-pr2633:"LT OVH Shape Tests"/E_FlowFilter_Range): not served, a Code one
+        // gets the conversion's error.
+        let flow_filter = self.control_field(st, idx).is_some_and(|f| f.flow_filter);
+        if flow_filter && matches!(ty, RtType::Code(_)) {
+            return None;
+        }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
-        if validated || self.is_request_page(st) {
+        if validated || flow_filter || (from_text && self.is_request_page(st)) {
             return Some(Err(refuse(message)));
         }
         let key = self.key_field_control(st, idx);
@@ -556,24 +575,29 @@ impl Session {
         Some(Ok(Value::Null))
     }
 
-    /// An entry longer than the field on a control whose table field is Numeric: its characters are checked at SetValue, as
-    /// on a Numeric control (corpus-pr2633:"LT OVL Tests").
-    pub(super) fn overlong_numeric_field(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> bool {
-        let max = match ty {
-            RtType::Text(Some(n)) => *n as usize,
-            RtType::Code(Some(n)) => *n as usize,
-            _ => return false,
+    /// An entry longer than its field on a control whose table field is Numeric: `None` when this rule does not apply, `Some(None)` for
+    /// an entry with a character that is neither a digit nor a space, else the entry without its trailing spaces, which do not count
+    /// (corpus-pr2633:"LT OVH Shape Tests"/E_Numr_Dash, E_Numr_Space, E_Numr_Trail). The length of a Code entry is the trimmed one's. A
+    /// request page is not measured to the end and keeps the length error.
+    pub(super) fn overlong_numeric_entry(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> Option<Option<String>> {
+        let (max, len) = match ty {
+            RtType::Text(Some(n)) => (*n as usize, Value::text_len(text)),
+            RtType::Code(Some(n)) => (*n as usize, Value::text_len(text.trim())),
+            _ => return None,
         };
-        let numeric = Value::text_len(text) > max
+        let numeric = len > max
+            && !self.is_request_page(st)
             && self.control_field(st, idx).is_some_and(|f| {
                 f.properties
                     .iter()
                     .any(|(k, v)| k.eq_ignore_ascii_case("Numeric") && v.trim().eq_ignore_ascii_case("true"))
             });
-        if numeric {
+        numeric.then(|| {
             assume(Assumption::OverlongEntryHeldForSave);
-        }
-        numeric
+            text.chars()
+                .all(|c| c.is_ascii_digit() || c == ' ')
+                .then(|| text.trim_end_matches(' ').to_string())
+        })
     }
 
     /// The parts' save of a close, after a modal page's built-in action: an entry the page holds is not saved and raises nothing

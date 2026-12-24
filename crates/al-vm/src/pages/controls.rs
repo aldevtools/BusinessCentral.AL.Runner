@@ -618,6 +618,12 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
+        // The errors about an entry longer than its field: a row that is not stored yet has nothing to refresh
+        // (corpus-pr2633:"LT OVH Row Tests"/A_Delay_ValidLong_Trig, corpus-pr2633:"LT OVH Shape Tests"/E_NumKey_New_Letters).
+        let held_suffix = if st.borrow().draft { "" } else { suffix };
+        let refuse_held = |msg: String| -> Signal {
+            super::validation_text::validation_signal(&engine, st, idx, msg, held_suffix, "TestValidation", frame)
+        };
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
@@ -666,8 +672,7 @@ impl Session {
         // A Numeric page field takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue:
         // letters are refused with a TestValidation error). Other non-digits are not pinned.
         if matches!(ty, RtType::Text(_) | RtType::Code(_))
-            && (matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
-                || self.overlong_numeric_field(st, idx, &ty, &text))
+            && matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
             && !text.chars().all(|c| c.is_ascii_digit())
         {
             if !text.chars().any(|c| c.is_ascii_alphabetic()) {
@@ -675,10 +680,13 @@ impl Session {
                     "SetValue on a Numeric field with a character that is neither a digit nor a letter (not pinned)",
                 );
             }
-            return Err(refuse_bound(format!(
-                "Your entry of '{text}' is not an acceptable value for '{caption}'. Only numeric characters are allowed in field."
-            )));
+            return Err(refuse_bound(super::overlong_entry::not_numeric_message(&text, &caption)));
         }
+        let text = match self.overlong_numeric_entry(st, idx, &ty, &text) {
+            Some(None) => return Err(refuse_held(super::overlong_entry::not_numeric_message(&text, &caption))),
+            Some(Some(cut)) => cut.into(),
+            None => text,
+        };
         // CharAllowed on a page field or on the table field it shows: a Text or Code entry may hold only the characters from the first to
         // the second of the property's two characters, case sensitive (corpus:"LT AA Field Tests"/AA_CharAllowed_PageField
         // line 67 `az` and `09`, AA_CharAllowed_TableField line 100). The error names the first character outside it. The table field's
@@ -848,7 +856,7 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refuse_bound) {
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refuse_bound, &refuse_held) {
             return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;
