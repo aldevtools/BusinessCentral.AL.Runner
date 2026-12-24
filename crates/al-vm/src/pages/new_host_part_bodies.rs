@@ -9,7 +9,7 @@
 //! Also the host tables the probes insert into, line for line with their fields, key and triggers, by route
 //! (`unlinked_host_table_is`), and the plain controls of the host and part pages (`unlinked_controls_plain`).
 
-use super::pinned_body::{Names, callees_are, routine_text};
+use super::pinned_body::{Names, callees_are_or_trace, routine_text};
 
 /// The bodies the host page's triggers may run, by trigger.
 const HOST_BODIES: &[(&str, &str)] = &[
@@ -53,17 +53,19 @@ const PART_BODIES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The log codeunit's Add, the one procedure the bodies call ("LT NX Log", "LT NHR Log").
+/// The log codeunit's Add, the one procedure the bodies call ("LT NX Log", "LT NHR Log"); corpus PR 2062's cells and
+/// their successors call the shared trace's Add instead (`callees_are_or_trace`; tests/al-language/pages/parts/
+/// NewHostUnlinkedPartRead.al:38 at corpus ae228e042).
 pub(super) const LOG_ADD: [&str; 1] = ["\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
 
 /// Whether every trigger of host page `host` and of part page `part` (object indexes) runs one of the measured bodies of its
 /// trigger, calling the log codeunit's Add alone.
-pub(super) fn unlinked_trigger_bodies_are(engine: &crate::Engine, host: usize, part: usize) -> bool {
-    page_bodies_are(engine, host, HOST_BODIES) && page_bodies_are(engine, part, PART_BODIES)
+pub(super) fn unlinked_trigger_bodies_are(engine: &crate::Engine, tables: &[usize], host: usize, part: usize) -> bool {
+    page_bodies_are(engine, tables, host, HOST_BODIES) && page_bodies_are(engine, tables, part, PART_BODIES)
 }
 
 /// Whether every trigger of page `object` runs one of `bodies` for its name.
-fn page_bodies_are(engine: &crate::Engine, object: usize, bodies: &[(&str, &str)]) -> bool {
+fn page_bodies_are(engine: &crate::Engine, tables: &[usize], object: usize, bodies: &[(&str, &str)]) -> bool {
     let Some(page) = engine.program.objects[object].page.as_ref() else {
         return false;
     };
@@ -72,7 +74,7 @@ fn page_bodies_are(engine: &crate::Engine, object: usize, bodies: &[(&str, &str)
         let mut callees = Vec::new();
         routine_text(&engine.program, object, *r, &mut callees).is_some_and(|text| {
             bodies.iter().any(|(n, want)| n == name && names.line_is(&text, want))
-                && callees_are(engine, &callees, &LOG_ADD, &mut names)
+                && callees_are_or_trace(engine, tables, &callees, &LOG_ADD, &mut names)
         })
     })
 }
@@ -138,7 +140,7 @@ pub(super) fn unlinked_host_table_is(engine: &crate::Engine, table: usize, route
     fields_plain(program, table)
         && shapes.iter().any(|want| {
             let mut names = Names::default();
-            names.lines_are(&have, want) && callees_are(engine, &callees, &LOG_ADD, &mut names)
+            names.lines_are(&have, want) && callees_are_or_trace(engine, &[table], &callees, &LOG_ADD, &mut names)
         })
 }
 

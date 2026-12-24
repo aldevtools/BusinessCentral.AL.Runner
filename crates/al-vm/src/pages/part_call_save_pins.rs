@@ -239,7 +239,7 @@ impl Session {
                 && names.lines_are(&host_table_lines, cell.table)
                 && names.lines_are(&part_table_lines, LINE_TABLE)
                 && callees_deep_are(&engine, &callees, CALLEES, names)
-                && callee_declarations_are(&engine, host_table, &callees, SIGNATURES, &[LOG, &[]], names)
+                && callee_declarations_are(&engine, host_table, None, &callees, SIGNATURES, &[LOG, &[]], names)
                 && names.bound('M').map(str::to_string).is_none_or(|m| {
                     object_named(program, &m, ir::ObjKind::Table).is_some_and(|o| {
                         !engine.events.any_subscriber_of(o)

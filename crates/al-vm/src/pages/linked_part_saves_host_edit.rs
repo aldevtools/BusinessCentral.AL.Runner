@@ -33,8 +33,8 @@
 
 use super::new_host_part_bodies::{LOG_ADD, fields_plain, unlinked_controls_plain};
 use super::part_call_save_pins::LOG;
-use super::pinned_body::{Callees, Names, callee_declarations_are, callees_are, table_is};
-use super::pinned_shape::{PartStep, PinnedPart, TestCall, trace_log_routine};
+use super::pinned_body::{Callees, Names, callee_declarations_are, callees_are_or_trace, table_is};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -260,35 +260,17 @@ const PART_TABLE: [&str; 4] = [
 const SHOW_SIGNATURE: &str = "\"«H»\".Show(): Text";
 const SHOW: &str = "\"«H»\".Show: begin exit(((Rec.\"No.\" + '/') + Rec.\"Name\")); end";
 
-/// The declaration of the shared trace codeunit 53001 "SH Trace" (SHTrace.Codeunit.al), as corpus PR 2434 wrote it, and of its
-/// Add. `trace_log_routine` compares the body by structure, whatever the lengths of its Text types, so the declaration is
-/// compared here: a `Text[10]` line would raise inside the save.
-const TRACE_SIGNATURE: &str = "\"«L»\".Add(Line: Text)";
-const TRACE: &[&str] = &[
-    "SingleInstance = true",
-    "var Lines: List of [Text]",
-    "var Answers: Dictionary of [Text, Boolean]",
-    "var AlsoToTable: Boolean",
-    "var Separator: Text",
-    "var SeparatorBetween: Boolean",
-    "var Custom: Boolean",
-];
 /// The declaration of the log codeunit of corpus PR 2245 (62942 "LPS Log"), whose object is `LOG`.
 const LOG_SIGNATURE: &str = "\"«L»\".Add(Entry: Text)";
 
 /// Whether the procedures the host table's triggers call are the table's `Show` and the Add of one of the two logs the probe
 /// has used, each by body and by declaration (`host` and `part` are the tables of the pages): the codeunit 62942 "LPS Log"
-/// of corpus PR 2245 (`LOG_ADD`, `LOG`), or the shared trace (`trace_log_routine`, `TRACE`).
+/// of corpus PR 2245 (`LOG_ADD`, `LOG`), or the shared trace, whose body and declarations `trace_log_routine` compares.
 fn callees_measured(engine: &crate::Engine, callees: &Callees, host: usize, part: usize, names: &mut Names) -> bool {
-    let is_trace = |&(o, r): &(usize, usize)| trace_log_routine(engine, o, r, &[host, part]);
-    let (bodies, signatures, log): (Callees, _, _) = if callees.iter().any(is_trace) {
-        let rest = callees.iter().filter(|c| !is_trace(c)).copied().collect();
-        (rest, [TRACE_SIGNATURE, SHOW_SIGNATURE], TRACE)
-    } else {
-        (callees.clone(), [LOG_SIGNATURE, SHOW_SIGNATURE], LOG)
-    };
-    callees_are(engine, &bodies, &[LOG_ADD[0], SHOW], names)
-        && callee_declarations_are(engine, host, callees, &signatures, &[log, &[]], names)
+    let tables = [host, part];
+    let signatures = [LOG_SIGNATURE, SHOW_SIGNATURE];
+    callees_are_or_trace(engine, &tables, callees, &[LOG_ADD[0], SHOW], names)
+        && callee_declarations_are(engine, host, Some(&tables), callees, &signatures, &[LOG, &[]], names)
 }
 
 /// Whether host table `host` and part table `part` (object indexes) read line for line as the probe's (`HOST_TABLE`,
