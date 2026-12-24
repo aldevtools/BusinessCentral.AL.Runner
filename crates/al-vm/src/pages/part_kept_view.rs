@@ -51,7 +51,7 @@
 //!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view comes back
 //!   only for an untouched part, on the probe's pages and tables line for line
 //!   (`part_kept_view_pins.rs`), on a measured route and move. A GoToRecord onto the row the host stands on, in such a cell,
-//!   is refused: BC shows no row there, which main's path does not. The opened view comes back on the logging card's pages only: at the open on either measured route, at a move by
+//!   is served in the history the probe made (`goto_again_reads_parts`) and refused otherwise: BC shows no row there. The opened view comes back on the logging card's pages only: at the open on either measured route, at a move by
 //!   GoToRecord on the trapped route with the part untouched since the open. On the logging card the kept view comes back
 //!   only at a GoToRecord on the trapped route. Every other such part keeps main's path. What runs after the move runs as on main.
 //!
@@ -62,7 +62,7 @@
 
 use super::part_kept_view_pins::PartCells;
 use super::parts::LINK_GROUP;
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{PartStep, TestCall};
 use super::state::KeptPartView;
 use super::*;
 use al_builtins::filter::FieldFilter;
@@ -201,6 +201,9 @@ impl Session {
             CellMove::Unmeasured => return Ok(false),
         }
         Self::set_view_outside_link(&mut rec.borrow_mut(), view);
+        if self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord)) {
+            child.borrow_mut().part_kept_view.note_arrived_by_goto();
+        }
         Ok(true)
     }
 
@@ -303,7 +306,7 @@ impl Session {
     /// Whether the move is one the probe's cells measure: the host opened on a measured route and still shows that view, the
     /// move is a measured one, the part is untouched since it kept its view, and the host and the part are the probe's pages
     /// and tables line for line; on the logging card, a GoToRecord on the trapped route with the part untouched since it
-    /// opened. A GoToRecord onto the row the host stands on, in either cell, is refused (`REFUSAL`).
+    /// opened. A stayed move onto the row the host stands on, in either cell, is refused (`REFUSAL`).
     fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> CellMove {
         let route = Self::measured_route(host);
         // GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow, Next_ and GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow and
@@ -364,10 +367,17 @@ impl Session {
         if !(Self::trapped_route(host) && self.declares(host, "onaftergetcurrrecord")) {
             return Ok(false);
         }
-        let cell = {
+        // Both cells made these calls and no other: the host's field, a GoToRecord onto the second row, and this one.
+        let goto = PartStep::Host(TestCall::Page(PageMethod::GoToRecord));
+        let mut steps = Self::part_steps(&child).unwrap_or_default();
+        steps.retain(|s| *s != PartStep::Host(TestCall::Read));
+        let history = matches!(steps.as_slice(),
+            [PartStep::Host(TestCall::Write(_)), a, b] if *a == goto && *b == goto);
+        let cell = history && {
             let kept = &child.borrow().part_kept_view;
-            kept.kept().is_some()
-                && ((kept.untouched() && self.part_cell_pages(host, idx, &child, PartCells::PlainCard))
+            kept.arrived_by_goto()
+                && kept.kept().is_some()
+                && ((kept.untouched() && self.part_cell_pages(host, idx, &child, PartCells::CurrRecCard))
                     || (kept.untouched_since_open_but_early_writes()
                         && self.part_cell_pages(host, idx, &child, PartCells::LogCard)))
         };

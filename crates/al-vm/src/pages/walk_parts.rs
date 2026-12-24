@@ -1,9 +1,10 @@
 //! What the parts of a host read while a GoToKey or GoToRecord walks the host's rows from the first one to the row it finds
 //! (`Session::page_go_to_key` in `rows.rs`, `go_to_key_current_only` in `gotokey_find.rs`): for each row the walk passes whose lines they do not already show, the parts read
-//! their rows again in two shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
+//! their rows again in three shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
 //!
 //! what a host's parts read at each row a GoToKey or GoToRecord walk passes: a Document host's parts
-//! (corpus:"LT QJ Part Propagation Tests"), and the empty part of a List host in a cell of corpus pull request 1378
+//! (corpus:"LT QJ Part Propagation Tests"), the empty part of a List host in a cell of corpus pull request 1378,
+//! and the part of a Card host at a repeated GoToRecord (corpus:"PG PRC Tests")
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `rows.rs` `page_go_to_key`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).

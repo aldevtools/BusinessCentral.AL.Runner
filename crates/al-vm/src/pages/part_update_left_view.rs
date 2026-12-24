@@ -45,7 +45,7 @@
 
 use super::part_kept_view_pins::PartCells;
 use super::part_refill_pins::{Cell, MeasuredWrite};
-use super::pinned_shape::TestCall;
+use super::pinned_shape::{PartStep, TestCall};
 use super::*;
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
@@ -143,7 +143,10 @@ impl Session {
             .controls
             .get(control)
             .is_some_and(|c| c.name.eq_ignore_ascii_case("RequiredQty"));
-        let fresh = st.borrow().part_kept_view.untouched_since_open_but_early_writes();
+        let fresh = {
+            let kept = &st.borrow().part_kept_view;
+            kept.untouched_since_open_but_early_writes() && kept.host_unmoved()
+        };
         if !(at_field && fresh && Self::trapped_route(&host)) {
             return Ok(false);
         }
@@ -483,8 +486,17 @@ impl Session {
             return Ok(false);
         };
         let name = page_of(&self.engine(), st).controls[idx].name.clone();
-        let filtered = matches!(st.borrow().test_filters.as_slice(), [f] if f.field == cell.filter_field);
+        let filtered = matches!(st.borrow().test_filters.as_slice(), [f] if f.field == cell.filter_field
+            && matches!(f.expr, FilterExpr::Eq(_)));
+        // The cells' calls right before this read: the part's First after the filter, then the host step.
+        let step = match st.borrow().left_view_asked_by {
+            HostStep::GoToRecord => TestCall::Page(PageMethod::GoToRecord),
+            _ => TestCall::Other(PageMethod::Invoke),
+        };
+        let after_step = matches!(Self::part_steps(st).as_deref(),
+            Some([.., PartStep::Own(TestCall::Page(PageMethod::First)), PartStep::Host(c)]) if *c == step);
         if !(filtered
+            && after_step
             && self.reads_at_each_step(st, cell)
             && cell.value_reads.iter().any(|n| n.eq_ignore_ascii_case(&name))
             && self.writes_measured(st, cell))
