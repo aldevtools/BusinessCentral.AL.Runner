@@ -1740,10 +1740,12 @@ impl Session {
                 if let Value::Unknown(why) = &v {
                     return Err(Signal::unsupported(why.to_string()));
                 }
-                if let Some(why) = self
-                    .install_row_order(r.table, r.temporary, *pos, &r.fields)
-                    .or_else(|| self.restamped_read(&r, *pos))
-                {
+                let install = self.install_created_at(r.table, r.temporary, *pos, &r.fields);
+                let refused = match install {
+                    Some(_) => None,
+                    None => self.install_row_order(r.table, r.temporary, *pos, &r.fields),
+                };
+                if let Some(why) = refused.or_else(|| self.restamped_read(&r, *pos)) {
                     return Err(Signal::unsupported(why));
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
@@ -1774,7 +1776,7 @@ impl Session {
                     }
                     rc.borrow_mut().load.touch(*pos);
                 }
-                Ok(v)
+                Ok(install.unwrap_or(v))
             }
             other => Err(Signal::unsupported(format!("field of {}", other.describe()))),
         }

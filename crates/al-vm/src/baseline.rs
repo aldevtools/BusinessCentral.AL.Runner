@@ -32,6 +32,8 @@ pub struct Baseline {
     /// The start and the end of the install code whose data this is (`EventStats::install_span`): a session that starts from
     /// it logged in later. `None`: no install code ran. What a test codeunit left keeps it, `last_stamp` is then the codeunit's.
     install_span: Option<(i64, i64)>,
+    /// The tables `NavApp.LoadPackageData` added rows to in that install code (`EventStats::install_loaded`).
+    install_loaded: std::collections::BTreeSet<u32>,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
     /// publishing an app does, not once per test codeunit): those that could not run.
     /// `None`: they did not run here; each test codeunit's session runs them, or starts from what one run of them in a
@@ -106,9 +108,9 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 16: the start and the end of the install code (ADR-045 amendment 2026-12-23). Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// Layout 17: the start and the end of the install code and the tables it loaded package data into. Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x10";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x11";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -173,6 +175,8 @@ impl Baseline {
         let (from, end) = self.install_span.unwrap_or((i64::MIN, i64::MIN));
         put_i64(&mut out, from);
         put_i64(&mut out, end);
+        put_u32(&mut out, self.install_loaded.len() as u32);
+        self.install_loaded.iter().for_each(|&t| put_u32(&mut out, t));
         fn sorted<K: Ord + Clone, V: Clone>(m: &std::collections::HashMap<K, V>) -> Vec<(K, V)> {
             let mut v: Vec<(K, V)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -298,6 +302,10 @@ impl Baseline {
         let committed_row_version = r.i64()?;
         let last_stamp = r.i64()?;
         let install_span = Some((r.i64()?, r.i64()?)).filter(|(from, _)| *from != i64::MIN);
+        let mut install_loaded = std::collections::BTreeSet::new();
+        for _ in 0..r.u32()? {
+            install_loaded.insert(r.u32()?);
+        }
         let mut autoinc = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
             let company = r.str()?;
@@ -392,6 +400,7 @@ impl Baseline {
             sequences,
             last_stamp,
             install_span,
+            install_loaded,
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
@@ -511,6 +520,7 @@ impl Session {
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
             install_span: self.events.event_stats.install_span.get(),
+            install_loaded: self.events.event_stats.install_loaded.borrow().clone(),
             workspace_installs: None,
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
@@ -789,14 +799,22 @@ impl Session {
         self.access_notes.only_restarted.clear();
         self.clear_tx_changes();
         self.clear_unmeasured();
-        // Stamps stay strictly increasing over the sessions that carry the data (ADR-045), and a stamp is not ahead of the
-        // clock (corpus:"Probe System Field Stamps": Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert): the
-        // session logs in after the install code and its clock starts after the last stamp of the data, whoever wrote it
-        // (ADR-045 amendment 2026-12-23; a codeunit's stamp: the case DLW_G1B_AfterDisabledA of the corpus bump 1210,
-        // LgnDisabledLoginWrites.al:470-493).
-        self.last_stamp = b.last_stamp;
+        // The install ran on a clock that its own Sleep calls had moved forward (hours, in Business Central's install
+        // code); the session starts on the real clock again, and a stamp must not stay ahead of it: a row inserted by the
+        // first test would otherwise be stamped hours after CurrentDateTime (corpus:"Probe System Field Stamps":
+        // Insert_StampsBothFieldsWithTheUtcClock_SystemIdIsSetBeforeOnInsert).
+        //
+        // What a test codeunit left is not install code: its last stamp stands, and the clock starts no earlier than it,
+        // so stamps stay strictly increasing over the codeunits that carry (ADR-045; the earlier session's clock may
+        // have run ahead, `restore_install_left`; the case DLW_G1B_AfterDisabledA of the corpus bump 1210, LgnDisabledLoginWrites.al:470-493).
+        if b.codeunit_left {
+            self.last_stamp = b.last_stamp;
+            self.waited_ms += (b.last_stamp - self.now_millis()).max(0);
+        } else {
+            self.last_stamp = b.last_stamp.min(self.now_millis());
+        }
         self.events.event_stats.install_span.set(b.install_span);
-        self.start_after_last_stamp();
+        *self.events.event_stats.install_loaded.borrow_mut() = b.install_loaded.clone();
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
@@ -882,6 +900,7 @@ mod tests {
             .collect(),
             last_stamp: 639_277_389_274_520,
             install_span: Some((639_277_389_274_000, 639_277_389_274_519)),
+            install_loaded: [50000, 50002].into(),
             workspace_installs: Some(vec![SkippedInstall {
                 tables: [50000_u32, 50001].into_iter().collect(),
                 assumed: [50002_u32].into_iter().collect(),
@@ -927,13 +946,22 @@ mod tests {
             b.autoinc.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.isolated_storage.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.sequences.iter().collect::<std::collections::BTreeMap<_, _>>(),
-            (b.last_stamp, b.install_span),
+            (b.last_stamp, b.install_span, &b.install_loaded),
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
             b.restamped_rows,
             b.followed
         )
+    }
+
+    #[test]
+    fn the_loaded_tables_survive_bytes_and_the_shared_copy() {
+        let b = sample();
+        let bytes = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        assert_eq!(bytes.install_loaded, b.install_loaded);
+        let shared = b.freeze().unwrap().thaw(None);
+        assert_eq!(shared.install_loaded, b.install_loaded);
     }
 
     #[test]
@@ -1260,54 +1288,21 @@ mod tests {
         assert!(session.stamp_millis() > older.last_stamp);
     }
 
-    /// The login instant the session's Active Session row shows.
-    fn login(session: &Session) -> i64 {
-        (session.events.event_stats).login_millis(session.host.clock.now_utc_millis())
-    }
-
-    // ADR-045 amendment 2026-12-23, condition 1: install code that ran longer than its lead moves the login and the clock of
-    // the sessions that start from its data. What a test codeunit left later moves only the clock: the login stays before
-    // the codeunit's rows.
+    // ADR-045 amendment of 2026-12-11, install code keeps the clamp: a baseline install code left, whose Sleep calls moved its
+    // clock ahead, does not move the start of the next session.
     #[test]
-    fn install_code_that_ends_after_the_run_clock_moves_the_login_and_the_clock() {
+    fn a_baseline_install_code_left_does_not_move_the_start_of_the_next_session() {
         let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
         let mut session = Session::new(engine);
         let start = session.now_millis();
         let mut b = sample();
-        let end = start + 6 * 3_600_000;
-        (b.last_stamp, b.install_span) = (end, Some((end - 1_000, end)));
+        assert!(!b.codeunit_left);
+        b.last_stamp = start + 6 * 3_600_000;
         session.restore_baseline(&b);
-        assert_eq!((login(&session), session.now_millis()), (end + 1, end + 1));
-
-        let written = session.stamp_millis();
-        session.codeunit_left = true;
-        let left = session.data_now();
-        let mut later = Session::new(crate::Engine::new(al_ir::Program::default(), Vec::new()));
-        later.restore_baseline(&left);
-        assert_eq!((login(&later), later.now_millis()), (end + 1, written + 1));
-    }
-
-    // The second install code of a session's data starts after the first, and the login follows the last of them.
-    #[test]
-    fn install_code_starts_after_the_install_code_its_data_comes_from() {
-        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
-        let mut session = Session::new(engine);
-        let start = session.now_millis();
-        let mut b = sample();
-        let end = start - 1_000;
-        (b.last_stamp, b.install_span) = (end, Some((end - 1_000, end)));
-        session.restore_baseline(&b);
-        assert_eq!(session.now_millis(), start);
-        session.set_install_scope(true);
-        assert_eq!(session.now_millis(), end + 1);
-        session.waited_ms += 400;
-        session.set_install_scope(false);
-        assert_eq!((login(&session), session.now_millis()), (start, start + 400));
-        session.set_install_scope(true);
-        session.waited_ms += 5_000;
-        session.set_install_scope(false);
-        assert!(login(&session) > start);
-        assert!(session.now_millis() >= login(&session));
+        assert!(
+            session.now_millis() < start + 1_000,
+            "the clock moved to the install's stamp"
+        );
     }
 
     // A session whose baseline no test codeunit left (nothing carried) keeps its old start whatever the stamp: a later stamp

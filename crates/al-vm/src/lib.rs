@@ -1355,6 +1355,8 @@ pub struct Session {
     /// The companies the run declared, the session company first (ADR-046 decision 2, `--companies`); empty for the
     /// default of one company.
     pub(crate) companies: Vec<String>,
+    /// The Login Datetime of the session, in milliseconds since the Unix epoch (`platform::Ident::login_millis`).
+    pub(crate) login_millis: i64,
     /// Companies the selected test-data provider explicitly backs; this does not add companies to the host's declaration.
     pub(crate) backed_companies: Vec<String>,
     /// (company, table) -> why the rows of a per-company table in a company other than the session company are not known
@@ -1582,6 +1584,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
+            login_millis: ident.login_millis,
             backed_companies,
             company_unknown: Default::default(),
             full_copies: Default::default(),
@@ -1990,9 +1993,8 @@ impl Session {
     /// The runner marks the time install codeunits run: `DataTransfer` is usable in it. Changes
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
-    /// The session's clock runs early in that time (`Session::move_install_clock`).
     pub fn set_install_scope(&mut self, on: bool) {
-        self.move_install_clock(on);
+        self.record_install_span(on);
         self.install_scope = on;
         self.store.record_restored_changes(on);
     }

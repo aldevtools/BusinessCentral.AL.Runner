@@ -320,8 +320,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `host.rs`: CLI session host (ADR-006), run clock. Entry: `SystemClock`, `RunClock`.
 - `impact_trace.rs`: The impact index's keys, their numbering. Entry: `keys`.
 - `install.rs`: Each app's install code. Entry: `plan`.
-- `install_orders.rs`: Install groups, sorted (ADR-082). Entry: `install_partner_apps`.
-- `install_ranks.rs`: Install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
+- `install_orders.rs`: Install groups in sorted order (ADR-082). Entry: `split_microsoft`, `install_partner_apps`.
+- `install_ranks.rs`: App install ranks (ADR-082). Entry: `install_ranks`, `arranged_ranks`.
+- `install_rows.rs`: Install rows' system fields. Entry: `install_created_at`.
 - `install_reliance.rs`: Install writes relying on earlier code. Entry: `relying_writes`.
 - `impact_static.rs`: Static selection: routine and object graph. Entry: `Graph`.
 - `login.rs`: The test session's login. Entry: `decide`.
@@ -508,7 +509,6 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
-- `install_rows.rs`: System fields of install rows. Entry: `install_row_order`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it.

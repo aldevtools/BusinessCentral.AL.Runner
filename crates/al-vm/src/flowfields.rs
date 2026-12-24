@@ -790,8 +790,6 @@ impl Session {
             self.permission_gate_flowfield(rec, calc.table, stack)?;
         }
         let cx = self.cx_for(rec, &src_t)?;
-        let read = calc.field.into_iter().chain(filters.iter().map(|f| f.field));
-        self.mark_created_read(&cx, &src_t, read);
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
         let src_fields = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let (stored, flow): (Vec<FieldFilter>, Vec<FieldFilter>) = filters

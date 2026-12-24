@@ -225,13 +225,10 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let crate::platform::EventStats {
         calls: _,
         active: _,
-        // 0 again when the install code has ended (`Session::move_install_clock`).
-        install_lead_ms: _,
-        // Carried: `Baseline::install_span`.
-        install_span: _,
-        // The order of the loaded rows of one session's install code; `Session::stamp_millis` alone reads it.
-        loaded_stamp: _,
         language: _,
+        // Carried: `Baseline::install_span` and `Baseline::install_loaded`.
+        install_span: _,
+        install_loaded: _,
         install_view,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.

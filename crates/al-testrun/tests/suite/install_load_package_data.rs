@@ -191,87 +191,47 @@ fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger
     assert_eq!(out, Outcome::Pass);
 }
 
-/// A row the load added keeps the stamp main gave it: the run clock without the lead of install code (al-runner issue
-/// 11395). It is not a stamp of install code, so a read of it carries no mark.
-#[test]
-fn a_loaded_row_keeps_the_stamp_of_the_run_clock_and_carries_no_mark() {
-    const MORE: &str = r#"
-codeunit 50206 "LD One Tests"
-{
-    Subtype = Test;
-    [Test] procedure Loaded() var Row: Record "LD Row"; Second: Record "LD Row"; begin
-        Row.Get('A1'); Second.Get('B2');
-        if Format(DT2Time(Row.SystemCreatedAt), 0, 9) <> '12:34:56.79' then Error('A1 %1', Format(Row.SystemCreatedAt, 0, 9));
-        if Second.SystemCreatedAt <= Row.SystemCreatedAt then Error('B2 %1', Format(Second.SystemCreatedAt, 0, 9));
-        if CurrentDateTime - Row.SystemCreatedAt >= 60000 then Error('age %1', CurrentDateTime - Row.SystemCreatedAt);
-    end;
-    [Test] procedure LoadedByFilter() var Row: Record "LD Row"; begin
-        Row.SetFilter(SystemCreatedAt, '>%1', CurrentDateTime - 60000); if Row.Count() <> 2 then Error('count %1', Row.Count());
-    end;
-}
-"#;
-    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    for test in ["Loaded", "LoadedByFilter"] {
-        let r = with_data(file.clone(), MORE, test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        assert_eq!(r.assumptions, vec![], "{test}");
-    }
-}
-
-/// In a table two install routines write, the order of a loaded row's stamp is not known: SystemCreatedAt of it stays refused,
-/// as on main. A row an Insert adds to the same table is served and marked.
-#[test]
-fn created_at_of_a_loaded_row_of_a_table_two_routines_write_stays_refused() {
-    const MORE: &str = r#"
-codeunit 50204 "LD Second"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany() var Row: Record "LD Row"; begin Row.No := 'C3'; if Row.Insert() then; end;
-}
-codeunit 50205 "LD Stamp Tests"
-{
-    Subtype = Test;
-    [Test] procedure Added() var Row: Record "LD Row"; begin Row.Get('C3'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
-    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('A1'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
-}
-"#;
-    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    let added = with_data(file.clone(), MORE, "Added");
-    assert_eq!(added.outcome, Outcome::Pass);
-    assert_eq!(
-        added.assumptions,
-        vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt]
-    );
-    let loaded = with_data(file, MORE, "Loaded");
-    assert!(
-        matches!(&loaded.outcome, Outcome::NotRun(why) if why.contains("SystemCreatedAt of a row of LD Row")),
-        "{:?}",
-        loaded.outcome
-    );
-}
-
-#[test]
-fn a_row_inserted_beside_the_loaded_rows_is_marked() {
-    const MORE: &str = r#"
+/// The data file's two rows, the app of [`DATA_SRC`] with `install` for its load call, and the test `T` of the body `body`.
+fn beside_the_load(install: &str, body: &str) -> al_testrun::runtime::TestResult {
+    let src = DATA_SRC.replace("NavApp.LoadPackageData(Database::\"LD Row\");", install);
+    assert_ne!(src, DATA_SRC);
+    let more = format!(
+        r#"
 codeunit 50208 "LD Mixed Tests"
-{
+{{
     Subtype = Test;
-    [Test] procedure Added() var Row: Record "LD Row"; begin Row.Get('C3'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
-    [Test] procedure ByFilter() var Row: Record "LD Row"; begin Row.SetFilter(SystemCreatedAt, '<>%1', 0DT); if Row.Count() <> 3 then Error('count %1', Row.Count()); end;
-    [Test] procedure Loaded() var Row: Record "LD Row"; begin Row.Get('B2'); if Row.SystemCreatedAt = 0DT then Error('blank'); end;
-}
-"#;
-    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
-    let apps = DATA_SRC.replace(
-        "NavApp.LoadPackageData(Database::\"LD Row\");",
-        "begin NavApp.LoadPackageData(Database::\"LD Row\"); Row.No := 'C3'; Row.Insert(); end;",
+    local procedure Fresh(D: DateTime) begin
+        if (D = 0DT) or (CurrentDateTime - D >= 60000) then Error('not on the run clock: %1', D);
+    end;
+    [Test] procedure T() var Row: Record "LD Row"; Names: Text; begin {body} end;
+}}
+"#
     );
-    let marked = vec![al_builtins::assumptions::Assumption::InstallRowCreatedAt];
-    for (test, ids) in [("Added", marked.clone()), ("ByFilter", marked), ("Loaded", vec![])] {
-        let r = with_source(&apps, file.clone(), MORE, test);
-        assert_eq!(r.outcome, Outcome::Pass, "{test}");
-        assert_eq!(r.assumptions, ids, "{test}");
-    }
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    with_source(&src, file, &more, "T")
+}
+
+/// A table a load wrote to is main's: the stored stamps, their order, no mark.
+#[test]
+fn a_table_with_a_loaded_row_keeps_main_s_stamps_and_order() {
+    let r = beside_the_load(
+        "begin NavApp.LoadPackageData(Database::\"LD Row\"); Row.No := 'C3'; Row.Insert(); Row.Get('A1'); Row.Modify(); end;",
+        "Row.SetCurrentKey(SystemCreatedAt); if Row.FindSet() then repeat Names += Row.No; until Row.Next() = 0; \
+         if Names <> 'A1B2C3' then Error('order %1', Names); \
+         Row.Get('A1'); Fresh(Row.SystemCreatedAt); \
+         if Row.SystemModifiedAt < Row.SystemCreatedAt then Error('modified before created'); \
+         Row.Get('C3'); Fresh(Row.SystemCreatedAt);",
+    );
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+}
+
+#[test]
+fn a_row_inserted_before_the_load_is_main_s_too() {
+    let r = beside_the_load(
+        "begin Row.No := 'C0'; Row.Insert(); NavApp.LoadPackageData(Database::\"LD Row\"); end;",
+        "Row.Get('C0'); Fresh(Row.SystemCreatedAt);",
+    );
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
 }
 
 #[test]

@@ -1117,22 +1117,6 @@ impl Session {
 
     /// The rows of query `def` read from the store (`query_rows`).
     fn query_rows_read(&mut self, def: &ir::Query, runtime: &[(usize, FilterExpr)]) -> Result<Vec<QueryRow>, Signal> {
-        for (i, item) in def.items.iter().enumerate() {
-            if let Some(t) = self.engine.tables[item.table].clone() {
-                let columns = def.columns.iter().filter(|c| c.item == i).filter_map(|c| c.field);
-                let conditions = item.table_filter.iter().map(|c| c.field);
-                // The two ends of each DataItemLink, of the dataitem that has the link and of the one it links to.
-                let links = def.items.iter().enumerate().flat_map(|(j, linked)| {
-                    let pairs = linked.link.iter().enumerate();
-                    pairs.flat_map(move |(k, &(own, other))| {
-                        let to = linked.link_items.get(k).copied().or(linked.parent);
-                        [(j == i).then_some(own), (to == Some(i)).then_some(other)]
-                    })
-                });
-                let read = columns.chain(conditions).chain(links.flatten());
-                self.mark_created_read(&self.cx, &t, read);
-            }
-        }
         let plan = self.query_plan(def, runtime)?;
         // The joined rows: one row of each dataitem's table.
         let mut joined: Vec<JoinedRow> = Vec::new();

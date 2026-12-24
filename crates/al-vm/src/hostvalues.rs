@@ -18,11 +18,6 @@ use al_builtins::value::Value;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
-/// How far before the run clock install code runs: 5 minutes, more than the longest install code measured (21.1 s, the
-/// corpus; 2.3 s, Microsoft's Tests-SCM with its dependencies; ADR-045 amendment 2026-12-23). The run clock starts at
-/// 12:34:56.789, so install code starts at 12:29:56.789. Longer install code moves the login on (`move_install_clock`).
-const INSTALL_LEAD_MS: i64 = 300_000;
-
 /// Day number (1 = 0001-01-01) of 1970-01-01.
 fn unix_epoch_day() -> i64 {
     i64::from(day_from_civil(1970, 1, 1))
@@ -51,52 +46,6 @@ impl Session {
         self.host.clock.now_utc_millis() + self.waited_ms
     }
 
-    /// Install code begins (`on`) or ends (`Session::set_install_scope`, its one caller): its clock and its session's login
-    /// lie [`INSTALL_LEAD_MS`] before the run clock, so the rows it writes are older than the login of the test session
-    /// (ADR-045 amendment 2026-12-23, assumption `install-row-created-at`). They lie not before midnight, so install code sees
-    /// the day of the tests, also on the real clock, and not before a stamp the data holds. At the end the clock is what it is
-    /// without the lead, or just after the install code if that ran longer than the lead (`EventStats::login_millis`).
-    pub(crate) fn move_install_clock(&mut self, on: bool) {
-        if on == self.install_scope {
-            return;
-        }
-        let now = self.now_millis();
-        let stats = &self.events.event_stats;
-        if on {
-            let since_stamp = (now - self.last_stamp - 1).max(0);
-            let lead = INSTALL_LEAD_MS.min(now.rem_euclid(MS_PER_DAY)).min(since_stamp);
-            stats.install_lead_ms.set(lead);
-            self.waited_ms -= lead;
-            // The end is not known yet: nothing older than the clock logs in after it.
-            let span = stats.install_span.get().unwrap_or((now - lead, i64::MIN));
-            stats.install_span.set(Some(span));
-        } else {
-            self.last_stamp = self.last_stamp.max(now);
-            let from = stats.install_span.get().map_or(now, |(from, _)| from);
-            stats.install_span.set(Some((from, self.last_stamp)));
-            self.waited_ms += stats.install_lead_ms.take();
-            self.start_after_last_stamp();
-        }
-    }
-
-    /// The stamp of a row `NavApp.LoadPackageData` adds in install code: the clock without the lead `lead`, after the loaded
-    /// row before. It is not a stamp of install code and moves neither its clock nor its stamps: when BC loads such a row
-    /// against the login is not measured (al-runner issue 11395), so it is answered as before the lead.
-    fn loaded_stamp_millis(&mut self, lead: i64) -> i64 {
-        let last = &self.events.event_stats.loaded_stamp;
-        let mut at = (self.now_millis() + lead).max(last.get() + 1);
-        while !crate::sqltime::holds_ms(at.rem_euclid(1000)) {
-            at += 1;
-        }
-        last.set(at);
-        at
-    }
-
-    /// The clock moves on to just after the last stamp, if it is not later.
-    pub(crate) fn start_after_last_stamp(&mut self) {
-        self.waited_ms += (self.last_stamp + 1 - self.now_millis()).max(0);
-    }
-
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
     pub fn clock_now_millis(&self) -> i64 {
         self.now_millis()
@@ -121,10 +70,6 @@ impl Session {
     /// two writes in one millisecond still tell which came last (corpus:"Test Record SystemId"/Record_Modify_AfterKeySetToAnotherRow_TargetKeepsItsOwnSystemCreatedAt,
     /// corpus:"Test xRec Stamp Fields"/XRecStamp_Modify_RecModifiedAtNotYetRestampedInOnModify compare stamps with `<>` and `>`).
     pub(crate) fn stamp_millis(&mut self) -> i64 {
-        let lead = self.events.event_stats.install_lead_ms.get();
-        if self.package_load && lead != 0 {
-            return self.loaded_stamp_millis(lead);
-        }
         let now = self.now_millis();
         let mut at = now.max(self.last_stamp + 1);
         // A stamp is a value the SQL datetime column holds as it is (1/300 s, corpus:"LT P130 Date Filters"/BT_DateTimeAndTime_MillisecondsAfterWrite, corpus:"LT P130 Date Filters"/BT_DateTimeFilter_999Milliseconds): whether the

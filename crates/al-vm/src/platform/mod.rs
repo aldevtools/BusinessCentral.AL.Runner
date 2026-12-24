@@ -96,36 +96,21 @@ pub(crate) struct EventStats {
     pub language: std::cell::Cell<i32>,
     /// What the install of an app lets the "NAV App Installed App" list show ([`InstallView`]).
     pub install_view: RefCell<InstallView>,
+    /// The start of the first and the end of the last install code the session's data comes from
+    /// (`Session::record_install_span`, `Baseline::install_span`): every row install code added is stamped in it.
+    pub install_span: std::cell::Cell<Option<(i64, i64)>>,
+    /// The tables `NavApp.LoadPackageData` added rows to in install code (its one writer); `Baseline::install_loaded`.
+    pub install_loaded: RefCell<std::collections::BTreeSet<u32>>,
     /// The value of `Session::no_client_test_session` (the test session under `--no-client`, not install code, not a page
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
-    /// How far before the run clock the session logged in, while it runs install code, else 0
-    /// (`Session::move_install_clock`, its one writer).
-    pub install_lead_ms: std::cell::Cell<i64>,
-    /// The start of the first and the end of the last install code the session's data comes from (`Session::move_install_clock`,
-    /// `Baseline::install_span`): every row install code wrote is stamped in it.
-    pub install_span: std::cell::Cell<Option<(i64, i64)>>,
-    /// The last stamp of a row `NavApp.LoadPackageData` added in install code (`Session::stamp_millis`, its one writer), 0
-    /// before the first.
-    pub loaded_stamp: std::cell::Cell<i64>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
     pub identity_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
-}
-
-impl EventStats {
-    /// The login of a session that started when the clock read `start`: before `start` while the session runs install code,
-    /// else after the install code its data comes from (ADR-045 amendment 2026-12-23).
-    pub fn login_millis(&self, start: i64) -> i64 {
-        match self.install_lead_ms.get() {
-            0 => self.install_span.get().map_or(start, |(_, end)| start.max(end + 1)),
-            lead => start - lead,
-        }
-    }
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out
@@ -764,15 +749,6 @@ impl Providers {
         Ok(self.of_installed_apps(t, kind, all))
     }
 
-    /// The session's identity with the login the code that runs now sees.
-    fn login_ident(&self) -> Ident {
-        let login_millis = self.events.login_millis(self.ident.login_millis);
-        Ident {
-            login_millis,
-            ..self.ident.clone()
-        }
-    }
-
     /// The rows of a table that is listed in full, as the test session sees them.
     fn listed_all(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         self.session_table_read(kind)?;
@@ -796,14 +772,8 @@ impl Providers {
         // Published Application follows that setting too, but the setting does not change while a session lives (it is
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
-        // So are the tables that show the login, where it is not the host's clock at the session's start.
-        let login = matches!(
-            kind,
-            Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance
-        );
-        if (login && self.events.login_millis(self.ident.login_millis) != self.ident.login_millis)
-            || kind == Virtual::NavAppInstalledApp
-                && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
+        if kind == Virtual::NavAppInstalledApp
+            && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
         {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
@@ -927,9 +897,9 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.login_ident()))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.login_ident()))],
-            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.login_ident()))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
+            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
+            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),
             Virtual::CodeunitMetadata => objects::codeunit_metadata_rows(self, t),

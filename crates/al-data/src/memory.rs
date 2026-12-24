@@ -38,7 +38,6 @@ mod row_changes_tests;
 mod source_stamps;
 #[cfg(test)]
 mod source_stamps_tests;
-mod stamp_range;
 #[cfg(test)]
 mod storage_tests;
 pub use export::ExportedTable;
@@ -216,7 +215,6 @@ pub struct MemStore {
     /// The rows that pass one set of filters, in the order of one key, for scans whose filters bound the leading
     /// fields of another key (see `alt_next`).
     alt_cache: std::cell::RefCell<alt_cache::AltCache>,
-    stamp_ranges: std::cell::RefCell<stamp_range::StampRanges>,
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
     /// Tables that have no stored rows (ADR-019).
@@ -1517,13 +1515,9 @@ impl Store for MemStore {
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
-        let sl = slot(cx, t);
-        let range = self.kept_range(&sl);
-        let added = stamp_range::row_in_range(&range, &row);
-        self.table_mut(cx, t).insert(k, row_writes::Stored::marked(row, mark));
+        table.insert(k, row_writes::Stored::marked(row, mark));
         let from = self.stamp_of(&slot(cx, t), &self.shapes);
         self.touch_shape(cx, t);
-        self.keep_range(sl, range, None, added);
         if let Some(k) = kept {
             self.carry_orders(cx, t, &k, order_carry::Change::Insert, from);
         }
@@ -1585,8 +1579,6 @@ impl Store for MemStore {
         let carry = self.has_orders(&slot(cx, t), t);
         let watch = self.accent_cols.contains_key(&t.object);
         let before = self.stamp_of(&slot(cx, t), &self.versions);
-        let range = self.kept_range(&slot(cx, t));
-        let added = stamp_range::row_in_range(&range, &row);
         let table = self.table_mut(cx, t);
         if !table.contains_key(&k) {
             return Ok(WriteOutcome::NotFound);
@@ -1617,7 +1609,6 @@ impl Store for MemStore {
             None => Vec::new(),
         };
         self.touch(cx, t);
-        self.keep_range(sl.clone(), range, old.as_ref(), added);
         if watch {
             self.note_modify(&sl, before, changed);
         }
@@ -1645,13 +1636,10 @@ impl Store for MemStore {
         }
         self.note_restored(cx, t, &Key::of(t, pk.to_vec()), "Delete", None);
         let k = Key::of(t, pk.to_vec());
-        let range = self.kept_range(&slot(cx, t));
         Ok(match self.table_mut(cx, t).remove(&k) {
             Some(old) => {
                 let from = self.stamp_of(&slot(cx, t), &self.shapes);
                 self.touch_shape(cx, t);
-                let added = vec![false; range.len()];
-                self.keep_range(slot(cx, t), range, Some(&old.row), added);
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
                 WriteOutcome::Done
             }

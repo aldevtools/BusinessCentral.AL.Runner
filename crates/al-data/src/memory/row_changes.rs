@@ -199,7 +199,6 @@ impl MemStore {
             // Caches, notes of what was held and read, and the store's set-up: no committed content.
             order_cache: _,
             alt_cache: _,
-            stamp_ranges: _,
             virtuals: _,
             backing: _,
             restored_log: _,

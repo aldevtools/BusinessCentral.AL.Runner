@@ -451,6 +451,8 @@ macro_rules! session_fields {
                     },
                 // Made from the host's identity and the engine's test data.
                 companies,
+                // Read from the host clock when the session is made.
+                login_millis,
                 // Made from the shared test-data provider, the same in every session of the run.
                 backed_companies,
             }

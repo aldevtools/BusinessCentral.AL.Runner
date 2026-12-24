@@ -112,6 +112,10 @@ impl Session {
                     r.fields[i] = Value::Guid(row.system_id);
                 }
             }
+            if self.install_scope {
+                let loaded = &self.events.event_stats.install_loaded;
+                loaded.borrow_mut().insert(object as u32);
+            }
             let used = std::mem::replace(&mut self.ret_used, true);
             let loading = std::mem::replace(&mut self.package_load, true);
             let done = self.record_op(

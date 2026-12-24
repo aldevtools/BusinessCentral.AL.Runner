@@ -1,6 +1,6 @@
-//! Install code runs 5 minutes before the run clock (ADR-045 amendment 2026-12-23), and a test may read SystemCreatedAt of
-//! the install rows of every table: the read passes assumption `install-row-created-at` (al-vm `install_rows.rs`).
-//! SystemModifiedAt and SystemRowVersion keep the refusal of ADR-046 amendment 1, A2 item d.
+//! `SystemCreatedAt` of an install row, read by a record's own field in a test session, answers a time before the Login
+//! Datetime and passes assumption `install-row-created-at` (ADR-045 amendment 2026-12-24, al-vm `install_rows.rs`).
+//! Nothing else changes: install code, its clock, the stored rows and every other reader are on the run clock.
 
 use super::install_subscriber_by_id::{app, result_of};
 use al_builtins::assumptions::Assumption;
@@ -41,22 +41,12 @@ codeunit 50310 "Clock Tests"
     [Test] procedure RunOrder() var A: Record "Row"; B: Record "Row"; begin
         A.Get(1); B.Get(2);
         if A.SystemCreatedAt > B.SystemCreatedAt then Error('first %1, second %2', A.SystemCreatedAt, B.SystemCreatedAt);
-        if B.SystemCreatedAt >= CurrentDateTime then Error('second %1, now %2', B.SystemCreatedAt, CurrentDateTime);
-    end;
-    [Test] procedure SameDay() var A: Record "Row"; begin
-        A.Get(1);
-        if DT2Date(A.SystemCreatedAt) <> Today then Error('row %1, today %2', A.SystemCreatedAt, Today);
-        if CopyStr(Format(DT2Time(A.SystemCreatedAt), 0, 9), 1, 8) <> '12:29:56' then Error('row %1', Format(A.SystemCreatedAt, 0, 9));
-        if CopyStr(Format(Time, 0, 9), 1, 8) <> '12:34:56' then Error('test %1', Format(Time, 0, 9));
+        if CurrentDateTime - B.SystemCreatedAt < 300000 then Error('second %1, now %2', B.SystemCreatedAt, CurrentDateTime);
     end;
     [Test] procedure OtherField() var A: Record "Row"; begin A.Get(1); end;
     [Test] procedure ThroughRef() var A: RecordRef; D: DateTime; begin
-        A.Open(50300); A.FindFirst(); D := A.Field(A.SystemCreatedAtNo).Value; if D >= CurrentDateTime then Error('later');
+        A.Open(50300); A.FindFirst(); D := A.Field(A.SystemCreatedAtNo).Value;
     end;
-    [Test] procedure Filtered() var A: Record "Row"; begin
-        A.SetFilter(SystemCreatedAt, '<%1', CurrentDateTime); if A.Count <> 2 then Error('%1 rows', A.Count);
-    end;
-    [Test] procedure Sorted() var A: Record "Row"; begin A.SetCurrentKey(SystemCreatedAt); A.FindFirst(); end;
     [Test] procedure Modified() var A: Record "Row"; begin A.Get(1); if A.SystemModifiedAt > CurrentDateTime then Error('later'); end;
     [Test] procedure Version() var A: Record "Row"; begin A.Get(1); if A.SystemRowVersion = 0 then Error('none'); end;
 }}
@@ -69,6 +59,11 @@ fn passes_marked(r: &TestResult) {
     assert_eq!(r.assumptions, vec![Assumption::InstallRowCreatedAt], "{}", r.test);
 }
 
+fn passes_clean(r: &TestResult) {
+    assert_eq!(r.outcome, Outcome::Pass, "{}", r.test);
+    assert_eq!(r.assumptions, vec![], "{}", r.test);
+}
+
 fn refused(r: &TestResult, field: &str) {
     match &r.outcome {
         Outcome::NotRun(why) if why.contains(&format!("{field} of a row of Row that install code wrote")) => {}
@@ -76,44 +71,240 @@ fn refused(r: &TestResult, field: &str) {
     }
 }
 
-#[test]
-fn created_at_of_rows_two_routines_add_with_a_checked_insert_is_served_and_marked() {
-    passes_marked(&with(CHECKED, CHECKED, "", "RunOrder"));
-    passes_marked(&with(CHECKED, CHECKED, "", "ThroughRef"));
+/// An app with one install routine, which keeps what its own clock and stamps read in the row it adds. `Fresh` is a time of
+/// the run clock (less than a minute old), `Shifted` one a shifted read answers (5 minutes or more before now).
+const ONE: &str = r#"
+table 50400 "Kept"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; At; DateTime) { }
+        field(3; Tm; Time) { }
+        field(4; Txt; Text[50]) { }
+        field(5; Seen; DateTime) { }
+        field(6; Body; Blob) { }
+    }
+    keys { key(PK; Id) { } }
+}
+codeunit 50401 "Keeper"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var R: Record "Kept"; begin
+        R.Id := 1; R.At := CurrentDateTime; R.Tm := Time; R.Txt := Format(CurrentDateTime, 0, 9);
+        if R.Insert() then;
+        R.Get(1); R.Seen := R.SystemCreatedAt; R.Modify();
+    end;
+}
+query 50402 "Stamps" { elements { dataitem(R; "Kept") { column(Created; SystemCreatedAt) { } } } }
+table 50403 "Head"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Latest; DateTime) { FieldClass = FlowField; CalcFormula = max("Kept".SystemCreatedAt); }
+    }
+    keys { key(PK; Id) { } }
+}
+page 50404 "Kept Card" { PageType = Card; SourceTable = "Kept"; layout { area(Content) { field(Created; Rec.SystemCreatedAt) { } } } }
+xmlport 50405 "Kept Out" { schema { textelement(Root) { tableelement(R; "Kept") { fieldelement(Created; R.SystemCreatedAt) { } } } } }
+codeunit 50406 "Kept Tests"
+{
+    Subtype = Test;
+    local procedure Fresh(D: DateTime) begin
+        if (D = 0DT) or (CurrentDateTime - D >= 60000) then Error('not on the run clock: %1, now %2', D, CurrentDateTime);
+    end;
+    local procedure Shifted(D: DateTime) begin
+        if (D = 0DT) or (CurrentDateTime - D < 300000) then Error('not shifted: %1, now %2', D, CurrentDateTime);
+    end;
+    [Test] procedure FieldFilterRef() var R: Record "Kept"; F: Record "Kept"; Ref: RecordRef; Read: DateTime; Stored: DateTime; begin
+        R.Get(1); Read := R.SystemCreatedAt; Shifted(Read);
+        F.SetRange(SystemCreatedAt, Read); if F.Count <> 0 then Error('the filter reads the stored stamp');
+        Ref.Open(50400); Ref.FindFirst(); Stored := Ref.Field(Ref.SystemCreatedAtNo).Value; Fresh(Stored);
+        F.SetRange(SystemCreatedAt, Stored); if F.Count <> 1 then Error('filter %1', F.Count);
+    end;
+    [Test] procedure InstallValues() var R: Record "Kept"; begin
+        R.Get(1); Fresh(R.At); Fresh(R.Seen);
+        if Time - R.Tm >= 60000 then Error('time %1', R.Tm);
+    end;
+    [Test] procedure Copies() var R: Record "Kept"; D: DateTime; begin
+        R.Get(1); Evaluate(D, R.Txt, 9); Fresh(D); Fresh(CreateDateTime(Today, R.Tm));
+    end;
+    [Test] procedure Sorted() var R: Record "Kept"; begin R.SetCurrentKey(SystemCreatedAt); R.FindFirst(); Fresh(R.At); end;
+    [Test] procedure Filtered() var R: Record "Kept"; begin R.SetFilter(SystemCreatedAt, '>%1', CurrentDateTime - 60000); if R.Count <> 1 then Error('%1', R.Count); end;
+    [Test] procedure Tested() var R: Record "Kept"; begin R.Get(1); R.TestField(SystemCreatedAt); end;
+    [Test] procedure Ref() var Ref: RecordRef; begin Ref.Open(50400); Ref.FindFirst(); Fresh(Ref.Field(Ref.SystemCreatedAtNo).Value); end;
+    [Test] procedure Queried() var Q: Query "Stamps"; begin Q.Open(); Q.Read(); Fresh(Q.Created); end;
+    [Test] procedure Summed() var H: Record "Head"; begin H.Id := 1; H.Insert(); H.CalcFields(Latest); Fresh(H.Latest); end;
+    [Test] procedure Paged() var P: TestPage "Kept Card"; begin P.OpenView(); Fresh(P.Created.AsDateTime()); end;
+    [Test] procedure Exported() var R: Record "Kept"; O: OutStream; I: InStream; Line: Text; All: Text; D: DateTime; begin
+        R.Get(1); R.Body.CreateOutStream(O); Xmlport.Export(50405, O); R.Body.CreateInStream(I);
+        while not I.EOS do begin I.ReadText(Line); All += Line; end;
+        All := CopyStr(All, StrPos(All, '<Created>') + 9);
+        Evaluate(D, CopyStr(All, 1, StrPos(All, '<') - 1)); Fresh(D);
+    end;
+    [Test] procedure Changed() var R: Record "Kept"; begin R.Get(1); R.At := 0DT; R.Modify(); R.Get(1); Fresh(R.SystemCreatedAt); end;
+    [Test] procedure Temporary() var R: Record "Kept"; T: Record "Kept" temporary; begin
+        R.Get(1); T := R; T.Insert(); T.Get(1); Fresh(T.SystemCreatedAt);
+    end;
+    [Test] procedure ModifiedAt() var R: Record "Kept"; begin R.Get(1); Fresh(R.SystemModifiedAt); end;
+    [Test] procedure Added() var R: Record "Kept"; begin R.Id := 9; R.Insert(); R.Get(9); Fresh(R.SystemCreatedAt); end;
+}
+"#;
+
+fn one(test: &str) -> TestResult {
+    result_of(
+        vec![app("test", &[], ONE.into())],
+        vec![al_sema::AppKind::Workspace],
+        test,
+    )
 }
 
-/// A RecordRef write that adds no row, and a CopyRows or a RecordRef insert into another table, add no row to it.
+/// The record's own field read is shifted and marked; a filter and FieldRef.Value of the same row read the stored stamp
+/// (the limit the assumption entry names).
 #[test]
-fn created_at_is_served_when_a_routine_adds_rows_to_other_tables_in_other_ways() {
-    for more in [
-        "Ref.GetTable(R); if Ref.Modify() then;",
-        "Ref.Open(50306); Ref.Field(1).Value := 1; if Ref.Insert() then;",
-        "DT.SetTables(Database::Source, Database::Copied); DT.AddFieldValue(1, 1); DT.CopyRows();",
+fn the_field_read_is_shifted_and_marked_and_filter_and_fieldref_read_the_stored_stamp() {
+    passes_marked(&one("FieldFilterRef"));
+}
+
+#[test]
+fn install_code_reads_its_own_clock_and_stamps_as_on_main() {
+    passes_clean(&one("InstallValues"));
+}
+
+#[test]
+fn a_time_or_text_copy_of_the_install_clock_is_main_s_value_and_clean() {
+    passes_clean(&one("Copies"));
+}
+
+#[test]
+fn the_other_readers_of_the_stamp_answer_as_on_main_and_carry_no_mark() {
+    for test in [
+        "Sorted", "Filtered", "Tested", "Ref", "Queried", "Summed", "Paged", "Exported", "Added",
     ] {
-        passes_marked(&with(&format!("{CHECKED} {more}"), CHECKED, "", "RunOrder"));
+        passes_clean(&one(test));
     }
 }
 
 #[test]
-fn install_code_runs_five_minutes_before_the_tests_on_the_same_day() {
-    passes_marked(&with(CHECKED, CHECKED, "", "SameDay"));
+fn created_at_of_a_row_the_test_modified_is_main_s() {
+    passes_clean(&one("Changed"));
 }
 
-/// A find or count filtered or sorted on the stamp reads it too.
 #[test]
-fn a_record_filtered_or_sorted_on_the_stamp_is_marked() {
-    passes_marked(&with(CHECKED, CHECKED, "", "Filtered"));
-    passes_marked(&with(CHECKED, CHECKED, "", "Sorted"));
+fn created_at_of_a_temporary_copy_is_main_s() {
+    passes_clean(&one("Temporary"));
+}
+
+#[test]
+fn modified_at_of_an_install_row_is_main_s() {
+    passes_clean(&one("ModifiedAt"));
+}
+
+/// Two routines: a row of each, a Login Datetime read from Active Session.
+const LOGIN: &str = r#"
+table 50410 "Logged" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50411 "Log One" { Subtype = Install; trigger OnInstallAppPerCompany() var R: Record "Logged"; begin R.Id := 1; if R.Insert() then; end; }
+codeunit 50412 "Log Two" { Subtype = Install; trigger OnInstallAppPerCompany() var R: Record "Logged"; begin R.Id := 2; if R.Insert() then; end; }
+codeunit 50413 "Login Tests"
+{
+    Subtype = Test;
+    local procedure Before() var A: Record "Logged"; B: Record "Logged"; S: Record "Active Session"; begin
+        A.Get(1); B.Get(2); S.Get(ServiceInstanceId(), SessionId());
+        if A.SystemCreatedAt > B.SystemCreatedAt then Error('order %1 %2', A.SystemCreatedAt, B.SystemCreatedAt);
+        if S."Login Datetime" - B.SystemCreatedAt < 300000 then Error('row %1, login %2', B.SystemCreatedAt, S."Login Datetime");
+    end;
+    [Test] procedure BeforeLogin() begin Before(); Sleep(90000000); end;
+}
+codeunit 50414 "Later Login Tests"
+{
+    Subtype = Test;
+    [Test] procedure BeforeLaterLogin() var A: Record "Logged"; S: Record "Active Session"; begin
+        A.Get(2); S.Get(ServiceInstanceId(), SessionId());
+        if S."Login Datetime" - A.SystemCreatedAt < 300000 then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
+    end;
+}
+"#;
+
+#[test]
+fn created_at_of_an_install_row_is_five_minutes_or_more_before_the_login() {
+    passes_marked(&result_with_platform(LOGIN, "BeforeLogin"));
+}
+
+#[test]
+fn install_code_longer_than_the_lead_is_older_than_the_login() {
+    let long = LOGIN.replace(
+        "R.Id := 1; if R.Insert() then;",
+        "R.Id := 1; if R.Insert() then; Sleep(46800000);",
+    );
+    assert_ne!(long, LOGIN);
+    passes_marked(&result_with_platform(&long, "BeforeLogin"));
+}
+
+#[test]
+fn each_codeunit_of_a_run_sees_the_install_rows_before_its_own_login() {
+    let today = run_clock_start(SystemClock::wall());
+    for start in [today, today - 86_400_000] {
+        let opts = RunOptions {
+            run_clock: Some(RunClock::At(start)),
+            ..Default::default()
+        };
+        let rt = CorpusRuntime::try_run_suites_with(
+            platform_apps(LOGIN),
+            vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+            &[Manifest::default(), Manifest::default()],
+            &Default::default(),
+            None,
+            Default::default(),
+            &[SuiteRun::everything()],
+            &opts,
+        )
+        .expect("runs");
+        for test in ["BeforeLogin", "BeforeLaterLogin"] {
+            passes_marked(rt.results().iter().find(|t| t.test == test).expect("the test ran"));
+        }
+    }
+}
+
+/// The result of `test` of the app `src`, with the platform `System` app, which declares `Active Session`.
+fn result_with_platform(src: &str, test: &str) -> TestResult {
+    result_of(
+        platform_apps(src),
+        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
+        test,
+    )
+}
+
+fn platform_apps(src: &str) -> Vec<al_sema::workspace::AppSource> {
+    let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).expect("System.app"))
+        .expect("System.app reads")
+        .1;
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    vec![
+        app("test", &[platform], src.into()),
+        al_sema::workspace::AppSource {
+            id: platform.into(),
+            name: "System".into(),
+            dependencies: vec![],
+            files: system,
+        },
+    ]
+}
+
+#[test]
+fn created_at_of_rows_two_routines_add_with_a_checked_insert_is_served_and_marked() {
+    passes_marked(&with(CHECKED, CHECKED, "", "RunOrder"));
 }
 
 #[test]
 fn a_test_that_does_not_read_the_stamp_is_a_clean_pass() {
-    let r = with(CHECKED, CHECKED, "", "OtherField");
-    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+    passes_clean(&with(CHECKED, CHECKED, "", "OtherField"));
 }
 
+/// FieldRef.Value and the other two fields of the same rows stay as on main: refused where two routines write the table.
 #[test]
-fn the_other_two_fields_of_the_same_rows_stay_refused() {
+fn the_other_readers_and_fields_of_a_table_two_routines_write_stay_refused() {
+    refused(&with(CHECKED, CHECKED, "", "ThroughRef"), "SystemCreatedAt");
     refused(&with(CHECKED, CHECKED, "", "Modified"), "SystemModifiedAt");
     refused(&with(CHECKED, CHECKED, "", "Version"), "SystemRowVersion");
 }
@@ -228,252 +419,4 @@ codeunit 50308 "Opens"
         passes_marked(&run("Row"));
         passes_marked(&run("Source"));
     }
-}
-
-/// Table Row with one install routine, which adds row 1 and stores the Today it saw.
-const ONE_ROUTINE: &str = r#"
-table 50300 "Row" { fields { field(1; Id; Integer) { } field(2; Day; Date) { } } keys { key(PK; Id) { } } }
-codeunit 50301 "First"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany() var R: Record "Row"; begin R.Id := 1; R.Day := Today; if R.Insert() then; end;
-}
-codeunit 50310 "Clock Tests"
-{
-    Subtype = Test;
-    [Test] procedure Sorted() var A: Record "Row"; begin
-        A.SetCurrentKey(SystemCreatedAt); A.FindFirst();
-        if A.SystemCreatedAt > CurrentDateTime then Error('later');
-    end;
-    [Test] procedure BeforeLogin() var A: Record "Row"; S: Record "Active Session"; begin
-        A.FindLast(); S.Get(ServiceInstanceId(), SessionId());
-        if A.SystemCreatedAt >= S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
-    end;
-    [Test] procedure AfterLogin() var A: Record "Row"; S: Record "Active Session"; begin
-        S.Get(ServiceInstanceId(), SessionId());
-        if S."Login Datetime" > CurrentDateTime then Error('login %1, now %2', S."Login Datetime", CurrentDateTime);
-        A.Id := 9; A.Insert();
-        if A.SystemCreatedAt <= S."Login Datetime" then Error('row %1, login %2', A.SystemCreatedAt, S."Login Datetime");
-        if A.SystemCreatedAt > CurrentDateTime then Error('row %1, now %2', A.SystemCreatedAt, CurrentDateTime);
-    end;
-    [Test] procedure InstallDay() var A: Record "Row"; begin
-        A.Get(1); if A.Day <> Today then Error('install %1, today %2', A.Day, Today);
-    end;
-}
-"#;
-
-/// The result of `test` of the app of [`ONE_ROUTINE`].
-fn one_routine(test: &str) -> TestResult {
-    result_with_platform(ONE_ROUTINE, test)
-}
-
-/// The result of `test` of the app `src`, with the platform `System` app, which declares `Active Session`.
-fn result_with_platform(src: &str, test: &str) -> TestResult {
-    let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).expect("System.app"))
-        .expect("System.app reads")
-        .1;
-    let platform = al_sema::workspace::PLATFORM_APP_ID;
-    let apps = vec![
-        app("test", &[platform], src.into()),
-        al_sema::workspace::AppSource {
-            id: platform.into(),
-            name: "System".into(),
-            dependencies: vec![],
-            files: system,
-        },
-    ];
-    result_of(
-        apps,
-        vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
-        test,
-    )
-}
-
-/// How many install routines the app has does not matter: the mark follows the stamp.
-#[test]
-fn a_sort_on_the_stamp_of_a_one_routine_table_is_marked() {
-    passes_marked(&one_routine("Sorted"));
-}
-
-/// The result of a test with the body `body` (variables: A of table Row, T temporary, Q of query Joined).
-fn body(body: &str) -> TestResult {
-    let more = format!(
-        r#"
-table 50314 "Free" {{ fields {{ field(1; Id; Integer) {{ }} field(2; At; DateTime) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
-query 50315 "Filtered" {{ elements {{ dataitem(R; "Row") {{ DataItemTableFilter = SystemCreatedAt = filter(<> ''); column(Id; Id) {{ }} }} }} }}
-query 50316 "Linked" {{ elements {{ dataitem(F; "Free") {{ column(FreeId; Id) {{ }}
-    dataitem(R; "Row") {{ DataItemLink = SystemCreatedAt = F.At; column(Id; Id) {{ }} }} }} }} }}
-query 50317 "Up" {{ elements {{ dataitem(R; "Row") {{ column(Id; Id) {{ }}
-    dataitem(F; "Free") {{ DataItemLink = At = R.SystemCreatedAt; column(FreeId; Id) {{ }} }} }} }} }}
-codeunit 50318 "Body Tests"
-{{
-    Subtype = Test;
-    [Test] procedure Body() var A: Record "Row"; T: Record "Row" temporary; F: Record "Free"; Q1: Query "Filtered"; Q2: Query "Linked"; Q3: Query "Up"; begin {body} end;
-}}
-"#
-    );
-    with(CHECKED, CHECKED, &more, "Body")
-}
-
-/// The stamp tells who wrote the row: also in a temporary copy, and after the test changed the row.
-#[test]
-fn the_stamp_of_a_copied_or_changed_install_row_is_marked() {
-    for read in [
-        "A.Get(1); T := A; T.Insert(); T.Get(1); if T.SystemCreatedAt = 0DT then Error('blank');",
-        "A.Get(1); T := A; T.Insert(); T.SetCurrentKey(SystemCreatedAt); T.FindFirst();",
-        "A.Get(1); T := A; T.Insert(); T.SetFilter(SystemCreatedAt, '<>%1', 0DT); if T.Count = 0 then Error('none');",
-        "A.Get(1); A.Login := CurrentDateTime; A.Modify(); A.Get(1); if A.SystemCreatedAt = 0DT then Error('blank');",
-        "A.Get(1); A.Login := CurrentDateTime; A.Modify(); A.SetCurrentKey(SystemCreatedAt); A.FindFirst();",
-    ] {
-        passes_marked(&body(read));
-    }
-}
-
-/// Rows of the test in the same table, or in another one, have stamps of the test.
-#[test]
-fn the_stamp_of_a_row_the_test_added_is_a_clean_pass() {
-    for read in [
-        "A.Id := 9; A.Insert(); A.Get(9); if A.SystemCreatedAt = 0DT then Error('blank');",
-        "A.DeleteAll(); A.Id := 9; A.Insert(); A.SetCurrentKey(SystemCreatedAt); A.FindFirst();",
-        "F.Id := 9; F.Insert(); F.SetCurrentKey(SystemCreatedAt); F.FindFirst(); if F.Next() <> 0 then Error('two');",
-    ] {
-        let r = body(read);
-        assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]), "{read}");
-    }
-}
-
-#[test]
-fn a_query_filtered_or_linked_on_the_stamp_is_marked() {
-    for read in [
-        "Q1.Open(); if Q1.Read() then;",
-        "Q2.Open(); if Q2.Read() then;",
-        "Q3.Open(); if Q3.Read() then;",
-    ] {
-        passes_marked(&body(read));
-    }
-}
-
-/// The row is older than the login only because install code ran before the run clock.
-#[test]
-fn a_stamp_compared_with_the_login_is_marked_also_with_one_routine() {
-    passes_marked(&one_routine("BeforeLogin"));
-}
-
-/// Install code that takes longer than its lead (here 13 hours) ends before the login all the same: the login and the clock
-/// of the tests move on (ADR-045 amendment 2026-12-23, condition 1).
-#[test]
-fn install_code_longer_than_the_lead_is_older_than_the_login() {
-    let long = ONE_ROUTINE.replace(
-        "if R.Insert() then; end;",
-        "if R.Insert() then; Sleep(46800000); R.Id := 2; if R.Insert() then; end;",
-    );
-    assert_ne!(long, ONE_ROUTINE);
-    for test in ["BeforeLogin", "AfterLogin"] {
-        assert_eq!(result_with_platform(&long, test).outcome, Outcome::Pass, "{test}");
-    }
-}
-
-/// The run clock at 00:02:56: the lead stops at midnight, so install code and the test read the same Today.
-#[test]
-fn install_code_just_after_midnight_reads_the_day_of_the_tests() {
-    let start = run_clock_start(SystemClock::wall()) - 752 * 60_000;
-    let opts = RunOptions {
-        run_clock: Some(RunClock::At(start)),
-        ..Default::default()
-    };
-    let rt = CorpusRuntime::try_run_suites_with(
-        vec![app("test", &[], ONE_ROUTINE.into())],
-        vec![al_sema::AppKind::Workspace],
-        &[Manifest::default()],
-        &Default::default(),
-        None,
-        Default::default(),
-        &[SuiteRun::everything()],
-        &opts,
-    )
-    .expect("runs");
-    let r = rt
-        .results()
-        .iter()
-        .find(|t| t.test == "InstallDay")
-        .expect("the test ran");
-    assert_eq!(r.outcome, Outcome::Pass);
-}
-
-/// A query column and a FlowField give the stamps without a row read.
-#[test]
-fn a_query_and_a_flowfield_over_the_stamps_are_marked() {
-    let more = r#"
-query 50311 "Stamps" { elements { dataitem(R; "Row") { column(Id; Id) { } column(Created; SystemCreatedAt) { } } } }
-table 50312 "Head"
-{
-    fields
-    {
-        field(1; Id; Integer) { }
-        field(2; Last; DateTime) { FieldClass = FlowField; CalcFormula = max("Row".SystemCreatedAt); }
-    }
-    keys { key(PK; Id) { } }
-}
-codeunit 50313 "Indirect"
-{
-    Subtype = Test;
-    [Test] procedure Queried() var Q: Query "Stamps"; begin
-        Q.Open(); if not Q.Read() then Error('no row'); if Q.Created = 0DT then Error('blank');
-    end;
-    [Test] procedure Summed() var H: Record "Head"; begin
-        H.Id := 1; H.Insert(); H.CalcFields(Last); if H.Last = 0DT then Error('blank');
-    end;
-}
-"#;
-    passes_marked(&with(CHECKED, CHECKED, more, "Queried"));
-    passes_marked(&with(CHECKED, CHECKED, more, "Summed"));
-}
-
-/// An app with one install routine, which fills the field At of table "Stamped" with CurrentDateTime.
-const STAMPED: &str = r#"
-table 50320 "Stamped" { fields { field(1; Id; Integer) { } field(2; At; DateTime) { } } keys { key(PK; Id) { } } }
-table 50323 "Head" { fields { field(1; Id; Integer) { }
-    field(2; Latest; DateTime) { FieldClass = FlowField; CalcFormula = max("Stamped".At); } } keys { key(PK; Id) { } } }
-codeunit 50321 "Stamper"
-{
-    Subtype = Install;
-    trigger OnInstallAppPerCompany() var S: Record "Stamped"; H: Record "Head"; begin S.Id := 1; S.At := CurrentDateTime; S.Insert(); H.Id := 1; H.Insert(); end;
-}
-query 50324 "Ats" { elements { dataitem(S; "Stamped") { column(At; At) { } } } }
-codeunit 50322 "Stamped Tests"
-{
-    Subtype = Test;
-    [Test] procedure ModifiedAt() var S: Record "Stamped"; begin S.Get(1); if S.SystemModifiedAt >= CurrentDateTime then Error('later'); end;
-    [Test] procedure ModifiedAtByFilter() var S: Record "Stamped"; begin S.SetFilter(SystemModifiedAt, '<%1', CurrentDateTime); if S.Count <> 1 then Error('%1', S.Count); end;
-    [Test] procedure Filled() var S: Record "Stamped"; begin S.Get(1); if S.At >= CurrentDateTime then Error('later'); end;
-    [Test] procedure FilledByFilter() var S: Record "Stamped"; begin S.SetFilter(At, '<%1', CurrentDateTime); if S.Count <> 1 then Error('%1', S.Count); end;
-    [Test] procedure FilledBySort() var S: Record "Stamped"; begin S.SetCurrentKey(At); S.FindFirst(); end;
-    [Test] procedure FilledByQuery() var Q: Query "Ats"; begin Q.Open(); Q.Read(); if Q.At >= CurrentDateTime then Error('later'); end;
-    [Test] procedure FilledByFlowField() var H: Record "Head"; begin H.Get(1); H.CalcFields(Latest); if H.Latest >= CurrentDateTime then Error('later'); end;
-    [Test] procedure OtherField() var S: Record "Stamped"; begin S.Get(1); if S.Id <> 1 then Error('id'); end;
-}
-"#;
-
-fn stamped(test: &str) -> TestResult {
-    let apps = vec![app("test", &[], STAMPED.to_string())];
-    result_of(apps, vec![al_sema::AppKind::Workspace], test)
-}
-
-/// The mark follows the value: every DateTime of the install clock that a test reads from a field.
-#[test]
-fn a_datetime_of_the_install_clock_is_marked_in_every_field_and_reader() {
-    for test in [
-        "ModifiedAt",
-        "ModifiedAtByFilter",
-        "Filled",
-        "FilledByFilter",
-        "FilledBySort",
-        "FilledByQuery",
-        "FilledByFlowField",
-    ] {
-        passes_marked(&stamped(test));
-    }
-    let other = stamped("OtherField");
-    assert_eq!(other.outcome, Outcome::Pass);
-    assert_eq!(other.assumptions, vec![]);
 }
