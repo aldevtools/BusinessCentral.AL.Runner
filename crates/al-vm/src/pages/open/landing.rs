@@ -209,6 +209,8 @@ impl Session {
                 // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
                 // (`first_row_which.rs`).
                 "=>"
+            } else if self.action_dialog_asks_equals(st)? {
+                "="
             } else {
                 "=><"
             }

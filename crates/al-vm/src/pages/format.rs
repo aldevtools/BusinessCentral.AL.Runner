@@ -30,8 +30,11 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
-        if let Some(held) = Self::deferred_value_read(st, idx).or_else(|| Self::held_dialog_control(st, idx)) {
+        if let Some(held) = Self::deferred_value_read(st, idx) {
             return Ok(held);
+        }
+        if let Some(blank) = self.held_dialog_control(st, idx)? {
+            return Ok(blank);
         }
         let engine = self.engine();
         // A page variable, or an element of a page array variable (`Control::array_element`), which shows as a plain page
@@ -1587,7 +1590,9 @@ impl Session {
         let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
-            (s.cursor, s.draft || s.mode == PageMode::New)
+            // A held dialog shows no row (`dialog_open.rs`, cells Try_Link_Err, Try_Link_Get).
+            let cursor = if s.held_dialog { Cursor::None } else { s.cursor };
+            (cursor, s.draft || s.mode == PageMode::New)
         };
         if cursor == Cursor::None {
             return Ok(base);

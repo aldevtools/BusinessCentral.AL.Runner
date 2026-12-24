@@ -183,6 +183,11 @@ impl Session {
                 create_shown_row = true;
                 first_row
             }
+            // An action's dialog opens editable whatever its RunPageMode (`dialog_open.rs`, cells E_*_View*).
+            _ if mode == PageMode::View && self.is_source_dialog(&target_state) && !self.is_list(&target_state) => {
+                assume(Assumption::OpenNewDialogFirstRow);
+                PageMode::Edit
+            }
             _ => mode,
         };
         let record = self.run_object_record(st, &target_state, ro, mode)?;
@@ -431,7 +436,7 @@ impl Session {
         // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations, a Card with RunPageOnRec
         // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
-        if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target))) {
+        if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target) && !self.is_source_dialog(target))) {
             return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
         }
         if target_view {
@@ -462,7 +467,11 @@ impl Session {
             }
             let mut pk = table.primary_key(&host_rec.borrow().fields);
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
+            let stored = matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true));
+            // A dialog opens over a host without a row as over no handed record (cells *_OnRecEmpty_*, E_Empty_*Rec_*).
+            if !stored && self.is_source_dialog(target) {
+                assume(Assumption::OpenNewDialogFirstRow);
+            } else if !stored {
                 return unsupported("RunPageOnRec from a host row that is not stored (not pinned)");
             }
         }

@@ -8,7 +8,6 @@
 //!   (OnNewRecord raised `Dialog`, the open returned ok, the error is the last error).
 //! - `facts`, `LANDINGS`: how often BC runs the landing for a page; `main_runs`: what main ran, so a shape no cell measured
 //!   keeps main's count (`measured`).
-use super::dialog_open::HeldControls;
 use super::open::{Landing, RepeaterLine};
 use super::*;
 
@@ -139,7 +138,7 @@ impl Session {
             return Ok(served.is_some());
         }
         let held = match f.kind {
-            Kind::Dialog => self.land_blank_dialog_record(st, cause)?,
+            Kind::Dialog => self.land_blank_dialog_record(st)?,
             _ => self.land_blank_record(st, cause, served.is_some() && measured)?,
         };
         if runs == 1 || held {
@@ -279,15 +278,10 @@ impl Session {
     }
 
     /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
-    fn land_blank_dialog_record(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
+    fn land_blank_dialog_record(&mut self, st: &St) -> Result<bool, Signal> {
         self.pages.failed_trigger = None;
-        let shown = self.dialog_controls_when_held(st, false)?;
         match self.land_on_new_line_staged(st, false) {
-            Ok(landing) => {
-                let held = self.dialog_landing_error(st, cause, landing)?;
-                st.borrow_mut().held_controls = if held { shown } else { HeldControls::Live };
-                Ok(held)
-            }
+            Ok(landing) => self.dialog_landing_error(st, landing),
             Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
         }
     }
