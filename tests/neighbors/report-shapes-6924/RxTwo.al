@@ -276,6 +276,42 @@ codeunit 98784 "RX Two Tests"
     end;
 
     [Test]
+    procedure RdlcWord_Html_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two RdlcWord", ReportFormat::Html);
+    end;
+
+    [Test]
+    procedure WordRdlc_Excel_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two WordRdlc", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure WordOnly_Excel_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two WordOnly", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure RenderRdlc_Html_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two RenderRdlc", ReportFormat::Html);
+    end;
+
+    [Test]
+    procedure RenderWord_Excel_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two RenderWord", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure Partner_Html_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two Partner", ReportFormat::Html);
+    end;
+
+    [Test]
     procedure RdlcWord_Xml_ColumnError()
     begin
         ColumnError(Report::"RX Two RdlcWord", ReportFormat::Xml);
@@ -300,12 +336,6 @@ codeunit 98784 "RX Two Tests"
     end;
 
     [Test]
-    procedure RdlcWord_Html_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two RdlcWord", ReportFormat::Html);
-    end;
-
-    [Test]
     procedure WordRdlc_Xml_ColumnError()
     begin
         ColumnError(Report::"RX Two WordRdlc", ReportFormat::Xml);
@@ -315,12 +345,6 @@ codeunit 98784 "RX Two Tests"
     procedure WordRdlc_Pdf_ColumnError()
     begin
         ColumnError(Report::"RX Two WordRdlc", ReportFormat::Pdf);
-    end;
-
-    [Test]
-    procedure WordRdlc_Excel_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two WordRdlc", ReportFormat::Excel);
     end;
 
     [Test]
@@ -342,30 +366,6 @@ codeunit 98784 "RX Two Tests"
     end;
 
     [Test]
-    procedure BothNoDefault_Pdf_ColumnError()
-    begin
-        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Pdf);
-    end;
-
-    [Test]
-    procedure BothNoDefault_Excel_ColumnError()
-    begin
-        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Excel);
-    end;
-
-    [Test]
-    procedure BothNoDefault_Word_ColumnError()
-    begin
-        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Word);
-    end;
-
-    [Test]
-    procedure BothNoDefault_Html_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two BothNoDefault", ReportFormat::Html);
-    end;
-
-    [Test]
     procedure WordOnly_Xml_ColumnError()
     begin
         ColumnError(Report::"RX Two WordOnly", ReportFormat::Xml);
@@ -375,12 +375,6 @@ codeunit 98784 "RX Two Tests"
     procedure WordOnly_Pdf_ColumnError()
     begin
         ColumnError(Report::"RX Two WordOnly", ReportFormat::Pdf);
-    end;
-
-    [Test]
-    procedure WordOnly_Excel_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two WordOnly", ReportFormat::Excel);
     end;
 
     [Test]
@@ -420,12 +414,6 @@ codeunit 98784 "RX Two Tests"
     end;
 
     [Test]
-    procedure RenderRdlc_Html_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two RenderRdlc", ReportFormat::Html);
-    end;
-
-    [Test]
     procedure RenderWord_Xml_ColumnError()
     begin
         ColumnError(Report::"RX Two RenderWord", ReportFormat::Xml);
@@ -435,12 +423,6 @@ codeunit 98784 "RX Two Tests"
     procedure RenderWord_Pdf_ColumnError()
     begin
         ColumnError(Report::"RX Two RenderWord", ReportFormat::Pdf);
-    end;
-
-    [Test]
-    procedure RenderWord_Excel_UnsupportedFormat()
-    begin
-        Unsupported(Report::"RX Two RenderWord", ReportFormat::Excel);
     end;
 
     [Test]
@@ -479,9 +461,28 @@ codeunit 98784 "RX Two Tests"
         ColumnError(Report::"RX Two Partner", ReportFormat::Word);
     end;
 
+    // Refused by the save table, as on main: BC takes the RDLC layout of a report with both layouts and no default.
     [Test]
-    procedure Partner_Html_UnsupportedFormat()
+    procedure BothNoDefault_Pdf_ColumnError()
     begin
-        Unsupported(Report::"RX Two Partner", ReportFormat::Html);
+        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Pdf);
+    end;
+
+    [Test]
+    procedure BothNoDefault_Excel_ColumnError()
+    begin
+        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Excel);
+    end;
+
+    [Test]
+    procedure BothNoDefault_Word_ColumnError()
+    begin
+        ColumnError(Report::"RX Two BothNoDefault", ReportFormat::Word);
+    end;
+
+    [Test]
+    procedure BothNoDefault_Html_UnsupportedFormat()
+    begin
+        Unsupported(Report::"RX Two BothNoDefault", ReportFormat::Html);
     end;
 }
