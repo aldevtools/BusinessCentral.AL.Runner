@@ -40,14 +40,8 @@ OVR Cells Filters::da_text_fr_setrange_v	ASSUMED ran-after-refused-step,translat
 OVR Cells Filters::da_text_setfilter_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Filters::da_text_setrange_frvalue	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Filters::da_text_setrange_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text,xliff-captionml-without-unit corpus PR 2594
-OVR Cells Filters::en_code_setrange_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Filters::en_fr_setfilter_range_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Filters::en_rec_setfilter_range_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Filters::en_text_fr_setfilter_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Filters::en_text_fr_setrange_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Filters::en_text_setfilter_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Filters::en_text_setrange_frvalue	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Filters::en_text_setrange_v	ASSUMED ran-after-refused-step,translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_first_assign_text	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells First::da_first_format	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Cells First::da_first_rec_setrange_const	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
@@ -87,11 +81,6 @@ OVR Cells Readers::en_assign_text	PINNED corpus:"LT DK Tests"/OptionFieldFormats
 OVR Cells Readers::en_assign_text3	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Cells Readers::en_assign_text30	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Cells Readers::en_code_param	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
-OVR Cells Readers::en_exit_frvalue	ASSUMED fieldref-value-exit-into-text corpus PR 2594
-OVR Cells Readers::en_fr_validate_text_frvalue	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Readers::en_fr_validate_text_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Readers::en_rec_validate_text_frvalue	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Readers::en_rec_validate_text_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Readers::en_text30_param	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Cells Readers::en_text3_param	PINNED corpus:"LT DK Tests"/OptionFieldFormats the field's caption
 OVR Cells Readers::en_textfield_assign_frvalue	ASSUMED option-fieldref-to-text-field corpus PR 2594
@@ -112,7 +101,6 @@ OVR Cells Switch::da_sw_code_setfilter_v	ASSUMED translated-option-fieldref-valu
 OVR Cells Switch::da_takenOther_fr_setrange_v	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
 OVR Cells Switch::da_takenOther_rec_setrange_v	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
 OVR Cells Switch::da_takenOther_setfilter_text	ASSUMED translated-option-fieldref-value-text corpus PR 2594
-OVR Cells Switch::en_sw_code_setfilter_v	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Cells Switch::en_sw_fr_setfilter_const	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
 OVR Cells Switch::en_sw_fr_setfilter_v	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
 OVR Cells Switch::en_sw_fr_setrange_const	ASSUMED translated-option-fieldref-value-text,xliff-implicit-field-caption corpus PR 2594
