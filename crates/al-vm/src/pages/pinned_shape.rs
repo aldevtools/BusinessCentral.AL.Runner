@@ -279,7 +279,7 @@ impl Session {
         }
         let served = root.borrow().sourceless_filter_served;
         if let (Some(two_rows), Some(call)) = (served, call) {
-            self.refuse_after_sourceless_host_filter(st, call, two_rows)?;
+            self.refuse_after_sourceless_host_filter(st, call, control, two_rows)?;
         }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());

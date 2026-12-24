@@ -9,6 +9,7 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
+use al_data::TableDef;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -19,7 +20,8 @@ pub(super) fn refuse_sourceless_host_filter() -> Result<(), Signal> {
 
 impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
-    /// Measured (corpus PR 2587, NoSrcHostPartFilter.al, "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow):
+    /// Measured (corpus PR 2587, NoSrcHostPartFilter.al:166 "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow,
+    /// :218 the key, :272 the order; corpus PR 2656, NoSrcHostPartFilterRows.al, the row counts):
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
     /// asked from a host action (never one that saves), the test's filter one value on a stored Code field, or
     /// cleared, the calls on the host and the part those of the cells (`measured_calls`), the host never asking an Update,
@@ -62,15 +64,18 @@ impl Session {
         &self,
         st: &St,
         call: TestCall,
+        control: Option<&ControlTarget>,
         two_rows: bool,
     ) -> Result<(), Signal> {
         let measured = if Self::tree_root(st).1.is_none() {
             call == TestCall::Page(PageMethod::Close)
         } else {
             let read = Session::call_reads_row(call);
-            match Self::part_steps(st) {
+            match unfailed_steps(st) {
+                // The cells read one column: a Code field outside the primary key, shown after a move.
                 Some(steps) if read => {
                     matches!(steps.last(), Some(PartStep::Own(TestCall::Page(m)) | PartStep::OwnNo(TestCall::Page(m))) if matches!(m, PageMethod::First | PageMethod::Next))
+                        && self.reads_measured_column(st, control)?
                 }
                 // No cell reads the filter back.
                 _ if matches!(call, TestCall::Other(PageMethod::GetFilter | PageMethod::CurrentKey)) => false,
@@ -78,13 +83,16 @@ impl Session {
                 Some(steps) => match measured_calls(&steps) {
                     Some(None) => true,
                     Some(Some(Ordered::Running)) => two_rows,
-                    // The key the cells set is not the primary key; their order is the primary key descending.
+                    // The cells' key is one Code field outside the primary key; their order is the primary key descending.
                     Some(Some(Ordered::By(by))) => {
                         let rec = self.page_rec(st);
+                        let table = self.table(&rec)?;
                         let r = rec.borrow();
                         two_rows
                             && match by {
-                                PageMethod::SetCurrentKey => r.key != 0 && r.ascending,
+                                PageMethod::SetCurrentKey => {
+                                    r.ascending && matches!(table.keys[r.key][..], [f] if measured_column(&table, f))
+                                }
                                 _ => r.key == 0 && !r.ascending,
                             }
                     }
@@ -99,9 +107,24 @@ impl Session {
         refuse_sourceless_host_filter()
     }
 
+    /// Whether `control` of part `st` shows a column as the cells read it (`measured_column`).
+    fn reads_measured_column(&self, st: &St, control: Option<&ControlTarget>) -> Result<bool, Signal> {
+        let Some(ControlTarget::Control(i)) = control else {
+            return Ok(false);
+        };
+        let engine = self.engine();
+        let binding = &page_of(&engine, st).controls[*i].binding;
+        let ir::Binding::Field(f) = *binding else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        Ok(measured_column(&table, f))
+    }
+
     fn sourceless_host_filter_measured(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
         // The running SetFilter ends the measured calls before it.
-        let calls_measured = Self::part_steps(st).is_some_and(|steps| {
+        let calls_measured = unfailed_steps(st).is_some_and(|steps| {
             matches!(measured_calls(&steps), Some(None))
                 && steps.iter().filter(|c| **c == SET_FILTER).count() == 2
                 && steps.last() == Some(&SET_FILTER)
@@ -125,8 +148,7 @@ impl Session {
                     f.group == 0
                         && matches!(f.expr, FilterExpr::Eq(_))
                         && st.borrow().test_typed_filter(&r, f.field).is_some()
-                        && table.fields[f.field].stored
-                        && matches!(table.fields[f.field].ty, RtType::Code(_))
+                        && measured_column(&table, f.field)
                 })
         };
         // Any number of rows, in the part and passing the filter: every count the probes measured (0, 1, 2 and 5 matches, a
@@ -200,9 +222,20 @@ enum Ordered {
     By(PageMethod),
 }
 
+/// A column as the cells filter, sort and read it: a stored Code field outside the primary key.
+fn measured_column(table: &TableDef, f: usize) -> bool {
+    table.fields[f].stored && matches!(table.fields[f].ty, RtType::Code(_)) && !table.keys[0].contains(&f)
+}
+
+/// The part's steps (`part_steps`), `None` too once a call raised an error: no cell makes one.
+fn unfailed_steps(st: &St) -> Option<Vec<PartStep>> {
+    let failed = Session::tree_root(st).0.borrow().tree_calls.iter().any(|c| c.failed);
+    (!failed).then(|| Session::part_steps(st)).flatten()
+}
+
 /// Whether `steps` (the test's calls since the open, the running one last, value reads left out) are a start of the cells'
 /// calls: an action, a filter, First (which found a row) and Next until No, the second action, a filter, then an optional
-/// SetCurrentKey or Ascending, First and Next until No. `Some(key)` names that key or order call when there is one.
+/// SetCurrentKey or Ascending, then First and one Next. Without one, First and Next until No. `Some(key)` names that key or order call when there is one.
 fn measured_calls(steps: &[PartStep]) -> Option<Option<Ordered>> {
     use PageMethod as M;
     use PartStep::{Own, OwnNo};
@@ -233,8 +266,13 @@ fn measured_calls(steps: &[PartStep]) -> Option<Option<Ordered>> {
             Some(OwnNo(TestCall::Page(M::First))) if round == 1 => {}
             Some(_) => return None,
         }
-        while rest.next_if_eq(&Own(TestCall::Page(M::Next))).is_some() {}
-        rest.next_if_eq(&OwnNo(TestCall::Page(M::Next)));
+        let next = Own(TestCall::Page(M::Next));
+        if order.is_some() {
+            rest.next_if_eq(&next);
+        } else {
+            while rest.next_if_eq(&next).is_some() {}
+            rest.next_if_eq(&OwnNo(TestCall::Page(M::Next)));
+        }
     }
     rest.next().is_none().then_some(order)
 }

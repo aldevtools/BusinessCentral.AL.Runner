@@ -9,6 +9,7 @@ table 79701 "NB SL Row"
     keys
     {
         key(PK; "Line No.") { Clustered = true; }
+        key(Component; "Component No.") { }
     }
 }
 

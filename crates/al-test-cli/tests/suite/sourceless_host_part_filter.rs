@@ -8,8 +8,8 @@ const ASSERT: &str = include_str!("../../../../tests/neighbors/11239-part-filter
 const OBJECTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Objects.al");
 const TESTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Tests.al");
 
-/// A filter after a test write on the part (the `measured_reread` gate), and one before any action on an OpenView host
-/// (the `served` gate).
+/// One codeunit per refusal: each makes one call, or starts from one state, that the gates (`measured_reread`, `served`,
+/// and the limit after a served filter) refuse.
 const FILTER_AT_OPEN: &str = r#"
 codeunit 79792 "NB SL Previous After"
 {
@@ -344,10 +344,53 @@ codeunit 79785 "NB SL Two Actions"
         Host.Close();
     end;
 }
+
+codeunit 79786 "NB SL Key Two Next"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.Next();
+        Host.Close();
+    end;
+}
+
+codeunit 79787 "NB SL Filter Key Field"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Line No.", '1');
+        Host.Close();
+    end;
+}
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 6] = [
+const AFTER_SERVED: [&str; 7] = [
+    "NB SL Key Two Next",
     "NB SL Previous After",
     "NB SL Action After",
     "NB SL First Twice",
@@ -435,4 +478,14 @@ fn a_key_over_a_value_filter_is_refused() {
 #[test]
 fn a_second_action_more_than_the_probe_made_is_refused() {
     assert_refused("NB SL Two Actions");
+}
+
+#[test]
+fn a_second_next_after_a_key_is_refused() {
+    assert_refused("NB SL Key Two Next");
+}
+
+#[test]
+fn a_filter_on_a_primary_key_field_is_refused() {
+    assert_refused("NB SL Filter Key Field");
 }
