@@ -15,6 +15,7 @@ use super::pinned_shape::TestCall;
 use super::relation_lookup_close::RelationOrigin;
 use super::*;
 use al_builtins::builtin_id::BuiltinId;
+use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
 
@@ -38,7 +39,7 @@ impl Session {
             && field.stored
             && field.ty == RtType::Code(Some(20))
             && field.on_lookup.is_none()
-            && Self::looked_up_field_plain(field, st.borrow().draft)
+            && Self::looked_up_field_plain(field)
             && Self::plain_field_relation(field)
             && self.close_only_target_is(field, related)
             && self.close_only_page_is(related)
@@ -61,7 +62,7 @@ impl Session {
     /// stored row holds no unsaved change. A new row with an unsaved value has a typed key (:6804
     /// HV_NoteValidate_NoteTypedBeforeLookup types another field after it). Without one the runner is not served: BC stores
     /// the blank-key row on an empty table at the typing (Typed_Note_HostEmpty, `typed` = `host=,`), which the runner does not,
-    /// and with other rows the readings after `typed` are not measured (Typed_Note_HostRows2, Typed_FourFields_HostRows2).
+    /// and when it stores such a row differs with the other rows (Typed_Note_HostRows2, Typed_FourFields_HostRows2).
     /// The repeater sets nothing that can disable or lock its fields.
     fn close_only_host_is(&self, st: &St, idx: usize) -> bool {
         if self.relation_host(st) != Some(RelationOrigin::List) || !self.relation_control_plain(st, idx) {
@@ -128,19 +129,19 @@ impl Session {
     }
 
     /// The looked-up field of the host table sets no property but those that change nothing in the cells: `Editable = false`,
-    /// `ValidateTableRelation`, `TestTableRelation`, `Numeric`, `InitValue` (Prop_NotEditable_*, Prop_NoValidate_*,
-    /// Prop_NoTest_*, Prop_NumericRef_*, Prop_InitValue_*) and `NotBlank` on a stored row (Prop_NotBlankRef_Stored; the
-    /// new row's cell, Prop_NotBlankRef_NewTypedKey, was not measured: admit it here once it is). `Caption`, `ToolTip` and
-    /// `DataClassification` run nothing, as on the control. `Enabled = false` calls no handler in BC (Prop_NotEnabled_*) and
-    /// keeps the earlier answer: what else that `Lookup()` does is not measured. So does every other property.
-    fn looked_up_field_plain(field: &ir::Field, new_row: bool) -> bool {
+    /// `NotBlank`, `ValidateTableRelation`, `TestTableRelation`, `Numeric`, `InitValue` (Prop_NotEditable_*,
+    /// Prop_NotBlankRef_*, Prop_NoValidate_*, Prop_NoTest_*, Prop_NumericRef_*, Prop_InitValue_*). `Caption`, `ToolTip` and
+    /// `DataClassification` run nothing, as on the control. `Enabled = false` keeps the earlier answer: BC calls no handler
+    /// there and `Lookup()` raises TestFieldNotFound (Prop_NotEnabled_*), which is not this path. So does every other property.
+    fn looked_up_field_plain(field: &ir::Field) -> bool {
         field
             .properties
             .iter()
             .all(|(k, v)| match k.to_ascii_lowercase().as_str() {
                 "tablerelation" | "caption" | "tooltip" | "dataclassification" => true,
-                "editable" | "validatetablerelation" | "testtablerelation" | "numeric" | "initvalue" => true,
-                "notblank" => !new_row,
+                "editable" | "notblank" | "validatetablerelation" | "testtablerelation" | "numeric" | "initvalue" => {
+                    true
+                }
                 "enabled" => v.trim().eq_ignore_ascii_case("true"),
                 _ => false,
             })
@@ -269,15 +270,15 @@ impl Session {
                 .all(|s| is_close(s) || matches!(s, Stmt::Expr(e) if is_literal_call(e, globals, &test)))
     }
 
-    /// The state before the lookup page of the host page `st` runs, for [`Session::relation_close_only_ran`].
+    /// The state before the lookup page of the host page `st` runs, for [`Session::relation_close_only_ran`]; the test
+    /// client's calls are logged from here on.
     pub(super) fn relation_footprint(&self, st: &St) -> Before {
         let s = st.borrow();
         Before {
             session: self.session_footprint(),
-            host: HostMark {
-                calls: s.test_calls.len(),
-                new_row: s.draft,
-            },
+            outer_calls: self.pages.lookup_calls.replace(Some(Vec::new())),
+            host_new_row: s.draft,
+            host_untouched: s.draft && !s.dirty,
         }
     }
 
@@ -288,7 +289,6 @@ impl Session {
             commits: self.commits,
             rollbacks: self.rollbacks,
             handlers: self.ui_handler_runs(),
-            test_calls: self.pages.test_calls_made.get(),
             caught_errors: self.caught_errors(),
             last_error: self.last_error.clone(),
             traps: self.pages.traps.len(),
@@ -298,30 +298,14 @@ impl Session {
         }
     }
 
-    /// Whether the TestPage calls made since `before`, `made` in all, are those the cells measured: the handler's `Close()`,
-    /// and on the host page `st` a read of a value (Callee_EventReadsTestPage_*) or, when its row was stored, a value set in
-    /// another field than the looked-up one (Callee_EventSetsTestPage_Stored; on a new row the reading after Lookup() is not
-    /// measured, Callee_EventSetsTestPage_NewTypedKey). A call on any other page, among them a `Page.Run` onto a Trap the
-    /// call set itself (Callee_RunsPageOnItsTrap_*: the readings after the first are not measured), is none of them.
-    fn handler_test_calls_measured(st: &St, idx: usize, host: &HostMark, made: u64) -> bool {
-        let s = st.borrow();
-        let on_host = s.test_calls.get(host.calls..).unwrap_or_default();
-        !s.test_calls_overflow
-            && made == on_host.len() as u64 + 1
-            && on_host.iter().all(|c| match *c {
-                TestCall::Read => true,
-                TestCall::Write(i) => i != idx && !host.new_row,
-                TestCall::Page(_) | TestCall::Other(_) => false,
-            })
-    }
-
     /// An admitted lookup of control `idx` of page `st` ran, with the outcome `ran`. A run that raised, or whose handler made
     /// no `Close()` on the lookup page, keeps its result: main answers it. A run that closed the page and returned is what
     /// main refuses, and is served here, flagged, when the calls of the handler did what the cells measured: write to a
-    /// codeunit's memory or a temporary record, read a row, raise an event for a manual subscriber that counts, reads the host
-    /// page or sets a value on its stored row (Callee_*). A call that changed anything [`Footprint`] holds since `before` or
-    /// made another TestPage call is refused. The static test of the body (`handler_only_closes`) does not look into a
-    /// callee; this one sees what a callee did, whatever it called.
+    /// codeunit's memory or a temporary record, read a row, run a page onto a Trap the call set itself, raise an event for a
+    /// manual subscriber that counts, reads the host page or sets a value on it (Callee_*). A call that changed anything
+    /// [`Footprint`] holds since `before`, but the insert of a typed new host row such a value causes, or made another
+    /// TestPage call is refused. The static test of the body (`handler_only_closes`) does not look into a callee; this one
+    /// sees what a callee did, whatever it called.
     pub(super) fn relation_close_only_ran(
         &self,
         st: &St,
@@ -330,41 +314,83 @@ impl Session {
         before: Before,
         ran: &Result<Value, Signal>,
     ) -> Result<(), Signal> {
+        let calls = self.pages.lookup_calls.replace(before.outer_calls).unwrap_or_default();
         if ran.is_err() || Self::pinned_origin(related).is_none() {
             return Ok(());
         }
         let after = self.session_footprint();
-        let Before { session, host } = before;
-        let made = after.test_calls - session.test_calls;
+        let set_on_host = calls
+            .iter()
+            .any(|(page, c)| matches!(c, TestCall::Write(_)) && std::ptr::eq(page.as_ptr(), Rc::as_ptr(st)));
+        // A value set on a new row with a typed key stores it before Lookup() returns, as in BC
+        // (Callee_EventSetsTestPage_NewTypedKey `host=N1,`).
+        let inserted = u64::from(set_on_host && before.host_new_row && !st.borrow().draft);
         // The lookup page's own handler runs once between the two footprints; another one is a dialog, a message or a page a
         // call of the handler raised.
         let only_the_handler = Footprint {
-            handlers: session.handlers + 1,
-            test_calls: after.test_calls,
-            ..session
+            writes: before.session.writes + inserted,
+            handlers: before.session.handlers + 1,
+            ..before.session
         };
-        if after != only_the_handler || !Self::handler_test_calls_measured(st, idx, &host, made) {
+        if after != only_the_handler
+            || !Self::handler_test_calls_measured(&calls, st, idx, related, before.host_untouched)
+        {
             return unsupported(
-                "a TableRelation lookup whose handler only closes the page, run after a call of the handler did more than the cells measured (a write to a table, another TestPage call than a read or a set value on the stored host row, or a changed session state)",
+                "a TableRelation lookup whose handler only closes the page, run after a call of the handler did more than the cells measured (a write to a table, a TestPage call they do not make, or a changed session state)",
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationLookupCloseOnly);
         Ok(())
     }
+
+    /// Whether the TestPage calls `calls` of a lookup of control `idx` of page `st` are those the cells measured:
+    /// - on the lookup page `related`, the handler's `Close()` (`pinned_origin` holds it to that one);
+    /// - on the host page, a read of a value, or a value set in another field than the looked-up one, on a row that is not
+    ///   an untouched new one (Callee_EventReadsTestPage_*, Callee_EventSetsTestPage_*);
+    /// - on any other page, a `Trap()`, reads of values and a `Close()`, in this order: a page a call runs onto its own
+    ///   Trap (Callee_RunsPageOnItsTrap_*).
+    fn handler_test_calls_measured(
+        calls: &[LookupCall],
+        st: &St,
+        idx: usize,
+        related: &St,
+        host_untouched: bool,
+    ) -> bool {
+        let same = |page: &std::rc::Weak<_>, other: &St| std::ptr::eq(page.as_ptr(), Rc::as_ptr(other));
+        calls.iter().all(|(page, call)| {
+            if same(page, related) {
+                return true;
+            }
+            if same(page, st) {
+                return match *call {
+                    TestCall::Read => true,
+                    TestCall::Write(i) => i != idx && !host_untouched,
+                    TestCall::Page(_) | TestCall::Other(_) => false,
+                };
+            }
+            let own: Vec<TestCall> = calls.iter().filter(|(p, _)| p.ptr_eq(page)).map(|(_, c)| *c).collect();
+            matches!(
+                own.as_slice(),
+                [TestCall::Page(PageMethod::Trap), reads @ .., TestCall::Page(PageMethod::Close)]
+                    if reads.iter().all(|c| *c == TestCall::Read)
+            )
+        })
+    }
 }
 
-/// What [`Session::relation_footprint`] takes: the session's counts and the host page's.
+/// One call of the test client, with its page, as [`PageClients::lookup_calls`] logs it. The page is held weakly: the log
+/// keeps no TestPage of a callee alive.
+pub(crate) type LookupCall = (std::rc::Weak<std::cell::RefCell<PageState>>, TestCall);
+
+/// What [`Session::relation_footprint`] takes: the session's counts and the host page's row.
 pub(super) struct Before {
     session: Footprint,
-    host: HostMark,
-}
-
-/// The host page before the lookup.
-struct HostMark {
-    /// How many TestPage calls the page had noted.
-    calls: usize,
-    /// It stood on a new row.
-    new_row: bool,
+    /// The log of the lookup around this one, if any.
+    outer_calls: Option<Vec<LookupCall>>,
+    /// The host page stood on a new row.
+    host_new_row: bool,
+    /// That row had no value typed.
+    host_untouched: bool,
 }
 
 /// What [`Session::session_footprint`] takes. The counts only go up, so a write that is undone, or one that leaves the row
@@ -377,8 +403,6 @@ struct Footprint {
     rollbacks: u64,
     /// The handlers of the test that ran.
     handlers: u64,
-    /// The calls of the test client on any page (`note_test_call`).
-    test_calls: u64,
     caught_errors: u64,
     /// `ClearLastError` empties it.
     last_error: al_builtins::native::AlError,

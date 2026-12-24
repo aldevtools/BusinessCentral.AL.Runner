@@ -473,7 +473,9 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
-        self.pages.test_calls_made.set(self.pages.test_calls_made.get() + 1);
+        if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
+            log.push((Rc::downgrade(st), call));
+        }
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
