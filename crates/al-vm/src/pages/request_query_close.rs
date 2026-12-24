@@ -47,6 +47,8 @@ impl Session {
         let control = &page_of(&engine, st).controls[idx];
         match control.kind {
             ir::ControlKind::DataItem => true,
+            // A group and an action hold no value (corpus PR 2391 N1_Query_Ext1False_Cancel_HandlerCancel, N1_Query_BaseFalse_Cancel).
+            ir::ControlKind::Group | ir::ControlKind::Action => self.request_ext_triggers(st.borrow().object as usize),
             ir::ControlKind::Field => {
                 matches!(control.binding, ir::Binding::Var(_))
                     && matches!(

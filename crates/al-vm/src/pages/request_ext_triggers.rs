@@ -91,6 +91,24 @@ impl Session {
         }
     }
 
+    /// What showing the error of OnQueryClosePage as a message gave (`shown`) at the handler's OK or Cancel: the message no
+    /// MessageHandler took leaves the handler with the code TestWrapped:MissingUIHandler (corpus PR 2391 `N1_Err_*ErrorQuery*`,
+    /// `N2_Err_*ErrorQuery*`, XApp_ExtA_ErrorQuery_OK), under the assumption. Another page keeps the code of `ui_message`.
+    pub(super) fn request_ext_query_error_shown(&self, st: &St, shown: Result<(), Signal>) -> Result<(), Signal> {
+        match shown {
+            Err(Signal::Error(mut e))
+                if e.code == "MissingUIHandler"
+                    && self.is_request_page(st)
+                    && self.request_ext_triggers(st.borrow().object as usize) =>
+            {
+                assume(Assumption::RpextRequestPageSteps);
+                e.code = super::actions::action_error_code(&e.code, &e.message);
+                Err(Signal::Error(e))
+            }
+            other => other,
+        }
+    }
+
     /// The error an AL `Error` (code Dialog) of OnClosePage leaves when the handler's OK or Cancel, or the platform after the
     /// handler returned, closes request page `st`: the page is closed, the close triggers after the failing one do not run, and
     /// `closing_error` is raised (corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT CH Report Leads"/CloseError_RunModal_Cancel,
