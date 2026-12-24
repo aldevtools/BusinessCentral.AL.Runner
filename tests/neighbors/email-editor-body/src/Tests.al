@@ -32,12 +32,15 @@ page 50943 "NEB Card"
             field(HiddenLiteral; BodyTxt) { ApplicationArea = All; Visible = false; }
             field(HideYes; BodyTxt) { ApplicationArea = All; HideValue = true; }
             field(Masked; BodyTxt) { ApplicationArea = All; ExtendedDatatype = Masked; }
+            field(Wide; BodyTxt) { ApplicationArea = All; Width = 10; }
+            field(Styled; BodyTxt) { ApplicationArea = All; Style = Strong; }
+            field(MaskedLong; LongTxt) { ApplicationArea = All; MultiLine = true; ExtendedDatatype = Masked; }
             field(Phone; BodyTxt) { ApplicationArea = All; ExtendedDatatype = PhoneNo; }
         }
         group(Hidden) { Visible = false; field(InHidden; BodyTxt) { ApplicationArea = All; } }
     } }
-    trigger OnOpenPage() var K: Codeunit "NEB Keep"; begin BodyTxt := K.Get(); ShortTxt := CopyStr(BodyTxt, 1, MaxStrLen(ShortTxt)); end;
-    var BodyTxt: Text; ShortTxt: Text[100]; Flag: Boolean;
+    trigger OnOpenPage() var K: Codeunit "NEB Keep"; i: Integer; begin BodyTxt := K.Get(); ShortTxt := CopyStr(BodyTxt, 1, MaxStrLen(ShortTxt)); for i := 1 to 10 do LongTxt += K.Get(); end;
+    var LongTxt: Text; BodyTxt: Text; ShortTxt: Text[100]; Flag: Boolean;
 }
 codeunit 50944 "NEB Tests"
 {
@@ -99,6 +102,9 @@ codeunit 50944 "NEB Tests"
     [Test] procedure Body_VisExprNo() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); if P.VisExprNo.Value() <> T then Error('other text'); end;
     [Test] procedure Body_HideValue() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); Same(P.HideYes.Value(), ''); end;
     [Test] procedure Body_Masked() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); if StrLen(P.Masked.Value()) <> 10 then Error('length'); end;
+    [Test] procedure Body_MaskedLong() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); if StrLen(P.MaskedLong.Value()) <> 10 then Error('length'); end;
+    [Test] procedure Body_Unmeasured_Width() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); T := P.Wide.Value(); end;
+    [Test] procedure Body_Unmeasured_Style() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); T := P.Styled.Value(); end;
     [Test] procedure Body_Unmeasured_Phone() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); T := P.Phone.Value(); end;
     [Test] procedure Body_Unmeasured_Sized() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); T := P.Sized.Value(); end;
     [Test] procedure Body_Unmeasured_FromTable() var P: TestPage "NEB Card"; T: Text; begin T := Body(); Open(P, T); T := P.FromTable.Value(); end;

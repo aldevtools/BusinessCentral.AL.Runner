@@ -140,13 +140,21 @@ codeunit 50968 "PSP Tests"
 
     [Test]
     procedure PartRowEditedAndLeft()
-    var H: TestPage "PSP Host";
+    var H: TestPage "PSP Host"; R: Record "PSP Row"; Before: Record "PSP Row"; L: Record "PSP Log";
     begin
         Seed(true);
+        Before.Get(1);
         H.OpenEdit();
         H.Lines.First();
         H.Lines.Txt.SetValue('x');
         H.Lines.Next();
+        // What BC 28.5 left behind (cell `PartRowEditedAndLeft`).
+        Check(L.Count() = 1);
+        R.Get(1);
+        Check(R.Txt = 'x');
+        Check(R.Amount = Before.Amount);
+        R.Get(2);
+        Check((R.Txt = '') and (R.Amount = 7));
     end;
 
     [Test]
@@ -244,6 +252,7 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
 }
 
 /// The part compares its row with the earlier copy of the same row: both hold one size, and a number equals itself.
+/// BC 28.5 cell `PartRowEditedAndLeft` of the size probe: one log row, row 1 Txt `x`, both amounts unchanged.
 #[test]
 fn placeholder_size_compared_with_itself_by_a_page_answers() {
     assert_eq!(outcome_of(&outcomes(), "PartRowEditedAndLeft"), &Outcome::Pass);

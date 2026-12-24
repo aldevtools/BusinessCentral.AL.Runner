@@ -1,5 +1,6 @@
 //! Line breaks in a page field read by `TestField.Value()` (al-vm `pages/line_breaks.rs`). The cells are those the probe of
-//! assumption `page-control-line-breaks` measured; the fields it did not measure keep the text as it is.
+//! assumption `page-control-line-breaks` measured; the fields it did not measure keep the text as it is. BC 28.5 cells of the
+//! standalone probe: `Breaks_Known` `known <mid|start|end> <CrLf|Lf|Cr|CrLfCrLf|LfCr> P`, named per test below.
 
 use al_testrun::Outcome;
 
@@ -52,12 +53,19 @@ codeunit 50962 "PLB Tests"
         P.Close();
     end;
 
+    // BC 28.5 cell `known mid CrLf P`
     [Test] procedure CrLf() begin One('abc' + Ch(13) + Ch(10) + 'zz', 'abc zz'); end;
+    // BC 28.5 cell `known mid Lf P`
     [Test] procedure Lf() begin One('abc' + Ch(10) + 'zz', 'abc zz'); end;
+    // BC 28.5 cell `known mid Cr P`
     [Test] procedure Cr() begin One('abc' + Ch(13) + 'zz', 'abc zz'); end;
+    // BC 28.5 cell `known mid CrLfCrLf P`
     [Test] procedure CrLfTwice() begin One('abc' + Ch(13) + Ch(10) + Ch(13) + Ch(10) + 'zz', 'abc zz'); end;
+    // BC 28.5 cell `known mid LfCr P`
     [Test] procedure LfCr() begin One('abc' + Ch(10) + Ch(13) + 'zz', 'abc zz'); end;
+    // BC 28.5 cell `known start CrLf P`
     [Test] procedure AtStart() begin One(Ch(13) + Ch(10) + 'abc', ' abc'); end;
+    // BC 28.5 cell `known end CrLf P`
     [Test] procedure AtEnd() begin One('abc' + Ch(13) + Ch(10), 'abc '); end;
     [Test] procedure Tab() begin One('abc' + Ch(9) + 'zz', 'abc' + Ch(9) + 'zz'); end;
 }

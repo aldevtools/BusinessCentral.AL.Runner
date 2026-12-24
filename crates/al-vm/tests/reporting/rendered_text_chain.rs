@@ -181,7 +181,7 @@ fn rendered_text_chain_a_plain_page_field_over_the_body_shows_it() {
 
 #[test]
 fn rendered_text_chain_a_multiline_page_field_over_the_body_shows_it() {
-    // corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody, `multiline Value = text`.
+    // corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody, `multiline Value = text`; BC 28.5 cell `MLone`.
     assumptions::clear_hits();
     assert_eq!(al_testkit::text(run("ThroughTheRichEditor")), "Yes");
     assert!(assumptions::take_hits().contains(&Assumption::ReportHtmlRenderedText));

@@ -329,7 +329,8 @@ codeunit 50960 "RPP Read Tests"
         exit(Format(InS.Length() > 0) + '|' + Format(InS.Length = 0) + '|' + Format(N <> 0));
     end;
 
-    // Every comparison that "at least 1" decides, from both sides.
+    // Every comparison that "at least 1" decides, from both sides. BC 28.5 cells of the size probe's `Compare`, `Html stream` and
+    // `Pdf stream`: `<1`, `<=0`, `>=1`, `>0`, `=0`, `<>0`, `1>`, `1<=`.
     procedure StreamLengthAgainstOne(): Text
     var R: Record "RPP Row" temporary; InS: InStream; Zero: BigInteger;
     begin

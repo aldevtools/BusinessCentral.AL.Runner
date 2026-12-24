@@ -5,7 +5,8 @@
 
 use al_testrun::Outcome;
 
-/// Controls that show the body itself: the name of the cell in the probe and the properties.
+/// Controls that show the body itself: the name of the BC 28.5 cell and the properties. The cells are `P<name>` and
+/// `M<name>` (plain and MultiLine), read as `same` by a standalone probe app (assumption `report-html-rendered-text`).
 const SAME: &[(&str, &str)] = &[
     ("Lone", ""),
     ("EditExprYes", "Editable = not Flag; trigger OnValidate() begin Hits += 1; end;"),
@@ -15,10 +16,9 @@ const SAME: &[(&str, &str)] = &[
     ("VisExprYes", "Visible = not Flag;"),
     ("VisExprNo", "Visible = Flag;"),
     ("ImpPromoted", "Importance = Promoted; ShowCaption = false;"),
-    ("StyleOn", "Style = Attention; StyleExpr = true;"),
     ("Mandatory", "ShowMandatory = true; NotBlank = true; QuickEntry = false;"),
     ("AboutT", "AboutTitle = 'a'; AboutText = 'b'; InstructionalText = 'x'; Description = 'x'; ToolTip = 'x';"),
-    ("Span", "ColumnSpan = 2; RowSpan = 2; Width = 10; CaptionClass = 'x';"),
+    ("Span", "ColumnSpan = 2; RowSpan = 2; CaptionClass = 'x';"),
     ("AssistNo", "AssistEdit = false; DrillDown = false; Lookup = false;"),
     ("HideNo", "HideValue = false;"),
     ("HideExprNo", "HideValue = Flag;"),
@@ -27,20 +27,26 @@ const SAME: &[(&str, &str)] = &[
     ("ExtMail", "ExtendedDatatype = EMail;"),
 ];
 
-/// Controls that show another text, and that text.
+/// Controls that show another text, and that text: BC 28.5 cells `P<name>` and `M<name>`.
 const OTHER: &[(&str, &str, &str)] = &[
     ("HideYes", "HideValue = true;", ""),
     ("HideExprYes", "HideValue = not Flag;", ""),
     ("ExtMasked", "ExtendedDatatype = Masked;", "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}"),
 ];
 
-/// Controls no probe measured with rendered content.
+/// Controls with rendered content that refuse: no accepted cell. `Width`, `Style` and `StyleExpr` are the nearest neighbors.
 const NOT_MEASURED: &[(&str, &str)] = &[
+    ("Width", "Width = 10;"),
+    ("Style", "Style = Attention;"),
+    ("StyleExpr", "StyleExpr = true;"),
     ("ExtPhone", "ExtendedDatatype = PhoneNo;"),
     ("ExtRatio", "ExtendedDatatype = Ratio;"),
     ("ValuesAllowed", "ValuesAllowed = 'A', 'B';"),
     ("TableRel", "TableRelation = \"RTC Row\";"),
 ];
+
+/// `Format` of a rendered body with a length or a format number that no cell has.
+const FORMAT_NOT_MEASURED: &[(&str, &str)] = &[("Length", "10, 0"), ("LengthOne", "1, 0"), ("Number3", "0, 3")];
 
 const FLAVORS: [(&str, &str); 2] = [("P", ""), ("M", "MultiLine = true; ")];
 
@@ -65,6 +71,17 @@ fn source() -> String {
                 );
             }
         }
+    }
+    // BC 28.5 cells `variant f00`/`f01`/`f02`/`f09`/`f1` and `direct` of the probe's `FormatBody`: all `Yes`.
+    for number in [0, 1, 2, 9] {
+        facts += &format!("if Format(Body(), 0, {number}) <> Body() then Error('text {number}');\n");
+        facts += &format!("V := Body(); if Format(V, 0, {number}) <> Body() then Error('variant {number}');\n");
+    }
+    for (name, args) in FORMAT_NOT_MEASURED {
+        refused += &format!(
+            "[Test] procedure Refused_Format{name}() var Shown: Text; begin Render(); Shown := Format(Body(), {args}); end;\n\
+             [Test] procedure Refused_FormatVariant{name}() var V: Variant; Shown: Text; begin Render(); V := Body(); Shown := Format(V, {args}); end;\n"
+        );
     }
     SRC.replace("//FIELDS", &fields).replace("//FACTS", &facts).replace("//REFUSED", &refused)
 }
@@ -93,12 +110,22 @@ page 50973 "RTC Card"
     PageType = Card;
     layout { area(Content) { group(G) {
 //FIELDS
+        // BC 28.5 cells `PShort`, `MShort`, `PLong`, `MLong` of the masked-length probe: ten bullets each.
+        field(PMaskedShort; BodyTxt) { ApplicationArea = All; ExtendedDatatype = Masked; }
+        field(MMaskedShort; BodyTxt) { ApplicationArea = All; MultiLine = true; ExtendedDatatype = Masked; }
+        field(PMaskedLong; LongTxt) { ApplicationArea = All; ExtendedDatatype = Masked; }
+        field(MMaskedLong; LongTxt) { ApplicationArea = All; MultiLine = true; ExtendedDatatype = Masked; }
         field(HiddenControl; BodyTxt) { ApplicationArea = All; Visible = false; }
     }
     group(Hidden) { Visible = false; field(InHiddenGroup; BodyTxt) { ApplicationArea = All; } }
     } }
-    trigger OnOpenPage() var K: Codeunit "RTC Keep"; begin BodyTxt := K.Get(); end;
-    var BodyTxt: Text; Flag: Boolean; Hits: Integer;
+    trigger OnOpenPage()
+    var K: Codeunit "RTC Keep"; i: Integer;
+    begin
+        BodyTxt := K.Get();
+        for i := 1 to 10 do LongTxt += K.Get();
+    end;
+    var BodyTxt: Text; LongTxt: Text; Flag: Boolean; Hits: Integer;
 }
 codeunit 50974 "RTC Tests"
 {
@@ -115,9 +142,13 @@ codeunit 50974 "RTC Tests"
         I.Read(T);
         K.Put(T);
     end;
-    local procedure Facts(var P: TestPage "RTC Card") var Shown: Text;
+    local procedure Body(): Text var K: Codeunit "RTC Keep"; begin exit(K.Get()); end;
+    local procedure Facts(var P: TestPage "RTC Card") var Shown: Text; V: Variant; Bullets: Text;
     begin
 //FACTS
+        Bullets := '••••••••••';
+        if (P.PMaskedShort.Value() <> Bullets) or (P.MMaskedShort.Value() <> Bullets) then Error('masked short');
+        if (P.PMaskedLong.Value() <> Bullets) or (P.MMaskedLong.Value() <> Bullets) then Error('masked long');
     end;
     [Test] procedure OpenEdit() var P: TestPage "RTC Card"; begin Render(); P.OpenEdit(); Facts(P); P.Close(); end;
     [Test] procedure OpenView() var P: TestPage "RTC Card"; begin Render(); P.OpenView(); Facts(P); P.Close(); end;
@@ -142,7 +173,7 @@ codeunit 50974 "RTC Tests"
 #[test]
 fn rendered_text_controls_show_what_the_probe_measured() {
     let all = al_testkit::outcomes_in(&source(), "RTC Tests");
-    let refused = FLAVORS.len() * NOT_MEASURED.len() + 1;
+    let refused = FLAVORS.len() * NOT_MEASURED.len() + 2 * FORMAT_NOT_MEASURED.len() + 1;
     assert_eq!(all.len(), 5 + refused, "{all:?}");
     let wrong: Vec<_> = all
         .iter()

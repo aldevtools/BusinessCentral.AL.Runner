@@ -9,7 +9,8 @@ use super::*;
 
 /// The properties a control may have, with any value: the probe (assumption `report-html-rendered-text`) and
 /// corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody read the body unchanged from a plain and from a MultiLine control with each of
-/// them. `HideValue` empties the text (`control_text_for`).
+/// them. `HideValue` empties the text (`control_text_for`). `Style`, `StyleExpr` and `Width` stay refused (ADR-040 P11 as
+/// accepted 2026-12-24): a control with one more property than the accepted ones is the refused neighbor.
 pub(super) const MEASURED: &[&str] = &[
     "abouttext",
     "abouttitle",
@@ -32,11 +33,8 @@ pub(super) const MEASURED: &[&str] = &[
     "rowspan",
     "showcaption",
     "showmandatory",
-    "style",
-    "styleexpr",
     "tooltip",
     "visible",
-    "width",
 ];
 
 /// The values of `ExtendedDatatype` with the same evidence. `Masked` shows ten bullets (`control_text_for`).
