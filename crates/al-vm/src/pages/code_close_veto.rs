@@ -202,7 +202,7 @@ impl Session {
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
                 self.ui_message(e.message)?;
                 // The Invoke leaves PageCloseRequest with no text as the last error
-                // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly `invoke|code`).
+                // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`).
                 self.hold_error(al_builtins::native::AlError {
                     message: String::new(),
                     code: "PageCloseRequest".into(),
@@ -231,7 +231,7 @@ impl Session {
 
     /// An error in OnQueryClosePage for a `CurrPage.Close()` in an action of a list: the page stays open and the client asks
     /// again when the Invoke returns, as after a refusal
-    /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly `M(query close)` twice).
+    /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `M(query close)` twice).
     fn note_close_error_in_action(&mut self, st: &St, action: &str) {
         let depth = self.pages.client_depth;
         let in_action = matches!(

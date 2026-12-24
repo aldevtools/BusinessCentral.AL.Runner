@@ -3,7 +3,7 @@
 //!
 //! An error in that close leaves the page open (`close_raised_and_left_open`, corpus PR 2643).
 //!
-//! Two paths. The measured path (`close_in_action_measured`) puts back what the action started with, whatever the action did
+//! Two paths. The measured path (`close_in_action_measured`; without an assumption where the pinned read back ends the same) puts back what the action started with, whatever the action did
 //! to Rec: assumption `close-in-action-restores-row` (corpus PR 2589, "TPG CAM Tests"). Every other page keeps the narrower
 //! path of corpus:"LT PnG Refresh", which reads the shown row back with Get and refuses a moved Rec without both row triggers.
 
@@ -21,7 +21,8 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let measured = self.close_in_action_measured(st, &rec, &shown)?;
-        st.borrow_mut().close_measured = measured;
+        let key = self.table(&rec)?.primary_key(&shown.fields);
+        st.borrow_mut().close_measured = measured.then_some(key);
         if measured && !self.read_back_is_the_restore(st, &rec, &shown)? {
             return self.restore_row_and_view(st, &rec, &shown);
         }
@@ -39,7 +40,7 @@ impl Session {
             || self.declares(st, "onnextrecord")
             // A second close in the same action is not measured.
             || st.borrow().close_rereads_row
-            || st.borrow().close_measured
+            || st.borrow().close_measured.is_some()
             // Nor are OpenNew, a filter the test set, and a save by CurrPage.SaveRecord or Update in the action.
             || st.borrow().mode == PageMode::New
             || !st.borrow().card_set_filter_fields.is_empty()
@@ -167,21 +168,23 @@ impl Session {
         Ok(())
     }
 
-    /// The shape the error cells measure inside the measured close: a List on a table that is not temporary, opened by the
-    /// test with OpenView (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly). Any other keeps the
+    /// The shape the error cells measure inside the measured close: a List on a table that is not temporary, without
+    /// OnAfterGetCurrRecord or OnClosePage, opened by the test with OpenView (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen). Any other keeps the
     /// refresh and the single query.
     pub(super) fn close_error_measured(&self, st: &St) -> bool {
         let (object, measured) = {
             let s = st.borrow();
-            (s.object as usize, s.close_measured && s.test_open_view())
+            (s.object as usize, s.close_measured.is_some() && s.test_open_view())
         };
         measured
             && matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::List))
+            && !self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onclosepage")
             && !self.page_rec(st).borrow().temporary
     }
 
     /// An error in OnQueryClosePage kept the page of such a close open: the client reads the shown row and asks to close
-    /// again, without the refresh an action gets (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly).
+    /// again, without the refresh an action gets (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen).
     pub(super) fn close_raised_and_left_open(&self, st: &St) -> bool {
         let raised = {
             let s = st.borrow();
@@ -194,27 +197,22 @@ impl Session {
     /// from the table, so it sees what the action stored (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_ModifyShown_ShownRowBack `E(A.a x=A.a f=);R(A.mod)`).
     pub(super) fn read_after_close_in_action(&mut self, st: &St) -> Result<(), Signal> {
         let rereads = std::mem::take(&mut st.borrow_mut().close_rereads_row);
-        let measured = st.borrow().close_measured;
-        if rereads || measured {
+        let shown_key = st.borrow().close_measured.clone();
+        if rereads || shown_key.is_some() {
             let rec = self.page_rec(st);
             let gone = self.stored_row(&rec)?.is_none();
             // Only the shown row itself deleted is measured; a Rec the action gave another key is not.
-            let shown_row_gone = gone && {
-                let table = self.table(&rec)?;
-                st.borrow().action_shown_row.as_ref().is_some_and(|shown| {
-                    Self::same_key(
-                        &table.primary_key(&rec.borrow().fields),
-                        &table.primary_key(&shown.fields),
-                    )
-                })
+            let shown_row_gone = match &shown_key {
+                Some(key) if gone => Self::same_key(&self.table(&rec)?.primary_key(&rec.borrow().fields), key),
+                _ => false,
             };
             // The row the action deleted after the close: the one that follows it, also on the read back path
-            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete, MoreBothCl_AfterDelete).
+            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete_LaterRecKept, MoreBothCl_AfterDelete_LaterRecKept).
             if shown_row_gone && self.nav_find(st, "=>")? {
                 assume(Assumption::CloseInActionRestoresRow);
             } else if gone && rereads {
                 return unsupported(
-                    "a row that is not in the table, with no following row, in Rec after CurrPage.Close() in an action (not pinned)",
+                    "a Rec that is not in the table, other than a deleted shown row with a following row, after CurrPage.Close() in an action (not pinned)",
                 );
             } else if rereads {
                 let mut key = self.row_key(&rec)?;
