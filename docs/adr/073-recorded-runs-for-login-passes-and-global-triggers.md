@@ -584,7 +584,8 @@ What is built:
   `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000` and `ALRUNNER_LOGIN_REPLAY_MAX_MB=4096`; its eager, fresh and cached comparison
   runs leave it off, so those comparisons are also an on/off check of every outcome. The nightly set runs
   `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version with the same two caps (`tools/login_replay_check.sh`) and fails on any
-  difference and on any session with no kept start.
+  difference and on any session with no kept start. It prints the sessions refused by the gate with their reasons, and
+  fails when they are more than 10 percent of refused + checked, or when a pass with something to compare checked none.
 - A session whose state holds a value with no comparable form ("not comparable": a codeunit global such as an open stream)
   has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
   names opaque), so a start of it does not exist and is never replayed.

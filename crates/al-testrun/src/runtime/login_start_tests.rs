@@ -355,8 +355,10 @@ fn checked_session(engine: &Arc<Engine>, traced: bool) {
 }
 
 // A session that is no target runs its login under the replay too, so the check has nothing to compare: it is counted
-// as refused by the gate, not as one with no kept start (the nightly of 2026-12-24 on BC 27: 209 such sessions, after
-// codeunits of one oracle day shared a key). A target whose key has no start is still counted: it is left uncompared.
+// as refused by the gate, not as one with no kept start (the nightly of 2026-12-24 on BC 27: 209 such sessions). Two
+// changes made them: codeunits of one oracle day start at one clock, so more sessions share a key (issue 11268); and
+// the number sequence marks (`later_codeunit_sequences`) make sessions "unmeasured" before the login (read in the code,
+// not measured per codeunit). A target whose key has no start is still counted: it is left uncompared.
 #[test]
 fn the_check_counts_a_session_that_is_no_target_as_refused_by_the_gate() {
     let (engine, _) = compiled();
