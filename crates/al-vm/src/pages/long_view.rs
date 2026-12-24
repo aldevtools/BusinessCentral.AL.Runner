@@ -173,10 +173,16 @@ impl Session {
         }
         st.borrow_mut().window.eof = true;
         st.borrow_mut().window.whole = true;
+        st.borrow_mut().window.last_over_one_load = new_rows == 0;
         if new_rows == 0 && !guarded {
-            return unsupported("a list of exactly one window (the reads past it are not pinned)");
+            return Err(Self::one_load_not_pinned());
         }
         Ok(())
+    }
+
+    /// The refusal of `Last` over exactly one load, and of a later step when a row of that load is gone (`held_position`).
+    pub(super) fn one_load_not_pinned() -> Signal {
+        Signal::Unsupported("a list of exactly one window (the reads past it are not pinned)".into())
     }
 
     /// `Last` past a full window reads the last row it holds again, then every row after it in one go (corpus

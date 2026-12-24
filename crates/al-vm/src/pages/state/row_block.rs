@@ -73,6 +73,9 @@ pub struct RowBlock {
     /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
     /// set of rows clears it.
     pub by_last: bool,
+    /// `Last` ran over exactly one load, where nothing pins it (`last_walks_to_end`): a later step refuses once one of these
+    /// rows is gone (`held_position`). It lives as long as the rows.
+    pub last_over_one_load: bool,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
 }
@@ -95,6 +98,7 @@ impl RowBlock {
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
         self.by_last = false;
+        self.last_over_one_load = false;
         self.dropped = 0;
     }
 

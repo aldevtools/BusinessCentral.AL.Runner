@@ -194,8 +194,14 @@ impl Session {
         drop(s);
         let holds = alone
             && (ended || (one_load && self.view_row_count(st).is_ok_and(|n| n as usize == rows)))
-            && (0..rows).all(|i| matches!(self.held_row_alive(st, i), Ok(true)));
+            && self.held_rows_alive(st);
         if holds { self.held_kind(st, one_load) } else { None }
+    }
+
+    /// Whether the table still has every row the client holds.
+    fn held_rows_alive(&mut self, st: &St) -> bool {
+        let rows = st.borrow().window.len();
+        (0..rows).all(|i| matches!(self.held_row_alive(st, i), Ok(true)))
     }
 
     /// The kind of the list page `st`; `None` keeps the older answers. `unread_end`: the client has not asked for the row after
@@ -287,6 +293,12 @@ impl Session {
     /// Where the client stands on a view it holds whole; `None` when it holds none, or Rec is not one of its rows.
     fn held_position(&mut self, st: &St) -> Result<Option<HeldPosition>, Signal> {
         let Some(kind) = self.held_view(st) else {
+            // After `Last` over exactly one load, a row gone since: the older answers after it are wrong (corpus PR 2632, cells
+            // GDelView_20R_Lst_GkM, GDelFind_20R_Lst_Last2).
+            let last_over_one_load = st.borrow().window.last_over_one_load;
+            if last_over_one_load && !self.held_rows_alive(st) {
+                return Err(Self::one_load_not_pinned());
+            }
             return Ok(None);
         };
         let at = if st.borrow().cursor == Cursor::NewLine {
@@ -488,12 +500,19 @@ impl Session {
         };
         let (walk, _) = held_visits(step, pos);
         self.assume_held_step(st, step, pos);
+        // The pages `last_past_the_window` answers: with OnAfterGetRecord, without the blank line.
+        let over_one_load = {
+            let s = st.borrow();
+            !s.window.eof && s.window.holds_one_load() && !pos.blank_line && self.declares(st, "onaftergetrecord")
+        };
         st.borrow_mut().window.by_last = false;
         for visit in &walk {
             self.run_visit(st, *visit)?;
         }
         if step == HeldStep::Last {
-            st.borrow_mut().window.by_last = true;
+            let window = &mut st.borrow_mut().window;
+            window.by_last = true;
+            window.last_over_one_load |= over_one_load;
             return Ok(Some(true));
         }
         Ok(Some(!walk.is_empty()))
@@ -523,8 +542,15 @@ impl Session {
 
     /// Whether a search or GoToRecord right after a GoToKey on a list without OnAfterGetCurrRecord goes over a held view:
     /// the client reads nothing for the GoToKey (corpus PR 2632, the G cells).
-    pub(super) fn held_after_goto(&mut self, st: &St) -> bool {
-        let held = self.holds_view(st);
+    pub(super) fn held_after_goto(&mut self, st: &St, step: PageMethod) -> bool {
+        let walks = matches!(
+            step,
+            PageMethod::GoToRecord
+                | PageMethod::FindFirstField
+                | PageMethod::FindNextField
+                | PageMethod::FindPreviousField
+        );
+        let held = walks && self.holds_view(st);
         if held {
             assume(Assumption::LastLongListCode);
         }
