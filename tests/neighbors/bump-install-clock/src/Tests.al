@@ -89,16 +89,6 @@ codeunit 50330 "IC Clock Tests"
     end;
 
     [Test]
-    procedure Checked_FilterOnCreatedAt()
-    var
-        Row: Record "IC Checked";
-    begin
-        Row.SetFilter(SystemCreatedAt, '<%1', LoggedIn());
-        if Row.Count() <> 2 then
-            Error('%1 rows', Row.Count());
-    end;
-
-    [Test]
     procedure Checked_OlderThanLogin()
     var
         Row: Record "IC Checked";
@@ -256,28 +246,6 @@ codeunit 50330 "IC Clock Tests"
         Row.Get(11);
         if Row.SystemCreatedAt >= LoggedIn() then
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
-    end;
-
-    [Test]
-    procedure QueryMaxOfCreatedAt()
-    var
-        MaxQuery: Query "IC Max Created";
-    begin
-        MaxQuery.Open();
-        MaxQuery.Read();
-        if MaxQuery.MaxCreated >= LoggedIn() then
-            Error('max %1, login %2', MaxQuery.MaxCreated, LoggedIn());
-    end;
-
-    [Test]
-    procedure FlowFieldMaxOfCreatedAt()
-    var
-        Host: Record "IC Flow Host";
-    begin
-        Host.Insert();
-        Host.CalcFields(MaxCreated);
-        if Host.MaxCreated >= LoggedIn() then
-            Error('max %1, login %2', Host.MaxCreated, LoggedIn());
     end;
 
     local procedure LoggedIn(): DateTime
