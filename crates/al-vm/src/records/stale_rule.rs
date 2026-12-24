@@ -213,16 +213,20 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the database triggers of `t` are the measured ones for this Delete: none, or OnDatabaseDelete alone with
-    /// Delete(true) (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough; its Delete(false), "SDD Quiet Row"
-    /// and "SDD Other Row" cells have no value).
+    /// Whether the database triggers of `t` are the measured ones for this Delete: none; or OnDatabaseDelete on and
+    /// Delete(true) (corpus:"SDD Stale Delete"/DbDelete_Stale_OnDeleteRunsThrough). The insert, modify and rename
+    /// triggers raise nothing on a Delete: beside the delete one they are not read; without it they have no value
+    /// (DbOtherTriggersOnly_*), as Delete(false) with the delete one has none (DbDelete_Stale_DeleteFalse).
     pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef, run: bool) -> Result<bool, Signal> {
+        if self.global_enabled(t, GlobalOp::Delete)? {
+            return Ok(run);
+        }
         for op in [GlobalOp::Insert, GlobalOp::Modify, GlobalOp::Rename] {
             if self.global_enabled(t, op)? {
                 return Ok(false);
             }
         }
-        Ok(run || !self.global_enabled(t, GlobalOp::Delete)?)
+        Ok(true)
     }
 
     /// OnDatabaseDelete of a `stale_delete_one_commit` Delete: after the OnDelete trigger, with the deleting variable's

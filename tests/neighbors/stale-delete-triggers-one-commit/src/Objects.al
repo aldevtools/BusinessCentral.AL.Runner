@@ -224,3 +224,93 @@ table 51307 "SDN Inserts Other"
         Dependent.Insert();
     end;
 }
+
+table 51313 "SDN Db All"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "SDN Log";
+    begin
+        Log.Add('trigger');
+    end;
+}
+
+table 51314 "SDN Db Others"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "SDN Log";
+    begin
+        Log.Add('trigger');
+    end;
+}
+
+table 51315 "SDN Db Raises"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "SDN Log";
+    begin
+        Log.Add('trigger');
+    end;
+}
+
+// "SDN Db All": the four database triggers on, as Base Application sets them for many tables. "SDN Db Others": all but delete.
+codeunit 51316 "SDN Database Triggers"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if (TableId = Database::"SDN Db All") or (TableId = Database::"SDN Db Others") then begin
+            OnDatabaseInsert := true;
+            OnDatabaseModify := true;
+            OnDatabaseRename := true;
+        end;
+        if (TableId = Database::"SDN Db All") or (TableId = Database::"SDN Db Raises") then
+            OnDatabaseDelete := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]
+    local procedure Deleted(RecRef: RecordRef)
+    var
+        Log: Codeunit "SDN Log";
+    begin
+        if RecRef.Number() = Database::"SDN Db All" then
+            Log.Add('db(' + Format(RecRef.Field(2).Value()) + ')');
+        if RecRef.Number() = Database::"SDN Db Raises" then
+            Error('SDN database subscriber refuses.');
+    end;
+}

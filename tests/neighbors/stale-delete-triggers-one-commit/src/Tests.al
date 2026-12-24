@@ -851,4 +851,116 @@ codeunit 51320 "SDN Tests"
         if GetLastErrorCode() <> 'DB:RecordChanged' then
             Error('code=%1 %2', GetLastErrorCode(), GetLastErrorText());
     end;
+
+    [Test]
+    procedure DatabaseTriggersAllOn()
+    var
+        A: Record "SDN Db All";
+        W: Record "SDN Db All";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
+
+    [Test]
+    procedure DatabaseTriggersAllOnDeleteFalse()
+    var
+        A: Record "SDN Db All";
+        W: Record "SDN Db All";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(false);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
+
+    [Test]
+    procedure DatabaseTriggersOthersOnly()
+    var
+        A: Record "SDN Db Others";
+        W: Record "SDN Db Others";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
+
+    [Test]
+    procedure DatabaseSubscriberRaises()
+    var
+        A: Record "SDN Db Raises";
+        W: Record "SDN Db Raises";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
 }
