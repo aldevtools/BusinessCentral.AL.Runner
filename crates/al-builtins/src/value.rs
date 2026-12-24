@@ -292,6 +292,9 @@ pub enum DotNetKind {
 /// queue; `Drop` never calls the host (ADR-014 section 2).
 pub struct DotNetObject {
     pub kind: DotNetKind,
+    /// What an `Internal` object keeps outside its `state` because no `Value` holds it (al-vm `dotnet/gzip_read.rs`: a
+    /// decoder in the middle of a stream). A change of it also changes `state`, which every comparison of the object reads.
+    pub native: RefCell<Option<Box<dyn std::any::Any>>>,
     release: Option<Rc<RefCell<Vec<u64>>>>,
 }
 
@@ -300,12 +303,17 @@ impl DotNetObject {
     pub fn host(handle: u64, clr_type: String, release: Rc<RefCell<Vec<u64>>>) -> DotNetObject {
         DotNetObject {
             kind: DotNetKind::Host { handle, clr_type },
+            native: RefCell::default(),
             release: Some(release),
         }
     }
 
     pub fn new(kind: DotNetKind) -> DotNetObject {
-        DotNetObject { kind, release: None }
+        DotNetObject {
+            kind,
+            native: RefCell::default(),
+            release: None,
+        }
     }
 }
 

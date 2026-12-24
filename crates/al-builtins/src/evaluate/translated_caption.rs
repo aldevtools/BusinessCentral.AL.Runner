@@ -45,7 +45,7 @@ pub fn translated_member_text(
 /// TranslatedOptionCaptionEvaluateDa.al). Three of these shapes keep the id of the earlier measurement
 /// `xliff-evaluate-option-translated` (corpus PR 1862 TranslatedCaptionsDa.al EvaluateIntoOption). The new rule needs
 /// format 0, the result used and a text that is not blank; every other form is [`by_translated_names`].
-pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Value, Signal> {
+pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], named: super::Named) -> Result<Value, Signal> {
     let (Some(Value::Integer(table)), Some(Value::Integer(field))) = (a.get(5).cloned(), a.get(6).cloned()) else {
         return unsupported("Evaluate into an Option field without its table and field numbers");
     };
@@ -63,7 +63,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         false => None,
     };
     let Some(shown) = shown.filter(|s| s.texts.len() == names.len() && s.texts[..] != source_texts[..]) else {
-        return by_translated_names(c, a, direct, (table, field), &names, &source);
+        return by_translated_names(c, a, named, (table, field), &names, &source);
     };
     let at = |list: &[String]| list.iter().position(|x| x.eq_ignore_ascii_case(t));
     let by_caption = at(&shown.texts);
@@ -78,7 +78,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
         (Some(i), Some(j), None) if i == j => Some(i),
         (None, None, None) => None,
         // A text that names two members, by caption, name or ordinal: not measured.
-        _ => return by_translated_names(c, a, direct, (table, field), &names, &source),
+        _ => return by_translated_names(c, a, named, (table, field), &names, &source),
     };
     // The earlier measurement's shapes: a member name or ordinal that nothing else names, and a source caption only.
     let earlier = sources.len() == names.len()
@@ -117,7 +117,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
 fn by_translated_names(
     c: &mut dyn Ctx,
     a: &mut [Value],
-    direct: bool,
+    named: super::Named,
     (table, field): (i32, i32),
     names: &[String],
     source: &str,
@@ -126,7 +126,7 @@ fn by_translated_names(
         let captions: Vec<String> = list.split(',').map(str::to_string).collect();
         a[1] = translated_member_text(&a[1], &captions, &names.join(","), source)?;
     }
-    super::option_field(c, &mut a[..4], direct)
+    super::option_field(c, &mut a[..4], named)
 }
 
 #[cfg(test)]
@@ -147,7 +147,7 @@ mod tests {
             Value::Text("Draft,Posted".into()),
             Value::Integer(TRANSLATABLE),
         ];
-        match field(&mut ctx, &mut a, true) {
+        match field(&mut ctx, &mut a, super::super::Named::Directly) {
             Err(Signal::Unsupported(m)) => assert!(m.contains("without its table and field numbers"), "{m}"),
             other => panic!("{other:?}"),
         }

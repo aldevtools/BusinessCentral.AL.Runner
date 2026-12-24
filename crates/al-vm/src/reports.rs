@@ -18,6 +18,7 @@ use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::{Instance, Value};
 use al_ir as ir;
 use al_ir::BuiltinId;
@@ -2523,7 +2524,7 @@ impl Session {
                         unreachable!("only a stream target raises the events")
                     };
                     if let Some(document) = self.raise_document_ready(&schema)? {
-                        al_builtins::stream::write_bytes(blob, &document);
+                        write_routed(blob, &document, Route::Unmeasured);
                         return Ok(Value::Boolean(true));
                     }
                 }
