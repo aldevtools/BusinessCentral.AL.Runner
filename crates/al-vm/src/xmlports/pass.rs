@@ -693,10 +693,15 @@ pub(super) enum FieldPass {
 /// How `for_each_row` left a table element.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowsRead {
-    /// A Break, of OnPreXmlItem or OnAfterGetRecord.
-    Broken,
+    /// A Break in OnPreXmlItem.
+    NotStarted,
     /// No record was found.
     NoRecord,
+    /// A Break in OnAfterGetRecord.
+    Broken,
+    /// A Quit in a trigger (`Session::xp_text_rows` tells it from an error).
+    Quit,
+    /// The element ran to its last record, or to the one record of `MaxOccurs = Once`.
     Read,
 }
 
@@ -714,7 +719,7 @@ pub(super) fn for_each_row(
 ) -> Result<RowsRead, Signal> {
     use al_builtins::assumptions::{Assumption, assume};
     if me.xp_site(inst, schema, node, "onprexmlitem")? == Some(Flow::Break) {
-        return Ok(RowsRead::Broken);
+        return Ok(RowsRead::NotStarted);
     }
     let once = schema.node(node).max_unbounded == Some(false);
     // The rows as the table holds them now: a row a trigger changed since is told from them. A Once element needs two, which also
@@ -723,7 +728,9 @@ pub(super) fn for_each_row(
     me.xp_rows_upto(inst, schema, node, &mut rows, if once { 2 } else { usize::MAX })?;
     let rec = me.xp_record(inst, schema.node(node))?;
     let mut rows = rows.into_iter();
-    let Some(first) = rows.next() else { return Ok(RowsRead::NoRecord) };
+    let Some(first) = rows.next() else {
+        return Ok(RowsRead::NoRecord);
+    };
     me.load(&rec, first)?;
     loop {
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
@@ -735,7 +742,16 @@ pub(super) fn for_each_row(
         }
         let more = me.xp_step(&rec)?;
         let as_before = rows.next();
-        if once && (more || skipped) || more != as_before.is_some() || as_before.is_some_and(|r| rec.borrow().fields != r) {
+        if once && more
+            || more != as_before.is_some()
+            || as_before.is_some_and(|r| {
+                !rec.borrow()
+                    .fields
+                    .iter()
+                    .zip(&r)
+                    .all(|(now, then)| now.identical(then))
+            })
+        {
             assume(Assumption::XmlportTextOnceElement);
         }
         if once || !more {
@@ -762,7 +778,10 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        Ok(self.record_op(RecordOp::Next, rec, &mut [])? != Value::Integer(0))
+        Ok(!matches!(
+            self.record_op(RecordOp::Next, rec, &mut [])?,
+            Value::Integer(0)
+        ))
     }
 
     /// The FlowFields a table element's `CalcFields` lists, calculated on the row an export just read, before its

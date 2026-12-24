@@ -75,6 +75,7 @@ mod text;
 mod text_attr_export;
 mod text_columns;
 mod text_nested;
+mod text_out;
 mod value;
 mod value_forms;
 mod wraps;

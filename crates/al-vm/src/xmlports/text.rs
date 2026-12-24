@@ -1,6 +1,7 @@
 //! VariableText and FixedText ports: import and export of delimited and fixed-width text.
 
 use super::text_nested;
+use super::text_out::TextOut;
 use super::*;
 
 impl Session {
@@ -314,77 +315,36 @@ impl Session {
         let xp = schema.xp();
         let variable = xp.format == ir::XmlFormat::VariableText;
         let tables = self.xp_text_tables(schema, top, variable, true)?;
-        // The separators are read for each row after its OnAfterGetRecord: one set there applies from that row on
-        // (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export, m101, m111, m114).
-        let nested = match &tables[..] {
-            [(table, _)] if variable => text_nested::child_table(schema, *table),
-            _ => None,
-        };
+        let tables = self.xp_text_elements(schema, &tables)?;
         // Text element columns beside a second table element, or in a nested pair, are `xmlport-text-columns-beside-tables`.
-        let text_column = |f: &usize| schema.node(*f).kind == ir::XmlNodeKind::Text;
-        let several = tables.len() > 1 || nested.is_some();
-        if several && tables.iter().any(|(_, fields)| fields.iter().any(text_column))
-            || nested.is_some_and(|c| schema.children(c).iter().any(text_column))
-        {
+        let several = tables.len() > 1 || tables[0].child.is_some();
+        if several && tables.iter().any(|t| t.has_text_column(schema)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnsBesideTables);
         }
-        let text = if let Some(child) = nested {
-            let (table, fields) = &tables[0];
-            self.xp_nested_text(inst, schema, *table, fields, child)?
-        } else {
-            let mut record_sep: Option<String> = None;
-            let mut parts = Vec::new();
-            let mut reads = Vec::new();
-            for &(table, ref fields) in &tables {
-                let mut lines = Vec::new();
-                let rows = self.xp_text_rows(inst, schema, (table, fields), &mut lines, &mut record_sep);
-                let sep = match &record_sep {
-                    Some(r) => r.clone(),
-                    None => assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
-                };
-                parts.push((lines.join(&sep), lines.is_empty()));
-                // A Quit ends the export with what was written so far; the request stays set for `xp_run`.
-                match rows {
-                    Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => break,
-                    other => reads.push(other?),
-                }
+        let mut out = TextOut::default();
+        let mut seps = None;
+        let mut ends = Vec::new();
+        for table in &tables {
+            let end = self.xp_text_rows(inst, schema, table, None, &mut seps, &mut out)?;
+            ends.push(end);
+            // A Quit ends the export with what was written so far; the request stays set for `xp_run`. A Break in OnPreXmlItem of
+            // the first element leaves out the element after it.
+            if matches!(end.0, RowsRead::Quit | RowsRead::NotStarted) {
+                break;
             }
-            if let [(only, _)] = &parts[..] {
-                only.clone()
-            } else {
-                // The table separator takes the place of the record separator between two tables (corpus:"LT DG XmlPort Leads":
-                // Item106_TwoTablesDefaultSeparator `export`: `"2","Beta"\r\n\r\n"7"`, _TwoTablesNewLineSeparator); the last record has
-                // none. A table without a record is not pinned, but for the two cases below.
-                // Pinned for the pair a LinkTable ties together when the first has no record, so the second has none either:
-                // the text is the table separator alone (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader `||`, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
-                let no_header =
-                    parts.iter().all(|(_, empty)| *empty) && linked_pair(schema, &[tables[0].0, tables[1].0]);
-                // Two tables of text element columns that a LinkTable ties together, when the second has no record: the text ends
-                // with the first one's last record, without a table separator (assumption `xmlport-text-columns-beside-tables`).
-                let no_lines = reads.get(1) == Some(&RowsRead::NoRecord)
-                    && !parts[0].1
-                    && linked_pair(schema, &[tables[0].0, tables[1].0])
-                    && tables.iter().all(|(_, fields)| fields.iter().all(text_column));
-                // The one record of a Once header skipped: its part is empty and the table separator stays (assumption
-                // `xmlport-text-once-element`).
-                let header_skipped = variable
-                    && reads.first() == Some(&RowsRead::OnceSkipped)
-                    && !parts[1].1
-                    && linked_pair(schema, &[tables[0].0, tables[1].0]);
-                if no_lines {
-                    parts.pop();
-                } else if !no_header && !header_skipped && parts.iter().any(|(_, empty)| *empty) {
-                    // A port with a text element column names the column in its refusal.
-                    return unsupported(if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) {
-                        "a VariableText export of a text element column beside a second or nested table element (not pinned)"
-                    } else {
-                        "a VariableText export of two table elements where one has no record (not pinned)"
-                    });
-                }
-                let tsep = assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
-                parts.into_iter().map(|(t, _)| t).collect::<Vec<_>>().join(&tsep)
+        }
+        if let [first, ..] = &ends[..]
+            && tables.len() > 1
+        {
+            // Pinned for the pair a LinkTable ties together when neither has a record: the text is the table separator alone
+            // (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
+            let no_header = ends.iter().all(|e| e.0 == RowsRead::NoRecord)
+                && linked_pair(schema, &[tables[0].node, tables[1].node]);
+            if !no_header && (first.0 == RowsRead::Broken || ends.iter().any(|(_, wrote)| !wrote)) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
             }
-        };
+        }
+        let text = out.finish();
         // An encoding the program set wins over the declared one (corpus:"LT Y67 Sep Tests"/TextEncoding_AssignForms_Export:
         // UTF16 72 bytes, MSDos and Windows 35 without a byte order mark, UTF8 38 with one; corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export m121 set in OnAfterGetRecord).
         let (utf8, encoding) = match assigned::set_in_run(inst) {
@@ -482,61 +442,173 @@ impl Session {
         Ok(FieldPass::Value(value))
     }
 
-    /// The lines of one table element of a text-format export; a row's record separator is read after its OnAfterGetRecord
-    /// (`record_sep`: one set there applies from that row on).
+    /// The table elements of a text-format export with their columns and the element nested in each.
+    fn xp_text_elements(&self, schema: &Schema, tables: &[(usize, Vec<usize>)]) -> Result<Vec<TextTable>, Signal> {
+        let variable = schema.xp().format == ir::XmlFormat::VariableText;
+        let table = |node: usize, fields: &[usize], child| TextTable {
+            node,
+            fields: fields.to_vec(),
+            child,
+        };
+        tables
+            .iter()
+            .map(|(node, fields)| {
+                let child = match text_nested::child_table(schema, *node).filter(|_| variable) {
+                    Some(c) => Some(Box::new(table(c, &self.xp_text_columns(schema, c, true)?, None))),
+                    None => None,
+                };
+                Ok(table(*node, fields, child))
+            })
+            .collect()
+    }
+
+    /// Writes the records of one table element of a text-format export, each with the records of the element nested in it.
+    /// `of_parent`: the separators of the parent's record, for a nested element. Gives how the element ended and whether it wrote
+    /// a value or ended a record.
     fn xp_text_rows(
         &mut self,
         inst: &Inst,
         schema: &Schema,
-        (table, fields): (usize, &[usize]),
-        lines: &mut Vec<String>,
-        record_sep: &mut Option<String>,
-    ) -> Result<RowsRead, Signal> {
-        let xp = schema.xp();
-        let variable = xp.format == ir::XmlFormat::VariableText;
-        for_each_row(self, inst, schema, table, |me, inst, schema| {
-            let (fsep, fdelim) = (
-                assigned::separator(inst, 1, xp.field_separator.as_deref(), ",")?,
-                assigned::separator(inst, 0, xp.field_delimiter.as_deref(), "\"")?,
-            );
-            let rsep = assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?;
-            match &record_sep {
-                Some(r) if *r != rsep => {
-                    return unsupported("a RecordSeparator set after the first row of an export (not pinned)");
-                }
-                _ => *record_sep = Some(rsep),
+        table: &TextTable,
+        of_parent: Option<&RowSeparators>,
+        first_seps: &mut Option<RowSeparators>,
+        out: &mut TextOut,
+    ) -> Result<(RowsRead, bool), Signal> {
+        let before = out.steps;
+        let read = for_each_row(self, inst, schema, table.node, |me, inst, schema| {
+            let seps = match of_parent {
+                Some(s) => s.clone(),
+                None => RowSeparators::of_row(inst, schema.xp(), table.child.is_some(), first_seps)?,
+            };
+            let stopped = me.xp_text_columns_out(inst, schema, table, &seps, out)?;
+            if let Some(child) = table.child.as_ref().filter(|_| !stopped)
+                && me.xp_text_rows(inst, schema, child, Some(&seps), first_seps, out)?.0 == RowsRead::Quit
+            {
+                return Err(Signal::Exit(None));
             }
-            let mut cells = Vec::new();
-            for (i, &f) in fields.iter().enumerate() {
-                // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
-                let after_field = i > 0 && schema.node(fields[i - 1]).kind == ir::XmlNodeKind::Field;
-                let v = match me.xp_column_pass(inst, schema, f, (&fdelim, after_field)) {
-                    Ok(FieldPass::Value(v)) => v,
-                    Ok(FieldPass::Omit) => continue,
-                    Ok(FieldPass::Stop) => break,
-                    // A Quit in a field leaves what was written, the record cut short (P112_Export_Quit, nameBefore2).
-                    Err(Signal::Exit(None)) if Session::xp_flow(inst) == Some(Flow::Quit) => {
-                        if !cells.is_empty() {
-                            lines.push(cells.join(if variable { fsep.as_str() } else { "" }));
-                        }
-                        return Err(Signal::Exit(None));
-                    }
-                    Err(e) => return Err(e),
-                };
-                cells.push(if variable {
-                    format!("{fdelim}{v}{fdelim}")
-                } else {
-                    let w = schema.node(f).width.expect("checked by xp_text_layout");
-                    let mut cut: String = v.chars().take(w).collect();
-                    while cut.chars().count() < w {
-                        cut.push(' ');
-                    }
-                    cut
-                });
-            }
-            lines.push(cells.join(if variable { fsep.as_str() } else { "" }));
+            out.end_record(&seps.field, &seps.record);
             Ok(())
-        })
+        });
+        let read = match read {
+            Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => RowsRead::Quit,
+            other => other?,
+        };
+        let wrote = out.steps > before;
+        let nested_end = match (of_parent, read) {
+            (Some(_), read) => !wrote || matches!(read, RowsRead::Broken | RowsRead::Quit),
+            (None, read) => table.child.is_some() && read == RowsRead::Quit,
+        };
+        if nested_end {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+        }
+        // An element that ran to its last record ends with a table separator, also without a record; one that a Break or a Quit
+        // ended does not.
+        if matches!(read, RowsRead::NoRecord | RowsRead::Read) {
+            let xp = schema.xp();
+            let record = assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?;
+            let separator = assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
+            out.end_table(&record, &separator);
+        }
+        Ok((read, wrote))
+    }
+
+    /// Writes the columns of the record `table` holds. Whether a Break in a column left out the rest of the record, a nested
+    /// element included.
+    fn xp_text_columns_out(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        table: &TextTable,
+        seps: &RowSeparators,
+        out: &mut TextOut,
+    ) -> Result<bool, Signal> {
+        let variable = schema.xp().format == ir::XmlFormat::VariableText;
+        let fdelim = &seps.delimiter;
+        for (i, &f) in table.fields.iter().enumerate() {
+            // The pinned text column is the one right after a field element (XpTextTableMixedChildrenAndMinOnce.al:206).
+            let after_field = i > 0 && schema.node(table.fields[i - 1]).kind == ir::XmlNodeKind::Field;
+            // A Quit in a field leaves what was written, the record cut short (P112_Export_Quit, nameBefore2).
+            let v = match self.xp_column_pass(inst, schema, f, (fdelim, after_field))? {
+                FieldPass::Value(v) => v,
+                FieldPass::Omit => continue,
+                FieldPass::Stop => return Ok(true),
+            };
+            if variable {
+                out.write(&format!("{fdelim}{v}{fdelim}"));
+                out.end_field(&seps.field);
+            } else {
+                let w = schema.node(f).width.expect("checked by xp_text_layout");
+                let mut cut: String = v.chars().take(w).collect();
+                while cut.chars().count() < w {
+                    cut.push(' ');
+                }
+                out.write(&cut);
+                out.end_field(&seps.field);
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// One table element of a text-format export.
+struct TextTable {
+    node: usize,
+    /// The columns, without the nested table element.
+    fields: Vec<usize>,
+    child: Option<Box<TextTable>>,
+}
+
+impl TextTable {
+    fn has_text_column(&self, schema: &Schema) -> bool {
+        self.fields
+            .iter()
+            .any(|&f| schema.node(f).kind == ir::XmlNodeKind::Text)
+            || self.child.as_ref().is_some_and(|c| c.has_text_column(schema))
+    }
+}
+
+/// The separators of one record of a text-format export.
+#[derive(Clone)]
+struct RowSeparators {
+    field: String,
+    delimiter: String,
+    record: String,
+    /// Read with the record in a nested export only.
+    table: Option<String>,
+}
+
+impl RowSeparators {
+    /// The separators are read for each row after its OnAfterGetRecord: one set there applies from that row on
+    /// (corpus:"LT Y67 Sep Tests"/Assign_InOnAfterGetRecord_Export, m101, m111, m114). A record or table separator other than the
+    /// one of the first row (`first`) is not pinned.
+    fn of_row(
+        inst: &Inst,
+        xp: &ir::XmlPort,
+        nested: bool,
+        first: &mut Option<RowSeparators>,
+    ) -> Result<RowSeparators, Signal> {
+        let now = RowSeparators {
+            field: if xp.format == ir::XmlFormat::VariableText {
+                assigned::separator(inst, 1, xp.field_separator.as_deref(), ",")?
+            } else {
+                String::new()
+            },
+            delimiter: assigned::separator(inst, 0, xp.field_delimiter.as_deref(), "\"")?,
+            record: assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
+            table: match nested {
+                true => Some(assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?),
+                false => None,
+            },
+        };
+        let first = first.get_or_insert_with(|| now.clone());
+        if first.record != now.record || first.table != now.table {
+            return unsupported(if nested {
+                "a separator set after the first row of a nested export (not pinned)"
+            } else {
+                "a RecordSeparator set after the first row of an export (not pinned)"
+            });
+        }
+        Ok(now)
     }
 }
 
