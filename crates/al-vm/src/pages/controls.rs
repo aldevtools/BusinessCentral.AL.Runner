@@ -604,7 +604,7 @@ impl Session {
         // a card does (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused).
         let suffix = self.validation_suffix(st, idx, rec_bound);
         let frame = self.validation_frame(st, idx, &caption);
-        let measured = self.measured_position(st, idx, &ty, &text)?;
+        let measured = self.measured_position(st, &ty, &text)?;
         let refuse_code = |msg: String, code: &str| -> Signal {
             super::validation_text::validation_signal(&engine, st, idx, msg, suffix, code, frame)
         };

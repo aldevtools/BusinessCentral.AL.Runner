@@ -79,11 +79,12 @@ impl Session {
             }
             return Ok(Some(false));
         }
-        let mut moved = self.page_move(st, PageMethod::First)?;
-        if from_open {
-            moved = self.page_move(st, PageMethod::Next)?;
+        // Without a row to go to the line stays (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew0_U_Next).
+        let mut moved = matches!(self.page_move(st, PageMethod::First)?, Value::Boolean(true));
+        if moved && from_open {
+            moved = matches!(self.page_move(st, PageMethod::Next)?, Value::Boolean(true));
         }
-        Ok(Some(matches!(moved, Value::Boolean(true))))
+        Ok(Some(moved))
     }
 
     /// Next on the last row and Previous on the first answer No and keep the edit

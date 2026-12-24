@@ -47,6 +47,13 @@ impl Session {
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         self.close_held_entries(st)?;
         st.borrow_mut().close.test_close_started();
+        if st.borrow().open && self.closes_without_triggers(st) {
+            self.mark_closed_as(st, ClosedBy::TestClose);
+            if st.borrow().modal {
+                st.borrow_mut().close.test_close_closed_in_handler();
+            }
+            return Ok(Value::Null);
+        }
         self.pages.close_save_error = None;
         self.pages.test_close = true;
         let page_run = self.page_run_close(st, action, false, true)?;
@@ -340,6 +347,9 @@ impl Session {
                 return Ok(Value::Null);
             }
             other => other?,
+        }
+        if self.closes_without_triggers(st) {
+            return self.finish_close(st, action, via_action, test_close);
         }
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;

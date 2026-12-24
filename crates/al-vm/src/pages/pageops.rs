@@ -1364,6 +1364,7 @@ impl Session {
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
+                    self.drop_held_parts(st);
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {

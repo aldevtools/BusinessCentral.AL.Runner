@@ -18,11 +18,12 @@ pub enum FailedBy {
     Close,
 }
 
-/// An entry longer than its field: the text the control shows and the error the page's save raises.
+/// An entry longer than its field: the text the control shows and the error the page's save raises; none for a FlowFilter field,
+/// which no save writes (corpus-pr2633:"LT OVN Row Tests"/T1_Row_FT_Txt).
 #[derive(Debug, Clone)]
 struct HeldEntry {
     text: String,
-    message: String,
+    message: Option<String>,
 }
 
 /// The entries longer than their field that the controls of a page show and its row does not hold, by control index, and
@@ -45,7 +46,7 @@ pub(super) struct Refusals<'a> {
 }
 
 impl HeldEntries {
-    fn put(&mut self, idx: usize, text: String, message: String) {
+    fn put(&mut self, idx: usize, text: String, message: Option<String>) {
         self.entries.insert(idx, HeldEntry { text, message });
     }
 
@@ -61,7 +62,7 @@ impl HeldEntries {
 
     /// The error of the save: the entry of the first control in page order (corpus-pr2633:"LT OVH Row Tests"/D_Two_Rev_Close).
     fn first_message(&self) -> Option<&str> {
-        self.entries.values().next().map(|e| e.message.as_str())
+        self.entries.values().find_map(|e| e.message.as_deref())
     }
 
     /// The error the next save fails with; `None` when nothing is held or a save has failed already.
@@ -79,9 +80,9 @@ impl HeldEntries {
         self.entries.get(&idx).map(|e| e.text.as_str())
     }
 
-    /// Nothing held and nothing failed: the state of a page that just opened.
+    /// No entry a save fails on and no failed save: the page saves and closes as any page.
     pub fn is_untouched(&self) -> bool {
-        self.entries.is_empty() && self.failed.is_none()
+        self.first_message().is_none() && self.failed.is_none()
     }
 }
 
@@ -151,11 +152,11 @@ impl Session {
             .is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos)))
     }
 
-    /// Whether page `st` stands where an overlong entry of control `idx` was measured: a page with no source table, a row
-    /// (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New, E_Key_List), or the new line below the rows of a view, for a key field
-    /// only as a row being typed (corpus-pr2633:"LT OVH Part Tests"/C_NextNext_Long). The blank line of an empty view is not
-    /// measured. `false` also while `text` fits the field: the view is counted for a too long entry only.
-    pub(super) fn measured_position(&mut self, st: &St, idx: usize, ty: &RtType, text: &str) -> Result<bool, Signal> {
+    /// Whether page `st` stands where it holds an overlong entry: a page with no source table, a row, a new line, the line below the
+    /// rows of a list and the blank line of an empty list (corpus-pr2633:"LT OVN List Tests"/T1_LEmpty_PT_Txt, T1_LEmpty_No_Txt,
+    /// T1_LNext_No_Txt). A page without a repeater opened over an empty view raises instead (T1_CEmpty_PT_Txt).
+    /// `false` also while `text` fits the field: the view is counted for a too long entry only.
+    pub(super) fn measured_position(&mut self, st: &St, ty: &RtType, text: &str) -> Result<bool, Signal> {
         let (RtType::Text(Some(max)) | RtType::Code(Some(max))) = ty else {
             return Ok(false);
         };
@@ -172,8 +173,8 @@ impl Session {
         };
         Ok(match cursor {
             Cursor::Row => true,
-            Cursor::NewLine => (draft || !self.key_field_control(st, idx)) && self.view_row_count(st)? > 0,
-            Cursor::None => false,
+            Cursor::NewLine => draft || self.is_list(st) || self.view_row_count(st)? > 0,
+            Cursor::None => self.is_list(st) && self.view_row_count(st)? == 0,
         })
     }
 
@@ -268,23 +269,53 @@ impl Session {
     /// RunModal answers None for a page tree that held an entry to its end, but LookupCancel after a Cancel in the handler
     /// (corpus-pr2633:"LT OVH Modal Tests"/G_Card_OK, G_CardLookup_Cancel, G_CardLookup_Close, G_Host_Part_OK). A ConfirmationDialog keeps its action.
     pub(super) fn modal_result_with_entry(&self, st: &St, left_open: bool) {
-        let touched = |p: &St| !p.borrow().held_entries.is_untouched();
         let cancelled = !left_open && st.borrow().result.as_deref() == Some("LookupCancel");
-        let tree = {
-            let s = st.borrow();
-            touched(st) || s.parts.iter().chain(&s.closed_parts).any(|(_, p)| touched(p))
-        };
-        if tree && !cancelled && !self.is_confirmation_dialog(st) {
-            assume(Assumption::OverlongEntryHeldForSave);
+        if !cancelled && !self.is_confirmation_dialog(st) && self.closes_without_triggers(st) {
             st.borrow_mut().result = Some("None".into());
         }
     }
 
     /// Whether the errors about an entry longer than its field leave out the hint to refresh the page: on a row that is not stored
     /// yet (corpus-pr2633:"LT OVH Row Tests"/A_Delay_ValidLong_Trig, corpus-pr2633:"LT OVH Shape Tests"/E_NumKey_New_Letters) and
-    /// on a ConfirmationDialog that holds one (K_Trig).
+    /// on a ConfirmationDialog or a StandardDialog that holds one (K_Trig, corpus-pr2633:"LT OVN Step Tests"/T2_Std_h_Trig).
     pub(super) fn held_error_without_hint(&self, st: &St) -> bool {
-        st.borrow().draft || (Self::holds_unsaved(st) && self.is_confirmation_dialog(st))
+        st.borrow().draft || (Self::holds_unsaved(st) && (self.is_confirmation_dialog(st) || self.is_standard_dialog(st)))
+    }
+
+    fn is_standard_dialog(&self, st: &St) -> bool {
+        self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "standarddialog"
+    }
+
+    /// Whether page `st` closes without OnQueryClosePage and OnClosePage: it or an open part of it holds an entry or has failed to
+    /// save one, however it closes (corpus-pr2633:"LT OVN Step Tests"/T2_Card_h_Close, T2_Card_s_Close,
+    /// corpus-pr2633:"LT OVN Modal Tests"/M_Card_h_OK, M_Card_v_Open, corpus-pr2633:"LT OVN StepPart Tests"/SH_h_Close).
+    pub(super) fn closes_without_triggers(&self, st: &St) -> bool {
+        let touched = |p: &St| !p.borrow().held_entries.is_untouched();
+        let held = {
+            let s = st.borrow();
+            touched(st) || s.parts.iter().chain(&s.closed_parts).any(|(_, p)| touched(p))
+        };
+        if held {
+            assume(Assumption::OverlongEntryHeldForSave);
+        }
+        held
+    }
+
+    /// `CurrPage.Update` on a host: its parts read their rows again and an entry one holds, failed or not, is gone
+    /// (corpus-pr2633:"LT OVN StepPart Tests"/SH_h_HUpd, SH_s_HUpd, NS_h_HUpd).
+    pub(super) fn drop_held_parts(&mut self, host: &St) {
+        for part in Self::parts_that_are_open(host) {
+            if part.borrow().held_entries.is_untouched() {
+                continue;
+            }
+            assume(Assumption::OverlongEntryHeldForSave);
+            if !part.borrow().draft {
+                self.page_rec(&part).borrow_mut().fields = self.page_xrec_fields(&part).into();
+            }
+            let mut s = part.borrow_mut();
+            s.dirty = false;
+            s.held_entries = HeldEntries::default();
+        }
     }
 
     /// Whether page `st` holds an entry its next save fails with.
@@ -369,10 +400,6 @@ impl Session {
         if failed.is_none() && !Self::holds_unsaved(st) {
             return None;
         }
-        if name == PageMethod::Close && matches!(failed, Some(FailedBy::Step | FailedBy::Validation)) {
-            self.mark_closed(st);
-            return Some(Ok(Value::Null));
-        }
         let answer = self.failed_page_answer(st, name)?;
         if failed.is_none() && self.is_confirmation_dialog(st) {
             if name == PageMethod::New && !st.borrow().draft {
@@ -429,15 +456,17 @@ impl Session {
                 let ControlTarget::Control(idx) = c.target else {
                     return None;
                 };
+                // A control without a table field raises the entry itself (corpus-pr2633:"LT OVN Step Tests"/T2_Card_s_Upd, T2_Card_c_Upd).
+                self.control_field(st, idx)?;
                 match failed.filter(|_| self.entry_is_validated(st, idx))? {
-                    FailedBy::Step => {
+                    FailedBy::Step | FailedBy::Close => {
                         let name = page_of(&self.engine(), st).controls[idx].name.clone();
-                        Some(Err(super::dirty_step::key_fields_not_valid(&name, !self.is_list(st))))
+                        Some(Err(super::dirty_step::key_fields_not_valid(
+                            &name,
+                            !self.is_list(st) && !self.is_standard_dialog(st),
+                        )))
                     }
                     FailedBy::Validation => None,
-                    FailedBy::Close => Some(unsupported(
-                        "SetValue on a validated control of a page whose Close failed on an entry longer than its field (not pinned)",
-                    )),
                 }
             }
             PageMethod::Invoke
@@ -496,7 +525,8 @@ impl Session {
         if child.borrow().held_entries.is_untouched() {
             return Ok(false);
         }
-        if !saves_parts {
+        // A host without a source table has no row to leave.
+        if !saves_parts || !self.has_source(host) {
             return Ok(true);
         }
         let row = self.row_key(&self.page_rec(host))?;
@@ -520,7 +550,8 @@ impl Session {
     }
 
     /// The error of a SetValue on host `st` after its parts' entries failed the save it makes: the value is taken, the error names no
-    /// field and holds the message of every part (corpus-pr2633:"LT OVH Part Tests"/C_Host_Set, D_TwoParts_HostSet).
+    /// field and holds the message of every part (corpus-pr2633:"LT OVH Part Tests"/C_Host_Set, D_TwoParts_HostSet). The host's
+    /// OnValidate runs before that save: a `CurrPage.Update` in it has dropped the entries (`drop_held_parts`).
     pub(super) fn host_edit_with_held_parts(
         &mut self,
         st: &St,
@@ -528,17 +559,19 @@ impl Session {
         set: impl FnOnce(&mut Self) -> Result<Value, Signal>,
     ) -> Result<Value, Signal> {
         let mut pages = Self::parts_that_are_open(st);
-        let mut fails = pages.iter().any(Self::holds_unsaved);
-        for part in &pages {
-            self.fail_at_step(part)?;
-        }
+        let mut fails = false;
         if self.holds_key_of_new_row(st, idx) {
             // The SetValue inserts the row first (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New_Other).
             fails = true;
             self.fail_at_step(st)?;
             pages.insert(0, st.clone());
         }
-        let value = set(self)?;
+        let value = set(self);
+        fails |= pages.iter().any(Self::holds_unsaved);
+        for part in &pages {
+            self.fail_at_step(part)?;
+        }
+        let value = value?;
         if !fails {
             return Ok(value);
         }
@@ -569,9 +602,6 @@ impl Session {
                 return unsupported(
                     "Close of a page whose save failed on an entry longer than its field while a later part holds another one (Business Central raises it when the test ends)",
                 );
-            }
-            for p in &parts {
-                p.borrow_mut().held_entries.fail(FailedBy::Close);
             }
             return Ok(());
         }
@@ -629,14 +659,9 @@ impl Session {
                 return Some(Err((refusals.held)(message)));
             }
         }
-        // A FlowFilter field takes the entry as its filter (corpus-pr2633:"LT OVH Shape Tests"/E_FlowFilter_Range): not served, a Code one
-        // gets the conversion's error.
         let flow_filter = self.control_field(st, idx).is_some_and(|f| f.flow_filter);
-        if flow_filter && matches!(ty, RtType::Code(_)) {
-            return None;
-        }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed, refusals.measured)?;
-        if validated || flow_filter || !refusals.measured || (from_text && self.is_request_page(st)) {
+        if validated || !refusals.measured || (from_text && self.is_request_page(st)) {
             // Main raised a Code entry's length at SetValue for an upper-cased one of a global record only.
             if matches!(ty, RtType::Code(_))
                 && !(self.global_record_code(st, idx, ty)
@@ -649,11 +674,11 @@ impl Session {
         // The hold of an argument that is no Text or Code, outside the key, is pinned and carries no assumption
         // (corpus:"LT Y80 ST Tests"/Y80_ST_Card_CdCtl_Others).
         let key = self.key_field_control(st, idx);
-        if from_text || key {
+        if from_text || key || flow_filter {
             assume(Assumption::OverlongEntryHeldForSave);
         }
         // The key of a stored row stays, without an error (corpus-pr2633:"LT OVH Shape Tests"/E_Key_Close, E_TextKey).
-        if key && !st.borrow().draft {
+        if key && !st.borrow().draft && st.borrow().cursor == Cursor::Row {
             return Some(Ok(Value::Null));
         }
         let host = Self::top_page(st);
@@ -667,7 +692,7 @@ impl Session {
         };
         let mut s = st.borrow_mut();
         s.held_entries.host_row = host_row;
-        s.held_entries.put(idx, text, message);
+        s.held_entries.put(idx, text, (!flow_filter).then_some(message));
         s.dirty = true;
         Some(Ok(Value::Null))
     }
