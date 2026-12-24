@@ -441,6 +441,16 @@ codeunit 50620 "NB Mark Single Fill"
     [Test]
     procedure SingleRead() var S: Codeunit "NB Mark Single"; begin if S.Held() <> 'held' then Error('held'); end;
 }
+codeunit 50621 "NB Mark Single Later"
+{
+    Subtype = Test;
+    [Test]
+    procedure SingleReadByTheNextCodeunit()
+    var S: Codeunit "NB Mark Single";
+    begin
+        if S.Held() <> 'held' then Error('held');
+    end;
+}
 codeunit 50630 "NB Mark After"
 {
     Subtype = Test;
@@ -453,32 +463,24 @@ codeunit 50630 "NB Mark After"
 }
 "#;
 
-const STUB_ID: &str = "moved-table-stub-of-dependency";
-
-fn run_marks() -> CorpusRuntime {
+/// Runs every test of `apps` (all of them workspace apps) with the platform's symbols.
+fn run_marks(mut apps: Vec<AppSource>) -> CorpusRuntime {
     let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
         .expect("System.app reads")
         .1;
-    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
+    kinds.push(al_sema::AppKind::Dependency);
+    apps.push(AppSource {
+        id: al_sema::workspace::PLATFORM_APP_ID.into(),
+        name: "System".into(),
+        dependencies: Vec::new(),
+        files: system,
+    });
+    let manifests: Vec<Manifest> = apps.iter().map(|_| manifest()).collect();
     CorpusRuntime::try_run_suites_with(
-        vec![
-            app("live", &[], MARK_LIVE),
-            app("stub", &["live"], MARK_STUB),
-            app("main", &["live", "stub", platform], MARK_OBJECTS),
-            AppSource {
-                id: platform.into(),
-                name: "System".into(),
-                dependencies: Vec::new(),
-                files: system,
-            },
-        ],
-        vec![
-            al_sema::AppKind::Workspace,
-            al_sema::AppKind::Workspace,
-            al_sema::AppKind::Workspace,
-            al_sema::AppKind::Dependency,
-        ],
-        &[manifest(), manifest(), manifest(), manifest()],
+        apps,
+        kinds,
+        &manifests,
         &Default::default(),
         None,
         Default::default(),
@@ -488,19 +490,216 @@ fn run_marks() -> CorpusRuntime {
     .expect("the run starts")
 }
 
-/// Every way to use a Moved table's pair marks the test that does it; a test that never touches it stays clean.
-#[test]
-fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
-    let rt = run_marks();
+/// Every test passes, and carries assumption `id` unless its name starts with `Clean`.
+fn assert_marks(rt: &CorpusRuntime, id: &str, tests: usize) {
     let mut wrong = Vec::new();
     let mut seen = 0;
     for r in rt.results() {
         seen += 1;
-        let flagged = r.assumptions.iter().any(|a| a.info().id == STUB_ID);
+        let flagged = r.assumptions.iter().any(|a| a.info().id == id);
         if !matches!(r.outcome, Outcome::Pass) || flagged == r.test.starts_with("Clean") {
             wrong.push(format!("{}: {:?} flagged={flagged}", r.test, r.outcome));
         }
     }
-    assert_eq!(seen, 15);
+    assert_eq!(seen, tests);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Every way to use a Moved table's pair marks the test that does it; a test that never touches it stays clean.
+#[test]
+fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let rt = run_marks(vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], MARK_OBJECTS),
+    ]);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 16);
+}
+
+/// A table of the name in an app that `main` does not see: `mid` does not propagate it.
+const FAR_LIVE: &str = r#"
+namespace NB.Far;
+table 50700 "NB Far Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+"#;
+
+const FAR_MOVED: &str = r#"
+namespace NB.Far;
+table 50701 "NB Far Row"
+{
+    ObsoleteState = Moved;
+    ObsoleteReason = 'Moved away';
+    ObsoleteTag = '1.0';
+    MovedTo = 'elsewhere';
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+"#;
+
+/// The names of the Moved table that compile: with its namespace, or held by a Moved table or field.
+const FAR_OBJECTS: &str = r#"
+namespace NB.Far;
+table 50710 "NB Far Holder"
+{
+    ObsoleteState = Moved;
+    ObsoleteReason = 'Moved away';
+    ObsoleteTag = '1.0';
+    MovedTo = 'elsewhere';
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; "Row Table"; Integer) { }
+        field(3; Rows; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB Far Plain" where(Id = const(Database::"NB Far Row")));
+        }
+        field(4; "By Const"; Integer)
+        {
+            TableRelation = if ("Row Table" = const(Database::"NB Far Row")) "NB Far Plain".Id;
+        }
+        field(5; "By Filter"; Integer)
+        {
+            TableRelation = if ("Row Table" = filter(Database::"NB Far Row" | Database::"NB Far Plain")) "NB Far Plain".Id;
+        }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    procedure Number(): Integer begin exit(Database::"NB Far Row"); end;
+    procedure Other(): Integer begin exit(Database::"NB Far Plain"); end;
+}
+table 50711 "NB Far Plain"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Old; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            trigger OnValidate() begin Id := Database::"NB Far Row"; end;
+        }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50720 "NB Far Before"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanBefore()
+    var Plain: Record "NB Far Plain";
+    begin
+        if Plain.Count() <> 0 then Error('count');
+    end;
+}
+codeunit 50721 "NB Far Record"
+{
+    Subtype = Test;
+    [Test]
+    procedure QualifiedRecord()
+    var Row: Record NB.Far."NB Far Row"; Ref: RecordRef;
+    begin
+        Ref.GetTable(Row);
+        if Ref.Number <> 50701 then Error('number %1', Ref.Number);
+    end;
+}
+codeunit 50722 "NB Far Ref"
+{
+    Subtype = Test;
+    [Test]
+    procedure RecordRefOpen()
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50701);
+        if Ref.Count() <> 0 then Error('rows');
+    end;
+}
+codeunit 50723 "NB Far Table Number"
+{
+    Subtype = Test;
+    [Test]
+    procedure NumberInMovedTable()
+    var Holder: Record NB.Far."NB Far Holder";
+    begin
+        if Holder.Number() <> 50701 then Error('number %1', Holder.Number());
+    end;
+}
+codeunit 50724 "NB Far Field Number"
+{
+    Subtype = Test;
+    [Test]
+    procedure NumberInMovedField()
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50711);
+        Ref.Field(2).Validate(1);
+        if Format(Ref.Field(1).Value) <> '50701' then Error('number %1', Ref.Field(1).Value);
+    end;
+}
+codeunit 50726 "NB Far Formula"
+{
+    Subtype = Test;
+    [Test]
+    procedure NumberInFormula()
+    var Holder: Record NB.Far."NB Far Holder"; Plain: Record "NB Far Plain";
+    begin
+        Plain.Id := 50701;
+        Plain.Insert();
+        Holder.CalcFields(Rows);
+        if Holder.Rows <> 1 then Error('rows %1', Holder.Rows);
+    end;
+}
+codeunit 50727 "NB Far Relation"
+{
+    Subtype = Test;
+    [Test]
+    procedure NumberInRelationConst()
+    var Holder: Record NB.Far."NB Far Holder";
+    begin
+        Holder."Row Table" := 50701;
+        asserterror Holder.Validate("By Const", 5);
+    end;
+    [Test]
+    procedure NumberInRelationFilter()
+    var Holder: Record NB.Far."NB Far Holder";
+    begin
+        Holder."Row Table" := 50701;
+        asserterror Holder.Validate("By Filter", 5);
+    end;
+}
+codeunit 50725 "NB Far Unseen"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanTableOfTheUnseenApp()
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50700);
+        if Ref.Count() <> 0 then Error('rows');
+    end;
+    [Test]
+    procedure CleanNumberOfAnotherTable()
+    var Holder: Record NB.Far."NB Far Holder";
+    begin
+        if Holder.Other() <> 50711 then Error('number');
+    end;
+}
+"#;
+
+/// A Moved table a name binds over a table of an app that is not seen marks the tests that use it or read its number.
+#[test]
+fn only_a_test_that_uses_a_moved_table_without_its_live_app_carries_its_assumption() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let rt = run_marks(vec![
+        app("live", &[], FAR_LIVE),
+        app("lib", &[], FAR_MOVED),
+        app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
+        app("main", &["lib", "mid", platform], FAR_OBJECTS),
+    ]);
+    assert_marks(&rt, "moved-table-without-live-app", 10);
 }
