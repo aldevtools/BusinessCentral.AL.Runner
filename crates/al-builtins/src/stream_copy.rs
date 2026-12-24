@@ -89,11 +89,11 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     }
     let (out, enc) = copy_target(&mut a[0])?;
     let mut call_stack = false;
-    let mut cuts = false;
+    let mut end = crate::stream_copy_cut::End::Kept;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
         crate::stream_after_stop::before_whole_copy(&out, enc, s);
-        cuts = crate::stream_borrowed::copy_cuts(&out, s);
-        if cuts {
+        end = crate::stream_copy_cut::end(&out, s);
+        if end == crate::stream_copy_cut::End::AfterGZip {
             // The cut goes by the stream's position, main's unless the copy is measured after a stop.
             crate::stream_after_stop::before_other_writer(&out);
         }
@@ -135,9 +135,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         }
         None => {
             write_bytes(&out, &bytes);
-            if cuts {
-                crate::stream_borrowed::cut_after_copy(&out);
-            }
+            crate::stream_copy_cut::cut(&out, &a[0], end);
             crate::stream_call_stack::carry(&out, call_stack, &bytes);
         }
     }

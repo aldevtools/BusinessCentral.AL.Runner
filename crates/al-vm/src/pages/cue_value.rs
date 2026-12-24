@@ -7,7 +7,8 @@
 //! opened as a TestPage of its own, and on a CardPart read through the Card that shows it as a part :2166 (by its id through the
 //! TestPart :3159); on a Card also a DateFormula, and a Boolean in a wide cuegroup :2216 (a blank formula and false :3209). Pinned without the entry: a Text on a List (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, cuegroups with and without
 //! ShowAsTree) and a Text in a wide cuegroup on a Card (pages/properties/ABLayouts.al:68, :70). On a RoleCenter BC finds no
-//! field there, by its name or its id (:1076): refused for every type. A Decimal, and an Integer outside a wide cuegroup, read
+//! field there, by its name or its id (:1076): a Text in a plain cuegroup and an Integer in a wide one raise that it is not
+//! found (`role_center_cue_cell`, pinned), every other shape there refuses. A Decimal, and an Integer outside a wide cuegroup, read
 //! as anywhere else on the other page kinds and in a part too (pinned); an Integer in a wide cuegroup only on the measured
 //! pages (:742 `WideIntValue`, under the entry), and every other type there refuses, as main refused the wide Integer.
 //!
@@ -15,7 +16,7 @@
 //! (al-runner issue 8845, assumption `cuegroup-field-value`): an Integer or a Decimal its value, an
 //! Option or an Enum its ordinal, the other measured types `0`, on a Card, a CardPart, a ListPart,
 //! a List or a Document opened on its own, or a CardPart a Card shows (a DateFormula and a wide
-//! Boolean on a Card only); a RoleCenter refuses. Entry points: `cue_value_shown` (by
+//! Boolean on a Card only); a RoleCenter raises for the two pinned types and refuses the others. Entry points: `cue_value_shown` (by
 //! `controls.rs`).
 
 use super::*;
@@ -57,6 +58,11 @@ impl Session {
             (measured_kind(page_type.as_ref()), role_center, host_card)
         };
         if role_center {
+            if self.role_center_cue_cell(st, idx)? {
+                let page_id = self.object_id_of(st.borrow().object)?;
+                let id = control_id(page_id, &page_of(&self.engine(), st).controls[idx].name);
+                return get_field::not_found(id);
+            }
             return unsupported(
                 "Value of a field control in a cuegroup on a RoleCenter page (BC finds no such field, GetFieldByControlId.al:1076)",
             );

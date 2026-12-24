@@ -1465,6 +1465,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     let mut buf = b.borrow_mut();
     buf.call_stack_text = false;
     buf.bytes = bytes;
+    crate::stream_copy_cut::loaded(&mut buf);
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = 0;
     buf.dotnet_view = 0;
@@ -2470,6 +2471,7 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
+                crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
