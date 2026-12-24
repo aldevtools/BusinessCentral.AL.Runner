@@ -403,13 +403,41 @@ fn more_can_be_over(lines: &[&str]) -> bool {
     })
 }
 
-/// The `al-test-cli` run of the budget: the corpus with the Microsoft apps, plus `extra` arguments.
+/// The variables CI sets for its normal corpus run (the login replay and its caps, ADR-073 amendment 2026-12-19), read
+/// from the step itself (`.github/workflows/ci.yml`, "Corpus pass rate"): that line is their one owner.
+fn normal_run_variables() -> Vec<(&'static str, &'static str)> {
+    let step = include_str!("../../../.github/workflows/ci.yml");
+    step.lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("ALRUNNER_LOGIN_REPLAY=1 "))
+        .expect("the normal corpus run of ci.yml sets ALRUNNER_LOGIN_REPLAY=1")
+        .trim_end_matches('\\')
+        .split_whitespace()
+        .map(|v| v.split_once('=').expect("NAME=value"))
+        .collect()
+}
+
+#[test]
+fn the_budget_run_sets_the_variables_of_the_normal_run_of_ci() {
+    let names: Vec<&str> = normal_run_variables().iter().map(|v| v.0).collect();
+    let caps = ["ALRUNNER_LOGIN_REPLAY_MAX_IMAGES", "ALRUNNER_LOGIN_REPLAY_MAX_MB"];
+    assert_eq!(names, ["ALRUNNER_LOGIN_REPLAY", caps[0], caps[1]]);
+    let run = corpus_run(&[]);
+    let set: Vec<_> = run.get_envs().filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?))).collect();
+    for variable in normal_run_variables() {
+        assert!(set.contains(&variable), "{variable:?} is not in {set:?}");
+    }
+}
+
+/// The `al-test-cli` run of the budget: the normal run of CI ([`normal_run_variables`]) over the corpus with the Microsoft
+/// apps, plus `extra` arguments.
 fn corpus_run(extra: &[&str]) -> std::process::Command {
     let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_al-test-cli"));
     run.arg("--root")
         .arg(root())
         .args(["--bc-version", WITH_APPS_MAJOR, "--no-ratchet", "--timings"])
-        .args(extra);
+        .args(extra)
+        .envs(normal_run_variables());
     run
 }
 
