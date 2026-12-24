@@ -64,7 +64,8 @@ enum 70348 "NM Odd"
     value(1; Blue) { }
 }
 
-// Translations/*.da-DK.xlf holds a unit for its value Red, for the field UnitField and for the table "NM Unit Table".
+// Translations/*.da-DK.xlf holds a unit for its value Red, for the field UnitField, for the
+// OptionCaption of the field UnitOpt and for the table "NM Unit Table".
 enum 70349 "NM Unit"
 {
     Extensible = true;
@@ -111,6 +112,7 @@ table 70340 "NM Row"
         field(26; OddKind; Enum "NM Odd") { }
         field(27; UnitField; Enum "NM Kind") { }
         field(28; UnitKind; Enum "NM Unit") { }
+        field(29; UnitOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -1188,6 +1190,26 @@ codeunit 70340 "NM Tests"
         GlobalLanguage(1030);
         asserterror Row.SetFilter(Opt, '-1');
         Verify(Danish('-1', 'Opt', '-1', 'Alpha,Beta,Gamma').Replace('NM Row', 'NM Unit Table'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfOptionCaption()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(UnitOpt, 'Delta');
+        Verify(Danish('Delta', 'UnitOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitOfOptionCaptionNegative()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(UnitOpt, '-1');
+        Verify(Danish('-1', 'UnitOpt', '-1', 'Alpha,Beta,Gamma'));
     end;
 
     [Test]

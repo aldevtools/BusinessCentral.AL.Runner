@@ -588,14 +588,16 @@ impl Session {
     }
 
     /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the
-    /// caption of field `pos` or of the table, with or without a declared `Caption`. A file that cannot be read counts.
+    /// caption or the OptionCaption of field `pos` or for the caption of the table, declared or not. A file that cannot be read
+    /// counts. Under 1033 no file is asked.
     pub(crate) fn has_name_translation(&self, t: &al_data::TableDef, pos: usize) -> bool {
         let p = &self.engine.program;
         let Some(o) = p.objects.get(t.object as usize) else {
             return false;
         };
         let units = [
-            field_caption_unit(o, t, pos),
+            field_unit(o, t, pos, "Caption"),
+            field_unit(o, t, pos, "OptionCaption"),
             format!(
                 "{} - {}",
                 al_ir::xliff_part("Table", &o.name),
@@ -1122,11 +1124,16 @@ fn enum_value_unit(kind: &str, owner: &str, value: &str) -> String {
 
 /// The XLIFF unit id of the caption of field `pos` of table `o` (`Table <table> - Field <field> - Property Caption`).
 fn field_caption_unit(o: &al_ir::Object, t: &al_data::TableDef, pos: usize) -> String {
+    field_unit(o, t, pos, "Caption")
+}
+
+/// The XLIFF unit id of the property `property` of field `pos` of table `o`.
+fn field_unit(o: &al_ir::Object, t: &al_data::TableDef, pos: usize, property: &str) -> String {
     format!(
         "{} - {} - {}",
         al_ir::xliff_part("Table", &o.name),
         al_ir::xliff_part("Field", &t.fields[pos].name),
-        al_ir::xliff_part("Property", "Caption")
+        al_ir::xliff_part("Property", property)
     )
 }
 

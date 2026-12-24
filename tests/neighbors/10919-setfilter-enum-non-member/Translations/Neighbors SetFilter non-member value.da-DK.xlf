@@ -18,6 +18,11 @@
           <target>Roed</target>
           <note from="Xliff Generator" annotates="general" priority="3">Enum NM Unit - EnumValue Red - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 2504468059 - Field 1312474343 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Alpha,Beta,Gamma</source>
+          <target>Alfa,Beta,Gamma</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field UnitOpt - Property OptionCaption</note>
+        </trans-unit>
       </group>
     </body>
   </file>
