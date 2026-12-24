@@ -466,3 +466,31 @@ codeunit 79770 "NB SL Two Match"
         Host.Close();
     end;
 }
+
+codeunit 79771 "NB SL Forty Rows"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Forty Host";
+        Shown: Integer;
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First before the second action');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Assert.IsTrue(Host.Lines.First(), 'First after the second action');
+        repeat
+            Shown += 1;
+        until not Host.Lines.Next();
+        // The forty rows and one blank row, as after two and five rows (corpus PR 2656).
+        Assert.AreEqual(41, Shown, 'rows shown');
+        Host.Close();
+    end;
+}

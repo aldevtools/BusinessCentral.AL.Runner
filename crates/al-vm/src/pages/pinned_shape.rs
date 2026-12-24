@@ -25,6 +25,7 @@
 
 use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
+use super::sourceless_host_filter::ProbeCalls;
 use super::*;
 use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
@@ -275,8 +276,8 @@ impl Session {
             self.refuse_marked_since_open(&root)?;
         }
         let served = root.borrow().sourceless_filter_served;
-        if let (Some(two_rows), Some(call)) = (served, call) {
-            self.refuse_after_sourceless_host_filter(st, call, control, two_rows)?;
+        if served && let Some(call) = call {
+            self.refuse_after_sourceless_host_filter(st, call, control)?;
         }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
@@ -544,6 +545,7 @@ impl Session {
         if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
             r.calls_after_open.leave_steps();
         }
+        r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
@@ -571,6 +573,13 @@ impl Session {
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
         let no = matches!(result, Ok(Value::Boolean(false)));
+        if let Some((on_part, call)) = r.probe_call.take() {
+            r.probe_calls = if result.is_err() {
+                ProbeCalls::Broken
+            } else {
+                r.probe_calls.after(on_part, call, no)
+            };
+        }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {

@@ -345,29 +345,6 @@ codeunit 79785 "NB SL Two Actions"
     end;
 }
 
-codeunit 79786 "NB SL Key Two Next"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Run()
-    var
-        Host: TestPage "NB SL Host";
-    begin
-        Host.OpenEdit();
-        Host.Build.Invoke();
-        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Host.Lines.First();
-        Host.Build.Invoke();
-        Host.Lines.Filter.SetFilter("Component No.", '');
-        Host.Lines.Filter.SetCurrentKey("Component No.");
-        Host.Lines.First();
-        Host.Lines.Next();
-        Host.Lines.Next();
-        Host.Close();
-    end;
-}
-
 codeunit 79787 "NB SL Filter Key Field"
 {
     Subtype = Test;
@@ -546,11 +523,10 @@ codeunit 79803 "NB SL Assert Equals"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 10] = [
+const AFTER_SERVED: [&str; 9] = [
     "NB SL Read Unmoved",
     "NB SL Read Other Column",
     "NB SL Ascending True",
-    "NB SL Key Two Next",
     "NB SL Previous After",
     "NB SL Action After",
     "NB SL First Twice",
@@ -638,11 +614,6 @@ fn a_key_over_a_value_filter_is_refused() {
 #[test]
 fn a_second_action_more_than_the_probe_made_is_refused() {
     assert_refused("NB SL Two Actions");
-}
-
-#[test]
-fn a_second_next_after_a_key_is_refused() {
-    assert_refused("NB SL Key Two Next");
 }
 
 #[test]

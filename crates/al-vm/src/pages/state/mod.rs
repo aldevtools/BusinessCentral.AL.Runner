@@ -975,9 +975,11 @@ pub struct PageState {
     /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
     pub saving_update_asked: bool,
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
-    /// later calls on both are limited to the probes'. `true`: the filter is cleared over two rows, where a key and order
-    /// are measured too.
-    pub sourceless_filter_served: Option<bool>,
+    /// later calls on both are limited to the probes'.
+    pub sourceless_filter_served: bool,
+    /// How far the test's calls since the open follow those probes, and the running call (on a part?), on the top page.
+    pub probe_calls: crate::pages::sourceless_host_filter::ProbeCalls,
+    pub probe_call: Option<(bool, crate::pages::pinned_shape::TestCall)>,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank

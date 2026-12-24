@@ -771,3 +771,69 @@ page 79738 "NB SL Two Match Host"
         }
     }
 }
+
+page 79739 "NB SL Forty Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    var
+        LineNo: Integer;
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        for LineNo := 1 to 40 do begin
+            Rec.Init();
+            Rec."Line No." := LineNo;
+            Rec."Component No." := 'WHEEL';
+            Rec.Insert();
+        end;
+        Rec.Init();
+        Rec."Line No." := 41;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79740 "NB SL Forty Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Forty Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Lines.Page.Refill();
+                end;
+            }
+        }
+    }
+}
