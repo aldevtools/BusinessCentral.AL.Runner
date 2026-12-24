@@ -389,11 +389,10 @@ impl Parser<'_> {
             if !written.contains('.') {
                 written.push_str(".0");
             }
-            Value::Decimal(
-                written
-                    .parse::<Decimal>()
-                    .map_err(|_| ParseError::Unsupported("number outside the Decimal range"))?,
-            )
+            let written = written
+                .parse::<Decimal>()
+                .map_err(|_| ParseError::Unsupported("number outside the Decimal range"))?;
+            return Ok(new_handle(JsonNode::Scalar(Scalar::Double(written))));
         };
         Ok(new_handle(JsonNode::Scalar(Scalar::Val(v))))
     }

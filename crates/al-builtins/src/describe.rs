@@ -212,6 +212,7 @@ impl Describe for Scalar {
             Scalar::Raw(t) => format!("the JSON number {t}"),
             Scalar::Infinite { .. } => "an infinite JSON number".into(),
             Scalar::Val(v) => v.describe(),
+            Scalar::Double(d) => Value::Decimal(*d).describe(),
         }
     }
 }

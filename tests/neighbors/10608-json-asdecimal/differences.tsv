@@ -1,0 +1,12 @@
+# key	entry
+NB Json Doubles::PositiveClearOfATie	PINNED corpus:"LT JsT Value Getters"/NumberRanges#'float_noise_asdecimal'
+NB Json Doubles::ErrorAboveTheDecimalRange	PINNED corpus:"LT DB Json Leads"/DecimalRange_ReadFrom_Beyond
+NB Json Doubles::CloseToATie	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::Negative	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::BelowATenth	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::ExponentForms	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::TinyNumberIsNotZero	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::NegativeErrorAboveTheDecimalRange	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::ObjectAndArrayGetters	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::CopiedIntoAnotherObject	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::ResourceAsJson	ASSUMED json-double-as-decimal (corpus PR 2685)
