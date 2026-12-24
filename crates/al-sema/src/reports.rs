@@ -135,8 +135,10 @@ pub struct Layout {
     pub caption_attributes: bool,
     /// The `FormatRegion` property (a text literal).
     pub format_region: Option<String>,
-    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says which runs of it run).
+    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says what it changes).
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit.
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable.
     pub declares_globals: bool,
     /// The request page's `AboutTitle` and `AboutText` when they are text literals.
@@ -418,6 +420,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         caption_attributes: false,
         format_region: None,
         excel_multiple_data_sheets: false,
+        dataset_limit: None,
         declares_globals: obj.var_decls().next().is_some(),
         about_title: None,
         about_text: None,
@@ -474,6 +477,10 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     .push(format!("FormatRegion = {} is not a text literal", value.trim())),
             },
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
+            "maximumdatasetsize" => match value.trim().parse::<u32>() {
+                Ok(n) => out.dataset_limit = Some(n),
+                Err(_) => out.reasons.push(unsupported_property("maximumdatasetsize")),
+            },
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}
             // Rendering-only: how the report prints. `PreviewMode` belongs to the Base Application's
             // G/L Register (corpus:"Test Report Dataset HelpLink" runs its SaveAs).
@@ -557,14 +564,9 @@ fn unsupported_property(other: &str) -> String {
     format!("report property {other} is not supported yet")
 }
 
-/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`), else the reason of a
-/// report property the runtime does not take for `ExcelLayoutMultipleDataSheets = true`: only the instances that measured
-/// static calls make run such a report (al-vm `reports/excel_sheets.rs`).
+/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`).
 pub fn variable_refusal(r: &ir::Report) -> Option<String> {
-    (r.unsupported.first().cloned()).or_else(|| {
-        r.excel_multiple_data_sheets
-            .then(|| unsupported_property("excellayoutmultipledatasheets"))
-    })
+    r.unsupported.first().cloned()
 }
 
 /// Request page properties that change nothing a test client can observe.
@@ -1610,6 +1612,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         caption_attributes: layout.caption_attributes,
         format_region: layout.format_region.clone(),
         excel_multiple_data_sheets: layout.excel_multiple_data_sheets,
+        dataset_limit: layout.dataset_limit,
         declares_globals: layout.declares_globals,
         about_title: layout.about_title.clone(),
         about_text: layout.about_text.clone(),
