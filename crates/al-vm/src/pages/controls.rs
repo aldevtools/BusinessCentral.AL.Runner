@@ -604,6 +604,7 @@ impl Session {
         // a card does (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused).
         let suffix = self.validation_suffix(st, idx, rec_bound);
         let frame = self.validation_frame(st, idx, &caption);
+        let measured = self.measured_position(st, idx, &ty, &text)?;
         let refuse_code = |msg: String, code: &str| -> Signal {
             super::validation_text::validation_signal(&engine, st, idx, msg, suffix, code, frame)
         };
@@ -671,7 +672,7 @@ impl Session {
             bound: &refuse_bound,
             held: &refuse_held,
         };
-        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, &refusals)? {
+        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, measured, &refusals)? {
             Some(cut) => cut.into(),
             None => text,
         };
@@ -844,17 +845,7 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(answer) = self.overlong_set_value(
-            st,
-            idx,
-            &ty,
-            &parsed,
-            from_text,
-            &Refusals {
-                bound: &refuse_bound,
-                held: &refuse_held,
-            },
-        ) {
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, measured, &refusals) {
             return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;

@@ -100,13 +100,20 @@ impl Session {
     /// The validation message of an entry longer than the control's Text or Code field allows, with the entry as the field
     /// would hold it, if it is one: a Text variable given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError),
     /// a table field's overlong text (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code entry is
-    /// upper-cased and trimmed before the check (corpus-pr2633:"LT OVL Tests"). A Code control of a request page
-    /// is not measured and is checked by the conversion that follows.
-    pub(super) fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Option<(String, String)> {
+    /// upper-cased and trimmed before the check (corpus-pr2633:"LT OVL Tests"). A Code control of a request page, and
+    /// one where `measured` (`measured_position`) is false, is not measured and is checked by the conversion that follows.
+    fn overlong_entry(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        parsed: &Value,
+        measured: bool,
+    ) -> Option<(String, String)> {
         let (max, t) = match (ty, parsed) {
             (RtType::Text(Some(max)), Value::Text(t)) => (*max as usize, t.to_string()),
             (RtType::Code(Some(max)), Value::Text(t) | Value::Code(t))
-                if self.global_record_code(st, idx, ty) || !self.is_request_page(st) =>
+                if self.global_record_code(st, idx, ty) || (!self.is_request_page(st) && measured) =>
             {
                 (*max as usize, t.trim().to_uppercase())
             }
@@ -149,6 +156,32 @@ impl Session {
             .table
             .as_ref()
             .is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos)))
+    }
+
+    /// Whether page `st` stands where an overlong entry of control `idx` was measured: a page with no source table, a row
+    /// (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New, E_Key_List), or the new line below the rows of a view, for a key field
+    /// only as a row being typed (corpus-pr2633:"LT OVH Part Tests"/C_NextNext_Long). The blank line of an empty view is not
+    /// measured. `false` also while `text` fits the field: the view is counted for a too long entry only.
+    pub(super) fn measured_position(&mut self, st: &St, idx: usize, ty: &RtType, text: &str) -> Result<bool, Signal> {
+        let (RtType::Text(Some(max)) | RtType::Code(Some(max))) = ty else {
+            return Ok(false);
+        };
+        let upper = matches!(ty, RtType::Code(_)).then(|| text.to_uppercase());
+        if Value::text_len(upper.as_deref().unwrap_or(text)) <= *max as usize {
+            return Ok(false);
+        }
+        if !self.has_source(st) {
+            return Ok(true);
+        }
+        let (cursor, draft) = {
+            let s = st.borrow();
+            (s.cursor, s.draft)
+        };
+        Ok(match cursor {
+            Cursor::Row => true,
+            Cursor::NewLine => (draft || !self.key_field_control(st, idx)) && self.view_row_count(st)? > 0,
+            Cursor::None => false,
+        })
     }
 
     /// Whether something validates an entry of control `idx`, so that BC raises its length at SetValue (corpus-pr2633:"LT OVL Tests"):
@@ -584,6 +617,7 @@ impl Session {
         ty: &RtType,
         parsed: &Value,
         from_text: bool,
+        measured: bool,
         refusals: &Refusals<'_>,
     ) -> Option<Result<Value, Signal>> {
         let validated = self.entry_is_validated(st, idx);
@@ -609,8 +643,8 @@ impl Session {
         if flow_filter && matches!(ty, RtType::Code(_)) {
             return None;
         }
-        let (message, text) = self.overlong_entry(st, idx, ty, parsed)?;
-        if validated || flow_filter || (from_text && self.is_request_page(st)) {
+        let (message, text) = self.overlong_entry(st, idx, ty, parsed, measured)?;
+        if validated || flow_filter || !measured || (from_text && self.is_request_page(st)) {
             return Some(Err((refusals.bound)(message)));
         }
         let key = self.key_field_control(st, idx);
@@ -641,12 +675,13 @@ impl Session {
     /// an entry with a character that is neither a digit nor a space, else the entry without its trailing spaces, which do not count
     /// (corpus-pr2633:"LT OVH Shape Tests"/E_Numr_Dash, E_Numr_Space, E_Numr_Trail). The length of a Code entry is the trimmed one's. A
     /// request page is not measured to the end and keeps the length error.
-    pub(super) fn overlong_numeric_entry(
+    fn overlong_numeric_entry(
         &self,
         st: &St,
         idx: usize,
         ty: &RtType,
         text: &str,
+        measured: bool,
     ) -> Option<Option<String>> {
         let (max, len) = match ty {
             RtType::Text(Some(n)) => (*n as usize, Value::text_len(text)),
@@ -655,6 +690,7 @@ impl Session {
         };
         let numeric = len > max
             && !self.is_request_page(st)
+            && measured
             && self.control_field(st, idx).is_some_and(|f| {
                 f.properties
                     .iter()
@@ -678,6 +714,7 @@ impl Session {
         ty: &RtType,
         text: &str,
         caption: &str,
+        measured: bool,
         refusals: &Refusals<'_>,
     ) -> Result<Option<String>, Signal> {
         if matches!(ty, RtType::Text(_) | RtType::Code(_))
@@ -691,7 +728,7 @@ impl Session {
             }
             return Err((refusals.bound)(not_numeric_message(text, caption)));
         }
-        match self.overlong_numeric_entry(st, idx, ty, text) {
+        match self.overlong_numeric_entry(st, idx, ty, text, measured) {
             Some(None) => Err((refusals.held)(not_numeric_message(text, caption))),
             Some(cut) => Ok(cut),
             None => Ok(None),

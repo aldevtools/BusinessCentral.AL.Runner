@@ -663,4 +663,48 @@ codeunit 78625 "NB OVH Tests"
         Is(Ended('r'), 'r=TestValidation:abcdefghijkl ');
         P.Cancel().Invoke();
     end;
+
+    // The blank line of an empty view is not measured: each entry below keeps main's error at SetValue.
+    [Test]
+    procedure Main_EmptyView_Key()
+    var
+        P: TestPage "NB OVH Lines";
+    begin
+        EmptyView();
+        P.OpenEdit();
+        asserterror P."No.".SetValue('abcdefghijkl');
+        Is(Ended('k'), 'k=StringLengthExceeded:abcdefghijkl ');
+        P.Close();
+    end;
+
+    [Test]
+    procedure Main_EmptyView_Plain()
+    var
+        P: TestPage "NB OVH Lines";
+    begin
+        EmptyView();
+        P.OpenEdit();
+        asserterror P.Plain.SetValue('abcdefghijkl');
+        Is(Ended('p'), 'p=TestValidation:abcdefghijkl ');
+        P.Close();
+    end;
+
+    [Test]
+    procedure Main_EmptyView_Numeric()
+    var
+        P: TestPage "NB OVH Card";
+    begin
+        EmptyView();
+        P.OpenEdit();
+        asserterror P.Numr.SetValue('abcdefghijkl');
+        Is(Ended('n'), 'n=TestRowNotFound: ');
+        P.Close();
+    end;
+
+    local procedure EmptyView()
+    var
+        Row: Record "NB OVH Row";
+    begin
+        Row.DeleteAll();
+    end;
 }
