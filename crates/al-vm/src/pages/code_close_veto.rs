@@ -199,8 +199,14 @@ impl Session {
         match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
             Err(Signal::Error(e)) if veto.error => {
                 al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                self.hold_error((*e).clone())?;
                 self.ui_message(e.message)?;
+                // The Invoke leaves PageCloseRequest with no text as the last error
+                // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly `invoke|code`).
+                self.hold_error(al_builtins::native::AlError {
+                    message: String::new(),
+                    code: "PageCloseRequest".into(),
+                    ..Default::default()
+                })?;
                 Ok(())
             }
             Ok(_) if veto.error => {
