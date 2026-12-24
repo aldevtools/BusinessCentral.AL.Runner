@@ -213,19 +213,34 @@ impl Session {
     /// A Page variable's Run in lookup mode: OK is asked as LookupOK; Cancel, `TestPage.Close()` and the platform's close as
     /// LookupCancel (R3_one_{D,C,L}*_vk_*). A ConfirmationDialog is asked with Cancel, as without lookup mode.
     pub(super) fn run_in_lookup_mode(&self, st: &St) -> bool {
-        let shape = {
-            let s = st.borrow();
-            s.lookup && !s.modal && s.page_run.is_some()
-        };
-        let run = self.ended_run(st, false);
-        let hit = shape && run.measured() && run.page != Some(ConfirmationDialog);
+        let hit = self.lookup_run_measured(st);
         if hit && self.runs_close_code(st) {
             assume(Assumption::DialogCloseRefused);
         }
         hit
     }
 
-    /// Clear(P) and P.Close() of a registered form ask OnQueryClosePage once more; its answer changes nothing.
+    /// Such a run of a Card or List has a Cancel action, as in a RunModal (R3_one_{C,L}_vk_cancel_*); without lookup mode it
+    /// has none (R3_save_{CR,LR}_vr_editcancel_*).
+    pub(super) fn lookup_run_offers_cancel(&self, st: &St) -> bool {
+        let hit = self.lookup_run_measured(st);
+        if hit {
+            assume(Assumption::DialogCloseRefused);
+        }
+        hit
+    }
+
+    fn lookup_run_measured(&self, st: &St) -> bool {
+        let shape = {
+            let s = st.borrow();
+            s.lookup && !s.modal && s.page_run.is_some()
+        };
+        let run = self.ended_run(st, false);
+        shape && run.measured() && matches!(run.page, Some(StandardDialog | Card | List))
+    }
+
+    /// Clear(P) and P.Close() of a registered form ask OnQueryClosePage once more, and its subscribers where the page did not
+    /// refuse; the answer changes nothing.
     pub(crate) fn ask_held(&mut self, st: &St) -> Result<Value, Signal> {
         if st.borrow().variable_form == VariableForm::Registered {
             // R3_use_*_vm_none_r_then_{clear,close}_vm; a ConfirmationDialog is asked with No.
@@ -236,7 +251,9 @@ impl Session {
                 Some(ConfirmationDialog) => "No",
                 _ => self.unattended_action(st),
             };
-            self.query_close_answer(st, vec![action_value(action)])?;
+            if self.query_close_answer(st, vec![action_value(action)])? != Some(false) {
+                self.page_event(st, "onqueryclosepageevent", Some(true), None)?;
+            }
         }
         Ok(Value::Null)
     }
@@ -278,16 +295,27 @@ impl Session {
         Ok(())
     }
 
-    /// A `TestPage.Close()` OnQueryClosePage refused and that no modal handler's run answers for: what the last error is.
-    pub(super) fn refused_test_close_error(&mut self, st: &St) {
-        if self.ui_state.page_handler_depth == 0 {
-            self.last_error = veto_error();
-        } else if st.borrow().page_run.is_some() && self.ended_run(st, true).measured() {
+    /// A close a false answer refused (`close_with`, its two refusals): the refusal is the last error, over an earlier one
+    /// (testpage/TestPageCloseVeto_Tests.al:245 RP_PlainVeto_LastErrorAfterClose, :335 _ReplacesAnEarlierLastError). In the
+    /// handler of a run: R3_one_*_{pr,vr,vk,pm,vm,vl}_{close,ok,cancel,yes,no}_r. The platform's own close records it in
+    /// `close_page_left_open`.
+    pub(super) fn record_refused_close(&mut self, st: &St, test_close: bool, via_action: bool) {
+        let run = self.ended_run(st, test_close);
+        let in_handler = self.ui_state.page_handler_depth > 0;
+        let (page_run, by_code, own) = {
+            let s = st.borrow();
+            (s.page_run.is_some(), s.modal_run != ModalRun::Other, s.close.vetoed())
+        };
+        // R3_one_*: OK, Cancel, Yes, No and Close() alike.
+        let by_test = test_close || via_action;
+        if by_test && in_handler && run.measured() && (page_run || run.modal && by_code) {
             // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
             self.last_error = e;
-        } else if st.borrow().close.vetoed() {
+        } else if test_close && own && !in_handler {
+            self.last_error = veto_error();
+        } else if test_close && own && !run.modal {
             self.last_error = al_builtins::native::unpinned_error();
         }
     }

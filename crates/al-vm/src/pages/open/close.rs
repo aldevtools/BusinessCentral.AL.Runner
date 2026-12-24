@@ -106,14 +106,6 @@ impl Session {
                 st.borrow_mut().close.test_close_vetoed_in_handler();
             } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 {
                 st.borrow_mut().close.test_close_closed_in_handler();
-            } else if st.borrow().close.vetoed()
-                || self.ui_state.page_handler_depth > 0 && st.borrow().close.vetoed_by_subscriber()
-            {
-                // A Close() the page's own OnQueryClosePage refused returns, and the veto is the last error, also inside a
-                // TryFunction and over an earlier error (testpage/TestPageCloseVeto_Tests.al:245 RP_PlainVeto_LastErrorAfterClose,
-                // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
-                // al-runner issue 5769). Pinned outside a page handler only.
-                self.refused_test_close_error(st);
             }
             self.mark_closed_by_test(st);
             self.format_procedures_after_close(st, format_procedures)?;
@@ -459,10 +451,12 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
             st.borrow_mut().close.refused_by_subscriber();
+            self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
@@ -715,7 +709,7 @@ impl Session {
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
-            (_, "Cancel") => false,
+            (_, "Cancel") => self.lookup_run_offers_cancel(st),
             _ => true,
         }
     }
