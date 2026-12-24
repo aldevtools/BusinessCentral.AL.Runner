@@ -70,6 +70,12 @@ page 51754 "PH Card Locked"
     layout { area(Content) { field(No; Rec."No.") { } group(GrpOff) { Editable = false; part(Off; "PH Lines") { SubPageLink = Head = field("No."); } } part(CardP; "PH Line Card") { SubPageLink = Head = field("No."); } } }
     trigger OnOpenPage() begin CurrPage.Editable(false); end;
 }
+page 51769 "PH Off Cross"
+{
+    PageType = Card;
+    Editable = false;
+    layout { area(Content) { part(ConstTrue; "PH Lines") { SubPageLink = Head = const('H1'); Editable = true; } part(CardEn; "PH Line Card") { Enabled = true; } } }
+}
 page 51756 "PH NoSrc"
 {
     PageType = Card;
@@ -283,6 +289,24 @@ codeunit 51759 T
         exit(P.OffEdExpr.Quantity.Editable());
     end;
 
+    procedure OffCrossConst(): Boolean
+    var
+        P: TestPage "PH Off Cross";
+    begin
+        Seed();
+        P.OpenEdit();
+        exit(P.ConstTrue.Quantity.Editable());
+    end;
+
+    procedure OffCrossCardEnabled(): Boolean
+    var
+        P: TestPage "PH Off Cross";
+    begin
+        Seed();
+        P.OpenEdit();
+        exit(P.CardEn.Quantity.Editable());
+    end;
+
     procedure EmptyCardPartGroupSubPageView(): Boolean
     var
         P: TestPage "PH Card";
@@ -392,4 +416,12 @@ fn other_hosts_opened_for_view_answer_as_before() {
 #[test]
 fn empty_card_part_with_subpageview_under_false_group_answers_no() {
     answers("EmptyCardPartGroupSubPageView", "N", true);
+}
+
+// A page that says Editable = false: no cell has a const-linked part behind Editable = true, or a CardPart behind
+// Enabled = true (PartUnderGroupRowState.al `EdF_*`, corpus PR 2588). Those reads stay without the assumption.
+#[test]
+fn a_part_control_no_cell_has_on_a_read_only_page_takes_no_assumption() {
+    answers("OffCrossConst", "N", false);
+    answers("OffCrossCardEnabled", "N", false);
 }

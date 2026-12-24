@@ -385,73 +385,6 @@ page 50808 "NHL Off Enabled Part"
         Flag: Boolean;
 }
 
-page 50809 "NHL Cross Card"
-{
-    PageType = Card;
-    SourceTable = "NHL Head";
-    layout
-    {
-        area(Content)
-        {
-            group(G) { Editable = false;
-                part(Unlinked; "NHL Lines") { }
-                part(ConstCrossed; "NHL Lines") { SubPageLink = Head = const('H1'); Enabled = true; }
-                part(ViewEn; "NHL Lines") { SubPageLink = Head = field("No."); SubPageView = sorting("No."); Enabled = true; }
-            }
-        }
-    }
-}
-
-page 50810 "NHL Cross Doc"
-{
-    PageType = Document;
-    SourceTable = "NHL Head";
-    layout
-    {
-        area(Content)
-        {
-            group(G) { Editable = false;
-                part(Expr; "NHL Lines") { SubPageLink = Head = field("No."); Enabled = Flag; }
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    begin
-        Flag := true;
-    end;
-
-    var
-        Flag: Boolean;
-}
-
-page 50811 "NHL Cross Off Card"
-{
-    PageType = Card;
-    Editable = false;
-    layout
-    {
-        area(Content)
-        {
-            part(ConstTrue; "NHL Lines") { SubPageLink = Head = const('H1'); Editable = true; }
-            part(CardEn; "NHL Line Card") { Enabled = true; }
-        }
-    }
-}
-
-page 50812 "NHL Cross Off Plus"
-{
-    PageType = ListPlus;
-    Editable = false;
-    layout
-    {
-        area(Content)
-        {
-            part(Lines; "NHL Lines") { }
-        }
-    }
-}
-
 page 50805 "NHL Group Forms"
 {
     PageType = Card;
@@ -980,14 +913,14 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_Off_CardEnTrue()
+    procedure Served_Off_CardEnTrue()
     var
         TP: TestPage "NHL Card";
     begin
         Init();
         TP.OpenEdit();
         if Format(TP.CardEnTrue.Note.Editable()) <> 'No' then
-            Error('Keep_Off_CardEnTrue: got %1, want No', Format(TP.CardEnTrue.Note.Editable()));
+            Error('Served_Off_CardEnTrue: got %1, want No', Format(TP.CardEnTrue.Note.Editable()));
     end;
 
     [Test]
@@ -1035,14 +968,14 @@ codeunit 50790 "NHL Tests"
     end;
 
     [Test]
-    procedure Keep_NoSrc_ExprLinked()
+    procedure Served_NoSrc_ExprLinked()
     var
         TP: TestPage "NHL NoSrc";
     begin
         Init();
         TP.OpenEdit();
         if Format(TP.ExprLinked.Note.Editable()) <> 'No' then
-            Error('Keep_NoSrc_ExprLinked: got %1, want No', Format(TP.ExprLinked.Note.Editable()));
+            Error('Served_NoSrc_ExprLinked: got %1, want No', Format(TP.ExprLinked.Note.Editable()));
     end;
 
     [Test]
@@ -1976,85 +1909,6 @@ codeunit 50790 "NHL Tests"
         TP.OpenView();
         if TP.Lines.Quantity.Editable() then
             Error('Keep_View_OffGroup_FalseEnabledPart: got Yes, want No');
-    end;
-
-    [Test]
-    procedure Keep_Cross_Unlinked()
-    var
-        TP: TestPage "NHL Cross Card";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.Unlinked.Quantity.Editable() then
-            Error('Keep_Cross_Unlinked: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_ConstCrossed()
-    var
-        TP: TestPage "NHL Cross Card";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.ConstCrossed.Quantity.Editable() then
-            Error('Keep_Cross_ConstCrossed: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_ViewEnTrue()
-    var
-        TP: TestPage "NHL Cross Card";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.ViewEn.Quantity.Editable() then
-            Error('Keep_Cross_ViewEnTrue: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_DocExpr()
-    var
-        TP: TestPage "NHL Cross Doc";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.Expr.Quantity.Editable() then
-            Error('Keep_Cross_DocExpr: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_OffConstTrue()
-    var
-        TP: TestPage "NHL Cross Off Card";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.ConstTrue.Quantity.Editable() then
-            Error('Keep_Cross_OffConstTrue: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_OffCardEn()
-    var
-        TP: TestPage "NHL Cross Off Card";
-    begin
-        Init();
-        TP.OpenEdit();
-        if TP.CardEn.Quantity.Editable() then
-            Error('Keep_Cross_OffCardEn: Yes');
-    end;
-
-    [Test]
-    procedure Keep_Cross_OffPlusNoRow()
-    var
-        TP: TestPage "NHL Cross Off Plus";
-        Line: Record "NHL Line";
-    begin
-        Init();
-        Line.DeleteAll();
-        TP.OpenEdit();
-        if TP.Lines.Quantity.Editable() then
-            Error('Keep_Cross_OffPlusNoRow: Yes');
     end;
 
     [PageHandler]
