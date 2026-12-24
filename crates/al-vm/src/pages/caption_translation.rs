@@ -107,39 +107,24 @@ impl Session {
             && !self.text_may_have_unit(object, &ir::xliff_part("Property", "Caption"), 1031)
     }
 
-    /// Why the caption of control `idx`, a [`ControlCaption::Legacy`] one, is refused: a translation file may have a unit for
-    /// the caption of the control or of its source field in the language in force (ADR-053 step 1). These controls keep the
-    /// per-file refusal: one of a request page and one whose `modify` block writes its name in another case than its
-    /// declaration, since the XLIFF id is not known, and one with a `CaptionClass` on it or on its source field outside the
-    /// measured shape ([`Self::caption_class_without_unit`]).
+    /// Why the caption of control `idx`, a [`ControlCaption::Legacy`] one, is refused: a translation file of the language in
+    /// force may translate the control or its source field (ADR-053 step 1, per file). Served only for the measured
+    /// `CaptionClass` shape ([`Self::caption_class_without_unit`]).
     pub(super) fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let po = &engine.program.objects[page];
         let ctl = &page_of(&engine, st).controls[idx];
         let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
+        let why = self.translated_read_refusal(page, what).or_else(|| {
+            if al_builtins::format::FormatCtx::language(self) == 1033 {
+                return None;
+            }
+            let table = self.control_field(st, idx)?.declared_in?;
+            self.translated_read_refusal(table as usize, what)
+        })?;
         let field = self.control_field(st, idx);
-        let class = ctl.prop("captionclass").is_some()
-            || field
-                .as_ref()
-                .is_some_and(|f| has_property(&f.properties, "captionclass"));
-        let known = !class
-            && po.kind == ir::ObjKind::Page
-            && ctl.prop("captionml").is_none()
-            && ctl.caption_modifies.iter().all(|(_, written)| *written == ctl.name);
-        let part = member_part("Control", &ctl.name, "Caption");
-        let why = self
-            .translated_text_refusal(page, known.then_some(part.as_str()), what)
-            .or_else(|| {
-                if al_builtins::format::FormatCtx::language(self) == 1033 {
-                    return None;
-                }
-                let field = field.as_ref()?;
-                let unknown = class || has_property(&field.properties, "captionml");
-                let part = member_part("Field", &field.name, "Caption");
-                self.translated_text_refusal(field.declared_in? as usize, (!unknown).then_some(part.as_str()), what)
-            })?;
-        if !(class && self.caption_class_without_unit(page, ctl, field.as_ref())) {
+        if !self.caption_class_without_unit(page, ctl, field.as_ref()) {
             return Some(why);
         }
         assume(Assumption::XliffCaptionWithoutUnit);

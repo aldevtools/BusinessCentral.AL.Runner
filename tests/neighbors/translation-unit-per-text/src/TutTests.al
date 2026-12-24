@@ -180,19 +180,6 @@ codeunit 52100 "TUT Tests"
     end;
 
     [Test]
-    procedure ExtendedPage_NoUnit()
-    var
-        P: TestPage "TUT Ext Card";
-        A: Text;
-    begin
-        GlobalLanguage(1031);
-        P.OpenView();
-        A := P.Other.Caption() + '|' + P.Added.Caption();
-        P.Close();
-        Same('Ext other control|Added control', A);
-    end;
-
-    [Test]
     procedure TableCaption_EmptyFileExtension_NoUnit()
     var
         R: Record "TUT Empty Base Row";
@@ -244,6 +231,19 @@ codeunit 52101 "TUT Refused"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    [Test]
+    procedure ExtendedPage_NoUnit()
+    var
+        P: TestPage "TUT Ext Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Other.Caption() + '|' + P.Added.Caption();
+        P.Close();
+        Same('Ext other control|Added control', A);
+    end;
 
     [Test]
     procedure ExtendedPage_PageCaption_NoUnit()

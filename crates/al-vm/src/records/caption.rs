@@ -149,11 +149,11 @@ impl Session {
             return None;
         }
         let what = || format!("the caption of {} {}", o.kind.label(), o.name);
-        // Any other reader of a CaptionML keeps the per-file refusal: the plain read is its ENU entry. So does a caption
-        // only another app's file translates: [`Self::table_caption_translation`] serves what is measured of it.
+        // Any other reader of a CaptionML keeps the per-file refusal: the plain read is its ENU entry.
         let ml = !ml_entry_read && o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
         let part = al_ir::xliff_part("Property", "Caption");
-        let per_text = !ml && self.app_translates_into(object, al_builtins::format::FormatCtx::language(self));
+        // An extended object keeps the per-file refusal too: [`Self::table_caption_translation`] serves what is measured of it.
+        let per_text = !ml && !self.extended(object);
         self.translated_text_refusal(object, per_text.then_some(part.as_str()), what)
     }
 }

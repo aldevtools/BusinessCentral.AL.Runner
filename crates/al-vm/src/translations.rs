@@ -196,7 +196,7 @@ impl Session {
 
     /// Whether the app of object `object` may translate its texts in `language` (`translates_into`): it ships a translation
     /// file of that language, or one whose language is not known.
-    pub(crate) fn app_translates_into(&self, object: usize, language: i32) -> bool {
+    fn app_translates_into(&self, object: usize, language: i32) -> bool {
         let p = &self.engine.program;
         p.objects
             .get(object)
