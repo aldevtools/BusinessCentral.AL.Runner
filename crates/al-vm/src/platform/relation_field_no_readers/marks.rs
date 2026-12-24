@@ -262,6 +262,10 @@ impl Session {
     /// its key since the row is the field, or the one a stored row of a temporary Field table was stored with; any other row
     /// has none.
     pub(crate) fn relation_field_no_load(&self, r: &mut RecordState, t: &TableDef, row: Vec<Value>) {
+        if !r.temporary {
+            // The other table with a row the database holds that rests on an assumption.
+            crate::platform::objects::cds_subtype_load(&self.engine, t, &row);
+        }
         let mark = self.relation_field_no_row_mark(r, t, &row);
         r.fields = row.into();
         r.fields.set_value_mark(mark);
