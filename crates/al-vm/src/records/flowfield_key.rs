@@ -165,10 +165,17 @@ impl Session {
         if self.ret_used {
             return Ok(Some(Value::Boolean(false)));
         }
+        // Every FlowField of the key is named, in key order; a stored field is not.
+        let names: Vec<&str> = wanted
+            .iter()
+            .filter(|&&p| calc(p).is_some())
+            .map(|&p| t.fields[p].name.as_str())
+            .collect();
         Err(crate::transactions::al_error_code(
             &format!(
                 "Sorting cannot be done based on the {} field(s) in the {} table.",
-                t.fields[flow].name, t.name
+                names.join(","),
+                t.name
             ),
             "DB:Ok",
         ))
