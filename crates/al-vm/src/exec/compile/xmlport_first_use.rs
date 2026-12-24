@@ -4,7 +4,7 @@
 //! Nothing is emitted for an xmlport without OnInitXmlPort, or for a port's code that uses itself (`currXMLport`, `this`).
 
 use super::*;
-use crate::xmlports::init_trigger::{init_trigger, FirstUse};
+use crate::xmlports::init_trigger::{FirstUse, init_trigger};
 
 impl<'a> Compiler<'a> {
     /// The receiver of a call to a procedure of `object`, in a register of its own; its first use when that is an xmlport.
@@ -83,7 +83,10 @@ impl<'a> Compiler<'a> {
     }
 
     fn has_init(&self, object: usize) -> bool {
-        self.program.objects.get(object).is_some_and(|o| init_trigger(o).is_some())
+        self.program
+            .objects
+            .get(object)
+            .is_some_and(|o| init_trigger(o).is_some())
     }
 
     /// The object of the xmlport variable, or element of an array of them, that `p` names; `None` when the type of `p` is not
