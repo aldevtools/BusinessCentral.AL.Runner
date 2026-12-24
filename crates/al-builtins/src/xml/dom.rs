@@ -26,9 +26,7 @@ pub enum Origin {
     Create,
     /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
     SetAttribute,
-    /// `XmlAttributeCollection.Set(Name, NamespaceUri, Value)` (`prefixes::attached_prefix`).
-    CollectionSet,
-    /// Made by any of these three with the XML or the xmlns namespace, or by CreateNamespaceDeclaration with the XML
+    /// Made by `XmlAttribute.Create`, `XmlElement.SetAttribute` or `XmlAttributeCollection.Set` with the XML or the xmlns namespace, or by CreateNamespaceDeclaration with the XML
     /// namespace: its prefix is a reserved one, which only the open probe measures (`prefixes::reserved_prefix`).
     Reserved,
     /// `XmlDocument.ReadFrom(Text, var Document)` of a document that is one bare element, and that element, until a node is

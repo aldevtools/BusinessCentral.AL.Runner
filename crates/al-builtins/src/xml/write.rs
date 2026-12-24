@@ -643,7 +643,7 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
         format!("xmlns:{local}")
     } else if ns == XML_URI && prefix == "xml" && origin_of(h) == Origin::Reserved {
         format!("xml:{local}")
-    } else if !ns.is_empty() && prefix.is_empty() && (parent_of(h).is_none() || is_attached_undeclared(h)) {
+    } else if !ns.is_empty() && prefix.is_empty() && parent_of(h).is_none() {
         format!("p0:{local}")
     } else {
         return Some(unsupported(

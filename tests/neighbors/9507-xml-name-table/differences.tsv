@@ -90,18 +90,17 @@ XNT Served::XmlnsNamespace_SetAttributeXmlnsNamespaceValue	ASSUMED xml-created-a
 XNT Served::XmlnsNamespace_CreateXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::XmlnsNamespace_SetAttributeXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::SetAttribute_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::SetAttribute_XmlNamespace_Replaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::SetAttribute_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::SetAttribute_Undeclared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::SetAttribute_Declared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::CollectionSet_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::CollectionSet_XmlNamespace_Replaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::CollectionSet_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::CollectionSet_Undeclared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::CollectionSet_Declared_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::Prefix_ElementInTheNamespace	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
 XNT Served::AttributeWritten_XmlNamespace	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
-XNT Served::AttributeWritten_AttachedUndeclared	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Copy_NeverUsedTable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_UsedTable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_TableThenClear	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_UsedTableAssignedAway	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ManagerTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Copy_ManagerCopyTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Copy_ManagerTakesTable_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::Held_1_Make	ASSUMED xml-created-attribute-prefix,xml-manager-takes-table,xml-name-table-names (corpus PR 2676)
 XNT Served::Held_2_ClearedVariable	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Held_3_DocumentTableAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
@@ -121,5 +120,7 @@ XNT Refused::XmlSpace_InvalidValueDetachedPrefix	REFUSED the name of a detached 
 XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED a declaration given the value of a namespace its prefix cannot stand for
 XNT Refused::XmlnsNamespace_CollectionSetDefault	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
 XNT Refused::XmlnsNamespace_CollectionSetEmpty	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
-XNT Refused::XmlNamespace_SetAttributeReplaces_ElementWithNamespace	REFUSED XmlAttributeCollection.Set with a namespace on an element with a namespace
-XNT Refused::XmlNamespace_SetAttributeReplaces_NestedElement	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::SetAttribute_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectionSet_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::SetAttribute_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectionSet_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists

@@ -230,16 +230,12 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     // On the element itself other attributes and declarations are fine: the writer resolves them as it does for `Create` and
     // `Add` (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering `setattribute_ns`). The same name again replaces the value
     // and is not pinned. An element with a namespace, or an ancestor with a namespace or declaration, is not pinned either.
-    let attrs = attrs_of(&owner);
-    let existing = attrs.iter().find(|x| {
+    if attrs_of(&owner).iter().any(|x| {
         with(
             x,
             |d| matches!(d, XData::Attribute { local, ns: n, .. } if *local == name && *n == ns),
         )
-    });
-    let nested = parent_of(&owner).is_some_and(|p| with(&p, |d| matches!(d, XData::Element { .. })));
-    let replaces = ns == XML_URI && attrs.len() == 1 && !nested;
-    if existing.is_some() && !replaces {
+    }) {
         return unsupported("XmlElement.SetAttribute with a namespace for an attribute that exists (not pinned)");
     }
     let mut at = Some(owner.clone());
@@ -258,19 +254,6 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
-    if let Some(only) = existing {
-        // The value is replaced, of a created and of a read one (corpus PR 2676, XmlElement_SetAttribute_Namespace_NamesTheAttribute
-        // `xml_ns_replaces_created_element_xml`, `xml_ns_replaces_read_element_xml`, and the same through the collection), on an element without a
-        // namespace or a parent element. Whether a variable that holds the attribute sees the new value is not measured: it does.
-        assume(Assumption::XmlCreatedAttributePrefix);
-        set_origin(only, Origin::Reserved);
-        with(only, |d| {
-            if let XData::Attribute { value: v, .. } = d {
-                *v = value;
-            }
-        });
-        return Ok(Value::Null);
-    }
     let prefix = reserved_prefix(&ns);
     if prefix.is_some() {
         assume(Assumption::XmlCreatedAttributePrefix);
@@ -285,7 +268,7 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
     let origin = match (prefix, by_set_attribute) {
         (Some(_), _) => Origin::Reserved,
         (None, true) => Origin::SetAttribute,
-        (None, false) => Origin::CollectionSet,
+        (None, false) => Origin::Other,
     };
     let attr = new_node(XData::Attribute {
         prefix: prefix.unwrap_or_default().into(),
