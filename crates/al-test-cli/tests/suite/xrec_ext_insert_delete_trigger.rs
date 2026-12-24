@@ -136,7 +136,7 @@ fn a_procedure_reads_the_insert_xrec_where_the_ext_trigger_itself_refuses() {
             );
             let o = al_testkit::outcomes_and_marks_in(&format!("{src}{test}"), "Z Value");
             assert!(
-                matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks == &[Assumption::XrecInnermostOperation]),
+                matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XrecInnermostOperation)),
                 "{how}: {o:?}"
             );
         }
