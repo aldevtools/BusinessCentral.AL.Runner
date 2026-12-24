@@ -7134,17 +7134,9 @@
 96389 StandardFormatString_Length_2
 96389 StandardFormatString_Length_3
 96389 StandardFormatString_Length_4
-96391 Decimal_Int4Fill0Dec4Fill0_Length
-96391 Decimal_IntThousand_Length
 96391 Decimal_Prec11Sf0Comma_Length
-96391 Decimal_Prec22Sf0_Length
-96391 Decimal_Prec22_Length
 96391 Decimal_Sf1_Length
 96391 Decimal_Sf9_Length
-96391 Decimal_SignIntThousandDec_Length
-96391 Integer_Int2Fill0_Length
-96391 Integer_Int4Fill0_Length
-96391 Integer_IntThousand_Length
 96391 StandardFormat0_EqualLength_Numbers
 96391 StandardFormat0_EqualLength_Others
 96391 Text_TextCode_Length
