@@ -729,6 +729,18 @@ page 77190 "NB CIA ErrorOnce"
     {
         area(Processing)
         {
+            action(CloseOnly)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No.");
+                end;
+            }
             action(Walk)
             {
                 ApplicationArea = All;
@@ -784,6 +796,20 @@ page 77191 "NB CIA Gone"
     {
         area(Processing)
         {
+            action(WalkDrop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Rec.Delete();
+                    Log.Add('F ' + Rec."No.");
+                end;
+            }
             action(DropMarked)
             {
                 ApplicationArea = All;

@@ -8,7 +8,10 @@ NB CIA Veto::Veto	REFUSED a CurrPage.Close() that OnQueryClosePage refused
 NB CIA QueryCloseError::QueryCloseError	ASSUMED close-in-action-restores-row (corpus PR 2643, asked again after the action)
 NB CIA ErrorThenAllow::ErrorThenAllow	ASSUMED close-in-action-restores-row (corpus PR 2679 Page_CloseInAction_OnceTrue_Walk)
 NB CIA PageRunError::PageRunError	REFUSED CurrPage.Close() in an action that left another row in Rec
-NB CIA PageRunDrop::PageRunDrop	ASSUMED close-in-action-restores-row (corpus PR 2643, Page.Run restore; the row deleted after it reads nothing more)
+NB CIA PageRunDrop::PageRunDrop	ASSUMED close-in-action-restores-row (corpus PR 2643, Page.Run restore; an unmoved Rec deleted after it keeps main's read)
 NB CIA ErrorThenAllowEdit::ErrorThenAllowEdit	REFUSED a second OnQueryClosePage that raises no error after the first one did, on this page
 NB CIA ErrorNoRead::ErrorNoRead	REFUSED a second OnQueryClosePage that raises no error after the first one did, on this page
-NB CIA MarkedDrop::MarkedDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; MarkedOnly and the row deleted after it read nothing more)
+NB CIA MarkedDrop::MarkedDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; an unmoved Rec deleted on a MarkedOnly view keeps main's read)
+NB CIA ErrorThenAllowStay::ErrorThenAllowStay	ASSUMED close-in-action-restores-row (corpus PR 2643, asked again; an unmeasured second answer keeps the page open as before)
+NB CIA WalkDrop::WalkDrop	REFUSED CurrPage.Close() in an action that left another row in Rec
+NB CIA SortedDrop::SortedDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; an unmoved Rec deleted under a descending sort keeps main's read)

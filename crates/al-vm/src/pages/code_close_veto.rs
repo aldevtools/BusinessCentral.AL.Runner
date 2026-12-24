@@ -223,10 +223,13 @@ impl Session {
                         )?;
                         self.ui_message(e.message)?;
                     }
+                    // Unmeasured: a moved Rec was refused before; any other page stays open, as before it was asked again.
                     Ok(_) if !self.second_answer_measured(page) => {
-                        return unsupported(
-                            "a second OnQueryClosePage that raises no error after the first one did, on this page (not pinned)",
-                        );
+                        if page.borrow().close_restored_moved {
+                            return unsupported(
+                                "a second OnQueryClosePage that raises no error after the first one did, on this page (not pinned)",
+                            );
+                        }
                     }
                     Ok(Some(false)) => {}
                     Ok(_) => {
@@ -270,9 +273,7 @@ impl Session {
         if depth == 0 || !in_action || !Self::close_error_measured(st) {
             // A moved Rec was refused before the restore was served; its error stays refused on the other routes.
             if st.borrow().close_restored_moved {
-                return unsupported(
-                    "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
-                );
+                return super::close_in_action::refuse_moved_close();
             }
             return Ok(());
         }

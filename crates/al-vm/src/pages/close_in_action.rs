@@ -11,6 +11,11 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
+/// A close that left another row in Rec on a page or view no cell measures. It was refused before the restore was served.
+pub(super) fn refuse_moved_close<T>() -> Result<T, Signal> {
+    unsupported("CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)")
+}
+
 impl Session {
     pub(super) fn restore_shown_row_on_close(&mut self, st: &St) -> Result<(), Signal> {
         let Some(shown) = st.borrow().action_shown_row.clone() else {
@@ -159,9 +164,7 @@ impl Session {
             return Ok(());
         }
         if !shape {
-            return unsupported(
-                "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
-            );
+            return refuse_moved_close();
         }
         self.ret_used = true;
         self.record_op(RecordOp::Get, rec, &mut key)?;
@@ -219,10 +222,15 @@ impl Session {
         if rereads || st.borrow().close_measured.is_some() {
             let rec = self.page_rec(st);
             if self.stored_row(&rec)?.is_none() {
-                // On another route or view a restore reads nothing here, as before it was served; the pinned read back keeps its read.
-                let skip = match Self::close_route_measured(st) && Self::unfiltered_in_key_order(&rec) {
-                    true => self.read_when_rec_is_gone(st, &rec)?.unwrap_or(rereads),
-                    false => rereads,
+                let measured = match Self::close_route_measured(st) && Self::unfiltered_in_key_order(&rec) {
+                    true => self.read_when_rec_is_gone(st, &rec)?,
+                    false => None,
+                };
+                // Unmeasured: a Rec that moved before the close was refused and stays refused; another keeps main's read.
+                let skip = match measured {
+                    Some(skip) => skip,
+                    None if st.borrow().close_restored_moved => return refuse_moved_close(),
+                    None => rereads,
                 };
                 if skip {
                     return Ok(());
