@@ -5,7 +5,7 @@
 //!
 //! | step (from row `at` of rows 0..n) | walk | way back after a miss |
 //! |---|---|---|
-//! | FindFirstField | every row, not row 0 when the client is on it; the blank line | `at`, unless the walk ended there |
+//! | FindFirstField | every row (row 0 without a visit when the client is on it); the blank line | `at`, unless the walk ended there |
 //! | FindNextField | the rows after `at`; the blank line | the same |
 //! | FindPreviousField | the rows before `at`, last first | `at`, when the walk was not empty |
 //! | GoToKey, GoToRecord to row k | rows 0 to k, not row 0 when the client is on it | |
@@ -137,6 +137,8 @@ impl Session {
     /// The client holds the whole view, from its first row to its end, of a list page on its own, unfiltered, in plain order,
     /// with no row being typed. A list with parts is measured only from a window of rows on; a list with the blank line not
     /// with OnNewRecord or OnFindRecord, and no list with only one of OnFindRecord and OnNextRecord.
+    /// A row trigger that only a page extension declares is not measured (corpus:"LT SS Page Caption Assign"/
+    /// Caption_AssignedInPageAndExtension_List runs one at every step): the moves of `rows.rs` answer.
     fn holds_view(&mut self, st: &St) -> bool {
         let s = st.borrow();
         // A block shorter than a load ended its view; a longer one holds it whole once a read showed the end.
@@ -169,7 +171,10 @@ impl Session {
             && Self::plain_order(&self.page_rec(st))
             && self.page_rec(st).borrow().filters.is_empty()
             && self.declares(st, "onfindrecord") == self.declares(st, "onnextrecord")
-            && !(blank && (self.declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
+            && ["onaftergetrecord", "onaftergetcurrrecord"]
+                .iter()
+                .all(|t| self.declares(st, t) == self.declares_or_ext_declares(st, t))
+            && !(blank && (self.declares_or_ext_declares(st, "onnewrecord") || self.declares(st, "onfindrecord")))
     }
 
     /// Where the client stands on a view it holds whole; `None` when it holds none, or Rec is not one of its rows.
@@ -362,17 +367,29 @@ impl Session {
         let Some(pos) = self.held_position(st)? else {
             return Ok(None);
         };
-        // A search for the value the blank line shows is not measured.
-        if pos.blank_line && self.blank_line_shows(st, idx, wanted)? {
+        // A search for the value the blank line shows is not measured; one back from the first row looks at no row.
+        let looks = !(step == HeldStep::FindPrevious && pos.at == Some(0));
+        if looks && pos.blank_line && self.blank_line_shows(st, idx, wanted)? {
             return Ok(None);
         }
         let (walk, back) = held_visits(step, pos);
         if !self.visited_rows_alive(st, &walk)? {
             return Ok(None);
         }
+        // The client looks at the row it stands on without a read: a search from the first row that starts there.
+        let from_here = step == HeldStep::FindFirst && pos.at == Some(0);
+        if from_here && Self::variant_matches(&self.control_value(st, idx)?, wanted) {
+            // Main's answer and reads, but for a find page, which main asks for the row again; with OnAfterGetRecord alone it does not.
+            if self.declares(st, "onfindrecord")
+                && (self.declares(st, "onaftergetcurrrecord") || !self.declares(st, "onaftergetrecord"))
+            {
+                assume(Assumption::LastLongListCode);
+            }
+            return Ok(Some((true, true)));
+        }
         self.assume_held_step(st, step, pos);
         st.borrow_mut().window.by_last = false;
-        let searched = !walk.is_empty();
+        let searched = from_here || !walk.is_empty();
         for visit in walk {
             self.run_visit(st, visit)?;
             if visit != Visit::Blank {
