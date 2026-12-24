@@ -71,8 +71,9 @@ pub(crate) enum TypedRow {
     Typed,
     /// Also the calls the cells put before the part read since that SetValue (corpus PRs 2584 and 2610).
     Measured,
-    /// A part write, a blank to the typed Code control or a zero to the typed Integer control followed: in no cell, and
-    /// the part read keeps main's answer, saving and refusing nothing (issue for the cells: see the PR).
+    /// A part write, a blank to the typed Code control, a zero to the typed Integer control or the served part read
+    /// followed: in no cell, and a later part read keeps main's answer, saving and refusing nothing. Stays until the row
+    /// is left.
     AsMain,
     /// The part read is saving the row.
     Saving,
@@ -321,7 +322,7 @@ impl Session {
     /// A call no cell makes between the SetValue after `New()` and a part read.
     pub(super) fn note_new_row_call_unmeasured(st: &St) {
         let mut s = st.borrow_mut();
-        if !matches!(s.typed_new_row, TypedRow::None | TypedRow::Dropped) {
+        if !matches!(s.typed_new_row, TypedRow::None | TypedRow::Dropped | TypedRow::AsMain) {
             s.typed_new_row = TypedRow::Unmeasured;
         }
     }
@@ -348,7 +349,9 @@ impl Session {
                 TypedRow::Typed => TypedRow::Measured,
                 other => other,
             },
-            PageMethod::GetField | PageMethod::IsExpanded if after != TypedRow::None => TypedRow::Unmeasured,
+            PageMethod::GetField | PageMethod::IsExpanded if !matches!(after, TypedRow::None | TypedRow::AsMain) => {
+                TypedRow::Unmeasured
+            }
             // Another page call leaves the row the SetValue after New() inserted.
             _ => TypedRow::None,
         };

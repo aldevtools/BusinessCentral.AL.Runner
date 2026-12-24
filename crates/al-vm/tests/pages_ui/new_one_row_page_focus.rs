@@ -210,6 +210,17 @@ codeunit 52825 C
         t := P.Lines.Note.Value();
         P.Lines.Note.SetValue('x');
     end;
+    procedure SecondPartReadAfterSortAndWrite()
+    var P: TestPage "NRF Card Lines"; t: Text; b: Boolean;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        t := P.Lines.Note.Value();
+        b := P.Filter.Ascending(false);
+        P.Name.SetValue('N2');
+        t := P.Lines.Note.Value();
+    end;
     procedure PartTypedGetterAfterEnabled(): Integer
     var P: TestPage "NRF Card Lines"; b: Boolean;
     begin
@@ -790,6 +801,7 @@ fn an_unmeasured_typed_getter_or_restore_is_not_refused() {
         "PartTypedGetterAfterEnabled",
         "PartReadAfterCodeBlankedAgain",
         "PartReadAfterCodeAssignedBlank",
+        "SecondPartReadAfterSortAndWrite",
     ] {
         if let Err(e) = al_testkit::run_in(SRC, "C", routine) {
             assert!(!format!("{e:?}").contains("Unsupported"), "{routine}: {e:?}");
