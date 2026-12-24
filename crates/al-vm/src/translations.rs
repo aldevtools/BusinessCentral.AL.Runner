@@ -411,8 +411,9 @@ impl Session {
     }
 
     /// The target of unit `xliff` in app `app`'s en-US file; `None` without exactly one readable file of that culture, or
-    /// without the unit (the source text then holds).
-    pub(crate) fn enu_unit(&self, app: usize, xliff: &str) -> Option<String> {
+    /// without the unit (the source text then holds). A unit that repeats `source` gives that text whatever its state says,
+    /// so it carries no `xliff-unit-state`.
+    pub(crate) fn enu_unit(&self, app: usize, xliff: &str, source: &str) -> Option<String> {
         let a = self.engine.program.apps.get(app).filter(|a| a.translations)?;
         let mut enu = a
             .translation_heads()
@@ -427,7 +428,10 @@ impl Session {
         if file.error.is_some() {
             return None;
         }
-        unit_text(file.unit(xliff)).ok().flatten()
+        match file.unit(xliff) {
+            Some((text, _)) if text == source => Some(text.to_string()),
+            unit => unit_text(unit).ok().flatten(),
+        }
     }
 
     /// Whether an extension of object `object` exists: the texts it adds or changes (`modify`) are the extension's units, or
@@ -485,7 +489,7 @@ impl Session {
         }
         let (_, name) = o.enum_values.iter().find(|(v, _)| *v == ordinal)?;
         let source = o.enum_captions.iter().find(|(v, _)| *v == ordinal).map(|(_, c)| c)?;
-        let text = self.enu_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name))?;
+        let text = self.enu_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name), source)?;
         (text != *source).then(|| {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
             text

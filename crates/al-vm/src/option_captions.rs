@@ -46,9 +46,9 @@ impl Session {
         let literal = self
             .field_property(t, pos, "OptionCaption")
             .and_then(|v| crate::recmeta::string_literal(&v));
-        if literal.is_none() {
+        let Some(literal) = literal else {
             return source(true);
-        }
+        };
         let declaring = self.declaring_extension(t, pos);
         let modifier = modified.first().map(|m| *m as usize);
         let plain = declaring.is_none() && modifier.is_none() && !self.extended(t.object as usize);
@@ -76,7 +76,7 @@ impl Session {
                 }
             }
         }
-        match self.enu_unit(app, &xliff) {
+        match self.enu_unit(app, &xliff, &literal) {
             Some(list) => Ok(Unit {
                 list: Some(list),
                 pinned: false,
@@ -135,7 +135,8 @@ impl Session {
             let own_app_extension = declaring.and_then(|e| objects.get(e)).is_some_and(|e| e.app == o.app);
             return own_app_extension.then_some(caption);
         }
-        self.enu_unit(app, &xliff)
+        let caption = self.field_property(t, pos, "Caption").and_then(|v| crate::recmeta::string_literal(&v))?;
+        self.enu_unit(app, &xliff, &caption)
     }
 
     /// The captions a reader of the Option field `field` of table `table` sees in the language in force

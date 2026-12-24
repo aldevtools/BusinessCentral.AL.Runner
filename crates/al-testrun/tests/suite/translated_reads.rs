@@ -653,6 +653,60 @@ fn a_unit_with_any_state_gives_its_target_flagged() {
     }
 }
 
+/// An en-US unit that repeats the source gives the same text whatever BC does with its state, so a read of it in 1033
+/// carries no `xliff-unit-state`; an install routine that reads one would otherwise flag every test of the run.
+#[test]
+fn an_en_us_unit_that_repeats_the_source_is_not_flagged_for_its_state() {
+    let mut units = vec![
+        (
+            unit(&[("Enum", "ALR Status"), ("EnumValue", "Rel"), ("Property", "Caption")]),
+            "Released".to_string(),
+        ),
+        (
+            unit(&[("Table", "ALR Item"), ("Field", "Kind"), ("Property", "OptionCaption")]),
+            "First,Second".to_string(),
+        ),
+        (
+            unit(&[("Table", "ALR Item"), ("Field", "No."), ("Property", "Caption")]),
+            "Number".to_string(),
+        ),
+    ];
+    units.sort();
+    let file = al_ir::TranslationFile {
+        name: "Translations/AL Runner Repros.en-US.xlf".into(),
+        target_language: "en-US".into(),
+        states: units.iter().map(|_| al_ir::UnitState::Translated).collect(),
+        units,
+        error: None,
+    };
+    let mut m = manifest(true);
+    m.translation_files = vec![file];
+    let tests = r#"
+codeunit 50759 "ALR Source Repeats"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Reads_InEnglish()
+    var
+        Item: Record "ALR Item";
+        Status: Enum "ALR Status";
+    begin
+        Item.Kind := Item.Kind::B;
+        Item.SetRange("No.", 'X');
+        Status := Status::Rel;
+        if Format(Status) <> 'Released' then Error('enum: %1', Status);
+        if Format(Item.Kind) <> 'Second' then Error('option: %1', Item.Kind);
+        if Item.GetFilters() <> 'Number: X' then Error('filters: %1', Item.GetFilters());
+    end;
+}
+"#;
+    let got = run_src(APP, tests, m);
+    let (_, outcome, assumed) = find(&got, "Reads_InEnglish");
+    assert_eq!(outcome, &Outcome::Pass, "{got:?}");
+    assert_eq!(assumed, &[], "{got:?}");
+}
+
 #[test]
 fn the_exact_culture_file_wins_over_a_sibling_file_that_has_the_unit() {
     let mut sibling = dutch();
