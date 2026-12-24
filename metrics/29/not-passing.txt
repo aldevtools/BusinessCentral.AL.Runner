@@ -1594,11 +1594,6 @@
 71973 SendHandler_SendsSecond_Directly
 71973 SendHandler_SendsSecond_ThroughCodeunit
 71973 SendHandler_SendsThreeLevels
-71975 Crm_DeleteTrue_RunsOnDelete
-71975 Crm_InsertTrue_EmptyGuid_RunsOnInsert
-71975 Crm_InsertTrue_RunsOnInsert
-71975 Crm_ModifyTrue_RunsOnModify
-71975 Crm_Rename_OnRename
 72028 PrecisionTypesAndOddValues
 72035 RecordRef_NeverOpened
 72037 Unassigned_OtherMembers_A
