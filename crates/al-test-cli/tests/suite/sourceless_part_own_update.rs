@@ -309,122 +309,81 @@ fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
 const SIBLINGS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/SiblingTriggers.al");
 const SIB: &str = "NSP Sib Triggers";
 
-/// A Document host with its own OnAfterGetRecord, linked parts with row triggers and a sourceless part a page extension
-/// adds (the Sib_* cells: Posted Sales Shipment with such a FactBox).
+/// The measured shape (the Sib_* cells: Posted Sales Shipment with such a FactBox), after OpenEdit and OpenView, with a
+/// `const()` beside the FactBox link's `field()`.
 #[test]
 fn a_host_and_parts_with_row_triggers_are_served() {
     assert_served(PAGES, SIBLINGS, SIB);
-    assert_served(
-        PAGES,
-        &changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;"),
-        SIB,
-    );
+    assert_served(PAGES, &changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();"), SIB);
 }
 
-/// One fact changed away from the Sib_* cells each.
+const BOX_LINK: &str = "part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
+const LINES_LINK: &str = "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
+const HOST_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension";
+const BOX_AGCR: &str = "    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79942";
+const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79941";
+
+/// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    // The linked part's page, up to its trigger.
-    let lines_trigger = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79941";
-    for (from, to) in [
-        // Another host page type than a Document or a Card.
-        ("PageType = Document;", "PageType = ListPlus;"),
-        // A triggered sibling that is no ListPart.
-        ("PageType = ListPart;", "PageType = CardPart;"),
-        // A triggered sibling without a link.
-        ("                SubPageLink = \"No.\" = field(\"No.\");\n", ""),
-        // A sibling with both row triggers.
+    let changes: [(&str, &str, String); 16] = [
+        ("card", "PageType = Document;", "PageType = Card;".into()),
+        ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
+        ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
+        ("no host trigger", HOST_AGR, "}\n\npageextension".into()),
+        ("no FactBox trigger", BOX_AGCR, "}\n\npage 79942".into()),
+        ("no subform trigger", LINES_AGR, "}\n\npage 79941".into()),
         (
-            lines_trigger,
-            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79941",
-        ),
-        // A sibling with a find trigger.
-        (
-            lines_trigger,
-            "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n}\n\npage 79941",
-        ),
-    ] {
-        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, to), SIB);
-        assert_refused_by_the_gate(&format!("{from} -> {to}"), &outcome, &marks);
-    }
-}
-
-/// Routes and trigger sets the Sib_* cells do not have: a trapped Page.Run, a Card after OpenView, and outside a
-/// Document after OpenEdit fewer than all three triggers; a filter() link; a host page's own OnAfterGetCurrRecord.
-#[test]
-fn unmeasured_row_trigger_routes_and_sets_are_refused() {
-    let card = changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;");
-    let view = changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();");
-    let host_agr = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension";
-    let box_agcr = "    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79942";
-    for (label, source) in [
-        (
-            "trapped",
-            changed_in(
-                SIBLINGS,
-                "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
-                "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
-            ),
-        ),
-        ("card view", changed_in(&card, "Doc.OpenEdit();", "Doc.OpenView();")),
-        (
-            "card without the host's",
-            changed_in(&card, host_agr, "}\n\npageextension"),
-        ),
-        ("view without the box's", changed_in(&view, box_agcr, "}\n\npage 79942")),
-        (
-            "filter link",
-            changed_in(
-                SIBLINGS,
-                "SubPageLink = \"No.\" = field(\"No.\");",
-                "SubPageLink = \"No.\" = filter('R*');",
-            ),
-        ),
-        ("host's and subform's only", changed_in(SIBLINGS, box_agcr, "}\n\npage 79942")),
-        (
-            "two subforms' worth of one trigger",
-            changed_in(SIBLINGS, box_agcr, "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79942"),
+            "subform with both triggers",
+            LINES_AGR,
+            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79941".into(),
         ),
         (
-            "SubPageView",
-            changed_in(
-                SIBLINGS,
-                "SubPageLink = \"No.\" = field(\"No.\");",
-                "SubPageLink = \"No.\" = field(\"No.\");\n                SubPageView = sorting(\"No.\");",
-            ),
-        ),
-        (
-            "no extension OnAfterGetCurrRecord",
-            changed_in(
-                &changed_in(
-                    SIBLINGS,
-                    "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
-                    "    actions\n    {\n        addlast(Processing)\n        {\n            action(Ask)\n            {\n                ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n        ShowPart := true;",
-                )
-                .replace(
-                    "SetMessage(Rec.Message);\n    end;\n\n    var",
-                    "SetMessage(Rec.Message);\n                end;\n            }\n        }\n    }\n\n    var",
-                ),
-                "Doc.Noop.Invoke();",
-                "Doc.Ask.Invoke();",
-            ),
-        ),
-        (
-            "const() on the subform",
-            changed_in(SIBLINGS, "SubPageLink = \"No.\" = field(\"No.\");", "SubPageLink = \"No.\" = field(\"No.\"), Message = const('x');"),
+            "subform with a find trigger",
+            LINES_AGR,
+            "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n}\n\npage 79941".into(),
         ),
         (
             "host's own OnAfterGetCurrRecord",
-            changed_in(
-                SIBLINGS,
-                host_agr,
-                "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npageextension",
-            ),
+            HOST_AGR,
+            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npageextension".into(),
         ),
-    ] {
-        let (outcome, marks) = only_test_in(PAGES, &source, SIB);
+        ("no link", LINES_LINK, "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                Caption = 'L'".into()),
+        ("filter link", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "filter('R*')")),
+        ("two fields", BOX_LINK, format!("{BOX_LINK}, Message = field(Message)")),
+        ("const() on the subform", LINES_LINK, format!("{LINES_LINK}, Message = const('x')")),
+        ("SubPageView", LINES_LINK, format!("{LINES_LINK};\n                SubPageView = sorting(\"No.\")")),
+        (
+            "a third part",
+            "        area(FactBoxes)\n        {\n",
+            "        area(FactBoxes)\n        {\n            part(Quiet; \"NSP Quiet Part\") { ApplicationArea = All; }\n".into(),
+        ),
+        ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
+    ];
+    for (label, from, to) in changes {
+        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, &to), SIB);
         assert_refused_by_the_gate(label, &outcome, &marks);
     }
+}
+
+/// Only Update(false) is measured beside row triggers.
+#[test]
+fn an_update_true_beside_row_triggers_is_refused() {
+    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
+    let (outcome, marks) = only_test_in(&saving, SIBLINGS, SIB);
+    assert_refused_by_the_gate("Update(true)", &outcome, &marks);
+}
+
+/// A trapped `Page.Run` is no measured route.
+#[test]
+fn a_trapped_run_beside_row_triggers_is_refused() {
+    let trapped = changed_in(
+        SIBLINGS,
+        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
+        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
+    );
+    let (outcome, marks) = only_test_in(PAGES, &trapped, SIB);
+    assert_refused_by_the_gate("trapped", &outcome, &marks);
 }
 
 /// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.

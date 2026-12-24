@@ -384,6 +384,7 @@ mod new_host_part_bodies;
 mod no_row_part_cells;
 mod no_row_part_served;
 mod no_source_part_pins;
+mod no_source_part_row_triggers;
 mod other_record_no_row;
 mod page_get_record;
 mod page_var_modeless_temp;
