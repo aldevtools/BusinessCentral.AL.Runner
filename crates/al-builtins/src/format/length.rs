@@ -599,11 +599,6 @@ pub(crate) fn lone_standard_format(
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNineString);
         return Some(Ok(()));
     }
-    let plain = match format_value(v, length, standard, ctx) {
-        Ok(plain) => plain,
-        Err(FormatFail::Unsupported(why)) => return Some(Err(why)),
-        Err(FormatFail::Error { .. }) => return Some(Err(refused())),
-    };
     let fit = fit(chars, length);
     let decimal = matches!(
         (v, standard, length > 0, fit),
@@ -636,10 +631,15 @@ pub(crate) fn lone_standard_format(
     // A Duration as long as the length, both signs (corpus:"FLN Fmt Strings"/StandardFormat0_EqualLength_DateTypes).
     let duration = matches!((v, standard, fit), (Value::Duration(_), 0, Ordering::Equal));
     let time = time_cell(v, standard, chars, length);
-    if plain == out && (decimal || neighbors || duration || time) {
-        return Some(Ok(()));
+    if !(decimal || neighbors || duration || time) {
+        return Some(Err(refused()));
     }
-    Some(Err(refused()))
+    // Asked only for a shape the string serves: the call marks the assumption of its cell, which a refusal must not carry.
+    match format_value(v, length, standard, ctx) {
+        Ok(plain) if plain == out => Some(Ok(())),
+        Err(FormatFail::Unsupported(why)) => Some(Err(why)),
+        Ok(_) | Err(FormatFail::Error { .. }) => Some(Err(refused())),
+    }
 }
 
 /// A length no cited line measures where `what` is formatted: `text` with a length of 0, else refused.
@@ -843,6 +843,21 @@ mod tests {
 
     fn refused_by_string(r: &Result<String, String>) -> bool {
         matches!(r, Err(e) if !e.starts_with(crate::formatstr::INVALID_FORMAT_MARK) && !e.starts_with(crate::formatstr::RAISE_MARK))
+    }
+
+    /// A lone `<Standard Format,N>` the string gate refuses carries no assumption of the call without the string.
+    #[test]
+    fn a_refused_standard_format_string_records_no_assumption() {
+        let date = Value::Date(day_from_civil(2022, 1, 2), false);
+        for (v, length, template) in [
+            (date, 6, "<Standard Format,6>"),
+            (Value::Integer(0), 1, "<Standard Format,0>"),
+            (Value::Integer(333), 3, "<Standard Format,0>"),
+        ] {
+            let (r, hits) = fmt_string_hits(&v, length, template);
+            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
+            assert_eq!(hits, vec![], "{v:?} {length} {template}");
+        }
     }
 
     /// Under `<Standard Format,9>` a cell a pinned line measures stays clean; one only corpus PR 2613 measures is marked.
