@@ -149,7 +149,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
-- `stream_position.rs`: Where an InStream stands, and the media-import flag on it. Entry: `Position`.
+- `stream_position.rs`: InStream position, media-import flag. Entry: `Position`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
