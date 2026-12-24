@@ -908,10 +908,10 @@ fn measured_chains_share_the_trigger_xrec_and_their_neighbors_refuse() {
             outcome.starts_with(&format!("NotRun(\"{ASSIGN_REFUSED}"))
         } else if name.starts_with("Composed_") {
             // The event raised by a procedure the trigger called, or with another parameter by value: shapes only the open
-            // probe of assumption xrec-sites-composed measured (corpus PR 1885).
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecSitesComposed]
+            // probe of assumption xrec-innermost-operation measured (corpus PR 2671).
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecInnermostOperation]
         } else if name.starts_with("Assumed_") {
-            outcome == "Pass" && hits.as_slice() == [Assumption::XrecTableProcCallersSubscribers]
+            outcome == "Pass" && hits.as_slice() == [Assumption::XrecInnermostOperation]
         } else {
             outcome == "Pass" && hits.is_empty()
         };

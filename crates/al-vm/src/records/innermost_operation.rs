@@ -55,11 +55,16 @@ impl Session {
                 method: op.facts.method,
             });
         }
-        on.extend(self.validate_sites.iter().filter(|v| v.handle == handle).map(|v| Operation {
-            depth: v.depth,
-            xrec: v.xrec.clone(),
-            method: RecordOp::Validate,
-        }));
+        on.extend(
+            self.validate_sites
+                .iter()
+                .filter(|v| v.handle == handle)
+                .map(|v| Operation {
+                    depth: v.depth,
+                    xrec: v.xrec.clone(),
+                    method: RecordOp::Validate,
+                }),
+        );
         on.sort_by_key(|o| o.depth);
         on.dedup_by(|inner, outer| Rc::ptr_eq(&inner.xrec, &outer.xrec));
         Some(on)
@@ -126,7 +131,9 @@ impl Session {
                 self.al_validates_at(handle, inner.depth).is_some()
                     && !inner.touched()
                     && from_test(outer.depth)
-                    && validates.iter().all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
+                    && validates
+                        .iter()
+                        .all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
                     && validates.windows(2).all(|v| hops(v[0].depth, v[1].depth, false))
                     && hops(inner.depth, top, false)
             }
@@ -284,7 +291,8 @@ impl Session {
 
     /// A table procedure starts that shares `x`; `pinned`: in a pinned step ([`Self::pinned_step`]).
     pub(crate) fn enter_shared_proc(&mut self, x: &Rec, pinned: bool) {
-        let suspended = (x.borrow_mut().buffer_assumption).take_if(|a| pinned && *a == Assumption::XrecInnermostOperation);
+        let suspended =
+            (x.borrow_mut().buffer_assumption).take_if(|a| pinned && *a == Assumption::XrecInnermostOperation);
         let xs = x.borrow();
         let flagged = xs.buffer_assumption == Some(Assumption::XrecInnermostOperation);
         self.shared_proc_xrec.push(SharedProc {
@@ -309,14 +317,20 @@ impl Session {
     /// The newest procedure that shares an xRec returned: a read of the xRec is no longer flagged once no other such procedure
     /// runs, unless the procedure changed it.
     pub(crate) fn leave_shared_proc(&mut self) {
-        let Some(SharedProc { x, before, suspended, .. }) = self.shared_proc_xrec.pop() else {
+        let Some(SharedProc {
+            x, before, suspended, ..
+        }) = self.shared_proc_xrec.pop()
+        else {
             return;
         };
         if suspended.is_some() {
             x.borrow_mut().buffer_assumption = suspended;
         }
         let Some(before) = before else { return };
-        let still_shared = self.shared_proc_xrec.iter().any(|p| p.before.is_some() && Rc::ptr_eq(&p.x, &x));
+        let still_shared = self
+            .shared_proc_xrec
+            .iter()
+            .any(|p| p.before.is_some() && Rc::ptr_eq(&p.x, &x));
         let mut xs = x.borrow_mut();
         if !still_shared && Self::same_values(&xs.fields, &before) {
             xs.buffer_assumption = None;

@@ -239,8 +239,5 @@ xmlport-stored-again-assign-triggers
 xmlport-text-column-states
 xmlport-unused-namespace-prefix
 xrec-after-nested-write
-xrec-sites-composed
-xrec-table-proc-callers-subscribers
-xrec-table-proc-routes
 zip-blob-writes
 zone-datetime-utc-instant

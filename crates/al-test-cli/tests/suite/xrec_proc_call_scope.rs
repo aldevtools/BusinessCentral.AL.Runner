@@ -173,7 +173,7 @@ fn run(codeunit: &str) -> (Vec<(String, Outcome)>, Vec<al_builtins::assumptions:
 
 #[test]
 fn a_testpage_setvalue_keeps_the_assumption_mark() {
-    use al_builtins::assumptions::Assumption::XrecTableProcFromFieldValidate as A;
+    use al_builtins::assumptions::Assumption::XrecInnermostOperation as A;
     let (o, hits) = run("Z Page Tests");
     assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "{o:?}");
     assert!(hits.contains(&A), "{hits:?}");
@@ -192,7 +192,7 @@ fn a_table_extensions_own_procedure_keeps_the_plain_xrec() {
 /// before the pin (the values and the flag of the binary of main, ca0c74808).
 #[test]
 fn only_a_record_validate_from_al_code_is_a_clean_pass() {
-    use al_builtins::assumptions::Assumption::XrecTableProcFromFieldValidate as A;
+    use al_builtins::assumptions::Assumption::XrecInnermostOperation as A;
     let mut wrong = Vec::new();
     for (codeunit, flagged) in [
         // Pinned: Record.Validate from code, from the table's field and from a table extension's field

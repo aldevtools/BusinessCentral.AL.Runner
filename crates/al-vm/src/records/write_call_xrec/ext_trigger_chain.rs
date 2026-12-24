@@ -40,36 +40,6 @@ use al_ir::ObjKind;
 use std::rc::Rc;
 
 impl Session {
-    /// The xRec of a procedure of table extension `object` called on `rc` from frame `f`, the newest, when the chain below
-    /// it is the measured one (module comment); `None` keeps main's answer.
-    pub(in crate::records) fn ext_trigger_chain_xrec(
-        &mut self,
-        object: usize,
-        rc: &Rec,
-        f: &Frame,
-    ) -> Option<ProcXrec> {
-        let d = self.frames.len().checked_sub(1)?;
-        if self.call_stack.len() != d + 1 || !self.codeunit_step(d, rc, f) {
-            return None;
-        }
-        let mut below = d.checked_sub(1)?;
-        while self.plain_codeunit_frame(below) {
-            below = below.checked_sub(1)?;
-        }
-        let Some(call) = self.live_write_call(rc) else {
-            // A card inserts the row: the Validate holds the trigger's xRec, the page's, and the answer is a copy of it.
-            let lent = |x: &Rec| self.card_xrec_lent(x);
-            let base = self.chain_base(object, rc, below, below.checked_sub(1)?, lent)?;
-            let x = self.after_insert_of_card(object, rc, base)?;
-            let fields = x.borrow().fields.clone();
-            let read_under = Assumption::XRecExtTriggerChainPageCaller;
-            return Some(ProcXrec::PlainMarked(fields, XREC_OF_PAGE_INSERT, read_under));
-        };
-        let base = self.chain_base(object, rc, below, call.depth, |x| call.handed_out(x))?;
-        (call.copies_as_given.get() && self.after_trigger_of_statement(&call, object, rc, base))
-            .then(|| ProcXrec::OfWriteCall(call, CopyPlace::ExtProcedure))
-    }
-
     /// The Validate on `rec` ended whose OnValidate got `x`: when `x` is a copy of the live call on `rec` and no longer
     /// holds the call's fields, the call's copies are not as given (`WriteCall::copies_as_given`).
     ///
@@ -83,110 +53,6 @@ impl Session {
             call.copies_as_given.set(false);
             call.copy_acted_on(x);
         }
-    }
-
-    /// The frame the codeunit step's caller `below` stands for: itself when it is no field trigger, the frame under it when
-    /// it is the OnValidate of the pin's Validate ([`Self::validate_step`]), none for another field trigger.
-    fn chain_base(
-        &self,
-        object: usize,
-        rc: &Rec,
-        below: usize,
-        floor: usize,
-        handed: impl Fn(&Rec) -> bool,
-    ) -> Option<usize> {
-        match self.validate_step(object, rc, below, floor, handed) {
-            ValidateStep::None => Some(below),
-            ValidateStep::Measured => below.checked_sub(1),
-            ValidateStep::Other => None,
-        }
-    }
-
-    /// Whether frame `d` (`f`), the newest, runs a procedure of a codeunit as the pin's `FromTrigger` and `FromValidate`
-    /// do ([`Self::plain_codeunit_frame`]), holding `rc` as a `var` parameter.
-    fn codeunit_step(&self, d: usize, rc: &Rec, f: &Frame) -> bool {
-        let routine = self.routine_at(d).1;
-        let rec_by_var = (0..routine.params).any(|i| {
-            routine.by_var.get(i) == Some(&true)
-                && matches!(f.locals.get(i), Some(Value::Record(p)) if Rc::ptr_eq(p, rc))
-        });
-        self.frames[d] == f.object
-            && self.call_stack[d].routine == f.routine
-            && self.plain_codeunit_frame(d)
-            && rec_by_var
-    }
-
-    /// Whether frame `d` runs a procedure of a codeunit: no trigger, no attribute, no subscription, not raised as an event.
-    /// Called directly, or through an interface, or a local procedure (assumption `xrec-ext-trigger-chain-page-caller`,
-    /// corpus PR 2485, the `XPR_` hop cells: one, two and three procedures, a local one and an interface call read the same
-    /// xRec). Under the newest frame, which holds the trigger's Rec as a `var` parameter ([`Self::codeunit_step`]), such a
-    /// frame can have got that handle only as a `var` parameter itself.
-    fn plain_codeunit_frame(&self, d: usize) -> bool {
-        let (object, routine) = self.routine_at(d);
-        let frame = self.call_stack[d];
-        object.kind == ObjKind::Codeunit
-            && !frame.event
-            && !routine.is_trigger
-            && routine.attributes.is_empty()
-            && (self.engine.events)
-                .subscriptions_of(self.frames[d], frame.routine)
-                .is_empty()
-    }
-
-    /// What frame `v` is to the chain: the OnValidate of the pin's Validate (a field of extension `object`, validated with a
-    /// value by a `Validate` statement of AL code in the frame below, on the same instance; the only Validate running on
-    /// `rc` at depth `floor` or deeper, where the source began; its xRec the copy the source `handed` it), no field trigger
-    /// at all, or another field trigger.
-    fn validate_step(
-        &self,
-        object: usize,
-        rc: &Rec,
-        v: usize,
-        floor: usize,
-        handed: impl Fn(&Rec) -> bool,
-    ) -> ValidateStep {
-        let (_, routine) = self.routine_at(v);
-        if !(routine.is_trigger && routine.field.is_some()) {
-            return ValidateStep::None;
-        }
-        let handle = Rc::as_ptr(rc) as usize;
-        let mut runs = (self.validate_sites.iter()).filter(|r| r.handle == handle && r.depth >= floor);
-        let (Some(run), None) = (runs.next(), runs.next()) else {
-            return ValidateStep::Other;
-        };
-        let measured = routine.name.eq_ignore_ascii_case("OnValidate")
-            && self.frames[v] == object
-            && v > floor
-            && std::ptr::eq(self.call_stack[v].instance, self.call_stack[v - 1].instance)
-            && run.depth == v
-            && run.site == Some(ValidateSite::AlRecordValidate)
-            && run.with_value
-            && handed(&run.xrec);
-        if measured {
-            ValidateStep::Measured
-        } else {
-            ValidateStep::Other
-        }
-    }
-
-    /// Whether frame `base` is the `OnAfterInsert` or `OnAfterDelete` trigger of table extension `object` in `call`, a single
-    /// `Insert` or `Delete` statement on `rc` in its measured shape, or a procedure that trigger called unqualified, holding
-    /// the xRec the call handed that trigger ([`Self::trigger_of_call_at`]).
-    fn after_trigger_of_statement(&self, call: &WriteCall, object: usize, rc: &Rec, base: usize) -> bool {
-        let after = match call.kind {
-            CallKind::Insert => "OnAfterInsert",
-            CallKind::Delete => "OnAfterDelete",
-            CallKind::Modify | CallKind::Rename => return false,
-        };
-        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::Procedure) else {
-            return false;
-        };
-        let table = rc.borrow().table as usize;
-        matches!(call.scope, CallScope::Statement)
-            && call.insert_delete.is_some()
-            && self.frames[t] == object
-            && crate::table_facts::extensions_of(&self.engine.program, table).contains(&object)
-            && self.routine_at(t).1.name.eq_ignore_ascii_case(after)
     }
 
     /// The xRec of the `OnAfterInsert` trigger of table extension `object` that the measured insert of `rc` by a card runs
@@ -240,14 +106,4 @@ impl Session {
         self.lend_card_xrec(&x);
         Some(x)
     }
-}
-
-/// [`Session::validate_step`].
-enum ValidateStep {
-    /// The frame is no field trigger: the codeunit was called from the trigger's own code.
-    None,
-    /// The OnValidate of the pin's Validate.
-    Measured,
-    /// A field trigger outside the pin: main's answer.
-    Other,
 }

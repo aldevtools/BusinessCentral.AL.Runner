@@ -197,14 +197,6 @@ impl ValidateRun {
     pub(crate) fn touched(&self) -> bool {
         !self.touches.is_empty()
     }
-
-    /// How often AL code raised the event publisher `publisher` (object, routine) since the Validate started.
-    pub(crate) fn raises_of(&self, publisher: (usize, usize)) -> u32 {
-        self.raises
-            .iter()
-            .find(|(o, r, _)| (*o, *r) == publisher)
-            .map_or(0, |(_, _, n)| *n)
-    }
 }
 
 impl Session {
@@ -290,13 +282,6 @@ impl Session {
             self.validating.pop();
         }
         r
-    }
-
-    /// Whether the one Validate of the record at `handle` that runs now is a `Record.Validate` AL code called: the call site
-    /// corpus:"XTP XRec Table Proc Tests" measures (corpus:"XTP XRec Table Proc Tests"/Stored, corpus:"XTP XRec Table Proc Tests"/Fresh, called from a test codeunit, no Validate of the
-    /// record nested in another).
-    pub(super) fn sole_validate_from_al(&self, handle: usize) -> bool {
-        self.sole_validate_from_al_depth(handle).is_some()
     }
 
     /// [`Session::sole_validate_from_al`], with the Validate's trigger running in frame `depth` (from the outside in).
@@ -680,49 +665,6 @@ impl Session {
             (Value::Record(r), Value::Record(x)) if Rc::ptr_eq(r, rc) => Some(x.clone()),
             _ => None,
         }
-    }
-
-    /// The caller's xRec of [`Session::table_proc_xrec`] that the code running in frame `f` holds (the cases listed there).
-    fn frame_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> Option<Rec> {
-        let from_al_validate = self.sole_validate_from_al(Rc::as_ptr(rc) as usize);
-        let (caller_xrec, measured) = {
-            let fi = f.instance.borrow();
-            let objects = &self.engine.program.objects;
-            let o = &objects[fi.object as usize];
-            let (Value::Record(caller_rec), Value::Record(caller_xrec)) =
-                (&fi.globals[o.rec_slot?], &fi.globals[o.xrec_slot?])
-            else {
-                return None;
-            };
-            if !Rc::ptr_eq(caller_rec, rc) {
-                return None;
-            }
-            if o.kind == ObjKind::Page {
-                return Some(caller_xrec.clone());
-            }
-            let trigger = objects[f.object].routines.get(f.routine).filter(|r| r.is_trigger)?;
-            let field_on_validate = trigger.field.is_some() && trigger.name.eq_ignore_ascii_case("OnValidate");
-            // The table's own field OnValidate.
-            let own =
-                o.kind == ObjKind::Table && f.object == object && fi.object as usize == object && field_on_validate;
-            let owner = |x: usize| self.table_or_its_extension(x, object);
-            let modify = trigger.container.as_ref().is_some_and(|(sec, _)| sec == "modify");
-            let measured = from_al_validate
-                && objects[object].kind == ObjKind::Table
-                && owner(f.object)
-                && owner(fi.object as usize)
-                && (field_on_validate || (modify && trigger.name.eq_ignore_ascii_case("OnAfterValidate")));
-            if !measured && !own {
-                return None;
-            }
-            (caller_xrec.clone(), measured)
-        };
-        if measured {
-            return Some(caller_xrec);
-        }
-        let blank = self.initial_fields(rc.borrow().table as usize);
-        let differs = !Self::same_values(&caller_xrec.borrow().fields, &blank);
-        (differs && assumptions::hit(Assumption::XrecTableProcFromFieldValidate)).then_some(caller_xrec)
     }
 
     /// Whether object `x` is table `object` itself or one of its table extensions.

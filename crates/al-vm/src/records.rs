@@ -66,7 +66,6 @@ pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
-mod xrec_route_cells;
 mod xrec_view_to_rec;
 pub(crate) use xrec_view_to_rec::SharedViews;
 mod xrec_written;
@@ -101,7 +100,6 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod write_notes;
-mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 

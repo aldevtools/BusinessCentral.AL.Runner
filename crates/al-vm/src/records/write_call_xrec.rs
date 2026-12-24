@@ -1773,7 +1773,7 @@ impl Session {
         let subscriptions = self.engine.events.subscriptions_of(cu, sub_frame.routine);
         let sole =
             matches!(subscriptions.as_slice(), [(p, e)] if *p == table && e.eq_ignore_ascii_case(&publisher.name));
-        (raised && sole && self.declares_all_params(subscriber, publisher)).then_some(raiser)
+        (raised && sole && Self::declares_all_params(subscriber, publisher)).then_some(raiser)
     }
 
     /// The xRec of a procedure of the table (`object`) called on `rc` from frame `f` while a call runs on it: a copy of the
