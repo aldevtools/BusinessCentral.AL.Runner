@@ -154,7 +154,9 @@ impl Session {
             variable: if modal {
                 s.modal_run == ModalRun::Variable
             } else {
-                s.code_calls.iter().any(|m| matches!(m, al_builtins::page_op::PageMethod::Run))
+                s.code_calls
+                    .iter()
+                    .any(|m| matches!(m, al_builtins::page_op::PageMethod::Run))
             },
             lookup: s.lookup,
             by_handler,
