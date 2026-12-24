@@ -36,14 +36,11 @@ pub(super) struct BlankCall<'a> {
 ///   OptionEvaluateCaptions.al:192 BlanksAndPrefixes, a TAB alone). At another place, or with another blank member after it, it runs
 ///   on the assumption `option-blank-text-blank-captions` in the calls of the next point;
 /// - under GlobalLanguage 1033, with format number 0, for the texts `''`, `' '`, `'  '` and a TAB with the result used and `''` as a
-///   statement, into a field named directly with a plain OptionCaption: the member [`named_member`] gives; when it gives none, the
-///   text is rejected, as a statement with the error that lists [`listed_captions`]. The members [`pinned_members`] lists are
-///   pinned, all others run on the assumption `option-blank-text-blank-captions`;
+///   statement: the member [`named_member`] gives; when it gives none, the text is rejected, as a statement with the error that
+///   lists [`listed_captions`]. The fields [`pinned_field`] lists are pinned, all others run on the assumption
+///   `option-blank-text-blank-captions`;
 /// - a first member with a name that is not blank and the caption `' '`, the only such member, under GlobalLanguage 1033, 1034 and
-///   2067 with the result used, into a field named directly with a plain OptionCaption ([`first_member_measured`]): that member;
-/// - the same rejection for the members of the reporter's field with an OptionCaptionML
-///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML), and through a FieldRef with the result used
-///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef).
+///   2067 with the result used, into a field named directly with a plain OptionCaption ([`first_member_measured`]): that member.
 ///
 /// Every other shape refuses.
 pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) -> Result<Option<usize>, Signal> {
@@ -56,14 +53,13 @@ pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) 
     let Some(&first) = blank.first() else {
         return Ok(None);
     };
-    let statement_measured = call.source != CaptionSource::FieldRef && call.text.is_empty();
     let measured_call = call.language == 1033
         && call.number == 0
         && matches!(call.text, "" | " " | "  " | "\t")
-        && (call.ret_used || statement_measured);
+        && (call.ret_used || call.text.is_empty());
     if names[first] == " " && captions[first] == " " {
         // Pinned as the only blank member, in the first place. Other calls keep main's answer.
-        if measured_call && call.source == CaptionSource::Plain && blank != [0] {
+        if measured_call && blank != [0] {
             assume(Assumption::OptionBlankTextBlankCaptions);
         }
         return Ok(Some(first));
@@ -71,24 +67,15 @@ pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) 
     if blank == [0] && !names[0].trim().is_empty() && captions[0] == " " && first_member_measured(call) {
         return Ok(Some(0));
     }
-    let kinds: Option<Vec<(Place, Content, Content)>> = blank
+    let members: Option<Vec<(Content, Content)>> = names
         .iter()
-        .map(|&i| {
-            Some((
-                Place::of(i, names.len()),
-                Content::of(&names[i])?,
-                Content::of(captions[i])?,
-            ))
-        })
+        .zip(captions)
+        .map(|(name, caption)| Some((Content::of(name)?, Content::of(caption)?)))
         .collect();
-    let Some(kinds) = kinds.filter(|_| measured_call) else {
+    let Some(members) = members.filter(|_| measured_call) else {
         return not_pinned();
     };
-    if call.source != CaptionSource::Plain {
-        if kinds != REPORTER {
-            return not_pinned();
-        }
-    } else if !pinned_members(&kinds) {
+    if !pinned_field(&members, call) {
         assume(Assumption::OptionBlankTextBlankCaptions);
     }
     let named = named_member(names, captions);
@@ -119,24 +106,6 @@ fn named_member(names: &[String], captions: &[&str]) -> Option<usize> {
         .or_else(|| names.iter().position(|name| name == " "))
 }
 
-/// Where a member stands in its field.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Place {
-    First,
-    Middle,
-    Last,
-}
-
-impl Place {
-    fn of(position: usize, members: usize) -> Place {
-        match position {
-            0 => Place::First,
-            p if p + 1 == members => Place::Last,
-            _ => Place::Middle,
-        }
-    }
-}
-
 /// The name or the caption of a member.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Content {
@@ -157,26 +126,29 @@ impl Content {
     }
 }
 
-/// The blank members of the field of al-runner issue 8354, `First,Second,Third,,,Skip` (corpus:"LT OBC Evaluate"/OBC_Option_Reporter).
-const REPORTER: [(Place, Content, Content); 2] = [(Place::Middle, Content::Empty, Content::Empty); 2];
-
-/// Whether the pinned corpus holds a field with these blank members (place, name, caption).
-fn pinned_members(blank: &[(Place, Content, Content)]) -> bool {
+/// Whether the pinned corpus holds a field with exactly these members (name, caption), read as `call` does.
+fn pinned_field(members: &[(Content, Content)], call: &BlankCall) -> bool {
     use Content::{Blank, Empty, Filled};
-    use Place::{First, Middle};
-    blank == REPORTER
-        || matches!(
-            blank,
+    const F: (Content, Content) = (Filled, Filled);
+    // `First,Second,Third,,,Skip` of al-runner issue 8354: named directly (corpus:"LT OBC Evaluate"/OBC_Option_Reporter), with an
+    // OptionCaptionML (corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML), and through a FieldRef with the result used
+    // (corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef).
+    if members == [F, F, F, (Empty, Empty), (Empty, Empty), F] {
+        return call.source != CaptionSource::FieldRef || call.ret_used;
+    }
+    call.source == CaptionSource::Plain
+        && matches!(
+            members,
             // corpus:"LT OBC Evaluate"/OBC_Option_FirstEmpty, corpus:"LT OBC Evaluate"/OBC_Option_EmptyNamedCap
-            [(First, Empty, Empty | Filled)]
+            [(Empty, Empty | Filled), F, F]
                 // corpus:"LT OBC Evaluate"/OBC_Option_SpaceEmptyCap, corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap
-                | [(First, Blank | Filled, Empty)]
+                | [(Blank | Filled, Empty), F, F]
                 // corpus:"LT OBC Evaluate"/OBC_Option_EmptySpaceCapMid, corpus:"LT OBC Evaluate"/OBC_Option_NamedSpaceCapMid
-                | [(Middle, Empty | Filled, Blank)]
+                | [F, (Empty | Filled, Blank), F]
                 // corpus:"LT OBC Evaluate More"/OBC_More_MixNoneEmpty
-                | [(First, Filled, Empty), (Middle, Empty, Filled)]
+                | [(Filled, Empty), (Empty, Filled), F]
                 // corpus:"LT OBC Evaluate More"/OBC_More_MixEmptyNone
-                | [(First, Empty, Empty), (Middle, Filled, Empty)]
+                | [(Empty, Empty), (Filled, Empty), F]
         )
 }
 

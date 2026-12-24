@@ -129,6 +129,10 @@ table 77400 "NB EBO Row"
         field(28; NamedEmptyCapMid; Option) { OptionMembers = A,None,B; OptionCaption = 'A cap,,B cap'; }
         field(29; TwoNamedEmptyCaps; Option) { OptionMembers = None,Nil,B; OptionCaption = ',,B cap'; }
         field(30; NamedSpaceCapLast; Option) { OptionMembers = A,B,None; OptionCaption = 'A cap,B cap, '; }
+        field(33; NumberNames; Option) { OptionMembers = "1","2"; OptionCaption = '1,2'; }
+        field(34; Twelve; Option) { OptionMembers = Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec; OptionCaption = 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec'; }
+        field(35; BlankFirst; Option) { OptionMembers = " ",Invoice,Order; OptionCaption = ' ,Invoice,Order'; }
+        field(36; TwoApart; Option) { OptionMembers = A,"",B,,C; OptionCaption = 'A cap,,B cap,,C cap'; }
         field(32; SpaceThenEmpty; Option) { OptionMembers = " ","",B; OptionCaption = ' ,,B cap'; }
         field(31; TwoBlanksCap; Option) { OptionMembers = A,None,B; OptionCaption = 'A cap,  ,B cap'; }
         field(40; NoneFirst; Option) { OptionMembers = None,A,B; OptionCaption = ' ,A cap,B cap'; }

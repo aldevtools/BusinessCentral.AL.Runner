@@ -40,6 +40,19 @@ codeunit 77420 "NB EBO Tests"
     end;
 
     [Test]
+    procedure Kept_TwoApart_PlainCaption()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.TwoApart := 0;
+        Ok := Evaluate(Row.TwoApart, '');
+        Ord := Row.TwoApart;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|0');
+    end;
+
+    [Test]
     procedure Kept_NamedEmptyCap_Middle()
     var
         Row: Record "NB EBO Row" temporary;
@@ -698,5 +711,168 @@ codeunit 77420 "NB EBO Tests"
         Ok := Evaluate(Row.MixNamed, '');
         Ord := Row.MixNamed;
         Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|1');
+    end;
+
+    [Test]
+    procedure NamedEmptyCap_CaptionML()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.NamedEmptyCapML := 2;
+        Ok := Evaluate(Row.NamedEmptyCapML, '');
+        Ord := Row.NamedEmptyCapML;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure NamedSpaceCap_CaptionML()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.NamedSpaceCapML := 2;
+        Ok := Evaluate(Row.NamedSpaceCapML, '');
+        Ord := Row.NamedSpaceCapML;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|1');
+    end;
+
+    [Test]
+    procedure NamedEmptyCap_ByFieldRef()
+    var
+        Row: Record "NB EBO Row" temporary;
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Ord: Integer;
+    begin
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(10);
+        FldRef.Value := 2;
+        Check(Format(Evaluate(FldRef, ''), 0, 9), 'false');
+        Ord := FldRef.Value;
+        Check(Format(Ord), '2');
+    end;
+
+    [Test]
+    procedure NamedSpaceCap_ByFieldRef()
+    var
+        Row: Record "NB EBO Row" temporary;
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Ord: Integer;
+    begin
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(11);
+        FldRef.Value := 2;
+        Check(Format(Evaluate(FldRef, ''), 0, 9), 'true');
+        Ord := FldRef.Value;
+        Check(Format(Ord), '1');
+    end;
+
+    [Test]
+    procedure Reporter_ByFieldRef_Statement()
+    var
+        Row: Record "NB EBO Row" temporary;
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Ord: Integer;
+    begin
+        RecRef.GetTable(Row);
+        FldRef := RecRef.Field(2);
+        asserterror Evaluate(FldRef, '');
+        Check(GetLastErrorText(), ''''' is not an option. The existing options are: First one,Second one,Third one,,,Skip it');
+    end;
+
+    [Test]
+    procedure Solo_NumberPastTheMembers()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Solo := 0;
+        Ok := Evaluate(Row.Solo, '99');
+        Ord := Row.Solo;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|99');
+    end;
+
+    [Test]
+    procedure Quad_NumberPastTheMembers()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Quad := 0;
+        Ok := Evaluate(Row.Quad, '99');
+        Ord := Row.Quad;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|99');
+    end;
+
+    [Test]
+    procedure Coded_NumberPastTheMembers()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Coded := 0;
+        Ok := Evaluate(Row.Coded, '99');
+        Ord := Row.Coded;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|99');
+    end;
+
+    [Test]
+    procedure Pair_OtherNumber()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Pair := 0;
+        Ok := Evaluate(Row.Pair, '7');
+        Ord := Row.Pair;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|7');
+    end;
+
+    [Test]
+    procedure NumberNames_NameBeforeOrdinal()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.NumberNames := 0;
+        Ok := Evaluate(Row.NumberNames, '1');
+        Ord := Row.NumberNames;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|0');
+    end;
+
+    [Test]
+    procedure Twelve_NumberPastTheMembers()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Twelve := 0;
+        Ok := Evaluate(Row.Twelve, '12');
+        Ord := Row.Twelve;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|12');
+    end;
+
+    [Test]
+    procedure BlankFirst_NumberPastTheMembers()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.BlankFirst := 0;
+        Ok := Evaluate(Row.BlankFirst, '3');
+        Ord := Row.BlankFirst;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|3');
     end;
 }

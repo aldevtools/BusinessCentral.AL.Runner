@@ -1622,10 +1622,10 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value,
     if matches!(a.get(4), Some(Value::Integer(option_captions::TRANSLATABLE))) {
         return translated_caption::field(c, a, named);
     }
-    // An OptionCaption that repeats the member names (fifth argument 3): the measured shapes read as captions do, every other
-    // shape as a field without these captions (`option_text::same_as_names_measured`).
+    // An OptionCaption that repeats the member names (fifth argument 3): a number past the members reads as captions do, every
+    // other text as a field without these captions (`option_text::same_as_names_number`).
     if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES)))
-        && !option_text::same_as_names_measured(c, a, direct)
+        && !option_text::same_as_names_number(c, a, direct)
     {
         return evaluate_with(c, &mut a[..3], false);
     }
@@ -1683,7 +1683,11 @@ fn option_field(c: &mut dyn Ctx, a: &mut [Value], named: Named) -> Result<Value,
     } else {
         (captions.split(',').position(same), names.iter().position(|n| same(n)))
     };
-    let digits = t.strip_prefix('+').unwrap_or(t);
+    // `-0` is measured for captions that repeat the names (`option_text::same_as_names_number`).
+    let digits = match t {
+        "-0" if matches!(a.get(4), Some(Value::Integer(option_captions::SAME_AS_NAMES))) => "0",
+        _ => t.strip_prefix('+').unwrap_or(t),
+    };
     let ordinal = (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
         .then(|| digits.parse::<i32>().ok())
         .flatten();

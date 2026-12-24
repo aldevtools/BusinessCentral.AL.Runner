@@ -1,0 +1,27 @@
+OptionCaptionSameAsNamesOrdinal => {
+    id: "option-caption-same-as-names-ordinal",
+    assumed: "`Evaluate` without a format number, under GlobalLanguage 1033, of an integer into the Option field of an app's table, named directly, whose plain OptionCaption repeats the member names, beyond the pinned fields and texts (al-builtins `evaluate/option_text.rs`, `pinned_number`), for any number of members and any names: a text that is a member name names that member; any other number from 0 to 2147483647, with an optional `+`, leading zeros or blanks around it, and `-0`, is stored, also past the members; a negative or a larger number is rejected: false with the result used and the value kept, and as a statement the error `'<text>' is not an option. The existing options are: ` and the OptionCaption (InvalidOptionString). `-00`, a rejected number with blanks around it as a statement, a platform table, a format number and another language keep the reading of a field without these captions or refuse.",
+    tests: "No Microsoft test. Corpus PR 2649, LTOBCEvaluate.Codeunit.al OBC_NumberCaptionsAreNames_*: 15 fields (one, two, three, four, five and twelve members; names with digits, blanks, marks, letters outside ASCII, a name of one blank, an empty name, names that are numbers), 20 texts each, measured on a local BC (one major); the corpus CI measures all three majors.",
+    probe: "Corpus PR 2649 (open), LTOBCEvaluate.Codeunit.al OBC_NumberCaptionsAreNames_*: numbers into Option fields whose OptionCaption repeats the member names.",
+    awaiting: Awaiting {
+        issues: &[9468],
+        cases: &[
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_One"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Two"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Three"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Four"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Five"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Twelve"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Digit"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Words"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Marks"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Lead"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Umlaut"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Numbers"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_Numbers57"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_DigitFirst"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_NumberCaptionsAreNames_EmptyFirst"#,
+        ],
+        since: "2026-12-24",
+    },
+}

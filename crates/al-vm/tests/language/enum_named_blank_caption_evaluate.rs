@@ -342,8 +342,15 @@ fn blank_text_into_option_members_named_empty_with_empty_captions_is_rejected() 
     }
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ReporterOptionFieldRef")), "No");
     assert_eq!(text(al_testkit::run_in(SRC, "C", "ReporterOptionCaptionML")), "No");
-    // The statement form through a FieldRef and the text NUL are not measured: refused.
-    assert!(refused("ReporterOptionFieldRefStatement").contains("blank member names and captions"));
+    // The statement form through a FieldRef runs on the assumption `option-blank-text-blank-captions`.
+    match al_testkit::run_in(SRC, "C", "ReporterOptionFieldRefStatement") {
+        Err(al_builtins::native::Signal::Error(e)) => assert_eq!(
+            e.message,
+            "'' is not an option. The existing options are: First one,Second one,Third one,,,Skip it"
+        ),
+        other => panic!("expected the Option error, got {other:?}"),
+    }
+    // The text NUL is not measured: refused.
     assert!(refused("ReporterOptionFieldRefNul").contains("blank member names and captions"));
 }
 

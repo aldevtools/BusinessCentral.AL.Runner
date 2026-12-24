@@ -57,17 +57,19 @@ codeunit 69821 C
     end;
 
     procedure Solo(T: Text): Text
-    var Row: Record "NB Pair Row"; R: Boolean;
+    var Row: Record "NB Pair Row"; R: Boolean; Ord: Integer;
     begin
         R := Evaluate(Row.Solo, T);
-        exit(Format(R));
+        Ord := Row.Solo;
+        exit(Format(R) + '|' + Format(Ord));
     end;
 
     procedure Quad(T: Text): Text
-    var Row: Record "NB Pair Row"; R: Boolean;
+    var Row: Record "NB Pair Row"; R: Boolean; Ord: Integer;
     begin
         R := Evaluate(Row.Quad, T);
-        exit(Format(R));
+        Ord := Row.Quad;
+        exit(Format(R) + '|' + Format(Ord));
     end;
 
     procedure Trio(T: Text): Text
@@ -211,21 +213,33 @@ fn a_member_of_a_field_whose_captions_are_its_names_reads_as_before() {
     assert_eq!(text(pair(1, "")), "No|1");
 }
 
-// Texts, forms and fields the corpus does not measure keep main's refusal.
+// Any number of members, any names and any number read by the same rule, on the assumption
+// `option-caption-same-as-names-ordinal`.
 #[test]
-fn an_unmeasured_number_past_the_members_is_refused() {
+fn a_number_reads_alike_for_any_number_of_members_and_any_names() {
     use al_builtins::value::Value;
-    for r in [
-        pair(0, "7"),
-        pair(0, " 2"),
-        statement(0, "2"),
-        run("Trio", vec![Value::Text("7".into())]),
-        // One member, and four: the corpus measures two and three.
-        run("Solo", vec![Value::Text("99".into())]),
-        run("Quad", vec![Value::Text("99".into())]),
-        // A member name with a character other than a letter: no evidence measured one.
-        run("Coded", vec![Value::Text("2".into())]),
+    for (routine, t, want) in [
+        ("Solo", "99", "Yes|99"),
+        ("Solo", "-1", "No|0"),
+        ("Quad", "4", "Yes|4"),
+        ("Quad", "99", "Yes|99"),
+        ("Coded", "2", "Yes|2"),
+        ("Trio", "007", "Yes|7"),
+        ("Trio", "-0", "Yes|0"),
+        ("Trio", " 99 ", "Yes|99"),
+        ("Trio", "99999999999", "No|0"),
     ] {
-        assert!(refusal(r).contains("neither an ordinal nor a member name"));
+        assert_eq!(text(run(routine, vec![Value::Text(t.into())])), want, "{routine} [{t}]");
+    }
+    assert_eq!(text(statement(0, "2")), "2");
+}
+
+// Texts the corpus does not measure keep main's refusal.
+#[test]
+fn a_text_that_is_no_measured_number_is_refused() {
+    use al_builtins::value::Value;
+    for t in ["-00", "1.5", "+", "\t99"] {
+        let r = run("Trio", vec![Value::Text(t.into())]);
+        assert!(refusal(r).contains("neither an ordinal nor a member name"), "[{t}]");
     }
 }

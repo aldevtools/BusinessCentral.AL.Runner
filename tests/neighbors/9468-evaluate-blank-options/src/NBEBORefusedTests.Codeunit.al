@@ -65,77 +65,6 @@ codeunit 77421 "NB EBO Refused Tests"
     end;
 
     [Test]
-    procedure Refused_NamedEmptyCap_CaptionML()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.NamedEmptyCapML := 2;
-        Ok := Evaluate(Row.NamedEmptyCapML, '');
-        Ord := Row.NamedEmptyCapML;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_NamedSpaceCap_CaptionML()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.NamedSpaceCapML := 2;
-        Ok := Evaluate(Row.NamedSpaceCapML, '');
-        Ord := Row.NamedSpaceCapML;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_NamedEmptyCap_ByFieldRef()
-    var
-        Row: Record "NB EBO Row" temporary;
-        RecRef: RecordRef;
-        FldRef: FieldRef;
-        Ord: Integer;
-    begin
-        RecRef.GetTable(Row);
-        FldRef := RecRef.Field(10);
-        FldRef.Value := 2;
-        Check(Format(Evaluate(FldRef, ''), 0, 9), 'refused');
-        Ord := FldRef.Value;
-        Check(Format(Ord), '2');
-    end;
-
-    [Test]
-    procedure Refused_NamedSpaceCap_ByFieldRef()
-    var
-        Row: Record "NB EBO Row" temporary;
-        RecRef: RecordRef;
-        FldRef: FieldRef;
-        Ord: Integer;
-    begin
-        RecRef.GetTable(Row);
-        FldRef := RecRef.Field(11);
-        FldRef.Value := 2;
-        Check(Format(Evaluate(FldRef, ''), 0, 9), 'refused');
-        Ord := FldRef.Value;
-        Check(Format(Ord), '2');
-    end;
-
-    [Test]
-    procedure Refused_Reporter_ByFieldRef_Statement()
-    var
-        Row: Record "NB EBO Row" temporary;
-        RecRef: RecordRef;
-        FldRef: FieldRef;
-        Ord: Integer;
-    begin
-        RecRef.GetTable(Row);
-        FldRef := RecRef.Field(2);
-        Evaluate(FldRef, '');
-    end;
-
-    [Test]
     procedure Refused_Reporter_ByFieldRef_Nul()
     var
         Row: Record "NB EBO Row" temporary;
@@ -149,58 +78,6 @@ codeunit 77421 "NB EBO Refused Tests"
         Check(Format(Evaluate(FldRef, NulText()), 0, 9), 'refused');
         Ord := FldRef.Value;
         Check(Format(Ord), '5');
-    end;
-
-    [Test]
-    procedure Refused_Solo_NumberPastTheMembers()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.Solo := 0;
-        Ok := Evaluate(Row.Solo, '99');
-        Ord := Row.Solo;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_Quad_NumberPastTheMembers()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.Quad := 0;
-        Ok := Evaluate(Row.Quad, '99');
-        Ord := Row.Quad;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_Coded_NumberPastTheMembers()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.Coded := 0;
-        Ok := Evaluate(Row.Coded, '99');
-        Ord := Row.Coded;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_Pair_OtherNumber()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.Pair := 0;
-        Ok := Evaluate(Row.Pair, '7');
-        Ord := Row.Pair;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
     end;
 
     [Test]
@@ -314,6 +191,19 @@ codeunit 77421 "NB EBO Refused Tests"
         Row.TwoBlanksCap := 2;
         Ok := Evaluate(Row.TwoBlanksCap, '');
         Ord := Row.TwoBlanksCap;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
+    end;
+
+    [Test]
+    procedure Refused_Trio_MinusZeros()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Trio := 0;
+        Ok := Evaluate(Row.Trio, '-00');
+        Ord := Row.Trio;
         Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
     end;
 }
