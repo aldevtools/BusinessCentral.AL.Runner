@@ -43,6 +43,7 @@ tableextension 50101 "XN Row Ext" extends "XN Row"
         {
             trigger OnValidate()
             begin
+                Rec.Name := 'm';
                 Rec.Validate(Qty, 5);
             end;
         }

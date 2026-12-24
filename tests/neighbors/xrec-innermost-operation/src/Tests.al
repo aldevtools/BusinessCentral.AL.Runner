@@ -43,7 +43,7 @@ codeunit 50110 "XN Tests"
         Store(Row);
         Log.Start('extension field');
         Row.Validate("Ext Qty", 3);
-        Check('');
+        Check('Q=a/1;');
     end;
 
     // One write statement; the code between its trigger and the procedure.

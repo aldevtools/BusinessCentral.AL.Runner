@@ -327,9 +327,9 @@ codeunit 50404 "VE Subscriber"
         Rec.ExtRead('X');
     end;
 
-    // Parameters bind by name: CurrFieldNo by var in the second place, xRec third.
+    // Parameters bind by name: CurrFieldNo in the second place, xRec third.
     [EventSubscriber(ObjectType::Table, Database::"VE Line", 'OnAfterValidateEvent', 'Mode', false, false)]
-    local procedure OnAfterValidateModeFieldNoSecond(var Rec: Record "VE Line"; var CurrFieldNo: Integer; xRec: Record "VE Line")
+    local procedure OnAfterValidateModeFieldNoSecond(var Rec: Record "VE Line"; CurrFieldNo: Integer; xRec: Record "VE Line")
     var
         Log: Codeunit "VE Log";
     begin
