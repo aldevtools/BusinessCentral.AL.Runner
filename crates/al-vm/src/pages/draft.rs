@@ -467,6 +467,16 @@ impl Session {
                 .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
     }
 
+    /// Whether two images read from the store hold the same row: `same_values`, with a Blob compared by its bytes. A value
+    /// `ops::compare` gives no answer for counts as changed.
+    pub(super) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(x, y)| match (x, y) {
+                (Value::Blob(p), Value::Blob(q)) => p.borrow().bytes == q.borrow().bytes,
+                _ => ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false),
+            })
+    }
+
     /// `same_values`, where a Blob of `rec` that no stream wrote since it was read counts as unchanged.
     pub(super) fn same_but_unwritten_blobs(rec: &[Value], xrec: &[Value]) -> bool {
         rec.len() == xrec.len()

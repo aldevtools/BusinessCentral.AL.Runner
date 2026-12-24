@@ -152,7 +152,7 @@ impl Session {
         };
         if self
             .stored_image(st)?
-            .is_some_and(|row| !Self::same_values(&row, &before))
+            .is_some_and(|row| !Self::same_stored_images(&row, &before))
         {
             let rec = self.page_rec(st);
             st.borrow_mut().row_written_under_page = Some(self.row_key(&rec)?);

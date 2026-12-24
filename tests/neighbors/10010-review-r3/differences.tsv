@@ -1,0 +1,5 @@
+# key	entry
+EER Tests::BlobRow_QuietEnd_NoWrite_NextEditSaved	ASSUMED table-validate-empty-error (corpus PR 2605)
+EER Tests::BlobRow_RowModified_LeftAndReadAgain_EditSaved	ASSUMED ran-after-refused-step,table-validate-empty-error (corpus PR 2605)
+EER Tests::BlobRow_QuietEnd_RowModified_SaveRefused	REFUSED a page saves a row that code changed after the page read it
+EER Tests::BlobRow_QuietEnd_OnlyBlobModified_SaveRefused	REFUSED a page saves a row that code changed after the page read it
