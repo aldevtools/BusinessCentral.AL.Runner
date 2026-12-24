@@ -126,7 +126,9 @@ pub(crate) fn single_byte(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     }
     let consumed = i + usize::from(rest.get(i) == Some(&0));
     let text = s.decode(taken);
+    let from = s.pos;
     s.pos += consumed;
+    crate::stream_line_breaks::note_read_len(s, from);
     debug_assert!(matches!(s.enc, Encoding::Windows | Encoding::MsDos));
     Ok(LenRead { text, count: consumed })
 }
