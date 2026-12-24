@@ -1,1 +1,0 @@
-tooling output of the profiler only (alRunner.recordOperations in .alcpuprofile files and the capabilities answer): no AL result, error, database state or compile outcome changes; the data is tested in al-vm profiler_ops and alrunner-cli cli profile

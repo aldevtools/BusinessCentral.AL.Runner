@@ -688,11 +688,7 @@ impl Session {
                     // Fields no key starts with order the rows by themselves, as SetCurrentKey does (a view that
                     // GetView wrote for such a key sets it back). Not pinned for SetView; Microsoft's tests set views
                     // of ad hoc keys (assumption set-view-sorting-without-a-key).
-                    match t
-                        .keys
-                        .iter()
-                        .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                    {
+                    match self.first_key_starting_with(t.object, &t.keys, &wanted) {
                         Some(k) => key = Some(k),
                         None => adhoc = Some(wanted),
                     }

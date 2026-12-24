@@ -92,7 +92,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`. Entry: `evaluate`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
-- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field with an OptionCaption. Entry: `blank_text`.
+- `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field. Entry: `blank_text`.
 - `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid from hex-group text. Entry: `read`.
 - `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names. Entry: `field`.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value. Entry: `table_filter_value`.
@@ -153,7 +153,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088). Entry: `Marks`.
-- `load_list.rs`: The SetLoadFields list; its one reader marks a list SetTable handed on. Entry: `LoadList::request`.
+- `load_list.rs`: The SetLoadFields list. Entry: `LoadList::request`.
 - `value.rs`: Runtime values (ADR-010). Entry: `Value`.
 - `version.rs`: The Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
@@ -239,6 +239,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `types.rs`: Semantic types (Ty) and their display names. Entry: `Ty`.
 - `workspace.rs`: A set of apps: parse every file. Entry: `Workspace`.
 - `workspace/moved_tables.rs`: A workspace table kept as the… Entry: `moved_table_of_dependency`.
+- `workspace/package_path.rs`: An encoded package path. Entry: `package_entry_path`.
 - `workspace/subscriber_publisher.rs`: The object an `[EventSubscriber]` names… Entry: `subscriber_publisher`.
 - `workspace/stored.rs`: A stored compile's workspace. Entry: `Workspace::stored`.
 - `workspace/dump.rs`: The workspace layer's equality dump. Entry: `canonical_dump`.
@@ -397,7 +398,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
-- `stop_left.rs`: What a run of code left in the session (stopped Company Triggers, setup ask). Entry: `before_code`.
+- `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable. Entry: `clear_shared_codeunit`.
@@ -419,13 +420,14 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filterpage.rs`: FilterPageBuilder. Entry: `filter_page_builder_op`.
 - `flowfields.rs`: FlowFields, FlowFilters, `CalcFields`.
 - `group1_sessions.rs`: Filters in filter group 1 a session holds. Entry: `set_global_group_filter`.
-- `group1_sessions/key_entry.rs`: What another record reads of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
+- `group1_sessions/key_entry.rs`: Another record's read of a group 1 entry on a Code key. Entry: `Session::key_entry_use`.
 - `group1_sessions/worker.rs`: What a page background task's worker may do… Entry: `Session::worker_call_measured`.
 - `geturl.rs`: `GetUrl` for all client types. Entry: `Session::get_url`.
 - `geturl/base.rs`: The base of a `GetUrl` address. Entry: `Session::url_base`.
 - `geturl/address.rs`: One public base address setting, parsed. Entry: `Address::parse`.
 - `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
-- `geturl/service_forms.rs`: SOAP, OData and Api cells. Entry: `Session::service_object_form`.
+- `geturl/service_forms.rs`: SOAP, OData and Api cells no web service row names. Entry: `Session::service_object_form`.
+- `geturl/published.rs`: SOAP, OData and Api of an object a web service row names. Entry: `Session::published_service_form`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: Setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
@@ -472,9 +474,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads back. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: the operations that run now. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions and stale checks. `system_id_unique.rs`: the SystemId of an Insert is unique.
+- `records/` (61 files): `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
-- `key_enabled.rs`: is a key with Enabled = false disabled (Active, CurrentKeyIndex, unique). Entry: `key_enabled`.
+- `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
 - `fieldref_media_filter.rs`: FieldRef filters on Media. Entry: `media_fieldref_filter_argument`.
 - `fieldref_media_text.rs`: GUID text into Media by FieldRef. Entry: `fieldref_media_text`.
@@ -487,7 +489,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `row_writes.rs`: Rows written since a write mark. Entry: `row_written_at`.
 - `stale_rename.rs`: A Rename through a stale record.
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
-- `version_entry.rs`: A buffer's row version source, for Modify after a failed Insert. Entry: `version_after_table_write`.
+- `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/` (6 files): Report objects. Files: `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
@@ -520,7 +522,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `transaction_type.rs`: `Database.CurrentTransactionType`. Entry: `current_transaction_type`.
 - `transactions.rs`: Transactions as AL code sees them. Entry: `TxModel`.
 - `used_try_name.rs`: The name in a TryFunctionWrite. Entry: `used_try_scope`.
-- `missing_object.rs`: The missing-object error: its text and the caller it names. Entry: `Session::missing_object`.
+- `missing_object.rs`: The missing-object error text. Entry: `Session::missing_object`.
 - `consistent_marks.rs` (+ folder): Consistent marks; a run or Commit ends on one. Entry: `Session::set_consistent`.
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
