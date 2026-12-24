@@ -27,6 +27,19 @@ codeunit 77420 "NB EBO Tests"
     end;
 
     [Test]
+    procedure SpaceCap_ThenEmptyMember()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.SpaceThenEmpty := 2;
+        Ok := Evaluate(Row.SpaceThenEmpty, '');
+        Ord := Row.SpaceThenEmpty;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|0');
+    end;
+
+    [Test]
     procedure Kept_NamedEmptyCap_Middle()
     var
         Row: Record "NB EBO Row" temporary;

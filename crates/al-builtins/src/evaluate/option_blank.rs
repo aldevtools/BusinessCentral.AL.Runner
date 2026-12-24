@@ -33,7 +33,8 @@ pub(super) struct BlankCall<'a> {
 /// The members with a blank name or a blank caption decide:
 /// - none: rejected (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldCaptionsDifferentWords, a field without a blank member rejects `''`);
 /// - the first of them named `" "` with the caption `' '`: that member (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldWithCaptions, `''` and `' '`;
-///   OptionEvaluateCaptions.al:192 BlanksAndPrefixes, a TAB alone);
+///   OptionEvaluateCaptions.al:192 BlanksAndPrefixes, a TAB alone). At another place, or with another blank member after it, it runs
+///   on the assumption `option-blank-text-blank-captions` in the calls of the next point;
 /// - under GlobalLanguage 1033, with format number 0, for the texts `''`, `' '`, `'  '` and a TAB with the result used and `''` as a
 ///   statement, into a field named directly with a plain OptionCaption: the member [`named_member`] gives; when it gives none, the
 ///   text is rejected, as a statement with the error that lists [`listed_captions`]. The members [`pinned_members`] lists are
@@ -55,17 +56,21 @@ pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) 
     let Some(&first) = blank.first() else {
         return Ok(None);
     };
-    if names[first] == " " && captions[first] == " " {
-        return Ok(Some(first));
-    }
-    if blank == [0] && !names[0].trim().is_empty() && captions[0] == " " && first_member_measured(call) {
-        return Ok(Some(0));
-    }
     let statement_measured = call.source != CaptionSource::FieldRef && call.text.is_empty();
     let measured_call = call.language == 1033
         && call.number == 0
         && matches!(call.text, "" | " " | "  " | "\t")
         && (call.ret_used || statement_measured);
+    if names[first] == " " && captions[first] == " " {
+        // Pinned as the only blank member, in the first place. Other calls keep main's answer.
+        if measured_call && call.source == CaptionSource::Plain && blank != [0] {
+            assume(Assumption::OptionBlankTextBlankCaptions);
+        }
+        return Ok(Some(first));
+    }
+    if blank == [0] && !names[0].trim().is_empty() && captions[0] == " " && first_member_measured(call) {
+        return Ok(Some(0));
+    }
     let kinds: Option<Vec<(Place, Content, Content)>> = blank
         .iter()
         .map(|&i| {

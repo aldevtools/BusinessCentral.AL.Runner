@@ -20,3 +20,4 @@ NB EBO Tests::Mix_EmptyNone_OtherOrder	ASSUMED option-blank-text-blank-captions 
 NB EBO Tests::Mix_NoNames	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
 NB EBO Tests::Mix_ThreeKinds	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
 NB EBO Tests::Mix_WithANamedMember	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::SpaceCap_ThenEmptyMember	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
