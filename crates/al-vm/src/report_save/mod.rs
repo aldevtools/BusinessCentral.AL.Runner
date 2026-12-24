@@ -176,6 +176,7 @@ impl Session {
             sole_layout: r.sole_layout,
             own_layout: r.own_layout,
             init_triggers: r.init_triggers,
+            stated_tree: r.stated_tree,
             custom,
             company_build: self.company_build,
             listed: self.output_is_ignored(schema),
@@ -302,7 +303,9 @@ impl Session {
             Answer::Placeholder(renders) => Ok(AfterRun::Write {
                 renders,
                 selected: plan.selected.clone(),
-                rgba: if row.rgba {
+                rgba: if let Some(a) = row.rgba_awaits {
+                    al_builtins::rendered_text::RgbaReplace::Awaiting(a)
+                } else if row.rgba {
                     al_builtins::rendered_text::RgbaReplace::Measured
                 } else {
                     al_builtins::rendered_text::RgbaReplace::NotMeasured(lookup::rgba_reason(&cells::CELLS, &facts))

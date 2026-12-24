@@ -73,6 +73,7 @@ fn base() -> Facts {
         sole_layout: true,
         own_layout: true,
         init_triggers: false,
+        stated_tree: false,
         custom: false,
         company_build: false,
         listed: false,

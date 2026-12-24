@@ -26,6 +26,7 @@ fn decl(answer: AnswerForm, call: Call) -> Facts {
         sole_layout: false,
         own_layout: true,
         init_triggers: false,
+        stated_tree: false,
         custom: false,
         company_build: false,
         listed: false,
