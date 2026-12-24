@@ -17,8 +17,9 @@
 //! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
 //! and a matching row after OpenNew, where main refuses a new unsaved host whose part shows rows of the blank key.
 //!
-//! A blank value typed, a property but ApplicationArea on a column of either page, a host table that does not hold exactly one
-//! row at the call, or a stored row with a blank key after OpenEdit is no cell and keeps main's path.
+//! A blank value typed, a part page that is not a repeater with the one column "Line No.", a property but ApplicationArea on a
+//! column of either page, a host table that does not hold exactly one row at the call, or a stored row with a blank key after
+//! OpenEdit is no cell and keeps main's path.
 //!
 //! The part's area decides: the same part in the FactBoxes saves nothing at Visible() and Close saves the edit
 //! (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is required by equality
@@ -39,8 +40,8 @@ use super::*;
 use al_builtins::page_op::PageMethod;
 
 impl Session {
-    /// Whether call `m` on `target` of part `child` (on the part itself when `target` is `None`) is a first call corpus PR
-    /// 2245 measures saving the edit of `host`, every fact the cells hold by equality:
+    /// Whether call `m` on `target` of part `child` (on the part itself when `target` is `None`) is a first call corpus PRs
+    /// 2245, 2508 and 2723 measure saving the edit of `host`, every fact the cells hold by equality:
     /// - the call: Visible(), Editable(), First(), Last() or New() of the part, or Value() of a field of it
     ///   (`*_Linked_*_Part{Visible,Editable,First,Last,New}`, `*_Linked_*_ColumnValue`). A field read on a Document keeps
     ///   `first_part_access`'s pinned save (corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue), so it is not taken here;
@@ -55,9 +56,13 @@ impl Session {
     /// - the part control: in the content area, no trigger, no property but ApplicationArea and SubPageLink; the link is one
     ///   entry `PartField = field(HostKey)` from the first field of the part's key to the host table's one key field, with no
     ///   SubPageView and no Provider (`key_link`);
-    /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber, showing fields of Rec
-    ///   without a trigger (`part_pages_are`) and no property but ApplicationArea on a control (`unlinked_controls_plain`); its
-    ///   rows as a row cell holds them (`measured_rows`).
+    /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber (`part_pages_are`), its page a
+    ///   repeater with the one column "Line No." (`one_line_column`) and no property but ApplicationArea on a control
+    ///   (`unlinked_controls_plain`); its rows as a row cell holds them (`measured_rows`).
+    ///
+    /// Two facts have no neighbor test because no test can build them: a Provider on the part names a second part, which
+    /// `part_pages_are` refuses, and marks on the host's Rec need a call a TestPage does not have, from a host page with no
+    /// trigger that was not run modally.
     pub(super) fn linked_part_call_saves(
         &mut self,
         host: &St,
@@ -94,18 +99,21 @@ impl Session {
                 _ => return Ok(false),
             }
         };
-        let doc_field = {
+        let (doc_field, line_field) = {
             let prec = self.page_rec(child);
             let t = self.table(&prec)?;
-            match t.keys[0].first() {
-                Some(&k) => k,
-                None => return Ok(false),
+            match t.keys[0].as_slice() {
+                &[doc, line] => (doc, line),
+                _ => return Ok(false),
             }
         };
         {
             let engine = self.engine();
             let part_page = child.borrow().object as usize;
-            if !unlinked_controls_plain(&engine, o) || !unlinked_controls_plain(&engine, part_page) {
+            if !unlinked_controls_plain(&engine, o)
+                || !unlinked_controls_plain(&engine, part_page)
+                || !one_line_column(&page_of(&engine, child).controls, line_field)
+            {
                 return Ok(false);
             }
             let Some(idx) = child.borrow().host.as_ref().map(|(_, i)| *i) else {
@@ -161,9 +169,6 @@ impl Session {
     /// included).
     fn measured_rows(&mut self, child: &St, doc_field: usize, linked: &Value) -> Result<bool, Signal> {
         let prec = self.page_rec(child);
-        if prec.borrow().temporary {
-            return Ok(false);
-        }
         let table = self.table(&prec)?.object;
         let every_row = Rc::new(RefCell::new(self.fresh_record(table, false)));
         let rows = self.gate_read(|s| s.view_rows(&every_row, usize::MAX))?;
@@ -177,8 +182,8 @@ impl Session {
         Ok(all_after)
     }
 
-    /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PR 2245
-    /// measures, the running call on the part last:
+    /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PRs 2245,
+    /// 2508 and 2723 measure, the running call on the part last:
     /// - OpenNew, then one SetValue of a field control of the host, which inserted the row OpenNew started
     ///   (`*_Linked_OpenNew_*`: `PageMode::New`, `draft_from_open`);
     /// - OpenEdit on the stored host, then that SetValue (`*_Linked_OpenEdit_HostRow_*`: `PageMode::Edit` on a row neither
@@ -232,6 +237,15 @@ fn key_link(c: &ir::Control, host_key: usize, part_key_first: Option<usize>) -> 
         && c.props
             .iter()
             .all(|(name, _)| name == "applicationarea" || name == "subpagelink")
+}
+
+/// Whether the controls of a part page are a repeater with one column, bound to `line_field` (the part table's second key
+/// field): the part page of every cell (`repeater(Rows) { field("Line No."; ..) }`), whose Value() read is that column.
+fn one_line_column(controls: &[ir::Control], line_field: usize) -> bool {
+    matches!(controls, [rows, column]
+        if rows.kind == al_ir::ControlKind::Repeater
+            && column.kind == al_ir::ControlKind::Field
+            && matches!(column.binding, ir::Binding::Field(f) if f == line_field))
 }
 
 /// The host table of corpus PR 2245, table 62940 "LPS Host", line for line (`pinned_body::table_lines`): its two triggers

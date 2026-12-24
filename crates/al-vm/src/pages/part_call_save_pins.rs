@@ -1,5 +1,5 @@
 //! The objects of the cells that measured the save of a host's edit at the first call on its part without a link (al-runner
-//! issues 10511 and 10725, `unlinked_part_saves_host_edit.rs`), line for line as `pinned_body.rs` renders them, with what each
+//! issues 10511 and 10725, `part_call_saves_host_edit.rs`), line for line as `pinned_body.rs` renders them, with what each
 //! host table's save measured: it stores the edit, or its triggers fail and BC swallows the error (`part_save_swallowed.rs`).
 //! Review of runner PR 10823 (round 1, H1 and H3): a gate on trigger names served host tables whose OnModify or OnValidate
 //! did more than the cells' and host pages whose OnModifyRecord did more than log.
@@ -11,7 +11,7 @@
 //! saves nothing at the call, which is main's path. The "LT NTC Exists" host (Held_Fail_*_Exists) is no cell either: its
 //! duplicate Insert's error waits for a later read.
 //!
-//! Entry point: `part_call_save_cell` (by `unlinked_part_saves_host_edit.rs` `unlinked_part_call_saves`).
+//! Entry point: `part_call_save_cell` (by `part_call_saves_host_edit.rs` `unlinked_part_call_saves`).
 
 use super::pinned_body::{
     Callees, Names, callee_declarations_are, callees_deep_are, object_named, page_lines, page_table, table_lines,
