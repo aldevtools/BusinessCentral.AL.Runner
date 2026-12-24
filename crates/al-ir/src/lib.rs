@@ -1004,6 +1004,9 @@ pub struct ReportExt {
     /// `OnPreReport` and `OnPostReport` of the extension, as routine indices.
     pub on_pre: Option<usize>,
     pub on_post: Option<usize>,
+    /// `OnPreRendering` of the extension.
+    #[serde(default)]
+    pub on_pre_rendering: Option<usize>,
     /// (item, global slot of the extension that names that item's record).
     pub aliases: Vec<(ItemAnchor, usize)>,
     /// `modify(Item)` blocks.
@@ -1390,6 +1393,10 @@ pub struct QueryItem {
     pub parent: Option<usize>,
     /// `SqlJoinType = LeftOuterJoin`, which is also the default of a nested dataitem.
     pub left_outer: bool,
+    /// A left outer join that a static ColumnFilter on this dataitem, and no table filter, makes an inner join
+    /// (`left_outer` is false): it is an outer join again once a run-time call removes the ColumnFilter.
+    #[serde(default)]
+    pub inner_by_column_filter: bool,
     /// `SqlJoinType = RightOuterJoin` or `FullOuterJoin`: the rows of this dataitem that no row above links to are kept too.
     #[serde(default)]
     pub right_outer: bool,
