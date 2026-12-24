@@ -5,8 +5,8 @@
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
 //! (corpus:"LT Y86 Close Order"). A host of an unlinked part served at its open on no row does not close; its part reads the
 //! row it stands on as `open/unlinked_part.rs` says (`unlinked_parts_read_at_test_end`).
-//! After an error of the test, a page whose part holds an unsaved line below a typed row, its link not applied, closes too,
-//! and the error of the save takes the place of the test's (`holds_typed_line_below_without_link`).
+//! After an error of the test, a page whose part holds an unsaved line, its link not applied, closes too,
+//! and the error of the save takes the place of the test's (`part_host_state/typed_line.rs`).
 
 use super::*;
 
@@ -28,7 +28,7 @@ impl Session {
         if matches!(outcome, Err(Signal::Error(_))) {
             for v in frame.locals.iter().take(routine.locals.len()) {
                 if let Value::TestPage(st) = v
-                    && self.holds_typed_line_below_without_link(st_of(st))
+                    && self.holds_unsaved_line_without_link(st_of(st))?
                 {
                     self.page_close(st_of(st))?;
                 }
@@ -97,10 +97,7 @@ impl Session {
         for page in self.pages.scope_saved.clone() {
             if self.last_variable_leaves(&page, frame, params, by_var) {
                 self.pages.scope_saved.retain(|p| !Rc::ptr_eq(p, &page));
-                match self.save_lines_without_link(&page) {
-                    Err(Signal::Error(_)) => return Err(unsaved_at_test_end()),
-                    other => other?,
-                }
+                self.save_lines_without_link(&page)?;
             }
         }
         Ok(())

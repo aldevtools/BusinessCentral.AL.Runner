@@ -59,6 +59,7 @@ impl Session {
         }
         if r.is_ok() {
             self.page_code_ran(st)?;
+            self.typed_on_line_without_link(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;

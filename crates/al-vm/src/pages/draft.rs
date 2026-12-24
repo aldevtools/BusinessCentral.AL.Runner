@@ -380,6 +380,9 @@ impl Session {
     /// and First() move on and the insert fails again at Close()
     /// (corpus:"IPF Tests").
     pub(super) fn leave_row(&mut self, st: &St, how: PageMethod) -> Result<Left, Signal> {
+        if self.link_not_applied(st) {
+            return self.leave_line_without_link(st);
+        }
         let r = self.save_row(st);
         match r {
             Err(Signal::Error(e)) if st.borrow().draft && st.borrow().dirty => match how {

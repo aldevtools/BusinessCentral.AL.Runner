@@ -47,6 +47,7 @@
 
 mod find_without_link;
 mod held_lines;
+mod typed_line;
 mod no_row;
 pub(crate) use held_lines::HeldLines;
 

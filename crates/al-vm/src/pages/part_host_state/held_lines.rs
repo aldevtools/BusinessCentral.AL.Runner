@@ -105,11 +105,6 @@ impl<R> HeldLines<R> {
         matches!(self.reached, Reached::Started | Reached::Replaces)
     }
 
-    /// Whether the line took the place of a typed line (`T_KL_SetKeyM1Set`).
-    pub(in crate::pages) fn replaces_typed_line(&self) -> bool {
-        self.reached == Reached::Replaces
-    }
-
     /// Whether the test stands on the first line.
     pub(in crate::pages) fn on_first_line(&self) -> bool {
         self.at == 0
