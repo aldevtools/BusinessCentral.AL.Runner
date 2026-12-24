@@ -19,10 +19,10 @@ MOA T 76007::B_route_ov_m3	ASSUMED go-to-key-then-variable-set-value,marked-only
 MOA T 76008::B_route_ov_m1_enum	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76009::B_route_ov_m0_enum	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76125::B_route_ov_m1_cancel	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
-MOA T 76127::B_route_vr_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
-MOA T 76128::B_route_vr_m3	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
-MOA T 76129::B_route_vr_m1_enum	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
-MOA T 76139::B_route_vr_m1_cancel	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
+MOA T 76127::B_route_vr_m1	REFUSED TestField.Value after an action turned MarkedOnly on
+MOA T 76128::B_route_vr_m3	REFUSED TestField.Value after an action turned MarkedOnly on
+MOA T 76129::B_route_vr_m1_enum	REFUSED TestField.Value after an action turned MarkedOnly on
+MOA T 76139::B_route_vr_m1_cancel	REFUSED TestField.Value after an action turned MarkedOnly on
 MOA T 76144::B_src_S_vl_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76148::B_src_S_vl_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76149::B_src_S_vl_m3	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
@@ -41,11 +41,11 @@ MOA T 76162::B_src_CD_oe_m3	ASSUMED go-to-key-then-variable-set-value,marked-onl
 MOA T 76163::B_src_CD_vl_m3_enum	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76164::B_src_CD_vl_later	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76165::B_src_CD_vl_unmarked	ASSUMED marked-only-action-rows (corpus PR 2634)
-MOA T 76167::B_src_K2_vl_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
-MOA T 76168::B_src_K2_vl_m3	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
+MOA T 76167::B_src_K2_vl_m1	REFUSED TestField.Value after an action turned MarkedOnly on
+MOA T 76168::B_src_K2_vl_m3	REFUSED TestField.Value after an action turned MarkedOnly on
 MOA T 76213::B_src_K2_oe_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76214::B_src_K2_oe_m3	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
-MOA T 76215::B_src_K2_vl_m3_enum	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
+MOA T 76215::B_src_K2_vl_m3_enum	REFUSED TestField.Value after an action turned MarkedOnly on
 MOA T 76218::B_src_DESC_vl_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76219::B_src_DESC_vl_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76221::B_src_DESC_vl_m3	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
@@ -155,9 +155,9 @@ MOA T 76573::B_op_toggle_m3	ASSUMED go-to-key-then-variable-set-value,marked-onl
 MOA T 76574::B_op_cancel_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76575::B_op_cancel_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76576::B_op_cancel_m3	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
-MOA T 76577::B_op_new_ins_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
+MOA T 76577::B_op_new_ins_m0	REFUSED TestPage.New on the marked rows a list shows after an action turned MarkedOnly on
 MOA T 76578::B_op_new_ins_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
-MOA T 76579::B_op_newset_ins_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
+MOA T 76579::B_op_newset_ins_m0	REFUSED TestPage.New on the marked rows a list shows after an action turned MarkedOnly on
 MOA T 76588::B_op_newset_ins_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
 MOA T 76589::B_act_updf_m0	ASSUMED marked-only-action-rows (corpus PR 2634)
 MOA T 76610::B_act_updf_m1	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2634)
@@ -167,9 +167,13 @@ MOA T 76613::B_ctl_agr_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 2
 MOA T 76614::B_ctl_agr_m3	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
 MOA T 76636::B_ctl_oe_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
 MOA T 76637::B_ctl_vm_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 2634)
+# NB Rows::Ext_only_trigger_keeps_main has no row: it fails alike on main and head (the runner shows row 1 where the
+# marked row 2 is expected when only a pageextension declares OnAfterGetRecord; main's answer, follow-up issue).
 NB Rows::Own_list_reads_marked_row	ASSUMED marked-only-action-rows (corpus PR 2634)
-NB Rows::Second_action_leaves_no_row_then_First	ASSUMED marked-only-action-rows (corpus PR 2634)
+NB Rows::Second_action_leaves_no_row_then_First	REFUSED the reads after an action of a list whose filters no longer hold the row it stands on, from the start of its view
 NB Rows::No_trigger_empty_view_field_property_keeps_main	ASSUMED marked-only-action-rows (corpus PR 2634)
 NB Rows::Filter_after_the_marked_view_then_First_keeps_main	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
 NB Rows::New_on_the_marked_view_then_First_keeps_main	REFUSED TestPage.First on the marked rows a list shows after an action turned MarkedOnly on
 NB Rows::New_on_the_marked_view_then_action_keeps_main	REFUSED an action on a row New opened on the marked rows an action left
+NB Rows::Next_onto_new_line_unloaded_keeps_main	REFUSED TestPage.Next after an action turned MarkedOnly on
+NB Rows::Ok_after_set_value_and_plain_action_keeps_main	REFUSED TestPage.OK right after a GoToKey moved a list without OnAfterGetCurrRecord
