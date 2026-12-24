@@ -134,6 +134,23 @@ codeunit 50100 "XNT Kept"
         if Got <> 'No|Yes|p' then
             Error('got [%1]', Got);
     end;
+
+    [Test]
+    procedure Collected_ManagerWithoutALoss()
+    // It lost nothing, so its own declarations are read.
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.AddNamespace('p', 'urn:p');
+        L.Add(Mgr);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p' then
+            Error('got [%1]', Got);
+    end;
 }
 
 codeunit 50101 "XNT Served"
@@ -1948,6 +1965,388 @@ codeunit 50101 "XNT Served"
         if Got <> 'No|' then
             Error('got [%1]', Got);
     end;
+
+    [Test]
+    procedure Collected_ListAdd()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        L.Add(Mgr);
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAdd_AfterTheLoss()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAdd_ItemTakes()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        L.Add(Mgr);
+        L.Get(1).NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAdd_DeclaredAfter()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        Mgr.AddNamespace('p', 'urn:p2');
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p2' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAdd_SelectNodes()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Nodes: XmlNodeList;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        Got := Format(Doc.SelectNodes('//p:b', L.Get(1), Nodes));
+        if Got <> 'No' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListGetVar()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        L.Get(1, MgrB);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListForeach()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        foreach MgrB in L do
+            Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListInsert()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Insert(1, Mgr);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListSet()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        Other: XmlNamespaceManager;
+        Txt: Text;
+        L: List of [XmlNamespaceManager];
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Other);
+        L.Set(1, Mgr);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListSetOld()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        Other: XmlNamespaceManager;
+        Txt: Text;
+        L: List of [XmlNamespaceManager];
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.Add(Mgr);
+        L.Set(1, Other, MgrB);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAddRangeList()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        L2: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L2.Add(Mgr);
+        L.AddRange(L2);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_ListAddRangeValues()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Other: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        L.AddRange(Mgr, Other);
+        Got := Format(L.Get(1).LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionaryAdd()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Di.Add('k', Mgr);
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Di.Get('k').LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionaryAdd_DeclaredAfter()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Di.Add('k', Mgr);
+        Mgr.AddNamespace('p', 'urn:p2');
+        Got := Format(Di.Get('k').LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:p2' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionaryGetVar()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Di.Add('k', Mgr);
+        Di.Get('k', MgrB);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionaryForeach()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Di.Add('k', Mgr);
+        foreach MgrB in Di.Values() do
+            Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionarySet()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Di.Set('k', Mgr);
+        Got := Format(Di.Get('k').LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_DictionarySetOld()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        MgrB: XmlNamespaceManager;
+        Other: XmlNamespaceManager;
+        Txt: Text;
+        Di: Dictionary of [Text, XmlNamespaceManager];
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Di.Add('k', Mgr);
+        Di.Set('k', Other, MgrB);
+        Got := Format(MgrB.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_TableFromList_IntoManager()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        LT.Add(Doc.NameTable());
+        Mgr.NameTable(LT.Get(1));
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Collected_TableFromDictionary_IntoManager()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        DT: Dictionary of [Text, XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        DT.Add('k', Doc.NameTable());
+        Mgr.NameTable(DT.Get('k'));
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
 }
 
 codeunit 50102 "XNT Refused"
@@ -2916,6 +3315,187 @@ codeunit 50102 "XNT Refused"
         E.GetChildElements().Get(1, N);
         N.AsXmlElement().Add(A);
         Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListAdd()
+    var
+        NT: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.Add(NT);
+        Got := Format(LT.Get(1).Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListAdd_Variable()
+    var
+        NT: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.Add(NT);
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListAdd_AddedAfter()
+    var
+        NT: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        LT.Add(NT);
+        NT.Add('abc');
+        Got := Format(LT.Get(1).Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListGetVar()
+    var
+        NT: XmlNameTable;
+        NB: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.Add(NT);
+        LT.Get(1, NB);
+        Got := Format(NB.Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListForeach()
+    var
+        NT: XmlNameTable;
+        NB: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.Add(NT);
+        foreach NB in LT do
+            Got := Format(NB.Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListInsert()
+    var
+        NT: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.Insert(1, NT);
+        Got := Format(LT.Get(1).Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ListAddRange()
+    var
+        NT: XmlNameTable;
+        NB: XmlNameTable;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        LT.AddRange(NT, NB);
+        Got := Format(LT.Get(1).Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_DocumentTable()
+    var
+        Doc: XmlDocument;
+        LT: List of [XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        LT.Add(Doc.NameTable());
+        Got := Format(LT.Get(1).Get('urn:q-y29', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_DictionaryAdd()
+    var
+        NT: XmlNameTable;
+        DT: Dictionary of [Text, XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        DT.Add('k', NT);
+        Got := Format(DT.Get('k').Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_DictionarySet()
+    var
+        NT: XmlNameTable;
+        DT: Dictionary of [Text, XmlNameTable];
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        DT.Set('k', NT);
+        Got := Format(DT.Get('k').Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_OfAManager()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        L.Add(Mgr);
+        Got := Format(L.Get(1).NameTable().Get('urn:q', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_TakenByAManagerInAList()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        L: List of [XmlNamespaceManager];
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        L.Add(Mgr);
+        NT := Doc.NameTable();
+        Mgr.NameTable(NT);
+        Mgr.AddNamespace('q', 'urn:q');
+        Got := Format(NT.Get('urn:q', Txt)) + '|' + Txt;
         Error('no measured answer, got [%1]', Got);
     end;
 }

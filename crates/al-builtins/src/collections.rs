@@ -16,14 +16,14 @@ use std::rc::Rc;
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Add#1", |_, r, a| {
         with_list(r, |l| {
-            l.push(a[0].clone());
+            l.push(kept(&a[0]));
             Ok(Value::Null)
         })
     }),
     ("List.AddRange#1", |_, r, a| {
         refuse_read_only(&r, "List.AddRange")?;
         with_list(r, |l| {
-            l.extend(a.iter().cloned());
+            l.extend(a.iter().map(kept));
             Ok(Value::Null)
         })
     }),
@@ -113,7 +113,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             if i > l.len() {
                 return out_of_range();
             }
-            l.insert(i, a[1].clone());
+            l.insert(i, kept(&a[1]));
             Ok(Value::Boolean(true))
         })
     }),
@@ -184,7 +184,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         let i = index(&a[0])?;
         with_list(r, |l| match l.get_mut(i) {
             Some(slot) => {
-                *slot = a[1].clone();
+                *slot = kept(&a[1]);
                 Ok(Value::Boolean(true))
             }
             // GetLastErrorText(true): the text for an error without a privacy classification
@@ -208,7 +208,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Set#2", |c, r, a| {
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         let i = index(&a[0])?;
-        let new = a[1].clone();
+        let new = kept(&a[1]);
         let old = with_list(r, |l| match l.get_mut(i) {
             Some(slot) => Ok(std::mem::replace(slot, new)),
             None => out_of_range(),
@@ -251,7 +251,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                     )
                 };
             }
-            dict_insert(d, a[0].clone(), a[1].clone());
+            dict_insert(d, a[0].clone(), kept(&a[1]));
             Ok(Value::Boolean(true))
         })
     }),
@@ -313,8 +313,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dictionary.Set#1", |_, r, a| {
         with_dict(r, |d| {
             match find_key(d, &a[0], "Set")? {
-                Some(i) => d[i].1 = a[1].clone(),
-                None => dict_insert(d, a[0].clone(), a[1].clone()),
+                Some(i) => d[i].1 = kept(&a[1]),
+                None => dict_insert(d, a[0].clone(), kept(&a[1])),
             }
             Ok(Value::Null)
         })
@@ -326,9 +326,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
         let old = with_dict(r, |d| {
             Ok(match find_key(d, &a[0], "Set")? {
-                Some(i) => Some(std::mem::replace(&mut d[i].1, a[1].clone())),
+                Some(i) => Some(std::mem::replace(&mut d[i].1, kept(&a[1]))),
                 None => {
-                    dict_insert(d, a[0].clone(), a[1].clone());
+                    dict_insert(d, a[0].clone(), kept(&a[1]));
                     None
                 }
             })
@@ -378,6 +378,12 @@ fn find_key(d: &[(Value, Value)], key: &Value, member: &str) -> Result<Option<us
         }
     }
     Ok(None)
+}
+
+/// The value a List or a Dictionary keeps of `v`: its own copy of a plain value, the same object of a handle.
+fn kept(v: &Value) -> Value {
+    crate::xml::note_collected(v);
+    v.clone()
 }
 
 /// A new entry goes into the slot freed last, else after the last one.

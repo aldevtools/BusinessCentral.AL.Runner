@@ -26,6 +26,8 @@ pub struct NsScopes {
     dropped: Dropped,
     /// Whether it went through an assignment, a parameter or a procedure's result.
     copied: bool,
+    /// Whether it was put into a List or a Dictionary, which its table shares (`name_table::mark_collected`).
+    collected: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -50,6 +52,7 @@ impl NsScopes {
             given: false,
             dropped: Dropped::Nothing,
             copied: false,
+            collected: false,
         }
     }
 
@@ -163,6 +166,15 @@ pub(super) fn mark_copied(h: &Handle) {
     }
 }
 
+/// The manager in `h` goes into a List or a Dictionary. The probe reads the manager there, not its table.
+pub(super) fn mark_collected_manager(h: &Handle) {
+    mark_copied(h);
+    if let LibraryValue::XmlNamespaces(m) = &mut *h.borrow_mut() {
+        m.collected = true;
+        mark_collected(&m.table);
+    }
+}
+
 pub(super) fn with_manager<R>(
     r: Option<&mut Value>,
     f: impl FnOnce(&mut NsScopes) -> Result<R, Signal>,
@@ -204,8 +216,12 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             given: true,
             dropped: lost.max(m.dropped),
             copied: m.copied,
+            collected: m.collected,
             ..NsScopes::on(table)
         };
+        if m.collected {
+            mark_collected(&m.table);
+        }
         Ok(Value::Null)
     })
 }

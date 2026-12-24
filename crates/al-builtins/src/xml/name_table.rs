@@ -37,6 +37,8 @@ pub struct NameTable {
     /// Whether `NameTable()` of a document or a manager just gave it back. The first `:=` after that is no copy of a variable
     /// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`).
     fresh: bool,
+    /// Whether it, or a manager that has it, was put into a List or a Dictionary: no test reads a table after that.
+    collected: bool,
 }
 
 impl NameTable {
@@ -47,6 +49,7 @@ impl NameTable {
             complete,
             probed: false,
             fresh: false,
+            collected: false,
         }
     }
 
@@ -129,6 +132,23 @@ pub fn note_handed(v: &Value) {
     mark_shared(v, false);
 }
 
+/// `v` goes into a List or a Dictionary, which keeps the variable's own table or manager. A manager is read through the open
+/// probe (corpus PR 2739, XmlNamespaceManager_InList_IsTheVariablesManager, XmlNamespaceManager_InDictionary_IsTheVariablesManager);
+/// `Get` and `Add` on a table refuse.
+pub(crate) fn note_collected(v: &Value) {
+    match v {
+        Value::Library(LibraryKind::XmlNameTable, h) => mark_collected(h),
+        Value::Library(LibraryKind::XmlNamespaceManager, h) => super::manager::mark_collected_manager(h),
+        _ => {}
+    }
+}
+
+/// The table `h` went into a collection, itself or with its manager.
+pub(super) fn mark_collected(h: &Handle) {
+    // An `XmlNameTable` value never holds anything else, so there is no error to pass on.
+    let _ = with_table(h, |t| t.collected = true);
+}
+
 /// Only the open probe reads a table or a manager after such a step (corpus PR 2676, XmlNameTable_Copy_SharesTheTable and
 /// XmlNamespaceManager_Copy_SharesTheManager), so every later read is the probe's.
 fn mark_shared(v: &Value, fresh_is_pinned: bool) {
@@ -161,14 +181,22 @@ fn handle_of(v: Option<&Value>) -> Result<Handle, Signal> {
 /// The table a method is called on.
 fn receiver(v: Option<&Value>) -> Result<Handle, Signal> {
     let h = handle_of(v)?;
-    with_table(&h, |t| t.fresh = false)?;
+    let collected = with_table(&h, |t| {
+        t.fresh = false;
+        t.collected
+    })?;
+    if collected {
+        return unsupported(
+            "XmlNameTable.Get and Add on a table that was put into a List or a Dictionary (not pinned)",
+        );
+    }
     Ok(h)
 }
 
 /// Whether `v` holds the table of a document that no manager took and nothing was added to.
 pub(super) fn is_new_document_table(v: &Value) -> bool {
     matches!(v, Value::Library(_, h) if matches!(&*h.borrow(), LibraryValue::XmlNameTable(t)
-        if t.added.is_empty() && !t.initial.iter().any(|n| n == "xmlns") && t.initial != [""]))
+        if t.added.is_empty() && !t.collected && !t.initial.iter().any(|n| n == "xmlns") && t.initial != [""]))
 }
 
 /// A manager takes the table `v`: it adds [`MANAGER_NAMES`] and shares the table from then on.
