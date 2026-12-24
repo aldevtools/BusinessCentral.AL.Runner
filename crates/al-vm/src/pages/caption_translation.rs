@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::translations::{has_property, literal_caption_only, member_part};
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 
 /// What a control's caption read does under the language in force.
 pub(super) enum ControlCaption {
@@ -120,7 +120,9 @@ impl Session {
         let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
         let field = self.control_field(st, idx);
         let class = ctl.prop("captionclass").is_some()
-            || field.as_ref().is_some_and(|f| has_property(&f.properties, "captionclass"));
+            || field
+                .as_ref()
+                .is_some_and(|f| has_property(&f.properties, "captionclass"));
         let known = !class
             && po.kind == ir::ObjKind::Page
             && ctl.prop("captionml").is_none()
@@ -155,7 +157,9 @@ impl Session {
             && ctl.prop("caption").is_none()
             && ctl.prop("captionml").is_none()
             && field.is_none_or(|f| {
-                ["caption", "captionml", "captionclass"].iter().all(|p| !has_property(&f.properties, p))
+                ["caption", "captionml", "captionclass"]
+                    .iter()
+                    .all(|p| !has_property(&f.properties, p))
             })
             && !self.text_may_have_unit(page, &member_part("Control", &ctl.name, "Caption"), 1031)
     }
