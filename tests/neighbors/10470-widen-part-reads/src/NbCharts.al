@@ -702,7 +702,39 @@ page 50120 "NB Linked"
         StatusText: Text[250];
 }
 
-page 50121 "NB NoActions"
+page 50121 "NB FactBox"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50122 "NB NoActions"
 {
     ApplicationArea = All;
     Editable = false;
@@ -731,7 +763,7 @@ page 50121 "NB NoActions"
         StatusText: Text[250];
 }
 
-page 50122 "NB Normal"
+page 50123 "NB Normal"
 {
     ApplicationArea = All;
     Editable = false;

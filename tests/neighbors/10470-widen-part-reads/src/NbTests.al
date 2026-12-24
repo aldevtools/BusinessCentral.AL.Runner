@@ -57,6 +57,10 @@ pageextension 50100 "NB CP ListPlus Ext" extends "XA ModVarCP ListPlus"
             part(NoVisible; "NB Served") { ApplicationArea = All; }
             part(Captioned; "NB Served") { ApplicationArea = All; Visible = Shown; Caption = 'Cap'; }
         }
+        addlast(FactBoxes)
+        {
+            part(FactBox; "NB FactBox") { ApplicationArea = All; Visible = Shown; }
+        }
     }
 
     trigger OnOpenPage()
@@ -475,6 +479,19 @@ codeunit 50100 "NB Part Read Tests"
         InsertRow(Row);
         LP.OpenEdit();
         if LP.Linked.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_FactBox()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.FactBox.Visible() then;
         LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
         LP.Close();
     end;

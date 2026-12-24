@@ -213,6 +213,7 @@ fn load_part_read_measured(
                 // code, no Caption.
                 (objects[extension].app != objects[host].app
                     && part.parent.is_none()
+                    && !part.factbox
                     && part.prop("visible").is_some()
                     && part.prop("caption").is_none()
                     && chart_card_measured(engine, part_page))
