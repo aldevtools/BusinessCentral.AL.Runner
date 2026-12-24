@@ -17,6 +17,7 @@
 
 use crate::{Session, Signal};
 use al_builtins::native::unsupported;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::Value;
 use al_ir as ir;
 use std::io::Read;
@@ -116,7 +117,7 @@ impl Session {
         }
         match args.first() {
             Some(Value::Library(_, h)) => match &*h.borrow() {
-                al_builtins::value::LibraryValue::OutStream(blob, ..) => al_builtins::stream::write_bytes(blob, bytes),
+                al_builtins::value::LibraryValue::OutStream(blob, ..) => write_routed(blob, bytes, Route::Unmeasured),
                 _ => {
                     return unsupported(
                         "Media.ExportStream of a Report Layout List Layout into something not an OutStream",
