@@ -1,0 +1,13 @@
+# key	entry
+SWM Tests::StaticLocalRead	PINNED corpus:"OVM Direct Callers Tests"/Direct_Local_BothPublishers
+SWM Tests::StaticLocalWrite	PINNED corpus:"OVM Direct Callers Tests"/Direct_Local_BothPublishers
+SWM Tests::StaticGlobalWrite	PINNED corpus:"OVM Direct Callers Tests"/Direct_Global_BothPublishers
+SWM Tests::StaticFieldWrite	PINNED corpus:"OVM Direct Callers Tests"/Direct_LocalField_BothPublishers
+SWM Tests::StaticSameCaptionField	PINNED corpus:"OVM Direct Callers Tests"/Direct_SameCaptionField_BothPublishers
+SWM Tests::LockedSameCaptionField	PINNED corpus:"OVM Direct Callers Tests"/Direct_SameCaptionField_BothPublishers (Locked changes no caption)
+SWM Tests::SubscriberWithoutTheParameterBeside	PINNED corpus:"OVM Direct Callers Tests"/Direct_Local_BothPublishers for the subscriber that takes it; one that does not take the parameter receives nothing of it (the existing heard_contract rule)
+SWM Tests::HopLocalWrite	PINNED corpus:"OVM Direct Callers Tests"/Hop_MemberlessLocal_MembersPublisher (main passed it flagged, behind a refused test)
+SWM Tests::HopGlobalField	PINNED corpus:"OVM Direct Callers Tests"/Hop_GlobalRecordField_MembersPublisher
+SWM Tests::HopSameCaptionField	PINNED corpus:"OVM Direct Callers Tests"/Hop_SameCaptionField_MembersPublisher
+SWM Tests::ManualNeverBound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
+SWM Tests::ManualBoundThenUnbound	PINNED corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
