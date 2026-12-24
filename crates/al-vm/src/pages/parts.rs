@@ -523,7 +523,13 @@ impl Session {
         // A part without a source table has no rows: BC reads nothing of it when its host moves, neither a row nor its
         // triggers (corpus PR 2693 "LT GKM"; al-runner issue 11548). A row its Document walk passes and a
         // filter set on it are moves too.
-        if self.host_move_running.is_some() || how == Sync::HostRows {
+        let document_host = matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
+        );
+        // A move of `Sync::Move` and a Document host that stayed leave these parts out below, so they need no assumption there.
+        let left_out_below = matches!(how, Sync::Move { .. }) || (how == Sync::Stayed && document_host);
+        if (self.host_move_running.is_some() || how == Sync::HostRows) && !left_out_below {
             let read = parts.len();
             parts.retain(|(_, child)| self.has_source(child));
             if parts.len() != read {
@@ -589,10 +595,6 @@ impl Session {
                     // QJ_SubformSaveRecord_StoredRow `log-open = S.AGCR(10000 r=1 x=0)`). So does a Card or ListPlus host
                     // (:3963 QT_HostCard_OpenEdit_GoToKey_PartUpdate and :4135 QT_HostListPlus_ `log-gotokey = H.AGR(H1 t=1
                     // x=H1) H.AGCR(H1 t=1 x=H1)`, with Both :4049 and :4221; :2128 QN_Card_PartUpdate_HostRowUnchanged `log-open`).
-                    let document_host = matches!(
-                        self.engine.object_facts[st.borrow().object as usize].page_type,
-                        Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
-                    );
                     // A part with a field(filter(...)) entry whose host value is blank (it sets no filter) reads its row again
                     // (corpus:"LT Y37 LF Tests": after OpenEdit and GoToKey on the same row, `LP.c A1 ...;
                     // LP.c A1 ...` on a Card whose second entry is blank, corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterValue, corpus:"LT Y37 LF Tests"/LT_C311_Link_FilterBlank, corpus:"LT Y37 LF Tests"/LT_C311_Link_FlowFilterTarget; on a Document with a blank value, corpus:"LT Y37 LF Tests"/LT_C311_Provider_RecordIdFilter and
