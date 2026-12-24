@@ -70,6 +70,10 @@ table 53803 "NB9 Host S"
         field(14; SecKey; Code[20]) { TableRelation = "NB9 Rel s2".Sec; }
         field(15; TempRef; Code[20]) { TableRelation = "NB9 Rel tmp"."No."; }
         field(16; ShortRef; Code[20]) { TableRelation = "NB9 Rel s2".Short; }
+        field(18; TestOnly; Code[20]) { TableRelation = "NB9 Rel s2"."No."; TestTableRelation = false; }
+        field(21; ValidateOnly; Code[20]) { TableRelation = "NB9 Rel s2"."No."; ValidateTableRelation = false; }
+        field(19; NotBlankLocked; Code[20]) { TableRelation = "NB9 Rel s2"."No."; NotBlank = true; Editable = false; }
+        field(20; Defaults; Code[20]) { TableRelation = "NB9 Rel s2"."No."; NotBlank = false; Numeric = false; ValidateTableRelation = true; TestTableRelation = true; Editable = true; }
         field(17; Day; Date) { }
     }
     keys
@@ -149,6 +153,10 @@ page 53806 "NB9 Host S List"
                 field("SecKey"; Rec."SecKey") { }
                 field("TempRef"; Rec."TempRef") { }
                 field("ShortRef"; Rec."ShortRef") { }
+                field("ValidateOnly"; Rec."ValidateOnly") { }
+                field("Defaults"; Rec."Defaults") { }
+                field("NotBlankLocked"; Rec."NotBlankLocked") { }
+                field("TestOnly"; Rec."TestOnly") { }
             }
         }
     }
@@ -190,6 +198,139 @@ page 53809 "NB9 Other S List"
             {
                 field("No."; Rec."No.") { }
                 field("Note"; Rec."Note") { }
+            }
+        }
+    }
+}
+
+table 53850 "NB9 Host Two"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(4; "Line"; Code[20]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(2; Note; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.", "Line") { Clustered = true; }
+    }
+}
+
+table 53851 "NB9 Host Sec"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(4; Sorting; Code[20]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(2; Note; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+        key(SK; Sorting) { }
+    }
+}
+
+table 53852 "NB9 Host Val"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(4; Checked; Text[50]) { trigger OnValidate() begin end; }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(2; Note; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53853 "NB9 Host Two List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Two";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Line"; Rec."Line") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+            }
+        }
+    }
+}
+
+page 53854 "NB9 Host Sec List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Sec";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Sorting"; Rec."Sorting") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+            }
+        }
+    }
+}
+
+page 53855 "NB9 Host Val List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Val";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Checked"; Rec."Checked") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+            }
+        }
+    }
+}
+
+page 53856 "NB9 Host S Twice"
+{
+    PageType = List;
+    SourceTable = "NB9 Host S";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Ref"; Rec."Ref") { }
+                field(RefAgain; Rec.Ref) { }
             }
         }
     }

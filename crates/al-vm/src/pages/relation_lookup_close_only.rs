@@ -39,7 +39,7 @@ impl Session {
             && field.stored
             && field.ty == RtType::Code(Some(20))
             && field.on_lookup.is_none()
-            && Self::looked_up_field_plain(field)
+            && Self::looked_up_field_plain(field, Self::row_untouched_new(st))
             && Self::plain_field_relation(field)
             && self.close_only_target_is(field, related)
             && self.close_only_page_is(related)
@@ -89,7 +89,7 @@ impl Session {
                 ir::ControlKind::Repeater => {
                     c.binding == ir::Binding::None
                         && c.triggers.is_empty()
-                        && super::pinned_shape::props_in(&c.props, &["applicationarea", "caption", "showcaption"])
+                        && super::pinned_shape::props_in(&c.props, &["caption", "showcaption"])
                 }
                 ir::ControlKind::Field => {
                     matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty() && in_repeater(c)
@@ -128,23 +128,83 @@ impl Session {
             .is_ok_and(|t| Self::key_is_blank(&rec, &t).is_ok_and(|blank| !blank))
     }
 
-    /// The looked-up field of the host table sets no property but those that change nothing in the cells: `Editable = false`,
-    /// `NotBlank`, `ValidateTableRelation`, `TestTableRelation`, `Numeric`, `InitValue` (Prop_NotEditable_*,
-    /// Prop_NotBlankRef_*, Prop_NoValidate_*, Prop_NoTest_*, Prop_NumericRef_*, Prop_InitValue_*). `Caption`, `ToolTip` and
-    /// `DataClassification` run nothing, as on the control. `Enabled = false` keeps the earlier answer: BC calls no handler
-    /// there and `Lookup()` raises TestFieldNotFound (Prop_NotEnabled_*), which is not this path. So does every other property.
-    fn looked_up_field_plain(field: &ir::Field) -> bool {
-        field
+    /// The looked-up field of the host table sets what a cell sets, and on an untouched new row what a cell sets there:
+    /// `Editable = false` and `InitValue` in all three row states (Prop_NotEditable_*, Prop_InitValue_*); `NotBlank`,
+    /// `Numeric`, `ValidateTableRelation = false` and it with `TestTableRelation = false` on a stored row or a typed key only
+    /// (Prop_NotBlankRef_*, Prop_NumericRef_*, Prop_NoValidate_*, Prop_NoTest_*). No other value, and no two together. Left
+    /// out of the count: `Caption`, `ToolTip` and `DataClassification` are texts that no step of the path reads, and
+    /// `Enabled = true` and the other values written here are the defaults. `Enabled = false` keeps the earlier answer: BC
+    /// calls no handler there and `Lookup()` raises TestFieldNotFound (Prop_NotEnabled_*).
+    fn looked_up_field_plain(field: &ir::Field, untouched: bool) -> bool {
+        let mut set: Vec<String> = field
             .properties
             .iter()
-            .all(|(k, v)| match k.to_ascii_lowercase().as_str() {
-                "tablerelation" | "caption" | "tooltip" | "dataclassification" => true,
-                "editable" | "notblank" | "validatetablerelation" | "testtablerelation" | "numeric" | "initvalue" => {
-                    true
-                }
-                "enabled" => v.trim().eq_ignore_ascii_case("true"),
-                _ => false,
+            .map(|(k, v)| format!("{}={}", k.to_ascii_lowercase(), v.trim().to_ascii_lowercase()))
+            .filter(|p| {
+                !matches!(
+                    p.split('=').next(),
+                    Some("tablerelation" | "caption" | "tooltip" | "dataclassification")
+                ) && !matches!(
+                    p.as_str(),
+                    "enabled=true"
+                        | "editable=true"
+                        | "notblank=false"
+                        | "numeric=false"
+                        | "validatetablerelation=true"
+                        | "testtablerelation=true"
+                )
             })
+            .map(|p| {
+                if p.starts_with("initvalue=") {
+                    "initvalue".to_string()
+                } else {
+                    p
+                }
+            })
+            .collect();
+        set.sort_unstable();
+        match set.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+            [] | ["editable=false"] | ["initvalue"] => true,
+            ["notblank=true"]
+            | ["numeric=true"]
+            | ["validatetablerelation=false"]
+            | ["testtablerelation=false", "validatetablerelation=false"] => !untouched,
+            _ => false,
+        }
+    }
+
+    /// No field of the primary key of the row of page `st` is blank.
+    fn row_key_whole(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        self.table(&rec).is_ok_and(|t| {
+            let r = rec.borrow();
+            t.keys[0]
+                .iter()
+                .all(|&i| crate::recmeta::is_blank(&r.fields[i]).is_ok_and(|blank| !blank))
+        })
+    }
+
+    /// Page `st` stands on a new row with no value typed.
+    fn row_untouched_new(st: &St) -> bool {
+        let s = st.borrow();
+        s.draft && !s.dirty
+    }
+
+    /// Controls `idx` and `set` of page `st` are fields of Rec, `set` one of another field than `idx`'s (a second control
+    /// over the looked-up field is that field) and not of the primary key: the cells set `Note`, and a key value names
+    /// another row.
+    fn sets_beside_the_lookup(&self, st: &St, idx: usize, set: usize) -> bool {
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        matches!(
+            (&page.controls[idx].binding, &page.controls[set].binding),
+            (ir::Binding::Field(looked_up), ir::Binding::Field(field))
+                if field != looked_up && !table.keys[0].contains(field)
+        )
     }
 
     /// The related table of page `related` is Normal or temporary, and the field the relation names (`None`: the first primary
@@ -278,7 +338,8 @@ impl Session {
             session: self.session_footprint(),
             outer_calls: self.pages.lookup_calls.replace(Some(Vec::new())),
             host_new_row: s.draft,
-            host_untouched: s.draft && !s.dirty,
+            host_untouched: Self::row_untouched_new(st),
+            host_key_whole: self.row_key_whole(st),
         }
     }
 
@@ -323,17 +384,20 @@ impl Session {
             .iter()
             .any(|(page, c)| matches!(c, TestCall::Write(_)) && std::ptr::eq(page.as_ptr(), Rc::as_ptr(st)));
         // A value set on a new row with a typed key stores it before Lookup() returns, as in BC
-        // (Callee_EventSetsTestPage_NewTypedKey `host=N1,`).
-        let inserted = u64::from(set_on_host && before.host_new_row && !st.borrow().draft);
+        // (Callee_EventSetsTestPage_NewTypedKey `host=N1,`). The cells' key has one field: a set on a new row with a key
+        // typed in part has none, and neither has a row that stays unstored.
+        let inserted = set_on_host && before.host_new_row;
+        let unmeasured_insert = inserted && (!before.host_key_whole || st.borrow().draft);
         // The lookup page's own handler runs once between the two footprints; another one is a dialog, a message or a page a
         // call of the handler raised.
         let only_the_handler = Footprint {
-            writes: before.session.writes + inserted,
+            writes: before.session.writes + u64::from(inserted),
             handlers: before.session.handlers + 1,
             ..before.session
         };
-        if after != only_the_handler
-            || !Self::handler_test_calls_measured(&calls, st, idx, related, before.host_untouched)
+        if unmeasured_insert
+            || after != only_the_handler
+            || !self.handler_test_calls_measured(&calls, st, idx, related, before.host_untouched)
         {
             return unsupported(
                 "a TableRelation lookup whose handler only closes the page, run after a call of the handler did more than the cells measured (a write to a table, a TestPage call they do not make, or a changed session state)",
@@ -346,10 +410,11 @@ impl Session {
     /// Whether the TestPage calls `calls` of a lookup of control `idx` of page `st` are those the cells measured:
     /// - on the lookup page `related`, the handler's `Close()` (`pinned_origin` holds it to that one);
     /// - on the host page, a read of a value, or a value set in another field than the looked-up one, on a row that is not
-    ///   an untouched new one (Callee_EventReadsTestPage_*, Callee_EventSetsTestPage_*);
+    ///   an untouched new one and outside the primary key (Callee_EventReadsTestPage_*, Callee_EventSetsTestPage_*);
     /// - on any other page, a `Trap()`, reads of values and a `Close()`, in this order: a page a call runs onto its own
     ///   Trap (Callee_RunsPageOnItsTrap_*).
     fn handler_test_calls_measured(
+        &self,
         calls: &[LookupCall],
         st: &St,
         idx: usize,
@@ -364,7 +429,7 @@ impl Session {
             if same(page, st) {
                 return match *call {
                     TestCall::Read => true,
-                    TestCall::Write(i) => i != idx && !host_untouched,
+                    TestCall::Write(i) => !host_untouched && self.sets_beside_the_lookup(st, idx, i),
                     TestCall::Page(_) | TestCall::Other(_) => false,
                 };
             }
@@ -391,6 +456,8 @@ pub(super) struct Before {
     host_new_row: bool,
     /// That row had no value typed.
     host_untouched: bool,
+    /// Every field of the primary key of the host page's row held a value.
+    host_key_whole: bool,
 }
 
 /// What [`Session::session_footprint`] takes. The counts only go up, so a write that is undone, or one that leaves the row
