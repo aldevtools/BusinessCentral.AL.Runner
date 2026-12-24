@@ -551,6 +551,12 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
                     Some(max) => label_within_max_length(text, max),
                     None => Txt::new(text),
                 });
+                // Main answered the source text here; only a read that differs takes the assumption (entry's text).
+                if text.as_ref().is_some_and(|t| !matches!(value, Value::Text(v) if v == t))
+                    && of_another_apps_extension(xliff)
+                {
+                    crate::assumptions::assume(crate::assumptions::Assumption::XliffLabelOtherAppExtension);
+                }
                 return Ok(text.map_or_else(|| value.clone(), Value::Text));
             }
             _ => {}
@@ -816,6 +822,12 @@ pub fn registered_ids() -> Vec<&'static str> {
         .map(|(i, _)| *i)
         .chain(derived().keys().map(String::as_str))
         .collect()
+}
+
+/// Whether unit `id` is written under a table, page or report extension itself, not under the object it extends: the form
+/// of a Label that an extension of another app's object declares (al-sema `label_xliff_id` writes these words only there).
+fn of_another_apps_extension(id: &str) -> bool {
+    ["TableExtension ", "PageExtension ", "ReportExtension "].iter().any(|k| id.starts_with(k))
 }
 
 /// The translated `text` of a Label with MaxLength `max`, from the unit of the language in force: a text of more than `max`
