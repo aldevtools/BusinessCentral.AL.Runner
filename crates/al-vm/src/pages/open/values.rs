@@ -1,4 +1,5 @@
 use super::*;
+use al_builtins::value::RtType;
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
@@ -17,8 +18,8 @@ fn detached(v: &Value) -> Value {
 
 /// Whether the OK close of a request page stores an own variable of type `ty` of a reportextension that changes the run, and the
 /// next run's page and triggers read it: Boolean and Text (corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun).
-fn ext_ok_stores(ty: &ir::RtType) -> bool {
-    matches!(ty, ir::RtType::Boolean | ir::RtType::Text(_))
+fn ext_ok_stores(ty: &RtType) -> bool {
+    matches!(ty, RtType::Boolean | RtType::Text(_))
 }
 
 impl Session {

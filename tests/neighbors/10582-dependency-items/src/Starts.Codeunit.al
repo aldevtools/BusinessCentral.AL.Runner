@@ -190,6 +190,7 @@ codeunit 50889 "NB Dependency Items Starts"
 
     local procedure Start()
     begin
+        Clear(Demand);
         Trace.Restart();
         Row.DeleteAll();
         Add('ROOT', 1);

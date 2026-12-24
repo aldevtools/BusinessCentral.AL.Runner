@@ -110,6 +110,22 @@ codeunit 50867 "SVX Tests"
             Error('%1, expected %2', Actual, Expected);
     end;
 
+    // First: no earlier test has stored a value.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure ProcedureOfTheExtension_NothingStored_RunReadsIt()
+    var
+        Saved: Report "SVX Saved";
+    begin
+        Log.Take();
+        Saved.SetFlag(true);
+        Commit();
+        Mode := Mode::Read;
+        Saved.RunModal();
+        Same('true//0;');
+        RunWith(Mode::Clean);
+    end;
+
     // The shape of corpus codeunit 84549 SaveValues_ExtensionFields_SecondRun, in a group.
     [Test]
     [HandlerFunctions('PageHandler')]
@@ -160,21 +176,6 @@ codeunit 50867 "SVX Tests"
     procedure Refuses_LeftOpen_FlagSet()
     begin
         RunWith(Mode::SetThenLeave);
-    end;
-
-    [Test]
-    [HandlerFunctions('PageHandler')]
-    procedure ProcedureOfTheExtension_NothingStored_RunReadsIt()
-    var
-        Saved: Report "SVX Saved";
-    begin
-        Log.Take();
-        Saved.SetFlag(true);
-        Commit();
-        Mode := Mode::Read;
-        Saved.RunModal();
-        Same('true//0;');
-        RunWith(Mode::Clean);
     end;
 
     [Test]
