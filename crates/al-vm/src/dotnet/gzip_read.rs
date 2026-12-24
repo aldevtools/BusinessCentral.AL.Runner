@@ -3,7 +3,7 @@
 //! and the `MemoryStream` are objects of the .NET host.
 //!
 //! What corpus:"GZip DotNet Bad Trailer" does not pin runs through the assumption `gzip-read-content` (corpus PR 2641, which
-//! adds 80 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
+//! adds 82 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
 //! end, a raise or `Dispose`, a compressing stream, the target's position, and where .NET and AL stand in the wrapped `InStream`
 //! (`stream_borrowed`).
 //!

@@ -127,7 +127,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             }
         }
         None => {
-            let cuts = crate::stream_borrowed::copy_cuts(&out, &bytes);
+            let cuts = crate::stream_borrowed::copy_cuts(&out);
             write_bytes(&out, &bytes);
             if cuts {
                 crate::stream_borrowed::cut_after_copy(&out);

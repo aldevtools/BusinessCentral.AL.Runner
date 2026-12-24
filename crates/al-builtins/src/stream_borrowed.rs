@@ -372,7 +372,7 @@ pub(crate) fn write_raw_routed(stream: &mut Value, bytes: &[u8], route: Route) -
 }
 
 /// `bytes` as an XMLport or a query as Xml writes them over the bytes of a `CopyTo(OutStream)`: without the byte order mark when the copy
-/// starts behind other bytes (GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport `xmlport, after a write`, `query xml, after a write`). A
+/// starts behind other bytes (GZipDotNet_CopyToOutStream_AfterAWrite_ThenAnExport) or another write came in between (.._ThenAnAlWrite_ThenAnExport). A
 /// report keeps the mark there.
 pub fn unmarked_behind_bytes<'a>(blob: &BlobRef, bytes: &'a [u8]) -> &'a [u8] {
     let buf = blob.borrow();
@@ -399,12 +399,12 @@ pub fn past_the_copy(blob: &BlobRef) {
     }
 }
 
-/// Whether a `CopyStream` of a whole stream that writes `bytes` to `out` ends the Blob behind them: after a `CopyTo(OutStream)` into it
-/// (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64), and for no bytes into a Blob a `GZipStream` reads
-/// (.._AfterAWriteOfNothing). Any other copy keeps main's answer.
-pub fn copy_cuts(out: &BlobRef, bytes: &[u8]) -> bool {
+/// Whether a `CopyStream` of a whole `InStream` into `out` ends the Blob behind the copied bytes: after a `CopyTo(OutStream)` into it
+/// (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64) and into a Blob a `GZipStream` reads (.._AfterAWriteOfNothing,
+/// .._AfterAShortCopyStream). Any other copy keeps main's answer.
+pub fn copy_cuts(out: &BlobRef) -> bool {
     let buf = out.borrow();
-    buf.dotnet_ahead || (bytes.is_empty() && buf.live_view.dotnet.is_some())
+    buf.dotnet_ahead || buf.live_view.dotnet.is_some()
 }
 
 /// The Blob ends where the `CopyStream` that [`copy_cuts`] ended.

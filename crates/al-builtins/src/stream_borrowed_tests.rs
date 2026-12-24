@@ -260,11 +260,11 @@ fn every_later_use_is_marked_until_the_stream_is_created_again() {
 #[test]
 fn a_whole_copy_cuts_only_where_a_cell_shows_it() {
     let b = blob(b"abcd");
-    assert!(!copy_cuts(&b, b""), "no GZipStream");
+    assert!(!copy_cuts(&b), "no GZipStream");
     let _lent = open(&on(&b)).expect("a Blob");
-    assert!(copy_cuts(&b, b""));
-    assert!(!copy_cuts(&b, b"x"), "not measured");
+    assert!(copy_cuts(&b));
+    let b = blob(b"abcd");
     write_in_place(&mut out_on(&b), b"xy").expect("served");
-    assert!(copy_cuts(&b, b"x"));
+    assert!(copy_cuts(&b));
     clear_hits();
 }
