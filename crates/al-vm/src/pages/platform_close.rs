@@ -208,17 +208,6 @@ impl Session {
         }
     }
 
-    /// Reading Caption or Editable after a run whose form is gone makes the next form, so OnInit runs first (R3_prop_*).
-    pub(super) fn build_released_for_read(&mut self, st: &St) -> Result<(), Signal> {
-        if matches!(st.borrow().variable_form, VariableForm::Released { .. }) {
-            if self.declares_or_ext_declares(st, "oninit") {
-                assume(Assumption::DialogCloseRefused);
-            }
-            self.construct_page(st)?;
-        }
-        Ok(())
-    }
-
     /// A RunModal that closed leaves the variable its form: a Run then shows the same one, without OnInit (R3_next_*_{vm,vl}_none_a_vr).
     pub(super) fn run_of_kept_form_measured(&self, st: &St) -> bool {
         self.ended_run(st, false).measured()

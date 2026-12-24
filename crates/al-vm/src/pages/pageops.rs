@@ -983,17 +983,14 @@ impl Session {
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
-                            self.build_cleared_for_setting(st)?;
+                            self.build_next_form(st)?;
                             st.borrow_mut().editable_preset = Some(on);
                             Ok(Value::Null)
                         }
                         // What it was set to, else the page's own `Editable` property (corpus
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
-                        None => {
-                            self.build_released_for_read(st)?;
-                            Ok(self.page_var_editable(st))
-                        }
+                        None => self.page_var_editable(st),
                     };
                 }
                 match args.first() {
@@ -1058,11 +1055,11 @@ impl Session {
             PageMethod::LookupMode => match args.first() {
                 Some(v) => {
                     let on = ops::truthy(v)?;
-                    self.build_cleared_for_setting(st)?;
+                    self.build_next_form(st)?;
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }
-                None => Ok(self.page_var_lookup_mode(st)),
+                None => self.page_var_lookup_mode(st),
             },
             // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {

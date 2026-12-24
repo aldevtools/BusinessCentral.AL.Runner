@@ -3,7 +3,9 @@
 //! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
+use super::platform_close::VariableForm;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -13,7 +15,7 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
-        self.build_cleared_for_setting(st)?;
+        self.build_next_form(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         copy.borrow_mut().crm_opened.into_new_record();
@@ -110,11 +112,17 @@ impl Session {
         *st.borrow_mut() = fresh;
     }
 
-    /// A setting of a variable an error cleared builds its page first, so OnInit runs before the setting applies and the setting
-    /// wins (assumption `modal-handler-error-close-outside-lookup`, which [`Self::construct_page`] passes for a page with
-    /// OnInit). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page themselves.
-    pub(super) fn build_cleared_for_setting(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit") {
+    /// A setting of a variable whose form is gone (an error cleared it, or a run released it), and a read of its LookupMode,
+    /// Caption or Editable, makes the next form first: OnInit runs before the setting applies, and the setting wins. The
+    /// assumption is the one that took the form (`modal-handler-error-close-outside-lookup`, passed by
+    /// [`Self::construct_page`], or `dialog-close-refused`). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page
+    /// themselves.
+    pub(super) fn build_next_form(&mut self, st: &St) -> Result<(), Signal> {
+        let released = matches!(st.borrow().variable_form, VariableForm::Released { .. });
+        if (released || st.borrow().cleared_by_error) && self.declares_or_ext_declares(st, "oninit") {
+            if released {
+                assume(Assumption::DialogCloseRefused);
+            }
             self.construct_page(st)?;
         }
         Ok(())
@@ -125,7 +133,7 @@ impl Session {
     pub(crate) fn note_cleared_read(&self, st: &St) {
         self.note_released_read(st);
         if st.borrow().cleared_by_error {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+            assume(Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
 
@@ -168,29 +176,31 @@ impl Session {
             return Ok(None);
         }
         let Some(assigned) = args.first() else {
-            self.build_released_for_read(st)?;
+            self.build_next_form(st)?;
             self.note_cleared_read(st);
             return Ok(Some(Value::Text(self.page_caption(st).into())));
         };
         let Some(text) = al_builtins::native::text_of(assigned) else {
             return Ok(None);
         };
-        self.build_cleared_for_setting(st)?;
+        self.build_next_form(st)?;
         st.borrow_mut().assign_caption(text.to_string(), true);
         Ok(Some(Value::Null))
     }
 
     /// `P.LookupMode` of a Page variable.
-    pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Value {
+    pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Result<Value, Signal> {
+        self.build_next_form(st)?;
         self.note_cleared_read(st);
-        Value::Boolean(st.borrow().lookup)
+        Ok(Value::Boolean(st.borrow().lookup))
     }
 
     /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
-    pub(super) fn page_var_editable(&mut self, st: &St) -> Value {
+    pub(super) fn page_var_editable(&mut self, st: &St) -> Result<Value, Signal> {
+        self.build_next_form(st)?;
         self.note_cleared_read(st);
         let own = !self.says_editable_false(st);
-        Value::Boolean(st.borrow().editable_preset.unwrap_or(own))
+        Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all
