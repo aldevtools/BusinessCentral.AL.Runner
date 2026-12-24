@@ -1641,8 +1641,11 @@ impl Session {
                 copy_array_own = Some((a.clone(), a.borrow().clone(), element));
             }
         }
+        let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {
+            crate::returned_array::reads_dead_record(element, into.borrow().len(), &values)
+        });
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
-        let result = self.run_native(
+        let mut result = self.run_native(
             native,
             site.id,
             site.class,
@@ -1653,6 +1656,9 @@ impl Session {
             site.ret_used,
             f,
         );
+        if dead_record && matches!(result, Err(Signal::Unsupported(_))) {
+            result = Err(crate::returned_array::copy_of_dead_record());
+        }
         if let (Some(open), Ok(_)) = (open, &result) {
             self.temp_blob_attach_open(*open);
         }

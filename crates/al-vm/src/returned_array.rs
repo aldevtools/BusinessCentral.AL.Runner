@@ -8,12 +8,14 @@
 //!
 //! A use of a dead element ends the BC test with `Unexpected CLR exception thrown.` (NullReferenceException, or
 //! ArgumentNullException `fromRecord` for `CopyArray` of records). Neither asserterror nor a TryFunction catches it, so no
-//! corpus test can hold such a cell (the header of corpus pull request 2570 lists them) and the runner refuses the use, as
-//! `al_builtins::platform_native` does for such an exception. An array of any other element type keeps its elements.
+//! corpus test can hold such a cell (the header of corpus pull request 2570 lists them). The runner refuses the use, as
+//! `al_builtins::platform_native` does for such an exception; `CopyArray` of records, which a test on main could pass, raises
+//! BC's error instead ([`copy_of_dead_record`]). An array of any other element type keeps its elements.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::library_kind::LibraryKind;
-use al_builtins::native::Signal;
+use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -34,6 +36,35 @@ fn outlives_frame(a: &Rc<RefCell<Vec<Value>>>, locals: &[Value], r: &al_ir::Rout
     let own_result = r.ret_local.is_some_and(|l| is_a(&locals[l]));
     let in_frame = locals.iter().filter(|v| is_a(v)).count();
     own_result || Rc::strong_count(a) > in_frame + 1
+}
+
+/// Whether `CopyArray` with the arguments `values`, into `len` elements declared `element`, reads a dead Record element.
+pub(crate) fn reads_dead_record(element: &RtType, len: usize, values: &[Value]) -> bool {
+    let (RtType::Record(..), Some(Value::Array(source)), Some(Value::Integer(at))) =
+        (element, values.get(1), values.get(2))
+    else {
+        return false;
+    };
+    let source = source.borrow();
+    usize::try_from(*at - 1)
+        .ok()
+        .and_then(|from| source.get(from..from + len))
+        .is_some_and(|read| {
+            read.iter()
+                .any(|v| matches!(v, Value::Unknown(why) if why.as_ref() == DEAD))
+        })
+}
+
+/// What BC raises when `CopyArray` reads a dead Record element (the 28 series, minor 5, temporary or not). No AL code catches
+/// it, so the test fails with this text, as BC's does (assumption returned-array-element).
+pub(crate) fn copy_of_dead_record() -> Signal {
+    assume(Assumption::ReturnedArrayElement);
+    Signal::Uncatchable(Box::new(AlError {
+        message: "Unexpected CLR exception thrown.: System.ArgumentNullException: Value cannot be null. (Parameter \
+                  'fromRecord')"
+            .into(),
+        ..Default::default()
+    }))
 }
 
 /// Refuses the use of a dead element.

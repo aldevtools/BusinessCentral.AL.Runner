@@ -233,24 +233,32 @@ pub(crate) enum ArrayOf {
     Other,
 }
 
-/// Clear of a whole array declared of Options with members (`declared`) gives an element that a memberless store or CopyArray
-/// left without members its declared members back: the stores that follow read them (OVMU:984-1003, :1020-1024).
+/// Clear of a whole array leaves each element what Clear of one element of the declared type gives, where the value the native
+/// left does not show that type:
+/// - Variant: the element is empty, whatever it held. `Clear` of a Variant empties it (types/lt-variant/VaTIs*.al:Is_Empty_Variant);
+///   the whole array is al-runner issue 11508.
+/// - Option with members: an element that a memberless store or CopyArray left without members has its declared members again,
+///   and the stores that follow read them (OVMU:984-1003, :1020-1024).
+///
 /// Every other value: `v` as it is. `declared` gives the declared type; it is asked only for a Clear of an array (every
 /// builtin's write-back passes here).
 pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: BuiltinId) -> Value {
     if id == ids::SYSTEM_CLEAR_1
         && let Value::Array(a) = &v
         && let RtType::Array(_, el) = declared()
-        && let RtType::Option(d) = el.as_ref()
-        && !memberless(d)
-        && matches!(a.borrow().first(), Some(Value::Option(..)))
     {
-        for e in a.borrow_mut().iter_mut() {
-            if let Value::Option(o, m) = e
-                && memberless(m)
-            {
-                *e = Value::Option(*o, d.clone());
+        match el.as_ref() {
+            RtType::Variant => a.borrow_mut().fill(Value::Null),
+            RtType::Option(d) if !memberless(d) && matches!(a.borrow().first(), Some(Value::Option(..))) => {
+                for e in a.borrow_mut().iter_mut() {
+                    if let Value::Option(o, m) = e
+                        && memberless(m)
+                    {
+                        *e = Value::Option(*o, d.clone());
+                    }
+                }
             }
+            _ => {}
         }
     }
     v

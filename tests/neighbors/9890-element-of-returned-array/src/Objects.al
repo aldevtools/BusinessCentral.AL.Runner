@@ -507,6 +507,18 @@ codeunit 50310 "R Tests"
     var
         Global: Codeunit "R Provider";
 
+    // al-runner issue 11508: Clear of a whole array of Variant leaves every element empty.
+    [Test]
+    procedure ClearVariantArray()
+    var
+        V: array[3] of Variant;
+    begin
+        V[1] := 5;
+        V[2] := 'x';
+        Clear(V);
+        if V[1].IsInteger() or V[2].IsText() or (Format(V[1]) <> '') then Error('kept %1|%2', V[1], V[2]);
+    end;
+
     [Test]
     procedure MethodResult()
     var
@@ -1267,6 +1279,7 @@ codeunit 50311 "R Refused Tests"
         if Format(P.ByValueVariants()[2]) <> '2' then Error('variant');
     end;
 
+    // BC ends this one with an exception no AL code catches, so the test fails. It passed on main.
     [Test]
     procedure ByValueParamCopyArrayToLocal()
     var
