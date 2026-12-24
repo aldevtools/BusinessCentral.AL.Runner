@@ -836,6 +836,7 @@ codeunit 86053 "COL RABVT Tests"
         A: array[2] of Record "COL RABVT Rec";
         B: array[2] of Record "COL RABVT Rec";
     begin
+        A[1].DeleteAll();
         A[1].Init();
         A[1].Code := 'A1';
         A[1].Name := 'x';
@@ -853,6 +854,7 @@ codeunit 86053 "COL RABVT Tests"
         A: array[2] of Record "COL RABVT Rec";
         B: array[2] of Record "COL RABVT Rec";
     begin
+        A[1].DeleteAll();
         A[1].Init();
         A[1].Code := 'A1';
         A[1].Name := 'x';
@@ -869,6 +871,7 @@ codeunit 86053 "COL RABVT Tests"
         A: array[2] of Record "COL RABVT Rec";
         B: array[2] of Record "COL RABVT Rec";
     begin
+        A[1].DeleteAll();
         A[1].Init();
         A[1].Code := 'A1';
         A[1].Name := 'x';
@@ -886,6 +889,7 @@ codeunit 86053 "COL RABVT Tests"
         A: array[2] of Record "COL RABVT Rec";
         B: array[2] of Record "COL RABVT Rec";
     begin
+        A[1].DeleteAll();
         A[1].Init();
         A[1].Code := 'A1';
         A[1].Name := 'x';
@@ -902,6 +906,7 @@ codeunit 86053 "COL RABVT Tests"
         A: array[2] of Record "COL RABVT Rec" temporary;
         B: array[2] of Record "COL RABVT Rec" temporary;
     begin
+        A[1].DeleteAll();
         A[1].Init();
         A[1].Code := 'A1';
         A[1].Name := 'x';
