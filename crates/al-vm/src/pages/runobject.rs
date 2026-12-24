@@ -436,7 +436,9 @@ impl Session {
         // `filters=`; corpus:"LT PnG RunObject Options"/CreateModeCombinations, a Card with RunPageOnRec
         // `Card.OnNewRecord;Card.AGCR(,)`, corpus:"LT PnG RunObject Options"/CreateModeWithLinkAndView, a List with RunPageLink `List.AGCR(RP2,RP2)` and with
         // RunPageView `List.AGCR(,)`). A List with RunPageOnRec, or a target with SourceTableView, is not pinned.
-        if mode == PageMode::New && (target_view || (ro.on_rec && self.is_list(target) && !self.is_source_dialog(target))) {
+        if mode == PageMode::New
+            && (target_view || (ro.on_rec && self.is_list(target) && !self.is_source_dialog(target)))
+        {
             return unsupported("RunPageMode = Create with RunPageOnRec, RunPageLink or RunPageView (not pinned)");
         }
         if target_view {
