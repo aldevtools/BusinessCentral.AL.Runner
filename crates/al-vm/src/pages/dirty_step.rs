@@ -433,7 +433,8 @@ impl Session {
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
-        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args, call.is_some()));
+        let result =
+            self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args, call.is_some()));
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
@@ -441,7 +442,13 @@ impl Session {
     }
 
     /// `test_control_op_held` after the call is noted.
-    fn test_control_op_noted(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value], noted: bool) -> Result<Value, Signal> {
+    fn test_control_op_noted(
+        &mut self,
+        method: PageOp,
+        c: &ControlRef,
+        args: &mut [Value],
+        noted: bool,
+    ) -> Result<Value, Signal> {
         let m = method.method();
         let st = &c.page;
         Self::refuse_call_after_typed_key_drop(st)?;

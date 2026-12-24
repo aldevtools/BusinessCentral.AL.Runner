@@ -58,7 +58,8 @@ impl HeldEntries {
 
     /// The error the next save fails with; `None` when nothing is held or a save has failed already.
     pub(super) fn unsaved(&self) -> Option<String> {
-        self.failed.map_or_else(|| self.first_message().map(str::to_string), |_| None)
+        self.failed
+            .map_or_else(|| self.first_message().map(str::to_string), |_| None)
     }
 
     pub(super) fn failed(&self) -> Option<FailedBy> {
@@ -200,13 +201,17 @@ impl Session {
             return false;
         }
         let held: Vec<usize> = st.borrow().held_entries.entries.keys().copied().collect();
-        held.into_iter().any(|i| Some(i) != idx && self.key_field_control(st, i))
+        held.into_iter()
+            .any(|i| Some(i) != idx && self.key_field_control(st, i))
     }
 
     /// Closes ConfirmationDialog `st`, whose entry its close raises (corpus-pr2633:"LT OVH Shape Tests"/E_Conf_Close).
     fn closed_with_entry(&mut self, st: &St, message: &str) -> Signal {
         self.mark_closed(st);
-        error_code(format!("{}\\\\{message}", super::relation_lookup_close::CLOSING_ERRORS), "TestWrapped")
+        error_code(
+            format!("{}\\\\{message}", super::relation_lookup_close::CLOSING_ERRORS),
+            "TestWrapped",
+        )
     }
 
     /// Yes and No on a ConfirmationDialog that holds an entry: Yes leaves it open, No closes it and raises the entry
@@ -259,7 +264,11 @@ impl Session {
     /// The open parts of page `st`.
     fn parts_that_are_open(st: &St) -> Vec<St> {
         let s = st.borrow();
-        s.parts.iter().map(|(_, p)| p.clone()).filter(|p| p.borrow().open).collect()
+        s.parts
+            .iter()
+            .map(|(_, p)| p.clone())
+            .filter(|p| p.borrow().open)
+            .collect()
     }
 
     /// The save of page `st` fails on its entry at a step: nothing is stored, no error reaches the test, GetLastErrorText holds
@@ -289,7 +298,10 @@ impl Session {
             return Ok(());
         }
         self.fail_at_step(&host)?;
-        for part in Self::parts_that_are_open(&host).into_iter().filter(|p| !Rc::ptr_eq(p, st)) {
+        for part in Self::parts_that_are_open(&host)
+            .into_iter()
+            .filter(|p| !Rc::ptr_eq(p, st))
+        {
             self.fail_at_step(&part)?;
         }
         Ok(())
@@ -348,15 +360,25 @@ impl Session {
     fn refuse_part_of_failed_host(&self, st: &St, name: PageMethod) -> Option<Result<Value, Signal>> {
         let host = Self::top_page(st);
         let own = Rc::ptr_eq(&host, st);
-        if own || host.borrow().held_entries.failed().is_none() || matches!(name, PageMethod::Value | PageMethod::ValidationErrorCount) {
+        if own
+            || host.borrow().held_entries.failed().is_none()
+            || matches!(name, PageMethod::Value | PageMethod::ValidationErrorCount)
+        {
             return None;
         }
-        Some(unsupported(format!("{name} on a part of a page whose save failed on an entry longer than its field (not pinned)")))
+        Some(unsupported(format!(
+            "{name} on a part of a page whose save failed on an entry longer than its field (not pinned)"
+        )))
     }
 
     /// `TestField.*`, `TestAction.*` and `TestFilter.*` in a page tree that holds an entry or whose save failed on one; `None`
     /// when the method goes on as on any page (corpus-pr2633:"LT OVH Row Tests", "LT OVH Part Tests").
-    pub(super) fn held_entry_control_step(&mut self, c: &ControlRef, m: PageMethod, args: usize) -> Option<Result<Value, Signal>> {
+    pub(super) fn held_entry_control_step(
+        &mut self,
+        c: &ControlRef,
+        m: PageMethod,
+        args: usize,
+    ) -> Option<Result<Value, Signal>> {
         let st = &c.page;
         if !st.borrow().open {
             return None;
@@ -372,7 +394,9 @@ impl Session {
                 if let Err(e) = self.fail_tree_of_part(st) {
                     return Some(Err(e));
                 }
-                let ControlTarget::Control(idx) = c.target else { return None };
+                let ControlTarget::Control(idx) = c.target else {
+                    return None;
+                };
                 match failed.filter(|_| self.entry_is_validated(st, idx))? {
                     FailedBy::Step => {
                         let name = page_of(&self.engine(), st).controls[idx].name.clone();
@@ -384,14 +408,16 @@ impl Session {
                     )),
                 }
             }
-            PageMethod::Invoke if unsaved && matches!(c.target, ControlTarget::BuiltIn(_)) && self.is_confirmation_dialog(st) => {
-                let ControlTarget::BuiltIn(name) = &c.target else { return None };
+            PageMethod::Invoke
+                if unsaved && matches!(c.target, ControlTarget::BuiltIn(_)) && self.is_confirmation_dialog(st) =>
+            {
+                let ControlTarget::BuiltIn(name) = &c.target else {
+                    return None;
+                };
                 self.dialog_action_with_entry(st, name)
             }
             // Edit() saves nothing (B_Edit); a modal page's built-in action closes it (`save_parts_at_close`).
-            PageMethod::Invoke
-                if matches!(&c.target, ControlTarget::BuiltIn(n) if n.eq_ignore_ascii_case("Edit") || st.borrow().modal) =>
-            {
+            PageMethod::Invoke if matches!(&c.target, ControlTarget::BuiltIn(n) if n.eq_ignore_ascii_case("Edit") || st.borrow().modal) => {
                 None
             }
             PageMethod::Invoke if unsaved || failed.is_some() => nothing(self),
@@ -401,7 +427,12 @@ impl Session {
                 let parts = Self::parts_that_are_open(st);
                 let held = |p: &St| !p.borrow().held_entries.is_untouched();
                 if parts.iter().any(held) {
-                    return Some(parts.iter().try_for_each(|p| self.fail_at_step(p)).map(|()| Value::Null));
+                    return Some(
+                        parts
+                            .iter()
+                            .try_for_each(|p| self.fail_at_step(p))
+                            .map(|()| Value::Null),
+                    );
                 }
                 self.fail_tree_of_part(st).err().map(Err)
             }
@@ -414,7 +445,9 @@ impl Session {
             PageMethod::SetFilter | PageMethod::SetCurrentKey if unsaved || failed.is_some() => nothing(self),
             PageMethod::Ascending if args > 0 && (unsaved || failed.is_some()) => nothing(self),
             PageMethod::Lookup | PageMethod::DrillDown | PageMethod::AssistEdit => match failed {
-                Some(_) => Some(unsupported(format!("{m} on a page whose save failed on an entry longer than its field (not pinned)"))),
+                Some(_) => Some(unsupported(format!(
+                    "{m} on a page whose save failed on an entry longer than its field (not pinned)"
+                ))),
                 None => {
                     let message = st.borrow().held_entries.unsaved()?;
                     Some(Err(error_code(message, "TestWrapped:StringLengthExceeded")))
@@ -435,12 +468,19 @@ impl Session {
             return Ok(true);
         }
         let row = self.row_key(&self.page_rec(host))?;
-        let stayed = child.borrow().held_entries.host_row.as_ref().is_some_and(|r| Self::same_values(r, &row));
+        let stayed = child
+            .borrow()
+            .held_entries
+            .host_row
+            .as_ref()
+            .is_some_and(|r| Self::same_values(r, &row));
         if stayed {
             return Ok(true);
         }
         if child.borrow().held_entries.failed().is_some() {
-            return unsupported("a host move while a part of it has failed to save an entry longer than its field (not pinned)");
+            return unsupported(
+                "a host move while a part of it has failed to save an entry longer than its field (not pinned)",
+            );
         }
         self.fail_at_step(child)?;
         child.borrow_mut().held_entries.host_row = Some(row);
@@ -472,8 +512,10 @@ impl Session {
         }
         // The host's own entry fails with them: its Close raises nothing (D_PartHost).
         self.fail_at_step(st)?;
-        let messages: Vec<String> =
-            pages.iter().filter_map(|p| p.borrow().held_entries.first_message().map(str::to_string)).collect();
+        let messages: Vec<String> = pages
+            .iter()
+            .filter_map(|p| p.borrow().held_entries.first_message().map(str::to_string))
+            .collect();
         Err(error_code(
             format!("Validation error for Field: ,  Message = '{}'", messages.join("\\")),
             "TestValidation",
@@ -594,7 +636,13 @@ impl Session {
     /// an entry with a character that is neither a digit nor a space, else the entry without its trailing spaces, which do not count
     /// (corpus-pr2633:"LT OVH Shape Tests"/E_Numr_Dash, E_Numr_Space, E_Numr_Trail). The length of a Code entry is the trimmed one's. A
     /// request page is not measured to the end and keeps the length error.
-    pub(super) fn overlong_numeric_entry(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> Option<Option<String>> {
+    pub(super) fn overlong_numeric_entry(
+        &self,
+        st: &St,
+        idx: usize,
+        ty: &RtType,
+        text: &str,
+    ) -> Option<Option<String>> {
         let (max, len) = match ty {
             RtType::Text(Some(n)) => (*n as usize, Value::text_len(text)),
             RtType::Code(Some(n)) => (*n as usize, Value::text_len(text.trim())),

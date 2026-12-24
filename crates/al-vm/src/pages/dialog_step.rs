@@ -43,7 +43,10 @@ impl Session {
     fn dialog_drops_edit(&self, st: &St) -> bool {
         let (edited, writes) = {
             let s = st.borrow();
-            (s.dirty && s.cursor == Cursor::Row, s.draft || !s.held_entries.is_untouched())
+            (
+                s.dirty && s.cursor == Cursor::Row,
+                s.draft || !s.held_entries.is_untouched(),
+            )
         };
         edited
             && self.has_source(st)

@@ -678,7 +678,9 @@ impl Session {
                     "SetValue on a Numeric field with a character that is neither a digit nor a letter (not pinned)",
                 );
             }
-            return Err(refuse_bound(super::overlong_entry::not_numeric_message(&text, &caption)));
+            return Err(refuse_bound(super::overlong_entry::not_numeric_message(
+                &text, &caption,
+            )));
         }
         let text = match self.overlong_numeric_entry(st, idx, &ty, &text) {
             Some(None) => return Err(refuse_held(super::overlong_entry::not_numeric_message(&text, &caption))),
