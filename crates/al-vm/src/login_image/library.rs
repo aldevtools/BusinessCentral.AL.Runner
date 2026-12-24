@@ -64,6 +64,7 @@ pub(crate) enum OwnedLibrary {
     SessionSettings(SessionSettingsState),
     Notification(NotificationState),
     ModuleInfo(ModuleInfoState),
+    ModuleInfoNotFound,
     DataTransfer(Option<(i32, i32)>),
     Cookie(CookieState),
     XmlReadOptions {
@@ -159,6 +160,7 @@ impl Walker<'_> {
             L::SessionSettings(s) => N::Owned(OwnedLibrary::SessionSettings(s.clone())),
             L::Notification(s) => N::Owned(OwnedLibrary::Notification(s.clone())),
             L::ModuleInfo(s) => N::Owned(OwnedLibrary::ModuleInfo(s.clone())),
+            L::ModuleInfoNotFound => N::Owned(OwnedLibrary::ModuleInfoNotFound),
             L::DataTransfer(s) => N::Owned(OwnedLibrary::DataTransfer(*s)),
             L::Cookie(s) => N::Owned(OwnedLibrary::Cookie(s.clone())),
             L::XmlReadOptions { preserve_whitespace } => N::Owned(OwnedLibrary::XmlReadOptions {
@@ -287,6 +289,7 @@ impl Maker<'_> {
                 OwnedLibrary::SessionSettings(s) => L::SessionSettings(s.clone()),
                 OwnedLibrary::Notification(s) => L::Notification(s.clone()),
                 OwnedLibrary::ModuleInfo(s) => L::ModuleInfo(s.clone()),
+                OwnedLibrary::ModuleInfoNotFound => L::ModuleInfoNotFound,
                 OwnedLibrary::DataTransfer(s) => L::DataTransfer(*s),
                 OwnedLibrary::Cookie(s) => L::Cookie(s.clone()),
                 OwnedLibrary::XmlReadOptions { preserve_whitespace } => L::XmlReadOptions {
