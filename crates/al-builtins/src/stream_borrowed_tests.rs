@@ -257,14 +257,28 @@ fn every_later_use_is_marked_until_the_stream_is_created_again() {
     clear_hits();
 }
 
+/// Whether a whole `CopyStream` from an `InStream` of `from` into `out` cuts.
+fn cuts(out: &BlobRef, from: &BlobRef) -> bool {
+    copy_cuts(out, &InState::live(from.clone(), Encoding::default()))
+}
+
 #[test]
 fn a_whole_copy_cuts_only_where_a_cell_shows_it() {
     let b = blob(b"abcd");
-    assert!(!copy_cuts(&b), "no GZipStream");
+    assert!(!cuts(&b, &blob(b"xy")), "no GZipStream");
     let _lent = open(&on(&b)).expect("a Blob");
-    assert!(copy_cuts(&b));
+    assert!(cuts(&b, &blob(b"xy")));
     let b = blob(b"abcd");
     write_in_place(&mut out_on(&b), b"xy").expect("served");
-    assert!(copy_cuts(&b));
+    assert!(cuts(&b, &blob(b"xy")));
+    clear_hits();
+}
+
+#[test]
+fn a_blob_copied_into_itself_is_not_cut() {
+    let b = blob(b"abcd");
+    let _lent = open(&on(&b)).expect("a Blob");
+    assert!(!cuts(&b, &b), "no cell has this copy");
+    assert!(cuts(&b, &blob(b"xy")));
     clear_hits();
 }

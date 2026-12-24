@@ -89,7 +89,9 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     }
     let out = copy_target(&mut a[0])?;
     let mut call_stack = false;
+    let mut cuts = false;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
+        cuts = crate::stream_borrowed::copy_cuts(&out, s);
         let start = crate::stream_self_copy::shared_start(&out, s);
         call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
@@ -127,7 +129,6 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             }
         }
         None => {
-            let cuts = crate::stream_borrowed::copy_cuts(&out);
             write_bytes(&out, &bytes);
             if cuts {
                 crate::stream_borrowed::cut_after_copy(&out);
