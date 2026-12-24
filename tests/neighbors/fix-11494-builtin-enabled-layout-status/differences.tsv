@@ -1,2 +1,8 @@
 # classname::name<TAB>why
-NB BE Tests::ModalListOnARow	PINNED corpus:"PGA BA Builtin Action Enabled"/List_StaticRunModalWithoutRec
+NB BE Tests::ModalListUsedOnARow	PINNED corpus:"PGA BA Builtin Action Enabled"/List_StaticRunModalWithoutRec
+NB BE Tests::ModalListOnARow	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::ModalCardVariableWithoutLookupMode	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::ModalListVariableWithoutARow	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::LookupModeSetOnOpenPage	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::ModalListNotEditable	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::ModalListWithoutARow	ASSUMED modal-builtin-ok-cancel-shapes

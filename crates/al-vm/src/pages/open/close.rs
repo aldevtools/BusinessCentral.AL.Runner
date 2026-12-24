@@ -728,10 +728,10 @@ impl Session {
         }
     }
 
-    /// `Enabled` of a built-in action the page offers: OK and Cancel of a modal List, Card or Worksheet, run by the static
-    /// `Page.RunModal` or a Page variable's `RunModal`, are enabled. BC offers them by the lookup mode at the open, so where
-    /// OnOpenPage switched it the action it does not offer is not found: Cancel of a page that was no lookup, and OK of a
-    /// List or Card lookup without a row (corpus:"PGA BX L Tests", corpus:"PGA BX C Tests"). The shapes
+    /// `Enabled` of a built-in action the page offers: OK and Cancel of a modal List, Card, Worksheet or no-PageType page,
+    /// run by the static `Page.RunModal` or a Page variable's `RunModal`, are enabled. BC offers them by the lookup mode at
+    /// the open, so where OnOpenPage switched it the action it does not offer is not found: Cancel of a page that was no
+    /// lookup, and OK of a lookup without a row on any of these but a Worksheet (corpus PR 2700, not pinned). The shapes
     /// `pinned_builtin_enabled` does not name run under an assumption.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         let object = st.borrow().object as usize;

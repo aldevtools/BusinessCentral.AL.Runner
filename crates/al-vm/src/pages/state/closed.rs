@@ -156,6 +156,7 @@ closed_check! {
     tree_levels: tree_levels.is_empty(),
     lookup: !*lookup,
     lookup_kind: untouched(lookup_kind),
+    lookup_before_open_trigger: lookup_before_open_trigger.is_none(),
     relation_origin: relation_origin.is_none(),
     relation_close: relation_close.is_none(),
     result: result.is_none(),

@@ -31,6 +31,33 @@ report 78944 "NB BE Report"
     ProcessingOnly = true;
 }
 
+page 78946 "NB BE Card"
+{
+    PageType = Card;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { field("Code"; Rec."Code") { } } }
+}
+
+page 78947 "NB BE Trigger"
+{
+    PageType = List;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+}
+
+page 78948 "NB BE ReadOnly"
+{
+    PageType = List;
+    SourceTable = "NB BE Row";
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+}
+
 codeunit 78945 "NB BE Tests"
 {
     Subtype = Test;
@@ -51,6 +78,52 @@ codeunit 78945 "NB BE Tests"
     begin
         Seed();
         Page.RunModal(Page::"NB BE List");
+    end;
+
+    // Pinned shape: the value of the static call is used.
+    [Test]
+    [HandlerFunctions('LookupListHandler')]
+    procedure ModalListUsedOnARow()
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE List") = Action::LookupCancel);
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure ModalCardVariableWithoutLookupMode()
+    var
+        Card: Page "NB BE Card";
+    begin
+        Seed();
+        Card.RunModal();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListNoCancelHandler')]
+    procedure ModalListVariableWithoutARow()
+    var
+        Row: Record "NB BE Row";
+        List: Page "NB BE List";
+    begin
+        Row.DeleteAll();
+        List.RunModal();
+    end;
+
+    [Test]
+    [HandlerFunctions('TriggerHandler')]
+    procedure LookupModeSetOnOpenPage()
+    begin
+        Seed();
+        Page.RunModal(Page::"NB BE Trigger");
+    end;
+
+    [Test]
+    [HandlerFunctions('ReadOnlyHandler')]
+    procedure ModalListNotEditable()
+    begin
+        Seed();
+        Page.RunModal(Page::"NB BE ReadOnly");
     end;
 
     [Test]
@@ -104,6 +177,47 @@ codeunit 78945 "NB BE Tests"
     procedure ListHandler(var P: TestPage "NB BE List")
     begin
         Require(P.OK().Enabled());
+    end;
+
+    [ModalPageHandler]
+    procedure LookupListHandler(var P: TestPage "NB BE List")
+    begin
+        Require(P.OK().Enabled());
+        Require(P.Cancel().Enabled());
+    end;
+
+    [ModalPageHandler]
+    procedure CardHandler(var P: TestPage "NB BE Card")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    [ModalPageHandler]
+    procedure ListNoCancelHandler(var P: TestPage "NB BE List")
+    begin
+        Require(P.OK().Enabled());
+        asserterror Require(P.Cancel().Enabled());
+        RequireNotFound();
+    end;
+
+    [ModalPageHandler]
+    procedure TriggerHandler(var P: TestPage "NB BE Trigger")
+    begin
+        Require(P.OK().Enabled());
+        asserterror Require(P.Cancel().Enabled());
+        RequireNotFound();
+    end;
+
+    [ModalPageHandler]
+    procedure ReadOnlyHandler(var P: TestPage "NB BE ReadOnly")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    local procedure RequireNotFound()
+    begin
+        if GetLastErrorCode() <> 'TestActionNotFound' then
+            Error('expected TestActionNotFound, got %1', GetLastErrorCode());
     end;
 
     [ModalPageHandler]
