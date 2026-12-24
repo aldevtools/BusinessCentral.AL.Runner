@@ -320,11 +320,27 @@ codeunit 50960 "RPP Read Tests"
         exit(InS.EOS());
     end;
 
-    procedure StreamLength(): BigInteger
+    procedure StreamSizeAgainstZero(): Text
+    var R: Record "RPP Row" temporary; InS: InStream; T: Text; N: BigInteger;
+    begin
+        Open(R, InS);
+        N := InS.Length();
+        InS.ReadText(T, 5);
+        exit(Format(InS.Length() > 0) + '|' + Format(InS.Length = 0) + '|' + Format(N <> 0));
+    end;
+
+    procedure StreamLengthOverAThousand(): Boolean
     var R: Record "RPP Row" temporary; InS: InStream;
     begin
         Open(R, InS);
-        exit(InS.Length());
+        exit(InS.Length() > 1000);
+    end;
+
+    procedure StreamLengthAsANumber(): Text
+    var R: Record "RPP Row" temporary; InS: InStream;
+    begin
+        Open(R, InS);
+        exit(Format(InS.Length()));
     end;
 
     procedure Base64(): Text
@@ -377,6 +393,7 @@ fn report_pdf_placeholder_a_read_inside_the_pinned_prefix_answers() {
     assert_eq!(al_testkit::text(reads("ReadTextFive")), "%PDF-|5");
     assert_eq!(al_testkit::text(reads("BytesAndEos")), "37,80,68,70,");
     assert_eq!(al_testkit::text(reads("SizeAgainstZero")), "Yes|No");
+    assert_eq!(al_testkit::text(reads("StreamSizeAgainstZero")), "Yes|No|Yes");
     assert_eq!(al_testkit::text(reads("PrefixOfTheCopy")), "%PDF-");
     assert_eq!(al_testkit::text(reads("PrefixOfTheFile")), "%PDF-");
 }
@@ -391,7 +408,6 @@ fn report_pdf_placeholder_every_other_read_is_refused() {
         "ReadTextUtf8",
         "SixthByte",
         "EosAfterThePrefix",
-        "StreamLength",
         "Base64",
         "CopyStartingPastTheStart",
         "WrittenOver",
@@ -405,9 +421,11 @@ fn report_pdf_placeholder_every_other_read_is_refused() {
 
 #[test]
 fn report_pdf_placeholder_the_size_as_a_number_is_refused() {
-    match reads("LengthAsANumber") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("the byte size of a placeholder Pdf"), "{why}"),
-        other => panic!("expected the size to be refused, got {other:?}"),
+    for p in ["LengthAsANumber", "StreamLengthAsANumber", "StreamLengthOverAThousand"] {
+        match reads(p) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains("the byte size of a placeholder Pdf"), "{p}: {why}"),
+            other => panic!("{p}: expected the size to be refused, got {other:?}"),
+        }
     }
 }
 
