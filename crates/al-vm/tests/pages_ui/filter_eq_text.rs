@@ -750,7 +750,10 @@ fn reporter_search(proc: &str, args: &[&str]) -> Result<al_builtins::value::Valu
 #[test]
 fn an_eq_text_on_a_page_the_test_opened_for_edit_refuses() {
     let why = refusal(reporter_search("EditSearch", &[]));
-    assert!(why.contains("'=Quote'") && why.contains("opened with OpenEdit"), "{why}");
+    assert!(
+        why.contains("'=Quote'") && why.contains("opened with OpenEdit"),
+        "{why}"
+    );
 }
 
 // A blank before the `=` (review of al-runner PR 8023): corpus:"WEQ Tests" wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts,
