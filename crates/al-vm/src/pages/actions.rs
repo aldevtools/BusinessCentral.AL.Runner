@@ -400,6 +400,14 @@ impl Session {
         pk_shown
     }
 
+    /// The refusal of a call after an action turned MarkedOnly on whose marked rows are not built.
+    pub(super) fn unshown_marked_rows<T>(method: al_builtins::page_op::PageOp) -> Result<T, Signal> {
+        unsupported(format!(
+            "{method} after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord (the \
+             marked rows the client then holds are not built)"
+        ))
+    }
+
     /// After an OnDrillDown that turned MarkedOnly on for Rec without `CurrPage.Update`, on a list without OnFindRecord,
     /// OnNextRecord and the row triggers: the client still shows the rows of the view without MarkedOnly, so First, Next and
     /// GoToRecord walk them (al-runner issue 5844, corpus writer's probe corpus:"LT SC Marked DrillDown Tests"
@@ -460,10 +468,7 @@ impl Session {
                 st.borrow_mut().marked_action.unbuilt = false;
                 return f(self);
             }
-            return unsupported(format!(
-                "{method} after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord (the \
-                 marked rows the client then holds are not built)"
-            ));
+            return Self::unshown_marked_rows(method);
         }
         if Self::shows_marked_view(st) {
             if !self.marked_view_call_measured(st, method)? {

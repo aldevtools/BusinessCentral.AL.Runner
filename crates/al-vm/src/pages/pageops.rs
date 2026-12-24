@@ -560,7 +560,8 @@ impl Session {
         } else {
             None
         };
-        if let Some(left) = taken {
+        // A SetValue read the row already: only an action keeps the mark (`read_at_set_value`).
+        if let Some(left) = taken.filter(|left| !left.read() || name == PageMethod::Invoke) {
             let keep = |st: &St, left| st.borrow_mut().after_goto.keep(left);
             match name {
                 PageMethod::Invoke => keep(st, left),
@@ -602,6 +603,12 @@ impl Session {
             st.borrow_mut().settled_first_row = false;
         }
         let triggers_before = st.borrow().triggers_run;
+        let goto_from = match name {
+            PageMethod::GoToKey if self.has_source(st) && st.borrow().cursor == Cursor::Row => {
+                Some(self.row_key(&self.page_rec(st))?)
+            }
+            _ => None,
+        };
         let r = match self.stay_answer_or_move(method, st, args, before.as_ref(), &waiting) {
             // `CurrPage` and a `Page` variable are the page's own code, not a TestPage the test closed: BC does not raise
             // "The TestPage is not open." for them. What a method of a page that is not open (any more) does is not pinned, so
@@ -659,7 +666,13 @@ impl Session {
             && !self.declares(st, "onaftergetcurrrecord")
         {
             let quiet = st.borrow().triggers_run == triggers_before;
-            st.borrow_mut().after_goto.moved(quiet);
+            let stayed = match &goto_from {
+                Some(from) => Self::same_key(&self.row_key(&self.page_rec(st))?, from),
+                None => false,
+            };
+            let mut s = st.borrow_mut();
+            s.after_goto.moved(quiet);
+            s.after_goto.stayed_on_row(stayed);
         }
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {

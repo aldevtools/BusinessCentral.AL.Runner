@@ -52,7 +52,7 @@ impl Session {
         turned
             && route
             && open_reads_built
-            && !s.marked_action.at_load_end
+            && !s.marked_action.reads_unbuilt
             && s.host.is_none()
             && !(s.draft && s.draft_from_new)
             && (s.cursor == Cursor::Row || s.marked_action.had_view)
@@ -96,7 +96,7 @@ impl Session {
         if s.draft && s.draft_from_new && s.marked_action.view {
             return unsupported("an action on a row New opened on the marked rows an action left (not measured)");
         }
-        s.marked_action.at_load_end = at_load_end;
+        s.marked_action.reads_unbuilt = at_load_end || s.after_goto.reads_shown_row_twice();
         s.marked_action.had_view = s.marked_action.view;
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
@@ -434,7 +434,7 @@ impl Session {
         }
         assume(Assumption::GoToKeyThenVariableSetValue);
         self.read_shown_row(st)?;
-        st.borrow_mut().after_goto.take();
+        st.borrow_mut().after_goto.read_at_set_value();
         Ok(())
     }
 
@@ -483,6 +483,9 @@ impl Session {
         if Self::shows_marked_view(st) && over_new_line && self.new_line_below_rows(st)? {
             // `h4_n60_last_last` `agr20..1`. Next onto the new line loads them too, after the client got the line's page variables
             // (`h4_n60_last_next` `o=0/0/No`), which is not built.
+            if how == PageMethod::Next && !st.borrow().window.from_start {
+                return Self::unshown_marked_rows(PageOp::TestPageNext);
+            }
             if how == PageMethod::Last && !st.borrow().window.from_start {
                 self.load_marked_rows(st, Side::Above, LoadRows::ToEnd, None)?;
             }

@@ -20,9 +20,10 @@ pub struct MarkedAction {
     pub on_before: bool,
     /// While an action runs: the client held such a view when it started.
     pub had_view: bool,
-    /// While an action runs: the client stood on the last row of a full load whose end is not known. BC loads on at the GoToKey
-    /// onto that row, which is not built, so the reads before the action are not BC's.
-    pub at_load_end: bool,
+    /// While an action runs: the reads before it are not BC's, so the refresh after it is not built. The client stood on the
+    /// last row of a full load whose end is not known (BC loads on at the GoToKey onto that row), or a GoToKey for the row
+    /// already shown makes the action read it twice (`h3_Plain_s1`).
+    pub reads_unbuilt: bool,
     /// While an action runs: the refresh after it was `Session::refresh_marked_only_action`.
     pub refreshed: bool,
 }
@@ -36,7 +37,7 @@ impl MarkedAction {
             && !self.view
             && !self.on_before
             && !self.had_view
-            && !self.at_load_end
+            && !self.reads_unbuilt
             && !self.refreshed
     }
 }
