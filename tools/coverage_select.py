@@ -10,7 +10,7 @@ Contract (owner, 2026-12-22): this is a local pre-check. It aims to catch about 
 because PR CI runs the full suite on every pull request. So a gap does not force the full suite: the selection runs,
 and one line names the gap ("not covered by the selection, left to CI: ..."). Exit 3, the caller runs the full
 tests, only when there is no usable map (no file, wrong format, a program of OWN without a mapped test) or a git,
-build or test-list command failed. Judge a change to this tool against that, not against the full suite.
+build or test-list command failed. A program of rule 7 beyond OWN that the map lacks is a gap, not exit 3. Judge a change to this tool against that, not against the full suite.
 
 Rules, in this order:
   1. A changed line inside a function selects that function, at both ends of the diff (old lines in BASE, new in HEAD).
@@ -24,11 +24,20 @@ Rules, in this order:
      measured), and a module prefix that the built program lists no test for.
   5. A test is ranked by the sum of the inverse frequency of the changed functions it executes: a function that most
      tests execute adds almost nothing. The sum is divided by the square root of the test's seconds (a long test
-     executes much and would win every time). The best tests are taken until the time budget is used.
-  6. Always selected, outside the budget: the text rules (ALWAYS), which read files and not code, and every test of
-     a test file the diff adds or changes (also tests the map does not hold yet).
-  7. It builds only the test programs that finish-pr's full step 4 builds too (OWN). A test of another program (IF_BUILT,
-     a changed test file) runs only when the diff touches its crate and the program is already built from these sources.
+     executes much and would win every time). The best tests are taken until the time budget is used. The al-test-cli
+     programs share --budget-rust; the programs of rule 7 share CRATE_BUDGET.
+  6. Always selected, outside the budget: the text rules (ALWAYS), which read files and not code, every test of
+     a test file the diff adds or changes (also tests the map does not hold yet), and every test that names a changed
+     text (also through a constant or a helper of its file), under tests/ or, for a unit test, under src/ (there only
+     helpers of its outermost inline module). A changed text is a string of 20 characters or more at
+     most NEAR lines from a changed line, inside its function, in a crate's src/ (also through a constant; a changed line of a const or static item takes the
+     whole item; a literal that goes on after a backslash is one text): the refusal
+     texts and assumption ids that the change removes, edits or whose condition it edits. A test names it when one of its strings holds a part of it between two {} holes,
+     or is held by it. The map ranks these tests low, because most tests of a program run the function that refuses.
+  7. It builds the al-test-cli programs (OWN) and, when the diff touches a crate of CRATE_PROGRAMS, the programs listed
+     there: all of al-vm's and the runner's suite for al-vm, al-testrun's unit tests and suite for al-testrun. Only these
+     are ranked. A test of another program (IF_BUILT, a changed test file) runs only when the diff touches its crate and
+     the program is already built from these sources.
   8. A file that is not Rust, or a Rust fixture, executes in no function. Its readers are searched in the Rust sources
      of HEAD (a string that resolves to the file; for a script also a script that calls it), and READERS names the
      modules that read a folder. A test module with a string that is only the file's name runs too; it proves no reader.
@@ -37,6 +46,7 @@ Python 3 only, no dependency. Run it in a checkout of the repository.
 """
 import argparse
 import array
+import functools
 import json
 import math
 import os
@@ -52,6 +62,16 @@ FILE_WEIGHT = 0.3
 # Tests that read files and not code: the diff of any file can turn them red, so coverage cannot select them.
 # Every entry here costs its seconds on every run: add one only for a test that failed without executing changed code.
 OWN = [("al-test-cli", t) for t in ("lib", "suite", "outside_session_state")]
+# Rule 7: the programs of a crate whose tests see a change there first. al-testrun's suite runs AL through the VM.
+VM = [("al-vm", t) for t in ("lib", "base_access_refused", "dotnet", "host", "language", "pages_ui", "reporting",
+                             "session_born_restricted", "store")]
+CRATE_PROGRAMS = {"al-vm": VM + [("al-testrun", "suite")], "al-testrun": [("al-testrun", "lib"), ("al-testrun", "suite")]}
+CRATE_BUDGET = 60  # seconds, a budget of their own, so that the al-test-cli selection keeps its whole budget
+TEXT_MIN, TEXT_MAX = 20, 300  # a shorter string names no refusal; a longer one in a test is AL source
+NEAR = 10  # lines around a changed line that can hold the refusal whose condition it is
+HOLE = re.compile(r"\{[^{}]*\}")
+ITEM = re.compile(r"\b(?:const|static)\s+([A-Z_][A-Z0-9_]*)\s*:")
+# coverage-map-refresh.sh (outside the repository) measures these and the programs of CRATE_PROGRAMS.
 # The ratchets and the version-literal check are not here: tools/prepush.sh runs them.
 # The modules that search every tracked file, so any change can turn them red.
 EVERY_FILE = ("legal_guard", "no_microsoft_source_in_repo")
@@ -86,18 +106,35 @@ STRING = re.compile(r'''"((?:[^"\\\n]|\\.)*)"''')
 BUILD_FILE = re.compile(r"(^|/)(Cargo\.toml|Cargo\.lock|build\.rs|rust-toolchain(\.toml)?)$|(^|/)\.cargo/")
 RUST_FIXTURE = re.compile(r"crates/[^/]+/tests/fixtures/")
 FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z0-9_]*)")
+# A backslash at a line end inside a literal: Rust drops it, the newline and the indentation after it.
+CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n[ \t\r\n]*")
+ATTRS = r"(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?"
+TEST = re.compile(r"#\[\s*(?:\w+::)*test\s*\]\s*" + ATTRS + r"(?:async\s+)?(fn)\s+\w")
+OPENER = re.compile(r'''//|/\*|["']|(?:br|r|b)#*"''')  # what can start a comment or a literal
+STRING_END = re.compile(r'''(?:\\.|[^"\\])*+"''', re.S)  # the rest of a literal that is not raw
+NOT_NEWLINE = re.compile(r"[^\n]")
+MOD = re.compile(r"\bmod\s+(\w+)\s*\{")
+PATH_MOD = re.compile(r'#\[path\s*=\s*"([^"]+)"\]\s*' + ATTRS + r"(mod)\s+(\w+)\s*;")
 
 
 class NoSelection(Exception):
     """The selection cannot be trusted: the caller runs the full tests."""
 
 
-def blank_comments_and_strings(text, keep_strings=False):
+@functools.lru_cache(maxsize=None)  # one file is read as blanked code by several readers
+def blank_comments_and_strings(text, keep_strings=False, join=False):
     """The text with comments, strings and char literals replaced by spaces (newlines kept), so braces can be counted.
-    With `keep_strings` only comments are blanked, and every line of a literal stays non-empty."""
+    With `keep_strings` only comments are blanked, and every line of a literal stays non-empty. With `join` too, a literal
+    that goes on after a backslash is one text on its first line, and empty lines follow it, so lines keep numbers."""
     out, i, n = [], 0, len(text)
     while i < n:
-        c = text[i]
+        m = OPENER.search(text, i)
+        k = m.start() if m else n
+        out.append(text[i:k])
+        i = k
+        if i >= n:
+            break
+        c, raw = text[i], False
         two = text[i:i + 2]
         if two == "//":
             j = text.find("\n", i)
@@ -114,15 +151,12 @@ def blank_comments_and_strings(text, keep_strings=False):
         elif c == '"' or (c in "rb" and re.match(r'(br|r|b)#*"', text[i:i + 12]) and not (i and (text[i - 1].isalnum() or text[i - 1] == "_"))):
             m = re.match(r'(br|r|b)?(#*)"', text[i:i + 12])
             raw, hashes, j = "r" in (m.group(1) or ""), m.group(2), i + m.end()
-            end = '"' + hashes
-            while j < n:
-                if not raw and text[j] == "\\":
-                    j += 2
-                elif text.startswith(end, j):
-                    j += len(end)
-                    break
-                else:
-                    j += 1
+            if raw:
+                end = text.find('"' + hashes, j)
+                j = n if end < 0 else end + 1 + len(hashes)
+            else:
+                end = STRING_END.match(text, j)
+                j = end.end() if end else n
         elif c == "'":
             m = re.match(r"'(\\.[^']*|[^\\'])'", text[i:i + 12])
             if not m:  # a lifetime
@@ -135,9 +169,11 @@ def blank_comments_and_strings(text, keep_strings=False):
             i += 1
             continue
         if keep_strings and two not in ("//", "/*"):
-            out.append(text[i:j].replace("\n", '"\n"'))  # also a blank line inside a literal is part of its value
+            literal = text[i:j] if raw or not join else CONTINUED.sub(r"\1", text[i:j])
+            # also a blank line inside a literal is part of its value
+            out.append(literal.replace("\n", '"\n"') + "\n" * (text.count("\n", i, j) - literal.count("\n")))
         else:
-            out.append("".join(ch if ch == "\n" else " " for ch in text[i:j]))
+            out.append(NOT_NEWLINE.sub(" ", text[i:j]))
         i = j
     return "".join(out)
 
@@ -195,6 +231,161 @@ def git(repo, *args, ok=(0,)):
         why = (p.stderr.strip().splitlines() or [f"exit {p.returncode}"])[0]
         raise NoSelection(f"git {args[0]} failed: {why}")
     return p.stdout
+
+
+def line_of(text, pos):
+    return text.count("\n", 0, pos) + 1
+
+
+def const_items(clean):
+    """[(name, first line, last line)] of the const and static items; `clean` is the text with strings blanked."""
+    out = []
+    for m in ITEM.finditer(clean):
+        j, depth = m.end(), 0
+        while j < len(clean) and (depth > 0 or clean[j] != ";"):
+            depth += 1 if clean[j] in "([{" else -1 if clean[j] in ")]}" else 0
+            j += 1
+        out.append((m.group(1), line_of(clean, m.start()), line_of(clean, j)))
+    return out
+
+
+def rust_mods(clean):
+    """[(name, first line, last line)] of the inline modules, an outer one before the modules inside it."""
+    out = []
+    for m in MOD.finditer(clean):
+        j, braces = m.end(), 1
+        while j < len(clean) and braces:
+            braces += {"{": 1, "}": -1}.get(clean[j], 0)
+            j += 1
+        out.append((m.group(1), line_of(clean, m.start()), line_of(clean, j - 1)))
+    return out
+
+
+def literal_lines(text):
+    """The lines of Rust source without comments, a literal that goes on over lines as one text."""
+    return blank_comments_and_strings(text, keep_strings=True, join=True).split("\n")
+
+
+def part(lines, a=1, b=None):
+    return "\n".join(lines[a - 1:b])
+
+
+def named_in(code):
+    """The string literals of `code` (from literal_lines) that can name a refusal."""
+    return {t for t in STRING.findall(code) if len(t) >= TEXT_MIN}
+
+
+def changed_texts(text, fns, lines):
+    """Rule 6: the strings at most NEAR lines from a changed line, inside its function, of the whole const or static
+    item that holds a changed line, and of the constants of the file that such a line names."""
+    code, consts = literal_lines(text), const_items(blank_comments_and_strings(text))
+    near, items = set(), set()
+    for ln in lines:
+        holding = [(a, b) for _name, a, b in fns if a <= ln <= b]
+        a, b = max(holding) if holding else (ln, ln)
+        near.update(range(max(a, ln - NEAR), min(b, ln + NEAR, len(code)) + 1))
+        items.update((a, b) for _name, a, b in consts if a <= ln <= b)
+    body = "\n".join(code[i - 1] for i in sorted(near))
+    words = set(re.findall(r"\w+", body))
+    items.update((a, b) for name, a, b in consts if name in words)
+    return named_in(body).union(*(named_in(part(code, a, b)) for a, b in items))
+
+
+def test_strings(text, unit=False):
+    """{test name inside the file: the strings it can name}: its body, and the functions and constants of the file it
+    names. With `unit` (a file of src/) the functions are those of the test's outermost inline module only: a unit
+    test that calls the code next to it does not name that code's texts."""
+    clean = blank_comments_and_strings(text)
+    code, blanked = literal_lines(text), clean.split("\n")
+    fns, mods, consts = rust_fns(text), rust_mods(clean), const_items(clean)
+    tests = {line_of(clean, m.start(1)) for m in TEST.finditer(clean)}
+    out, scopes = {}, {}
+    for fn, line, _end in fns:
+        if line not in tests:
+            continue
+        holding = [m for m in mods if m[1] <= line <= m[2]]
+        scope = holding[0][1:] if unit and holding else (1, len(blanked))
+        if scope not in scopes:
+            spans = {}
+            for name, a, b in consts + [f for f in fns if scope[0] <= f[1] <= scope[1]]:
+                spans.setdefault(name, []).append((a, b))
+            uses = {n: {w for a, b in v for w in re.findall(r"\w+", part(blanked, a, b))} & set(spans) for n, v in spans.items()}
+            own = {n: {t for a, b in v for t in named_in(part(code, a, b)) if len(t) <= TEXT_MAX} for n, v in spans.items()}
+            scopes[scope] = uses, own
+        uses, own = scopes[scope]
+        seen, todo = set(), [fn]
+        while todo:
+            name = todo.pop()
+            if name not in seen:
+                seen.add(name)
+                todo.extend(uses[name])
+        out["::".join([m[0] for m in holding] + [fn])] = set().union(*(own[n] for n in seen))
+    return out
+
+
+def blobs(repo, head, paths):
+    """{path: text} of files of `head`, read by one git process."""
+    asked = "".join(f"{head}:{f}\n" for f in paths).encode()
+    p = subprocess.run(["git", "-C", repo, "cat-file", "--batch"], input=asked, capture_output=True)
+    if p.returncode != 0:
+        raise NoSelection(f"git cat-file failed: exit {p.returncode}")
+    out, data, at = {}, p.stdout, 0
+    for path in paths:
+        end = data.index(b"\n", at)
+        size = int(data[at:end].split()[-1])
+        out[path], at = data[end + 1:end + 1 + size].decode(errors="replace"), end + size + 2
+    return out
+
+
+def src_prefix(path, declared):
+    """The test name prefix of a file under crates/X/src/: by its `#[path]` declaration, else by its path."""
+    if path in declared:
+        by, mods = declared[path]
+        return src_prefix(by, declared) + "".join(m + "::" for m in mods)
+    rest = re.sub(r"(/mod)?\.rs$", "", path.split("/src/", 1)[1])
+    return "" if rest in ("lib", "main") else rest.replace("/", "::") + "::"
+
+
+def path_modules(texts):
+    """{file: (declaring file, [module names])} of the `#[path = "..."] mod x;` declarations in `texts`."""
+    out = {}
+    for by, text in texts.items():
+        if "#[path" not in text:
+            continue
+        kept, mods = part(literal_lines(text)), rust_mods(blank_comments_and_strings(text))
+        for m in PATH_MOD.finditer(kept):
+            line = line_of(kept, m.start(2))
+            target = os.path.normpath(os.path.join(os.path.dirname(by), m.group(1)))
+            out[target] = by, [n for n, a, b in mods if a <= line <= b] + [m.group(3)]
+    return out
+
+
+def naming_tests(repo, head, texts, wanted_programs):
+    """{(package, target, test name)}: the tests of HEAD that hold one of `texts` or a part of it (rule 6): those under
+    tests/, and the unit tests under src/ of a package whose lib program is wanted."""
+    parts = sorted({p for t in texts for p in HOLE.split(t) if len(p) >= TEXT_MIN})
+    out = set()
+    if not parts:
+        return out
+    joined = "\0".join(parts)
+    dirs = sorted({f"crates/{p}/tests" for p, _t in wanted_programs} | {f"crates/{p}/src" for p, t in wanted_programs if t == "lib"})
+    found = git(repo, "grep", "-l", "-F", "-e", "test]", "-e", "#[path", head, "--", *dirs, ok=(0, 1)).splitlines()
+    sources = blobs(repo, head, [hit.split(":", 1)[1] for hit in found if hit.endswith(".rs")])
+    declared = path_modules({p: t for p, t in sources.items() if p.split("/")[2] == "src"})
+    for path, text in sources.items():
+        unit = path.split("/")[2] == "src"
+        where = (path.split("/")[1], "lib", src_prefix(path, declared)) if unit else test_prefix(path)
+        if not where or where[:2] not in wanted_programs or RUST_FIXTURE.match(path):
+            continue
+        for test, named in test_strings(text, unit).items():
+            if any(t in joined or any(p in t for p in parts) for t in named):
+                out.add((*where[:2], where[2] + test))
+    return out
+
+
+def programs(crates):
+    """The test programs a selection can take from when the diff touches `crates` (rule 7)."""
+    return list(dict.fromkeys(OWN + [p for c in sorted(crates) for p in CRATE_PROGRAMS.get(c, ())]))
 
 
 def diff_hunks(repo, base, head):
@@ -301,8 +492,10 @@ def add_readers(repo, head, res):
 def changed(repo, base, head):
     """What the diff changes: {"fns": {(file, fn)}, "files": {file}, "full": {build file}, "tests": {(pkg, target, prefix)},
     "other": [file], "unknown": [file], "crates": {crate}}. `files` are the files with a change outside every function,
-    "other" the files that are read and not executed, "unknown" those of them that no rule covers."""
+    "other" the files that are read and not executed, "unknown" those of them that no rule covers, "named" the tests of
+    rule 6 that name a changed text."""
     res = {"fns": set(), "files": set(), "full": set(), "tests": set(), "other": [], "unknown": [], "crates": set()}
+    texts = set()
     hunks = diff_hunks(repo, base, head)
     for f, (old, new) in list(hunks.items()):
         if f.endswith("\0state"):
@@ -325,6 +518,8 @@ def changed(repo, base, head):
                 continue
             text = git(repo, "show", f"{rev}:{f}")
             fns, code = rust_fns(text), blank_comments_and_strings(text, keep_strings=True).splitlines()
+            if re.match(r"crates/[^/]+/src/", f):
+                texts |= changed_texts(text, fns, set(lines))
             for ln in lines:
                 src = code[ln - 1].strip() if ln <= len(code) else ""
                 if not src:  # a comment or blank line changes no behavior
@@ -339,6 +534,7 @@ def changed(repo, base, head):
                 else:
                     res["files"].add(f)
     add_readers(repo, head, res)
+    res["named"] = naming_tests(repo, head, texts, programs(res["crates"]))
     return res
 
 
@@ -385,10 +581,13 @@ class Map:
                 return f"the map holds no mapped test of {pkg} {target}"
         return None
 
-    def holes(self):
-        """What a measurement of a program of OWN left out, one text per program with a hole."""
+    def holes(self, wanted_programs=OWN):
+        """What a measurement of the programs left out, one text per program with a hole."""
         out = []
-        for pkg, target in OWN:
+        for pkg, target in wanted_programs:
+            if f"target:{pkg}:{target}" not in self.meta:
+                out.append(f"the tests of {pkg} {target} (not in the map)")
+                continue
             r = json.loads(self.meta[f"target:{pkg}:{target}"])
             if r["measured"] != r["listed"] or r["mapped"] != r["listed"] or r["unread"] or r["failed"]:
                 out.append(f"tests of {pkg} {target} with a hole in the map ({r['listed']} listed, {r['measured']} measured, "
@@ -404,7 +603,7 @@ def gaps(mp, ch):
     """What the selection cannot follow: files and holes of the map."""
     # A file of crates/X/tests/ is followed by its module prefix. Every other changed Rust file needs its functions.
     blind = {f for f in ch["files"] | {f for f, _n in ch["fns"]} if not test_prefix(f) and not mp.holds(f)}
-    return sorted(ch["full"] | set(ch["unknown"]) | blind) + mp.holes()
+    return sorted(ch["full"] | set(ch["unknown"]) | blind) + mp.holes(programs(ch["crates"]))
 
 
 def name_gaps(names):
@@ -443,12 +642,20 @@ def select(mp, ch, budget, jobs=None):
             files.add(f)
     for f in sorted(files):
         add("file=?", (f,), FILE_WEIGHT)
-    always = []
+    always, allowed = [], set(programs(ch.get("crates", ())))
     for i, (pkg, target, name, _s) in mp.tests.items():
-        if any(pkg == p and target == t and name.startswith(pre) for p, t, pre in list(ch["tests"]) + ALWAYS):
+        if (pkg, target, name) in ch.get("named", ()) or any(
+                pkg == p and target == t and name.startswith(pre) for p, t, pre in list(ch["tests"]) + ALWAYS):
             always.append(i)
     always_set = set(always)
-    ranked = sorted(((s, t) for t, s in score.items() if t not in always_set and mp.tests[t][:2] in OWN), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
+    ranked = sorted(((s, t) for t, s in score.items() if t not in always_set and mp.tests[t][:2] in allowed), key=lambda x: -x[0] / math.sqrt(max(mp.tests[x[1]][3], 0.05)))
+    own = [(s, t) for s, t in ranked if mp.tests[t][:2] in OWN]
+    crate = [(s, t) for s, t in ranked if mp.tests[t][:2] not in OWN]
+    return best(mp, own, budget, jobs) + best(mp, crate, CRATE_BUDGET, jobs), always, score
+
+
+def best(mp, ranked, budget, jobs):
+    """The tests of `ranked`, best first, until `budget` seconds are used."""
     chosen, used = [], 0.0
     for s, t in ranked:
         cost = mp.tests[t][3] / jobs
@@ -460,28 +667,33 @@ def select(mp, ch, budget, jobs=None):
         used += cost
         if used >= budget:
             break
-    return chosen, always, score
+    return chosen
 
 
 def wanted(mp, ids, ch):
-    """{(package, target): (test names, name prefixes)} of the tests to run: the chosen ones, the changed test files and
-    the always-run rules. A program outside OWN among them runs only when built_program finds it."""
+    """{(package, target): (test names, name prefixes)} of the tests to run: the chosen ones, the changed test files, the
+    tests that name a changed text and the always-run rules. A program outside programs() among them runs only when
+    built_program finds it."""
     out = {}
     for pkg, target, prefix in list(ch["tests"]) + ALWAYS + [e for e in IF_BUILT if e[0] in ch["crates"]]:
         out.setdefault((pkg, target), (set(), set()))[1].add(prefix)
+    for pkg, target, name in ch.get("named", ()):
+        out.setdefault((pkg, target), (set(), set()))[0].add(name)
     for t in ids:
         pkg, target, name, _s = mp.tests[t]
         out.setdefault((pkg, target), (set(), set()))[0].add(name)
     return out
 
 
-def build_command(want):
-    """One build of the programs of `want` that are in OWN: the full step 4 builds them too, so it costs nothing extra."""
-    targets = [t for p, t in OWN if (p, t) in want]
+def build_command(want, crates=()):
+    """One build of the programs of `want` that programs() allows."""
+    built = [p for p in programs(crates) if p in want]
     cmd = ["cargo", "test", "--no-run", "--message-format=json-render-diagnostics", "-p", "al-test-cli"]
-    cmd += ["--lib"] if "lib" in targets else []
-    for t in targets:
-        cmd += ["--test", t] if t != "lib" else []
+    for pkg in sorted({p for p, _t in built} - {"al-test-cli"}):
+        cmd += ["-p", pkg]
+    cmd += ["--lib"] if any(t == "lib" for _p, t in built) else []
+    for t in dict.fromkeys(t for _p, t in built if t != "lib"):
+        cmd += ["--test", t]
     return cmd
 
 
@@ -526,11 +738,13 @@ def picked(listed, names, prefixes):
     return [n for n in listed if n in names or any(n.startswith(p) for p in prefixes)]
 
 
-def run_selection(repo, want):
+def run_selection(repo, want, crates=()):
     """Builds and runs the tests of `want`. Every binary runs also after a failure; 0 when all passed."""
     t0 = time.time()
-    others = {k: built_program(repo, *k) for k in sorted(want) if k not in OWN}  # before the build touches anything
-    build = subprocess.run(build_command(want), cwd=repo, stdout=subprocess.PIPE, text=True, errors="replace")
+    buildable = programs(crates)
+    others = {k: built_program(repo, *k) for k in sorted(want) if k not in buildable}  # before the build touches anything
+    more = set(crates) & set(CRATE_PROGRAMS)
+    build = subprocess.run(build_command(want, more) if more else build_command(want), cwd=repo, stdout=subprocess.PIPE, text=True, errors="replace")
     if build.returncode != 0:
         print("coverage_select: no selection: the test build failed: run the full tests", flush=True)
         return 3
@@ -538,14 +752,14 @@ def run_selection(repo, want):
     left = [f"{p} {t}" for (p, t), exe in others.items() if not exe]
     if left:
         print(f"coverage_select: left to CI, not built from these sources: {', '.join(left)}")
-    programs = [(p, t, exe) for p, t, exe, is_test in executables(build.stdout.splitlines()) if is_test and (p, t) in want]
-    programs += [(p, t, exe) for (p, t), exe in others.items() if exe]
-    absent = [f"{p} {t}" for p, t in OWN if (p, t) in want and (p, t) not in {x[:2] for x in programs}]
+    bins = [(p, t, exe) for p, t, exe, is_test in executables(build.stdout.splitlines()) if is_test and (p, t) in want]
+    bins += [(p, t, exe) for (p, t), exe in others.items() if exe]
+    absent = [f"{p} {t}" for p, t in buildable if (p, t) in want and (p, t) not in {x[:2] for x in bins}]
     if absent:
         print(f"coverage_select: no selection: the build gave no program for {', '.join(absent)}: run the full tests")
         return 3
     runs = []
-    for pkg, target, exe in sorted(programs):  # every list before the first run: a broken program runs nothing
+    for pkg, target, exe in sorted(bins):  # every list before the first run: a broken program runs nothing
         cwd = os.path.join(repo, "crates", pkg)
         env = dict(os.environ, CARGO_MANIFEST_DIR=cwd)
         listed = subprocess.run([exe, "--list", "--format", "terse"], cwd=cwd, env=env, capture_output=True, text=True)
@@ -554,7 +768,8 @@ def run_selection(repo, want):
             return 3
         tests = [ln[:-6] for ln in listed.stdout.splitlines() if ln.endswith(": test")]
         chosen, prefixes = want[(pkg, target)]
-        name_gaps([f"{pkg} {target} {p} (lists no test)" for p in sorted(prefixes) if not any(n.startswith(p) for n in tests)])
+        unlisted = [p for p in sorted(prefixes) if not any(n.startswith(p) for n in tests)] + sorted(chosen - set(tests))
+        name_gaps([f"{pkg} {target} {n} (lists no test)" for n in unlisted])
         names = picked(tests, chosen, prefixes)
         if names:
             runs.append((pkg, target, exe, cwd, env, names))
@@ -622,8 +837,8 @@ def selection(a):
           "plus always-run and changed test files; CI runs all", flush=True)
     name_gaps(gaps(mp, ch))
     if a.run:
-        return run_selection(repo, want)
-    print("  " + " ".join(build_command(want)))
+        return run_selection(repo, want, ch["crates"])
+    print("  " + " ".join(build_command(want, ch["crates"])))
     return 0
 
 

@@ -142,6 +142,9 @@ pub struct BlobBuf {
     /// and each `CreateOutStream` on it: an `InStream` remembers it at its creation, so `line_break_source` sees a buffer
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
+    /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
+    /// over them. `CreateOutStream` and a write that reaches the end clear it.
+    pub dotnet_ahead: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
@@ -568,8 +571,12 @@ pub fn write_bytes(b: &BlobRef, bytes: &[u8]) {
 }
 
 /// Every write into a buffer, AL's or .NET's, after a served .NET rewrite ([`BlobBuf::dotnet_rewritten`]): what the buffer then
-/// holds is not measured, so it gets main's mark for an unmeasured .NET write, and a read refuses (al-runner issue 7947).
+/// holds is not measured, so it gets main's mark for an unmeasured .NET write, and a read refuses (al-runner issue 7947). After a
+/// `GZipStream.CopyTo` where the write lands is `gzip-read-content`'s ([`BlobBuf::dotnet_ahead`]).
 pub fn note_write(buf: &mut BlobBuf) {
+    if buf.dotnet_ahead {
+        crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
+    }
     if buf.dotnet_rewritten {
         buf.put_mark(DOTNET_BRIDGE_OVERWRITTEN.into());
     }
@@ -637,6 +644,14 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
+    let end = buf.write_pos;
+    if buf.dotnet_ahead {
+        buf.live_view.copied_end = buf.live_view.copied_end.max(end);
+    }
+    if end == buf.bytes.len() {
+        buf.dotnet_ahead = false;
+    }
+    crate::stream_borrowed::put_at(&mut buf, end);
     (appended, buf.write_pos)
 }
 
@@ -980,6 +995,8 @@ pub struct InState {
     pub moved_by_call: bool,
     /// `hit_end` was set by a `ReadText(Text)` that took every byte (see [`InState::note_whole_read_text`]).
     pub ended_by_read_text: bool,
+    /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
+    pub borrowed: Option<crate::stream_borrowed::Borrowed>,
     /// The position `Media.ImportStream` moved the placeholder stream to. No case measures where BC leaves it, so a
     /// `CopyStream` from a stream that stands there keeps the mark ([`InState::nothing_left`]).
     import_left_at: Option<usize>,
@@ -1008,6 +1025,7 @@ impl InState {
             made: Made::Other,
             moved_by_call: false,
             ended_by_read_text: false,
+            borrowed: None,
             import_left_at: None,
         }
     }
@@ -1117,6 +1135,7 @@ impl InState {
             made: Made::Other,
             moved_by_call: false,
             ended_by_read_text: false,
+            borrowed: None,
             import_left_at: None,
         }
     }
@@ -1289,6 +1308,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         let empty = buf.bytes.is_empty();
         crate::stream_after_stop::reopened(&mut buf);
         let edits = buf.content_edits;
+        buf.dotnet_ahead = false;
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
             // A record read from the database without CalcFields: the stream replaces the stored content at its first
@@ -1551,7 +1571,7 @@ fn measured_stored_size(b: &[u8], from_29: bool) -> Option<i32> {
 /// best fit), for those corpus:"LT P132 OutStream Unicode"/P132_Write_Default_NonLatin measured: `αβγ` is `61 E1 3F`
 /// (`a`, `ß`, `?`), `Āā` is `41 61`; and `Ω` is `O` on an MS-DOS and a Windows stream (corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream).
 /// Other encodings, and other characters, are left as they are.
-fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str> {
     let fit = |c: char| match (c, enc) {
         ('Ω', Encoding::MsDos | Encoding::Windows) => Some('O'),
         (_, Encoding::Utf8 | Encoding::Utf16 | Encoding::Windows) => None,
@@ -1644,12 +1664,14 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 /// (S9_StreamAfterWrite_PartlyRead, `content|body`). Every other reader follows as a chain: the write leaves the place and the bytes, and the read is the one any Blob stream at that place
 /// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
-    with_in(Some(v), |s| {
+    let bytes = with_in(Some(&mut *v), |s| {
         let pos = s.pos;
         let bytes = s.with_data(|d| d.get(pos..).map(<[u8]>::to_vec).unwrap_or_default());
         s.handed_to_content = !s.on_blob_field;
         Ok(bytes)
-    })
+    })?;
+    crate::stream_borrowed::read_to_end_of(v);
+    Ok(bytes)
 }
 
 pub fn drain_in(v: &mut Value) -> Result<Vec<u8>, Signal> {
@@ -1799,7 +1821,11 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
-            f(s)
+            let done = f(s)?;
+            if !unknown_ok {
+                crate::stream_borrowed::left_in(s);
+            }
+            Ok(done)
         }
         _ => unsupported("use of an InStream that was never created"),
     }
@@ -1868,6 +1894,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
     let at = s.pos >= len;
     if InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, at, byte) {
+        if let Some(buf) = &mut live {
+            crate::stream_borrowed::left(buf, s.pos);
+        }
         return Some(Ok(None));
     }
     // The read.
@@ -1888,40 +1917,10 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         _ => buf[..width].copy_from_slice(got),
     }
     s.pos += width;
+    if let Some(b) = &mut live {
+        crate::stream_borrowed::left(b, s.pos);
+    }
     Some(Ok(Some(buf)))
-}
-
-/// `BigText.Read(InStream)`: the rest of the stream as text, in the stream's encoding, and the stream
-/// is drained (corpus:"PE BigText Probe", probed on BC 27.5). A UTF-8 stream drops a
-/// byte order mark (EF BB BF), a UTF-16 stream is little endian and drops FF FE, a Windows stream, and
-/// a stream created without an encoding (MS-DOS, code page 437) keep a mark as characters.
-/// A stream read part way, invalid UTF-8 and an odd UTF-16 length are not pinned.
-pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
-    with_in(Some(stream), |s| {
-        let (enc, pos, len) = (s.enc, s.pos, s.len());
-        if pos != 0 && pos < len {
-            return unsupported("BigText.Read of a stream that was read part way (not pinned)");
-        }
-        let bytes = s.drain();
-        let body: &[u8] = match enc {
-            Encoding::Utf8 if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) => &bytes[3..],
-            Encoding::Utf16 if bytes.starts_with(&[0xFF, 0xFE]) => &bytes[2..],
-            // The text of a stream created without an encoding ends at the first NUL byte: the UTF-16 bytes `E4 00 AC 20 16 04`
-            // read as one character (corpus:"LT BTW Tests"/Write_NonAscii_ExplicitEncodings, utf16.readlen).
-            Encoding::MsDos => bytes.split(|b| *b == 0).next().unwrap_or(&[]),
-            _ => &bytes[..],
-        };
-        match enc {
-            // Bytes that are no UTF-8 raise the stream data error, as ReadText does (corpus pages/pages-xmlports-upload-members/
-            // corpus:"LT P112 Xml Tests"/P112_Export_TriggerOrder, af379: the UTF-16 bytes of an export read through a UTF-8 stream).
-            Encoding::Utf8 if std::str::from_utf8(body).is_err() => Err(crate::stream_read_len::invalid_data()),
-            Encoding::Utf16 if body.len() % 2 != 0 => {
-                unsupported("BigText.Read of a UTF-16 stream with an odd number of bytes (not pinned)")
-            }
-            // Every MS-DOS byte reads as `decode` gives (corpus:"STR ReadText MsDos High Bytes", corpus branch al-runtime-rs-staging-r6963).
-            _ => Ok(s.decode(body)),
-        }
-    })
 }
 
 fn in_eos(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -1961,9 +1960,12 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
     crate::stream_cleared::reset_uncreated(r.as_deref(), c.ret_used())?;
     with_in_unknown_ok(r, |s| {
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
-        s.pos = 0;
+        let old = std::mem::take(&mut s.pos);
         s.past_call_stack_mark = false;
         s.moved_by_call();
+        if let Some(b) = s.live_blob() {
+            crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
+        }
         Ok(Value::Boolean(true))
     })
 }
@@ -2024,9 +2026,12 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
                     "OutsidePermittedRange",
                 );
             }
-            s.pos = (p - 1) as usize;
+            let old = std::mem::replace(&mut s.pos, (p - 1) as usize);
             s.past_call_stack_mark = false;
             s.moved_by_call();
+            if let Some(b) = s.live_blob() {
+                crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
+            }
             Ok(Value::Null)
         });
     }
@@ -2499,34 +2504,14 @@ fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
     })
 }
 
-/// `BigText.Write(OutStream)`: the text in the stream's encoding, appended at the stream's position like `WriteText`, so a stream
-/// written to before takes the text after it and a later `WriteText` or `Write` goes after it
-/// (corpus:"LT BTW Tests"/Write_AfterWriteText_SameStream, WriteText_AfterBigTextWrite_SameStream;
-/// corpus:"LT StT BigText"/WriteToStreamAndRead, corpus:"LT StT BigText"/WriteReadLargeText). Pinned bytes: ASCII; for a default or MS-DOS stream
-/// `84 B1 3F` for a-umlaut, euro sign and the Cyrillic zhe, for Windows `E4 80 3F`, for UTF-8 and UTF-16 the plain encoding of
-/// the same three (corpus:"LT BTW Tests" Write_NonAscii_*). A character beyond those and the characters the other stream writes
-/// pin (`Encoding::encode_pinned`) is refused.
 /// Writes the bytes of `text` to `b`: a text that holds rendered content marks the buffer (ADR-040 amendment 2026-11-12, P7 and
 /// A4; `rendered_text::mark_written`).
-fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
+pub(crate) fn write_text_bytes(b: &BlobRef, bytes: &[u8], text: &str) {
     let at = b.borrow().write_pos;
     let (appended, _) = write_chunk(b, at, bytes, Some(text));
     if crate::rendered_text::holds(text) {
         crate::rendered_text::mark_written(&mut b.borrow_mut(), crate::rendered_text::written_mark(text), appended);
     }
-}
-
-pub(crate) fn write_bigtext(stream: &mut Value, text: &str) -> Result<(), Signal> {
-    let (b, enc) = out_buf(Some(stream))?;
-    // The characters `OutStream.Write(Text)` pins are written the same way, best fit included: é, ß, “, Ω, 中, a surrogate pair
-    // and a no-break space on a default, MS-DOS, Windows and UTF-16 stream (corpus:"LT AU Edge Tests"/OtherChars, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_DefaultStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_WindowsStream, corpus:"LT AU Edge Tests"/BigText_Write_OtherChars_MSDosAndUtf16Stream,
-    // BigText_Write_OtherChars_*).
-    let text = write_best_fit(enc, text);
-    if !enc.write_text_pinned(&text) {
-        return unsupported("BigText.Write of a character whose bytes in this encoding are not pinned");
-    }
-    write_text_bytes(&b, &enc.encode(&text), &text);
-    Ok(())
 }
 
 /// Like [`write_raw_bytes`], for a write that does not move the stream: it starts at the beginning, and the stream is back there
@@ -2555,11 +2540,10 @@ pub fn write_raw_bytes_fresh(stream: &mut Value, bytes: &[u8]) -> Result<(), Sig
     write_raw_bytes_rewinding(stream, bytes)
 }
 
-/// Writes bytes to an `OutStream` argument whatever its encoding (the caller pins the bytes).
+/// Writes bytes to an `OutStream` argument whatever its encoding (the caller pins the bytes). After a DotNet
+/// `GZipStream.CopyTo` they go behind the copied bytes (`stream_borrowed::Route::Unmeasured`).
 pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
-    let (b, _) = out_buf(Some(stream))?;
-    write_bytes(&b, bytes);
-    Ok(())
+    crate::stream_borrowed::write_raw_routed(stream, bytes, crate::stream_borrowed::Route::Unmeasured)
 }
 
 /// Takes what remains of an `InStream` argument as text, for a parser that reads bytes (JSON
@@ -2569,14 +2553,13 @@ pub fn write_raw_bytes(stream: &mut Value, bytes: &[u8]) -> Result<(), Signal> {
 /// UTF-8 are refused. A NUL character stays in the text: the parser decides (`json::parse::parse_at`). The stream does
 /// not move.
 pub(crate) fn read_serialised_text(stream: &mut Value) -> Result<String, Signal> {
-    with_in(Some(stream), |st| {
-        let bytes = st.rest();
-        let text = String::from_utf8(bytes)
-            .map_err(|_| Signal::Unsupported("reading bytes that are not UTF-8 from an InStream as text".into()))?;
-        // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
-        // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
-        Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
-    })
+    let bytes = with_in(Some(&mut *stream), |st| Ok(st.rest()))?;
+    crate::stream_borrowed::read_to_end_of(stream);
+    let text = String::from_utf8(bytes)
+        .map_err(|_| Signal::Unsupported("reading bytes that are not UTF-8 from an InStream as text".into()))?;
+    // The stream does not move: `EOS` stays false after the read (corpus:"LT PnC Json Streams"/ReadFrom_RestOfStream,
+    // `eosAfter` = No), as for `XmlDocument.ReadFrom`.
+    Ok(text.strip_prefix('\u{FEFF}').map(str::to_owned).unwrap_or(text))
 }
 
 /// The bytes of an `InStream` from its position on; the stream does not move (`ReadFromYaml`, corpus PR 1549

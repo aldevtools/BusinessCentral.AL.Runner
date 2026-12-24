@@ -103,6 +103,7 @@ impl Session {
                 d.assembly
             ));
         }
+        al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
                 al_builtins::stream_after_stop::before_other_writer(blob);
@@ -439,6 +440,7 @@ fn read_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, _: &[Value]) -> R
     Ok(match next {
         Some(b) => {
             state.borrow_mut()[S_POS] = big(pos + 1);
+            al_builtins::stream_borrowed::read_by_dotnet(&blob, pos + 1);
             Value::Integer(i32::from(b))
         }
         // corpus:"LT SG DotNet Streams"/SG_InStreamToStream_DescribeAndRead#'read at end' `read at end`.

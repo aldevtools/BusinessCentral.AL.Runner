@@ -140,6 +140,7 @@ pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value
 
 /// [`attribute_write_to_outstream`] of `h`; `placed`: where it wrote, `None` for main's write.
 fn attribute_write(h: &Handle, stream: &mut Value, placed: &mut Option<Placed>) -> NResult {
+    crate::stream_borrowed::over_the_copy(stream, || Ok(false))?;
     // A value XML allows writes where `write_to_position` says (77584, 77587); every other keeps main's write.
     match serialize_checked(h, false)? {
         Ok(text) => {
@@ -216,6 +217,13 @@ fn write_node_to_outstream(
         },
         Some(_) => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
+    // After a DotNet `GZipStream.CopyTo` a document without a declaration goes over the copied bytes (corpus PR 2641,
+    // GZipDotNet_CopyToOutStream_ThenXml); every other node keeps main's write.
+    let over_copy = crate::stream_borrowed::over_the_copy(&a[stream], || {
+        Ok(matches!(outstream_declaration(&h, options), Some(OutDecl::AddUtf8))
+            && with(&h, |d| matches!(d, XData::Document { decl: None, .. }))
+            && serialize_checked(&h, indent)?.is_ok())
+    })?;
     // `measured_stream`: a receiver and a stream corpus PR 1856 measured after other bytes.
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
@@ -324,6 +332,16 @@ fn write_node_to_outstream(
     let appends = !utf16 && measured_stream && matches!(kind(&h), "XmlDocument" | "XmlElement");
     if appends || keep == Keep::Partial {
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToOutStreamState);
+    }
+    if let Some(blob) = over_copy {
+        let mark = if blob.borrow().write_pos == 0 {
+            super::write_to_position::UTF8_MARK
+        } else {
+            &[]
+        };
+        let bytes = [mark, text.as_bytes()].concat();
+        crate::stream_borrowed::write_routed(&blob, &bytes, crate::stream_borrowed::Route::Stays);
+        return Ok(Value::Boolean(true));
     }
     if (clean, utf16) == (true, false)
         && super::write_to_position::write_after_stop(recv, &h, with_options, &mut a[stream], &text)?

@@ -21,6 +21,8 @@ pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
 pub mod stream_after_stop;
+pub(crate) mod stream_bigtext;
+pub mod stream_borrowed;
 mod stream_call_stack;
 pub mod stream_cleared;
 mod stream_copy;

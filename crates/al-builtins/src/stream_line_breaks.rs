@@ -314,6 +314,11 @@ impl LineBreakHistory {
         self.base_edits
     }
 
+    /// The edits of the buffer that are no `CreateOutStream`.
+    pub fn edits_but_opens(&self, content_edits: u32) -> u32 {
+        content_edits.wrapping_sub(self.out_opens)
+    }
+
     /// Whether the buffer holds what one `WriteText(Text)` through the one `CreateOutStream` of the default encoding on it empty
     /// wrote, and nothing else edited it since it was made or cleared (al-vm `blob_transfer::assigned_write`).
     pub fn one_text_write(&self, content_edits: u32) -> bool {
