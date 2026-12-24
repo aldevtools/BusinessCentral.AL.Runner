@@ -9,11 +9,18 @@
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
-use super::state::{ControlTarget, LookupKind, MarkedView, ModalRun};
+use super::state::{ControlTarget, LookupKind, ModalRun};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 use al_builtins::record_op::RecordOp;
+
+/// The side of the rows held a load adds rows to.
+#[derive(Clone, Copy)]
+enum Side {
+    Above,
+    Below,
+}
 
 impl Session {
     /// Whether the refresh after the action that runs now is this module's: a List with a repeater over its own stored rows, no
@@ -86,11 +93,11 @@ impl Session {
             last && !s.window.eof && is_a_load(s.window.len())
         };
         let mut s = st.borrow_mut();
-        if s.draft && s.draft_from_new && s.marked_action.view.is_some() {
+        if s.draft && s.draft_from_new && s.marked_action.view {
             return unsupported("an action on a row New opened on the marked rows an action left (not measured)");
         }
         s.marked_action.at_load_end = at_load_end;
-        s.marked_action.had_view = s.marked_action.view.is_some();
+        s.marked_action.had_view = s.marked_action.view;
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
         Ok(())
@@ -107,7 +114,7 @@ impl Session {
 
     /// The list shows the marked rows an action left (`MarkedAction::view`).
     pub(super) fn shows_marked_view(st: &St) -> bool {
-        st.borrow().marked_action.view.is_some()
+        st.borrow().marked_action.view
     }
 
     /// Whether the page declares a row trigger: only on such a list main refuses the calls after an action turned MarkedOnly on.
@@ -155,6 +162,30 @@ impl Session {
         ) || method == PageOp::PageUpdate && st.borrow().running_action.is_some())
     }
 
+    /// CurrPage.Update(true) in the action that turned MarkedOnly on, after its code moved Rec to another row: Rec goes back to
+    /// the row shown and nothing is saved over the other one (`h3_LoopUpdT_s5` `act:5/1`). A row the code changed too, a save by
+    /// CurrPage.SaveRecord and an action that turned MarkedOnly off are not measured.
+    pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+        let in_action = st.borrow().running_action.is_some() && Self::on_view_row(st);
+        if !in_action || !self.marked_only_action_refresh(st) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let shown = self.page_xrec_fields(st);
+        if Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?) {
+            return Ok(());
+        }
+        let unchanged = matches!(self.stored_row(&rec)?, Some(row) if Self::same_values(&row, &rec.borrow().fields));
+        if method != PageOp::PageUpdate || !rec.borrow().marked_only || !unchanged {
+            return unsupported(
+                "a save by the action that turned MarkedOnly on or off, after its code moved Rec to another row (not measured)",
+            );
+        }
+        assume(Assumption::MarkedOnlyActionRows);
+        rec.borrow_mut().fields = shown.into();
+        Ok(())
+    }
+
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
     /// it, else the first row after it, then the rows from there on, one load, that row again, and the rows before it, one load.
     /// With CurrPage.Update or without. False when the refresh is not this module's: nothing was read then.
@@ -179,7 +210,7 @@ impl Session {
         {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
-            s.marked_action.view = None;
+            s.marked_action.view = false;
             s.cursor = Cursor::Row;
             s.empty_after_action = false;
         }
@@ -215,11 +246,17 @@ impl Session {
         s.window.eof = end_known;
         s.window.whole = start_known && end_known;
         s.marked_action.unbuilt = false;
-        s.marked_action.view = Some(MarkedView {
-            start_known,
-            end_known,
-            end_reread_open: false,
-        });
+        s.marked_action.view = true;
+        // Back on every row, a page the test opened loads once more on each side (`h4_n60_mid_first`); on marked rows the
+        // client loads when it moves (`B_cnt60_first_enum`).
+        let loads_on = s.opened_by_test && !rec.borrow().marked_only;
+        drop(s);
+        if loads_on && !start_known {
+            self.load_marked_rows(st, Side::Above, LoadRows::ALoad, self.shown_row(st))?;
+        }
+        if loads_on && !end_known {
+            self.load_marked_rows(st, Side::Below, LoadRows::ALoad, self.shown_row(st))?;
+        }
         Ok(true)
     }
 
@@ -244,11 +281,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
             s.marked_action.unbuilt = false;
-            s.marked_action.view = holds_view.then_some(MarkedView {
-                start_known: true,
-                end_known: true,
-                end_reread_open: false,
-            });
+            s.marked_action.view = holds_view;
         }
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
@@ -318,17 +351,8 @@ impl Session {
     /// Before a server call on such a list (an action, OK, Cancel, a SetValue): the server reads the row the client shows when it
     /// read another row last (`B_cnt2_later_enum` `enumdone r3=3/Yes agr3`).
     pub(super) fn sync_marked_row(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(view) = st.borrow().marked_action.view else {
+        if !Self::shows_marked_view(st) || st.borrow().cursor != Cursor::Row {
             return Ok(());
-        };
-        if st.borrow().cursor != Cursor::Row {
-            return Ok(());
-        }
-        if view.end_reread_open {
-            return unsupported(
-                "a call after a move onto the last marked row whose load brought no new row (whether the row is read once more is \
-                 not decided)",
-            );
         }
         self.read_shown_row(st)
     }
@@ -384,7 +408,7 @@ impl Session {
         let doubt = {
             let s = st.borrow();
             let mut left = s.after_goto.clone();
-            if !(left.active() || s.marked_action.view.is_some())
+            if !(left.active() || s.marked_action.view)
                 || s.host.is_some()
                 || s.draft
                 || s.cursor != Cursor::Row
@@ -416,8 +440,8 @@ impl Session {
     /// First on the first row of the view, and Previous there: the test client stays on the row, so nothing is saved or read
     /// (`h1_db_m3_first_first`, `h1_db_m3_first_prev`). `None` for every other call: the list moves over the rows it holds as any list.
     pub(super) fn marked_view_stays(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        let first_known = st.borrow().marked_action.view.is_some_and(|v| v.start_known);
-        if !first_known || !matches!(how, PageMethod::First | PageMethod::Previous) || !Self::on_view_row(st) {
+        let first_known = st.borrow().window.from_start;
+        if !Self::shows_marked_view(st) || !first_known || !matches!(how, PageMethod::First | PageMethod::Previous) || !Self::on_view_row(st) {
             return Ok(None);
         }
         let key = self.row_key(&self.page_rec(st))?;
@@ -447,8 +471,107 @@ impl Session {
         let over_new_line = matches!((how, answer), (PageMethod::Last, true) | (PageMethod::GoToKey, false))
             || how == PageMethod::Next && st.borrow().draft;
         if Self::shows_marked_view(st) && over_new_line && self.new_line_below_rows(st)? {
+            if !st.borrow().window.from_start {
+                self.load_marked_rows(st, Side::Above, LoadRows::ToEnd, None)?;
+            }
             st.borrow_mut().marked_action.read_last = None;
         }
+        Ok(())
+    }
+
+    /// Before a move leaves the row shown: First and Last load the rest of the view on their side (`B_cnt60_later_enum` `agr61
+    /// agr41 agr40`), Next onto the last row held loads on (`B_cnt21_unm_enum` `agr20 agr21 agr22`).
+    pub(super) fn marked_view_loads_for_move(&mut self, st: &St, how: PageMethod) -> Result<(), Signal> {
+        if !Self::shows_marked_view(st) || !Self::on_view_row(st) {
+            return Ok(());
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        let (from_start, eof, onto_last) = {
+            let w = &st.borrow().window;
+            (w.from_start, w.eof, w.at(&key).is_some_and(|at| at + 2 == w.len()))
+        };
+        let shown = self.shown_row(st);
+        match how {
+            PageMethod::First if !from_start => self.load_marked_rows(st, Side::Above, LoadRows::ToEnd, shown),
+            PageMethod::Last if !eof => self.load_marked_rows(st, Side::Below, LoadRows::ToEnd, shown),
+            PageMethod::Next if !eof && onto_last => self.load_marked_rows(st, Side::Below, LoadRows::ALoad, shown),
+            _ => Ok(()),
+        }
+    }
+
+    /// GoToKey walks down the rows held and loads on at the last one (`h4_n60_first_gotofar` `agr39..60`); a key it does not
+    /// find there loads the rows above (`h4_n60_last_gotofar` `agr60 agr20..1`).
+    pub(super) fn marked_view_loads_for_key(&mut self, st: &St, want: &[Value]) -> Result<(), Signal> {
+        if !Self::shows_marked_view(st) || st.borrow().window.is_empty() {
+            return Ok(());
+        }
+        loop {
+            let (at, last, eof) = {
+                let w = &st.borrow().window;
+                (w.at(want), w.len() - 1, w.eof)
+            };
+            if eof || at.is_some_and(|at| at < last) {
+                break;
+            }
+            let walked = st.borrow().window[last.saturating_sub(1)].shown.clone();
+            self.load_marked_rows(st, Side::Below, LoadRows::ALoad, Some(walked))?;
+        }
+        let above = { !st.borrow().window.from_start && st.borrow().window.at(want).is_none() };
+        if above {
+            self.load_marked_rows(st, Side::Above, LoadRows::ToEnd, self.shown_row(st))?;
+        }
+        Ok(())
+    }
+
+    /// The values of the row the client shows; `None` on the new line.
+    fn shown_row(&self, st: &St) -> Option<Vec<Value>> {
+        Self::on_view_row(st).then(|| self.page_rec(st).borrow().fields.to_vec())
+    }
+
+    /// One load of rows of the view beside the rows held: the server reads the row the client shows when it read another row last,
+    /// then the held row on that side again, then the new rows. Rec stays where it is.
+    fn load_marked_rows(
+        &mut self,
+        st: &St,
+        side: Side,
+        rows: LoadRows,
+        shown: Option<Vec<Value>>,
+    ) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let before = rec.borrow().fields.clone();
+        if let Some(shown) = shown {
+            rec.borrow_mut().fields = shown.into();
+            self.read_shown_row(st)?;
+        }
+        let edge = match side {
+            Side::Above => 0,
+            Side::Below => st.borrow().window.len() - 1,
+        };
+        let stored = st.borrow().window[edge].stored.clone();
+        rec.borrow_mut().fields = stored.into();
+        let again = self.read_row_held(st, &rec)?;
+        st.borrow_mut().window[edge] = again;
+        match side {
+            Side::Below => {
+                self.load_past_last_held(st, rows)?;
+            }
+            Side::Above => {
+                let stored = st.borrow().window[edge].stored.clone();
+                rec.borrow_mut().fields = stored.into();
+                let mut above = Vec::new();
+                while rows.reads_on(above.len()) && self.nav_next(st, -1)? {
+                    above.push(self.read_row_held(st, &rec)?);
+                }
+                let mut s = st.borrow_mut();
+                s.window.from_start = rows.shows_the_end(above.len());
+                above.reverse();
+                above.extend(s.window.iter().cloned());
+                s.window.set_rows(above);
+            }
+        }
+        let mut s = st.borrow_mut();
+        s.window.whole = s.window.from_start && s.window.eof;
+        rec.borrow_mut().fields = before;
         Ok(())
     }
 

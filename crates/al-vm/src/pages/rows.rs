@@ -1958,6 +1958,7 @@ impl Session {
     }
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        self.marked_view_loads_for_move(st, how)?;
         self.refuse_descending_filtered_find_move(st)?;
         if st.borrow().window_top_unread {
             if how == PageMethod::First {
@@ -2140,6 +2141,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.marked_view_loads_for_key(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
         }

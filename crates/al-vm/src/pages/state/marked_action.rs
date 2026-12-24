@@ -15,7 +15,7 @@ pub struct MarkedAction {
     /// The marked rows the client holds then are not built: every call but Close is refused (`marked_only_unshown_call`).
     pub unbuilt: bool,
     /// The client holds the rows of the view the action left (`Session::refresh_marked_only_action`).
-    pub view: Option<MarkedView>,
+    pub view: bool,
     /// While an action runs: Rec had MarkedOnly on when it started.
     pub on_before: bool,
     /// While an action runs: the client held such a view when it started.
@@ -27,24 +27,13 @@ pub struct MarkedAction {
     pub refreshed: bool,
 }
 
-/// What the client knows of the view it loaded after the action.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct MarkedView {
-    /// The first row held is the first row of the view.
-    pub start_known: bool,
-    /// The last row held is the last row of the view.
-    pub end_known: bool,
-    /// The load from the last row held brought no new row: what OK reads after it is not decided.
-    pub end_reread_open: bool,
-}
-
 impl MarkedAction {
     /// No row was read and nothing is held.
     pub(super) fn is_untouched(&self) -> bool {
         self.read_last.is_none()
             && self.notes_reads.is_none()
             && !self.unbuilt
-            && self.view.is_none()
+            && !self.view
             && !self.on_before
             && !self.had_view
             && !self.at_load_end
