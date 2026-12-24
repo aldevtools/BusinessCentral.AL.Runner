@@ -629,11 +629,14 @@ fn install_routines_with_ids_above_99999_run_in_ascending_id_as_an_assumption() 
     assert!(hits[0].1.contains(&"install-order-ids-above-probed-range"), "{hits:?}");
 }
 
-// ADR-046 amendment 3: the order of two subscribers of one codeunit to one install event is not pinned (every pin has
-// one subscriber per codeunit), so a table both write stays refused (A2 a).
+// ADR-046 amendment 10: two subscribers of one codeunit run by the character codes of their names, under assumption
+// `install-order-in-one-codeunit` (corpus PR 2614), so a table both write is a flagged pass.
 #[test]
-fn a_table_two_install_subscribers_of_one_codeunit_write_is_not_known() {
-    let o = outcomes(
+fn a_table_two_install_subscribers_of_one_codeunit_write_is_a_flagged_pass() {
+    let (o, hits) = outcomes_and_hits_of_apps(
+        &[(
+            "main",
+            &[],
         "table 60900 Both { fields { field(1; K; Code[10]) { } } }
             codeunit 70905 Subs {
                 [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
@@ -642,11 +645,11 @@ fn a_table_two_install_subscribers_of_one_codeunit_write_is_not_known() {
                 local procedure Two() var B: Record Both; begin B.K := 'B'; B.Insert(); end; }
             codeunit 60102 T { Subtype = Test;
                 [Test] procedure ReadsBoth() var R: Record Both; begin if R.Count() <> 2 then Error('rows'); end; }",
+        )],
+        "T",
     );
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(r) if r.contains("subscribers of one codeunit") && r.contains("not pinned")),
-        "{o:?}"
-    );
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+    assert!(hits[0].1.contains(&"install-order-in-one-codeunit"), "{hits:?}");
 }
 
 // ADR-046 amendment 1, A2 d (kept by amendment 3 where the order is not pinned): SystemRowVersion orders rows across tables
