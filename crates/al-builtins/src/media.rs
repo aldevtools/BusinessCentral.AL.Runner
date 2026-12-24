@@ -450,6 +450,22 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Guid(id_of(&r)?))
 }
 
+/// Whether an import's source is an InStream with nothing left to read.
+fn empty_stream(a: &[Value]) -> Result<bool, Signal> {
+    if pending_of(a.first()).is_some() {
+        return Ok(false);
+    }
+    let Some(Value::Library(_, h)) = a.first() else {
+        return Ok(false);
+    };
+    let LibraryValue::InStream(s) = &mut *h.borrow_mut() else {
+        return Ok(false);
+    };
+    // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
+    crate::stream_live_view::follow_for_read(s)?;
+    Ok(s.rest().is_empty())
+}
+
 /// `Media.ImportStream` gives the field a new media. `MediaSet.ImportStream` fills an empty set only;
 /// extending what a set already holds is not pinned, so it is refused.
 fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -459,18 +475,7 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     let empty = id_of(&r)? == [0; 16];
     // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
     // What the call answers is not pinned; the null Guid is assumed.
-    if pending_of(a.first()).is_none() {
-        // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
-        if let Some(Value::Library(_, h)) = a.first() {
-            if let LibraryValue::InStream(s) = &mut *h.borrow_mut() {
-                crate::stream_live_view::follow_for_read(s)?;
-            }
-        }
-    }
-    if pending_of(a.first()).is_none()
-        && matches!(a.first(), Some(Value::Library(_, h))
-            if matches!(&*h.borrow(), LibraryValue::InStream(s) if s.rest().is_empty()))
-    {
+    if empty_stream(a)? {
         if let Some(slot) = r {
             *slot = Value::Guid([0; 16]);
         }
@@ -502,6 +507,12 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             .expect("checked")
             .push(member);
         return Ok(Value::Guid(current));
+    }
+    // An empty stream makes no set: the field keeps the null Guid and `Count` is 0 (assumption `load-fields-written`; corpus
+    // PR 2606, AreFieldsLoadedForms.al "AFM Loaded Forms Tests" MSetEmptyValue).
+    if empty_stream(a)? {
+        crate::assumptions::assume(crate::assumptions::Assumption::LoadFieldsWritten);
+        return Ok(Value::Guid([0; 16]));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
