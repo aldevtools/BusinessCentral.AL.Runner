@@ -500,6 +500,112 @@ codeunit 79800 "NB SL Failed Action"
     end;
 }
 
+codeunit 79786 "NB SL Clear Other Column"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Line No.", '');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79804 "NB SL First Filter Other Field"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Line No.", '2');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79805 "NB SL First Filter Cleared"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'S*');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79806 "NB SL Ascending Read"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Message(Format(Host.Lines.Filter.Ascending()));
+        Host.Close();
+    end;
+}
+
+codeunit 79807 "NB SL Reopened"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Close();
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
 codeunit 79803 "NB SL Assert Equals"
 {
     Subtype = Test;
@@ -523,7 +629,8 @@ codeunit 79803 "NB SL Assert Equals"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 9] = [
+const AFTER_SERVED: [&str; 10] = [
+    "NB SL Ascending Read",
     "NB SL Read Unmoved",
     "NB SL Read Other Column",
     "NB SL Ascending True",
@@ -639,6 +746,37 @@ fn an_order_the_probe_did_not_set_is_refused() {
 #[test]
 fn a_filter_after_a_failed_action_is_refused() {
     assert_refused("NB SL Failed Action");
+}
+
+#[test]
+fn a_clear_of_a_column_the_test_did_not_filter_is_refused() {
+    assert_refused("NB SL Clear Other Column");
+}
+
+#[test]
+fn a_first_filter_on_another_field_is_refused() {
+    assert_refused("NB SL First Filter Other Field");
+}
+
+#[test]
+fn a_first_filter_that_is_no_one_value_is_refused() {
+    assert_refused("NB SL First Filter Cleared");
+}
+
+#[test]
+fn an_order_read_after_a_served_filter_is_refused() {
+    assert_refused("NB SL Ascending Read");
+}
+
+/// The progress starts over with the page (`PageState::forget_pinned_scenario`).
+#[test]
+fn a_filter_after_the_host_reopened_is_served_again() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Reopened");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
+        "{outcomes:?}"
+    );
 }
 
 /// `AssertEquals` reads the value as `Value()` does (the maintainer's round 2 review of PR 11449).

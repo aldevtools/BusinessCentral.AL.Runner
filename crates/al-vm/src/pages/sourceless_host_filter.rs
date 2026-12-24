@@ -1,7 +1,7 @@
 //! A TestPage filter on a part whose host page has no source table (al-runner issue 11239). The gates that compare a filtered
-//! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PR 2587 measures
+//! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656 and 2726 measure
 //! and the runner gives BC's values on runs the ordinary path, under an assumption; every other one is refused. Entry
-//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`).
+//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`).
 
 use super::part_update_left_view::HostStep;
 use super::pinned_shape::TestCall;
@@ -21,10 +21,10 @@ pub(super) fn refuse_sourceless_host_filter() -> Result<(), Signal> {
 impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al:166 "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow,
-    /// :218 the key, :272 the order; corpus PR 2656, NoSrcHostPartFilterRows.al, the row counts):
+    /// :218 the key, :272 the order; corpus PRs 2656 and 2726, NoSrcHostPartFilterRows.al, the row counts):
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
     /// asked from a host action (never one that saves), the test's filter one value on a stored Code field, or
-    /// cleared, the calls on the host and the part those of the cells (`measured_calls`), the host never asking an Update,
+    /// cleared, the calls on the host and the part those of the cells (`ProbeCalls`), the host never asking an Update,
     /// neither page with a page trigger, a control trigger but an action's, an extension, a subscriber, a property
     /// but `SourceTableTemporary`, a control of the part bound to anything but a field, or a control property but
     /// `ApplicationArea` (an action's `Caption` too), and the part's
@@ -94,6 +94,16 @@ impl Session {
         refuse_sourceless_host_filter()
     }
 
+    /// The first filter of the cells: one value on a `measured_column` of part `st` (NoSrcHostPartFilter.al:166).
+    pub(super) fn filtered_a_measured_column(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        matches!(st.borrow().test_filters.as_slice(),
+            [t] if matches!(t.expr, FilterExpr::Eq(_)) && measured_column(&table, t.field))
+    }
+
     /// Whether `control` of part `st` shows the column the cells read: the part's only control of a `measured_column`.
     fn reads_measured_column(&self, st: &St, control: Option<&ControlTarget>) -> Result<bool, Signal> {
         let Some(ControlTarget::Control(read)) = control else {
@@ -127,6 +137,8 @@ impl Session {
                 && r.field_descending == 0
                 && !r.marked_only
                 && r.filters.len() <= 1
+                // A clear takes the test's filter off: one that cleared another column leaves it.
+                && st.borrow().test_filters.len() == r.filters.len()
                 // The filter is the one the test typed, on a stored Code field, not one the part's code wrote.
                 && r.filters.iter().all(|f| {
                     f.group == 0
@@ -136,7 +148,7 @@ impl Session {
                 })
         };
         // Any number of rows, in the part and passing the filter: every count the probes measured (0, 1, 2 and 5 matches, a
-        // cleared filter over 0, 1, 2 and 5 rows) gives the same rule (corpus PR 2656, NoSrcHostPartFilterRows.al).
+        // cleared filter over 0, 1, 2 and 5 rows) gives the same rule (corpus PR 2656, NoSrcHostPartFilterRows.al), a key or order on it too (corpus PR 2726, the same file).
         if !filtered || !self.table_runs_no_trigger(table.object as usize) {
             return Ok(false);
         }

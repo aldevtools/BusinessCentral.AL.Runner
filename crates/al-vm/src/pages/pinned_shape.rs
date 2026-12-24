@@ -25,7 +25,7 @@
 
 use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
-use super::sourceless_host_filter::ProbeCalls;
+use super::sourceless_host_filter::{ProbeCalls, Round};
 use super::*;
 use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
@@ -275,7 +275,8 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
-        let served = root.borrow().sourceless_filter_served;
+        // A closed host opens again: the open starts the progress over.
+        let served = root.borrow().open && root.borrow().sourceless_filter_served;
         if served && let Some(call) = call {
             self.refuse_after_sourceless_host_filter(st, call, control)?;
         }
@@ -568,17 +569,22 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        let pending = root.borrow_mut().probe_call.take();
+        let progress = pending.map(|(on_part, call)| {
+            let next = root.borrow().probe_calls.after(on_part, call, no);
+            match next {
+                _ if result.is_err() => ProbeCalls::Broken,
+                ProbeCalls::Filtered(Round::First) if !self.filtered_a_measured_column(st) => ProbeCalls::Broken,
+                next => next,
+            }
+        });
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        let no = matches!(result, Ok(Value::Boolean(false)));
-        if let Some((on_part, call)) = r.probe_call.take() {
-            r.probe_calls = if result.is_err() {
-                ProbeCalls::Broken
-            } else {
-                r.probe_calls.after(on_part, call, no)
-            };
+        if let Some(progress) = progress {
+            r.probe_calls = progress;
         }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         r.tree_call_set.ended(method.method(), no || result.is_err());

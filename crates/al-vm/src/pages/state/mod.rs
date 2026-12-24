@@ -1750,6 +1750,10 @@ impl PageState {
         self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.sourceless_filter_served = false;
+        self.probe_calls = Default::default();
+        self.probe_call = None;
+        self.saving_update_asked = false;
         self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;

@@ -413,6 +413,7 @@ codeunit 79767 "NB SL No Match"
         Host.Build.Invoke();
         Host.Lines.Filter.SetFilter("Component No.", 'BELL');
         Assert.IsFalse(Host.Lines.First(), 'First BELL');
+        Assert.IsFalse(Host.Lines.Next(), 'Next');
         Host.Close();
     end;
 }
@@ -489,8 +490,72 @@ codeunit 79771 "NB SL Forty Rows"
         repeat
             Shown += 1;
         until not Host.Lines.Next();
-        // The forty rows and one blank row, as after two and five rows (corpus PR 2656).
+        // The forty rows and one blank row, as after two and five rows (corpus PR 2726).
         Assert.AreEqual(41, Shown, 'rows shown');
+        Host.Close();
+    end;
+}
+
+codeunit 79772 "NB SL Key"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A cleared filter, then the key or order, walked until No (corpus PR 2726).
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Two Match Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Assert.IsTrue(Host.Lines.First(), 'row 1');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value 1');
+        Assert.IsTrue(Host.Lines.Next(), 'row 2');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value 2');
+        Assert.IsTrue(Host.Lines.Next(), 'row 3');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value 3');
+        Assert.IsTrue(Host.Lines.Next(), 'blank row');
+        Assert.AreEqual('', Host.Lines.ComponentNo.Value(), 'blank value');
+        Assert.IsFalse(Host.Lines.Next(), 'end');
+        Host.Close();
+    end;
+}
+
+codeunit 79773 "NB SL Order"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    // A cleared filter, then the key or order, walked until No (corpus PR 2726).
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Two Match Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Host.Lines.First(), 'First SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.Ascending(false);
+        Assert.IsTrue(Host.Lines.First(), 'row 1');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value 1');
+        Assert.IsTrue(Host.Lines.Next(), 'row 2');
+        Assert.AreEqual('SADDLE', Host.Lines.ComponentNo.Value(), 'value 2');
+        Assert.IsTrue(Host.Lines.Next(), 'row 3');
+        Assert.AreEqual('WHEEL', Host.Lines.ComponentNo.Value(), 'value 3');
+        Assert.IsTrue(Host.Lines.Next(), 'blank row');
+        Assert.AreEqual('', Host.Lines.ComponentNo.Value(), 'blank value');
+        Assert.IsFalse(Host.Lines.Next(), 'end');
         Host.Close();
     end;
 }
