@@ -254,7 +254,8 @@ impl Session {
 
     /// Past the first group arm: the links, part types and row states measured under a group that says false (no host
     /// record, no part row, the blank new line), so those rows are not read here (PartUnderGroupNeighbours.al `Lnk_*`,
-    /// `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588). Which part control each host and link takes
+    /// `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588), each under one group with a literal. Which part
+    /// control each host and link takes
     /// is `group_cell`. Never a host `CurrPage.Editable(false)` locked, a part an extension adds, or another link.
     fn group_over_other_link_measured(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
         let h = pc.host.borrow();
@@ -270,10 +271,25 @@ impl Session {
             && !pc.sorted_view
             && !pc.new_record
             && pc.host.borrow().cursor != Cursor::None;
-        if locked || pc.extension || (pc.filter_view && !filter_view_cell) {
+        // Only the `filter(..)` view cells have a group expression or nested groups (corpus PR 2652), and no cell has these
+        // links after a Page variable's `Run` without `SetRecord`.
+        let run_only = pc.host.borrow().trapped_run == Some(PageRunCall::VariableRunOnly);
+        let other_cells = !pc.filter_view && self.one_literal_group(pc, editable) && !run_only;
+        if locked || pc.extension || !(other_cells || filter_view_cell) {
             return Ok(false);
         }
         self.group_cell(pc, editable, opened)
+    }
+
+    /// Whether the only group of the host around the part control says the asked property as a literal.
+    fn one_literal_group(&self, pc: &PartControl, editable: bool) -> bool {
+        let asked = if editable { "editable" } else { "enabled" };
+        let engine = self.engine();
+        let controls = &page_of(&engine, &pc.host).controls;
+        let groups: Vec<_> = std::iter::successors(controls[pc.idx].parent, |&p| controls[p].parent)
+            .filter(|&p| controls[p].kind == ir::ControlKind::Group)
+            .collect();
+        matches!(groups[..], [g] if matches!(controls[g].prop(asked), Some(ir::PropVal::Lit(_))))
     }
 
     /// The host, link and part control a cell has together under a false group; no cell crosses them otherwise.
@@ -296,7 +312,7 @@ impl Session {
             // Every route: no property, or the read property's literal true on a const link.
             (true, _, true, Link::Const) => plain || own_literal,
             // Every route without a property; OpenEdit and OpenView with one, on a ListPart.
-            (true, _, true, Link::Field) => plain || (opened && pc.list_part && (literal || expression)),
+            (true, _, true, Link::Field) => plain || (opened && pc.list_part && literal),
             (true, _, true, Link::FieldWithView) => plain,
             (true, _, false, Link::Const) => opened && plain,
             (true, _, false, Link::None) => opened && pc.list_part && (plain || expression),

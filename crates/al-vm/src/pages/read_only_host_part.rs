@@ -21,9 +21,9 @@
 //!   `RunRecordTrapRoSrc`), its `RunModal` with a handler (`VarRunModalRo*`), and OpenEdit then the View action
 //!   (`ViewActionRo*`);
 //! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
-//!   opened with OpenEdit and shows none (`NoRowRoSrc`); the test's calls on it are reads of the page and its controls,
-//!   the View action, and after OpenEdit `Next`, `GoToKey` and a filter (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
-//!   `FilteredRoSrc`);
+//!   opened with OpenEdit and shows none (`NoRowRoSrc`); the test's calls on it are `Value()` and `Editable()` reads,
+//!   the View action, and after OpenEdit `Visible()`, `Enabled()`, `Caption()`, `Next`, `GoToKey` and a filter
+//!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
@@ -47,7 +47,7 @@
 //! (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), so the pass stays clean.
 //!
 //! Not served (main's path), as no cell measures them under a read-only host: the Edit action, the View action after
-//! another open, a host on no row or moved by another route, a Document or ListPlus host (measured only
+//! another open, a host on no row after another open or moved by another route, a Document or ListPlus host (measured only
 //! over a table, by OpenEdit and OpenView, with a linked part: `*_RoDocHost`, `*_RoPlusHost`), a part of a part, a page
 //! extension of host or part, a control bound to another expression, any other property or value of the pages, the part
 //! control, the field control or a group around them (a literal Visible, a property expression that is false, a
@@ -192,8 +192,9 @@ impl Session {
         let calls = &h.tree_call_set;
         let moved = calls.page_any(moves_host);
         let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (h.test_open_edit() && !moved);
+        let edit = h.test_open_edit();
         stands
-            && (!moved || h.test_open_edit())
+            && (!moved || edit)
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -201,15 +202,16 @@ impl Session {
                     || matches!(
                         c,
                         TestCall::Read
-                            | TestCall::Page(PageMethod::Value | PageMethod::Editable | PageMethod::Filter)
-                            | TestCall::Other(
-                                PageMethod::Value
-                                    | PageMethod::Editable
-                                    | PageMethod::Visible
-                                    | PageMethod::Enabled
-                                    | PageMethod::Caption
-                            )
+                            | TestCall::Page(PageMethod::Value | PageMethod::Editable)
+                            | TestCall::Other(PageMethod::Value | PageMethod::Editable)
                     )
+                    // `HostReadsRo*` has these after OpenEdit only.
+                    || edit
+                        && matches!(
+                            c,
+                            TestCall::Page(PageMethod::Filter)
+                                | TestCall::Other(PageMethod::Visible | PageMethod::Enabled | PageMethod::Caption)
+                        )
             })
             // The one action the cells invoke is the built-in View, which switches the mode.
             && (!calls.page_any(takes_view_action)
