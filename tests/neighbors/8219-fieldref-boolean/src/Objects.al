@@ -22,6 +22,10 @@ table 50100 "FRB Row"
         field(12; Captioned; Option) { OptionMembers = A,B; OptionCaption = 'Alpha,Beta'; }
         field(13; BlankFirst; Option) { OptionMembers = " ",B; }
         field(14; OneMember; Option) { OptionMembers = A; }
+        field(20; TwoMembers; Option) { OptionMembers = A,B; }
+        field(21; SixMembers; Option) { OptionMembers = A,B,C,D,E,F; }
+        field(22; BlankSecond; Option) { OptionMembers = A," ",C; }
+        field(23; BlankLast; Option) { OptionMembers = A,B," "; }
         field(15; Total; Integer) { FieldClass = FlowField; CalcFormula = count("FRB Row"); }
         field(16; Flag; Boolean) { }
         field(17; SecondKey; Integer) { }

@@ -9,14 +9,14 @@ FRB Filter Tests::Range_LiteralTrue_Opt	PINNED corpus:"LT FRC More Tests"/BoolTr
 FRB Filter Tests::Filter_LiteralTrue_Opt	PINNED corpus:"LT FRC More Tests"/BoolTrue_Opt
 FRB Filter Tests::Range_False_FindsTheRow	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
 FRB Filter Tests::Range_True_Opt_FindsTheRow	PINNED corpus:"LT FRC More Tests"/BoolTrue_Opt
-FRB Filter Tests::Range_PrimaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
-FRB Filter Tests::Range_SecondaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Filter Tests::Range_PrimaryKeyField	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoPrimaryKeyInteger)
+FRB Filter Tests::Range_SecondaryKeyField	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoSecondaryKeyInteger)
 FRB Filter Tests::Range_ReplacesAFilter	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
 FRB Filter Tests::Range_RecordFieldValue	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
 FRB Filter Tests::Range_RecordRefOfARecord	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
-FRB Filter Tests::Range_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G
-FRB Filter Tests::Range_Guid_NoTrap	PINNED corpus:"LT FRC More Tests"/BoolTrue_G
-FRB Filter Tests::Range_Date_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_D
+FRB Filter Tests::Range_Guid_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_AssertError)
+FRB Filter Tests::Range_Guid_NoTrap	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_CodeunitRun)
+FRB Filter Tests::Range_Date_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoDate_AssertError)
 FRB Write Tests::Assign_False_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
 FRB Write Tests::Validate_False_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
 FRB Write Tests::Assign_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
@@ -29,9 +29,56 @@ FRB Write Tests::ValueCall_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/Bool
 FRB Write Tests::ValidateAssign_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
 FRB Write Tests::Assign_OverAValue	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
 FRB Write Tests::Validate_RunsOnValidate	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
-FRB Write Tests::Assign_SecondaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
-FRB Main Filter Tests::Filter_Date_True_AssertError	PINNED corpus:"LT FRC More Tests"/BoolTrue_D
-FRB Main Write Tests::Assign_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
-FRB Main Write Tests::Validate_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
-FRB Main Write Tests::Assign_Guid_AssertErrorBlock	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
-FRB Main Write Tests::Assign_Guid_NoTrap	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Write Tests::Assign_SecondaryKeyField	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoSecondaryKeyInteger)
+FRB Main Filter Tests::Filter_Date_True_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoDate_AssertError)
+FRB Main Write Tests::Assign_Guid_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_AssertError)
+FRB Main Write Tests::Validate_Guid_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_AssertError)
+FRB Main Write Tests::Assign_Guid_AssertErrorBlock	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_AssertErrorBlock)
+FRB Main Write Tests::Assign_Guid_NoTrap	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoGuid_CodeunitRun)
+FRB Main Write Tests::Assign_Date_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoDate_AssertError)
+FRB Main Write Tests::Validate_Date_AssertError	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoDate_AssertError)
+FRB Main Write Tests::Assign_Guid_KeepsTheOldValue	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_AfterTheError_Guid_AssertError_EarlierContent)
+FRB Shape Tests::Assign_True_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Validate_True_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Assign_True_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Validate_True_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Assign_True_BlankFirst	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankFirst)
+FRB Shape Tests::Validate_True_BlankFirst	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankFirst)
+FRB Shape Tests::Assign_True_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Validate_True_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Assign_Guid_UsedTry	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Shape Tests::Assign_Guid_UsedTry_EarlierValue	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_AfterTheError_Guid_TryFunction_EarlierContent)
+FRB Shape Tests::Validate_Guid_UsedTry	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Shape Tests::Validate_Guid_UsedTry_EarlierValue	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_AfterTheError_Guid_TryFunction_EarlierContent)
+FRB Shape Tests::Range_False_OneMember	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionOne)
+FRB Shape Tests::Filter_False_OneMember	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionOne)
+FRB Shape Tests::Range_False_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Filter_False_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Range_True_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Filter_True_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Range_False_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Filter_False_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Range_True_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Filter_True_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Range_True_BlankFirst	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankFirst)
+FRB Shape Tests::Filter_True_BlankFirst	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankFirst)
+FRB Shape Tests::Range_False_BlankSecond	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankSecond)
+FRB Shape Tests::Filter_False_BlankSecond	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankSecond)
+FRB Shape Tests::Range_False_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Filter_False_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Range_True_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Filter_True_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Assign_False_OneMember	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionOne)
+FRB Shape Tests::Validate_False_OneMember	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionOne)
+FRB Shape Tests::Assign_False_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Validate_False_TwoMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionTwo)
+FRB Shape Tests::Assign_False_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Validate_False_SixMembers	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionMany)
+FRB Shape Tests::Assign_False_BlankSecond	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankSecond)
+FRB Shape Tests::Validate_False_BlankSecond	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankSecond)
+FRB Shape Tests::Assign_False_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Validate_False_BlankLast	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionBlankLater)
+FRB Shape Tests::Range_Guid_UsedTry	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G
+FRB Shape Tests::Range_Guid_UsedTry_EarlierFilter	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_AfterTheError_Guid_TryFunction_EarlierContent)
+FRB Shape Tests::Filter_Guid_UsedTry	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G
+FRB Shape Tests::Filter_Guid_UsedTry_EarlierFilter	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_AfterTheError_Guid_TryFunction_EarlierContent)

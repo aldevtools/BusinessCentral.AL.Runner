@@ -18,9 +18,7 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::fieldref_variant_cells::{
-    guid_value_error, nav_of, temporal_value_error, text_evaluate_error, typed_boolean_into_field,
-};
+use al_builtins::fieldref_variant_cells::{guid_value_error, nav_of, temporal_value_error, text_evaluate_error};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
 use rust_decimal::Decimal;
@@ -481,9 +479,10 @@ fn guid_text_row(at: CellAt) -> Option<&'static GuidTextRow> {
 
 /// `FieldRef.SetRange(X)` and `FieldRef.SetFilter('%1', X)` with one typed value, the routes r and f of
 /// corpus:"LT FRC Probe"/TryBool. A literal takes the same id as a variable; that BC converts both alike is measured on a Code
-/// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod). The errors are
-/// measured in a TryFunction; without one the same error is raised. The company is no fact, as for the other pairs here: the
-/// filter depends on the field's type alone.
+/// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod). What no pinned
+/// cell measures of the field, the frame and the earlier filter runs through an assumption
+/// (`Session::assume_typed_boolean`). The company is no fact, as for the other pairs here: the filter depends on the field's type
+/// alone.
 fn typed_boolean_call(at: CellAt) -> bool {
     matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
         && at.written == Some(Written::Typed)
@@ -615,10 +614,11 @@ impl Session {
                 && measured_call(at, &f.ty, state(), pair)
         };
         for v in values.iter_mut() {
-            // Pinned, so without an assumption. A Boolean in any other shape goes on below, as before.
+            // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
             {
+                self.assume_typed_boolean(rec, &t, pos, converted.is_err());
                 *v = converted?;
                 continue;
             }
@@ -671,15 +671,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// What a Boolean written as such gives in the field at `pos` of `t` (`typed_boolean_into_field`, which names the pins);
-    /// `None` for another value or type, and for an Option field no cell has ([`Session::boolean_member_measured`]).
-    fn typed_boolean_cell(&self, v: &Value, t: &al_data::TableDef, pos: usize) -> Option<Result<Value, Signal>> {
-        let Value::Boolean(b) = v else { return None };
-        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        self.boolean_member_measured(t, pos, *b)
-            .then(|| typed_boolean_into_field(*b, &t.fields[pos].ty, from28))?
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe

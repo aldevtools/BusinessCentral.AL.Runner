@@ -533,6 +533,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: Dialogs in a clientless session.
+- `typed_boolean.rs`: A Boolean given to a FieldRef of another type. Entry: `typed_boolean_write`.
 - `variant_copy.rs`: Temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).

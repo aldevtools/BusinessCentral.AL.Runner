@@ -1,0 +1,11 @@
+FieldRefTypedBooleanShapes => {
+    id: "fieldref-typed-boolean-shapes",
+    assumed: "On every supported BC major, in an en-US session, a Boolean through a FieldRef into a field of another type gives in these shapes what corpus:\"LT FRC Bool Date Tests\" and corpus:\"LT FRC More Tests\" pin for a field outside any key, the Option A,B,C and a TryFunction whose result is used: the field is in a key; the Option field has another number of members than three, or a blank one, and the member of the ordinal exists and is not blank; the call raises an error in another frame than the body of a TryFunction whose result is used, or while the field holds an earlier filter or value, which it then keeps.",
+    tests: "Corpus PR https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2718 (open, not yet pinned), datatypes/fieldref/setrange/RECFrBoolShapes.Codeunit.al: codeunit 63342 (FieldRef_Boolean_IntoOption*, FieldRef_Boolean_IntoSecondaryKey*, FieldRef_Boolean_IntoPrimaryKeyInteger) and codeunit 63343 (FieldRef_Boolean_IntoDate_*, FieldRef_Boolean_IntoGuid_*, FieldRef_Boolean_AfterTheError_*), each through FieldRef.SetRange(X), FieldRef.SetFilter('%1', X), FieldRef.Value := X and FieldRef.Validate(X) with false and true. All 110 tests pass on a local Business Central 27.5.54899.60456 and 28.5.54976.60484.",
+    probe: "Pin corpus PR 2718 with the next corpus bump. Measured there and still refused: an Option field with captions, or whose member of the ordinal is blank or missing; a Time, DateTime, Duration or Enum field; a primary key field through Value and Validate; a FieldRef of KeyRef.FieldIndex; a temporary record; filter group 2; a value of Value and Validate written as a literal, in parentheses, as an expression, a global, a record field, a function result, an array element or a var parameter; and a receiver of Value and Validate that is RR.Field(n), a by-value parameter or a global. (true into a Decimal field, and a Date, Time or Guid field in some of these shapes, keep the earlier conversion.) Not measured: another session language, a FlowField, a FlowFilter, a field of a table extension.",
+    awaiting: Awaiting {
+        issues: &[8219],
+        cases: &[r#"corpus-pr2718:"REC FrBool Fields Tests""#, r#"corpus-pr2718:"REC FrBool Frames Tests""#],
+        since: "2026-12-24",
+    },
+}
