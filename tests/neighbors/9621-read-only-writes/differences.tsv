@@ -7,5 +7,5 @@ NB RO Tests::Browse_ModifyAll	ASSUMED transaction-type-read-only-writes (pinned 
 NB RO Tests::Report_DeleteAllNoRows	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
 NB RO Tests::HelperProcedure	ASSUMED transaction-type-read-only-writes (pinned since: corpus "TxS Set After Call", TxS16 to TxS34; the entry waits for two other probes)
 NB RO Tests::SetAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS09_UpdateWrite_SetBrowse_NoEffect
-NB RO Tests::SetAfterUpdateModify	PINNED corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect a write starts the transaction whatever its kind
+NB RO Tests::SetNoLocksAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect
 NB RO Tests::SetSameAfterBrowseRead	PINNED corpus:"TxS Set After Call"/TxS14_BrowseRead_SetBrowse_NoEffect

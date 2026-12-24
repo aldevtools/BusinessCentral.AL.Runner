@@ -182,7 +182,9 @@ impl Session {
 
     /// A set to `new` once the transaction may have started: after a database call, or at the start of a codeunit's first
     /// test method (`OpenTx::runner_tx`). Pinned by corpus:"TxS Set After Call", TxS01 to TxS15
-    /// (the cases named at each arm):
+    /// (the cases named at each arm). They write with an Insert and read with a FindFirst; every other kind of write and read is
+    /// carried over from them, as before those cases were pinned (a DeleteAll of no row starts the transaction too,
+    /// corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows):
     /// - a set to the type the transaction has has no effect;
     /// - after a write: at UpdateNoLocks a set to Update or Snapshot raises DB:CannotChangeTransactionType and a set to
     ///   Browse or Report has no effect; at Update no set has an effect;

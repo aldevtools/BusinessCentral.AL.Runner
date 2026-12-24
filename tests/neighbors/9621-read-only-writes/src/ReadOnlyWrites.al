@@ -342,7 +342,7 @@ codeunit 77215 "NB RO Tests"
     end;
 
     [Test]
-    procedure SetAfterUpdateModify()
+    procedure SetNoLocksAfterUpdateInsert()
     var
         Row: Record "NB RO Plain";
     begin
@@ -353,8 +353,8 @@ codeunit 77215 "NB RO Tests"
         Row.Insert();
         Commit();
         CurrentTransactionType(TransactionType::Update);
-        Row.Note := 'x';
-        Row.Modify();
+        Row.Id := 2;
+        Row.Insert();
         CurrentTransactionType(TransactionType::UpdateNoLocks);
         if CurrentTransactionType() <> TransactionType::Update then
             Error('the type is %1', CurrentTransactionType());
@@ -373,7 +373,7 @@ codeunit 77215 "NB RO Tests"
         Row.Insert();
         Commit();
         CurrentTransactionType(TransactionType::Browse);
-        Row.Get(1);
+        Row.FindFirst();
         CurrentTransactionType(TransactionType::Browse);
         if CurrentTransactionType() <> TransactionType::Browse then
             Error('the type is %1', CurrentTransactionType());

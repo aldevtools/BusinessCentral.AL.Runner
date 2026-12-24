@@ -1,7 +1,7 @@
-//! What `CurrentTransactionType(X)` does once the transaction has started, and a write at a type that does not write: the
-//! open probe of the review of al-runner pull request 8607 (record/TxTypeSetAfterCall.al and
-//! session-system/TxTypeFirstTestMethod.al, copied to fixtures/outside-fb/TxTypeSetAfterCallProbe.al and
-//! TxTypeFirstTestProbe.al). Every test passes; the cells no corpus case pins carry the mark of the open probe.
+//! What `CurrentTransactionType(X)` does once the transaction has started, and a write at a type that does not write.
+//! fixtures/outside-fb/TxTypeSetAfterCallProbe.al is a copy of the pinned corpus:"TxS Set After Call"; only its cells of a write at
+//! a type that does not write are flagged, through `transaction-type-read-only-writes`. TxTypeFirstTestProbe.al is a copy of
+//! session-system/TxTypeFirstTestMethod.al; its sets after a rollback are flagged.
 
 use al_sema::workspace::AppKind;
 use al_testrun::Outcome;
