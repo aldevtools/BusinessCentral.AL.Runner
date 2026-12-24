@@ -74,13 +74,6 @@ codeunit 80410 "RX AFP Tests"
     end;
 
     [Test]
-    procedure OtherTypes_Xml_EveryTypeButZeroCalls()
-    begin
-        Save(Report::"RX AFP Other Types", ReportFormat::Xml, 1);
-        Assert.AreEqual('rec1;fmtType3;fmtType6;fmtType7;fmtType8;fmtType9;fmtType12;fmtType99;fmtType50000;', Log.Get(), 'calls');
-    end;
-
-    [Test]
     procedure Values_Xml_OnlyADecimalValueCalls()
     begin
         // CLAIM: the value decides, not the type of the expression: `Yes ? 1 : 2.5` gives an Integer value here and has no call.
@@ -139,6 +132,13 @@ codeunit 80410 "RX AFP Tests"
     begin
         SaveFails(Report::"RX AFP Long", '', 'The SourceExpr for report control ''Amount'' is not valid. The following error occurred: The length of the string is 100, but it must be less than or equal to 80 characters. Value: ' + PadStr('E', 100, 'E'));
         Assert.AreEqual('rec1;fmtAmount;', Log.Get(), 'order');
+    end;
+
+    [Test]
+    procedure OtherTypes_Xml_EveryTypeButZeroCalls()
+    begin
+        Save(Report::"RX AFP Other Types", ReportFormat::Xml, 1);
+        Assert.AreEqual('rec1;fmtType3;fmtType6;fmtType7;fmtType8;fmtType9;fmtType12;fmtType99;fmtType50000;', Log.Get(), 'calls');
     end;
 
     local procedure SaveFails(ReportId: Integer; FailAt: Text; Expected: Text)
