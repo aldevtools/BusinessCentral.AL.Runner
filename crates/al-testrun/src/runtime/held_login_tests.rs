@@ -8,6 +8,7 @@ use super::held_login::{
 };
 use super::*;
 use crate::install::CompanyOpenWrites;
+use al_builtins::assumptions::{Assumption, HitBits};
 
 const SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
@@ -273,7 +274,6 @@ const MARKS_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integ
 /// The marks `held_marks` moves into `HeldMarks`, and which tests of codeunit T carry them while they run, in a session
 /// that is (`own`) or is not the one runner 130450 runs its codeunits in, once `carried_marks` set the session up.
 fn marked_tests(own: bool) -> Vec<(String, bool)> {
-    use al_builtins::assumptions::{Assumption, HitBits};
     let (l, engine) = super::tests::engine_for(MARKS_SRC);
     let held = held(&l);
     let hits = HitBits::EMPTY
@@ -333,7 +333,6 @@ fn only_the_runner_session_marks_a_test_that_reads_its_identity_while_it_runs() 
 // with an instance that carries another mark keeps the marks for every test.
 #[test]
 fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
-    use al_builtins::assumptions::{Assumption, HitBits};
     let (l, engine) = super::tests::engine_for(MARKS_SRC);
     let mut session = Session::new(engine.clone());
     let t = object(&l, "T");
@@ -382,7 +381,6 @@ fn a_read_of_a_single_the_session_held_marks_the_held_entries() {
 #[test]
 fn a_session_that_ran_its_own_login_marks_no_single_and_one_not_compared_marks_every_one() {
     use super::held_login::AgainstFresh::{NotCompared, OwnLogin};
-    use al_builtins::assumptions::{Assumption, HitBits};
     let (l, _) = super::tests::engine_for(MARKS_SRC);
     let held = held(&l);
     let hits = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
@@ -399,7 +397,6 @@ fn a_session_that_ran_its_own_login_marks_no_single_and_one_not_compared_marks_e
 #[test]
 fn without_a_noted_held_login_the_session_keeps_its_marks() {
     use super::held_login::AgainstFresh::NotCompared;
-    use al_builtins::assumptions::{Assumption, HitBits};
     let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
     let mut wrote = CompanyOpenWrites::default();
     assert_eq!(
@@ -420,47 +417,76 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     assert!(wrote.held_marks.is_none());
 }
 
-// The held login's state is measured for a later hub codeunit under Disabled or Codeunit isolation
-// (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit whose
-// state a login of its own would leave otherwise carries nothing (a Global Triggers subscriber that counts its asks marked every
-// test that writes a row), and no second login runs to compare with. Only a table a Disabled codeunit changed marks its readers.
+/// What a hub codeunit (`later`: one of `hub-login-later-runners`) marks after the held login, whose session is as the
+/// procedure `kept` of `Calls` left it and a login of its own as `fresh` leaves it, with the login tables `changed`: the marks
+/// of every test, and those of a test that touches one of the tables or reads one of the singles.
+type HeldMarked = Option<(
+    HitBits,
+    std::collections::BTreeSet<u32>,
+    Option<std::collections::BTreeSet<usize>>,
+)>;
+fn held_marked(later: bool, changed: &[u32], kept: &str, fresh: &str) -> (HitBits, HeldMarked) {
+    use super::held_login::{against_fresh, held_against, held_marks, later_runner_marks};
+    let (l, engine) = super::tests::engine_for(STATE_SRC);
+    let (held, calls) = (held(&l), object(&l, "Calls"));
+    let after = |call: &str| {
+        let mut s = Session::new(engine.clone());
+        let at = (l.program.objects[calls].routines.iter()).position(|r| r.name == call);
+        let inst = s.instance(calls);
+        assert!(s.call(calls, at.expect(call), inst, Vec::new()).is_ok(), "{call}");
+        s
+    };
+    let mut wrote = CompanyOpenWrites::default();
+    let again = Some((after(fresh), CompanyOpenWrites::default()));
+    let against = against_fresh(&mut after(kept), &held, &wrote, again, later);
+    let (against, hits) = held_against(later, changed.iter().copied().collect(), HitBits::EMPTY, against);
+    let isolation = match later {
+        true => TestIsolation::Function,
+        false => TestIsolation::Codeunit,
+    };
+    let hits = later_runner_marks(true, true, isolation, hits);
+    let every = held_marks(Some(&held), false, hits, &mut wrote, against);
+    (every, wrote.held_marks.map(|m| (m.marks, m.tables, m.singles)))
+}
+
+const STATE_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50102 Memo { SingleInstance = true; var N: Integer; procedure Add() begin N += 1; end; }
+    codeunit 50103 Calls { procedure Nothing() begin end;
+        procedure SetsMemo() var M: Codeunit Memo; begin M.Add(); end;
+        procedure SetsWorkDate() begin WorkDate(20300102D); end;
+        procedure SetsLanguage() begin GlobalLanguage(1031); end; }";
+
+// The rows of the held login and its SingleInstance state are pinned for a later hub codeunit under Disabled or Codeunit
+// isolation (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit
+// whose state a login of its own would leave otherwise carries nothing (a Global Triggers subscriber that counts its asks marked
+// every test that writes a row). Only a table a Disabled codeunit changed marks its readers.
 #[test]
 fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_table() {
-    use super::held_login::{AgainstFresh, held_against, held_marks};
-    use al_builtins::assumptions::{Assumption, HitBits};
-    let (l, _) = super::tests::engine_for(MARKS_SRC);
-    let (held, row, memo) = (held(&l), object(&l, "Login Row") as u32, object(&l, "Memo"));
-    let differs = || AgainstFresh::Differs {
-        tables: [row].into(),
-        singles: [memo].into(),
-        setups: Default::default(),
-    };
-    let run = |later: bool, changed: std::collections::BTreeSet<u32>| {
-        let mut wrote = CompanyOpenWrites::default();
-        let (against, hits) = held_against(later, changed, HitBits::EMPTY, differs);
-        let hits = match later {
-            true => hits.with(Assumption::HubLoginLaterRunners),
-            false => hits,
-        };
-        assert_eq!(
-            held_marks(Some(&held), false, hits, &mut wrote, against),
-            HitBits::EMPTY
-        );
-        wrote.held_marks.map(|m| (m.marks, m.tables, m.singles))
-    };
-    assert_eq!(run(false, Default::default()), None);
+    let (l, _) = super::tests::engine_for(STATE_SRC);
+    let (row, memo) = (object(&l, "Login Row") as u32, object(&l, "Memo"));
+    assert_eq!(held_marked(false, &[], "SetsMemo", "Nothing"), (HitBits::EMPTY, None));
     let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
     assert_eq!(
-        run(false, [row].into()),
-        Some((once, [row].into(), Some(Default::default())))
+        held_marked(false, &[row], "SetsMemo", "Nothing"),
+        (HitBits::EMPTY, Some((once, [row].into(), Some(Default::default()))))
     );
     let later = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
-    let memos = Some([memo].into());
     assert_eq!(
-        run(true, Default::default()),
-        Some((later, [row].into(), memos.clone()))
+        held_marked(true, &[row], "SetsMemo", "Nothing"),
+        (HitBits::EMPTY, Some((later, [row].into(), Some([memo].into()))))
     );
-    assert_eq!(run(true, [row + 1].into()), Some((later, [row, row + 1].into(), memos)));
+}
+
+// No test measured the rest of the session state across the held login (WorkDate, the session language): where a login of the
+// codeunit's own leaves another one, every test keeps the mark.
+#[test]
+fn a_hub_codeunit_with_the_held_image_keeps_the_mark_of_state_no_test_measured() {
+    let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    for call in ["SetsWorkDate", "SetsLanguage"] {
+        assert_eq!(held_marked(false, &[], call, call), (HitBits::EMPTY, None), "{call}");
+        assert_eq!(held_marked(false, &[], "Nothing", call), (once, None), "{call}");
+        assert_eq!(held_marked(false, &[], call, "Nothing"), (once, None), "{call}");
+    }
 }
 
 // Compared with a fresh login (runner issue 10078): only the tables and singles that differ mark a test; where it is not
@@ -468,7 +494,6 @@ fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_
 #[test]
 fn against_a_fresh_login_only_what_differs_marks() {
     use super::held_login::AgainstFresh;
-    use al_builtins::assumptions::{Assumption, HitBits};
     let (l, _) = super::tests::engine_for(MARKS_SRC);
     let held = held(&l);
     let hits = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
@@ -494,7 +519,6 @@ fn against_a_fresh_login_only_what_differs_marks() {
 // A single the compare left out (`HeldMarks::singles`) marks no read of its globals.
 #[test]
 fn a_single_that_a_fresh_login_sets_alike_marks_no_read() {
-    use al_builtins::assumptions::{Assumption, HitBits};
     let (l, engine) = super::tests::engine_for(MARKS_SRC);
     let mut session = Session::new(engine.clone());
     let t = object(&l, "T");

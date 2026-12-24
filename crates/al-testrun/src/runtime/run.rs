@@ -272,9 +272,9 @@ fn open_company(
                     false => login_changed_tables(&shared, isolation, session),
                 };
                 let later = held_login::later_runner(scratch.hub_leg, isolation);
-                (against, *hits) = held_login::held_against(later, changed, *hits, || {
-                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal)
-                });
+                let fresh =
+                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
+                (against, *hits) = held_login::held_against(later, changed, *hits, fresh);
             }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
@@ -343,7 +343,8 @@ fn against_fresh_login(
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let data = session.capture_baseline();
     let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let against = held_login::against_fresh(session, held, wrote, fresh);
+    let later = held_login::later_runner(scratch.hub_leg, start.steps.isolation);
+    let against = held_login::against_fresh(session, held, wrote, fresh, later);
     al_builtins::assumptions::clear_hits();
     al_builtins::assumptions::add_hit_bits(marks);
     follows.put_back();

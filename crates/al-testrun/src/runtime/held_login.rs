@@ -126,34 +126,24 @@ pub(super) fn login_changed_tables(
         .collect()
 }
 
-/// Of what the held login left in a session that took it from its image ([`thaw_held`]), what marks a test that sees it,
-/// and the session's marks `hits` with the entry of it. On the hub under Disabled or Codeunit isolation that login's
-/// state is measured, so none of it marks: no second login and its rows as the codeunits before left them
-/// (LgnDisabledLoginWrites.al:377, :404, :471, :546, :612, :636), the SingleInstance state it set
-/// (LgnHeldLoginRunners.al:452), which lasts for the session as what the login's Global Triggers asks counted there does
-/// (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft). Only the tables `changed`
-/// ([`login_changed_tables`]) mark, with `hub-disabled-login-once`. The codeunits of `hub-login-later-runners`
-/// ([`later_runner`]) compare with a login of their own (`fresh`), and `changed` counts as differing.
+/// What marks a test that sees what the held login left in a session that took it from its image ([`thaw_held`]): `fresh`
+/// ([`against_fresh`]) and the tables `changed` ([`login_changed_tables`]), and the session's marks `hits` with
+/// `hub-disabled-login-once` where that is something. The codeunits of `hub-login-later-runners` ([`later_runner`]) carry
+/// that entry in place of it ([`later_runner_marks`]).
 pub(super) fn held_against(
     later_runner: bool,
     changed: std::collections::BTreeSet<u32>,
     hits: al_builtins::assumptions::HitBits,
-    fresh: impl FnOnce() -> AgainstFresh,
+    fresh: AgainstFresh,
 ) -> (AgainstFresh, al_builtins::assumptions::HitBits) {
-    let once = al_builtins::assumptions::Assumption::HubDisabledLoginOnce;
-    if later_runner {
-        return (fresh().with_tables(changed), hits);
+    let against = fresh.with_tables(changed);
+    match !later_runner && against.marks_a_test() {
+        true => (
+            against,
+            hits.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
+        ),
+        false => (against, hits),
     }
-    let hits = match changed.is_empty() {
-        true => hits,
-        false => hits.with(once),
-    };
-    let against = AgainstFresh::Differs {
-        tables: changed,
-        singles: Default::default(),
-        setups: Default::default(),
-    };
-    (against, hits)
 }
 
 /// The tables the run's one held login wrote (`held`, the session's), empty without one: the tables of the login rows
@@ -321,21 +311,54 @@ impl AgainstFresh {
         }
         self
     }
+
+    /// Whether a test can see a difference, or it is not known that none can.
+    fn marks_a_test(&self) -> bool {
+        match self {
+            AgainstFresh::Differs {
+                tables,
+                singles,
+                setups,
+            } => !(tables.is_empty() && singles.is_empty() && setups.is_empty()),
+            _ => true,
+        }
+    }
 }
 
 /// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
 /// same data that ran the login itself, with what it noted (`None`: its login did not end). The tables compared are
 /// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of; the rest of
 /// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
+///
+/// On the hub under Disabled or Codeunit isolation (not a [`later_runner`]) only that rest is compared, as no test measured
+/// it across a held login. What else the held login left is pinned: no second login, and its rows as the codeunits before
+/// left them (LgnDisabledLoginWrites.al:377, :404, :471, :546, :612, :636), the AutoIncrement counters
+/// (AutoIncrementAfterLogin.al:493), the SingleInstance globals it set (LgnHeldLoginRunners.al:452) and those its asks of a
+/// Global Triggers setup changed (LmLoginAskCacheTests.al:289), and the setups it asked, which the session does not ask again
+/// (TableTriggerSetupCalls.al:106, :133).
 pub(super) fn against_fresh(
     session: &mut Session,
     held: &al_vm::HeldLogin,
     wrote: &crate::install::CompanyOpenWrites,
     fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
+    later_runner: bool,
 ) -> AgainstFresh {
     let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
         return AgainstFresh::Whole;
     };
+    // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
+    // difference, or a value with no comparable form, and every test carries the marks.
+    let (here, there) = (session.left_lines_but_singles(), fresh.left_lines_but_singles());
+    if here != there || !here.opaque.is_empty() {
+        return AgainstFresh::Whole;
+    }
+    if !later_runner {
+        return AgainstFresh::Differs {
+            tables: Default::default(),
+            singles: Default::default(),
+            setups: Default::default(),
+        };
+    }
     let mut tables = written(&opened.wrote);
     tables.extend(written(wrote));
     tables.extend(written(&fresh_wrote));
@@ -346,12 +369,6 @@ pub(super) fn against_fresh(
     let (Ok(now), Ok(again)) = digests else {
         return AgainstFresh::Whole;
     };
-    // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
-    // difference, or a value with no comparable form, and every test carries the marks.
-    let (here, there) = (session.left_lines_but_singles(), fresh.left_lines_but_singles());
-    if here != there || !here.opaque.is_empty() {
-        return AgainstFresh::Whole;
-    }
     let (kept, left) = (session.single_states(), fresh.single_states());
     let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
