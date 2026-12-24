@@ -51,6 +51,8 @@ pub(super) struct ValidateStart {
     pub(super) mark: WriteLogMark,
     /// The fields of the record of the page whose control is set (empty without a source table).
     host_row: Vec<Value>,
+    /// The parts whose Visible expression reads false (control, part).
+    hidden: Vec<(usize, St)>,
 }
 
 /// Why one part reads again after the validate.
@@ -248,6 +250,7 @@ impl Session {
         Ok(ValidateStart {
             mark: self.tx.write_log_mark(),
             host_row,
+            hidden: self.parts_shown_as(st, false)?,
         })
     }
 
@@ -567,5 +570,117 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The open parts of `host`, in control order, that a Visible expression shows (`shown`) or hides now, in the shape
+    /// `reads_whole_view` admits.
+    fn parts_shown_as(&mut self, host: &St, shown: bool) -> Result<Vec<(usize, St)>, Signal> {
+        let mut parts: Vec<(usize, St)> = {
+            let h = host.borrow();
+            h.parts.iter().chain(h.hidden_parts.iter()).cloned().collect()
+        };
+        parts.sort_by_key(|(control, _)| *control);
+        let mut out = Vec::new();
+        for (control, part) in parts {
+            let by_expression = matches!(
+                page_of(&self.engine(), host).controls[control].prop("visible"),
+                Some(al_ir::PropVal::Routine(_))
+            );
+            if by_expression
+                && self.reads_whole_view(host, control, &part)?
+                && self.control_visible(host, control)? == shown
+            {
+                out.push((control, part));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Reason 1: a part whose Visible expression the validate turned from false to true reads its rows from the row it stands
+    /// on, under the view it opened with: a filter the code set on Rec is gone.
+    pub(super) fn read_parts_turned_visible(&mut self, host: &St, start: &ValidateStart) -> Result<(), Signal> {
+        if start.hidden.is_empty() {
+            return Ok(());
+        }
+        for (control, part) in self.parts_shown_as(host, true)? {
+            if start.hidden.iter().any(|(_, p)| Rc::ptr_eq(p, &part)) {
+                let code_view = self.page_rec(&part).borrow().filters.clone();
+                self.part_view_as_opened(host, control, &part)?;
+                self.read_part_from_its_row(&part, "=><")?;
+                // The part's own Update in the same validate reads the code's view after this read.
+                if part.borrow().refresh.asked_by_update() {
+                    self.page_rec(&part).borrow_mut().filters = code_view;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Reason 2: a part that asked its own `CurrPage.Update` in the validate (`part_updates`) reads its rows from the row it
+    /// stands on, under the filters its Rec holds; also a part that stays hidden. A part on no row is asked `=><`.
+    pub(super) fn read_parts_that_asked_update(
+        &mut self,
+        host: &St,
+        part_updates: &[(usize, bool)],
+    ) -> Result<(), Signal> {
+        let mut asked: Vec<usize> = part_updates.iter().map(|(control, _)| *control).collect();
+        asked.sort_unstable();
+        asked.dedup();
+        for control in asked {
+            let part = {
+                let h = host.borrow();
+                let mut parts = h.parts.iter().chain(h.hidden_parts.iter());
+                parts.find(|(i, _)| *i == control).map(|(_, c)| c.clone())
+            };
+            let Some(part) = part else { continue };
+            if part.borrow().refresh.asked_by_update() && self.reads_whole_view(host, control, &part)? {
+                let which = if part.borrow().cursor == Cursor::Row {
+                    "=>"
+                } else {
+                    "=><"
+                };
+                self.read_part_from_its_row(&part, which)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The parts the cells of reasons 1 and 2 measure: a ListPart over a stored table on a top-level ListPlus, Card or Document
+    /// opened for edit that stands on a stored row, with both row triggers, no extension and no subscriber, no unsaved edit.
+    fn reads_whole_view(&mut self, host: &St, control: usize, part: &St) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        let object = part.borrow().object as usize;
+        let host_ok = {
+            let h = host.borrow();
+            let host_type = engine.object_facts[h.object as usize].page_type.as_ref();
+            h.host.is_none()
+                && h.mode == PageMode::Edit
+                && h.cursor == Cursor::Row
+                && !h.draft
+                && matches!(
+                    host_type,
+                    Some(al_ir::PageType::ListPlus | al_ir::PageType::Card | al_ir::PageType::Document)
+                )
+        };
+        let part_ok = {
+            let c = part.borrow();
+            c.open && !c.draft && !c.dirty && c.parts.is_empty()
+        };
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        Ok(host_ok
+            && part_ok
+            && link.is_none_or(|l| l.provider.is_none())
+            && engine.object_facts[object]
+                .page_type
+                .as_ref()
+                .is_some_and(|t| t.lower() == "listpart")
+            && self.has_source(part)
+            && !self.page_rec(part).borrow().temporary
+            && page.extensions.is_empty()
+            && !engine.events.any_subscriber_of(object)
+            && self.declares(part, "onaftergetrecord")
+            && self.declares(part, "onaftergetcurrrecord")
+            && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord"))
     }
 }

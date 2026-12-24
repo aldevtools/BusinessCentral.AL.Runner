@@ -262,6 +262,25 @@ impl Session {
         (!Self::same_view_outside_link(&now, opened)).then(|| opened.filters.clone())
     }
 
+    /// Part `child` (control `control` of `host`) takes the view it opened with and the link of the host's row
+    /// (`part_reads_again.rs` `read_parts_turned_visible`).
+    pub(super) fn part_view_as_opened(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        if let Some(opened) = self.opened_view_if_changed(child) {
+            self.set_part_view(child, opened);
+        }
+        let engine = self.engine();
+        if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
+            let (fresh, fields) = self.link_filters(host, control, child, link)?;
+            let rec = self.page_rec(child);
+            let mut r = rec.borrow_mut();
+            r.filters
+                .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
+            r.filters.extend(fresh);
+        }
+        self.kept_view_link_first(child);
+        Ok(())
+    }
+
     /// Part `child`'s filters outside the link become `filters`.
     fn set_part_view(&self, child: &St, filters: Vec<FieldFilter>) {
         Self::set_view_outside_link(&mut self.page_rec(child).borrow_mut(), filters);

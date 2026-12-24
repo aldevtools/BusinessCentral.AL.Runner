@@ -241,4 +241,69 @@ impl Session {
         self.part_current_record_triggers(child)?;
         Ok(())
     }
+
+    /// Part `child` reads its rows from the row its Rec stands on: OnFindRecord(`which`), the row found and the rows after it,
+    /// the row found again, the rows before it (and the row found once more), OnFindRecord(`=`), the row found, then
+    /// OnAfterGetCurrRecord. Nothing found: the part shows no row, and OnAfterGetCurrRecord runs on the blank one, twice in a
+    /// host that runs modal.
+    pub(super) fn read_part_from_its_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
+        {
+            let mut c = child.borrow_mut();
+            c.refresh.cancel();
+            c.window.clear();
+            c.window.from_start = false;
+            c.window.eof = false;
+            c.pending = None;
+            c.stale = false;
+        }
+        let rec = self.page_rec(child);
+        if !self.nav_find(child, which)? {
+            let blank = self.initial_fields(rec.borrow().table as usize);
+            rec.borrow_mut().fields = blank;
+            child.borrow_mut().cursor = Cursor::None;
+            let modal = Self::tree_root(child).0.borrow().modal;
+            for _ in 0..if modal { 2 } else { 1 } {
+                self.part_current_record_triggers(child)?;
+            }
+            return Ok(());
+        }
+        child.borrow_mut().cursor = Cursor::Row;
+        let mut rows = vec![self.read_window_row(child)?];
+        let mut eof = true;
+        while self.nav_next(child, 1)? {
+            rows.push(self.read_window_row(child)?);
+            if rows.len() == PART_LOAD {
+                eof = false;
+                break;
+            }
+        }
+        let found = rows[0].stored.clone();
+        if rows.len() > 1 {
+            rec.borrow_mut().fields = found.clone().into();
+            self.populate_current(child)?;
+        }
+        let mut above = Vec::new();
+        while above.len() < PART_LOAD && self.nav_next(child, -1)? {
+            above.push(self.read_window_row(child)?);
+        }
+        if !above.is_empty() {
+            rec.borrow_mut().fields = found.clone().into();
+            self.populate_current(child)?;
+        }
+        rec.borrow_mut().fields = found.into();
+        if self.declares(child, "onfindrecord") {
+            self.nav_find(child, "=")?;
+        }
+        self.populate_current(child)?;
+        rows[0].shown = rec.borrow().fields.to_vec();
+        above.reverse();
+        above.append(&mut rows);
+        {
+            let mut c = child.borrow_mut();
+            c.window.set_rows(above);
+            c.window.from_start = true;
+            c.window.eof = eof;
+        }
+        self.part_current_record_triggers(child)
+    }
 }
