@@ -8,6 +8,8 @@ codeunit 50103 "NB XP Tests"
     local procedure Verify(PortId: Integer; Doc: Text; Expected: Text)
     var
         Item: Record "NB XP Item";
+        Unique: Record "NB XP Unique";
+        UniqueBlob: Record "NB XP Unique Blob";
         Log: Codeunit "NB XP Log";
         Outcome: Text;
         Separator: Text;
@@ -15,6 +17,14 @@ codeunit 50103 "NB XP Tests"
         Item.DeleteAll();
         Item.Code := 'S0';
         Item.Insert();
+        Unique.DeleteAll();
+        Unique.Code := 'S0';
+        Unique.Name := 's';
+        Unique.Insert();
+        UniqueBlob.DeleteAll();
+        UniqueBlob.Code := 'S0';
+        UniqueBlob.Name := 's';
+        UniqueBlob.Insert();
         Commit();
         Log.Setup(PortId, Doc);
         ClearLastError();
@@ -31,6 +41,18 @@ codeunit 50103 "NB XP Tests"
         Outcome += ' ## ' + Log.Dump();
         if Outcome <> Expected then
             Error('%1', Outcome);
+    end;
+
+    // The error alone: main's error, but the triggers of the rows before it have run, which main does not do.
+    local procedure VerifyError(PortId: Integer; Doc: Text; Expected: Text)
+    var
+        Log: Codeunit "NB XP Log";
+    begin
+        Log.Setup(PortId, Doc);
+        ClearLastError();
+        if Codeunit.Run(Codeunit::"NB XP Runner") then;
+        if GetLastErrorText() <> Expected then
+            Error('%1', GetLastErrorText());
     end;
 
     [Test]
@@ -587,6 +609,125 @@ codeunit 50103 "NB XP Tests"
     end;
 
     [Test]
+    procedure Broken_UniqueKey_NoBlob_LastRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_NoBlob_LastRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_UniqueKey_NoBlob_EarlierRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>c</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_NoBlob_EarlierRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>c</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_UniqueKey_NoBlob_StoredRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>s</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 97.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_NoBlob_StoredRow()
+    begin
+        Verify(50126, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>s</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_UniqueKey_Blob_LastRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_Blob_LastRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_UniqueKey_Blob_EarlierRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>c</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_Blob_EarlierRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>c</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_UniqueKey_Blob_StoredRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>s</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 97.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_UniqueKey_Blob_StoredRow()
+    begin
+        Verify(50127, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>s</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_TriggerRepeatsKey_LastRow_ErrorOnly()
+    begin
+        VerifyError(50128, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.');
+    end;
+
+    [Test]
+    procedure Broken_TriggerRepeatsKey_ThenGoodRow_ErrorOnly()
+    begin
+        VerifyError(50128, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>c</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.');
+    end;
+
+    [Test]
+    procedure Field_Attribute_TriggerRepeatsKey_ErrorOnly()
+    begin
+        VerifyError(50128, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.');
+    end;
+
+    [Test]
+    procedure Broken_RefusedStep_ErrorOnly()
+    begin
+        VerifyError(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 167.');
+    end;
+
+    [Test]
+    procedure Field_Attribute_RefusedStep_ErrorOnly()
+    begin
+        VerifyError(50130, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>a</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>b</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.');
+    end;
+
+    [Test]
     procedure Broken_NameCut_InRow_AfterFirstField()
     begin
         Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>X</p:Code><p:Na',
@@ -661,5 +802,12 @@ codeunit 50103 "NB XP Tests"
     begin
         Verify(50117, '<Items xmlns:p=''urn:xp''><Item xmlns:p=''urn:other''><p:Code>X</p:Code><Name>n</Name></Item></Items>',
             'refused: XmlPort import of an attribute xmlns:p the schema does not have (error not pinned)');
+    end;
+
+    [Test]
+    procedure FieldsOnly_Rebind_TriggerRepeatsKey()
+    begin
+        Verify(50129, '<Items xmlns:p=''urn:xp''><Item><p:Code>R1</p:Code><p:Name>n</p:Name></Item><Item><p:Code>R2</p:Code><p:Name>n</p:Name></Item><Item xmlns:p=''urn:other''><p:Code>X</p:Code><p:Name>n</p:Name></Item></Items>',
+            'refused: XmlPort import that ended before a row that binds the port''s prefix to another namespace (not pinned)');
     end;
 }

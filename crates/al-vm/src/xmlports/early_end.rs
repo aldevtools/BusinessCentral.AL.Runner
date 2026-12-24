@@ -34,8 +34,9 @@ impl Session {
             || !self.xp_inserts_at_once(inst, schema, root).unwrap_or(false)
     }
 
-    /// Whether no insert of the rows of `root` can fail later than at its own statement: the port imports no Date or DateTime, the
-    /// rows have different keys and the table holds none of them. Known for a primary key of one Code or Text field (the
+    /// Whether no insert of the rows of `root` can fail later than at its own statement: the table has no unique
+    /// key beside the primary key, the port imports no Date or DateTime, the rows have different keys and the table holds none of
+    /// them. Known for a primary key of one Code or Text field (the
     /// measured key) that every row writes, `false` for every other key.
     fn xp_inserts_at_once(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> Result<bool, Signal> {
         let nodes = &schema.xp().nodes;
@@ -54,6 +55,11 @@ impl Session {
         let (Some(element), RtType::Code(_) | RtType::Text(_)) = (element, ty) else {
             return Ok(false);
         };
+        // A second unique key that two rows, or a row and the table, share: no cell has a table with one.
+        let declared = self.engine.program.objects[t.object as usize].table.as_ref();
+        if declared.is_none_or(|d| d.unique_keys.iter().skip(1).any(|&unique| unique)) {
+            return Ok(false);
+        }
         // The insert error of a date the database cannot hold comes later as well (`DeferredKind::SqlRange`).
         let imports_date = nodes.iter().any(|n| {
             n.field
@@ -88,11 +94,14 @@ impl Session {
         Ok(true)
     }
 
-    /// The result of an import whose document holds an error the import must reach. One that ended without it, or
-    /// with an insert error still pending (a trigger changed a key), is not measured: `main`, main's answer.
+    /// The result of an import whose document holds an error the import must reach. `main`, main's answer, for one that no cell
+    /// measures: it ended without that error, a trigger changed a key to one that exists (the insert error is pending or came at
+    /// a later row), or the runner refused a step of the code that ran for the rows, which main never ran.
     pub(super) fn xp_early_end(&self, result: Result<(), Signal>, main: Signal) -> Result<(), Signal> {
         match result {
             Ok(()) | Err(Signal::Exit(None)) => Err(main),
+            Err(Signal::Unsupported(_)) => Err(main),
+            Err(Signal::Error(e)) if e.code == "DB:RecordExists" => Err(main),
             Err(_) if self.tx.open.deferred_insert.is_some() => Err(main),
             reached => reached,
         }
