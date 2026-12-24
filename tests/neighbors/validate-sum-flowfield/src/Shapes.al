@@ -130,6 +130,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Plain Src";
     begin
+        Clean();
         AddPlain();
         P."No." := 1;
         P.Validate(Plain, 25);
@@ -143,6 +144,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Plain Src";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(Plain, 25);
         S.FindLast();
@@ -154,6 +156,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         AddPlain();
         P."No." := 1;
         P.CalcFields(Negated);
@@ -168,6 +171,7 @@ codeunit 50100 "NVS Tests"
         TempP: Record "NVS Parent" temporary;
         S: Record "NVS Plain Src";
     begin
+        Clean();
         AddPlain();
         TempP."No." := 1;
         TempP.Validate(Plain, 25);
@@ -179,6 +183,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         asserterror P.Validate(CodeKey, 25);
         Check((GetLastErrorCode() = 'FlowFieldValidation') and (P.CodeKey = 0));
@@ -189,6 +194,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(CodeKey, 0);
     end;
@@ -198,6 +204,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(DateKey, 25);
     end;
@@ -208,6 +215,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Src";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(ByConst, 25);
         S.FindLast();
@@ -219,6 +227,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(ByConstQty, 25);
     end;
@@ -229,6 +238,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Src";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(ByFilter, 25);
         S.FindLast();
@@ -240,6 +250,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         asserterror P.Validate(ByNot, 25);
         Check(GetLastErrorCode() = 'DB:Ok');
@@ -251,6 +262,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Src";
     begin
+        Clean();
         AddSrc();
         P."No." := 1;
         P.SetRange("Kind Filter", 'K');
@@ -265,6 +277,7 @@ codeunit 50100 "NVS Tests"
         P: Record "NVS Parent";
         S: Record "NVS Src";
     begin
+        Clean();
         P."No." := 1;
         P.SetFilter("Kind Filter", 'B|A');
         P.Validate(ByFlow, 25);
@@ -277,6 +290,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.SetFilter("Kind Filter", '<>A&<>B');
         P.Validate(ByFlow, 25);
@@ -287,6 +301,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(TwoConds, 25);
     end;
@@ -296,6 +311,7 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         asserterror P.Validate(WholeSum, 25);
         Check(GetLastErrorCode() = 'FlowFieldValidation');
@@ -306,8 +322,18 @@ codeunit 50100 "NVS Tests"
     var
         P: Record "NVS Parent";
     begin
+        Clean();
         P."No." := 1;
         P.Validate(HookedWholeSum, 25);
+    end;
+
+    local procedure Clean()
+    var
+        S: Record "NVS Src";
+        Plain: Record "NVS Plain Src";
+    begin
+        S.DeleteAll();
+        Plain.DeleteAll();
     end;
 
     local procedure AddPlain()
