@@ -105,6 +105,9 @@ pub(crate) struct RunningOp {
     /// triggers and subscribers runs deeper.
     pub(crate) depth: usize,
     pub(crate) facts: OpFacts,
+    /// The xRec its newest trigger or event got (`Session::note_operation_xrec`), before that the buffer at the call; `None` for
+    /// a `DeleteAll` and for a table whose code never names xRec. Read by `innermost_operation.rs`.
+    pub(crate) xrec: RefCell<Option<Rec>>,
     serving: Serving,
     produced: RefCell<Vec<Produced>>,
 }
@@ -181,11 +184,14 @@ impl Session {
         } else {
             Serving::default()
         };
+        let named = facts.method != RecordOp::DeleteAll && self.table_code_names_xrec(table as usize);
+        let xrec = named.then(|| Self::xrec_handle(rec, rec.borrow().fields.to_vec()));
         let op = Rc::new(RunningOp {
             table,
             rec: Rc::downgrade(rec),
             depth: self.frames.len(),
             facts,
+            xrec: RefCell::new(xrec),
             serving,
             produced: RefCell::default(),
         });

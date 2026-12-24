@@ -291,7 +291,7 @@ impl Session {
             return None;
         }
         let (_, r, x) = self.instance_rec_xrec(f)?;
-        (Rc::ptr_eq(&r, rc) && self.shared_proc_xrec.iter().any(|p| Rc::ptr_eq(p, &x))).then_some(x)
+        (Rc::ptr_eq(&r, rc) && self.shared_proc_xrec.iter().any(|p| Rc::ptr_eq(&p.x, &x))).then_some(x)
     }
 
     /// The object of the instance of frame `f` (ADR-021), and the Rec and xRec its slots hold.

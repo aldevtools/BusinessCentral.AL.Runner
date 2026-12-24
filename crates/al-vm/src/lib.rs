@@ -1147,7 +1147,7 @@ pub struct Session {
     pub(crate) row_code_unmeasured: crate::records::delete_all_order::RowCodeUnmeasured,
     /// The xRecs of the table procedures that run on a record with an xRec they share with their caller or a running call
     /// (`ProcXrec::Shared` and `ProcXrec::SharedReadOnly`), innermost last.
-    pub(crate) shared_proc_xrec: Vec<crate::records::Rec>,
+    pub(crate) shared_proc_xrec: Vec<crate::records::innermost_operation::SharedProc>,
     /// The `call_stack` index of each frame an interface method call entered (`run_iface`), innermost last: the codeunit
     /// procedure is reached through an interface (records/running_call_xrec.rs tells the chains apart by it).
     pub(crate) iface_frames: Vec<usize>,

@@ -53,6 +53,7 @@ pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQ
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod innermost_operation;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
@@ -806,6 +807,7 @@ impl Session {
         if self.package_load {
             return Ok(());
         }
+        self.note_operation_xrec(rec, xrec);
         self.note_event(t.object as usize, event, element);
         if !self.listened(t, event, element)? {
             return Ok(());
@@ -1581,6 +1583,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
         let stamped = self.write_trigger_starts(object, routine, rec);
+        self.note_operation_xrec(rec, xrec);
         let r = self
             .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
             .map(|_| ());

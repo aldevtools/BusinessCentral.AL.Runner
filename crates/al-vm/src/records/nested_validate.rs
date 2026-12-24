@@ -651,11 +651,16 @@ impl Session {
             return ProcXrec::Shared(x);
         }
         match self.running_call_xrec(object, rc, f) {
-            // A table procedure called on a record variable after its Rename (`xrec_operation.rs`, clause (2)).
-            ProcXrec::Plain => self
-                .rename_rest_xrec(object, rc)
-                .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
-            other => other,
+            // The rule for every call no pinned chain answers (`innermost_operation.rs`); no operation runs on `rc`: the xRec
+            // its last Rename left (`xrec_operation.rs`, clause (2)), else a blank one.
+            unanswered @ (ProcXrec::Plain | ProcXrec::PlainUnpinned(_)) => match self.innermost_operation_xrec(rc) {
+                Some(x) => x,
+                None if matches!(unanswered, ProcXrec::Plain) => self
+                    .rename_rest_xrec(object, rc)
+                    .map_or(ProcXrec::Plain, ProcXrec::PlainWith),
+                None => unanswered,
+            },
+            pinned => pinned,
         }
     }
 

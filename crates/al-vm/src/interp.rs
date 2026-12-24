@@ -869,7 +869,7 @@ impl Session {
                         false
                     };
                     if let Some(x) = &caller_xrec {
-                        self.shared_proc_xrec.push(x.clone());
+                        self.enter_shared_proc(x);
                     }
                     let r = self.finish_call(object, routine, inst.clone(), args, values, try_call, f);
                     if pushed {
@@ -877,7 +877,7 @@ impl Session {
                         self.left_rename_rest_call(left);
                     }
                     if caller_xrec.is_some() {
-                        self.shared_proc_xrec.pop();
+                        self.leave_shared_proc();
                     }
                     Self::leave_record(&inst, saved);
                     if let Some((x, fields, view, assigned)) = read_only {
