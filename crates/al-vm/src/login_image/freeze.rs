@@ -325,7 +325,7 @@ impl<'a> Walker<'a> {
             instance,
             in_before_open,
             closed,
-            reopen,
+            plain_variable,
         } = q;
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
@@ -356,7 +356,7 @@ impl<'a> Walker<'a> {
             instance,
             in_before_open: *in_before_open,
             closed: *closed,
-            reopen: reopen.clone(),
+            plain_variable: *plain_variable,
         })
     }
 

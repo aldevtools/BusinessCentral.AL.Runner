@@ -1,139 +1,191 @@
-//! A second `Open` on a query that was read from while rows were left, with no filter change between (al-runner issue 7827).
+//! `Open` on a query variable that is open and was read from. Entry point: `query_open_started`.
 //!
-//! Pinned by queries/read-lifecycle/QueryClosedAfterLastRow.al:162-182 (Query_RowsLeft_OpenAgainAndSetRange), and only in
-//! its shape. The query (:10-22): one dataitem and two columns, an Integer and a Code[10] over stored fields, no property but
-//! `QueryType = Normal`, no trigger, procedure or variable. The variable: a global of the codeunit, cleared (:31, :42). The
-//! calls, all through that global and with no commit between: `Open` as a statement (:165, :48), one `Read` whose result is
-//! used and one read of the first column (:166, :69-70), the second `Open` as a statement while rows are left and nothing
-//! was written (:168). That `Open` raises nothing (:175). Then one `SetRange` with one value on the Code column (:169, :54)
-//! and `Open` as a statement (:170) read the rows of the new filter (:171, :179). Each call moves the variable one
-//! `ReopenStep` on. A call that is not the next step before the second `Open` leaves the sequence: it and every later call
-//! take the usual path. After the second `Open` such a call refuses, until the pinned `Open` ends the sequence.
-//!
-//! the pinned second Query.Open while rows are left (al-runner issue 7827): every call on a query
-//! variable moves its `ReopenStep` (al-builtins `query_reopen_step.rs`) along the pinned call
-//! sequence; after the second Open only the pinned end runs. Entry points: `query_reopen_step`.
+//! - After a filter changed since the last `Open` it runs again with the new filters
+//!   (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead, corpus:"LT PnA Q OpenRead"/CloseSetRangeReopen).
+//! - After the last row it runs again (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead,
+//!   corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow).
+//! - While rows are left it starts over in the measured shapes (`rows_left_measured`): the query is as after a first `Open`,
+//!   and every call after it takes the path it takes then. Measured right after that second `Open`: Read, a column read, a
+//!   third Open, Close, SetFilter and Open (codeunit "QRY Reopen Rows Left Tests"), SetRange and Open
+//!   (corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange). Any other shape refuses.
 
 use crate::Session;
+use crate::state::TxWriteKind;
 use al_builtins::native::{Signal, unsupported};
-use al_builtins::query_reopen_step::{ReopenStep, ReopenTrack};
-use al_builtins::value::{QueryRun, QueryState, RtType, Value};
+use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
+use al_builtins::value::{QueryRun, QueryState, RtType, WriteLogMark};
 use al_ir as ir;
 use std::cell::RefCell;
-use std::rc::Rc;
 
-type Qs = Rc<RefCell<QueryState>>;
-
-/// One call on a query variable.
-pub(crate) enum ReopenCall<'a> {
-    /// A method, with its arguments (a column is its position).
-    Method(&'a str, &'a [Value]),
-    /// A read of the column at this position.
-    Column(usize),
+/// An `Open` that starts a query over while rows are left: the store's change counter and the ended transactions when it
+/// began, which its OnBeforeOpen trigger must leave as they were.
+#[derive(Clone, Copy)]
+pub(crate) struct RowsLeft {
+    changes: u64,
+    ended: u64,
 }
 
 impl Session {
-    /// Moves the variable one step on before the call runs. `global` is the global variable the call goes through. Returns
-    /// true when the call was the pinned second `Open` (it raised nothing, and nothing else runs).
-    pub(crate) fn query_reopen_step(
-        &mut self,
-        def: &ir::Query,
-        qs: &Qs,
-        call: ReopenCall<'_>,
-        global: Option<(usize, usize)>,
-    ) -> Result<bool, Signal> {
-        let step = std::mem::replace(&mut qs.borrow_mut().reopen, ReopenStep::Off);
-        let open = matches!(call, ReopenCall::Method("Open", _)) && !self.ret_used;
-        let same = |t: &ReopenTrack, s: &Self| global == Some(t.global) && t.commits == s.commits;
-        let next = match (step, &call) {
-            (ReopenStep::Fresh, _) if open => match global {
-                Some(g) => ReopenStep::Opened(ReopenTrack {
-                    global: g,
-                    commits: self.commits,
-                    stamps: Vec::new(),
-                }),
-                None => ReopenStep::Off,
-            },
-            (ReopenStep::Opened(t), ReopenCall::Method("Read", _)) if self.ret_used && same(&t, self) => {
-                ReopenStep::ReadOne(t)
-            }
-            (ReopenStep::ReadOne(t), ReopenCall::Column(0)) if same(&t, self) => ReopenStep::ColumnRead(t),
-            (ReopenStep::ColumnRead(mut t), _) if open && same(&t, self) => {
-                match self.query_reopen_rows_left(def, qs, &t) {
-                    Some(stamps) => {
-                        t.stamps = stamps;
-                        let mut q = qs.borrow_mut();
-                        q.run = Some(QueryRun::opened());
-                        q.reopen = ReopenStep::Reopened(t);
-                        return Ok(true);
-                    }
-                    None => ReopenStep::Off,
-                }
-            }
-            (ReopenStep::Reopened(t), ReopenCall::Method("SetRange", [Value::Integer(1), Value::Text(_)]))
-                if same(&t, self) && self.query_stamps(def) == t.stamps =>
-            {
-                ReopenStep::Ranged(t)
-            }
-            (ReopenStep::Ranged(t), _) if open && same(&t, self) && self.query_stamps(def) == t.stamps => {
-                ReopenStep::Off
-            }
-            (step @ (ReopenStep::Reopened(_) | ReopenStep::Ranged(_)), _) => {
-                qs.borrow_mut().reopen = step;
-                let what = match call {
-                    ReopenCall::Method(m, _) => format!("Query.{m}"),
-                    ReopenCall::Column(_) => "a column read".to_string(),
-                };
-                return unsupported(format!(
-                    "{what} on a query opened again while rows were left, with no filter change (not pinned)"
-                ));
-            }
-            _ => ReopenStep::Off,
-        };
-        qs.borrow_mut().reopen = next;
-        Ok(false)
+    /// What `QueryRun::opened_at` keeps of an `Open` that runs now.
+    pub(crate) fn query_opened_at(&self) -> (WriteLogMark, u32) {
+        (self.tx.write_log_mark(), self.pages.test_methods_started)
     }
 
-    /// Whether the query and its run are the pinned ones at the second `Open` (the module comment); the versions of the
-    /// query's tables the rows were read at, when they are.
-    fn query_reopen_rows_left(&self, def: &ir::Query, qs: &Qs, t: &ReopenTrack) -> Option<Vec<(u32, u64)>> {
-        let engine = self.engine.clone();
-        let objects = &engine.program.objects;
-        let query = &objects[qs.borrow().object as usize];
-        // A global of a codeunit (:29-31).
-        let codeunit = objects[t.global.0].kind == ir::ObjKind::Codeunit;
-        // No trigger, procedure or variable; only `QueryType = Normal` (:10-13).
-        let plain_object = query.routines.is_empty()
-            && query.globals.len() == 1
-            && query.rec_slot == Some(0)
-            && matches!(&query.properties[..], [(n, v)] if n.eq_ignore_ascii_case("QueryType") && v.trim().eq_ignore_ascii_case("Normal"));
-        // One dataitem with no property (:16).
-        let item = match &def.items[..] {
-            [item] if item.parent.is_none() && item.properties.is_empty() => item,
-            _ => return None,
+    /// The part of `Open` before OnBeforeOpen, on a query that may be open. `Some` when it starts the query over while rows
+    /// are left: the old run then stays until the trigger has ended, so `refuse_in_reopening_trigger` sees it.
+    pub(crate) fn query_open_started(
+        &self,
+        def: &ir::Query,
+        qs: &RefCell<QueryState>,
+    ) -> Result<Option<RowsLeft>, Signal> {
+        let over = match qs.borrow().run.as_ref().filter(|r| r.started) {
+            None => return Ok(None),
+            Some(run) => run.filters_changed || (run.current.is_none() && run.next >= run.rows.len()),
         };
-        let fields = &objects[item.table].table.as_ref()?.fields;
-        // Exactly `column(Id; Id)` over an Integer and `column(Grp; Grp)` over a Code[10], stored fields, no property
-        // (corpus:table:"ALT Shape 00"; the field types: corpus:table:"ALT Shape 15").
-        let column = |c: &ir::QueryColumn, ty: &RtType| {
-            c.item == 0
-                && !c.filter_element
-                && c.properties.is_empty()
-                && c.ty == *ty
-                && c.field.is_some_and(|f| fields[f].stored)
+        if over {
+            qs.borrow_mut().run = None;
+            return Ok(None);
+        }
+        if !self.rows_left_measured(def, &qs.borrow()) {
+            return unsupported("Open on a query that is already open and was read from (not pinned)");
+        }
+        Ok(Some(RowsLeft {
+            changes: self.store.change_counter(),
+            ended: self.tx.ended,
+        }))
+    }
+
+    /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
+    /// one measured changes a variable of the query. One that calls a method of the query or reads its column refuses here.
+    pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
+        if q.in_before_open && q.run.as_ref().is_some_and(|r| r.started) {
+            return unsupported(format!(
+                "{what} inside OnBeforeOpen of a query opened again while rows were left (not pinned)"
+            ));
+        }
+        Ok(())
+    }
+
+    /// OnBeforeOpen has ended with `result`: at a second `Open` while rows are left, one that raised, wrote, or ended the
+    /// transaction refuses.
+    pub(crate) fn reopening_trigger_ended<T>(
+        &self,
+        rows_left: Option<RowsLeft>,
+        result: &Result<T, Signal>,
+    ) -> Result<(), Signal> {
+        let (Some(began), Ok(_) | Err(Signal::Error(_))) = (rows_left, result) else {
+            return Ok(());
         };
-        let columns = matches!(&def.columns[..], [id, grp] if column(id, &RtType::Integer) && column(grp, &RtType::Code(Some(10))));
-        let now = self.query_stamps(def);
-        let q = qs.borrow();
-        // Read once, rows left, nothing written since (:166, :174).
-        let run = q.run.as_ref().filter(|r| {
-            r.started
-                && !r.filters_changed
-                && r.returned == 1
-                && r.current.is_some()
-                && r.next < r.rows.len()
-                && r.stamps == now
-        })?;
-        (codeunit && plain_object && columns).then(|| run.stamps.clone())
+        let changed = began.changes != self.store.change_counter() || began.ended != self.tx.ended;
+        if changed || result.is_err() {
+            return unsupported(
+                "OnBeforeOpen of a query opened again while rows were left raised an error, wrote or ended the transaction (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether a second `Open` while rows are left is one of the measured shapes, each fact with the cell that has it.
+    fn rows_left_measured(&self, def: &ir::Query, q: &QueryState) -> bool {
+        let Some(run) = &q.run else {
+            return false;
+        };
+        // One row read or more (corpus:"QRY Reopen Rows Left Tests"/TwoRowsRead_OpenStatement_ThenReadAll has two), and one
+        // left. After the last row, before the Read that returns false, nothing is measured.
+        let rows = run.current.is_some() && run.next < run.rows.len() && !run.saved_as;
+        // A local, a global or a `var` parameter (corpus:"W7 Query Lifecycle"/TryOpen) of a codeunit, also in its
+        // TryFunction. A page background task's codeunit reads by rules of its own.
+        let caller = (self.frames.last())
+            .is_some_and(|&o| self.engine.program.objects[o].kind == ir::ObjKind::Codeunit)
+            && self.pages.bg_worker.is_none();
+        rows && caller
+            && q.plain_variable
+            && q.top.is_none()
+            && q.security_filtering.is_none()
+            && Self::reopen_filters_measured(def, q)
+            && self.reopen_query_measured(def, q.object as usize)
+            && self.reopen_store_measured(def, run)
+    }
+
+    /// No filter, or one SetFilter on a filter element
+    /// (corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead).
+    fn reopen_filters_measured(def: &ir::Query, q: &QueryState) -> bool {
+        match &q.filters[..] {
+            [] => true,
+            [(col, ColumnFilterState::Set(_, ColumnFilterCall::SetFilter))] => def.columns[*col].filter_element,
+            _ => false,
+        }
+    }
+
+    /// The query object: no property but `QueryType = Normal` (corpus:query:"W7 Q Plain" sets none), one dataitem without a
+    /// property over a table of the company that no app extends, and columns and filter elements over stored fields without
+    /// a property, of the types of corpus:query:"LT XpT Q Items" and corpus:query:"W7 Q Plain"; or one such column and one
+    /// `Method = Sum` over an Integer (corpus:query:"QRY Reopen Sum").
+    fn reopen_query_measured(&self, def: &ir::Query, object: usize) -> bool {
+        let objects = &self.engine.program.objects;
+        let normal =
+            |(n, v): &(String, String)| n.eq_ignore_ascii_case("QueryType") && v.trim().eq_ignore_ascii_case("Normal");
+        let [item] = &def.items[..] else {
+            return false;
+        };
+        let source = &objects[item.table];
+        let Some(table) = source.table.as_ref() else {
+            return false;
+        };
+        // The numbers from 2,000,000,000 are the platform's tables.
+        let plain_table = table.per_company
+            && table.extensions.is_empty()
+            && source.id.is_some_and(|id| id < 2_000_000_000)
+            && !source
+                .properties
+                .iter()
+                .any(|(n, _)| n.eq_ignore_ascii_case("TableType"));
+        let stored = |c: &ir::QueryColumn| c.field.is_some_and(|f| table.fields[f].stored);
+        let plain = |c: &ir::QueryColumn| {
+            let ty = matches!(
+                c.ty,
+                RtType::Integer | RtType::Code(_) | RtType::Text(_) | RtType::Decimal | RtType::Boolean
+            );
+            ty && stored(c) && c.method.is_none() && c.properties.is_empty()
+        };
+        let sum = |c: &ir::QueryColumn| {
+            let only_method = c.properties.iter().all(|p| p.eq_ignore_ascii_case("Method"));
+            let integer = c.field.is_some_and(|f| table.fields[f].ty == RtType::Integer);
+            matches!(c.method, Some(ir::QueryMethod::Sum)) && stored(c) && integer && only_method && !c.filter_element
+        };
+        let sums = def.columns.iter().filter(|c| sum(c)).count();
+        let columns = def.columns.iter().filter(|c| !c.filter_element).count();
+        objects[object].properties.iter().all(normal)
+            && def.order_by.is_empty()
+            && def.top == 0
+            && item.properties.is_empty()
+            && plain_table
+            && def.columns.iter().all(|c| plain(c) || sum(c))
+            && (sums == 0 || (sums == 1 && columns == 2))
+    }
+
+    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since the last
+    /// Read; or one Record Insert into the table of a query without a Sum
+    /// (corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll).
+    fn reopen_store_measured(&self, def: &ir::Query, run: &QueryRun) -> bool {
+        let (mark, test) = run.opened_at;
+        if test != self.pages.test_methods_started {
+            return false;
+        }
+        let Some(writes) = self.tx.writes_since(mark) else {
+            return false;
+        };
+        let now = self.store.change_counter();
+        if now == run.read_at {
+            return true;
+        }
+        let table = self.engine.tables[def.items[0].table].as_ref().map(|t| t.object);
+        def.columns.iter().all(|c| c.method.is_none())
+            && writes.last().is_some_and(|w| {
+                w.kind == TxWriteKind::Insert
+                    && Some(w.table) == table
+                    && w.company.is_none()
+                    && (w.before, w.after) == (run.read_at, now)
+            })
     }
 }

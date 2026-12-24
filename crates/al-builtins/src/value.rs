@@ -354,8 +354,10 @@ pub struct QueryState {
     /// `Close` ran since the last `Open`: a filter element read then is not pinned (only before `Open` is,
     /// assumption query-filter-element-read-without-row).
     pub closed: bool,
-    /// Where the variable stands in the pinned sequence of a second `Open` while rows are left (`al-vm` `query_reopen`).
-    pub reopen: crate::query_reopen_step::ReopenStep,
+    /// The state belongs to one plain query variable: a local or global that is no array, declared without an attribute and
+    /// never assigned or passed by value (al-vm `slot_default` sets it, `ops::convert` takes it away, `Clear` keeps it). Read
+    /// by al-vm `query_reopen`.
+    pub plain_variable: bool,
 }
 
 impl QueryState {
@@ -372,7 +374,7 @@ impl QueryState {
             instance: None,
             in_before_open: false,
             closed: false,
-            reopen: Default::default(),
+            plain_variable: false,
         }
     }
 }
@@ -399,11 +401,18 @@ pub struct QueryRun {
     /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
     /// marks it.
     pub removal_assumed: bool,
+    /// Where the open transaction and its write log stood at `Open`, and the test method that ran `Open` (al-vm
+    /// `query_reopen`).
+    pub opened_at: (WriteLogMark, u32),
+    /// The store's change counter at the last `Read` that returned a row (al-vm `query_reopen`).
+    pub read_at: u64,
+    /// `SaveAsXml`, `SaveAsJson` or `SaveAsCsv` ran on the variable since `Open` (al-vm `query_reopen`).
+    pub saved_as: bool,
 }
 
 impl QueryRun {
-    /// What `Open` leaves: opened, not run yet.
-    pub fn opened() -> QueryRun {
+    /// What `Open` leaves: opened, not run yet. `opened_at`: see the field.
+    pub fn opened(opened_at: (WriteLogMark, u32)) -> QueryRun {
         QueryRun {
             started: false,
             filters_changed: false,
@@ -414,6 +423,9 @@ impl QueryRun {
             returned: 0,
             stamps: Vec::new(),
             removal_assumed: false,
+            opened_at,
+            read_at: 0,
+            saved_as: false,
         }
     }
 }

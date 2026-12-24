@@ -1270,8 +1270,6 @@ pub struct Session {
     pub(crate) permission_caller: Option<usize>,
     /// The xmlport whose export runs: the reads the runtime makes for it (not AL code) are decided as that object's.
     pub(crate) permission_run_object: Option<usize>,
-    /// The global variable (object index of the routine, slot) a query method is called on, from `run_native` to `query_op`.
-    pub(crate) query_receiver: Option<(usize, usize)>,
     /// The KeyRef method that runs was called on a declared local variable of a codeunit procedure, from `run_native` to
     /// `unopened_refs.rs` `keyref_unassigned_measured`.
     pub(crate) keyref_receiver_local: bool,
@@ -1746,7 +1744,6 @@ impl Session {
             report_refusal_after_denial: None,
             permission_caller: None,
             permission_run_object: None,
-            query_receiver: None,
             keyref_receiver_local: false,
             permissions: None,
             test_object: Default::default(),
@@ -2648,6 +2645,8 @@ impl Session {
                 (a @ Value::Library(..), true) if matches!(&a, Value::Library(n, _) if n == "HttpRequestMessage") => a,
                 // A BigText passed by reference too; a by-value one is a copy (`ops::convert`, al-runner issue 5940).
                 (a @ Value::Library(al_builtins::library_kind::LibraryKind::BigText, _), true) => a,
+                // A query variable passed by reference stays one variable (`ops::convert`).
+                (a @ Value::Query(_), true) => a,
                 // A Variant holding an Integer handed to a `var` Text parameter is passed as it is: no conversion, the callee's
                 // assignment replaces it and the Variant then holds that text (types/variant/
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another

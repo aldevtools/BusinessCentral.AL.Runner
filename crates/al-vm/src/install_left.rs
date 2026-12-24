@@ -250,7 +250,6 @@ impl Session {
             report_refusal_after_denial: _,
             permission_caller: _,
             permission_run_object: _,
-            query_receiver: _,
             keyref_receiver_local: _,
             test_object: _,
             http_policy: _,
@@ -267,7 +266,7 @@ impl Session {
             // The stop flag of the session's own time limit, set from another thread.
             stop: _,
             // Compared only with a count noted earlier in the same session, by code that runs then: a record's row origin
-            // (stale_buffer_origin.rs:55, assigned_audit.rs:327), a blob (blob_transfer.rs:977), a query (query_reopen.rs:43),
+            // (stale_buffer_origin.rs:55, assigned_audit.rs:327), a blob (blob_transfer.rs:977),
             // a page run (pages/page_run_close.rs:631), the SQL counters (sqlcount.rs:886, reset by `left_inactive`).
             commits: _,
             // Says only whether a live record of the session may carry a Blob-source mark. The codeunit's session starts

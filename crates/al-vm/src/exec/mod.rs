@@ -580,8 +580,6 @@ pub(crate) enum AuxSite {
     },
     QueryColumn {
         column: usize,
-        /// The query is a global variable of the routine's object: its slot (`query_reopen`).
-        global: Option<usize>,
     },
     /// The value `:=` or a loop stores into `var` Decimal parameter `i` (`Session::var_decimal_store`): checked before the
     /// store for a right side `var_decimal_field::checked_store` names (`store`), and marking the parameter written.
