@@ -473,7 +473,7 @@ fn write_byte(_: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]) 
     };
     if is_closed(state) {
         // corpus:"LT SG DotNet Streams"/SG_OutStreamToStream_CloseThenALWrite: no error; what the Blob holds after it is not pinned.
-        blob_of(state)?.borrow_mut().render_pending = Some(DOTNET_WRITE_AFTER_CLOSE.into());
+        blob_of(state)?.borrow_mut().put_mark(DOTNET_WRITE_AFTER_CLOSE.into());
         return Ok(Value::Null);
     }
     sync(state)?;

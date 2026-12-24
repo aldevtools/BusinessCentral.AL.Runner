@@ -198,7 +198,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let (temporary, read_isolation) = {
             let r = rec.borrow();
-            (r.temporary, r.read_isolation)
+            (r.temporary, r.read_isolation.assigned())
         };
         let via = crate::lock_table_wait::LockVia::RecordRef { read_isolation };
         self.lock_table_wait_check(t, temporary, args, via)?;
@@ -1651,12 +1651,14 @@ impl Session {
         ))
     }
 
-    /// `RecordRef.SetTable`: the record variable took the ref's filters, a write of its filters (the page's filter reading counts
-    /// writes, `filter_generation`).
+    /// `RecordRef.SetTable`: the record variable took the ref's filters and order, a write of both (the page's filter
+    /// reading and the part's order reset count writes, `filter_generation`).
     fn rr_set_table_counted(&mut self, rec: &Rec, lib: &Lib, args: &[Value]) -> Result<Value, Signal> {
         let set = self.rr_set_table(rec, lib, args);
         if let Some(Value::Record(dst)) = args.first() {
-            dst.borrow_mut().filter_generation.bump();
+            let mut d = dst.borrow_mut();
+            d.filter_generation.bump();
+            d.filter_generation.bump_order();
         }
         set
     }
