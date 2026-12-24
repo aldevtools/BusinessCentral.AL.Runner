@@ -391,8 +391,9 @@ impl Session {
         Ok(rows)
     }
 
-    /// The filter that cuts Rec's view `rows` to the rows `shown`: an alternative of the values of one primary key field, the first
-    /// whose values tell the shown rows from the others in the view.
+    /// The cut of a tree to the rows it shows (`shown`, of the view's `rows`): a filter on the first primary key field whose
+    /// values tell them from the hidden ones. Where no single field does, the filter on the first field only narrows the
+    /// read and the record holds the shown keys themselves (`records/tree_rows.rs`).
     pub(super) fn tree_key_cut(
         &self,
         rec: &Rec,
@@ -402,32 +403,29 @@ impl Session {
         let table = self.table(rec)?;
         let pk = &table.keys[0];
         let is_shown = |k: &Vec<Value>| shown.iter().any(|s| Self::same_key(s, k));
-        for (i, field) in pk.iter().enumerate() {
-            let values: Vec<&Value> = shown.iter().map(|k| &k[i]).collect();
-            let tells = rows.iter().all(|(k, _)| {
-                let hit = values
+        let tells = |i: usize| {
+            rows.iter().all(|(k, _)| {
+                let hit = shown
                     .iter()
-                    .any(|v| Self::same_values(std::slice::from_ref(*v), std::slice::from_ref(&k[i])));
+                    .any(|s| Self::same_values(std::slice::from_ref(&s[i]), std::slice::from_ref(&k[i])));
                 hit == is_shown(k)
-            });
-            if tells {
-                return Ok(al_builtins::filter::FieldFilter {
-                    typed_equal_ends: false,
-                    lang: al_builtins::filter::filter_language(),
-                    field: *field,
-                    expr: al_builtins::filter::FilterExpr::Or(
-                        values
-                            .into_iter()
-                            .map(|v| al_builtins::filter::FilterExpr::Eq(v.clone()))
-                            .collect(),
-                    ),
-                    group: TREE_GROUP,
-                });
-            }
-        }
-        unsupported(
-            "a tree over a table whose primary key has no field that tells the rows it shows from the others (not pinned)",
-        )
+            })
+        };
+        let field = (0..pk.len()).find(|i| tells(*i));
+        rec.borrow_mut().tree_rows = field.is_none().then(|| std::rc::Rc::new(shown.to_vec()));
+        let i = field.unwrap_or(0);
+        Ok(al_builtins::filter::FieldFilter {
+            typed_equal_ends: false,
+            lang: al_builtins::filter::filter_language(),
+            field: pk[i],
+            expr: al_builtins::filter::FilterExpr::Or(
+                shown
+                    .iter()
+                    .map(|k| al_builtins::filter::FilterExpr::Eq(k[i].clone()))
+                    .collect(),
+            ),
+            group: TREE_GROUP,
+        })
     }
 
     /// After the open of a tree over a page variable read its view: the levels are known now, so the tree cuts its rows to those

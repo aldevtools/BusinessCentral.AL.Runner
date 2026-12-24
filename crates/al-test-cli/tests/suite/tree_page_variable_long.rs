@@ -253,6 +253,45 @@ codeunit 50208 "TV Tests"
         Check(Format(Log.Take()), '11');
     end;
 
+    local procedure AddRow(GroupCode: Code[10]; EntryNo: Integer; Level: Integer)
+    var
+        Row: Record "TV Row";
+    begin
+        Row."Group Code" := GroupCode;
+        Row."Entry No." := EntryNo;
+        Row.Level := Level;
+        Row.Name := GroupCode + Format(EntryNo, 0, 9);
+        Row.Insert();
+    end;
+
+    local procedure Walk(var P: TestPage "TV Tree") Shown: Text
+    begin
+        P.First();
+        repeat
+            Shown += P.Name.Value() + ',';
+        until not P.Next();
+    end;
+
+    // No single key field tells the hidden row (G,2) from the shown ones: (H,2) shows its entry number, (G,1) its group.
+    [Test]
+    procedure Served_HiddenRowNoKeyFieldTells()
+    var
+        P: TestPage "TV Tree";
+        Row: Record "TV Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G', 1, 0);
+        AddRow('G', 2, 1);
+        AddRow('H', 1, 0);
+        AddRow('H', 2, 0);
+        P.OpenView();
+        Check(Walk(P), 'G1,H1,H2,');
+        Check(P.Filter.GetFilter("Group Code") + P.Filter.GetFilter("Entry No."), '');
+        P.First();
+        P.Expand(true);
+        Check(Walk(P), 'G1,G2,H1,H2,');
+    end;
+
     [Test]
     procedure Served_GoToMissShowsTheLastRow()
     var

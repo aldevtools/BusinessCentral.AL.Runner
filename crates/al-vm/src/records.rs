@@ -50,6 +50,7 @@ mod setfilter_empty_or_side;
 mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
+mod tree_rows;
 use delete_all_media::StatementMedia;
 pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
@@ -1708,7 +1709,7 @@ impl Session {
         let key = rec.borrow().key;
         // Filters on FlowFilter fields drop out; those on FlowFields are checked per row.
         let (filters, flow_field_filters) = self.split_filters(rec)?;
-        let marked_only = rec.borrow().marked_only;
+        let by_keys = Self::narrowed_by_keys(&rec.borrow());
         let cx = self.cx_for(rec, t)?;
         let mut after = after;
         loop {
@@ -1726,8 +1727,7 @@ impl Session {
                 )
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
-                // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if by_keys && !Self::in_key_lists(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1751,7 +1751,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
+        if !Self::in_key_lists(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {

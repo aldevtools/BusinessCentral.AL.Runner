@@ -409,8 +409,10 @@ impl Session {
             return Ok(false);
         }
         rec.borrow_mut().filters.retain(|f| f.group != super::open::TREE_GROUP);
+        let rows = rec.borrow().tree_rows.clone();
         let r = read(self);
         rec.borrow_mut().filters.extend(cut);
+        rec.borrow_mut().tree_rows = rows;
         r?;
         let level = self.tree_level_field(st)?;
         if level.is_none() && self.tree_var_slot(st).is_none() {
