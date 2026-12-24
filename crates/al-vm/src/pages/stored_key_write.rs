@@ -8,8 +8,8 @@
 //! part), a Card or List with a row under the cursor that is stored as Rec holds it, and no pending edit, new row or
 //! built-in mode switch. It has no extension, no `CurrPage.Editable` call, no subscriber to its events and no property
 //! beyond the plain ones. Over a stored table it has no trigger; over a temporary one only OnOpenPage, which left the
-//! view as it was. A Card with parts is open in View mode, and each part is a temporary ListPart with no link
-//! or other property, extension or `CurrPage.Editable` call. The key is a single Code field with no property
+//! view as it was. A Card with parts is open in View mode, and each part is shown, a temporary ListPart with no
+//! link, plain properties, the measured triggers, and no extension, subscriber or `CurrPage.Editable` call. The key is a single Code field with no property
 //! on it, its control or their groups beyond names and captions, and no validate trigger, subscriber or TableRelation.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
@@ -42,6 +42,16 @@ const PAGE_EVENTS: [&str; 8] = [
     "onqueryclosepageevent",
     "onclosepageevent",
 ];
+
+/// The triggers of the part the measured cells carry.
+const PART_TRIGGERS: [&str; 4] = ["onopenpage", "onfindrecord", "onnextrecord", "onaftergetrecord"];
+
+fn plain_properties(engine: &Engine, object: usize) -> bool {
+    engine.program.objects[object]
+        .properties
+        .iter()
+        .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
+}
 
 fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
     names.all(|n| INERT.iter().any(|i| n.eq_ignore_ascii_case(i)))
@@ -101,6 +111,30 @@ impl Session {
         self.row_stored_unchanged(&rec)
     }
 
+    /// A part of the written page as measured: a temporary ListPart, shown by a part control with no link or other
+    /// property, with no extension, no `CurrPage.Editable` call, no subscriber and only the measured triggers.
+    fn measured_part(&mut self, engine: &Engine, host: &ir::Page, control: usize, child: &St) -> Result<bool, Signal> {
+        let object = child.borrow().object as usize;
+        let part = page_of(engine, child);
+        if !std::iter::successors(Some(control), |p| host.controls[*p].parent)
+            .all(|p| inert(host.controls[p].props.iter().map(|(k, _)| k)))
+            || engine.object_facts[object].page_type != Some(PageType::from_text("listpart"))
+            || !plain_properties(engine, object)
+            || !part.extensions.is_empty()
+            || !part.triggers.iter().all(|(t, _)| PART_TRIGGERS.contains(&t.as_str()))
+            || child.borrow().open_editable != OpenEditable::Unset
+            || !self.page_rec(child).borrow().temporary
+        {
+            return Ok(false);
+        }
+        for event in PAGE_EVENTS {
+            if self.has_listeners(object, event, None)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     /// The page half of the gate: the page, its state and the row it holds.
     fn measured_key_page(&mut self, st: &St) -> Result<bool, Signal> {
         let (parts, view) = {
@@ -116,6 +150,10 @@ impl Session {
                 || pending(&s)
                 || s.parts.iter().any(|(_, c)| pending(&c.borrow()))
             {
+                return Ok(false);
+            }
+            // A hidden part opens and runs its triggers too; none is measured.
+            if !s.hidden_parts.is_empty() {
                 return Ok(false);
             }
             (s.parts.clone(), s.mode == PageMode::View)
@@ -143,28 +181,13 @@ impl Session {
             false => page.triggers.is_empty(),
         };
         // A page property such as ModifyAllowed or Editable changes what the ordinary write does; none is measured.
-        if !measured_kind
-            || !triggers_measured
-            || !page.extensions.is_empty()
-            || !engine.program.objects[object]
-                .properties
-                .iter()
-                .all(|(k, _)| PAGE_INERT.iter().any(|i| k.eq_ignore_ascii_case(i)))
-        {
+        if !measured_kind || !triggers_measured || !page.extensions.is_empty() || !plain_properties(&engine, object) {
             return Ok(false);
         }
-        let inert_part = |(c, child): &(usize, St)| {
-            let part = page_of(&engine, child);
-            std::iter::successors(Some(*c), |p| page.controls[*p].parent)
-                .all(|p| inert(page.controls[p].props.iter().map(|(k, _)| k)))
-                && engine.object_facts[child.borrow().object as usize].page_type
-                    == Some(PageType::from_text("listpart"))
-                && part.extensions.is_empty()
-                && child.borrow().open_editable == OpenEditable::Unset
-                && self.page_rec(child).borrow().temporary
-        };
-        if !parts.iter().all(inert_part) {
-            return Ok(false);
+        for (control, child) in &parts {
+            if !self.measured_part(&engine, page, *control, child)? {
+                return Ok(false);
+            }
         }
         for event in PAGE_EVENTS {
             if self.has_listeners(object, event, None)? {
