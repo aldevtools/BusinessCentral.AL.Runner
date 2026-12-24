@@ -674,10 +674,9 @@ pub struct PageState {
     pub focus_in_row: bool,
     /// Validation errors the client holds: (control index, stored text).
     pub errors: Vec<(usize, String)>,
-    /// A SetValue of a value that is not a Text, whose text is longer than the control's field: (control index, the text, the error
-    /// the save raises). The control shows the text; the next SetValue of the control drops it; the Close raises the error
-    /// (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*).
-    pub deferred_overlong: Option<crate::pages::PendingEntry>,
+    /// The entries longer than their field, and whether a save failed on them (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*,
+    /// corpus-pr2633:"LT OVH Row Tests"; `pages/overlong_entry.rs`).
+    pub held_entries: crate::pages::HeldEntries,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,

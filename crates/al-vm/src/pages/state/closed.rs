@@ -128,7 +128,7 @@ closed_check! {
     focus: focus.is_none(),
     focus_in_row: !*focus_in_row,
     errors: errors.is_empty(),
-    deferred_overlong: deferred_overlong.is_none(),
+    held_entries: held_entries.is_untouched(),
     values_allowed_refused_row: values_allowed_refused_row.is_none(),
     trigger_errors: trigger_errors.is_empty(),
     saved_before_run_object: !*saved_before_run_object,

@@ -695,7 +695,10 @@ impl Session {
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
             return Ok(None);
         }
-        self.fail_save_of_pending_entry(st)?;
+        // A page that holds an entry longer than its field, or whose save failed on one, stores nothing (corpus-pr2633:"LT OVH Row Tests").
+        if !st.borrow().held_entries.is_untouched() {
+            return Ok(None);
+        }
         if draft {
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);

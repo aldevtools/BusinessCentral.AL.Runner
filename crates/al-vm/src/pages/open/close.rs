@@ -45,7 +45,7 @@ impl Session {
         self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
-        self.close_pending_entry(st)?;
+        self.close_held_entries(st)?;
         st.borrow_mut().close.test_close_started();
         self.pages.close_save_error = None;
         self.pages.test_close = true;

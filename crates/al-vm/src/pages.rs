@@ -264,7 +264,7 @@ mod row_var_outside_call;
 mod split_key_view;
 mod split_part_second_control_xrec;
 mod text_control_value;
-pub use overlong_entry::PendingEntry;
+pub use overlong_entry::HeldEntries;
 use text_control_value::TextConv;
 pub(crate) mod request;
 mod request_expr_params;

@@ -508,6 +508,14 @@ impl Session {
                 .filter(|(i, c)| !self.part_eliminated(st, *i) && (opening || c.borrow().open)),
         );
         parts.sort_by_key(|(i, _)| *i);
+        let left_row = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain) && !st.borrow().draft;
+        let mut reading = Vec::with_capacity(parts.len());
+        for (i, child) in parts {
+            if !self.keeps_held_part(&child, left_row)? {
+                reading.push((i, child));
+            }
+        }
+        let mut parts = reading;
         if opening {
             self.refuse_factbox_vs_extension_chain(st)?;
             self.read_blank_before_parts_turning_visible(st)?;

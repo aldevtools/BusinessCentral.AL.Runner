@@ -39,7 +39,7 @@ impl Session {
     pub(super) fn close_modal_left_open(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         // A typed entry longer than its field: RunModal fails with its message and no close trigger runs
         // (corpus-pr2633:"LT OVL Tests"; `overlong_entry.rs`).
-        if let Err(e) = self.close_pending_entry(st) {
+        if let Err(e) = self.close_held_entries(st) {
             self.mark_closed(st);
             return Err(e);
         }

@@ -251,9 +251,7 @@ impl Session {
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
-        if st.borrow().deferred_overlong.as_ref().is_some_and(|p| p.idx == idx) {
-            st.borrow_mut().deferred_overlong = None;
-        }
+        st.borrow_mut().held_entries.remove(idx);
         // A subscriber to OnBeforeValidateEvent / OnAfterValidateEvent of this control would run in BC; the client does
         // not raise them yet, so a write to such a control is refused (a page that is merely opened is not).
         {
@@ -371,7 +369,7 @@ impl Session {
         // first, as it does when the host moves (corpus:"LT PnG Part Rows"/PendingPartRowSavedWhenHostMoves
         // PendingPartRowSavedWhenHostMoves) and when it closes (corpus:"OKP Ok Part Row Tests"); for a SetValue on a Document host
         // corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue, corpus:"LT QI SP Tests"/QI_PartEditedRow_ThenHostSetValue pin it (other hosts: assumption part-row-saved-before-host-set-value).
-        let start = self.save_before_host_entry(st)?;
+        let start = self.save_before_host_edit(st)?;
         // OnBefore/AfterValidate of `modify` wrap the control's OnValidate on a field-bound control (pageextensiontrigger/TestModified
         // ControlValidateTriggers_Tests.al); on a variable-bound request page control OnAfterValidate (6651, corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageLocal_ReporterShape), and OnBeforeValidate too on the
         // request page `unpinned_ext_validate` names;
@@ -529,13 +527,13 @@ impl Session {
             old_ordinal = Some(held.to_string());
         }
         // A value that is not a Text, handed to a Text or Code control (`text_control_value.rs`).
+        let from_text = matches!(arg, Value::Text(_) | Value::Code(_));
         let conv = if old_ordinal.is_some() {
             TextConv::Other
         } else {
             self.text_control_value(st, idx, &ty, &arg, rec_bound)?
         };
         let text = match &arg {
-            _ if matches!(conv, TextConv::Deferred) => return Ok(Value::Null),
             _ if matches!(conv, TextConv::Text(_)) => match conv {
                 TextConv::Text(t) => t.into(),
                 _ => unreachable!(),
@@ -850,7 +848,7 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, &refuse_bound) {
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refuse_bound) {
             return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;

@@ -4,15 +4,12 @@
 //! What a Text or Code control makes of a SetValue of a value that is not a Text. Entry points:
 //! `text_control_value`.
 
-use super::overlong_entry::length_message;
 use super::*;
 
 /// What a Text or Code control makes of a value that is not a Text.
 pub(super) enum TextConv {
     /// The text the control takes.
     Text(String),
-    /// The text is longer than the field: the control shows it, and the Close raises the error (`PageState::deferred_overlong`).
-    Deferred,
     /// Not handled here: the generic conversion follows.
     Other,
 }
@@ -27,18 +24,6 @@ fn bounded_text_len(ty: &RtType) -> Option<usize> {
 }
 
 impl Session {
-    /// Notes a SetValue whose text is longer than the field (see `PageState::deferred_overlong`).
-    fn defer_overlong(&mut self, st: &St, idx: usize, max: usize, full: &str) -> TextConv {
-        let message = length_message(full, max);
-        st.borrow_mut().deferred_overlong = Some(PendingEntry {
-            idx,
-            text: full.to_string(),
-            message,
-            typed: false,
-        });
-        TextConv::Deferred
-    }
-
     /// The text a Text or Code control takes from `arg`:
     /// - a Decimal is its Format text (1.11, `1,234`, `100,000`; corpus:"LT Y14 SM Tests"/TestPage_SetValue_DecimalOnTextControl; Y80_ST_Card_TxtCtl_Decimals and
     ///   _CdCtl_Decimals);
@@ -84,26 +69,24 @@ impl Session {
                 Ok(Value::Text(full)) => {
                     // Dates, times, GUIDs and the like convert the generic way unless they are longer than the field.
                     return Ok(match bounded_text_len(ty) {
-                        Some(max) if rec_bound && Value::text_len(&full) > max => {
-                            self.defer_overlong(st, idx, max, &full)
-                        }
+                        Some(max) if rec_bound && Value::text_len(&full) > max => TextConv::Text(full.to_string()),
                         _ => TextConv::Other,
                     });
                 }
                 _ => return Ok(TextConv::Other),
             },
         };
-        if rec_bound && let Some(max) = bounded_text_len(ty).filter(|max| Value::text_len(&text) > *max) {
-            return Ok(self.defer_overlong(st, idx, max, &text));
+        // Longer than the field: the entry is held for the page's save (`overlong_entry.rs`).
+        if rec_bound && bounded_text_len(ty).is_some_and(|max| Value::text_len(&text) > max) {
+            return Ok(TextConv::Text(text));
         }
         // The Format text goes through the control's own conversion (upper case on a Code control, the length of a variable).
         let converted = ops::convert(Value::Text(text.into()), ty)?;
         Ok(TextConv::Text(self.control_text(st, idx, &converted)?.to_string()))
     }
 
-    /// The text a control shows after a SetValue whose text is longer than the field (`PageState::deferred_overlong`).
+    /// The text a control shows after a SetValue whose text is longer than the field (`PageState::held_entries`).
     pub(super) fn deferred_value_read(st: &St, idx: usize) -> Option<Value> {
-        let held = st.borrow().deferred_overlong.clone()?;
-        (held.idx == idx).then(|| Value::Text(held.text.into()))
+        st.borrow().held_entries.text(idx).map(|t| Value::Text(t.into()))
     }
 }

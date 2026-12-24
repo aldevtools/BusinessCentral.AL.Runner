@@ -275,16 +275,10 @@ impl Session {
     /// A save the client made before a step, at call depth `depth`, that failed with an AL error of the table's OnModify: no
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
-    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). The length error of a typed
-    /// entry the save stores is held the same way (`overlong-entry-held-for-save`, corpus PR 2633). Another error passes
-    /// through.
+    /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
     pub(super) fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
-            Err(Signal::Error(e))
-                if (e.code == "Dialog"
-                    || (e.code == "StringLengthExceeded" && Self::typed_pending_message(st).is_some()))
-                    && st.borrow().save_failure_depth == Some(depth) =>
-            {
+            Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
                 let mut s = st.borrow_mut();
                 s.save_failed = true;
                 s.errors.push((usize::MAX, e.message.clone()));
@@ -339,10 +333,6 @@ impl Session {
         if top.borrow().save_failed && top.borrow().open {
             // Next answers No, Close closes and runs nothing (:1228 Card_ModifyError_Next `next` No, `close` empty).
             return match name {
-                // Previous after Next on a page that holds a typed overlong entry (corpus-pr2633:"LT OVL Tests").
-                PageMethod::Previous if Rc::ptr_eq(&top, st) && Self::typed_pending_message(st).is_some() => {
-                    Ok(Value::Boolean(false))
-                }
                 PageMethod::Next if Rc::ptr_eq(&top, st) => Ok(Value::Boolean(false)),
                 PageMethod::Close if Rc::ptr_eq(&top, st) => {
                     self.mark_closed(st);
@@ -355,7 +345,7 @@ impl Session {
             };
         }
         if call.is_some()
-            && let Some(answer) = self.pending_entry_step(st, name)
+            && let Some(answer) = self.held_entry_page_step(st, name)
         {
             return answer;
         }
@@ -443,7 +433,7 @@ impl Session {
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
-        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args, call.is_some()));
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
@@ -451,7 +441,7 @@ impl Session {
     }
 
     /// `test_control_op_held` after the call is noted.
-    fn test_control_op_noted(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value]) -> Result<Value, Signal> {
+    fn test_control_op_noted(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value], noted: bool) -> Result<Value, Signal> {
         let m = method.method();
         let st = &c.page;
         Self::refuse_call_after_typed_key_drop(st)?;
@@ -469,11 +459,6 @@ impl Session {
                     let ControlTarget::Control(idx) = c.target else {
                         return unsupported("SetValue on a page whose save before a step failed (not pinned)");
                     };
-                    // After a held overlong entry a control nothing validates takes a SetValue and stores nothing
-                    // (corpus-pr2633:"LT OVL Tests").
-                    if Self::typed_pending_message(st).is_some() && !self.entry_is_validated(st, idx) {
-                        return Ok(Value::Null);
-                    }
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
                     Err(key_fields_not_valid(&name, !self.is_list(st)))
@@ -484,6 +469,12 @@ impl Session {
                 PageMethod::ValidationErrorCount => self.test_control_op(method, c, args),
                 _ => unsupported(format!("{m} on a page whose save before a step failed (not pinned)")),
             };
+        }
+        if noted && let Some(answer) = self.held_entry_control_step(c, m, args.len()) {
+            return answer;
+        }
+        if noted && m == PageMethod::SetValue && st.borrow().host.is_none() {
+            return self.host_edit_with_held_parts(st, |s| s.test_control_op(method, c, args));
         }
         if m != PageMethod::Invoke || !matches!(c.target, ControlTarget::Control(_)) || st.borrow().host.is_some() {
             return self.test_control_op(method, c, args);
