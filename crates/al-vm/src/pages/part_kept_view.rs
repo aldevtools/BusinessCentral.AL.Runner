@@ -203,9 +203,6 @@ impl Session {
             CellMove::Unmeasured => return Ok(false),
         }
         Self::set_view_outside_link(&mut rec.borrow_mut(), view);
-        if self.host_move_running == Some(HostMove::moved(PageMethod::GoToRecord)) {
-            child.borrow_mut().part_kept_view.note_arrived_by_goto();
-        }
         Ok(true)
     }
 
@@ -400,15 +397,22 @@ impl Session {
         let rec = self.page_rec(host);
         let table = self.table(&rec)?;
         let used = self.ret_used;
-        let rows = self.view_rows(&rec, 3);
+        let rows = self.view_rows(&rec, usize::MAX);
         self.ret_used = used;
         let rows = rows?;
         let is = |row: &[Value], key: &[Value]| Self::same_key(&table.primary_key(row), key);
         let Some(first) = rows.first() else {
             return Ok(None);
         };
-        if is(first, want) || (walk == WalkParts::GoToRecordForward && !is(first, stood_on)) {
+        // A GoToRecord that finds no row is no cell; the probe's card stood on the first row before the first one.
+        if is(first, want)
+            || !rows.iter().any(|row| is(row, want))
+            || (walk == WalkParts::GoToRecordForward && !is(first, stood_on))
+        {
             return Ok(None);
+        }
+        if walk == WalkParts::GoToRecordForward {
+            child.borrow_mut().part_kept_view.note_arrived_by_goto();
         }
         if !matches!(rows.as_slice(), [_, second] if is(second, want)) {
             assume(Assumption::PartViewKeptAtHostMove);

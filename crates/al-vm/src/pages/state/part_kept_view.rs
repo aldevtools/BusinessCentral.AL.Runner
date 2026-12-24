@@ -14,7 +14,7 @@ pub struct PartKeptView {
     opened: Option<KeptPartView>,
     /// No host move made the part follow the link since it opened (a GoToRecord that stayed counts as a move).
     host_unmoved: bool,
-    /// A GoToRecord of the host onto another row set a kept view back.
+    /// A measured GoToRecord of the host walked from the first row to a later one (`goto_walk_reads_parts`).
     arrived_by_goto: bool,
 }
 
@@ -80,7 +80,7 @@ impl PartKeptView {
         self.host_unmoved = false;
     }
 
-    /// A GoToRecord of the host onto another row set the kept view back.
+    /// A measured GoToRecord walked the host from its first row to a later one.
     pub fn note_arrived_by_goto(&mut self) {
         self.arrived_by_goto = true;
     }
