@@ -344,6 +344,7 @@ mod long_view;
 mod lookup_editable;
 mod new_document_insert;
 mod rendered_field;
+mod stored_key_write;
 use lookup_editable::LookupLock;
 mod lookup_next;
 mod lookup_refresh;
