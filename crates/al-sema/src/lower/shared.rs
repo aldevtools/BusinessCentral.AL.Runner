@@ -665,12 +665,7 @@ pub(crate) fn lower_object<'a>(
             "the slots of a page extension's variables moved"
         );
     }
-    if let Some(t) = table_of[oi] {
-        lw.request_page_field_names = (lw.request_page_globals.keys())
-            .filter(|n| members[t].fields.iter().any(|f| f.name.eq_ignore_ascii_case(n)))
-            .cloned()
-            .collect();
-    }
+    lw.note_request_page_field_names(table_of[oi].map(|t| &members[t]));
     let mut routines = Vec::new();
     let mut lowered_routines = 0;
     let mut unsupported = Vec::new();

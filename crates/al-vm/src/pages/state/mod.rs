@@ -1191,6 +1191,8 @@ pub struct PageState {
     pub trapped_blank_part_edit: bool,
     /// New() on the request page of a report landed on a blank row that nothing stores (Y80_RX_New_*).
     pub request_new_blank: bool,
+    /// A control of this open was written by the client (`request_page_variable_reads_blank`).
+    pub request_value_written: bool,
     /// A new host that a first part access stored (`new_host_part_access.rs`): a key typed afterwards runs its OnValidate,
     /// then the page shows and stores the old key again (corpus:"LT Y80 NH Tests" Y80_NH_*, a card or document host stored
     /// with its blank key; corpus PR 2048 and 2062 for a part without a link, a blank key or one the host's OnInsert assigned).

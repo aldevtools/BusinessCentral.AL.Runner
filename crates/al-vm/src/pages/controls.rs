@@ -49,6 +49,7 @@ impl Session {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
         };
+        st.borrow_mut().request_value_written |= r.is_ok();
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
