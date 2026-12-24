@@ -48,3 +48,7 @@ PN Shape Tests::Shape_LB_DMarked	ASSUMED page-variable-closed-on-no-row (corpus 
 PN Shape Tests::Shape_WB_DPos	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
 PN Shape Tests::Shape_LB_Twice	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
 PN Shape Tests::Shape_WB_SetView	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
+PN Filtered Tests::F_TwoKeyFields	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
+PN Filtered Tests::F_TwoKeyFields_SetRecord	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
+PN Filtered Tests::F_ViewOnOtherField	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)
+PN Filtered Tests::F_SetTableViewOnOtherField	ASSUMED page-variable-closed-on-no-row (corpus PR 2677)

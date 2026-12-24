@@ -471,6 +471,7 @@ impl Session {
             s.caption_at_open(first_run);
             s.opening = true;
             s.set_record_after_close = false;
+            s.ran_non_modal = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
             s.view_number_fields = Vec::new();

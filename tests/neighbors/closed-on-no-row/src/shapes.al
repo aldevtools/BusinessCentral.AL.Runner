@@ -1336,4 +1336,50 @@ codeunit 50140 "PN Shape Tests"
         Pg.RunModal();
         Pg.Sel(SelLine);
     end;
+
+    [Test]
+    [HandlerFunctions('HLT')]
+    procedure Ref_TrappedRunAfterRunModal()
+    var
+        SelLine: Record "PN Line";
+        Line: Record "PN Line";
+        Pg: Page "PN S LT";
+        P: TestPage "PN S LT";
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        How := 'C';
+        Pg.LookupMode(true);
+        Pg.RunModal();
+        P.Trap();
+        Pg.Run();
+        P.Close();
+        Pg.Sel(SelLine);
+        Dest('sel', SelLine);
+        Error(Obs);
+    end;
+
+    [Test]
+    [HandlerFunctions('HLT,HRunLT')]
+    procedure Ref_TypedHandlerRunAfterRunModal()
+    var
+        SelLine: Record "PN Line";
+        Line: Record "PN Line";
+        Pg: Page "PN S LT";
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        How := 'C';
+        Pg.LookupMode(true);
+        Pg.RunModal();
+        Pg.Run();
+        Pg.Sel(SelLine);
+        Dest('sel', SelLine);
+        Error(Obs);
+    end;
+
+    [PageHandler]
+    procedure HRunLT(var Pg: Page "PN S LT")
+    begin
+    end;
 }

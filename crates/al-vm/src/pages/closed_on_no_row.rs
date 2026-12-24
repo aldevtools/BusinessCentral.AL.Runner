@@ -2,7 +2,7 @@
 //! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
 //! `lookup_ok_on_no_row`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
 //!
-//! The cells (corpus PR 2677, "LT NR Tests") are pages over a table with a one-field Code key.
+//! The cells (corpus PR 2677, "LT NR Tests", "LT NR Key Tests") are pages over tables with a one-field and a two-field key.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -37,7 +37,10 @@ impl Session {
         let (closed, set_after) = {
             let s = st.borrow();
             let closed = !s.open
+                // The last run is the RunModal: a trapped `Run` or one with a Page-typed handler changes neither field.
                 && s.modal_run == ModalRun::Variable
+                && s.last_run_modal == Some(true)
+                && !s.ran_non_modal
                 && s.host.is_none()
                 // Invoked by the TestPage handler, or left open by it. A Page-typed handler's page never opened.
                 && matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
@@ -64,7 +67,12 @@ impl Session {
             let d = dst.borrow();
             d.marks.is_empty() && d.filter_group == 0
         };
-        if !(closed && measured_type && measured_dst && self.runs_measured_no_row_code(st)) {
+        if !(closed
+            && measured_type
+            && measured_dst
+            && !self.page_filters_a_key_field(st)?
+            && self.runs_measured_no_row_code(st))
+        {
             return Ok(false);
         }
         let key_from = match set_after {
@@ -75,6 +83,16 @@ impl Session {
         dst.borrow_mut().clear_filters();
         self.filter_on_primary_key(dst, &key_from)?;
         Ok(true)
+    }
+
+    /// Whether the page's Rec holds a filter on a primary key field, from any source. BC keeps a single value of such a
+    /// filter in the selection (`No: V` for SourceTableView, SetTableView and OnOpenPage) and the blank key for a
+    /// wildcard; the runner answers the blank key, so neither is served (corpus PR 2677, "LT NR Key Tests").
+    fn page_filters_a_key_field(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let filtered = rec.borrow().filters.iter().any(|f| table.keys[0].contains(&f.field));
+        Ok(filtered)
     }
 
     /// Whether the page's code leaves a close on no row as the cells measure it. BC differs from the runner for:
