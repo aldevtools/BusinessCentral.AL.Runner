@@ -59,10 +59,12 @@ impl Session {
         };
         match handled {
             Err(Signal::Error(e)) if e.code == raised => Ok(()),
-            _ if is_cancel(&raised) => {
-                Err(Signal::unsupported(format!("a request page handler that catches the cancel of its save: {REFUSED}")))
-            }
-            _ => Err(Signal::unsupported("a request page handler that catches the error of its save (not pinned)")),
+            _ if is_cancel(&raised) => Err(Signal::unsupported(format!(
+                "a request page handler that catches the cancel of its save: {REFUSED}"
+            ))),
+            _ => Err(Signal::unsupported(
+                "a request page handler that catches the error of its save (not pinned)",
+            )),
         }
     }
 

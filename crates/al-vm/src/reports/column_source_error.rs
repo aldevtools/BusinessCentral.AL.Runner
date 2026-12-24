@@ -28,6 +28,7 @@
 //!   an extension that adds a trigger or columns), `DefaultLayout = RDLC` without a file, a processing-only report and the format
 //!   Html get an error before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly), which is the save
 //!   table's and not this file's.
+//! - A request page save: the layout sets of [`Session::request_page_save_error`].
 //! - Not measured, so refused: a real Word or Excel layout in any other format than Xml, a successful RDLC render, an extension
 //!   with a layout of another kind or several extensions, a layout selection row or a stored layout, the company build, an
 //!   allow-listed report, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
@@ -47,7 +48,7 @@ const EMPTY_MESSAGE: &str =
 
 /// The error codes the cells measure as wrapped when they leave a column's source call (ColumnSourceErrorsRaise.al: 74 raise sites
 /// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0), and the two index and
-/// range codes, which the format expression cells of `report-column-format-procedure` measure (BC 28.5). Each code is
+/// range codes, which corpus-pr2670:"RX Cnt Tests" measures in a source and in a format expression (BC 28.5, open). Each code is
 /// the code of the error the runner gives the raise site the cell names, and each is served only by equality with it; a code
 /// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler`, a
 /// `DB:RecordExists`, every other `DB:` code, ...).
@@ -61,8 +62,8 @@ const WRAPPED_CODES: &[&str] = &[
     "StringLengthExceeded", // a text too long for a Text[5] or Code[3] parameter
     "AL:DivideByZero", // an operator in the body or in the arguments
     "AL:Overflow", // an overflow in the body or in the arguments
-    "IndexOutOfBounds", // an array index out of range (measured in an AutoFormatExpression, `Curs[0]`)
-    "OutsidePermittedRange", // a position out of range (measured in an AutoFormatExpression, `CopyStr(.., 0, 3)`)
+    "IndexOutOfBounds", // an array index out of range
+    "OutsidePermittedRange", // CopyStr at position 0, DMY2Date with an invalid part
     "DB:RecordNotFound", // Get, Modify, Delete, Rename and GetBySystemId of a missing row
     "DB:NothingInsideFilter", // FindFirst and FindSet of a missing row
 ];
@@ -153,15 +154,18 @@ fn reads_only(e: &ir::Expr) -> bool {
 /// open):
 /// - Xml: Report.SaveAs once, `TestRequestPage.SaveAsXml` twice, whatever the layout.
 /// - any other format, Report.SaveAs and request page alike: once when a Word or Custom layout renders, twice for an RDLC
-///   or Excel layout, one a reportextension adds too (Word, Pdf, Excel).
+///   or Excel layout, one a reportextension adds too (Word, Pdf, Excel). Which layout renders decides, not how it was selected:
+///   the default, a Report Layout Selection row, a Tenant Report Layout Selection row, a design-time selection.
 pub(crate) fn format_evaluated_twice(request_page: bool, xml: bool, renders_once: bool) -> bool {
     if xml { request_page } else { !renders_once }
 }
 
 impl Session {
-    /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the user-defined Word layout a temporary selection
-    /// named, or the default layout when its type is Word or Custom and no stored row selects the built-in RDLC layout.
+    /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the layout the selection facts name (a
+    /// temporary selection's user-defined Word layout, the company's RDLC row, the built-in layout of the other kind), else the
+    /// default layout.
     pub(crate) fn layout_evaluates_once(&self, output: Option<&SaveOutput>, schema: &Schema) -> bool {
+        let default_kind = schema.report().default_layout_kind.as_str();
         if let Some(SaveOutput::Rendered(plan)) = output {
             let facts = plan.facts();
             if facts.selection == Selection::TempWord {
@@ -170,15 +174,18 @@ impl Session {
             if facts.stored == Stored::RdlcBuiltin {
                 return false;
             }
+            if facts.selection == Selection::OtherKind {
+                return default_kind == "rdlc";
+            }
         }
-        matches!(schema.report().default_layout_kind.as_str(), "word" | "custom")
+        matches!(default_kind, "word" | "custom")
     }
 
     /// An error that leaves the run of a request page save: a column's source or format expression error that the cells measure
     /// (the layouts of the request page cells) leaves the handler as it is; every other one is [`Session::page_save_error`]'s.
     pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema, format: &str) -> Signal {
-        let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped
-            && e.code == "ReportSourceExpression";
+        let wrapped =
+            std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped && e.code == "ReportSourceExpression";
         let report = schema.report();
         // `DefaultLayout = RDLC` with its file is `(Rdlc, ["rdlc"])` here; `Base::RdlcFile` (no DefaultLayout) has no request
         // page error cell.
