@@ -146,7 +146,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
-- `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
+- `placeholder_output.rs`, `unknown_number.rs`: Placeholder marks and sizes.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
@@ -444,7 +444,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
-- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
+- `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/open_branch.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
 - `profile_ops.rs`: Record operations per statement and shape. Entry: `OpStat`.

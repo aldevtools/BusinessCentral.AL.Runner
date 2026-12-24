@@ -46,13 +46,12 @@ fn plain(e: &ir::Expr) -> bool {
             args,
             ..
         } => {
-            matches!(
+            let served = matches!(
                 id.name(),
                 "System.Round#1" | "System.Abs#1" | "System.Power#1" | "System.Format#1" | "System.Format#2"
-            ) || id.name() == placeholder_output::STR_SUBST_NO
+            ) || id.name() == placeholder_output::STR_SUBST_NO;
+            served && args.iter().all(|a| matches!(a, ir::Arg::Value(v) if plain(v)))
         }
-        .then(|| args.iter().all(|a| matches!(a, ir::Arg::Value(v) if plain(v))))
-        .unwrap_or(false),
         _ => false,
     }
 }
