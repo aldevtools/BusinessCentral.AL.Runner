@@ -117,7 +117,7 @@ impl Session {
         if rec.borrow().filters.iter().any(|f| f.group == TREE_GROUP) {
             return Ok(());
         }
-        if !st.borrow().window_eof && st.borrow().window.len() >= Self::WINDOW {
+        if !st.borrow().window.eof && st.borrow().window.holds_a_load() {
             return unsupported(
                 "a tree over a page variable whose view is longer than the rows its open reads (not pinned)",
             );

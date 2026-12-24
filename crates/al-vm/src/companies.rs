@@ -106,7 +106,12 @@ impl Session {
 
     /// Whether `t` is the Company table.
     pub(crate) fn is_company_table(&self, t: &TableDef) -> bool {
-        self.engine.program.objects[t.object as usize].id == Some(COMPANY_TABLE)
+        self.is_company_object(t.object)
+    }
+
+    /// Whether the table of object index `object` is the Company table.
+    pub(crate) fn is_company_object(&self, object: u32) -> bool {
+        self.engine.program.objects[object as usize].id == Some(COMPANY_TABLE)
     }
 
     /// A Rename of the Company row of a company `--companies` selected is refused (ADR-046), and so is one of the
@@ -166,6 +171,13 @@ impl Session {
             .and_then(|r| al_builtins::native::text_of(&r[0]))
             .map(String::from)
             .filter(|stored| stored == name))
+    }
+
+    /// Whether the company `name` exists: `find_company`, or the corpus database's second company `My Company`, which
+    /// the Company table lacks unless `--companies` declares it (corpus PR 2323, the case "GU7586 Service Clients":
+    /// `GetUrl(ClientType::Api, 'My Company')` names an existing company, `'MY COMPANY'` does not).
+    pub(crate) fn company_exists(&self, name: &str) -> Result<bool, Signal> {
+        Ok(name == CORPUS_OTHER_COMPANY || self.find_company(name)?.is_some())
     }
 
     /// The error of a company that does not exist, for `ChangeCompany` with the answer dropped and

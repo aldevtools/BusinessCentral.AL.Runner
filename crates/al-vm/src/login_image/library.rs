@@ -62,6 +62,7 @@ pub(crate) enum OwnedLibrary {
     SessionSettings(SessionSettingsState),
     Notification(NotificationState),
     ModuleInfo(ModuleInfoState),
+    ModuleInfoNotFound,
     DataTransfer(Option<(i32, i32)>),
     Cookie(CookieState),
     XmlReadOptions {
@@ -92,6 +93,7 @@ pub(crate) struct ErrorInfoNode {
     custom_dimensions: Option<Frozen>,
     actions: u32,
     built: ErrorInfoBuilt,
+    collected_field_error: Option<String>,
     collected_internal: Option<CollectedInternal>,
     /// The `Callstack` a collected error carries, kept by the cell in a thread-local side table (al-builtins
     /// errorinfo.rs `CALLSTACKS`), not in the state.
@@ -156,6 +158,7 @@ impl Walker<'_> {
             L::SessionSettings(s) => N::Owned(OwnedLibrary::SessionSettings(s.clone())),
             L::Notification(s) => N::Owned(OwnedLibrary::Notification(s.clone())),
             L::ModuleInfo(s) => N::Owned(OwnedLibrary::ModuleInfo(s.clone())),
+            L::ModuleInfoNotFound => N::Owned(OwnedLibrary::ModuleInfoNotFound),
             L::DataTransfer(s) => N::Owned(OwnedLibrary::DataTransfer(*s)),
             L::Cookie(s) => N::Owned(OwnedLibrary::Cookie(s.clone())),
             L::XmlReadOptions { preserve_whitespace } => N::Owned(OwnedLibrary::XmlReadOptions {
@@ -205,6 +208,7 @@ impl Walker<'_> {
             custom_dimensions,
             actions,
             built,
+            collected_field_error,
             collected_internal,
         } = e;
         let opt = |w: &mut Self, v: &Option<al_builtins::value::Value>, what: &str| {
@@ -227,6 +231,7 @@ impl Walker<'_> {
             custom_dimensions: opt(self, custom_dimensions, "custom dimensions")?,
             actions: *actions,
             built: *built,
+            collected_field_error: collected_field_error.clone(),
             collected_internal: collected_internal.clone(),
             callstack: None,
         })
@@ -280,6 +285,7 @@ impl Maker<'_> {
                 OwnedLibrary::SessionSettings(s) => L::SessionSettings(s.clone()),
                 OwnedLibrary::Notification(s) => L::Notification(s.clone()),
                 OwnedLibrary::ModuleInfo(s) => L::ModuleInfo(s.clone()),
+                OwnedLibrary::ModuleInfoNotFound => L::ModuleInfoNotFound,
                 OwnedLibrary::DataTransfer(s) => L::DataTransfer(*s),
                 OwnedLibrary::Cookie(s) => L::Cookie(s.clone()),
                 OwnedLibrary::XmlReadOptions { preserve_whitespace } => L::XmlReadOptions {
@@ -315,6 +321,7 @@ impl Maker<'_> {
             custom_dimensions: opt(&e.custom_dimensions),
             actions: e.actions,
             built: e.built,
+            collected_field_error: e.collected_field_error.clone(),
             collected_internal: e.collected_internal.clone(),
         }
     }

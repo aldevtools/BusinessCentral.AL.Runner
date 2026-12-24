@@ -8,7 +8,7 @@
 //! Report objects: dataset walk, columns, and the IR it lowers to. Entry points: `layout`,
 //! `request_layout`, `build`, `build_ext`.
 
-use crate::check::posmap::FxMap as HashMap;
+use crate::check::posmap::{FxMap as HashMap, FxSet as HashSet};
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
 use al_syntax::{SyntaxKind, ast};
@@ -143,8 +143,10 @@ pub struct Layout {
     pub caption_attributes: bool,
     /// The `FormatRegion` property (a text literal).
     pub format_region: Option<String>,
-    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says which runs of it run).
+    /// `ExcelLayoutMultipleDataSheets = true` (al-vm `reports/excel_sheets.rs` says what it changes).
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit.
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable.
     pub declares_globals: bool,
     /// The request page's `AboutTitle` and `AboutText` when they are text literals.
@@ -426,6 +428,7 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
         caption_attributes: false,
         format_region: None,
         excel_multiple_data_sheets: false,
+        dataset_limit: None,
         declares_globals: obj.var_decls().next().is_some(),
         about_title: None,
         about_text: None,
@@ -482,6 +485,10 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
                     .push(format!("FormatRegion = {} is not a text literal", value.trim())),
             },
             "excellayoutmultipledatasheets" if bool_prop(&value) == Some(true) => out.excel_multiple_data_sheets = true,
+            "maximumdatasetsize" => match value.trim().parse::<u32>() {
+                Ok(n) => out.dataset_limit = Some(n),
+                Err(_) => out.reasons.push(unsupported_property("maximumdatasetsize")),
+            },
             n if INERT_OBJECT_PROPERTIES.contains(&n) => {}
             // Rendering-only: how the report prints. `PreviewMode` belongs to the Base Application's
             // G/L Register (corpus:"Test Report Dataset HelpLink" runs its SaveAs).
@@ -499,6 +506,11 @@ pub fn layout(obj: &ast::Object, timer_trigger: Option<&str>) -> Layout {
             // The Schedule button of the request page: a run through `Report.Run` ignores it, true or false
             // (corpus:"PA Report Contracts"/AllowScheduling_TrueAndFalse_Run).
             "allowscheduling" => {}
+            // They only add permissions, as on queries and XmlPorts (issue 8080). The corpus runs a report that
+            // declares both under the permissions mock
+            // (corpus:"LT U Property Tests"/Report_RequestPagePermissions_AndInherentPermissions, report "LT U Report",
+            // UReportObjects.al:11-12).
+            "inherentpermissions" | "inherententitlements" => {}
             // The data item a Word layout is merged per record of: rendering only, by the
             // documentation (docs/probes-needed.md). Base Application's "Reference No Label" is named
             // by an action of the page Item Reference List that tests open without invoking it.
@@ -560,14 +572,9 @@ fn unsupported_property(other: &str) -> String {
     format!("report property {other} is not supported yet")
 }
 
-/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`), else the reason of a
-/// report property the runtime does not take for `ExcelLayoutMultipleDataSheets = true`: only the instances that measured
-/// static calls make run such a report (al-vm `reports/excel_sheets.rs`).
+/// Why a variable of report `r` is refused: why the report cannot run (`ir::Report::unsupported`).
 pub fn variable_refusal(r: &ir::Report) -> Option<String> {
-    (r.unsupported.first().cloned()).or_else(|| {
-        r.excel_multiple_data_sheets
-            .then(|| unsupported_property("excellayoutmultipledatasheets"))
-    })
+    r.unsupported.first().cloned()
 }
 
 /// Request page properties that change nothing a test client can observe.
@@ -1059,9 +1066,7 @@ pub struct Context<'a> {
     /// `lower/ext_request_page.rs` admits the request page with triggers on its extensions' request pages.
     pub request_page_ok_only: bool,
     /// `lower/ext_request_triggers.rs` admits the triggers on the run-changing extensions' request pages.
-    pub request_page_ext_triggers: bool,
-    /// The unprobed assumptions the triggers of that request page rest on (`ir::Report::request_page_assumes`).
-    pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub(crate) request_page_ext: Option<super::lower::ext_request_triggers::Admitted>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1085,6 +1090,8 @@ struct Owner<'a> {
     column_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
+    /// The ordinals of the columns whose source is a call of a procedure (`source_calls_procedure`).
+    column_calls: HashSet<usize>,
     /// The table of each global `Record` variable the object declares, by lower-case name.
     record_globals: HashMap<String, usize>,
     /// The object is a report, not a reportextension: only a report's own columns take a dotted item qualifier.
@@ -1113,6 +1120,7 @@ impl<'a> Owner<'a> {
             .map(|(i, _)| (crate::pages::column_name(i), i))
             .collect();
         let mut column_routines = HashMap::default();
+        let mut column_routine_nodes = HashMap::default();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = names.get(&r.name()) {
@@ -1120,19 +1128,47 @@ impl<'a> Owner<'a> {
                     column_routines.insert(ordinal, idx);
                 }
                 column_syntax.insert(ordinal, source_syntax(&r));
+                column_routine_nodes.insert(ordinal, r);
             }
         }
+        // The global Record and Codeunit variables, by lower-case name: the object whose procedures a call of the variable names.
+        let mut procedure_globals = HashMap::default();
         let mut record_globals = HashMap::default();
         for d in obj.var_decls() {
-            let Some(t) = d.type_ref().filter(|t| t.type_name().eq_ignore_ascii_case("record")) else {
+            let Some(t) = d.type_ref() else {
                 continue;
             };
-            if let Resolution::Found(table) = ws.resolve_ref(file, ObjKind::Table, &t.object_name_parts()) {
+            let kind = match t.type_name().to_ascii_lowercase().as_str() {
+                "record" => ObjKind::Table,
+                "codeunit" => ObjKind::Codeunit,
+                _ => continue,
+            };
+            if let Resolution::Found(target) = ws.resolve_ref(file, kind, &t.object_name_parts()) {
                 for name in d.names() {
-                    record_globals.insert(name.to_lowercase(), table);
+                    procedure_globals.insert(name.to_lowercase(), target);
+                    if kind == ObjKind::Table {
+                        record_globals.insert(name.to_lowercase(), target);
+                    }
                 }
             }
         }
+        let has_procedure = |object: usize, name: &str| {
+            members[object]
+                .procedures
+                .iter()
+                .any(|p| p.name.eq_ignore_ascii_case(name))
+        };
+        let column_calls = column_routine_nodes
+            .iter()
+            .filter(|(_, r)| {
+                source_calls_procedure(r, &|name| has_procedure(oi, name), &|var, name| {
+                    procedure_globals
+                        .get(&var.to_lowercase())
+                        .is_some_and(|&t| has_procedure(t, name))
+                })
+            })
+            .map(|(&ordinal, _)| ordinal)
+            .collect();
         Owner {
             ws,
             members,
@@ -1142,6 +1178,7 @@ impl<'a> Owner<'a> {
             column_starts,
             column_routines,
             column_syntax,
+            column_calls,
             record_globals,
             report_itself: obj.kind().eq_ignore_ascii_case("report"),
             dotted_on: false,
@@ -1282,6 +1319,7 @@ impl<'a> Owner<'a> {
                     source_syntax: ordinal
                         .and_then(|o| self.column_syntax.get(&o).copied())
                         .unwrap_or_default(),
+                    source_calls_procedure: ordinal.is_some_and(|o| self.column_calls.contains(&o)),
                     places_table: places.map(|p| p.0),
                     places_field: places.map(|p| p.1),
                     measured_field,
@@ -1313,6 +1351,39 @@ fn source_syntax(r: &ast::Routine) -> ir::SourceSyntax {
             }
         }
         _ => ir::SourceSyntax::Other,
+    }
+}
+
+/// Whether the source expression of a column routine is a call of a procedure of the report (`own_procedure`) or of a global Record or
+/// Codeunit variable's object (`global_procedure`: variable name, procedure name), with an argument list or without
+/// (`Fail(Row.Id)`, `Fail()`, `Fail`, `Meth.Fail`): the error of such a source is wrapped by the platform.
+fn source_calls_procedure(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    global_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    let source = r
+        .body()
+        .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
+        .and_then(|e| e.children().next());
+    let Some(source) = source else {
+        return false;
+    };
+    let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
+    let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().trim_matches('"').to_string();
+    let member = |n: &al_syntax::SyntaxNode| match n.children().collect::<Vec<_>>().as_slice() {
+        [var, name] if is_name(var) && is_name(name) => global_procedure(&text(var), &text(name)),
+        _ => false,
+    };
+    let callee = if source.kind() == SyntaxKind::CallExpr {
+        source.first_child()
+    } else {
+        Some(source)
+    };
+    match callee {
+        Some(n) if is_name(&n) => own_procedure(&text(&n)),
+        Some(n) if n.kind() == SyntaxKind::MemberExpr => member(&n),
+        _ => false,
     }
 }
 
@@ -1582,8 +1653,13 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         request_flag_slot: cx.request_flag_slot,
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
-        request_page_ext_triggers: cx.request_page_ext_triggers,
-        request_page_assumes: cx.request_page_assumes.clone(),
+        request_page_ext_triggers: cx.request_page_ext.is_some(),
+        request_page_trace_tables: cx
+            .request_page_ext
+            .iter()
+            .flat_map(|x| x.trace_tables.clone())
+            .collect(),
+        request_page_assumes: cx.request_page_ext.iter().flat_map(|x| x.assumes.clone()).collect(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),
         unsupported: reasons,
@@ -1592,6 +1668,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         caption_attributes: layout.caption_attributes,
         format_region: layout.format_region.clone(),
         excel_multiple_data_sheets: layout.excel_multiple_data_sheets,
+        dataset_limit: layout.dataset_limit,
         declares_globals: layout.declares_globals,
         about_title: layout.about_title.clone(),
         about_text: layout.about_text.clone(),
@@ -2283,6 +2360,39 @@ mod tests {
         let obj = root.objects().next().unwrap();
         let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
         source_syntax(&r)
+    }
+
+    /// Whether a column source is a call of a procedure of the report (`GetV`) or of a global variable's object (`Helper.GetV`), with an
+    /// argument list or without; an operator around the call, parentheses, a field and another name are not (al-runner issue 6924).
+    #[test]
+    fn a_column_source_that_calls_a_procedure_is_told_from_a_field() {
+        for (source, want) in [
+            ("GetV(1, 2)", true),
+            ("GetV()", true),
+            ("GetV", true),
+            ("Helper.GetV(1)", true),
+            ("Helper.GetV()", true),
+            ("Helper.GetV", true),
+            ("Other()", false),
+            ("Helper.Other()", false),
+            ("Foo.GetV()", false),
+            ("Helper.D05", false),
+            ("D05", false),
+            ("Row.D05", false),
+            ("GetV() + 1", false),
+            ("(GetV())", false),
+            ("1.5", false),
+        ] {
+            let src = format!("codeunit 50100 C {{ procedure __column_0(): Variant begin exit({source}); end; }}");
+            let parse = al_syntax::parse(&src, &Default::default());
+            let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+            let obj = root.objects().next().unwrap();
+            let r = ast::routines_in(obj.syntax()).into_iter().next().unwrap();
+            let got = source_calls_procedure(&r, &|n| n.eq_ignore_ascii_case("GetV"), &|v, n| {
+                v == "Helper" && n == "GetV"
+            });
+            assert_eq!(got, want, "{source}");
+        }
     }
 
     /// The syntax of a column source (corpus:report:"RPT DecCol Stored" `D05`, corpus:report:"RPT DecCol Stored" `Row.D05`, corpus:report:"RPT DecCol Memory"

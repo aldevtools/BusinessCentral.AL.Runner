@@ -153,18 +153,18 @@ fn issue_8339_relation_to_a_temporary_table_keeps_the_typed_text() {
     );
 }
 
-/// Issue 8340: OnNewRecord raises an error at the OpenEdit of a Card over an empty table: refused.
+/// Issue 8340: OnNewRecord raises an error at the OpenEdit of a Card over an empty table. The error does not come out of OpenEdit:
+/// the open succeeds. Evidence: the reporter's own repro (this fixture), green on BC 29.1 (issue 8340), and the open probe's Card cell
+/// (corpus PR 2359, NreOpenModes.al Plain_Card_OpenEdit_NoRows_Raise: OpenEdit does not raise, the text is the last error, First
+/// answers No), which hides the rows by a filter where the repro has an empty table; the empty table lands as main's pinned step
+/// (PageTypesEmptyTable.al:260 Card_OpenEdit_EmptyTable). Assumption `new-record-error-held`; the run is a flagged pass.
 #[test]
-fn issue_8340_error_in_on_new_record_at_open_is_refused() {
+fn issue_8340_error_in_on_new_record_at_open_is_held() {
     let o = outcomes(
         include_str!("../fixtures/outside-id/Issue8340.al"),
         "ALR P OpenEditOnEmptyCard",
     );
-    refused(
-        &o,
-        "OpenEditOnEmptyCard",
-        "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open",
-    );
+    assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
 }
 
 /// Neighbor of issue 8340: an OnNewRecord that raises no error opens as on main.
@@ -396,11 +396,12 @@ codeunit 50219 "ALR P CompanyRelationMore"
     refused(&o, "IntegerIntoTextVariable", UNMEASURED_RELATION);
 }
 
-const OPEN_ERROR: &str = "an error raised by OnNewRecord or OnAfterGetCurrRecord at the open";
-
-/// Issue 8340 on a List, a Worksheet and a Document page: the same error at the open over an empty table: refused.
+/// Issue 8340 on a List, a Worksheet and a Document page: the same error at the open over an empty table is held too (the page
+/// type is not read: the landing is main's own step, the error's boundary is the same). Measured: the List cell (corpus PR 2359,
+/// Plain_List_OpenEdit_NoRows_Raise). Worksheet and Document have no cell yet: they are assumed from the landing step, open under
+/// `new-record-error-held` ("still to measure"), and the reporter's repro is a Card.
 #[test]
-fn issue_8340_on_list_worksheet_and_document_is_refused() {
+fn issue_8340_on_list_worksheet_and_document_is_held() {
     let repeater = (
         "            field(\"Code\"; Rec.\"Code\") { }\n            field(Description; Rec.Description) { }\n",
         "            repeater(R)\n            {\n                field(\"Code\"; Rec.\"Code\") { }\n                field(Description; Rec.Description) { }\n            }\n",
@@ -412,12 +413,12 @@ fn issue_8340_on_list_worksheet_and_document_is_refused() {
             &[("PageType = Card;", to.as_str()), repeater],
         );
         let o = outcomes(&src, "ALR P OpenEditOnEmptyCard");
-        refused(&o, "OpenEditOnEmptyCard", OPEN_ERROR);
+        assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
     }
     let src = with(
         include_str!("../fixtures/outside-id/Issue8340.al"),
         &[("PageType = Card;", "PageType = Document;")],
     );
     let o = outcomes(&src, "ALR P OpenEditOnEmptyCard");
-    refused(&o, "OpenEditOnEmptyCard", OPEN_ERROR);
+    assert_eq!(outcome_of(&o, "OpenEditOnEmptyCard"), Outcome::Pass);
 }

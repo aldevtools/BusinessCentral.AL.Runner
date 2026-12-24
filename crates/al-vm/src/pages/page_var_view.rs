@@ -1,5 +1,6 @@
 //! `SetTableView` and `SetRecord` on a Page variable: what the page takes of the record it is handed, and what
-//! `SetSelectionFilter` hands back after the page closed.
+//! `SetSelectionFilter` hands back after the page closed, what a failed `RunModal` leaves of the variable, and the build of a
+//! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
 use super::*;
@@ -12,8 +13,10 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.build_cleared_for_setting(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        copy.borrow_mut().crm_opened.into_new_record();
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
         // `SetTableView(TempGlobalEntrySummary)` and then fills its own temporary Rec; the page must keep that Rec).
         copy.borrow_mut().temporary = false;
@@ -24,12 +27,18 @@ impl Session {
         // same record and its page reads Rec in OnOpenPage). Pinned in either order, for a list and a card, with the record inside and
         // outside the view: corpus:"LT STV Tests" P157_List_SetRecordThenSetTableView_*,
         // P157_Card_SetRecordThenSetTableView, SF_List_SetRecordThenSetTableView_Run.
-        let kept = st.borrow().set_record.as_ref().map(|p| p.borrow().fields.clone());
-        let fields = match kept {
-            Some(f) if f.len() == copy.borrow().fields.len() => f,
-            _ => self.initial_fields(table),
-        };
-        copy.borrow_mut().fields = fields;
+        let kept = st.borrow().set_record.clone();
+        match kept {
+            Some(k) if k.borrow().fields.len() == copy.borrow().fields.len() => {
+                copy.borrow_mut().take_buffer(&k.borrow());
+            }
+            _ => {
+                let blank = self.initial_fields(table);
+                let mut c = copy.borrow_mut();
+                c.fields = blank;
+                c.holds_own_insert = false;
+            }
+        }
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = true;
@@ -40,9 +49,146 @@ impl Session {
 
     /// `P.RunModal()` on page variable `st`.
     pub(super) fn page_var_run_modal(&mut self, st: &St) -> Result<Value, Signal> {
-        st.borrow_mut().modal_run = ModalRun::Variable;
+        let asserted = self.run_modal_asserted();
+        let mut s = st.borrow_mut();
+        s.modal_run = ModalRun::Variable;
+        s.run_asserted = asserted;
+        drop(s);
         self.note_kept_run_modal(st);
-        self.run_page_var(st, true)
+        let (was_open, handed) = {
+            let mut s = st.borrow_mut();
+            // Only an open of this run counts: one that raises leaves it false.
+            s.opened_on_no_row &= s.open;
+            s.cleared_rec_pinned = false;
+            (s.open, s.set_record.clone())
+        };
+        let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
+        let result = self.run_page_var(st, true);
+        if !was_open && matches!(result, Err(Signal::Error(_))) {
+            let no_row = !handed_row && st.borrow().opened_on_no_row && st.borrow().cursor != Cursor::Row;
+            self.clear_failed_page_var(st);
+            st.borrow_mut().opened_on_no_row = no_row;
+        }
+        result
+    }
+
+    /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a
+    /// Page variable's Card without OnInit and with a `Rec` that is not temporary, a procedure reads those blank field
+    /// values after the error cleared the variable too
+    /// (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses `rec-after-close`), so such a read passes no
+    /// assumption ([`Self::note_cleared_call`]).
+    pub(super) fn blank_rec_after_close_in_handler(&mut self, st: &St) {
+        let object = st.borrow().object as usize;
+        let pinned = self.engine.object_facts[object].page_type_lower() == "card"
+            && st.borrow().modal_run == ModalRun::Variable
+            && !self.declares_or_ext_declares(st, "oninit");
+        st.borrow_mut().cleared_rec_pinned = false;
+        let Some(inst) = st.borrow().instance.clone() else {
+            return;
+        };
+        if let Some(slot) = self.engine.program.objects[object].rec_slot
+            && let Value::Record(r) = inst.borrow().globals[slot].clone()
+        {
+            let initial = self.initial_fields(r.borrow().table as usize);
+            let mut r = r.borrow_mut();
+            st.borrow_mut().cleared_rec_pinned = pinned && !r.temporary;
+            r.fields = initial;
+            r.filters.clear();
+        }
+    }
+
+    /// A `RunModal` of the Page variable ended in an error: the variable starts again as a declared one, with no instance, no
+    /// setting, no view and no row, and keeps its handle (assumption `modal-handler-error-close-outside-lookup`). The state notes
+    /// it (`cleared_by_error`), and a later statement that reads the variable passes the assumption ([`Self::note_cleared_read`]).
+    fn clear_failed_page_var(&mut self, st: &St) {
+        if st.borrow().open {
+            self.mark_closed(st);
+        }
+        let mut fresh = PageState::closed(st.borrow().object);
+        fresh.cleared_by_error = true;
+        fresh.cleared_rec_pinned = st.borrow().cleared_rec_pinned;
+        *st.borrow_mut() = fresh;
+    }
+
+    /// A setting of a variable an error cleared builds its page first, so OnInit runs before the setting applies and the setting
+    /// wins (assumption `modal-handler-error-close-outside-lookup`, which [`Self::construct_page`] passes for a page with
+    /// OnInit). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page themselves.
+    pub(super) fn build_cleared_for_setting(&mut self, st: &St) -> Result<(), Signal> {
+        if st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit") {
+            self.construct_page(st)?;
+        }
+        Ok(())
+    }
+
+    /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
+    /// for a run. On a variable an error cleared ([`Self::clear_failed_page_var`]) that answer is the assumption's.
+    pub(crate) fn note_cleared_read(&self, st: &St) {
+        if st.borrow().cleared_by_error {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+        }
+    }
+
+    /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
+    /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves. Where
+    /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too, and so
+    /// is `Rec.GetFilters()` on a page without `SourceTableView`, whose blank `Rec` has no filter.
+    pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
+        if !st.borrow().cleared_by_error {
+            return;
+        }
+        let curr_page = page_of(&self.engine, st).curr_page_slot;
+        // Rec as the clear left it, where that is pinned: nothing has run the variable or handed it a row or a view since.
+        let pinned_rec = {
+            let s = st.borrow();
+            (s.cleared_rec_pinned && !s.ran && s.set_record.is_none() && !s.set_view)
+                .then(|| self.engine.program.objects[s.object as usize].rec_slot)
+                .flatten()
+        };
+        let own = object == st.borrow().object as usize;
+        let body = self.engine.program.objects[object].routines[routine].body.stmts();
+        let properties = &self.engine.program.objects[object].properties;
+        let viewed = properties
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("sourcetableview"));
+        let read = own
+            .then(|| globals_mentioned(body, pinned_rec, pinned_rec.filter(|_| !viewed)))
+            .flatten();
+        if read.is_none_or(|slots| slots.iter().any(|&slot| slot != curr_page)) {
+            self.note_cleared_read(st);
+        }
+    }
+
+    /// `Page.Caption` on a page variable whose page is not open, also after a run
+    /// (corpus:"LT CapOpen Tests"/P187_SecondRun_Reassigned assigns between two runs). A read answers the page's own
+    /// caption (Edit Dimension Set Entries.SetFormCaption reads it before Dimension Management runs the page).
+    /// `None`: the rule of an open page answers.
+    pub(super) fn closed_page_caption(&mut self, st: &St, args: &[Value]) -> Result<Option<Value>, Signal> {
+        if st.borrow().open {
+            return Ok(None);
+        }
+        let Some(assigned) = args.first() else {
+            self.note_cleared_read(st);
+            return Ok(Some(Value::Text(self.page_caption(st).into())));
+        };
+        let Some(text) = al_builtins::native::text_of(assigned) else {
+            return Ok(None);
+        };
+        self.build_cleared_for_setting(st)?;
+        st.borrow_mut().assign_caption(text.to_string(), true);
+        Ok(Some(Value::Null))
+    }
+
+    /// `P.LookupMode` of a Page variable.
+    pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Value {
+        self.note_cleared_read(st);
+        Value::Boolean(st.borrow().lookup)
+    }
+
+    /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
+    pub(super) fn page_var_editable(&mut self, st: &St) -> Value {
+        self.note_cleared_read(st);
+        let own = !self.says_editable_false(st);
+        Value::Boolean(st.borrow().editable_preset.unwrap_or(own))
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all
@@ -75,6 +221,9 @@ impl Session {
     /// PVM_SetTableView_MarkedOnly_SelectionAfter and :186 _FilterGroups (`Marked: Yes`: the group-2 and OR filters of the view are
     /// not shown in group 0). Answers false when the page or Sel is not of that kind; another closing action is refused.
     pub(super) fn selection_of_a_closed_marked_only_page(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
+        // Every SetSelectionFilter of a record comes here first: a variable a failed RunModal cleared stands on no row, the
+        // kept page on its rows.
+        self.note_cleared_read(st);
         let (closed, set_view, result) = {
             let s = st.borrow();
             (!s.open && s.instance.is_some(), s.set_view, s.result.clone())
@@ -98,6 +247,7 @@ impl Session {
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
         d.filters = r.filters.clone();
+        d.filter_generation.bump();
         d.marks = r.marks.clone();
         d.marked_only = true;
         Ok(true)
@@ -331,9 +481,58 @@ impl Session {
             && dst.borrow().marks.is_empty()
             && !dst.borrow().marked_only
         {
-            dst.borrow_mut().filters = page_filters;
+            let mut d = dst.borrow_mut();
+            d.filters = page_filters;
+            d.filter_generation.bump();
             return Ok(true);
         }
         Ok(false)
     }
+}
+
+/// The global slots `body` mentions in a read or hands on by reference; `None` when it calls on. For the record global
+/// `fields_of` a read of a field's value is no mention, and an assignment into it is one. `GetFilters()` of the record
+/// global `filters_of` is no mention.
+fn globals_mentioned(
+    body: &[al_ir::Stmt],
+    fields_of: Option<usize>,
+    filters_of: Option<usize>,
+) -> Option<std::collections::BTreeSet<usize>> {
+    use al_builtins::builtin_id::BuiltinId;
+    use al_ir::{Arg, Expr, Place};
+    const GET_FILTERS: BuiltinId = BuiltinId::must("Record.GetFilters#1");
+    fn root(p: &Place) -> Option<Option<usize>> {
+        match p {
+            Place::Local(_) => Some(None),
+            Place::Global(n) => Some(Some(*n)),
+            Place::BaseGlobal(_) | Place::ExtGlobal(..) => None,
+            Place::Index(inner, _) | Place::Field(inner, _) | Place::RecGlobal(inner, ..) => root(inner),
+        }
+    }
+    let mut read = std::collections::BTreeSet::new();
+    let mut calls = false;
+    let mut assigned_record = false;
+    al_ir::types::stmt_assigns(body, &mut |p, _| {
+        assigned_record |= fields_of.is_some() && root(p) == Some(fields_of);
+    });
+    al_ir::types::for_each_expr_post(body, &mut |e| {
+        let mut note = |p: &Place| match root(p) {
+            Some(slot) => read.extend(slot),
+            None => calls = true,
+        };
+        match e {
+            Expr::Load(Place::Field(inner, _)) if matches!(**inner, Place::Global(n) if Some(n) == fields_of) => {}
+            Expr::Load(p) => note(p),
+            Expr::Builtin { id, receiver, args, .. }
+                if *id == GET_FILTERS
+                    && args.is_empty()
+                    && matches!(receiver.as_deref(), Some(Arg::Ref(Place::Global(n))) if Some(*n) == filters_of) => {}
+            Expr::Call { .. } | Expr::InterfaceCall { .. } | Expr::ThisInstance | Expr::BaseInstance => calls = true,
+            _ => al_ir::types::expr_refs(e, &mut note),
+        }
+    });
+    if assigned_record {
+        read.extend(fields_of);
+    }
+    (!calls).then_some(read)
 }

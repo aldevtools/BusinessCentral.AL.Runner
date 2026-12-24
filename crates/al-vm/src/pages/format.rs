@@ -146,6 +146,30 @@ impl Session {
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
+            // On a page with no row AsDateTime raises what no AL code catches, a Date or Time field included: the note on
+            // AsDateTime in corpus-pr2624:"LT ASC More Tests" (and in corpus-pr2502:"LT ASC Shape Tests" for Text and Integer).
+            // A DateTime, Char or Byte field is not measured and reads blank.
+            let measured = self.control_field(st, idx).is_some_and(|f| {
+                matches!(
+                    f.ty,
+                    RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::Duration
+                        | RtType::Guid
+                        | RtType::DateFormula
+                )
+            });
+            if matches!(to, RtType::DateTime) && measured {
+                return Err(super::control_as::uncatchable("AsDateTime"));
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
@@ -156,22 +180,12 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
-        // AsDecimal of a Text control that holds no number: '', ' ' and a word raise AL:Format naming the text
-        // (corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_BlankZeroControlAndEmptyText, corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber). A text with digits that does not convert is not pinned.
-        if let (RtType::Decimal, Value::Text(t)) = (to, &v) {
-            let t = t.to_string();
-            return match ops::convert(v, to) {
-                Ok(d) => Ok(d),
-                Err(_) if !t.chars().any(|c| c.is_ascii_digit()) => Err(error_code(
-                    format!("The input string '{t}' was not in a correct format."),
-                    "AL:Format",
-                )),
-                Err(_) => {
-                    unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)")
-                }
-            };
+        // No label control is measured: its caption converts as any Text does.
+        let engine = self.engine();
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
+            return super::control_as::unmeasured_as(v, to);
         }
-        ops::convert(v, to)
+        super::control_as::control_value_as(v, to)
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its
@@ -1283,8 +1297,12 @@ impl Session {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
         }
+        self.declared_page_caption(st.borrow().object as usize)
+    }
+
+    /// The caption page `object` declares: its `Caption` property, else the ENU text of its `CaptionML`, else its name.
+    pub(super) fn declared_page_caption(&self, object: usize) -> String {
         let engine = self.engine();
-        let object = st.borrow().object as usize;
         let o = &engine.program.objects[object];
         o.properties
             .iter()
@@ -1366,6 +1384,10 @@ impl Session {
                 .iter()
                 .any(|(k, _)| k.eq_ignore_ascii_case(name))
         };
+        // A part shows its own caption alone on the shapes `part_caption.rs` measures.
+        if let Some(caption) = self.part_caption(st)? {
+            return Ok(caption);
+        }
         // A request page with a source table shows its caption alone on a stored row, whatever DataCaptionFields or
         // DataCaptionExpression say (corpus:"LT Y Request Page Tests"/SourceTableView_RequestPageRecord_HasTheView, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse, corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_True_Succeed, corpus:"LT Y Request Page Tests"/DataCaptionFields_RequestPage_Caption, corpus:"LT Y Request Page Tests"/DataCaptionExpression_RequestPage_Caption, corpus:"LT Y Request Page Tests"/CardPageIdLinksAllowedPopulateAllFields_RequestPage_Opens, corpus:"LT Y Request Page Tests"/LinksAllowed_True_RequestPage_Opens). On a new
         // row it is not pinned.
@@ -1395,6 +1417,10 @@ impl Session {
         // Caption_ReadAndAssign: `Changed caption - A`); on no row it stands alone (corpus:"Test Page Caption Tests").
         if !self.has_source(st) {
             return Ok(base);
+        }
+        // A ListPart page opened by itself reads as a Card on the shapes `listpart_own_caption.rs` measures.
+        if let Some(caption) = self.listpart_own_caption(st, &base)? {
+            return Ok(caption);
         }
         if self.is_list(st) {
             // A list (or worksheet, or list part) adds the one value its record is filtered to on each field the PAGE's
@@ -1485,6 +1511,13 @@ impl Session {
             }
             return Ok(format!("{base} - {}", parts.join(" \u{2219} ")));
         }
+        self.card_caption(st, base)
+    }
+
+    /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
+    /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
+    pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
+        let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
             (s.cursor, s.draft || s.mode == PageMode::New)
@@ -1543,9 +1576,13 @@ impl Session {
     }
 
     pub(super) fn page_editable(&self, st: &St) -> bool {
+        st.borrow().mode != PageMode::View && self.editable_as_a_whole(st)
+    }
+
+    /// `page_editable` apart from the open mode: neither the page's property, `CurrPage.Editable(false)` nor a lookup lock says no.
+    pub(super) fn editable_as_a_whole(&self, st: &St) -> bool {
         // What lookup mode locks depends on the page type (`lookup_lock`).
-        st.borrow().mode != PageMode::View
-            && !(st.borrow().editable_off && self.open_lock(st) != Some(PageMode::New))
+        !(st.borrow().editable_off && self.open_lock(st) != Some(PageMode::New))
             && matches!(self.lookup_lock(st), Some(LookupLock::Nothing) | None)
             && !self.says_editable_false(st)
     }
@@ -1652,11 +1689,10 @@ impl Session {
         }
         // A page that opened for edit over an empty view shows no row, and its fields read No (pages/properties/
         // corpus:"LT PTE Tests"/Card_OpenEdit_EmptyTable `codeEditable`).
-        if st.borrow().blank_on_open
-            && st.borrow().cursor == Cursor::None
-            && matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Field(_))
-        {
-            return Ok(false);
+        // A list's blank record keeps the repeater's Editable (R11, corpus PR 2392 TestBlankRowListInsertNotAllowed);
+        // a held one is not editable.
+        if let Some(editable) = self.blank_field_editable(st, idx) {
+            return Ok(editable);
         }
         // ModifyAllowed = false makes the fields of a stored row read-only (corpus:"LT P113 ModifyAllowed":
         // P113_MA_CardEditable: the page is editable, its controls are not; a new row, which can be inserted, is).

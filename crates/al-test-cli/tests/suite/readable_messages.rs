@@ -15,6 +15,16 @@ use std::path::{Path, PathBuf};
 /// `(file suffix, the trimmed source line, why the debug format is fine here)`.
 const KEPT: &[(&str, &str, &str)] = &[
     (
+        "al-vm/src/platform/objects.rs",
+        r#"Ok(()) => format!("{r:?}"),"#,
+        "the metadata row of an object that `--affected` compares between two compiles, not a message",
+    ),
+    (
+        "al-vm/src/platform/objects.rs",
+        r#".map(|col| format!("{col}={:?};", value(col)))"#,
+        "the row facts of an object that `--affected` compares between two compiles, not a message",
+    ),
+    (
         "al-sema/src/lower/tests/namespaced_receiver.rs",
         r#"format!("{:?}", l.program.objects).contains("Assume(NamespacedEnumReceiver)")"#,
         "a test helper that searches the lowered program's dump for the assumption mark, not a message",
@@ -71,12 +81,12 @@ const KEPT: &[(&str, &str, &str)] = &[
     ),
     (
         "al-testrun/src/login_replay/difference.rs",
-        r#"v => Cell::Value(format!("{v:?}")),"#,
+        r#"v => Cell::Value(format!("{v:?}").into()),"#,
         "a field of a committed row, compared across sessions by the login replay check (ALRUNNER_LOGIN_REPLAY_CHECK), never shown: the report names only where rows differ",
     ),
     (
         "al-testrun/src/runtime/baseline_key.rs",
-        r#"format!("{platform_internals_visible_to:?}").as_bytes(),"#,
+        r#"put("internals_visible_to", format!("{internals_visible_to:?}").as_bytes());"#,
         "a cache key text, not a message",
     ),
     (

@@ -43,7 +43,6 @@
 61229 Y40_PowerBIDefaultSelection_TypedRecord
 61232 P109_GetUrl_Overload1_ClientTypes_Errors
 61232 P109_GetUrl_Overload2_Record
-61232 P109_GetUrl_Overload3_ClosedRecordRef
 61232 P109_GetUrl_Overload4_RecordRefLayout
 61233 P109_GetDocumentUrl_Unknown
 61234 InsertAndModify_SidUniqueness
@@ -153,7 +152,6 @@
 61287 SaveAsXml_File_Instance_AndByNumber
 61287 SaveAs_File_BadPaths
 61288 PActivate_NoDebugger
-61296 AzureAdGraphUser_WithoutDirectory_OnTheTier
 98003 SR_Denied_FindFirst
 98003 SR_Denied_IsEmpty
 98003 SR_Rows
@@ -190,7 +188,6 @@
 98064 Cell9_HandlerWrote_Content
 98064 CellD_HandlerSetNothing
 98064 HandlerAddedResponseHeader
-98064 HandlerReadsItsOwnResponse
 98084 UsLogo_GuidedExperienceIcon_Jpeg16x8_AppH
 98084 UsLogo_GuidedExperienceIcon_Jpeg400x300_AppJ
 98084 UsLogo_GuidedExperienceIcon_Jpeg535x534_AppG

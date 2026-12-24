@@ -98,7 +98,10 @@ const PROTOCOL_VERSION: u32 = 2;
 /// (issue 10252); `testLineFrames`: `frames` on the `test` line of a failed test of `runTests`, and on a failed test
 /// of `execute` (issue 9985); `capturedAssignedField`: `field` and `fieldValue` on a `capturedValues` record of a
 /// statement that assigns one field of a record (ADR-030, amendment 2026-12-13); `recordWrites`: the `recordEvents` field of
-/// `runTests` and `execute`, with events of kind `write` (issue 10894).
+/// `runTests` and `execute`, with events of kind `write` (issue 10894); `recordTransactionEnds`: events of kind
+/// `transactionEnd` in that list (issue 10894 part 3); `recordLoads`: events of kind `load` in that list (issue 10894
+/// part 2); `profileRecordOperations`: `alRunner.recordOperations` in the files of `profile`
+/// (issue 10781).
 const CAPABILITIES: &[&str] = &[
     "testLineMessages",
     "executeCodeWithSourcePaths",
@@ -112,6 +115,9 @@ const CAPABILITIES: &[&str] = &[
     "testLineFrames",
     "capturedAssignedField",
     "recordWrites",
+    "recordTransactionEnds",
+    "recordLoads",
+    "profileRecordOperations",
 ];
 
 fn out(v: &Value) {
@@ -356,12 +362,14 @@ fn coverage_field(fields: &Map<String, Value>) -> Result<(bool, bool), String> {
 /// The fields the run adds to a test line (`capture::json`, and the frames of a failure, `run::with_frames`), on
 /// `runTests` and `execute` alike. The tagged `messages` are not among them: a `runTests` test line carries its own,
 /// `execute` puts them on its response.
-const LINE_CAPTURE: [&str; 6] = [
+const LINE_CAPTURE: [&str; 8] = [
     "capturedValues",
     "loops",
     "capturedValuesTruncated",
     "recordEvents",
     "recordEventsTruncated",
+    "recordLoadsTruncated",
+    "transactionEndsTruncated",
     "frames",
 ];
 

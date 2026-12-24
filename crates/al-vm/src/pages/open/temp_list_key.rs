@@ -80,11 +80,9 @@ impl Session {
         if !has_rows {
             let fields = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = fields;
+            // Page.Run runs OnAfterGetCurrRecord on the blank Rec (:271 `C:0`): the landing of `blank_record.rs`, which an open for
+            // view does not run (:325).
             self.page_first_row(st)?;
-            // Page.Run runs OnAfterGetCurrRecord on the blank Rec (:271 `C:0`); TestPage.OpenView runs nothing (:325).
-            if st.borrow().caught_by_trap {
-                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-            }
             return Ok(TempListKeyOpen::Opened);
         }
         // From a buffer no row has the row it lands on is read once, then as in `ReadOnceMore` (:309 `R:3;R:1;R:3;R:3;R:3;C:3`).

@@ -43,9 +43,7 @@ impl Session {
     pub(crate) fn as_find_first<T>(&mut self, method: RecordOp, rec: &Rec, f: impl FnOnce(&mut Self) -> T) -> T {
         let shape = method == RecordOp::FindFirst && self.is_al_find_first_of_fresh_record(rec);
         let saved = std::mem::replace(&mut self.find_first_read, shape);
-        let find = self.blob_saves_find(Some(method));
         let r = f(self);
-        self.blob_saves_find(find);
         self.find_first_read = saved;
         r
     }
@@ -110,7 +108,7 @@ impl Session {
             && r.load.list.request().is_none()
             && r.auto_calc.is_empty()
             && r.security_filtering == 0
-            && r.read_isolation == 0
+            && r.read_isolation.assigned() == 0
             && r.filter_group == 0
             && !r.marked_only
     }

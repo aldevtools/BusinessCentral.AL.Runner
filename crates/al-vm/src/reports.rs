@@ -8,6 +8,7 @@
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
+use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
@@ -122,7 +123,7 @@ impl Session {
                 .and_then(|b| b.upgrade())
                 .unwrap_or_else(|| running.clone())
         };
-        self.refuse_method_after_kept_quit(id, &receiver)?;
+        self.refuse_variable_method(id, &receiver, &running)?;
         match id {
             // `IsReadOnly()` of the running report is No, in a procedure of a variable never run and in OnPreReport
             // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_NoRequestWindow, corpus:"LT Y36 BRM Tests"/Y36_BareGetter_InsideRun_RequestWindow `readonly=No/No`, a processing-only report). A report variable is not pinned.
@@ -145,7 +146,7 @@ impl Session {
                 // next run reads only the filtered rows (corpus:"LT Y36 BRM Tests"/Y36_BareSetTableView_ThenRun).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 self.report_set_view(&inst, &schema, args.first())?;
                 Ok(Value::Null)
             }
@@ -418,7 +419,7 @@ impl Session {
                 // (corpus:"PW Refused Builtins Probe"/ReportObjectId_CurrReportInCaptionedReport).
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 let o = &schema.engine.program.objects[schema.object];
                 let names = match args.first() {
                     None => true,
@@ -471,7 +472,7 @@ impl Session {
                 let how = InitQuit::of_use_request_page(&receiver, args.first());
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, how)?.0;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_getter_schema(&inst, &report_of_running(), id, args)?;
                 let slot = schema.report().request_flag_slot;
                 // The getter answers what the next Run does; the setter overrides the report's own
                 // property in both directions (reports/TestReportRuntimeContracts.al:416-440).
@@ -485,7 +486,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
@@ -504,7 +505,7 @@ impl Session {
                         // trigger raises is not pinned and leaves the variable as it is.
                         Err(e) => {
                             if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst);
+                                self.report_clear(&inst)?;
                             }
                             Err(e)
                         }
@@ -521,7 +522,7 @@ impl Session {
                 // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
                 if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
-                    self.report_clear(&inst);
+                    self.report_clear(&inst)?;
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
                     self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
@@ -538,7 +539,7 @@ impl Session {
                 let number = self.substitute_static(args.first(), mode, "")?;
                 // A number SubstituteReport set is no form the missing-object caller measures (0 arguments).
                 let run_args = if number.is_none() { args.len() } else { 0 };
-                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args)?;
+                let (inst, schema) = self.report_of_run(id, number.as_ref().or(args.first()), run_args, true)?;
                 // An explicit RequestWindow decides, in both directions, as UseRequestPage does on a variable: `true` shows the
                 // page of a report declaring `UseRequestPage = false` (corpus:"LT PnH UseRp Tests"/NoRP_Static_Run_RunModal_ShowNoPage), `false`
                 // hides it and `CurrReport.UseRequestPage()` answers false
@@ -568,7 +569,8 @@ impl Session {
                         schema.name()
                     ));
                 }
-                let quit = self.report_init(&inst)?;
+                let how = permission_gates::Call::of_run(id == ids::REPORT_RUNMODAL_3, args, number.is_some());
+                let quit = self.report_init_admitted(&inst, &schema, how)?;
                 // Without a client a request page that would open raises here (a page background task worker) or is skipped
                 // (the test session under `--no-client`); the report has no OnInitReport (`clientless.rs`).
                 let modal = id == ids::REPORT_RUNMODAL_3;
@@ -583,14 +585,13 @@ impl Session {
                 if quit {
                     return Ok(Value::Null);
                 }
-                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None);
-                let bare = args.len() == 1 && number.is_none();
-                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), bare, run)
+                let run = |s: &mut Self| s.report_run(&inst, &schema, Entry::Run, window, None, how);
+                self.run_started_as(id == ids::REPORT_RUNMODAL_3, args.get(2), how.is_id_alone(), run)
                     .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-                let schema = self.report_schema(&inst)?;
+                let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
                 let is = |list: &Vec<std::rc::Weak<RefCell<Instance>>>| {
                     list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
@@ -629,8 +630,8 @@ impl Session {
                 // corpus master), and without parameters as well (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_ProcessingOnlyRuns
                 // PW_RaisedEvents_ProcessingOnlyRuns `SubstituteReport(86147,Execute,in=-1)`).
                 let number = self.substitute_static(args.first(), 2, parameters.as_deref().unwrap_or(""))?;
-                let (inst, schema) = self.report_by_number(id, number.as_ref().or(args.first()))?;
-                if self.report_init(&inst)? {
+                let (inst, schema) = self.report_start_by_number(id, number.as_ref().or(args.first()))?;
+                if self.report_init_admitted(&inst, &schema, permission_gates::Call::Other)? {
                     return Ok(Value::Null);
                 }
                 let ran = self.report_execute_run(&inst, &schema, parameters, args.get(2), RefCall::StaticExecute);
@@ -648,7 +649,7 @@ impl Session {
                 if self.report_init(&inst)? {
                     return Ok(Value::Null);
                 }
-                self.report_run(&inst, &schema, Entry::Print, false, None)
+                self.report_run(&inst, &schema, Entry::Print, false, None, permission_gates::Call::Other)
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
@@ -681,52 +682,6 @@ impl Session {
             }
             other => unsupported(format!("builtin {other}")),
         }
-    }
-
-    /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
-    fn variable_outside_run(&self, receiver: &Option<Value>) -> Option<Inst> {
-        match receiver {
-            Some(Value::Codeunit(rc)) if self.report.report_preview_pinned.is_empty() => Some(rc.clone()),
-            _ => None,
-        }
-    }
-
-    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
-    /// used is refused: what it keeps after that run is not pinned.
-    fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
-        if let Some(i) = self
-            .report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-        {
-            if self.report.variable_culture[i].spent {
-                return unsupported(
-                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
-                );
-            }
-            return Ok(i);
-        }
-        self.report.variable_culture.push(crate::state::VariableCulture {
-            inst: Rc::downgrade(inst),
-            language: None,
-            region: None,
-            spent: false,
-        });
-        Ok(self.report.variable_culture.len() - 1)
-    }
-
-    /// The language and region set on report variable `inst` outside a run, if any.
-    fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
-        self.report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-            .map(|i| {
-                let c = &self.report.variable_culture[i];
-                (i, c.language, c.region.clone())
-            })
     }
 
     /// The report object of a report variable for a method that reads the report's metadata. Whether the call runs
@@ -844,8 +799,15 @@ impl Session {
         Ok(self.report_extension_state(&base, ext))
     }
 
-    /// The schema of `inst`'s object; refuses a report the runtime cannot run.
+    /// The schema of `inst`'s object for a use that is no start; refuses a report the runtime cannot run, and a report that declares
+    /// InherentPermissions or InherentEntitlements (main's text). The starts a gate serves read it with `report_schema_started`.
     fn report_schema(&self, inst: &Inst) -> Result<Schema, Signal> {
+        self.declaring_refused(inst.borrow().object as usize)?;
+        self.report_schema_started(inst)
+    }
+
+    /// The schema of a start's report (`permission_gates`: the start gates decide such a report's start after it).
+    fn report_schema_started(&self, inst: &Inst) -> Result<Schema, Signal> {
         let object = inst.borrow().object as usize;
         self.note_report(object);
         let schema = Schema {
@@ -853,8 +815,9 @@ impl Session {
             object,
         };
         match &schema.engine.program.objects[object].report {
-            Some(r) => match r.run_refusal().cloned().or_else(|| self.excel_sheets_refusal(inst, r)) {
+            Some(r) => match r.run_refusal() {
                 None => {
+                    self.report_property_uses_assumed(inst);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
@@ -869,11 +832,17 @@ impl Session {
 
     /// The report that runs after SubstituteReport, for a static call: its instance claims the call's admission.
     fn report_by_number(&mut self, id: al_ir::BuiltinId, arg: Option<&Value>) -> Result<(Inst, Schema), Signal> {
-        self.report_of_run(id, arg, 0)
+        self.report_of_run(id, arg, 0, false)
     }
 
     /// [`Session::report_by_number`] of a static run with `args` arguments (`Session::missing_report`).
-    fn report_of_run(&mut self, id: BuiltinId, arg: Option<&Value>, args: usize) -> Result<(Inst, Schema), Signal> {
+    fn report_of_run(
+        &mut self,
+        id: BuiltinId,
+        arg: Option<&Value>,
+        args: usize,
+        started: bool,
+    ) -> Result<(Inst, Schema), Signal> {
         let Some(Value::Integer(n)) = arg else {
             return unsupported(format!("{id} with an id that is not an integer"));
         };
@@ -891,7 +860,11 @@ impl Session {
         // `instance` hands out a made instance: OnInitReport has not run on it yet.
         inst.borrow_mut().initialized = false;
         self.claim_excel_sheets(object, &inst);
-        let schema = self.report_schema(&inst)?;
+        let schema = if started {
+            self.report_schema_started(&inst)?
+        } else {
+            self.report_schema(&inst)?
+        };
         if id != ids::REPORT_SAVEAS_2 {
             dependency_items::require_pinned_entry(schema.report(), false)?;
         }
@@ -901,7 +874,9 @@ impl Session {
     // ------------------------------------------------------------------ OnInitReport
 
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
-    pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+    pub(crate) fn first_use(&mut self, inst: &Inst, routine: usize) -> Result<(), Signal> {
+        self.variable_procedure_ran(inst);
+        self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
@@ -913,7 +888,7 @@ impl Session {
         if inst.borrow().initialized {
             return Ok(());
         }
-        if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
+        if self.report_init_by(inst, crate::state::ReportStart::FirstUse, Some(routine))? {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
         // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
@@ -937,11 +912,11 @@ impl Session {
     /// Makes the globals of `inst` and, for a report that had none, runs `OnInitReport`. Returns
     /// whether the trigger quit the report.
     fn report_init(&mut self, inst: &Inst) -> Result<bool, Signal> {
-        self.report_init_by(inst, crate::state::ReportStart::Init)
+        self.report_init_by(inst, crate::state::ReportStart::Init, None)
     }
 
-    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
-    fn report_init_by(&mut self, inst: &Inst, start: crate::state::ReportStart) -> Result<bool, Signal> {
+    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport, `routine` the procedure a first use calls.
+    fn report_init_by(&mut self, inst: &Inst, start: ReportStart, routine: Option<usize>) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -961,9 +936,9 @@ impl Session {
         if !first || !o.is_kind(al_ir::ObjKind::Report) {
             return Ok(false);
         }
-        let Some(on_init) = o.report.as_ref().and_then(|r| r.on_init) else {
-            return Ok(false);
-        };
+        let on_init = o.report.as_ref().and_then(|r| r.on_init);
+        self.report_admission_at(object, start, on_init.is_some(), routine)?;
+        let Some(on_init) = on_init else { return Ok(false) };
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
         let saved = self.report.report_init_depth.replace(self.depth + 1);
@@ -1151,19 +1126,8 @@ impl Session {
             f.initialized = true;
             f.rerun = true;
         }
+        self.variable_continues(old, &fresh);
         fresh
-    }
-
-    fn report_clear(&mut self, inst: &Inst) {
-        let object = inst.borrow().object as usize;
-        let fresh = self.instance(object);
-        let globals = std::mem::take(&mut fresh.borrow_mut().globals);
-        inst.borrow_mut().globals = globals;
-        inst.borrow_mut().rerun = true;
-        inst.borrow_mut().exts.clear();
-        self.report
-            .request_captions
-            .retain(|(w, ..)| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
     }
 
     // ------------------------------------------------------------------ table views
@@ -1327,11 +1291,9 @@ impl Session {
         entry: Entry,
         window: bool,
         record_ref: Option<Value>,
+        how: permission_gates::Call,
     ) -> Result<(), Signal> {
-        // ADR-062 stage 3: Execute on a report made under restricted permissions (corpus:"LT Y24 Perm Execute" tdonly_report_run).
-        if self.permissions.is_some() && inst.borrow().born.0 {
-            self.permission_gate_execute(schema.object)?;
-        }
+        self.report_run_gate(inst, schema, how)?;
         self.report.print_only_if_detail = false;
         // `window` says whether the request page opens: the instance's UseRequestPage, which falls
         // back on the report's property (the file header of corpus:"Test TxModel Report Run", corpus:"Test TxModel Report Run"/BaseExists: a report with a
@@ -1391,7 +1353,8 @@ impl Session {
             answers_getter: entry != Entry::Print,
             depth: self.depth,
             page_triggers: self.pages.trigger_kinds.len(),
-            update_world: enters && schema.report().transaction_type.as_deref() == Some("update"),
+            typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
+            request_page: Default::default(),
         });
         let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
         self.report.report_running.pop();
@@ -1410,9 +1373,8 @@ impl Session {
         body: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let began_world = self.no_transaction();
-        self.runner_log_other_step(crate::storage_checkpoint::NotKept::Report);
         self.tx.tx_world += 1;
-        let result = body(self);
+        let result = self.runner_logged_report(body);
         self.tx.tx_world -= 1;
         match result {
             Ok(v) => {
@@ -1444,11 +1406,6 @@ impl Session {
         }
     }
 
-    /// The `Schema` of the report `inst` is an instance of.
-    pub(crate) fn report_schema_of(&self, inst: &Inst) -> Result<Schema, Signal> {
-        self.report_schema(inst)
-    }
-
     /// A `Run` over instances that already exist and whose items already have their views (the request
     /// page is open): `SaveAsXml` finishes the report from there.
     pub(crate) fn report_run_for(&self, object: usize, base: &Inst, exts: Vec<(Inst, usize)>, dataset: bool) -> Run {
@@ -1458,6 +1415,7 @@ impl Session {
             base: base.clone(),
             exts,
             dataset,
+            rows: Default::default(),
         }
     }
 
@@ -1507,6 +1465,7 @@ impl Session {
             base: inst.clone(),
             exts,
             dataset: false,
+            rows: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1535,7 +1494,7 @@ impl Session {
                     kept.push(f);
                 }
             }
-            rec.borrow_mut().filters = kept;
+            rec.borrow_mut().filters = kept.into();
             any |= dropped;
         }
         Ok(any)
@@ -1623,9 +1582,7 @@ impl Session {
         // the run without an error (corpus:"Test Report Run RequestPage":
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
-            self.hide_procedure_filters(&run)?;
-            let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();
-            match self.run_request_page(inst, schema.object, None, ext, false)?.0 {
+            match self.show_request_page(inst, schema, &run)? {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
@@ -1696,8 +1653,8 @@ impl Session {
         self.hand_run_to_report_handler(inst, schema)
     }
 
-    /// Everything of a run after its request page: the triggers and the data items.
-    pub(crate) fn report_after_page(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+    /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
+    pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -1727,6 +1684,7 @@ impl Session {
             let filters = rec.borrow().filters.clone();
             kept.push((rec, filters));
         }
+        self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
             if self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::Pre)? == Some(Flow::Quit) {
                 return Ok(false);
@@ -1746,7 +1704,7 @@ impl Session {
             rec.borrow_mut().filters = filters;
         }
         for (i, item) in report.items.iter().enumerate() {
-            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
+            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
                 return Ok(false);
             }
         }
@@ -1803,6 +1761,8 @@ impl Session {
         r: ItemRef,
         parent_rec: Option<Rec>,
         enclosing: &[(ItemRef, Rec)],
+        // The last child of a record with columns: the row count before that record's children.
+        parent_uncarried: Option<u64>,
     ) -> Result<bool, Signal> {
         let item = run.item(r);
         let (owner, object) = run.owner(r);
@@ -1942,10 +1902,20 @@ impl Session {
                 }
                 let mut inside = enclosing.to_vec();
                 inside.push((r, rec.clone()));
-                for child in run.children(r) {
-                    if self.report_item(run, child, Some(rec.clone()), &inside)? {
+                // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
+                // OnPostDataItem of its last child when that has columns, else after its children.
+                let carries = !item.columns.is_empty() && !item.print_only_if_detail;
+                let before = run.rows.get();
+                let children = run.children(r);
+                let in_last = carries && children.last().is_some_and(|&c| !run.item(c).columns.is_empty());
+                for (n, &child) in children.iter().enumerate() {
+                    let owed = (in_last && n + 1 == children.len()).then_some(before);
+                    if self.report_item(run, child, Some(rec.clone()), &inside, owed)? {
                         return Ok(true);
                     }
+                }
+                if carries && !in_last {
+                    self.count_uncarried_row(run, before)?;
                 }
                 if run.dataset {
                     self.report
@@ -1975,6 +1945,9 @@ impl Session {
         }
         // `OnPostDataItem` of the base, with the extensions' OnBefore/OnAfterPostDataItem around it
         // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
+        if let Some(before) = parent_uncarried {
+            self.count_uncarried_row(run, before)?;
+        }
         for &(k, m) in &modifies {
             if let Some(t) = m.before_post {
                 let (ext_inst, e) = &run.exts[k];
@@ -2013,7 +1986,9 @@ pub(crate) struct Run {
     /// The instance and object index of each extension that changes the run, in object id order.
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
-    dataset: bool,
+    pub(crate) dataset: bool,
+    /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
+    rows: std::cell::Cell<u64>,
 }
 
 impl Run {
@@ -2329,23 +2304,19 @@ impl Session {
         let mut document_ready = false;
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
-            let schema = self.report_schema(&inst)?;
-            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing
-            // layout) answers false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout;
-            // corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable). With the answer dropped, and after an earlier SaveAs that ended any other
-            // way, it is not pinned.
+            let schema = self.report_schema_started(&inst)?;
+            // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
+            // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
+            // With the answer dropped, and after an earlier SaveAs that ended any other way, it is not pinned.
             if let Some(result) = self.save_variable_start(&inst, result_used)? {
                 return Ok(result);
             }
             // An Xml SaveAs on a variable raises OnDocumentReady after the dataset and no SubstituteReport
-            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml`
-            // `OnDocumentReady(69860,in=No);`).
-            if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false) {
-                document_ready = true;
-            }
+            // (corpus:"LT V Platform Event Tests"/PW_RaisedEvents_SaveAsForms `saveas var xml` `OnDocumentReady(69860,in=No);`).
+            document_ready = self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, false);
             (inst, schema, quit)
         } else {
-            let (mut inst, mut schema) = self.report_by_number(id, args.first())?;
+            let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
             let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
@@ -2358,7 +2329,7 @@ impl Session {
                 && schema.report().processing_only
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
-                    (inst, schema) = self.report_by_number(id, Some(&n))?;
+                    (inst, schema) = self.report_start_by_number(id, Some(&n))?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2382,8 +2353,8 @@ impl Session {
             // parameters are the RequestPageXml (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB `xmlLen=155`, corpus master).
             if self.save_as_raises_events(&schema, &format, &parameters, record_ref, &target, true) {
                 let xml = Value::Text(parameters.to_string().into());
-                if let Some(new_id) = self.raise_substitute_report(&schema, xml)? {
-                    let (i, s) = self.report_by_number(id, Some(&Value::Integer(new_id)))?;
+                if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
+                    let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
                     dependency_items::require_pinned_entry(s.report(), pinned)?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(
@@ -2398,11 +2369,13 @@ impl Session {
             }
             (inst, schema, false)
         };
-        let custom = if format == "Xml" {
-            None
-        } else {
-            self.custom_layout(&schema)?
-        };
+        let ref_of_item = Self::ref_of_item(&schema, record_ref);
+        let start = self.report_save_start(at != 0, result_used, &format, &parameters, ref_of_item, &target);
+        self.report_start_gate(&inst, &schema, start)?;
+        let custom = (format != "Xml")
+            .then(|| self.custom_layout(&schema))
+            .transpose()?
+            .flatten();
         let filter_views = match custom {
             Some(_) => self.custom_layout_filter_views(&inst, &schema, &parameters, record_ref)?,
             None => Ok("[]".into()),
@@ -2425,6 +2398,10 @@ impl Session {
                 return Err(Signal::Error(Box::new(e)));
             }
         }
+        // A limit is measured for SaveAs to a stream only (`dataset_limit.rs`).
+        if matches!(target, SaveTarget::File(_)) {
+            self.dataset_limit_refuses_output(&schema)?;
+        }
         // ADR-040 and its amendments: the save table (`report_save`).
         if format != "Xml" {
             match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
@@ -2434,6 +2411,9 @@ impl Session {
                     return Ok(Value::Boolean(false));
                 }
             }
+        }
+        if format == "Excel" && custom.is_some() {
+            self.excel_sheets_merger_refused(&inst, &schema)?;
         }
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
@@ -2455,59 +2435,7 @@ impl Session {
             None => (None, None),
         };
         let language = variable_language.unwrap_or(self.global_language());
-        let pinned = matches!(
-            (self.global_language(), variable_language, variable_region.as_deref()),
-            (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
-        );
-        if !pinned {
-            return unsupported(format!(
-                "Report.SaveAs with the session language {}, the report variable's Language {} and FormatRegion {} (only en-US, \
-                 GlobalLanguage 1031, Language := 1031 and FormatRegion := 'de-DE' on the variable are pinned)",
-                self.global_language(),
-                variable_language.map_or("not set".to_string(), |l| l.to_string()),
-                variable_region.as_deref().unwrap_or("not set")
-            ));
-        }
-        if (language != 1033 || variable_region.is_some())
-            && (format != "Xml" || schema.report().format_region.is_some())
-        {
-            return unsupported(format!(
-                "Report.SaveAs as {format} in language {language} or with the variable's FormatRegion of a report{} (only the Xml \
-                 dataset of a report without the FormatRegion property is pinned)",
-                if schema.report().format_region.is_some() {
-                    " with the FormatRegion property"
-                } else {
-                    ""
-                }
-            ));
-        }
-        if language != 1033 {
-            // What the dataset writes in German beyond the values: labels and captions (the Labels block, and on BC 29 the report
-            // caption and the company captions of the header) are not pinned.
-            let labels = !schema.report().labels.is_empty()
-                || schema
-                    .report()
-                    .items
-                    .iter()
-                    .any(|i| i.columns.iter().any(|c| c.include_caption))
-                || schema.report().extensions.iter().any(|&e| {
-                    self.engine.program.objects[e]
-                        .report_ext
-                        .as_ref()
-                        .is_some_and(|x| !x.labels.is_empty())
-                });
-            if labels {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
-                ));
-            }
-            if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some() {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
-                     header in that language are not pinned)"
-                ));
-            }
-        }
+        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2532,7 +2460,7 @@ impl Session {
                 )
             })
         });
-        let quit = if at == 0 { quit } else { self.report_init(&inst)? };
+        let quit = if at == 0 { quit } else { self.report_init_gated(&inst)? };
         if quit {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
@@ -2700,7 +2628,7 @@ impl Session {
             return Ok(None);
         }
         let new = self.raise_substitute(*n, run_mode, Value::Text(xml.to_string().into()))?;
-        Ok((new != -1 && new != *n).then_some(Value::Integer(new)))
+        self.substituted_choice(*n, new, run_mode)
     }
 
     /// Raises `SubstituteReport(ReportId, RunMode, RequestPageXml, RecordRef, var NewReportId)` with an unopened RecordRef and
@@ -2749,7 +2677,7 @@ impl Session {
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
         let document = al_builtins::stream::new_blob();
-        document.borrow_mut().render_pending = Some(schema.name().into());
+        document.borrow_mut().put_mark(schema.name().into());
         let output = al_builtins::stream::new_blob();
         let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
             .iter()
@@ -3483,23 +3411,10 @@ impl Session {
         }
         let routine = c.routine.expect("a column without a routine is unsupported");
         // An error in the source expression is wrapped with the column's name, code ReportSourceExpression
-        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer). Only that
-        // conversion error is pinned; any other error there is refused.
+        // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
+        // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(mut e)) if e.code == "ConversionCast" => {
-                e.message = format!(
-                    "The SourceExpr for report control '{name}' is not valid. The following error occurred: {}",
-                    e.message
-                );
-                e.code = "ReportSourceExpression".into();
-                return Err(Signal::Error(e));
-            }
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "report column {}: an error in its source expression ({}): only a conversion error is pinned",
-                    c.name, e.code
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
         let t = self.engine.tables[table].clone();
@@ -3694,6 +3609,7 @@ fn report_numbered(objects: &al_ir::Objects, n: i32) -> Option<usize> {
 mod ignored_output_tests;
 
 mod blob_column;
+mod column_source_error;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::item_anchor;
@@ -3705,13 +3621,16 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod permission_gates;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod request_caption;
 mod request_flag;
+pub(crate) mod request_handler;
 mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
+mod dataset_limit;
 mod request_unshown;
 mod running;
 mod save_processing_only;

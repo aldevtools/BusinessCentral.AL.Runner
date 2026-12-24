@@ -1,6 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
+use crate::platform::relation_field_no_readers::{al_write, relation_field_no_value_read};
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
@@ -54,6 +55,7 @@ impl Session {
             }
             for &(own, other) in &n.link_fields {
                 let v = parent.borrow().fields[other].clone();
+                relation_field_no_value_read(&parent.borrow().fields, other);
                 let ty = self.engine.tables[table]
                     .as_ref()
                     .expect("a table element has a schema")
@@ -62,7 +64,7 @@ impl Session {
                     .clone();
                 let v = al_builtins::ops::convert(v, &ty)?;
                 links.push((own, v.clone()));
-                rec.borrow_mut().fields[own] = v;
+                al_write(&mut rec.borrow_mut().fields, own, v);
                 assigned.push(own);
             }
         }
@@ -675,21 +677,11 @@ impl Session {
                 "XmlPort import of a table element stored again after its linked child rows, whose first save stored no row or followed a Skip, Break or BreakUnbound of a field trigger, with triggers that assign fields (not pinned)",
             );
         }
-        if again
-            && !temporary
-            && self
-                .tx
-                .open
-                .deferred_insert
-                .as_ref()
-                .is_some_and(|d| d.table == t.object as usize)
-        {
+        if again {
             // The insert of a row whose key already existed fails after the row's child rows and before its second
             // OnBeforeModifyRecord, with the table's "already exists" error (corpus:"LT XmlPort Trigger Flow"/NoAutoReplace_ExistingParentWithChild
             // NoAutoReplace_ExistingParentWithChild: trace ends at `C.ai=10`, then DB:RecordExists).
-            let e = self.tx.open.deferred_insert.take().expect("checked").error;
-            self.tx.deferred_raised += 1;
-            return Err(Signal::Error(Box::new(e)));
+            self.raise_deferred_insert_of(&t, &rec)?;
         }
         let pk = t.primary_key(&rec.borrow().fields);
         self.note_row_code_read();
@@ -804,6 +796,7 @@ impl Session {
                 // The row keeps its system fields.
                 let old = stored.expect("modify implies a stored row");
                 let mut r = rec.borrow_mut();
+                // System fields only: never RelationFieldNo (field 22), so no mark is at stake (`al_write`).
                 for (i, f) in t.fields.iter().enumerate() {
                     if f.id >= 2_000_000_000 {
                         r.fields[i] = old[i].clone();
@@ -836,7 +829,7 @@ impl Session {
         self.record_op(RecordOp::Get, rec, &mut pk.to_vec())?;
         let mut r = rec.borrow_mut();
         for &p in assigned {
-            r.fields[p] = imported[p].clone();
+            al_write(&mut r.fields, p, imported[p].clone());
         }
         Ok(imported)
     }

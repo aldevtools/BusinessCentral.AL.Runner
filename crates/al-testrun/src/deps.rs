@@ -297,29 +297,56 @@ fn neighbor_apps(parent: &Path, exclude: Option<&Path>) -> Result<Vec<(PathBuf, 
     Ok(apps)
 }
 
-/// `roots` and the apps of `apps` they depend on, each after the apps it depends on: a depth-first post-order over the
-/// declared dependencies in declaration order, so a dependency comes before the first app that needs it.
+/// `roots` and the apps of `apps` they depend on, each after the apps it depends on. Of the apps that may come next, a root
+/// goes by its place in `roots`, before the apps that are no root, and those go in the order a depth-first walk over the
+/// declared dependencies finds them: an app that depends on apps declared after it does not pull them in front of a root
+/// declared before them (corpus main app `dependencies`: the support app, which depends on XApp A and C, is declared
+/// first and is published last, after the internals fixture and XApp A, B, C, D, as ci.yml `app_dirs` publishes them: corpus master 8e11705c23 `.github/workflows/ci.yml:540`, pin 600cb7324e `ci.yml:407` for the apps
+/// it has). At the pin the main app has no support app, and both orders give the same result.
 fn in_dependency_order(apps: &[(PathBuf, AppJson)], roots: &[usize]) -> Result<Vec<PathBuf>, String> {
-    fn visit(at: usize, apps: &[(PathBuf, AppJson)], state: &mut [u8], out: &mut Vec<usize>) -> Result<(), String> {
-        match state[at] {
-            2 => return Ok(()),
-            1 => return Err(format!("{}: dependency cycle", apps[at].0.display())),
-            _ => {}
-        }
-        state[at] = 1;
-        for d in &apps[at].1.dependencies {
-            if let Some(next) = apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)) {
-                visit(next, apps, state, out)?;
+    fn needs(apps: &[(PathBuf, AppJson)], at: usize) -> Vec<usize> {
+        let deps = &apps[at].1.dependencies;
+        deps.iter()
+            .filter_map(|d| apps.iter().position(|(_, j)| j.id.eq_ignore_ascii_case(&d.id)))
+            .collect()
+    }
+    // The apps to place, in the order the walk finds them, with the place in `roots` of the root whose walk found them.
+    fn walk(apps: &[(PathBuf, AppJson)], at: usize, from: usize, found: &mut Vec<(usize, usize)>) {
+        if !found.iter().any(|f| f.0 == at) {
+            found.push((at, from));
+            for d in needs(apps, at) {
+                walk(apps, d, from, found);
             }
         }
-        state[at] = 2;
-        out.push(at);
-        Ok(())
     }
-    let mut state = vec![0u8; apps.len()];
-    let mut order = Vec::new();
-    for &r in roots {
-        visit(r, apps, &mut state, &mut order)?;
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for (place, &r) in roots.iter().enumerate() {
+        walk(apps, r, place, &mut found);
+    }
+    // A root goes by its own place in `roots`; an app that is no root goes where the root that needs it first goes, so
+    // its dependencies come in the order of a depth-first walk (the old order where no app is declared before its dependency).
+    let place = |at: usize| {
+        let found_at = found.iter().position(|f| f.0 == at);
+        let from = found.iter().find(|f| f.0 == at).map_or(usize::MAX, |f| f.1);
+        (roots.iter().position(|&r| r == at).unwrap_or(from), found_at)
+    };
+    let found: Vec<usize> = found.iter().map(|f| f.0).collect();
+    let mut order: Vec<usize> = Vec::new();
+    while let Some(next) = found
+        .iter()
+        .copied()
+        .filter(|a| !order.contains(a))
+        .filter(|&a| {
+            needs(apps, a)
+                .iter()
+                .all(|d| *d == a || !found.contains(d) || order.contains(d))
+        })
+        .min_by_key(|&a| place(a))
+    {
+        order.push(next);
+    }
+    if let Some(&stuck) = found.iter().find(|a| !order.contains(a)) {
+        return Err(format!("{}: dependency cycle", apps[stuck].0.display()));
     }
     Ok(order.into_iter().map(|i| apps[i].0.clone()).collect())
 }
@@ -639,7 +666,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             }),
             runtime: None,
             app_json_keys: Vec::new(),
-            platform_internals_visible_to: std::mem::take(&mut d.platform_internals_visible_to),
+            internals_visible_to: std::mem::take(&mut d.internals_visible_to),
         });
         summary.push(format!("{} {}", d.app.name, d.version));
         lazy.push(d.lazy);
@@ -714,6 +741,27 @@ mod tests {
             .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["xapp-a", "fixture", "xapp-b", "xapp-c"]);
+        // An app declared first that depends on apps declared after it (the support app: on A and C) comes after them,
+        // and does not move A in front of the fixture, which is declared before A (ci.yml `app_dirs`: fixture, A, B, C, support).
+        app_folder(t, "support", &json("s", &["a", "c"]), &[]);
+        let support_first = app_folder(t, "main3", &json("m3", &["s", "f", "a", "b", "c"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&support_first)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["fixture", "xapp-a", "xapp-b", "xapp-c", "support"]);
+        // The dependency of an earlier root that is no root itself (`x`) comes right before it, ahead of the later root.
+        app_folder(t, "x", &json("x", &[]), &[]);
+        app_folder(t, "needs-x", &json("nx", &["x"]), &[]);
+        app_folder(t, "later", &json("l", &[]), &[]);
+        let via_x = app_folder(t, "main4", &json("m4", &["nx", "l"]), &[]);
+        let names: Vec<String> = corpus_source_dirs(&via_x)
+            .unwrap()
+            .iter()
+            .map(|d| d.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["x", "needs-x", "later"]);
     }
 
     /// Corpus CI also publishes a cross-app fixture the main app does not depend on (corpus `.github/workflows/ci.yml`,

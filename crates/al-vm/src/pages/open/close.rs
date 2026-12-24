@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::close_save_failed::Route;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -29,7 +30,9 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
-        let action = if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
+        let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
+            action
+        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
             "OK"
         } else {
             "Cancel"
@@ -37,6 +40,9 @@ impl Session {
         if let Some(r) = self.close_after_failed_save(st) {
             return r;
         }
+        // After a part call's save was swallowed (`part_save_swallowed.rs`), Close saves nothing, or is refused after a TestField
+        // error.
+        self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
         let deferred = st.borrow_mut().deferred_overlong.take();
@@ -208,10 +214,15 @@ impl Session {
         via_action: bool,
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
+        let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
         self.require_open(st)?;
+        if !handler_walk {
+            self.refuse_no_source_close_outside_walk(st)?;
+        }
         self.rows_held_above_read_at_close(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
+        self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
@@ -310,15 +321,24 @@ impl Session {
         self.rename_changed_key_at_close(st, action)?;
         let host_saves = st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
-        let save = self.close_denied_modify(st).and_then(|()| self.close_save_row(st));
+        let route = match (test_close, swallow_save_errors && via_action) {
+            (true, _) => Route::TestClose,
+            (false, true) => Route::Builtin,
+            (false, false) => Route::Other,
+        };
+        let save = self
+            .close_denied_modify(st)
+            .and_then(|()| self.close_save_row(st, route));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }
         match save {
+            Err(Signal::Error(e)) if swallow_save_errors && self.closes_despite_failed_save(st, action, &e) => {}
             Err(Signal::Error(e)) if swallow_save_errors => {
                 self.refuse_page_run_save_error_at_action(page_run, st, &e)?;
                 al_builtins::native::refuse_unpinned_text(&e, "The error list of a page row")?;
                 let key_ctl = self.key_control(st);
+                self.after_failed_builtin_save(st, &e)?;
                 st.borrow_mut().errors.push((key_ctl, e.message));
                 return Ok(Value::Null);
             }
@@ -365,6 +385,13 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
+        if handler_walk {
+            self.modal_card_empty_read_at_close(st)?;
+            if !self.handler_error_walk(st, &open_parts, ordinal)? {
+                return Ok(Value::Null);
+            }
+            return self.finish_close(st, action, via_action, test_close);
+        }
         self.no_source_host_part_close_order(st, &mut open_parts)?;
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()
@@ -475,6 +502,11 @@ impl Session {
         }
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
         refuse_error(r, "an OnClosePageEvent subscriber")?;
+        self.finish_close(st, action, via_action, test_close)
+    }
+
+    /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
+    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).
@@ -636,6 +668,7 @@ impl Session {
                     return;
                 }
                 r.borrow_mut().fields = fields.into();
+                al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
             }
         }
     }

@@ -16,8 +16,11 @@
 //!   `Card_OpenEdit_ViewAction`); its own answer on a CardPart that opened for view or new (OpenView, OpenNew, also after
 //!   the Edit action: `Card_OpenView_EditAction` `..Y.`), whatever its own Editable (`FbCardFields`); No on a ListPart
 //!   (`FbList`, `FbListFields`: `..N.` after OpenView and OpenNew), which is the FactBoxes area's doing (the content ListPart
-//!   `MainList` reads `..Y.` there); No behind a part control that says `Editable = false` (`False_OpenView`,
-//!   `False_OpenNew`).
+//!   `MainList` reads `..Y.` there).
+//! - A field behind a part control that says the literal `Editable = false` reads No in every cell (`False_OpenView`,
+//!   `False_OpenNew`). That read is not this module's: `part_field_gate` answers it on its pin
+//!   (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`) before every other fact, clean, so
+//!   `factbox_field_editable` leaves it to the gate. `TestPart.Editable()` behind that control is read here (the last letter of those cells).
 //! - `Enabled()` is not changed: it reads Yes in every cell, as the runner's own answer does.
 //!
 //! Gated on what the cells have (`measured_factbox`), every fact by equality; every other shape keeps the earlier answer:
@@ -49,25 +52,35 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// The facts of a measured FactBox part that decide the answer of a page-variable field.
 struct FactBox {
-    /// A page variable reads No: the host opened for edit, the part is a ListPart, or its part control says
-    /// `Editable = false`. Else it keeps its own answer.
+    /// A page variable reads No: the host opened for edit or the part is a ListPart. Else it keeps its own answer.
     variable_no: bool,
+    /// The part control's literal `Editable`, if it says one.
+    control_editable: Option<bool>,
 }
 
 impl Session {
-    /// `Editable()` of field `read` of a part, where an owner says more than the field: the FactBoxes area first, then the
-    /// part control (`part_field_gate`). `None`: the field answers by itself.
+    /// `Editable()` of field `read` of a part, where an owner says more than the field: the FactBoxes area first, then a
+    /// host Card that says `Editable = false` (`read_only_host_part`), then the part control (`part_field_gate`). `None`:
+    /// the field answers by itself.
     pub(super) fn part_field_editable(&mut self, st: &St, read: usize) -> Result<Option<bool>, Signal> {
-        match self.factbox_field_editable(st, read) {
-            Some(b) => Ok(Some(b)),
-            None => self.part_field_gate(st, read, true),
+        if let Some(b) = self.factbox_field_editable(st, read) {
+            return Ok(Some(b));
         }
+        if self.read_only_host_part_field(st, read)? {
+            return Ok(Some(false));
+        }
+        self.part_field_gate(st, read, true)
     }
 
     /// What the FactBoxes area says about `Editable()` of control `read` of part `st`: `Some(false)` where the module header's
     /// rule answers No, `None` where the control answers by itself.
     fn factbox_field_editable(&mut self, st: &St, read: usize) -> Option<bool> {
         let fb = self.measured_factbox(st)?;
+        // A part control that says the literal `Editable = false` is `part_field_gate`'s: it answers No for any field behind
+        // it, on its pin (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), and the pass stays clean.
+        if fb.control_editable == Some(false) {
+            return None;
+        }
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[read];
         // No cell has a control bound to an element of a page array or to a field of another record variable.
@@ -161,8 +174,8 @@ impl Session {
             variable_no: matches!(
                 route,
                 CellRoute::OpenEdit | CellRoute::RunTrapped | CellRoute::RunModal | CellRoute::ViewAfterEdit
-            ) || list_part
-                || control_editable == Some(false),
+            ) || list_part,
+            control_editable,
         })
     }
 }
@@ -285,6 +298,6 @@ fn code_left_editable_alone(s: &PageState) -> bool {
 }
 
 /// Whether `link` is no link, or `SubPageLink` with `field(...)` entries only and no SubPageView (Provider or not).
-fn field_link_or_none(link: Option<&ir::PartLink>) -> bool {
+pub(super) fn field_link_or_none(link: Option<&ir::PartLink>) -> bool {
     link.is_none_or(|l| l.view.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))))
 }

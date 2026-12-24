@@ -81,7 +81,7 @@ impl Session {
                         // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
                         // answer (the interface cleared).
                         Some(RtType::Interface(_)) => {
-                            if self.clear_all_walk_in_place(site, i, rc, true) {
+                            if self.clear_all_walk_in_place(site, i, rc, true)? {
                                 kept.push(i);
                                 continue;
                             } else if !shared {
@@ -111,7 +111,7 @@ impl Session {
                     // (ClearAllTableNoStoreKinds.al `Man_OwnerAlias_*`; the store's slot resets the instance).
                     if shared && self.tableno_owner_alias(site, owner, i, rc) {
                         assume(Assumption::ClearAllTableNoTempStore);
-                        self.reset_keeping_rows(rc);
+                        self.reset_keeping_rows(rc)?;
                         kept.push(i);
                         continue;
                     }
@@ -128,7 +128,7 @@ impl Session {
                         Holding::Written
                     } else if self.self_tree_holder(owner, rc, globals) {
                         assume(Assumption::ClearAllSelfHoldingTree);
-                        self.reset_keeping_rows(rc);
+                        self.reset_keeping_rows(rc)?;
                         kept.push(i);
                         continue;
                     } else if self.wrapped_store_shared(rc) {
@@ -139,7 +139,7 @@ impl Session {
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
-                        if self.clear_all_walk_in_place(site, i, rc, false) {
+                        if self.clear_all_walk_in_place(site, i, rc, false)? {
                             kept.push(i);
                         }
                         continue;
@@ -152,7 +152,7 @@ impl Session {
                             && self.tableno_temp_store(site, owner, v, rc)
                         {
                             assume(Assumption::ClearAllTableNoTempStore);
-                            self.reset_keeping_rows(rc);
+                            self.reset_keeping_rows(rc)?;
                             kept.push(i);
                             continue;
                         }
@@ -164,7 +164,7 @@ impl Session {
                         let unwritten_session = holding == Holding::SharedUnwritten
                             && self.owner_kind(owner) == Some(Owner::SingleInstance);
                         if (holding == Holding::Shared || unwritten_session)
-                            && self.clear_all_walk_in_place(site, i, rc, false)
+                            && self.clear_all_walk_in_place(site, i, rc, false)?
                         {
                             kept.push(i);
                             continue;
@@ -192,7 +192,7 @@ impl Session {
                         Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
                         _ => Assumption::ClearSharedCodeunit,
                     });
-                    self.reset_keeping_rows(rc);
+                    self.reset_keeping_rows(rc)?;
                     kept.push(i);
                 }
                 Value::Array(items)
@@ -246,7 +246,7 @@ impl Session {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
         for e in items.borrow().iter() {
             if let Value::Codeunit(rc) = e {
-                self.reset_keeping_rows(rc);
+                self.reset_keeping_rows(rc)?;
             }
         }
         Ok(())
@@ -1030,7 +1030,7 @@ impl Session {
                 Value::Dictionary(d) => Rc::strong_count(d) == 1,
                 Value::Library(_, l) => Rc::strong_count(l) == 1 && self.tree_ref_as_measured(rc, g),
                 // Only the scalars and Labels of [`tree_kind`]: `tree_node` refuses a node with any other global, an
-                // array among them, before a run (Refused_NodeArrayGlobal, tests/neighbors/fix-9194-tree).
+                // array among them, before a run (Refused_NodeArrayGlobal, fix-9194-tree of runner PR 9211).
                 _ => true,
             })
     }
@@ -1085,15 +1085,19 @@ impl Session {
     /// [`Store::Wrapper`] holds is reset in place the same way and kept, so its alias sees the reset
     /// (ClearSharedCodeunitOwnerKinds.al Deep_StoreAliasWroteBefore :723). An instance nothing made yet stays as it is. The
     /// caller marks assumption clear-shared-codeunit.
-    fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) {
-        self.reset_once(rc, &mut Vec::new());
+    fn reset_keeping_rows(&mut self, rc: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
+        self.reset_once(rc, &mut Vec::new())
     }
 
     /// [`Session::reset_keeping_rows`], each instance reset once (`seen`): a codeunit global that holds an instance being
     /// reset already keeps it as it is, so the back link of a cycle stays (ClearSharedCodeunitTableNoRegister.al
     /// CycReg_Primed_OwnerRun :829-832, 'cyc=0/1': the nested Integer reset, the caller reads the register through the link;
     /// assumption clear-all-tableno-register).
-    fn reset_once(&mut self, rc: &Rc<RefCell<Instance>>, seen: &mut Vec<*const RefCell<Instance>>) {
+    fn reset_once(
+        &mut self,
+        rc: &Rc<RefCell<Instance>>,
+        seen: &mut Vec<*const RefCell<Instance>>,
+    ) -> Result<(), Signal> {
         // A SingleInstance codeunit keeps its state and stays the session's one instance
         // (ClearSharedCodeunitNestedSingleInstance.al D1_Written_OwnerClearAll :2025, D3_Written_OwnerClearAll :2209,
         // Chain_Written_OwnerClearAll :2270; assumption clear-all-register-single-instance).
@@ -1101,8 +1105,9 @@ impl Session {
             || seen.contains(&Rc::as_ptr(rc))
             || !self.plain_codeunit(rc.borrow().object as usize)
         {
-            return;
+            return Ok(());
         }
+        self.reset_unwatched(rc)?;
         seen.push(Rc::as_ptr(rc));
         let engine = self.engine.clone();
         let object = rc.borrow().object as usize;
@@ -1112,7 +1117,7 @@ impl Session {
         for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
             match (old, &slot.ty) {
                 (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
-                    self.reset_once(inner, seen);
+                    self.reset_once(inner, seen)?;
                     *new = old.clone();
                 }
                 // Each element of an array of codeunits is reset in place and the variable that shares it sees the reset
@@ -1120,7 +1125,7 @@ impl Session {
                 (Value::Array(items), RtType::Array(_, e)) if matches!(**e, RtType::Codeunit(_)) => {
                     for e in items.borrow().iter() {
                         if let Value::Codeunit(inner) = e {
-                            self.reset_once(inner, seen);
+                            self.reset_once(inner, seen)?;
                         }
                     }
                     *new = old.clone();
@@ -1129,6 +1134,7 @@ impl Session {
             }
         }
         rc.borrow_mut().globals = fresh;
+        Ok(())
     }
 
     /// Whether `object` is a store the login check counts at its declared value when the SingleInstance codeunit holds it

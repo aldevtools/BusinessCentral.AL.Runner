@@ -105,6 +105,8 @@ impl Steps {
                 }
                 served.iter().copied().for_each(al_builtins::assumptions::assume);
                 let permissions = test_permissions(obj, routine);
+                // As `RunnerReset::before` does for the built-in steps: the method's own TestPermissions, which `test_method_state` reads.
+                session.test_method_permissions = Some((session.test_object_by_content(), permissions.clone()));
                 before_test_run(session, *runner, instance, obj, &routine.name, &permissions)
             }
         }
@@ -424,7 +426,7 @@ fn trigger_failed(session: &Session, runner: usize, which: &str, e: Signal) -> S
     let name = runner_name(session, runner);
     match e {
         Signal::Unsupported(r) => format!("the test runner codeunit {name}'s {which} trigger was refused: {r}"),
-        Signal::Error(e) => format!(
+        Signal::Error(e) | Signal::Uncatchable(e) => format!(
             "the test runner codeunit {name}'s {which} trigger failed (what the platform does then is not probed): {}",
             e.message
         ),
@@ -580,7 +582,7 @@ pub(crate) fn drive<R>(
             "the test runner codeunit {name} did not run this test codeunit"
         )),
         (Err(Signal::Unsupported(r)), _) => Err(format!("the test runner codeunit {name} was refused: {r}")),
-        (Err(Signal::Error(e)), _) => Err(format!(
+        (Err(Signal::Error(e) | Signal::Uncatchable(e)), _) => Err(format!(
             "the test runner codeunit {name} failed (what BC reports then is not pinned): {}",
             e.message
         )),

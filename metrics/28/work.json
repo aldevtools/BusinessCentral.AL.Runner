@@ -33,10 +33,10 @@
       "objects_loaded": 34085,
       "objects_lowered": 24105,
       "routines_lowered": 56424,
-      "tests_run": 21
+      "tests_run": 23
     },
     "extra apps: ; dirs: al-language-login-a, al-language-login-b, al-language-login-c, al-language-login-d, al-language-login-e, al-language-login-f": {
-      "baseline_rows": 3664,
+      "baseline_rows": 4012,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -67,7 +67,7 @@
       "objects_loaded": 34404,
       "objects_lowered": 5399,
       "routines_lowered": 418,
-      "tests_run": 87
+      "tests_run": 99
     },
     "main": {
       "baseline_rows": 5497,
@@ -84,7 +84,7 @@
       "objects_loaded": 34519,
       "objects_lowered": 24539,
       "routines_lowered": 136094,
-      "tests_run": 43870
+      "tests_run": 44223
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
       "baseline_rows": 5016,
@@ -104,7 +104,7 @@
       "tests_run": 33
     },
     "total": {
-      "baseline_rows": 30116,
+      "baseline_rows": 30464,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 6,
@@ -118,7 +118,7 @@
       "objects_loaded": 205243,
       "objects_lowered": 126338,
       "routines_lowered": 362227,
-      "tests_run": 44015
+      "tests_run": 44382
     }
   }
 }

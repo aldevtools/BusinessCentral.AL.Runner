@@ -385,16 +385,19 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     })
 }
 
+/// A too-long-text message with the value hidden, as `GetLastErrorText(true)` answers it.
+pub fn without_value(message: &str) -> Option<String> {
+    message
+        .split_once(" Value: ")
+        .map(|(head, _)| format!("{head} Value: <redacted>"))
+}
+
 /// A text into a Text of length `max`. The flag hides the value of a text too long for a Text field or variable
 /// (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow `overflow_field|true`, `overflow_var|true`).
 fn into_text(text: crate::text::Txt, max: Option<u32>) -> Result<Value, Signal> {
     Ok(Value::Text(fit_txt(text, max).map_err(|s| match s {
         Signal::Error(mut e) if e.code == "StringLengthExceeded" => {
-            let redacted = e
-                .message
-                .split_once(" Value: ")
-                .map(|(head, _)| format!("{head} Value: <redacted>"));
-            if let Some(r) = redacted {
+            if let Some(r) = without_value(&e.message) {
                 e.origin = crate::native::ErrorOrigin::Redacted(r);
             }
             Signal::Error(e)
@@ -665,12 +668,14 @@ pub const RECORD_REF_NOT_OPEN: &str = "Unable to convert from Microsoft.Dynamics
 /// `count` 4, `next` from the ref's row in the primary key; corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter `3|r3||4`; and the
 /// SG_VariantRecordRef_KeyViewAndUnsavedValue `view` = `VERSION(1) SORTING(Field1)`, `ascending` Yes, `row` 3|unsaved, and
 /// SG_VariantRecordRef_Temporary_Assign `istemp` No, `count` 4, `db_has_77` No, corpus bump PR 738). A ref of another company is
-/// not pinned.
+/// not pinned. The Record does not answer UpdLock after the ref's `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation Tests").
 pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, Signal> {
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
     let mut st = rec.clone();
+    st.read_isolation.forget_find_for_update();
+    st.crm_opened.into_new_record();
     st.key = 0;
     st.adhoc = None;
     st.ascending = true;

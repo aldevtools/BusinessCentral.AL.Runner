@@ -66,7 +66,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
         translation_source: _,
         runtime,
         app_json_keys,
-        platform_internals_visible_to,
+        internals_visible_to,
         web_services,
         implied_dependencies,
         propagate_dependencies,
@@ -110,10 +110,7 @@ pub(crate) fn manifest_digest(m: &Manifest) -> [u8; 32] {
     put("runtime", format!("{runtime:?}").as_bytes());
     put("web_services", format!("{web_services:?}").as_bytes());
     put("app_json_keys", format!("{app_json_keys:?}").as_bytes());
-    put(
-        "platform_internals_visible_to",
-        format!("{platform_internals_visible_to:?}").as_bytes(),
-    );
+    put("internals_visible_to", format!("{internals_visible_to:?}").as_bytes());
     h.finalize().into()
 }
 
@@ -266,6 +263,11 @@ pub(super) fn baseline_key(
     );
     // GetUrl answers with it, and Company-Initialize stores that answer (ADR-042).
     key.text("server_url", &crate::host::server_url().0);
+    // Every GetUrl answers from them when the tier sets them (corpus job "BC HttpsUrls").
+    key.text(
+        "public_base_urls",
+        &crate::host::public_base_urls().map_or(String::new(), |u| u.key_text()),
+    );
     // CompanyName() answers it, and Company-Initialize may store that answer.
     key.text("company_name", crate::host::company_name().as_deref().unwrap_or(""));
     // The companies the per-company install code of the apps under test runs in (ADR-046 decision 2).

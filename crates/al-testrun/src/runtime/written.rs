@@ -28,6 +28,7 @@ use std::sync::OnceLock;
 /// Session state that lasts from one test of a codeunit to the next, as bits of [`ReachFacts::state_reads`] and
 /// [`ReachFacts::state_writes`].
 mod builtin_class;
+mod own_entries;
 
 pub(crate) mod state {
     /// The session's `Random` sequence (`Random`, `Randomize`). Whether a later test reads it is what it drew when it
@@ -212,6 +213,8 @@ pub(crate) struct ReachIndex {
     /// walk that ended without finding one visited a set closed under what its routines reach, so each routine in it
     /// is clean, and a later question about a report skips them ([`report_that_cannot_run`]).
     report_clean: std::sync::Mutex<Vec<u64>>,
+    /// [`ReachIndex::own_entries_take`]: the sequences the bodies behind the entry points name, collected once.
+    own_entries_taken: OnceLock<Vec<Option<Box<str>>>>,
 }
 
 impl ReachIndex {
@@ -291,6 +294,7 @@ impl ReachIndex {
             summaries,
             report_clean: std::sync::Mutex::new(vec![0; total.div_ceil(64)]),
             first_routine,
+            own_entries_taken: OnceLock::new(),
         }
     }
 
@@ -685,34 +689,7 @@ pub(crate) fn root(p: &Place) -> Option<(bool, usize)> {
 /// Calls `note` on every place `body` assigns, its loop variables included (statements only; the places of expressions
 /// are found by walking them).
 pub(crate) fn stmt_places(body: &[Stmt], note: &mut dyn FnMut(&Place)) {
-    stmt_assigns(body, &mut |p, _| note(p));
-}
-
-/// As [`stmt_places`], with the value a `:=` assigns (`None` for a loop variable).
-fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
-    for s in body {
-        match s {
-            Stmt::Assign(p, e) => note(p, Some(e)),
-            Stmt::For { var, body, .. } | Stmt::Foreach { var, body, .. } => {
-                note(var, None);
-                stmt_assigns(body, note);
-            }
-            Stmt::If(_, a, b) => {
-                stmt_assigns(a, note);
-                stmt_assigns(b, note);
-            }
-            Stmt::While(_, b) | Stmt::Repeat(b, _) | Stmt::AssertError(b) => stmt_assigns(b, note),
-            Stmt::Case {
-                branches, otherwise, ..
-            } => {
-                for (_, b) in branches {
-                    stmt_assigns(b, note);
-                }
-                stmt_assigns(otherwise, note);
-            }
-            _ => {}
-        }
-    }
+    al_ir::types::stmt_assigns(body, &mut |p, _| note(p));
 }
 
 /// Calls `note` on each place expression `e` itself names: a load, a `var` argument, the receiver a builtin takes by
@@ -720,29 +697,7 @@ fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) {
 fn expr_places(e: &Expr, note: &mut dyn FnMut(&Place)) {
     match e {
         Expr::Load(p) => note(p),
-        _ => expr_refs(e, note),
-    }
-}
-
-/// Calls `note` on each place expression `e` itself passes by reference: a `var` argument, the receiver a builtin
-/// takes by reference (`R.Insert()`).
-fn expr_refs(e: &Expr, note: &mut dyn FnMut(&Place)) {
-    fn refs(args: &[Arg], note: &mut dyn FnMut(&Place)) {
-        for a in args {
-            if let Arg::Ref(p) = a {
-                note(p);
-            }
-        }
-    }
-    match e {
-        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => refs(args, note),
-        Expr::Builtin { receiver, args, .. } => {
-            refs(args, note);
-            if let Some(Arg::Ref(p)) = receiver.as_deref() {
-                note(p);
-            }
-        }
-        _ => {}
+        _ => al_ir::types::expr_refs(e, note),
     }
 }
 
@@ -1008,10 +963,9 @@ impl<'a> Walk<'a> {
                 xo.routines
                     .iter()
                     .enumerate()
-                    .filter(|(_, rt)| match obj.kind {
-                        ObjKind::Codeunit => rt.is_trigger && rt.name.eq_ignore_ascii_case("OnRun"),
-                        ObjKind::Page => true,
-                        _ => rt.is_trigger || rt.name.starts_with("__"),
+                    .filter(|(_, rt)| {
+                        ReachIndex::entry_routine(obj.kind, rt)
+                            && (obj.kind != ObjKind::Codeunit || rt.name.eq_ignore_ascii_case("OnRun"))
                     })
                     .map(|(r, _)| (x, r)),
             );
@@ -1152,6 +1106,8 @@ pub(crate) struct Summary {
     steps: Vec<Step>,
     /// The routines [`Step::Push`] pushes, by range.
     pushes: Vec<(usize, usize)>,
+    /// Per `NumberSequence` call of the body that can change a sequence: its name, `None` when it is no constant.
+    sequences_taken: Vec<Option<Box<str>>>,
 }
 
 #[derive(PartialEq)]
@@ -1468,7 +1424,7 @@ impl Rec<'_> {
         let mut assigned = false;
         stmt_places(body, &mut |p| assigned |= p == var);
         al_ir::types::for_each_expr_post(body, &mut |e| {
-            expr_refs(e, &mut |p| assigned |= p == var);
+            al_ir::types::expr_refs(e, &mut |p| assigned |= p == var);
         });
         if assigned {
             return;
@@ -1505,10 +1461,10 @@ impl Rec<'_> {
         }
         routine.body.read(|body| {
             let mut by_ref = false;
-            al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == u));
+            al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == u));
             let mut sources = Vec::new();
             let mut ok = !by_ref;
-            stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
+            al_ir::types::stmt_assigns(body, &mut |p, e| match (p == u, e.map(Expr::unconverted)) {
                 (false, _) => {}
                 (
                     true,
@@ -1526,9 +1482,9 @@ impl Rec<'_> {
             });
             sources.iter().all(|(g, t)| {
                 let mut by_ref = false;
-                al_ir::types::for_each_expr_post(body, &mut |e| expr_refs(e, &mut |p| by_ref |= p == g));
+                al_ir::types::for_each_expr_post(body, &mut |e| al_ir::types::expr_refs(e, &mut |p| by_ref |= p == g));
                 let mut built = !by_ref;
-                stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
+                al_ir::types::stmt_assigns(body, &mut |p, e| match (p == g, e.map(Expr::unconverted)) {
                     (false, _) => {}
                     (
                         true,
@@ -1630,7 +1586,11 @@ impl Rec<'_> {
             // object (corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_Constructor, corpus:"LT BG RunOnClient"/BG_RunOnClient_OtherType_StaticCall, corpus:"LT BG RunOnClient"/TY_RunOnClient_GuiAllowedGuard_CameraCreate, corpus:"LT BG RunOnClient"/Y16_RunOnClient_CreateThroughVarParameter, corpus:"LT BG RunOnClient"/Y16TryServerToClient, corpus:"LT BG RunOnClient"/Y16TryClientToServer, corpus:"LT BG RunOnClient"/Y16_RunOnClient_AssignBetweenClientAndServerVariables, corpus:"LT BG RunOnClient"/Y16TryClearAndVariant, corpus:"LT BG RunOnClient"/Y16_RunOnClient_ClearAndVariant). Only the arguments
             // can be written (Office Host Provider.OnGetHostType, al-runner issue 6924).
             Expr::DotNet {
-                op: al_ir::DotNetOp::ClientNull | al_ir::DotNetOp::ClientAssign | al_ir::DotNetOp::ClientCall(_),
+                op:
+                    al_ir::DotNetOp::ClientNull
+                    | al_ir::DotNetOp::ClientAssign
+                    | al_ir::DotNetOp::MockParamAssign
+                    | al_ir::DotNetOp::ClientCall(_),
                 args,
                 ..
             } => self.arg_writes(o, args),
@@ -1751,6 +1711,8 @@ impl Rec<'_> {
     fn builtin(&mut self, o: usize, r: usize, id: al_ir::BuiltinId, receiver: Option<&Place>, args: &[Arg]) {
         use builtin_class::Class;
         use state::*;
+        // An id lowering picks by how a value is written has the class and the triggers of the method it stands for.
+        let id = id.written_base();
         let name = id.name();
         let method = id.method();
         let kind = name.split('.').next().unwrap_or("");
@@ -1764,6 +1726,13 @@ impl Rec<'_> {
             Class::State { reads, writes } => {
                 self.out.state_reads |= reads;
                 self.out.state_writes |= writes;
+                if kind == "NumberSequence" && writes != 0 {
+                    let name = match args.first() {
+                        Some(Arg::Value(Expr::Const(Const::Text(name)))) => Some(name.as_str().into()),
+                        _ => None,
+                    };
+                    self.summary.sequences_taken.push(name);
+                }
             }
             Class::RecordOp(op) => {
                 let (table, temporary) = self.record_table(o, r, receiver);

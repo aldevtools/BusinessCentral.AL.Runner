@@ -18,6 +18,9 @@ pub(crate) struct SequenceChange {
     pub before: Sequence,
     pub restarted: bool,
     pub deleted: bool,
+    /// An asserterror kept the step (`Session::later_read_step_fate`): the later codeunits still see the sequence as
+    /// `before`.
+    pub kept_by_rollback: bool,
 }
 
 /// One `NumberSequence`.
@@ -168,6 +171,7 @@ impl Session {
                             );
                         }
                         self.default_table_connection.insert(ord, name.to_string());
+                        self.crm_default_set(&key.1);
                         Ok(Value::Null)
                     }
                 }
@@ -358,6 +362,8 @@ impl Session {
             return unsupported(format!("builtin {id}"));
         };
         self.note_storage_call(StorageKind::Sequences);
+        let unmeasured_before = self.background_notes.unmeasured;
+        self.note_background_unmeasured();
         // The position of the optional CompanySpecific argument per overload.
         let scope = match id {
             ids::NUMBERSEQUENCE_INSERT_1 | ids::NUMBERSEQUENCE_RANGE_2 => 3,
@@ -464,6 +470,9 @@ impl Session {
                     args[2] = Value::BigInteger(s.increment);
                 }
                 self.note_numbers_taken(&key);
+                if method == "Next" {
+                    self.bg_next_taken(&key, unmeasured_before);
+                }
                 self.runner_log_drew(descending);
                 Ok(Value::BigInteger(first))
             }
@@ -521,7 +530,9 @@ impl Session {
             before,
             restarted: false,
             deleted: false,
+            kept_by_rollback: false,
         });
+        change.kept_by_rollback = false;
         match step {
             SequenceStep::Restart => change.restarted = true,
             SequenceStep::Delete => change.deleted = true,
@@ -543,7 +554,7 @@ impl Session {
     /// 100-120). The user scopes need a user identity, which the runtime does not have.
     /// The app that owns the code calling IsolatedStorage, not the app that raised the event it handles
     /// (session-system/TestIsolatedStoragePerApp.al:140-160).
-    fn calling_app(&self) -> u32 {
+    pub(crate) fn calling_app(&self) -> u32 {
         self.frames.last().map_or(0, |o| self.engine.program.objects[*o].app)
     }
 

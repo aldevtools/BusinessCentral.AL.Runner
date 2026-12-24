@@ -2,18 +2,24 @@ name: CI
 
 # Every push and PR: lint, unit + contract tests, then the corpus pass-rate report. The daily
 # schedule produces one report per day even without pushes, which gives the pass-rate curve (one
-# `pass-rate-<date>` artifact per day).
+# `pass-rate-<date>-<run>-<version>` artifact per BC version per day).
 #
-# Three jobs run in parallel, each on its own runner, so the wall time is that of the slowest one:
+# Split on 2026-12-19 (the corpus pin of cd242e12e7 had added about 20,900 test results per version, and the corpus job
+# took 58 minutes, the release-tests job 52): the jobs below run in parallel, each on its own runner, so the wall time is
+# that of the slowest one. The required checks `corpus` and `release-tests` of the main ruleset are the gate jobs of those
+# names, which wait for the jobs of their check and fail when one of them did not succeed.
 #
-#   test           format, clippy, and every test that runs in a plain debug `cargo test`
-#   corpus         release build, the corpus pass rate for every BC version, and the demand-driven
-#                  compile against the eager compile (the normal run first and alone, then the three eager runs side by side),
-#                  then `dev_tooling` and `awaiting_registry` against the same release build
-#   release-tests  the rest of what needs an optimised build: the perf budgets, `corpus_harness` (runs the
-#                  finished `al-test-cli` over the whole corpus), `must_not_compile`, the network tests and the
-#                  affected selection differential
-#   neighbors      the neighbor rule and the neighbor apps a pull request adds (owner decision 2026-11-21, below)
+#   test                          format, clippy, and every test that runs in a plain debug `cargo test`
+#   corpus-run (BC 27, 28, 29)    one job per BC version: release build, the corpus pass rate of that version, the step time
+#                                 guard against the same leg of main, the workspace layer equality, and the nightly set
+#   cli-end-to-end                `dev_tooling` and `awaiting_registry` against the release build, one machine each
+#   corpus                        the gate of the check `corpus`: waits for corpus-run and cli-end-to-end
+#   release-tests-harness         `corpus_harness` (runs the finished `al-test-cli` over selected corpus codeunits), except one test
+#   release-tests-threads-and-misc  that one test, `corpus_resolve_deps`, `platform_tables`, `must_not_compile`, the network
+#                                 tests and the perf budgets (the last nightly)
+#   release-tests-affected        the affected selection differential in parts, 3 by default (nightly set only)
+#   release-tests                 the gate of the check `release-tests`
+#   neighbors                     the neighbor rule and the neighbor apps a pull request adds (owner decision 2026-11-21, below)
 #
 # Owner amendment, 2026-10-31: the four comparisons that cost runner time and have not failed on a pull request
 # since they were added run on a push to main, on the nightly schedule and on manual dispatch, not on a pull request.
@@ -33,7 +39,7 @@ name: CI
 #     commit. The ruleset's "branch must be up to date" policy makes them equal, but the workflow does not rely on
 #     it: after an admin bypass, a rule change, a merge that was not up to date, or a direct push (no merged
 #     pull request), the trees differ or nothing is found, and the full pull request set runs. When the check
-#     itself fails, the full set runs too. The `corpus` job always runs: it checks the not-passing lists (ADR-065) and
+#     itself fails, the full set runs too. The `corpus` check always runs: it checks the not-passing lists (ADR-065) and
 #     uploads the coverage maps.
 #   - Required checks apply to pull requests only. On a pull request `test`, `licenses`, `portable` and `corpus` run in
 #     full (owner rule: no path filter or selection on `corpus` or `test`), with one exception, below.
@@ -59,7 +65,7 @@ name: CI
 # and a review starts only after it passes. It runs `tools/neighbor-diff.sh` (tests/neighbors/README.md): a change of
 # a binary input (tools/binary-inputs.txt) adds a neighbor app (or a none.txt with the reason), and every test of it whose outcome differs between
 # the main binary and the head binary has an entry. The rule is checked first, in seconds; only a pull request that
-# adds an app builds. The main binary is the artifact `al-runner-main-<commit>` that the `corpus` job uploads on a push
+# adds an app builds. The main binary is the artifact `al-runner-main-<commit>` that the leg of BC 29 of `corpus-run` uploads on a push
 # to main; the job builds main only when no main commit with the same binary inputs has one. The head binary it builds
 # is uploaded as `al-runner-<merge commit>` (3 days) for the local edge gate (owner decision 2026-12-01).
 #
@@ -67,7 +73,7 @@ name: CI
 # whole pinned corpus (`corpus_harness`, `dev_tooling`) are gated behind the `cli-e2e` feature of
 # al-test-cli, which is on by default (so `cargo test` and `check.sh` still run them). The `test` job
 # builds with `--no-default-features`, because the unoptimised binary needs minutes for them, and the
-# `corpus` and `release-tests` jobs run them with the release binary.
+# `cli-end-to-end` and the release-tests jobs run them with the release binary.
 
 on:
   push:
@@ -96,6 +102,15 @@ on:
   schedule:
     - cron: "17 0 * * *"
   workflow_dispatch:
+    inputs:
+      affected_diff_edits:
+        description: 'Affected selection differential: number of routine edits'
+        type: number
+        default: 8
+      affected_diff_parts:
+        description: 'Affected selection differential: number of jobs that share the edits'
+        type: number
+        default: 3
   # release-tag.yml runs the same checks before it builds a numbered alpha, the nightly set included. A called
   # workflow sees the caller's event name, so the input (always true when called) is how it knows.
   workflow_call:
@@ -409,7 +424,7 @@ jobs:
         with:
           binary: ./target/debug/al-test-cli
           versions: --all-versions
-      # Without the cli-e2e feature: `dev_tooling` and `awaiting_registry` run in the corpus job and `corpus_harness` in the release-tests job.
+      # Without the cli-e2e feature: `dev_tooling` and `awaiting_registry` run in the job `cli-end-to-end` and `corpus_harness` in the release-tests jobs.
       # The test binaries run side by side, at most one per core (`cargo test` ran them one after the other).
       # `must_not_compile` runs in release in the release-tests job: in debug it alone took 92 s.
       - name: Tests (debug, binaries side by side)
@@ -466,15 +481,35 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo check --locked --workspace
 
-  corpus:
+  # The corpus pass rate, one job per BC version (the matrix `v`): the three legs run side by side on their own runners,
+  # so the step that took 1464 s for three versions in one process takes the time of one version (2026-12-19 split; the
+  # corpus pin of cd242e12e7 had made the run of three versions much longer). Each leg builds its own release binary: a
+  # build is about 4 minutes with the dependency cache and the legs build at the same time, so one shared build job would
+  # only add the upload and the download to the same wall time. The check name `corpus` of the main ruleset is the job
+  # `corpus` below, which waits for the three legs and `cli-end-to-end`.
+  #
+  # What a leg does on its own version: the normal run (not-passing lists, work ratchet), the step time guard against the
+  # same leg of main, the workspace layer equality, the nightly set (eager, fresh, cache, baseline rule; the whole
+  # corpus in BC's order on BC 29 only, as before) and the job summary. What needs the oracle only and no run (the
+  # not-passing lists against the base branch, the coverage maps, the `al-runner` binary of main) runs in the leg of BC 29.
+  # The "Version comparison" table that `--all-versions` prints is not printed by a one-version run; it is information
+  # only and fails nothing. The release test `corpus_harness` still runs the all-versions process, over selected codeunits.
+  corpus-run:
+    name: corpus run BC ${{ matrix.v }}
     # `!cancelled()`: a skipped `docs-check` (every event but a pull request) must not skip this job.
     needs: docs-check
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [27, 28, 29]
     # actions: read lets the step time guard read main's earlier runs of this job (tools/step_time_guard.py).
     permissions:
       actions: read
       contents: read
+    env:
+      V: ${{ matrix.v }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -484,26 +519,29 @@ jobs:
       # One release build serves the corpus runs below. rust-cache keeps dependencies only.
       - name: Build release binary
         run: cargo build --release -p al-test-cli
-      # The main binary the job `neighbors` of a pull request compares with (owner decision 2026-11-21, header).
+      # The main binary the job `neighbors` of a pull request compares with (owner decision 2026-11-21, header). One leg
+      # makes it: the artifact name has no version in it.
       - name: Build al-runner for the neighbor check
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
         run: cargo build --release -p alrunner-cli
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 29
         with:
           name: al-runner-main-${{ github.sha }}
           path: target/release/al-runner
           retention-days: 7
 
       # ADR-013 Layer A: every Microsoft app the corpus runs on comes from the pinned builds in the artifact cache
-      # (.github/actions/bc-artifacts fills it; the corpus tree holds none).
+      # (.github/actions/bc-artifacts fills it; the corpus tree holds none). The leg fetches its own version.
       - name: Fetch dependency apps (Microsoft apps of the pinned builds; warms the cache)
         id: bc
         uses: ./.github/actions/bc-artifacts
+        with:
+          versions: --bc-version ${{ matrix.v }}
 
       # ADR-022. The compile cache holds the lowered form of the dependency apps, made on this
       # runner from the downloaded apps; it is saved with actions/cache and never uploaded
-      # anywhere else. The key names the BC builds (the apps) and the sources of the runtime (the
+      # anywhere else. The key names the BC build of the leg (the apps) and the sources of the runtime (the
       # entry file's own key also holds a hash of the executable, so a build that differs misses
       # and rebuilds). No restore-keys: an entry of another build is never usable.
       - name: Compile cache, restore
@@ -518,7 +556,7 @@ jobs:
       - name: Compile cache, build or verify
         if: env.NIGHTLY_SET == 'true'
         run: |
-          ./target/release/al-test-cli --all-versions --build-compile-cache | tee cache-build.txt
+          ./target/release/al-test-cli --bc-version "$V" --build-compile-cache | tee cache-build.txt
 
       # The corpus pass rate fails the job when a not-passing list of a version in oracle/oracle.toml does not hold
       # (ADR-065, exit 1): a case not listed in metrics/<major>/not-passing*.txt does not pass (a regression), a listed
@@ -533,11 +571,8 @@ jobs:
       # compares the main app and every extra suite and prints each difference with both reasons;
       # locally, `tools/demand_vs_eager.sh run` makes the runs and the comparison.
       #
-      # The normal run (all versions, one process: it prints the comparison across versions) goes
-      # first and alone, so the times in its "How long it took" tables are the runtime's own, not
-      # slowed by other runs. Then one eager run per version goes side by side (a corpus run uses
-      # one core, the runner has four). The runs share no files (the dependency cache is only read
-      # after the step above) and each stays well under 3 GB.
+      # The normal run of the leg's version goes first and alone, so the times in its "How long it took" tables are
+      # the runtime's own, not slowed by other runs. The eager run and the fresh run of the nightly set follow it.
       #
       # The normal run is also the work ratchet (docs/architecture.md, "Work ratchet and step time guard"): al-test-cli compares what each
       # pass compiled and ran (routines lowered, objects loaded, dependency apps from source or from the cache, install
@@ -549,10 +584,18 @@ jobs:
           status=0
           # Its output also goes to normal.log, which the comparison of the passes below and the job summary read
           # (ADR-063; the failures of the not-passing lists, ADR-065).
-          ./target/release/al-test-cli --all-versions --require-dotnet \
+          # ADR-073 amendment 2026-12-19: the normal run reuses a recorded login across test codeunits. The eager,
+          # fresh and cached runs below leave the switch off, so their comparison with this run is also the check
+          # that the replay changes no outcome; the nightly step "Login replay check" compares every replay with a
+          # real login. One start per distinct clock start of the corpus is kept (4000 starts, 4096 MiB at most).
+          ALRUNNER_LOGIN_REPLAY=1 ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000 ALRUNNER_LOGIN_REPLAY_MAX_MB=4096 \
+          ./target/release/al-test-cli --bc-version "$V" --require-dotnet \
             --json pass-rate.json --markdown pass-rate.md --junit runtime-junit.xml 2>&1 | tee normal.log
           [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
           normal_end=$(date +%s)
+          # The files get the names an --all-versions run gives them (pass-rate-<v>.json ...): the comparison scripts
+          # and the job summary read those.
+          tools/name_by_version.sh "$V" pass-rate*.json pass-rate*.md runtime-junit*.xml
           # The job summary is written by the step "Corpus job summary" below, from the files the
           # runs write (pass-rate-<v>.md and .json, eager-summary.md).
 
@@ -561,60 +604,42 @@ jobs:
           # Owner decision, 2026-11-04: the eager and fresh comparisons are in the nightly set (see the header).
           if [ "$NIGHTLY_SET" = true ]; then
             # --no-ratchet: the allow-listed differences fail the ratchet; compare_junit is the check.
-            # --json keeps each eager run's phase times (every report has them).
-            eager_pids=()
-            for v in 27 28 29; do
-              AL_EAGER_DEPENDENCIES=1 ./target/release/al-test-cli --bc-version $v --require-dotnet --no-ratchet \
-                --junit eager-junit-$v.xml --json eager-report-$v.json > eager-$v.log 2>&1 &
-              eager_pids+=($!)
-            done
-            i=0
-            eager_reports=()
-            for v in 27 28 29; do
-              wait "${eager_pids[$i]}" || { echo "::error::the eager run for BC $v failed"; status=1; }
-              i=$((i + 1))
-              echo "::group::Eager run output, BC $v"
-              cat eager-$v.log
-              echo "::endgroup::"
-              if [ -f eager-report-$v.json ]; then
-                eager_reports+=(--timings-table eager-report-$v.json)
-              fi
-            done
+            # --json keeps the eager run's phase times (every report has them).
+            AL_EAGER_DEPENDENCIES=1 ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
+              --junit eager-junit-$V.xml --json eager-report-$V.json > eager-$V.log 2>&1 \
+              || { echo "::error::the eager run for BC $V failed"; status=1; }
+            echo "::group::Eager run output, BC $V"
+            cat eager-$V.log
+            echo "::endgroup::"
+            if [ -f eager-report-$V.json ]; then
+              eager_reports+=(--timings-table eager-report-$V.json)
+            fi
             eager_end=$(date +%s)
-            # The main app of each version and every extra suite (OnPrem, the isolation probes).
-            tools/demand_vs_eager.sh compare . || status=1
-            # Nightly set only, like the eager comparison: it is three more full corpus runs.
-            # ADR-063: a pass after the main one grows the main pass's compile by its own apps. One run per version that
-            # compiles every pass from source (AL_FRESH_PASS_COMPILE=1) must report the same outcomes, reasons and install
-            # baselines as the normal run. The three runs go side by side; each stays under 3 GB.
-            fresh_pids=()
-            for v in 27 28 29; do
-              AL_FRESH_PASS_COMPILE=1 ./target/release/al-test-cli --bc-version $v --require-dotnet --no-ratchet \
-                --junit fresh-junit-$v.xml > fresh-$v.log 2>&1 &
-              fresh_pids+=($!)
-            done
-            i=0
-            for v in 27 28 29; do
-              wait "${fresh_pids[$i]}" || { echo "::error::the run that compiles every pass from source failed for BC $v"; status=1; }
-              i=$((i + 1))
-            done
-            tools/fresh_vs_grown.sh compare . || status=1
+            # The main app of the version and every extra suite (OnPrem, the isolation probes).
+            VERSIONS="$V" tools/demand_vs_eager.sh compare . || status=1
+            # Nightly set only, like the eager comparison. ADR-063: a pass after the main one grows the main pass's
+            # compile by its own apps. A run that compiles every pass from source (AL_FRESH_PASS_COMPILE=1) must report
+            # the same outcomes, reasons and install baselines as the normal run.
+            AL_FRESH_PASS_COMPILE=1 ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
+              --junit fresh-junit-$V.xml > fresh-$V.log 2>&1 \
+              || { echo "::error::the run that compiles every pass from source failed for BC $V"; status=1; }
+            VERSIONS="$V" tools/fresh_vs_grown.sh compare . || status=1
           fi
           step_end=$(date +%s)
 
           {
             echo
-            echo "## How the time of this step adds up"
+            echo "## How the time of this step adds up (BC $V)"
             echo
-            echo "- The normal run of all versions, alone on the runner: $((normal_end - step_start)) s."
-            echo "- The three runs that compile every dependency, side by side: $((eager_end - normal_end)) s."
-            echo "- The comparison of the two, and the three runs that compile every pass from source with theirs: $((step_end - eager_end)) s."
+            echo "- The normal run, alone on the runner: $((normal_end - step_start)) s."
+            echo "- The run that compiles every dependency: $((eager_end - normal_end)) s."
+            echo "- The comparison of the two, and the run that compiles every pass from source with its comparison: $((step_end - eager_end)) s."
             echo "- The step in total: $((step_end - step_start)) s."
             echo
             echo "The times without the compile cache are from the normal run, which had the runner to itself."
             if [ ${#eager_reports[@]} -gt 0 ]; then
               echo
-              echo "The runs that compile every dependency (three at a time on 4 vCPUs):"
+              echo "The run that compiles every dependency:"
               echo
               ./target/release/al-test-cli "${eager_reports[@]}"
             fi
@@ -625,24 +650,16 @@ jobs:
           exit $status
 
       # The loose guard (docs/architecture.md, "Work ratchet and step time guard"): the step above fails the job when its normal
-      # run took more than 1.5 times the median of the same step in main's last 10 successful push runs on the same corpus
-      # version; with fewer than 5 of them (after a corpus bump) it only prints the time.
+      # run took more than 1.5 times the median of the same step of the same leg (`--job`) in main's last 10 successful push runs on the same corpus
+      # version; with fewer than 5 of them (after a corpus bump, or while main has few runs of the leg) it only prints the time.
       - name: Corpus step time, against main's last runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 tools/step_time_guard.py "${{ steps.corpus_step.outputs.seconds }}" \
             --step "Corpus pass rate, and the demand-driven compile against the eager compile" \
+            --job "corpus run BC ${{ matrix.v }}" \
             --corpus "$(git rev-parse HEAD:corpus)"
-
-      # The developer-tool tests that run `al-test-cli` over the corpus (about 1 min), against the release binary built
-      # above. In the release-tests job they made it end 2 to 3 minutes after this one; here they reuse the release
-      # build. The `test` job leaves them out (see the header).
-      # `awaiting_registry`: `--awaiting-assumptions` over the real registry and pin on every BC version (minutes per
-      # version once a corpus bump has landed pins; hours in debug), so it runs only here, in release. The mechanics
-      # of the check are in the `test` job (`suite`, injected entries, fast at any pin).
-      - name: CLI end-to-end tests (dev_tooling, awaiting_registry)
-        run: cargo test --release --no-fail-fast -p al-test-cli --test dev_tooling --test awaiting_registry
 
       # ADR-022. The measured run: every dependency app comes from the compile cache
       # (`--require-compile-cache` turns a miss into an error). Its outcomes must be those of the
@@ -653,12 +670,13 @@ jobs:
         if: env.NIGHTLY_SET == 'true'
         run: |
           status=0
-          ./target/release/al-test-cli --all-versions --require-dotnet --no-ratchet --require-compile-cache \
+          ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet --require-compile-cache \
             --json cached-pass-rate.json --markdown cached-pass-rate.md --junit cached-junit.xml || status=1
           # ADR-054: the same with every cached object decoded at start; it must equal the lazy decode.
-          ALRUNNER_EAGER_DECODE=1 ./target/release/al-test-cli --all-versions --require-dotnet --no-ratchet \
+          ALRUNNER_EAGER_DECODE=1 ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
             --require-compile-cache --junit eagerdecode-junit.xml > /dev/null || status=1
-          tools/cache_vs_uncached.sh compare . || status=1
+          tools/name_by_version.sh "$V" cached-pass-rate*.json cached-pass-rate*.md cached-junit*.xml eagerdecode-junit*.xml
+          VERSIONS="$V" tools/cache_vs_uncached.sh compare . || status=1
           exit $status
 
       # ADR-070 decision 5: the corpus is the oracle for BC, and BC runs in strict order, so the whole corpus must also
@@ -667,10 +685,26 @@ jobs:
       # and is on no list; a case the default run passes and this run does not run yet may be on the shrink-only
       # `metrics/29/strict-order-not-run.txt` (`strict_not_run.rs`).
       - name: Corpus in BC's order (whole corpus with --strict-order)
-        if: env.NIGHTLY_SET == 'true'
+        if: env.NIGHTLY_SET == 'true' && matrix.v == 29
         run: |
           AL_STRICT_ORDER_ALL=1 ./target/release/al-test-cli --bc-version 29 --require-dotnet \
             --junit strict-all-junit.xml
+
+      # ADR-073 amendment 2026-12-19: every later session of a login key with a start is compared with a thaw of that
+      # start. A key whose session is not imaged is never replayed and is not compared. The step keeps the caps of the
+      # normal run (4000 starts, 4096 MiB); a session that waits for its key's start in parallel is compared too. Peak
+      # memory on BC 29, measured 2026-12-22: 12,168 MiB. It fails on any "differ" count above 0 in the lines "replay
+      # vs run" and "round trips", on real logins that differ in content, on a "no kept start" count above 0, on 0
+      # replays checked and on no line.
+      - name: Login replay check (every replay against a real login)
+        if: env.NIGHTLY_SET == 'true'
+        run: |
+          status=0
+          ALRUNNER_LOGIN_REPLAY_CHECK=1 ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000 ALRUNNER_LOGIN_REPLAY_MAX_MB=4096 \
+          ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
+            > "login-check-$V.log" 2>&1 || { echo "::error::the login replay check run failed for BC $V"; status=1; }
+          tools/login_replay_check.sh "$V" "login-check-$V.log" || status=1
+          exit $status
 
       # The job summary, from the files the two steps above write. It runs even when one of them
       # failed, so a regression still shows its numbers.
@@ -683,13 +717,14 @@ jobs:
             echo "Owner decision, 2026-11-04: the demand-driven against eager compile, the runs that compile every pass from source, the compile cache against the uncached run, the install baseline rule, the perf budgets, the affected selection differential and the whole corpus in BC's order (ADR-070 decision 5) run on the nightly schedule, on manual dispatch and before a numbered release. Not on a pull request or a push."
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # The oracle and the lists only, no run: the leg of BC 29 checks them for the pull request.
       # ADR-065, owner decision 2: how this pull request changes the not-passing lists against the base branch. A line
       # for a case the base oracle already had is a regression the owner approves in review: listed in the job summary
       # with a warning, not a failure (the run above already fails while such a case is neither passing nor listed).
       # ADR-081 decision 1b: when the pull request moves the corpus pin, such a line is an error (exit 6): a bump never
       # takes a lost pass; a false pass is shut off in a pull request of its own.
       - name: Not-passing lists against the base branch
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && matrix.v == 29
         run: |
           git fetch -q --no-tags --depth=1 origin "${{ github.base_ref }}"
           status=0
@@ -716,10 +751,10 @@ jobs:
       # (fresh, built, read, read and fresh with one thread); the canonical dumps must be equal (about 2 min for the three
       # majors measured locally). Not on a draft pull request, which runs only the job `test` (owner, 2026-11-10): that job
       # has the debug build and the Microsoft apps of BC 27 only.
-      - name: Workspace layer equality (BC 27, 28, 29)
+      - name: Workspace layer equality (the leg's BC version)
         if: ${{ !cancelled() }}
         env:
-          WORKSPACE_EQUALITY_MAJORS: "27 28 29"
+          WORKSPACE_EQUALITY_MAJORS: ${{ matrix.v }}
         run: cargo test --release -p al-test-cli --test workspace_cache_equality -- --ignored --nocapture
 
       - name: Corpus job summary
@@ -785,8 +820,8 @@ jobs:
               label = ((n or c).get("timings") or {}).get("bc_version") or v
               print(f"| BC {label} | {o['pass']} | {o['fail']} | {o['not_run']} | {fa} | {fb} | {fd} |")
           # The work counts of the normal run, the totals of each version (metrics/<major>/work.json holds the expected).
-          rows = {v: (load(f"pass-rate-{v}.json") or {}).get("work") or {} for v in ("27", "28", "29")}
-          if any(rows.values()):
+          rows = {v: w for v in ("27", "28", "29") if (w := (load(f"pass-rate-{v}.json") or {}).get("work"))}
+          if rows:
               print()
               print("Work counts of the normal run, every pass of a version added up (the work ratchet):")
               print()
@@ -836,9 +871,10 @@ jobs:
         if: env.NIGHTLY_SET == 'true'
         run: |
           status=0
-          AL_CHECK_BASELINE_RULE=1 ./target/release/al-test-cli --all-versions --require-dotnet --no-ratchet \
+          AL_CHECK_BASELINE_RULE=1 ./target/release/al-test-cli --bc-version "$V" --require-dotnet --no-ratchet \
             --junit ruled-junit.xml > ruled.log 2>&1 || status=1
-          tools/baseline_rule_check.sh compare . || status=1
+          tools/name_by_version.sh "$V" ruled-junit*.xml
+          VERSIONS="$V" tools/baseline_rule_check.sh compare . || status=1
           exit $status
       # Keeps the entries this run used and drops the rest, so the cache that is saved at the end of
       # the job holds only what the next run can use.
@@ -852,14 +888,15 @@ jobs:
           done
 
       # ADR-065, owner decision 3: the coverage maps are not committed. Each run on main uploads them (static, seconds).
+      # They compile the corpus for the default version, BC 27, so the BC 27 leg makes them: a leg fetches its own apps only.
       - name: Coverage maps
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         run: |
           mkdir -p "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --coverage-map "$RUNNER_TEMP/coverage-maps"
           ./target/release/al-test-cli --root . --behavior-coverage-map "$RUNNER_TEMP/coverage-maps"
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.v == 27
         with:
           name: coverage-maps-${{ github.run_id }}
           path: ${{ runner.temp }}/coverage-maps/
@@ -872,7 +909,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pass-rate-${{ steps.date.outputs.d }}-${{ github.run_id }}
+          name: pass-rate-${{ steps.date.outputs.d }}-${{ github.run_id }}-${{ matrix.v }}
           path: |
             pass-rate-*.json
             pass-rate-*.md
@@ -885,7 +922,68 @@ jobs:
             ruled-junit-*.xml
           retention-days: 90
 
-  release-tests:
+  # The tests that run `al-test-cli` over the corpus with Microsoft's apps, against the release build (the `test` job
+  # leaves them out, see the header). They were steps of the job `corpus` and took 1376 s one after the other (2026-12-19);
+  # in their own job they no longer delay the corpus legs. Part of the check `corpus` (the gate below).
+  # One machine per binary (2026-12-22): side by side on one machine (16 GB plus 16 GB swap) the job lost its machine.
+  # `dev_tooling` (16 tests, 881 s) runs up to 4 corpus processes at once, and `awaiting_registry` (1 test, 1428 s)
+  # peaks at 12,168 MiB on BC 29.
+  #   dev_tooling         the developer-tool flags on BC 29 (selections, reports, --explain, --baseline-diff).
+  #   awaiting_registry   `--awaiting-assumptions` over the real registry and pin on every BC version (minutes per version
+  #                       once a corpus bump has landed pins; hours in debug). The mechanics of the check are in the `test`
+  #                       job (`suite`, injected entries, fast at any pin). It needs every version in one run: the list of
+  #                       pending ids is judged only by a run of every configured version (main.rs `Lists::settle`).
+  cli-end-to-end:
+    name: CLI end-to-end tests (${{ matrix.binary }})
+    needs: docs-check
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        binary: [dev_tooling, awaiting_registry]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
+      - name: Build release binary
+        run: cargo build --release -p al-test-cli
+      - name: Microsoft apps of the pinned builds
+        uses: ./.github/actions/bc-artifacts
+      - name: Run ${{ matrix.binary }}
+        run: tools/run_test_binaries.sh --release -- al-test-cli:${{ matrix.binary }}
+
+  # The required check `corpus` of the main ruleset. A matrix job reports `corpus run BC 27` and so on, so this job
+  # carries the name: it runs under the condition of its jobs (a skipped job reports success, like before) and fails
+  # when one of them did not succeed. `always()` and not `!cancelled()`: when a person cancels the run, a gate skipped
+  # by `!cancelled()` would report success for the required check; with `always()` it runs and fails on the result
+  # `cancelled`. (The jobs it waits for keep `!cancelled()`: a cancelled run needs no new work.)
+  corpus:
+    needs: [docs-check, corpus-run, cli-end-to-end]
+    if: ${{ always() && github.event.pull_request.draft != true && needs.docs-check.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      RESULTS: ${{ needs.corpus-run.result }} ${{ needs.cli-end-to-end.result }}
+    steps:
+      - name: Every job of the corpus check succeeded
+        run: |
+          echo "corpus-run, cli-end-to-end: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "::error::a job of the corpus check did not succeed ($RESULTS)"; exit 1; }
+          done
+
+  # The release tests that need an optimised build, in two jobs (2026-12-19: one job took 3086 s). The check name
+  # `release-tests` of the main ruleset is the gate below.
+  #   corpus_harness   runs `al-test-cli` over fixtures and selected codeunits of the pinned corpus, against the release
+  #                    binary: every test of the file but the one that `release-tests-threads-and-misc` runs. The `test` job
+  #                    leaves the file out (see the header); `dev_tooling` runs in `cli-end-to-end`. Its tests share one
+  #                    corpus run through a static, so it keeps one process per binary. `--skip` keeps a test that someone
+  #                    adds in this job.
+  release-tests-harness:
+    name: release tests, corpus harness
     needs: [merge-check, docs-check, release-tests-paths]
     if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
     runs-on: ubuntu-latest
@@ -894,10 +992,37 @@ jobs:
         with:
           submodules: true
       - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
+      # The Microsoft apps of the pinned builds: a `--no-deps` run loads the platform layer of the major it runs.
+      - name: Build release binary
+        run: cargo build --release -p al-test-cli
+      - name: Microsoft apps of the pinned builds
+        uses: ./.github/actions/bc-artifacts
+      - name: Release tests (corpus_harness)
+        run: |
+          tools/run_test_binaries.sh --release -- \
+            "al-test-cli:corpus_harness:--skip outcomes_do_not_depend_on_threads_or_home"
+
+  # The rest of the release tests. `outcomes_do_not_depend_on_threads_or_home` runs the whole BC 27 corpus twice, the second
+  # time on one thread, so it is the longest test of the file and has a job of its own with the small checks, which use
+  # little of the four cores while it runs.
+  release-tests-threads-and-misc:
+    name: release tests, threads and the rest
+    needs: [merge-check, docs-check, release-tests-paths]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of several corpus processes (the action says why).
+      - uses: ./.github/actions/swap
 
       # corpus_resolve_deps, platform_tables and the perf budgets read Microsoft's apps of the pinned builds from the
       # artifact cache and never download (ADR-013 amendment of 2026-11-10). The release binary is the one
-      # corpus_harness needs below, so the build is not extra work.
+      # the threads test needs below, so the build is not extra work.
       - name: Build release binary
         run: cargo build --release -p al-test-cli
       - name: Microsoft apps of the pinned builds
@@ -921,56 +1046,107 @@ jobs:
             -p al-test-cli --test perf_vm \
             -p al-data --lib \
             -- --ignored --nocapture
-      # The runner has 16 GB. One run over the whole pinned corpus takes up to 6 GB for a moment, corpus_harness starts up
-      # to four at once (16 GB on four cores, measured 2026-12-19), and corpus_resolve_deps takes 12 GB: together they ended
-      # the machine. So corpus_resolve_deps runs alone, and the swap file covers the short peak of corpus_harness.
-      - name: Swap space for the release tests
-        run: |
-          sudo fallocate -l 16G /mnt/release-tests.swap
-          sudo chmod 600 /mnt/release-tests.swap
-          sudo mkswap /mnt/release-tests.swap
-          sudo swapon /mnt/release-tests.swap
-          free -g
-          df -h / /mnt
+      # corpus_resolve_deps takes 12 GB, so it runs alone (measured 2026-12-19: together with the harness it ended the machine).
       - name: Release tests (corpus_resolve_deps)
         run: tools/run_test_binaries.sh --release -- "al-test-cli:corpus_resolve_deps:--ignored --nocapture"
-      # The other groups of release tests, side by side (tools/run_test_binaries.sh builds them in one cargo call, then
-      # starts every binary at once; `cargo test` ran one after the other):
-      #   platform_tables                       an ignored release check that is not a budget, like corpus_resolve_deps.
-      #   corpus_harness                        runs `al-test-cli` over the whole pinned corpus and its oracle
-      #                                         (`--no-deps`), against the release binary. The `test` job leaves it out
-      #                                         (see the header); `dev_tooling` runs in the corpus job. Its tests share
-      #                                         one corpus run through a static, so it keeps one process per binary.
-      #   must_not_compile                      every must-not-compile case of the corpus gets its ALnnnn codes (92 s
-      #                                         in the debug build of the test job, which leaves it out).
-      #   network, network_deps                 the only tests that use the network: Microsoft's artifact feed, read
-      #                                         by range. They use fresh cache directories, so they check the
-      #                                         protocol and the real archives, not a cache.
-      - name: Release tests (platform_tables, corpus_harness, must_not_compile, network)
+      # The other groups, side by side (tools/run_test_binaries.sh builds them in one cargo call, then starts every binary
+      # at once; the plain test command ran them one after the other):
+      #   corpus_harness (one test)  the same outcomes on 4 threads with an empty HOME and on 1 thread with a HOME that
+      #                              holds local artifacts (the other tests of the file are in `release-tests-harness`).
+      #   platform_tables            an ignored release check that is not a budget, like corpus_resolve_deps.
+      #   must_not_compile           every must-not-compile case of the corpus gets its ALnnnn codes (92 s
+      #                              in the debug build of the test job, which leaves it out).
+      #   network, network_deps      the only tests that use the network: Microsoft's artifact feed, read
+      #                              by range. They use fresh cache directories, so they check the
+      #                              protocol and the real archives, not a cache.
+      - name: Release tests (threads and HOME, platform_tables, must_not_compile, network)
         run: |
           tools/run_test_binaries.sh --release -- \
+            "al-test-cli:corpus_harness:outcomes_do_not_depend_on_threads_or_home --exact" \
             "al-test-cli:platform_tables:--ignored --nocapture" \
-            al-test-cli:corpus_harness \
             al-test-cli:must_not_compile \
             "al-deps:network:--ignored --nocapture" \
             "al-test-cli:network_deps:--ignored --nocapture"
 
-      # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
-      # skipped codeunits must equal a full run (about 5 s per run, two runs per narrowed edit).
-      # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04; it was the longest step of a
-      # push to main, about 9.6 min).
+  # ADR-050 decision 12: edits of the corpus app; per edit the --affected selection plus the stored outcomes of the
+  # skipped codeunits must equal a full run. A run of the corpus app with the Microsoft apps takes about 65 s and 10 GB,
+  # and a narrowed edit needs two, so the edits are split over n jobs (3 by default): each runs the unedited app and
+  # every n-th edit. A manual run can raise the routine edits (8) and the jobs: `affected_diff_edits`, `affected_diff_parts`.
+  # Each job also makes its own object rename, caption change and test failure, and fails when it saw no skipped
+  # codeunit, no changed outcome, no rename or no caption change. The first job runs the install-helper fixture too.
+  # Runner time is scarce: the differential is in the nightly set (owner, 2026-11-04). The `if` repeats NIGHTLY_SET,
+  # which a job's `if` cannot read.
+  # The matrix of the differential: a job's matrix cannot count, so the part numbers come from here.
+  affected-parts:
+    name: affected selection differential parts
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.parts.outputs.list }}
+      count: ${{ steps.parts.outputs.count }}
+    steps:
+      - id: parts
+        env:
+          PARTS: ${{ inputs.affected_diff_parts || 3 }}
+        run: |
+          [[ "$PARTS" =~ ^[1-9][0-9]?$ ]] || { echo "::error::affected_diff_parts is a number from 1 to 99, not $PARTS"; exit 1; }
+          echo "count=$PARTS" >> "$GITHUB_OUTPUT"
+          echo "list=[$(seq -s, 1 "$PARTS")]" >> "$GITHUB_OUTPUT"
+
+  release-tests-affected:
+    name: release tests, affected selection differential
+    needs: [merge-check, docs-check, release-tests-paths, affected-parts]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || inputs.release_check == true) && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.affected-parts.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/setup
+      # 16 GB of swap for the peaks of the corpus runs (the action says why).
+      - uses: ./.github/actions/swap
+      # The next step runs the release binary.
+      - name: Build release binary
+        run: cargo build --release -p al-test-cli
+      - name: Microsoft apps of the pinned builds
+        uses: ./.github/actions/bc-artifacts
       - name: Affected selection differential
-        if: env.NIGHTLY_SET == 'true'
+        env:
+          AL_AFFECTED_DIFF_PART: ${{ matrix.part }}/${{ needs.affected-parts.outputs.count }}
+          AL_AFFECTED_DIFF_EDITS: ${{ inputs.affected_diff_edits || 8 }}
         run: |
           cargo test --release --no-fail-fast \
             -p al-test-cli --test affected_differential \
             -- --ignored --nocapture
 
+  # The required check `release-tests` of the main ruleset (see the gate `corpus`).
+  release-tests:
+    needs: [merge-check, docs-check, release-tests-paths, release-tests-harness, release-tests-threads-and-misc, release-tests-affected]
+    if: ${{ always() && github.event.pull_request.draft != true && needs.merge-check.outputs.skip != 'true' && needs.docs-check.outputs.docs_only != 'true' && needs.release-tests-paths.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    env:
+      RESULTS: ${{ needs.release-tests-harness.result }} ${{ needs.release-tests-threads-and-misc.result }}
+      AFFECTED: ${{ needs.release-tests-affected.result }}
+    steps:
+      - name: Every job of the release tests succeeded
+        run: |
+          echo "release-tests-harness, release-tests-threads-and-misc: $RESULTS; release-tests-affected: $AFFECTED"
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "::error::a job of the release tests did not succeed ($RESULTS)"; exit 1; }
+          done
+          # Skipped is its result outside the nightly set.
+          [ "$AFFECTED" = success ] || { [ "$AFFECTED" = skipped ] && [ "$NIGHTLY_SET" != true ]; } \
+            || { echo "::error::the affected selection differential did not succeed ($AFFECTED)"; exit 1; }
+
   # The GitHub cache of the repository has a limit of 10 GB, and a push to main saves a new compile-cache entry
   # (about 42 MB, its key holds the hash of the sources) and a new Swatinem rust-cache entry per job. Nothing
   # removed the old ones, and the limit was reached. This job runs after the other three on a push to main and
   # deletes what no later run can use:
-  #   compile-cache-*  keeps the newest 3 (the last commits; an entry of another commit is never a hit,
+  #   compile-cache-*  keeps the newest 9 (the last 3 commits, one entry per BC version each; an entry of another commit is never a hit,
   #                    there is no restore key), removes the rest.
   #   v0-rust-*        keeps the newest entry of each prefix, the key without its two trailing hashes
   #                    (one prefix per job, operating system and architecture), removes the older ones.
@@ -990,10 +1166,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Delete the old compile-cache entries (keep the newest 3)
+      - name: Delete the old compile-cache entries (keep the newest 9)
         continue-on-error: true
         run: |
-          ids=$(gh cache list --key compile-cache- --sort created_at --order desc --limit 100 --json id --jq '.[3:][].id')
+          ids=$(gh cache list --key compile-cache- --sort created_at --order desc --limit 100 --json id --jq '.[9:][].id')
           for id in $ids; do
             echo "deleting compile-cache entry $id"
             gh cache delete "$id" || true
