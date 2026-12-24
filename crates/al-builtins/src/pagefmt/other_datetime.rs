@@ -325,13 +325,15 @@ fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlForma
     let parsed = if iso { Some(Date::Whole) } else { date_of(&groups, f) };
     match parsed {
         // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_FormsOfOneText_Read: BC reads `0230 5 6` and `1304 5`, and `2027 2 4` has the plain refusal. The years in between are not measured.
-        // After four digits, `17:06`, `5 PM` and PM are measured to raise, and other signs between two numbers are not measured.
-        Some(Date::Missing)
-            if digits(date, 4..=4) && !time.is_empty() && !time.contains(':') && runs(time).next().is_none() =>
-        {
+        // Three and four digits may be a year. The texts that raise have one clock (`1304 17:06`), one hour with PM (`0230 5 PM`) or PM alone.
+        Some(Date::Missing) if digits(date, 3..=4) && !time.is_empty() => {
+            let hour = time.strip_suffix("PM").map(str::trim_end);
+            let raises = clock(time).is_some() && time.contains(':') || hour.is_some_and(|h| digits(h, 0..=2));
             match time.split(' ').all(|g| digits(g, 1..=2)) {
+                _ if date.len() == 3 => Typed::NoCell,
                 true if number(date) <= 1304 => Typed::NotModelled,
                 true => Typed::Other,
+                false if raises => Typed::NotEvaluated,
                 false => Typed::NoCell,
             }
         }

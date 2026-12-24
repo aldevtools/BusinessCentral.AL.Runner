@@ -1098,6 +1098,12 @@ codeunit 70345 "NB DT Tests"
         CardRefuses('+5', 'The date is not valid.');
     end;
 
+    [Test]
+    procedure Unchanged_FourDigitsTwoNumbersThenClock()
+    begin
+        CardRefuses('1304 5 6 17:06', 'The date is not valid.');
+    end;
+
     // Refused by main.
 
     [Test]
