@@ -29,12 +29,14 @@ const PART_ROW_TRIGGERS: [&str; 4] = [
 ];
 
 /// A background task's answer may set a variable at any time: no cell has one.
-const BACKGROUND_DONE: &str = "onpagebackgroundtaskcompleted";
+const BACKGROUND_ANSWERS: [&str; 2] = ["onpagebackgroundtaskcompleted", "onpagebackgroundtaskerror"];
 
 #[derive(Debug, Clone, Default)]
 pub struct ShownVars {
     /// On a part: the control index and the value it shows.
     kept: Vec<(usize, Value)>,
+    /// On a part: it was found hidden, so nothing is noted before the next refresh.
+    was_hidden: bool,
     /// On a part: the running call is its `AsBoolean` or `AsDecimal`.
     typed_read: bool,
     /// On the host: a call no cell measures was made, so nothing is noted any more.
@@ -43,6 +45,17 @@ pub struct ShownVars {
     written: bool,
     /// On the host: a move measured for Text and Integer alone was made; no other type is noted until the next open.
     narrowed: bool,
+}
+
+fn in_cuegroup(page: &ir::Page, idx: usize) -> bool {
+    let mut at = page.controls[idx].parent;
+    while let Some(p) = at {
+        if page.controls[p].kind == ir::ControlKind::CueGroup {
+            return true;
+        }
+        at = page.controls[p].parent;
+    }
+    false
 }
 
 impl ShownVars {
@@ -231,7 +244,9 @@ impl Session {
             && !engine.events.any_subscriber_of(object)
             && !self.declares_or_ext_declares(host, "onfindrecord")
             && !self.declares_or_ext_declares(host, "onnextrecord")
-            && !self.declares_or_ext_declares(host, BACKGROUND_DONE)
+            && !BACKGROUND_ANSWERS
+                .iter()
+                .any(|t| self.declares_or_ext_declares(host, t))
     }
 
     /// A SetValue of a non-key field of a stored row on a Document (`Doc_SetValue_OnHostBetweenMoves_PartKeepsOpenText`). Its save may run the
@@ -305,11 +320,13 @@ impl Session {
         if !self.measured_host(host) {
             return;
         }
-        {
-            let h = host.borrow();
-            if h.shown_vars.unmeasured || !self.page_rec(host).borrow().filters.is_empty() {
-                return;
-            }
+        if host.borrow().shown_vars.unmeasured {
+            return;
+        }
+        // A filter on the host's Rec is measured by no cell, nor is what a move after it shows.
+        if !self.page_rec(host).borrow().filters.is_empty() {
+            Self::forget_shown_vars(host, false);
+            return;
         }
         let engine = self.engine();
         let document = engine.object_facts[host.borrow().object as usize].page_type_lower() == "document";
@@ -321,12 +338,21 @@ impl Session {
             host.borrow().parts.iter().map(|(_, p)| p.clone()).collect()
         };
         for part in parts {
-            // A part hidden now shows nothing: a later show is measured from the values it has then.
+            // A part hidden now shows nothing, and no cell moves the host again after a move showed it.
             if !self.part_placed_as_measured(host, &part, document) {
-                part.borrow_mut().shown_vars.kept.clear();
+                let shown = &mut part.borrow_mut().shown_vars;
+                shown.kept.clear();
+                shown.was_hidden = true;
                 continue;
             }
-            if (refresh || part.borrow().shown_vars.kept.is_empty()) && self.keeps_shown_vars(&part, document) {
+            if refresh {
+                part.borrow_mut().shown_vars.was_hidden = false;
+            }
+            let note = {
+                let s = part.borrow();
+                refresh || (s.shown_vars.kept.is_empty() && !s.shown_vars.was_hidden)
+            };
+            if note && self.keeps_shown_vars(&part, document) {
                 let mut kept = self.values_shown(&part);
                 if host.borrow().shown_vars.narrowed {
                     kept = self.only_every_move(&part, kept);
@@ -380,7 +406,8 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, part);
         (0..page.controls.len())
-            .filter(|&i| !self.in_repeater(part, i))
+            // A cuegroup shows its value by its own rule (`cue_value_shown`), measured by no cell.
+            .filter(|&i| !self.in_repeater(part, i) && !in_cuegroup(page, i))
             .filter_map(|i| {
                 let (slot, owner, element) = Self::control_var(page, i)?;
                 // A variable of a page extension, and a Variant, are measured by no cell.
@@ -438,7 +465,9 @@ impl Session {
             && page.controls.iter().all(|c| c.part_page.is_none())
             && !engine.events.any_subscriber_of(object)
             && !PART_ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(part, t))
-            && !self.declares_or_ext_declares(part, BACKGROUND_DONE)
+            && !BACKGROUND_ANSWERS
+                .iter()
+                .any(|t| self.declares_or_ext_declares(part, t))
     }
 
     /// What control `idx` of `st` shows, when the values noted at a host move still stand; `live` is what its variable holds.

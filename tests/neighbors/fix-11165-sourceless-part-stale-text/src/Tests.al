@@ -630,4 +630,19 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R2');
     end;
+
+    [Test]
+    procedure Main_Document_PartShownByMove_NextMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Shows Part";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
 }
