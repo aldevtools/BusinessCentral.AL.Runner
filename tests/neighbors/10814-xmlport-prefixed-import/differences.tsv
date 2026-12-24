@@ -8,8 +8,6 @@ NB XP Tests::Broken_UndeclaredPrefix_AfterRow	ASSUMED xmlport-prefixed-import (c
 NB XP Tests::Broken_EarlierRowBadValue	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_EarlierRowDuplicateKey	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Broken_WithXmlDeclaration	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-NB XP Tests::Broken_BreakInTrigger	ASSUMED xmlport-prefixed-import (corpus PR 2281)
-NB XP Tests::Broken_QuitInTrigger	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Attribute_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Element_AfterRow	ASSUMED xmlport-prefixed-import (corpus PR 2281)
 NB XP Tests::Field_Attribute_FirstFieldOptional	ASSUMED xmlport-prefixed-import (corpus PR 2281)

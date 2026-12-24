@@ -510,3 +510,55 @@ xmlport 50118 "NB XP One"
         Log.Add('Post');
     end;
 }
+
+xmlport 50119 "NB XP Skip"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Item")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                    if Item.Code = 'R2' then
+                        currXMLport.Skip();
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}

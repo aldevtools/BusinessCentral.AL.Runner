@@ -19,6 +19,33 @@ pub(super) fn broken_end(elem: &Elem) -> Result<(), Signal> {
     }
 }
 
+/// Whether a routine of the port calls Break, BreakUnbound, Quit or Skip on the port.
+fn controls_the_run(schema: &Schema) -> bool {
+    let routines = &schema.engine.program.objects[schema.object].routines;
+    routines.iter().any(|routine| {
+        routine.body.read(|stmts| {
+            let mut found = false;
+            ir::types::for_each_expr_post(stmts, &mut |e| {
+                found |= matches!(e, ir::Expr::Builtin { id, .. } if matches!(
+                    *id,
+                    ids::XMLPORT_BREAK_1 | ids::XMLPORT_BREAKUNBOUND_1 | ids::XMLPORT_QUIT_1 | ids::XMLPORT_SKIP_1
+                ));
+            });
+            found
+        })
+    })
+}
+
+/// Whether `text` holds nothing but elements and text after its XML declaration: no comment, processing instruction, CDATA
+/// section or DOCTYPE, which the element tree does not show and no pinned cell has in a broken document.
+fn only_elements_and_text(text: &str) -> bool {
+    let body = text
+        .strip_prefix("<?xml ")
+        .and_then(|rest| rest.split_once("?>"))
+        .map_or(text, |(_, body)| body);
+    !body.contains("<!") && !body.contains("<?")
+}
+
 /// Whether BC was measured to import the rows of `tree` before its error (corpus:"LT XpW Import", xmlport 74157, one prefix, field
 /// elements only): at least one complete row, no text beside elements and nothing but the root's declaration as attribute, and
 /// then the break at one of these places:
@@ -89,8 +116,8 @@ impl Session {
         empty
     }
 
-    /// The import of a document that is not well-formed, `None` when it is not `measured`. It never succeeds: an import that a
-    /// trigger ends before the break (Break, Quit) is not measured and gives the reader's error, as on main.
+    /// The import of a document that is not well-formed, `None` when it is not `measured`. A port that calls Break, Quit or Skip
+    /// keeps main's answer: no cell shows whether BC reads on to the broken place.
     pub(super) fn xp_import_broken(
         &mut self,
         inst: &Inst,
@@ -100,6 +127,9 @@ impl Session {
         (prefix, uri): (&str, &str),
     ) -> Option<Result<(), Signal>> {
         let xp = schema.xp();
+        if !only_elements_and_text(text) || controls_the_run(schema) {
+            return None;
+        }
         let mut tree = al_builtins::xmlport::parse_broken(text, prefix, uri).filter(|t| measured(xp, t))?;
         // The rows go the way of a well-formed document (`xp_import_prefixed`), whose shapes the assumption still covers.
         assume(Assumption::XmlportPrefixedImport);

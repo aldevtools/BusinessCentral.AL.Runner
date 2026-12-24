@@ -86,14 +86,49 @@ codeunit 50103 "NB XP Tests"
     procedure Broken_BreakInTrigger()
     begin
         Verify(50114, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n</p:Name><p:Qty>3</p:Qty></p:Item>',
-            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,Init,Before R1,After R1,Init,Before R2,');
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
     end;
 
     [Test]
     procedure Broken_QuitInTrigger()
     begin
         Verify(50115, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n</p:Name><p:Qty>3</p:Qty></p:Item>',
-            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,Init,Before R1,After R1,Init,Before R2,');
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_SkipInTrigger()
+    begin
+        Verify(50119, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Qty>2</p:Qty></p:Item><p:Item><p:Code>R3</p:Code><p:Name>n</p:Name><p:Qty>3</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 237.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_CommentBetweenRows()
+    begin
+        Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><!--c-->',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 105.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_ProcessingInstructionBetweenRows()
+    begin
+        Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><?t c?>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 104.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_CDataInField()
+    begin
+        Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code><![CDATA[R1]]></p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 109.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_CommentBeforeRoot()
+    begin
+        Verify(50110, '<!--c--><p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 105.|XmlPortImport:Xml ## S0=:0 ## Pre,');
     end;
 
     [Test]
