@@ -2420,7 +2420,10 @@ impl Session {
         self.field_property(t, pos, "OptionCaptionML").is_none()
             && match self.field_property(t, pos, "OptionCaption") {
                 None => true,
-                Some(c) => matches!(&t.fields[pos].ty, RtType::Option(m) if c == m.join(",")),
+                Some(c) => matches!(
+                    (&t.fields[pos].ty, crate::recmeta::string_literal(&c)),
+                    (RtType::Option(m), Some(text)) if text == m.join(",")
+                ),
             }
     }
 
