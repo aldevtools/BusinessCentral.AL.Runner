@@ -148,8 +148,9 @@ impl Session {
 
     /// Whether the stale buffer `rec` (row version at field `i`) is one whose Delete runs its delete hooks before it is
     /// refused, one Commit after its write. The caller has the refused verdict in a transaction that wrote and locked
-    /// nothing, a statement-form Delete of a Record variable, a table with a hook and no extension delete trigger or
-    /// database trigger (a Delete inside a used TryFunction is refused before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), and
+    /// nothing, a statement-form Delete of a Record variable, a table with a hook, no extension delete trigger and database
+    /// triggers as `stale_delete_database_triggers_measured` allows them (a Delete inside a used TryFunction is refused
+    /// before this, so the raise always rolls back). The buffer's own Insert put the row there (`HeldVersion::inserted_here`), and
     /// the version entry's key, company and test are the buffer's and the session's now. Assumption `stale-delete-triggers-one-commit` (corpus PR 2626,
     /// record/crud/StaleDeleteTriggers.al, codeunit "SDL Stale Delete"): the version is from the variable's own Insert
     /// (:261-:298), or its own Modify after that Insert (:221-:258), and exactly one Commit came after it. `true` flags the
