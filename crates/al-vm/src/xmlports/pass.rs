@@ -750,16 +750,11 @@ pub(super) fn for_each_row(
         }
         let more = me.xp_step(&rec)?;
         let as_before = rows.next();
-        if once && more
-            || more != as_before.is_some()
-            || as_before.is_some_and(|r| {
-                !rec.borrow()
-                    .fields
-                    .iter()
-                    .zip(&r)
-                    .all(|(now, then)| now.identical(then))
-            })
-        {
+        let changed = match &as_before {
+            Some(then) => !me.xp_same_stored_values(&rec, then)?,
+            None => false,
+        };
+        if once && more || more != as_before.is_some() || changed {
             assume(Assumption::XmlportTextOnceElement);
         }
         if once || !more {
@@ -790,6 +785,20 @@ impl Session {
             self.record_op(RecordOp::Next, rec, &mut [])?,
             Value::Integer(0)
         ))
+    }
+
+    /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own
+    /// unloaded copy of each Blob (`Session::load`), so a Blob is the same when its bytes are.
+    fn xp_same_stored_values(&self, rec: &Rec, row: &[Value]) -> Result<bool, Signal> {
+        let t = self.table(rec)?;
+        let r = rec.borrow();
+        Ok(r.fields.iter().zip(row).enumerate().all(|(pos, (now, then))| {
+            self.is_flowfield(&t, pos)
+                || match (now, then) {
+                    (Value::Blob(a), Value::Blob(b)) => a.borrow().bytes == b.borrow().bytes,
+                    _ => now.identical(then),
+                }
+        }))
     }
 
     /// The FlowFields a table element's `CalcFields` lists, calculated on the row an export just read, before its
