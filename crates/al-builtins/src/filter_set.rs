@@ -106,6 +106,13 @@ impl FilterSet {
         }
     }
 
+    /// Puts the filters of `from` that `which` names at the end, each with its item view note: for a caller that takes filters
+    /// off a record and gives the same ones back.
+    pub fn put_back(&mut self, from: &FilterSet, which: impl Fn(&FieldFilter) -> bool) {
+        self.extend(from.iter().filter(|f| which(f)).cloned());
+        self.note_item_view(|f| from.is_item_view(f) && which(f));
+    }
+
     /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_item_view`].
     pub fn is_item_view(&self, filter: &FieldFilter) -> bool {
         self.item_view.contains(&(filter.field, filter.group))
@@ -290,6 +297,14 @@ mod tests {
         assert_eq!(
             rewritten.iter().map(|f| rewritten.is_item_view(f)).collect::<Vec<_>>(),
             [true, false]
+        );
+        // `put_back` gives the same filters back with their notes, and only the named ones.
+        let mut back = FilterSet::default();
+        back.put_back(&rewritten, |f| f.group == 2);
+        back.put_back(&rewritten, |f| f.field == 9);
+        assert_eq!(
+            back.iter().map(|f| (f.field, back.is_item_view(f))).collect::<Vec<_>>(),
+            [(2, true), (1, false)]
         );
         set.clear();
         set.push(filter(1, 2));

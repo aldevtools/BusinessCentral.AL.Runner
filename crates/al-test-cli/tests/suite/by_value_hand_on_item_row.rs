@@ -343,7 +343,8 @@ fn by_value_hand_on_serves_the_item_row_of_the_cells_only() {
         ("B_RunModal_Flagged", PASS, true),
         ("B_Run_Flagged", PASS, true),
         ("B_LoadFields_Refused", VIEW_REFUSED, false),
-        ("B_Temporary_Refused", VIEW_REFUSED, false),
+        // Flagged: the view of a temporary data item runs through assumption `report-item-view-filters`.
+        ("B_Temporary_Refused", VIEW_REFUSED, true),
         ("B_PrimaryKey_Refused", VIEW_REFUSED, false),
         ("B_Descending_Refused", VIEW_REFUSED, false),
     ];
