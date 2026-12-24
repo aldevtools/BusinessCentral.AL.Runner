@@ -1,8 +1,9 @@
 //! The value of a platform table's row that rests on an assumption, and its mark. One column per table can hold one
 //! ([`assumed_column_of`]): RelationFieldNo of the Field table (assumption `relation-field-no-without-field`,
-//! `field_relation::relation_columns`, issue 10396). The mark goes with the value, not with a row's key (review of
+//! `field_relation::relation_columns`, issue 10396), and Object Subtype of AllObjWithCaption (assumption
+//! `cds-table-object-subtype`, `objects::object_subtype_assumption`). The mark goes with the value, not with a row's key (review of
 //! al-runner PR 10861, round 3): a value AL wrote is AL's, also under the key of such a row, and a copy of the value keeps
-//! it under any key. The cases: al-test-cli suite `field_relation_field_no_without_field`.
+//! it under any key. The cases: al-test-cli suite `field_relation_field_no_without_field`, neighbor app `bump-cds-subtype`.
 //!
 //! - A buffer carries it in its values (`Fields::value_mark`). Set where the buffer takes a row of the database table, whose
 //!   key tells it ([`Session::assumed_value_load`]); copied by every copy of the buffer (a clone, an assignment through
@@ -25,6 +26,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use super::objects::{ALL_OBJ_WITH_CAPTION, CDS_SUBTYPE, OBJECT_SUBTYPE, object_subtype_assumption};
 use super::relation_field_no_readers::{FIELD_TABLE, RELATION_FIELD_NO, no_field_zero};
 use crate::{Session, Signal};
 
@@ -38,9 +40,20 @@ type Rec = Rc<RefCell<RecordState>>;
 pub(crate) fn assumed_column_of(o: &al_ir::ObjectHead) -> Option<usize> {
     let column = match o.id? {
         FIELD_TABLE => RELATION_FIELD_NO,
+        ALL_OBJ_WITH_CAPTION => OBJECT_SUBTYPE,
         _ => return None,
     };
     o.table.as_ref()?.fields.iter().position(|f| f.id == column)
+}
+
+/// Whether `v`, a value of the assumed column of its table, can be one that rests on an assumption: the RelationFieldNo 0
+/// of a Field row, the Object Subtype `CRM` of an AllObjWithCaption row. Every other value skips the lookup by the row's key.
+fn may_be_assumed(v: Option<&Value>) -> bool {
+    match v {
+        Some(Value::Integer(n)) => *n == 0,
+        Some(Value::Text(s)) => &**s == CDS_SUBTYPE,
+        _ => false,
+    }
 }
 
 /// A read of the value at `at` of buffer `fields` marks the assumption that value rests on, and only such a read. Every read
@@ -115,7 +128,7 @@ pub(crate) fn transferred(
 /// key tells what its RelationFieldNo 0 rests on.
 #[inline(always)]
 pub(crate) fn assumed_value_database_read(engine: &crate::Engine, object: usize, row: &[Value], at: usize) {
-    if matches!(row.get(at), Some(Value::Integer(0))) && engine.table_facts[object].assumed_column == Some(at) {
+    if may_be_assumed(row.get(at)) && engine.table_facts[object].assumed_column == Some(at) {
         mark_database_row(engine, object, row);
     }
 }
@@ -128,10 +141,15 @@ fn mark_database_row(engine: &crate::Engine, object: usize, row: &[Value]) {
     }
 }
 
-/// The assumption RelationFieldNo of `row`, a row of the database Field table, rests on: told by its key.
+/// The assumption the assumed column of `row`, a row of the database table of program object `object`, rests on: told by
+/// its key.
 fn database_row_assumption(engine: &crate::Engine, object: usize, row: &[Value]) -> Option<Assumption> {
     let t = engine.tables[object].as_ref()?;
-    crate::platform::fields::relation_field_no_assumption(engine, t, row)
+    match engine.program.objects[object].id? {
+        FIELD_TABLE => crate::platform::fields::relation_field_no_assumption(engine, t, row),
+        ALL_OBJ_WITH_CAPTION => object_subtype_assumption(engine, t, row),
+        _ => None,
+    }
 }
 
 fn same_key(a: &[Value], b: &[Value]) -> bool {
@@ -327,7 +345,7 @@ impl Session {
     fn assumed_value_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
         let r = rec.borrow();
         let at = self.engine.table_facts[r.table as usize].assumed_column?;
-        if r.fields.value_mark().is_some() || !matches!(r.fields.get(at), Some(Value::Integer(0))) {
+        if r.fields.value_mark().is_some() || !may_be_assumed(r.fields.get(at)) {
             return None;
         }
         let t = self.table(rec).ok()?;
@@ -350,8 +368,8 @@ impl Session {
                 .assumed_values_stored
                 .get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
         }
-        // Only a relation that names a table and no field can rest on the entry: the rest of the rows skip the lookup.
-        if !no_field_zero(t, row) {
+        // In the Field table only a relation that names a table and no field: the rest of the rows skip the lookup.
+        if !may_be_assumed(row.get(at)) || matches!(row[at], Value::Integer(_)) && !no_field_zero(t, row) {
             return None;
         }
         let a = database_row_assumption(&self.engine, r.table as usize, row)?;
