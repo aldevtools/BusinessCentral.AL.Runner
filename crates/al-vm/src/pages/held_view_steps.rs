@@ -22,6 +22,7 @@
 
 use super::state::{ReadUpFromLast, RowExprs};
 use super::*;
+use crate::pages::LoadRows;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -64,6 +65,7 @@ enum HeldKind {
 /// Where the client stands: `at` is `None` on the blank line.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct HeldPosition {
+    kind: HeldKind,
     pub rows: usize,
     pub at: Option<usize>,
     /// `Last` put the cursor on the last row (`RowBlock::by_last`).
@@ -78,6 +80,7 @@ pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Opt
         at,
         by_last,
         blank_line,
+        ..
     } = pos;
     let blank = blank_line.then_some(Visit::Blank);
     let row = Visit::Row;
@@ -161,6 +164,10 @@ impl Session {
     /// A row trigger that only a page extension declares is not measured: the moves of `rows.rs` answer. One runs at every step
     /// in corpus:"LT SS Page Caption Assign"/Caption_AssignedInPageAndExtension_List.
     fn holds_view(&mut self, st: &St) -> bool {
+        self.held_view(st).is_some()
+    }
+
+    fn held_view(&mut self, st: &St) -> Option<HeldKind> {
         let s = st.borrow();
         // A block shorter than a load ended its view; a longer one holds it whole once a read showed the end.
         // A walk onto the blank line ended the view too.
@@ -176,15 +183,12 @@ impl Session {
             && !s.window_top_unread
             && s.window_held_above.is_none_or(|h| h.rows != s.window.len())
             && matches!(s.cursor, Cursor::Row | Cursor::NewLine);
-        // A table list of exactly one load holds its view when no row follows it.
+        // A list of exactly one load holds its view when no row follows it (`read_unread_end`).
         let one_load = !ended && s.window.holds_one_load();
         let rows = s.window.len();
         drop(s);
-        let ended = ended
-            || (one_load
-                && !self.declares(st, "onfindrecord")
-                && self.view_row_count(st).is_ok_and(|n| n as usize == rows));
-        alone && ended && self.held_kind(st).is_some()
+        let ended = ended || (one_load && self.view_row_count(st).is_ok_and(|n| n as usize == rows));
+        if alone && ended { self.held_kind(st) } else { None }
     }
 
     /// The measured kind of the list page `st`; `None` keeps the older answers.
@@ -260,9 +264,9 @@ impl Session {
 
     /// Where the client stands on a view it holds whole; `None` when it holds none, or Rec is not one of its rows.
     fn held_position(&mut self, st: &St) -> Result<Option<HeldPosition>, Signal> {
-        if !self.holds_view(st) {
+        let Some(kind) = self.held_view(st) else {
             return Ok(None);
-        }
+        };
         let at = if st.borrow().cursor == Cursor::NewLine {
             None
         } else {
@@ -274,6 +278,7 @@ impl Session {
         };
         let s = st.borrow();
         Ok(Some(HeldPosition {
+            kind,
             rows: s.window.len(),
             at,
             by_last: s.window.by_last,
@@ -293,8 +298,36 @@ impl Session {
         Ok(true)
     }
 
+    /// A list with OnNextRecord that holds exactly one load has not asked for the row after it: the first visit of the last row
+    /// or of the blank line reads the last row and asks (`R20;N(1)=0;R20;F(=)=Yes;R20;C20`). With OnAfterGetRecord alone and
+    /// without the blank line the row the client stands on is read before (`R19;R20;N(1)=0`). Corpus PR 2632, the 20-row cells.
+    fn read_unread_end(&mut self, st: &St, visit: Visit) -> Result<(), Signal> {
+        let (unread, rows, blank) = {
+            let s = st.borrow();
+            (!s.window.eof && s.window.holds_one_load(), s.window.len(), s.new_line)
+        };
+        if !unread
+            || !matches!(visit, Visit::Blank) && visit != Visit::Row(rows - 1)
+            || !self.declares(st, "onnextrecord")
+        {
+            return Ok(());
+        }
+        assume(Assumption::LastLongListCode);
+        if !blank && !self.declares(st, "onaftergetcurrrecord") {
+            self.populate_current(st)?;
+        }
+        if self.load_after_last_held(st, LoadRows::ToEnd)? > 0 {
+            return unsupported(
+                "a list of one load whose OnNextRecord gives a row the view does not have (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// One visit of the walk or the way back of a step.
     fn run_visit(&mut self, st: &St, visit: Visit) -> Result<(), Signal> {
+        let end = self.read_unread_end(st, visit);
+        self.torn_down_on_error(st, end)?;
         let r = match visit {
             Visit::Blank => self.blank_line_visit(st).map(|_| ()),
             Visit::Row(i) => {
@@ -329,6 +362,18 @@ impl Session {
         let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
         let pinned = match step {
+            // Only the probe has another key of a find list (each row read three times), and a move onto the last row of exactly
+            // one load.
+            _ if pos.kind == HeldKind::OtherKey && finds => false,
+            HeldStep::GoTo(row)
+                if reads_rows && current && row + 1 == pos.rows && st.borrow().window.holds_one_load() =>
+            {
+                false
+            }
+            // A list part: the older answer to GoToKey and to a search from the first row read other rows, so did `Last` on the
+            // last row. On the kinds other than `Plain` the older answer to `Last` stands but in another key.
+            HeldStep::GoTo(_) if pos.kind == HeldKind::Part && (reads_rows || pos.at == Some(0)) && current => false,
+            HeldStep::Last if matches!(pos.kind, HeldKind::Part | HeldKind::OtherKey) && on_end && current => false,
             // A search after Last on exactly one load is measured by the probe only. With the blank line, or without
             // OnAfterGetRecord, the older answer is the same.
             HeldStep::FindFirst | HeldStep::FindNext | HeldStep::FindPrevious
@@ -380,7 +425,9 @@ impl Session {
         let finds = self.declares(st, "onfindrecord");
         let loaded = st.borrow().window.holds_a_load();
         let backwards = step == HeldStep::FindPrevious;
+        let plain = pos.kind == HeldKind::Plain;
         let pinned = match pos.at {
+            Some(_) if pos.kind == HeldKind::Part => false,
             Some(0) if finds => reads_rows && !loaded && !backwards && !pos.blank_line && pos.rows > 1,
             Some(0) => !pos.blank_line || !reads_rows || backwards,
             Some(1) if backwards => !finds,
@@ -389,7 +436,8 @@ impl Session {
             // corpus:"LT PnG GoTo Scan"/GoToKeyMiss `log-miss` (both row triggers) and "LT Y61 GoToKey Edges"/
             // G613_Current_Miss_FromLaterRow `unused log` = C:001;C:002;C:003;C:002. From the last row there is no way back
             // (its `miss log`, and G613_Current_Miss_OneRow `miss log`, which is empty).
-            Some(_) => !loaded && !backwards && !pos.blank_line,
+            // On the other kinds the older way back read other rows.
+            Some(_) => plain && !loaded && !backwards && !pos.blank_line,
             None => false,
         };
         let moves_back = self.declares(st, "onaftergetcurrrecord") || (backwards && pos.at.is_none());
@@ -457,6 +505,20 @@ impl Session {
             }
         }
         Ok(true)
+    }
+
+    /// Whether a search or GoToRecord right after a GoToKey on a list without OnAfterGetCurrRecord goes over a held view, all of
+    /// whose rows the table still has: the client reads nothing for the GoToKey (corpus PR 2632, the G cells).
+    pub(super) fn held_after_goto(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.holds_view(st) {
+            return Ok(false);
+        }
+        let rows: Vec<Visit> = (0..st.borrow().window.len()).map(Visit::Row).collect();
+        let held = self.visited_rows_alive(st, &rows)?;
+        if held {
+            assume(Assumption::LastLongListCode);
+        }
+        Ok(held)
     }
 
     fn held_search(how: PageMethod) -> HeldStep {
