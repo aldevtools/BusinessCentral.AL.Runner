@@ -720,9 +720,7 @@ pub(super) fn cds_subtype_load(engine: &crate::Engine, t: &TableDef, row: &[Valu
 /// this table is measured (al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:561). No query over
 /// it, and no min or max, is.
 pub(crate) fn cds_subtype_read(engine: &crate::Engine, t: &TableDef, col: usize, row: &[Value]) -> Option<String> {
-    let cds = is_all_obj_with_caption(t)
-        && col == pos(t, OBJECT_SUBTYPE)
-        && cds_row(&Catalog::new(engine), t, row);
+    let cds = is_all_obj_with_caption(t) && col == pos(t, OBJECT_SUBTYPE) && cds_row(&Catalog::new(engine), t, row);
     cds.then(|| "AllObjWithCaption: Object Subtype of a TableType `CDS` table is not pinned here".into())
 }
 

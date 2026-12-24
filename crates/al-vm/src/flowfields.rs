@@ -77,9 +77,9 @@ impl Tally {
             let src_t = engine.tables[calc.table].as_ref().expect("table");
             if let Some(why) = crate::platform::objects::cds_subtype_read(engine, src_t, at, row) {
                 match calc.method {
-                    M::Lookup => al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
-                    ),
+                    M::Lookup => {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CdsTableObjectSubtype)
+                    }
                     _ => return unsupported(why),
                 }
             }
