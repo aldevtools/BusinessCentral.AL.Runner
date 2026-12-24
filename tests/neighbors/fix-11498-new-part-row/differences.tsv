@@ -1,8 +1,6 @@
 # key	entry
 NPX Tests::BothNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothNoDI_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
