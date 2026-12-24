@@ -160,7 +160,13 @@ impl Session {
     /// loop that runs a trigger or a subscriber per row) stops at its next call (al-runner issue 9941).
     pub(crate) fn run_chunk(&mut self, chunk: &Chunk, f: &mut Frame) -> Result<(), Signal> {
         self.check_stop()?;
-        self.run_range::<false>(chunk, f, 0, chunk.code.len()).map(|_| ())
+        let end = chunk.code.len();
+        // Only the `RANGED` loop asks `open_branch`: the other one stays without that arm (`perf_vm`, IntLoop).
+        if chunk.open_branches.is_empty() {
+            self.run_range::<false>(chunk, f, 0, end).map(|_| ())
+        } else {
+            self.run_range::<true>(chunk, f, 0, end).map(|_| ())
+        }
     }
 
     /// Runs the instructions `start..end` and returns where it stopped: `end` when the code ran off its end, otherwise
@@ -181,6 +187,7 @@ impl Session {
             ($result:expr, $a:expr, $b:expr) => {
                 match $result {
                     Ok(v) => v,
+                    Err(e) if !RANGED => return Err(e),
                     Err(e) => {
                         pc = self.open_branch(chunk, f, pc - 1, ($a, $b), e)?;
                         continue;
