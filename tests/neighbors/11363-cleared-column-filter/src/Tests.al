@@ -17,11 +17,11 @@ codeunit 50100 "NCF Tests"
         AddRow(4, 'C3', 'four');
         Link.Id := 1;
         Link.Contact := 'C1';
-        Link.Weight := 5;
+        Link.Load := 5;
         Link.Insert();
         Link.Id := 2;
         Link.Contact := 'C2';
-        Link.Weight := 9;
+        Link.Load := 9;
         Link.Insert();
     end;
 
@@ -761,6 +761,15 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure AssumedGetter_FlowFieldNamedByTheSummedField()
+    var
+        Q: Query "NCF Sum FlowField";
+    begin
+        Seed();
+        Same('Load: >5', Q.GetFilters());
+    end;
+
+    [Test]
     procedure AssumedGetter_AfterSetRangeAlone()
     var
         Q: Query "NCF Code Const";
@@ -826,7 +835,7 @@ codeunit 50100 "NCF Tests"
         Q: Query "NCF Left Join";
     begin
         Seed();
-        Same('Contact: C1, Weight: >5', Q.GetFilters());
+        Same('Contact: C1, Load: >5', Q.GetFilters());
     end;
 
     [Test]
@@ -940,7 +949,7 @@ codeunit 50100 "NCF Tests"
     begin
         Seed();
         Q.SetRange(Id, 1);
-        Same('Id: 1, Contact: C1, Weight: >5', Q.GetFilters());
+        Same('Id: 1, Contact: C1, Load: >5', Q.GetFilters());
     end;
 
     [Test]

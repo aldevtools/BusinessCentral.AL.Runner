@@ -10,7 +10,7 @@ table 50100 "NCF Row"
         field(5; Descr; Text[20]) { }
         field(6; Links; Integer) { FieldClass = FlowField; CalcFormula = count("NCF Link" where(Contact = field(Contact))); }
         field(8; Grp; Integer) { }
-        field(7; Weight; Decimal) { FieldClass = FlowField; CalcFormula = sum("NCF Link".Weight where(Contact = field(Contact))); }
+        field(7; Weight; Decimal) { FieldClass = FlowField; CalcFormula = sum("NCF Link".Load where(Contact = field(Contact))); }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -21,7 +21,7 @@ table 50101 "NCF Link"
     {
         field(1; Id; Integer) { }
         field(2; Contact; Code[10]) { }
-        field(3; Weight; Decimal) { }
+        field(3; Load; Decimal) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -325,7 +325,7 @@ query 50119 "NCF Inner Join"
                 DataItemLink = Contact = R.Contact;
                 SqlJoinType = InnerJoin;
                 column(LinkId; Id) { }
-                column(Weight; Weight) { ColumnFilter = Weight = filter(> 5); }
+                column(Weight; Load) { ColumnFilter = Weight = filter(> 5); }
             }
         }
     }
@@ -346,7 +346,7 @@ query 50120 "NCF Left Join"
                 DataItemLink = Contact = R.Contact;
                 SqlJoinType = LeftOuterJoin;
                 column(LinkId; Id) { }
-                column(Weight; Weight) { ColumnFilter = Weight = filter(> 5); }
+                column(Weight; Load) { ColumnFilter = Weight = filter(> 5); }
             }
         }
     }

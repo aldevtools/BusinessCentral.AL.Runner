@@ -49,3 +49,4 @@ NCF Tests::Assumed_CountAlone_GetFilter	ASSUMED query-column-filter-removal (cor
 NCF Tests::RefusedGetter_JoinColumnBetween	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::RefusedGetter_JoinThreeFilters	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::RefusedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
+NCF Tests::AssumedGetter_FlowFieldNamedByTheSummedField	ASSUMED query-column-filter-removal (corpus PR 2645)

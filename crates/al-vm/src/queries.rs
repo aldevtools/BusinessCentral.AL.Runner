@@ -378,7 +378,7 @@ impl Session {
                 let q = qs.borrow();
                 let mut parts = Vec::new();
                 for (c, e) in self.get_filters_list(def, &q.filters, q.filter_replaced)? {
-                    let caption = self.column_caption(def, c)?;
+                    let caption = self.filter_caption(def, c)?;
                     parts.push(format!("{caption}: {}", self.filter_text(&e)?));
                 }
                 Ok(Value::Text(parts.join(", ").into()))
@@ -807,7 +807,12 @@ impl Session {
         let Some(field) = c.field else {
             return unsupported("the caption of a Count column without a Caption property (not pinned)");
         };
-        let t = self.engine.tables[def.items[c.item].table].clone().expect("table");
+        self.source_field_caption(c, def.items[c.item].table, field)
+    }
+
+    /// The caption a column takes from field `field` of table `table`.
+    fn source_field_caption(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
+        let t = self.engine.tables[table].clone().expect("table");
         match self.field_caption_written(&t, field, false)? {
             crate::recmeta::WrittenCaption::Text(caption) => Ok(caption),
             crate::recmeta::WrittenCaption::Class(class) => unsupported(format!(
@@ -820,6 +825,26 @@ impl Session {
                 expr.trim()
             )),
         }
+    }
+
+    /// The name `GetFilters` gives a column: its caption, but in a measured query a ColumnFilter on a FlowField column goes by
+    /// the caption of the field the FlowField sums (assumption `query-column-filter-removal`,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrBlankSetFilter_FlowFieldColumn_RemovesColumnFilter).
+    fn filter_caption(&self, def: &ir::Query, col: usize) -> Result<String, Signal> {
+        let c = &def.columns[col];
+        let calc = self.query_source_field(def, c).and_then(|f| f.calc.as_ref());
+        match calc.and_then(|k| Some((k.table, k.field?))) {
+            Some((table, field)) if c.static_filter.is_some() && self.column_filter_shape(def).is_some() => {
+                self.source_field_caption(c, table, field)
+            }
+            _ => self.column_caption(def, col),
+        }
+    }
+
+    /// The table field a column reads.
+    fn query_source_field(&self, def: &ir::Query, c: &ir::QueryColumn) -> Option<&ir::Field> {
+        let table = self.engine.program.objects[def.items[c.item].table].table.as_ref()?;
+        table.fields.get(c.field?)
     }
 
     /// The filters in the order `GetFilters` prints them.
@@ -1353,18 +1378,14 @@ impl Session {
     /// - `filter` on a Decimal column, alone or beside a DataItemTableFilter of one `const` on an Integer field,
     /// - `const` on a Text column,
     /// - `filter` on the Sum of a Decimal field,
-    /// - `filter` on a Decimal column over a sum FlowField, or
+    /// - `filter` on a Decimal column without a Caption over a sum FlowField, or
     /// - `const` on a Code column of the top dataitem and `filter` on a Decimal column of its inner or left outer joined child.
     fn column_filter_shape(&self, def: &ir::Query) -> Option<ColumnFilterShape> {
         use ir::CalcValue::{Const, Filter};
-        let field = |item: usize, f: usize| {
-            let table = self.engine.program.objects[def.items[item].table].table.as_ref()?;
-            table.fields.get(f)
-        };
-        let normal = |c: &ir::QueryColumn| c.field.and_then(|f| field(c.item, f)).is_some_and(|f| f.stored);
+        let normal = |c: &ir::QueryColumn| self.query_source_field(def, c).is_some_and(|f| f.stored);
         let sum_flow = |c: &ir::QueryColumn| {
-            let calc = c.field.and_then(|f| field(c.item, f)).and_then(|f| f.calc.as_ref());
-            calc.is_some_and(|k| k.method == ir::CalcMethod::Sum && !k.negate)
+            let calc = self.query_source_field(def, c).and_then(|f| f.calc.as_ref());
+            c.caption.is_none() && calc.is_some_and(|k| k.method == ir::CalcMethod::Sum && !k.negate)
         };
         let (with, without): (Vec<_>, Vec<_>) = def.columns.iter().partition(|c| c.static_filter.is_some());
         let plain = |c: &&ir::QueryColumn| c.method.is_none() && !c.filter_element && normal(c);
@@ -1393,9 +1414,11 @@ impl Session {
         let [item] = def.items.as_slice() else {
             return None;
         };
+        let fields = &self.engine.program.objects[item.table].table.as_ref()?.fields;
+        let integer = |f: usize| fields.get(f).is_some_and(|f| f.ty == RtType::Integer);
         let table_filter = match item.table_filter.as_slice() {
             [] => false,
-            [c] if matches!(c.value, Const(_)) && field(0, c.field).is_some_and(|f| f.ty == RtType::Integer) => true,
+            [c] if matches!(c.value, Const(_)) && integer(c.field) => true,
             _ => return None,
         };
         let shape = match columns.as_slice() {
