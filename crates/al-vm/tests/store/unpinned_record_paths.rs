@@ -1,6 +1,7 @@
 //! Record paths the pinned corpus does not cover refuse instead of answering (al-runner issue 7632). Each refusal has a
 //! neighbor that keeps main's answer.
 
+use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -314,13 +315,15 @@ codeunit 50100 C
 "#;
 
 // After Get and Clear, AreFieldsLoaded is No, for a whole row (record/load-fields/Y87RecordRefLoadFields.al codeunit
-// 94656 Rec_AfterClearOfFetched) and a partial one (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear `afterClear.name`). Any write
-// after that Clear is not pinned: an assignment, a Validate, on a whole or a partial buffer.
+// 94656 Rec_AfterClearOfFetched) and a partial one (corpus:"LT PnB Partial Load"/SetLoadFields_ThenRead_AndClear `afterClear.name`). A write
+// after that Clear makes every field read loaded (assumption `load-fields-written`, corpus PR 2606).
 #[test]
-fn are_fields_loaded_after_get_clear_and_a_write_refuses() {
-    refused(al_testkit::run_in(LOADED, "C", "ClearAssign"), "AreFieldsLoaded");
-    refused(al_testkit::run_in(LOADED, "C", "ClearValidate"), "AreFieldsLoaded");
-    refused(al_testkit::run_in(LOADED, "C", "PartialClearAssign"), "AreFieldsLoaded");
+fn are_fields_loaded_after_get_clear_and_a_write_is_yes_and_flagged() {
+    for proc in ["ClearAssign", "ClearValidate", "PartialClearAssign"] {
+        take_hits();
+        assert_eq!(text(al_testkit::run_in(LOADED, "C", proc)), "Yes", "{proc}");
+        assert!(take_hits().contains(&Assumption::LoadFieldsWritten), "{proc}");
+    }
 }
 
 #[test]

@@ -221,6 +221,7 @@ impl Builder<'_> {
             table,
             parent,
             left_outer: parent.is_some(),
+            inner_by_column_filter: false,
             right_outer: false,
             link: Vec::new(),
             link_items: Vec::new(),
@@ -800,6 +801,7 @@ impl Builder<'_> {
         for (item, filtered) in self.items.iter_mut().zip(filtered) {
             if item.left_outer && item.parent.is_some() && filtered {
                 item.left_outer = false;
+                item.inner_by_column_filter = item.table_filter.is_empty();
             }
         }
     }

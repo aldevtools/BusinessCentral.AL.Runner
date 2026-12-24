@@ -69,6 +69,7 @@ mod moved_stub_runtime;
 mod no_client_geturl;
 mod no_client_session;
 mod observer_cells;
+mod onopenpage_first_row_recorded;
 mod order_default;
 mod page_insert_by_code;
 mod page_run_view;

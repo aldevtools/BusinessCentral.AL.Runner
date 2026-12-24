@@ -13,7 +13,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
-            && let Some(v) = Self::by_id_call(control_of(c), method.method())?
+            && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
         {
             return Ok(v);
         }

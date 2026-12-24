@@ -485,8 +485,9 @@ struct CheckState {
     image: ImageTally,
     /// Each later session of a key with a start against a thaw of the start (`Check::replay_vs_run`).
     replay_vs_run: Differences,
-    /// The later sessions of a key whose start is not kept though its session was imaged, so they were compared with
-    /// nothing: the caps dropped it, or the key's first session was kept from recording one.
+    /// The later sessions that could take a start (no gate, a thaw target) of a key whose start is not kept though its
+    /// session was imaged, so they were compared with nothing: the caps dropped it, or the key's first session was kept
+    /// from recording one. A session that could not is counted as refused by the gate (`Starts::not_taken`).
     no_kept_start: u64,
     /// The keys whose session got no start (not imaged, too large): the replay runs their login, so their later sessions
     /// are not counted as uncompared. The starts' own list of them is capped (`login_start::MAX_REFUSED`).
@@ -977,7 +978,8 @@ pub(crate) fn checked(
         return;
     }
     drop(keeping);
-    if let Some(why) = gate {
+    // A session that is no target runs its login under the replay too, whether its key has a start or not.
+    if let Some(why) = gate.or_else(|| base.target_why().map(crate::login_start::NotTaken::Target)) {
         starts.not_taken(why);
         return;
     }

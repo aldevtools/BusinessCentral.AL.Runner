@@ -1,0 +1,11 @@
+{
+  "id": "5d1f7b62-93c4-4e0a-a6d8-10919a0b0c01",
+  "name": "Neighbors SetFilter non-member value",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70340, "to": 70369 }],
+  "dependencies": []
+}

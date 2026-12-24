@@ -1614,7 +1614,7 @@ impl Session {
             (true, true) if !on_first => {
                 drop_draft(st, None);
                 self.page_rec(st).borrow_mut().fields = anchor.into();
-                self.page_first_row_from(st, "=", true)?;
+                self.page_first_row_from(st, "=", true, crate::pages::open::Forward::No)?;
                 return Ok(true);
             }
             (true, true) => {}

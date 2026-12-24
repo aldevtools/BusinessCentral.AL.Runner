@@ -15,9 +15,7 @@ use crate::blob_transfer::BlobMove;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
-use crate::records::transfer_removed::{
-    AppRel, Layout, MoveState, Rows, TransferApps, enum_facts, removed_pair_measured,
-};
+use crate::records::transfer_removed::{AppRel, Layout, MoveState, TransferApps, enum_facts, removed_pair_measured};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
@@ -856,9 +854,15 @@ impl Session {
             }
             RecordOp::SetPosition => {
                 let text = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
-                self.set_position(rec, t, &text).map(|()| Value::Null)
+                self.set_position(rec, t, &text)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(Value::Null)
             }
-            RecordOp::TransferFields => self.transfer_fields(rec, t, args),
+            RecordOp::TransferFields => {
+                let done = self.transfer_fields(rec, t, args)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
+                Ok(done)
+            }
             RecordOp::GetBySystemId => self.get_by_system_id(rec, t, args, RecordCaller::Record),
             RecordOp::ModifyAll => self.modify_all(rec, t, args),
             // Doc (Record.Ascending): with an argument sets the sort direction of the current key,
@@ -1197,6 +1201,7 @@ impl Session {
         d.load.list = s.load.list;
         d.load.buffer = s.load.buffer;
         d.load.partial = s.load.partial;
+        d.load.write_mark = s.load.write_mark;
         if share && s.temporary {
             d.temp_id = s.temp_id.clone();
             if let Some(id) = d.temp_id.as_ref().filter(|_| by_record) {
@@ -1775,7 +1780,7 @@ impl Session {
     /// RecordRef: corpus:"LT PnD Removed Field Ref"/Counts_AndExistence). For the cells `removed_pair_measured` names, the
     /// field keeps its value on the assumption transferfields-removed-field (corpus PR 1486), transferfields-removed-source
     /// (corpus PR 1743), transferfields-removed-source-other-app (corpus PR 1796) or transferfields-removed-source-types
-    /// (corpus PR 2026) or transferfields-removed-text-code (corpus PR 2067). Any other shape with a removed field keeps
+    /// (corpus PR 2026), transferfields-removed-text-code (corpus PR 2067) or transferfields-removed-state (corpus PR 2309 and PR 2629). Any other shape with a removed field keeps
     /// main's answer where that answer cannot depend on the removed field (a skip, or a copy into a removed target field,
     /// which no reader sees) and is refused where main would copy a removed source field or raise an error.
     fn transfer_field(
@@ -1827,10 +1832,14 @@ impl Session {
         };
         let args = (cx.skip_mismatch, cx.init_pk);
         let types = (&from.fields[sp].ty, &t.fields[dp].ty);
-        let state = MoveState {
-            rows: Rows::of(&cx.src.borrow(), &cx.rec.borrow(), &self.tx, &self.store),
-            target_pending: self.field_obsolete_state_is(t, dp, "Pending"),
-        };
+        let pending = self.field_obsolete_state_is(t, dp, "Pending");
+        let state = MoveState::of(
+            (from, &cx.src.borrow()),
+            (t, &cx.rec.borrow()),
+            cx.src_fields,
+            (&self.tx, &self.store),
+            pending,
+        );
         if let Some(entry) =
             removed_pair_measured(removed, types, args, apps, state, |e, app| enum_facts(objects, e, app))
         {
@@ -2033,127 +2042,6 @@ impl Session {
             .and_then(|f| f.declared_in)
             .map_or(t.object as usize, |o| o as usize);
         objects[declared].app
-    }
-
-    fn transfer_type_mismatch(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: &[(usize, Value)],
-    ) -> Option<Signal> {
-        let objects = &self.engine.program.objects;
-        if objects[t.object as usize].app != objects[from.object as usize].app {
-            return None;
-        }
-        let name = |ty: &RtType| match ty {
-            RtType::Integer => Some("Integer"),
-            RtType::Decimal => Some("Decimal"),
-            RtType::BigInteger => Some("BigInteger"),
-            RtType::Code(_) => Some("Code"),
-            RtType::Text(_) => Some("Text"),
-            RtType::Boolean => Some("Boolean"),
-            RtType::Option(_) => Some("Option"),
-            RtType::Date => Some("Date"),
-            RtType::DateTime => Some("DateTime"),
-            _ => None,
-        };
-        let (to_ty, from_ty) = (name(&t.fields[dp].ty)?, name(&from.fields[sp].ty)?);
-        // Text and Boolean either way: corpus:"LT PnF Transfer Enum Opt"/Transfer_BooleanAndText.
-        // Boolean or Integer into Decimal, Option into Integer, Date into DateTime, Decimal into Boolean:
-        // corpus:"LT Y38 TF XApp Tests"/SA_TF_BoolToDecimal S1, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip, corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p33, p40, p42, p44, p45.
-        if !matches!(
-            (to_ty, from_ty),
-            ("Integer" | "BigInteger", "Decimal")
-                | ("Code", "Integer")
-                | ("Text", "Boolean")
-                | ("Boolean", "Text")
-                | ("Decimal", "Boolean" | "Integer")
-                | ("Integer", "Option")
-                | ("DateTime", "Date")
-                | ("Boolean", "Decimal")
-                // Two extension fields of one app: corpus:"REC TFX Field Apps Tests"/TransferFields_TwoFieldsOfOneExtensionApp (corpus master 3eb812ed).
-                | ("Code", "Boolean")
-        ) {
-            return None;
-        }
-        let caption_is_name = |o: usize| {
-            let obj = &objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return None;
-        }
-        let mut r = rec.borrow_mut();
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        Some(crate::transactions::al_error_code(
-            &format!(
-                "The following fields must have the same type:\\\\Field: {to} <-- {src}\\Table: {} <-- {}\\Type: {to_ty} <-- {from_ty}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        ))
-    }
-
-    /// A Text or Code value longer than the target Text field: DB:TypeMisMatch with the size text, the target field keeps its value,
-    /// and the fields copied before it stay copied (record/crud/P130TransferTypes.al:424-480
-    /// RN_Transfer_Text100ToText10_ByValueLength, al-runner issue 5773; :366 for the text; record/transferfields-cross-app/
-    /// corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long, where CustNo stays copied). The text names fields and tables by name; a field or table
-    /// whose caption differs is not pinned.
-    fn transfer_too_small(
-        &mut self,
-        rec: &Rec,
-        t: &TableDef,
-        from: &TableDef,
-        (dp, sp): (usize, usize),
-        updates: Vec<(usize, Value)>,
-    ) -> Signal {
-        let caption_is_name = |o: usize| {
-            let obj = &self.engine.program.objects[o];
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-                .is_none_or(|(_, v)| v.trim().trim_matches('\'') == obj.name)
-        };
-        if self.field_caption(t, dp) != t.fields[dp].name
-            || self.field_caption(from, sp) != from.fields[sp].name
-            || !caption_is_name(t.object as usize)
-            || !caption_is_name(from.object as usize)
-        {
-            return Signal::Unsupported(
-                "the TransferFields size error of a field or table whose caption is not its name (not pinned)".into(),
-            );
-        }
-        let mut r = rec.borrow_mut();
-        for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
-        }
-        let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
-        // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).
-        let kind = |ty: &RtType| match ty {
-            RtType::Text(Some(n)) => format!("Text{n}"),
-            RtType::Code(Some(n)) => format!("Code{n}"),
-            _ => "Text0".into(),
-        };
-        let (from_len, to_len) = (kind(&from.fields[sp].ty), kind(&t.fields[dp].ty));
-        crate::transactions::al_error_code(
-            &format!(
-                "The contents of the {src} field cannot be copied to the {to} field because the size of the {to} field is too small.\\\\Type: {to_len} <-- {from_len}\\Field: {to} <-- {src}\\Table: {} <-- {}",
-                t.name, from.name
-            ),
-            "DB:TypeMisMatch",
-        )
     }
 
     /// `GetBySystemId(Guid)`: loads the row holding that SystemId, whatever the filters; a miss is

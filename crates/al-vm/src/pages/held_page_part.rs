@@ -203,6 +203,6 @@ impl Session {
 }
 
 /// The page of part control `control` in `parts`.
-fn own_part(parts: &[(usize, St)], control: usize) -> Option<St> {
+pub(super) fn own_part(parts: &[(usize, St)], control: usize) -> Option<St> {
     parts.iter().find(|(i, _)| *i == control).map(|(_, c)| c.clone())
 }

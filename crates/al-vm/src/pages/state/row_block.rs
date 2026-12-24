@@ -23,6 +23,12 @@ pub fn fills_a_load(rows: usize) -> bool {
     rows >= LOAD
 }
 
+/// Whether an open read that steps back above its cursor row, `above` rows read so far over `from_cursor`, has more than it
+/// serves (`read_rows_before_the_first`, `open_read_from_the_last_row_served`).
+pub fn step_back_fills_a_load(above: usize, from_cursor: usize) -> bool {
+    fills_a_load(above + from_cursor)
+}
+
 /// Whether `rows` rows are exactly what one load reads.
 pub fn is_a_load(rows: usize) -> bool {
     rows == LOAD

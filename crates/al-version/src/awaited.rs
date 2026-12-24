@@ -339,6 +339,14 @@ pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Whether a failed background session started without a Record and ended by `Error('literal')` has its end measured on the
+/// target's major (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`,
+/// a local BC 28.5 only): every other major inherits it, flagged ([`measured_on`]); no target is `None` (assumption
+/// `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_no_record_error_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ())], target)
+}
+
 /// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
 /// "Allow Once" at the outbound-request prompt (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run
 /// measured it and the runner keeps its earlier answer without asking the prompt (assumption `http-outbound-prompt`).

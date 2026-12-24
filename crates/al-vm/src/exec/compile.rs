@@ -1090,7 +1090,6 @@ impl<'a> Compiler<'a> {
 
     /// `foreach var in collection do body`.
     fn foreach(&mut self, var: &'a ir::Place, collection: &'a ir::Expr, body: &'a [ir::Stmt]) -> R<()> {
-        self.var_decimal_loop_mark(var)?;
         let coll = self.expr_copy(collection)?;
         // An error the DotNet member of the header raises is reported at the line of the first statement of the body
         // (corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode#'stack_list_create', corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode, Zip_EntriesInCreateMode `stack_list_create`
@@ -1120,6 +1119,7 @@ impl<'a> Compiler<'a> {
         self.emit(Op::ForeachInit { s: site });
         let top = self.here();
         let next = self.emit(Op::ForeachNext { s: site, t: 0 });
+        self.note_param_write(var)?;
         // Each round, as the other loops (al-runner issue 9941: nested `foreach` ran past the time limit).
         self.emit(Op::CheckStop);
         self.loops.push(LoopCtx {
@@ -1234,7 +1234,6 @@ impl<'a> Compiler<'a> {
                 down,
                 body,
             } => {
-                self.var_decimal_loop_mark(var)?;
                 let i = self.alloc()?;
                 let end_reg = self.alloc()?;
                 let lid = if self.captured { Some(self.alloc()?) } else { None };
@@ -1260,6 +1259,7 @@ impl<'a> Compiler<'a> {
                 });
                 let site = (self.chunk.fors.len() - 1) as u32;
                 self.emit(Op::ForStart { s: site });
+                self.note_param_write(var)?;
                 let tr = self.expr_any(to)?;
                 self.chunk.fors[site as usize].to = tr;
                 self.emit(Op::ForInit { s: site });
@@ -1412,7 +1412,17 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// `p := e`. The one place that notes a parameter write of an assignment: `store_assigned` does it for a Decimal parameter
+    /// (checked before the store), `note_param_write` for every other.
     fn assign(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
+        self.store_assigned(p, e)?;
+        if !matches!(p, ir::Place::Local(i) if self.var_decimal_param(*i)) {
+            self.note_param_write(p)?;
+        }
+        Ok(())
+    }
+
+    fn store_assigned(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
         self.mark_measured(e);
         // `S += x` and `S := S + x` on a text variable append in place: the append routine does it.
         if let (ir::Place::Local(_) | ir::Place::Global(_), ir::Expr::Convert(RtType::Text(_), inner)) = (p, e) {
@@ -1499,7 +1509,7 @@ impl<'a> Compiler<'a> {
             ir::Place::Local(i) if let Some(store) = self.var_decimal_checked(*i, e) => {
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.aux(AuxSite::VarDecimal { i, store }, a, a);
+                self.aux(AuxSite::VarParam { i, store }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
@@ -1525,7 +1535,7 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarDecimal` when `i` is a `var` Decimal parameter of a
+    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarParam` when `i` is a `var` Decimal parameter of a
     /// procedure of a codeunit or a table (the callees the cells measure, `Session::decimal_fields_of`): `Some` with the write
     /// when `e` is a right side they measure (`var_decimal_field::checked_store`), `Some(None)` for any other (it marks the
     /// parameter written). `None` for any other local.
@@ -1536,27 +1546,34 @@ impl<'a> Compiler<'a> {
 
     /// Whether local `i` is a `var` Decimal parameter of a procedure of a codeunit or a table (`var_decimal_checked`).
     fn var_decimal_param(&self, i: usize) -> bool {
-        !self.trigger
-            && matches!(
-                self.program.objects[self.object].kind,
-                ir::ObjKind::Codeunit | ir::ObjKind::Table
-            )
-            && i < self.params
-            && self.by_var.get(i) == Some(&true)
-            && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+        matches!(
+            self.program.objects[self.object].kind,
+            ir::ObjKind::Codeunit | ir::ObjKind::Table
+        ) && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+            && self.field_param(i)
     }
 
-    /// A loop whose variable `var` is a `var` Decimal parameter (`var_decimal_param`) writes it: the parameter is marked
-    /// written before the loop (`Session::var_decimal_store`).
-    fn var_decimal_loop_mark(&mut self, var: &'a ir::Place) -> R<()> {
-        if let ir::Place::Local(i) = var
-            && self.var_decimal_param(*i)
+    /// Whether local `i` is a `var` parameter a record field can be handed to (`var_decimal_field::may_bind_fields`).
+    fn field_param(&self, i: usize) -> bool {
+        !self.trigger
+            && i < self.params
+            && self.by_var.get(i) == Some(&true)
+            && (self.locals_ty.get(i)).is_some_and(crate::var_decimal_field::field_type)
+    }
+
+    /// A statement wrote `place`: when it is a `var` parameter a field can be handed to (`field_param`), or a character of one,
+    /// the write is noted after the store (`Session::var_param_store`). A `for` writes its variable also without an
+    /// iteration, a `foreach` over an empty list does not (assumption `load-fields-written`).
+    fn note_param_write(&mut self, place: &'a ir::Place) -> R<()> {
+        let base = match place {
+            ir::Place::Index(base, _) => base,
+            _ => place,
+        };
+        if let ir::Place::Local(i) = base
+            && self.field_param(*i)
         {
             let i = u16::try_from(*i).map_err(|_| ())?;
-            let a = self.alloc()?;
-            let p = self.place(var);
-            self.emit(Op::ReadPlace { d: a, p, value: true });
-            self.aux(AuxSite::VarDecimal { i, store: None }, a, a);
+            self.aux(AuxSite::VarParam { i, store: None }, i, i);
         }
         Ok(())
     }

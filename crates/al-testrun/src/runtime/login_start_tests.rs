@@ -335,6 +335,56 @@ fn the_check_counts_the_sessions_of_a_known_key_whose_start_was_dropped() {
     );
 }
 
+/// A session of `engine` through the check, of the one key [`numbered_key`] 1, traced when `traced` (`fault_trace`: the
+/// session is no target of a start, `Session::thaw_target_why`).
+fn checked_session(engine: &Arc<Engine>, traced: bool) {
+    let mut session = target(engine);
+    session.trace_faults(traced);
+    let (base, key) = (session.login_base(), numbered_key(engine, 1));
+    let twin = || target(engine);
+    crate::login_replay::checked(
+        engine,
+        &mut session,
+        key,
+        &base,
+        &Default::default(),
+        HitBits::EMPTY,
+        None,
+        twin,
+    );
+}
+
+// A session that is no target runs its login under the replay too, so the check has nothing to compare: it is counted
+// as refused by the gate, not as one with no kept start (the nightly of 2026-12-24 on BC 27: 209 such sessions). Two
+// changes made them: codeunits of one oracle day start at one clock, so more sessions share a key (issue 11268); and
+// the number sequence marks (`later_codeunit_sequences`) make sessions "unmeasured" before the login (read in the code,
+// not measured per codeunit). A target whose key has no start is still counted: it is left uncompared.
+#[test]
+fn the_check_counts_a_session_that_is_no_target_as_refused_by_the_gate() {
+    let (engine, _) = compiled();
+    checked_session(&engine, true);
+    checked_session(&engine, true);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.contains("2 refused by the gate (2: target: fault_trace)"),
+        "{report}"
+    );
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 0"),
+        "{report}"
+    );
+    checked_session(&engine, false);
+    let report = crate::login_replay::report(&engine).expect("a report");
+    assert!(
+        report.contains("login replay check: 3 sessions over 1 keys"),
+        "GUARD: {report}"
+    );
+    assert!(
+        report.ends_with("replay vs run: 0 checked, 0 differ; no kept start: 1"),
+        "{report}"
+    );
+}
+
 // Passes run in parallel: a session of a key whose first session is still at its round trip waits for the start and is
 // compared with it, and is not counted as one with none.
 #[test]
