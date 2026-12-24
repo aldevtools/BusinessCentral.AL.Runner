@@ -441,7 +441,7 @@ This comparison is for a body the runner does not run itself. Where it runs the 
   for both caller shapes (corpus PR 1669 `VarArg_TryResultDiscarded`, `VarArg_CallerAndRecordOrigin`).
 - Round 3 H1: the callee gate accepted any `[TryFunction]` callee. The one cell (`field_trycallee_1e16`) calls it as a
   statement; the entry said so, the gate did not read it. `if TrySetTo(Row.Amount, 1e16) then` was served with no cell.
-  Fix: `decimal_fields_of` requires `try_call` false for a TryFunction callee.
+  Fix: `bound_fields_of` requires `try_call` false for a TryFunction callee.
 
 ## 46. A probe that scrubs a value does not pin that value (al-runner PR 10155 round 3)
 
