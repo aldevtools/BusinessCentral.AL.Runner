@@ -1012,6 +1012,8 @@ pub struct Context<'a> {
     /// `Some` when a run-changing extension declares triggers on its request page (`ir::Report::request_page_ext_triggers`): the
     /// unprobed assumptions those triggers rest on (`ir::Report::request_page_assumes`).
     pub(crate) request_page_ext: Option<Vec<al_builtins::assumptions::Assumption>>,
+    /// `ir::Report::request_page_trace_tables` (`lower/ext_request_trace.rs`).
+    pub(crate) request_page_trace_tables: Vec<u32>,
 }
 
 fn table_object(ws: &Workspace, file: usize, name: &str) -> Option<usize> {
@@ -1599,7 +1601,7 @@ pub fn build(cx: &Context, obj: &ast::Object, mut reasons: Vec<String>) -> ir::R
         request_rec_routines: request_rec_routines(&o, obj),
         request_page_ok_only: cx.request_page_ok_only,
         request_page_ext_triggers: cx.request_page_ext.is_some(),
-        request_page_trace_tables: Vec::new(),
+        request_page_trace_tables: cx.request_page_trace_tables.clone(),
         request_page_assumes: cx.request_page_ext.clone().unwrap_or_default(),
         bare_processing_only: bare_processing_report(obj),
         output: layout.output.clone(),

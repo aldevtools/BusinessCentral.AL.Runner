@@ -658,6 +658,7 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
+mod ext_request_trace;
 mod extend;
 mod isolation_level;
 mod moved_stub;
