@@ -96,14 +96,6 @@ codeunit 78634 "MI Session Tests"
     end;
 
     [Test]
-    procedure Session_ErrorWithTheReadsText_StaysRefused()
-    var
-        Id: Integer;
-    begin
-        StartSession(Id, Codeunit::"MI Session Same Text");
-    end;
-
-    [Test]
     procedure Session_NumberThenRead_NumberStaysTaken()
     var
         Row: Record "MI Ses Row";
@@ -122,5 +114,13 @@ codeunit 78634 "MI Session Tests"
         N := NumberSequence.Next('MI-SES-NUMBERS');
         if N <> 2 then
             Error('next %1', N);
+    end;
+
+    [Test]
+    procedure Session_ErrorWithTheReadsText_StaysRefused()
+    var
+        Id: Integer;
+    begin
+        StartSession(Id, Codeunit::"MI Session Same Text");
     end;
 }
