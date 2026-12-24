@@ -5,12 +5,12 @@ Neighbors Http States Tests::EmptyName_ClientCleared	ASSUMED http-typed-header-v
 Neighbors Http States Tests::EmptyName_ContentLanguageOnAWrittenContent	ASSUMED http-typed-header-value-shapes the header value rules; the empty name: corpus:"LT HtT Contains Empty Shapes"/Cell5_ContentAfterTwoTextWrites
 Neighbors Http States Tests::EmptyName_NewRequest	PINNED corpus:"LT HtT Headers Errors"/HttpHeaders_ContainsEmpty_ReceiversError
 Neighbors Http States Tests::EmptyName_ResponseContentAfterAStreamWrite	PINNED corpus:"LT HtT Contains Empty Shapes"/Cell6_ContentAfterStreamWrite
-Neighbors Http States Tests::Handler_WroteNothing_ThenStreamWrite	PINNED corpus:"LT HtT Content Stream"/HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates	29
+Neighbors Http States Tests::Handler_WroteNothing_ThenStreamWrite	PINNED corpus:"LT HtT Content Stream"/HttpResponseContent_WriteStream_ChangedTypesAcrossStreamStates after corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing	29
 Neighbors Http States Tests::Handler_WroteNothing_Type	PINNED corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing	29
-Neighbors Http States Tests::Handler_WroteStream_Type	PINNED corpus:"LT HtT Content Stream"/HttpContent_WriteStream_ResponseContentPreservesType	29
-Neighbors Http States Tests::Handler_WroteText_ClearThenStreamWrite	PINNED corpus:"LT P87 Content Headers"/ClearAfterAdd	29
+Neighbors Http States Tests::Handler_WroteStream_Type	PINNED corpus:"LT HtT Content Stream"/HttpContent_WriteStream_ResponseContentPreservesType in the handler of corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content	29
+Neighbors Http States Tests::Handler_WroteText_ClearThenStreamWrite	PINNED corpus:"LT P87 Content Headers"/ClearAfterAdd after corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content	29
 Neighbors Http States Tests::Handler_WroteText_EmptyName	PINNED corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content	29
-Neighbors Http States Tests::Handler_WroteText_ThenStreamWrite	PINNED corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite	29
+Neighbors Http States Tests::Handler_WroteText_ThenStreamWrite	PINNED corpus:"LT P87 Content Stream"/BlobStream_HeaderBeforeWrite after corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content	29
 Neighbors Http States Tests::StreamAfterWrite_CopyStream	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh leaves the stream as it was, then corpus:"Test System Extended"/CopyStream_CopiesBlobData_ToAnotherBlob
 Neighbors Http States Tests::StreamAfterWrite_ReadTextWithALength	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_Fresh leaves the stream as it was, then corpus:"PA Stream Contracts"/ReadText_LengthPositionAndTerminators
 Neighbors Http States Tests::StreamWrite_AnotherMediaType	ASSUMED http-typed-header-value-shapes the header value rules; the kept type: corpus:"LT HtT Content WriteStream Sh"/S2_ReaddedTypes
@@ -19,3 +19,9 @@ Neighbors Http States Tests::StreamWrite_DefaultType	PINNED corpus:"LT HtT Conte
 Neighbors Http States Tests::StreamWrite_RemovedTypeThenTextWrite	PINNED corpus:"LT P87 Content Type"/WriteAfterRemovedType
 Neighbors Http States Tests::StreamWrite_RequestWithoutContent	PINNED corpus:"LT HtT Content WriteStream Sh"/S7_RequestWithoutContent_WriteStream
 Neighbors Http States Tests::TextWrite_RequestWithoutContent	PINNED corpus:"LT HtT Contains Empty Shapes"/AfterSend_TextWriteOnRequestWithoutContent
+Neighbors Http States Tests::EmptyName_CookiesAfterARebuild	PINNED corpus:"LT HtT Contains Empty Shapes"/A4_ClientSettings_OldAndNewHandle the second setting changes nothing
+Neighbors Http States Tests::ContentAfterStreamUse_ReadText	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead
+Neighbors Http States Tests::ContentAfterStreamUse_ReadTextWithALength	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead content after the stream moved, with corpus:"PA Stream Contracts"/ReadText_LengthPositionAndTerminators
+Neighbors Http States Tests::ContentAfterStreamUse_ResetPosition	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead
+Neighbors Http States Tests::ContentAfterStreamUse_Position	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead content after the stream moved
+Neighbors Http States Tests::ContentAfterStreamUse_CopyStream	PINNED corpus:"LT HtT Content WriteStream Sh"/S9_StreamAfterWrite_PartlyRead content after the stream moved, with corpus:"Test System Extended"/CopyStream_CopiesBlobData_ToAnotherBlob

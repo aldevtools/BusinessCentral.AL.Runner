@@ -69,10 +69,14 @@ pub(super) fn client_clear(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 /// call that keeps a default (validation `true`, cookies `false`) on a client never rebuilt, and every call after the
 /// rebuild, change nothing (http/client/Y6HttpSettingChanges.al:30-132, :165-207, corpus master;
 /// corpus:"LT CZ Http No Network"/DefaultRequestHeaders_ReferenceLost_AfterValidationOff, corpus:"LT CZ Http No Network"/DefaultRequestHeaders_Reference_ValidationTrueOnFreshClient for the headers reference, corpus:"LT SC HttpClient Prop Assign"/PropertyAssign_ValueFromTableField for the
-/// timeout). After a `Clear` of a rebuilt client whether a call rebuilds it again is not pinned: refused.
-pub(super) fn client_settings_change(s: &mut HttpClientState, leaves_default: bool, what: &str) -> Result<(), Signal> {
+/// timeout). Answers whether this call rebuilt the client. After a `Clear` of a rebuilt client whether a call rebuilds it again is not pinned: refused.
+pub(super) fn client_settings_change(
+    s: &mut HttpClientState,
+    leaves_default: bool,
+    what: &str,
+) -> Result<bool, Signal> {
     if !leaves_default || s.rebuilt {
-        return Ok(());
+        return Ok(false);
     }
     if s.cleared_after_rebuild {
         return unsupported(format!(
@@ -83,7 +87,7 @@ pub(super) fn client_settings_change(s: &mut HttpClientState, leaves_default: bo
     s.timeout_ms = HttpClientState::default().timeout_ms;
     s.base_address.clear();
     s.rebuilt = true;
-    Ok(())
+    Ok(true)
 }
 
 /// `UseServerCertificateValidation` rebuilds the client as [`client_settings_change`] says. The call answers its argument
@@ -126,8 +130,7 @@ pub(super) fn client_use_cookies(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         return unsupported("the result of HttpClient.UseResponseCookies (not pinned)");
     }
     with_client(r, |s| {
-        client_settings_change(s, on, "UseResponseCookies")?;
-        if on {
+        if client_settings_change(s, on, "UseResponseCookies")? {
             note_step(&mut s.default_headers.borrow_mut(), Step::CookiesRebuild);
         }
         Ok(Value::Null)

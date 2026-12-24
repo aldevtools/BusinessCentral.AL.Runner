@@ -186,6 +186,18 @@ codeunit 78620 "Neighbors Http States Tests"
         ExpectEmptyNameError(H);
     end;
 
+    [Test]
+    procedure EmptyName_CookiesAfterARebuild()
+    var
+        Client: HttpClient;
+        H: HttpHeaders;
+    begin
+        Client.UseServerCertificateValidation(false);
+        Client.UseResponseCookies(true);
+        H := Client.DefaultRequestHeaders();
+        ExpectEmptyNameError(H);
+    end;
+
     // ---- the Content-Type a stream write leaves ----
 
     [Test]
@@ -310,6 +322,82 @@ codeunit 78620 "Neighbors Http States Tests"
         Target.Data.CreateInStream(InS);
         InS.ReadText(T);
         Expect(T, 'stream body');
+    end;
+
+    // ---- the content after the stream was used again ----
+
+    [Test]
+    procedure ContentAfterStreamUse_ReadText()
+    var
+        C: HttpContent;
+        Data: Record "Neighbors Http Blob" temporary;
+        T: Text;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        C.WriteFrom(InS);
+        InS.ReadText(T);
+        ExpectBody(C, 'stream body');
+    end;
+
+    [Test]
+    procedure ContentAfterStreamUse_ReadTextWithALength()
+    var
+        C: HttpContent;
+        Data: Record "Neighbors Http Blob" temporary;
+        T: Text;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        C.WriteFrom(InS);
+        InS.ReadText(T, 6);
+        ExpectBody(C, 'stream body');
+    end;
+
+    [Test]
+    procedure ContentAfterStreamUse_ResetPosition()
+    var
+        C: HttpContent;
+        Data: Record "Neighbors Http Blob" temporary;
+        T: Text;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        InS.ReadText(T, 3);
+        C.WriteFrom(InS);
+        InS.ResetPosition();
+        ExpectBody(C, 'eam body');
+    end;
+
+    [Test]
+    procedure ContentAfterStreamUse_Position()
+    var
+        C: HttpContent;
+        Data: Record "Neighbors Http Blob" temporary;
+        T: Text;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        InS.ReadText(T, 3);
+        C.WriteFrom(InS);
+        InS.Position := 1;
+        ExpectBody(C, 'eam body');
+    end;
+
+    [Test]
+    procedure ContentAfterStreamUse_CopyStream()
+    var
+        C: HttpContent;
+        Data: Record "Neighbors Http Blob" temporary;
+        Target: Record "Neighbors Http Blob" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Fill(Data, InS);
+        C.WriteFrom(InS);
+        Target.Data.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        ExpectBody(C, 'stream body');
     end;
 
     // ---- what a test handler leaves ----
