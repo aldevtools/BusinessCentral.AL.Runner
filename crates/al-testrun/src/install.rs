@@ -251,7 +251,7 @@ fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
         let routines = &lowered.program.objects[a.0].routines;
         let (a, b) = (&routines[a.1], &routines[b.1]);
         let events = [Part::Company.event(), Part::Database.event()];
-        let measured = |r: &al_vm::ir::Routine| !r.is_trigger || events.contains(&r.name.as_str());
+        let measured = |r: &al_ir::Routine| !r.is_trigger || events.contains(&r.name.as_str());
         return if a.name != b.name && measured(a) && measured(b) {
             Order::Assumed(al_builtins::assumptions::Assumption::InstallOrderInOneCodeunit)
         } else {

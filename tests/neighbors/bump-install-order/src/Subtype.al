@@ -19,6 +19,36 @@ codeunit 50920 "NIO Subtype Tests"
     Subtype = Test;
 
     [Test]
+    procedure Crm_GetReadsSubtype()
+    var
+        Obj: Record AllObjWithCaption;
+    begin
+        Obj.Get(Obj."Object Type"::Table, Database::"NIO Crm Thing");
+        if Obj."Object Subtype" <> 'CRM' then
+            Error('subtype %1', Obj."Object Subtype");
+    end;
+
+    [Test]
+    procedure Normal_GetReadsSubtype()
+    var
+        Obj: Record AllObjWithCaption;
+    begin
+        Obj.Get(Obj."Object Type"::Table, Database::"NIO Names");
+        if Obj."Object Subtype" <> 'Normal' then
+            Error('subtype %1', Obj."Object Subtype");
+    end;
+
+    [Test]
+    procedure Cds_CountByName()
+    var
+        Obj: Record AllObjWithCaption;
+    begin
+        Obj.SetRange("Object Name", 'NIO Cds Thing');
+        if Obj.Count() <> 2 then
+            Error('count %1', Obj.Count());
+    end;
+
+    [Test]
     procedure Cds_GetReadsSubtype()
     var
         Obj: Record AllObjWithCaption;
@@ -57,39 +87,9 @@ codeunit 50920 "NIO Subtype Tests"
     var
         Obj: Record AllObjWithCaption;
     begin
-        Obj.SetRange("Object ID", Database::"NIO Cds Thing");
+        Obj.SetRange("Object Name", 'NIO Cds Thing');
         Obj.SetRange("Object Subtype", 'CRM');
         if Obj.Count() <> 2 then
             Error('count %1', Obj.Count());
-    end;
-
-    [Test]
-    procedure Cds_CountByName()
-    var
-        Obj: Record AllObjWithCaption;
-    begin
-        Obj.SetRange("Object ID", Database::"NIO Cds Thing");
-        if Obj.Count() <> 2 then
-            Error('count %1', Obj.Count());
-    end;
-
-    [Test]
-    procedure Crm_GetReadsSubtype()
-    var
-        Obj: Record AllObjWithCaption;
-    begin
-        Obj.Get(Obj."Object Type"::Table, Database::"NIO Crm Thing");
-        if Obj."Object Subtype" <> 'CRM' then
-            Error('subtype %1', Obj."Object Subtype");
-    end;
-
-    [Test]
-    procedure Normal_GetReadsSubtype()
-    var
-        Obj: Record AllObjWithCaption;
-    begin
-        Obj.Get(Obj."Object Type"::Table, Database::"NIO Names");
-        if Obj."Object Subtype" <> 'Normal' then
-            Error('subtype %1', Obj."Object Subtype");
     end;
 }
