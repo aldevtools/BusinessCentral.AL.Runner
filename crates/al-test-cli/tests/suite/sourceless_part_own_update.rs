@@ -314,6 +314,20 @@ const SIB: &str = "NSP Sib Triggers";
 fn a_host_and_parts_with_row_triggers_are_served() {
     assert_served(PAGES, SIBLINGS, SIB);
     assert_served(PAGES, &changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();"), SIB);
+    // The ask from the body of an action the page extension adds (the Sib_All_Action_* cells).
+    let action = changed_in(
+        SIBLINGS,
+        "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
+        "    actions\n    {\n        addlast(Processing)\n        {\n            action(Ask)\n            {\n                \
+         ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n                    \
+         CurrPage.Added.Page.SetMessage(Rec.Message);\n                end;\n            }\n        }\n    }\n\n    \
+         trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
+    );
+    assert_served(
+        PAGES,
+        &changed_in(&action, "Doc.Noop.Invoke();", "Doc.Ask.Invoke();"),
+        SIB,
+    );
 }
 
 const BOX_LINK: &str = "part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
@@ -325,7 +339,7 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 24] = [
+    let changes: [(&str, &str, String); 25] = [
         ("card", "PageType = Document;", "PageType = Card;".into()),
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
@@ -365,6 +379,11 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
         ("editable subform", "    Editable = false;\n", "".into()),
         ("subform without a row", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "field(Message)")),
         ("host's InsertAllowed", "PageType = Document;", "PageType = Document;\n    InsertAllowed = false;".into()),
+        (
+            "ModifyAllowed from the extension",
+            "extends \"NSP Sib Doc\"\n{",
+            "extends \"NSP Sib Doc\"\n{\n    ModifyAllowed = false;".into(),
+        ),
         ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
     ];
     for (label, from, to) in changes {
@@ -381,7 +400,7 @@ fn an_update_true_beside_row_triggers_is_refused() {
     assert_refused_by_the_gate("Update(true)", &outcome, &marks);
 }
 
-/// A trapped `Page.Run` is no measured route.
+/// The corpus measures a trapped `Page.Run` too, but with no test of this runner's row-trigger shape: not served.
 #[test]
 fn a_trapped_run_beside_row_triggers_is_refused() {
     let trapped = changed_in(

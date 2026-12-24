@@ -112,10 +112,12 @@ impl Session {
                 return false;
             }
         }
+        // The page's own and every page extension's.
         let declares_property = |st: &St, names: &[&str]| {
-            engine.program.objects[object(st)]
-                .properties
-                .iter()
+            let extensions = engine.program.objects[object(st)].page.as_ref();
+            std::iter::once(object(st))
+                .chain(extensions.into_iter().flat_map(|p| p.extensions.iter().copied()))
+                .flat_map(|o| engine.program.objects[o].properties.iter())
                 .any(|(n, _)| names.iter().any(|name| n.eq_ignore_ascii_case(name)))
         };
         if declares_property(host, &HOST_PROPERTIES)
