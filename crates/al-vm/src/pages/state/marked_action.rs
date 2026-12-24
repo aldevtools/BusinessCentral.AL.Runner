@@ -22,7 +22,7 @@ pub struct MarkedAction {
     pub had_view: bool,
     /// While an action runs: the reads before it are not BC's, so the refresh after it is not built. The client stood on the
     /// last row of a full load whose end is not known (BC loads on at the GoToKey onto that row), or a GoToKey for the row
-    /// already shown makes the action read it twice (`h3_Plain_s1`).
+    /// already shown makes the action read it twice (`Cell_h3_Plain_s1`).
     pub reads_unbuilt: bool,
     /// A save by the action wrote no row, and Rec is read again when it ends.
     pub put_back: bool,

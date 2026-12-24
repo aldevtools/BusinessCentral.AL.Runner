@@ -1,0 +1,23 @@
+# key	entry
+SV Tests::T_Off_G_C_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_G_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_Off_G_U_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_G_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_Off_L_C_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_L_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_Off_L_U_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_L_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_Off_S_C_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_S_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_Off_S_U_Save	REFUSED Page.SaveRecord on the marked rows a list shows after an action turned MarkedOnly on
+SV Tests::T_Off_S_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_G_C_Save	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_G_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_G_U_Save	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_G_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_L_C_Save	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_L_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_L_U_Save	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_L_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_S_C_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SV Tests::T_On_S_U_UpdT	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
