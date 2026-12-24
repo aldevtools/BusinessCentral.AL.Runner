@@ -228,7 +228,7 @@ impl<'a> Walker<'a> {
                 let lv = borrowed(cell.try_borrow(), &path, "library value")?;
                 Ok(Node::Library(kind.clone(), self.library(&kind, &cell, &lv, &path)?))
             }
-            Holder::Blob(b) => Ok(Node::Blob(b.borrow().clone())),
+            Holder::Blob(b) => Ok(Node::Blob(b.with_whole(al_builtins::stream::BlobBuf::clone))),
             Holder::TempTable(t) => {
                 let t = t.clone();
                 self.temp_table(&t, &path).map(Node::TempTable)

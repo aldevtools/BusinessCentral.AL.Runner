@@ -48,6 +48,11 @@ impl Clone for LiveView {
 }
 
 impl LiveView {
+    /// Whether the buffer stands in no view, as a copy does.
+    pub(crate) fn is_none(&self) -> bool {
+        self.successors.is_empty() && self.detached.is_none() && self.reloads == 0
+    }
+
     /// Whether `other` links to the same buffers and counts the same reloads (`BlobBuf::differing_fields`).
     pub(crate) fn same_as(&self, other: &LiveView) -> bool {
         self.reloads == other.reloads

@@ -165,7 +165,7 @@ fn encode_in(v: &Value, out: &mut Vec<u8>) -> bool {
         // Every field of the buffer (`blob_form`): the round trip is exact.
         Value::Blob(b) => {
             put_u8(out, 17);
-            crate::blob_form::put(&b.borrow(), out);
+            b.with_whole(|buf| crate::blob_form::put(buf, out));
         }
         Value::Unknown(why) => {
             put_u8(out, 18);

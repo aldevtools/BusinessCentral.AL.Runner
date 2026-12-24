@@ -423,39 +423,7 @@ impl BlobBuf {
     }
 }
 
-/// A buffer that follows the borrowing rules of a `RefCell` (any number of readers or one writer,
-/// else a panic) and can be shared between threads: the platform listings hold blob columns, and
-/// the test threads read them.
-#[derive(Debug, Default)]
-pub struct BlobCell(std::sync::RwLock<BlobBuf>);
-
-impl BlobCell {
-    pub fn new(buf: BlobBuf) -> BlobCell {
-        BlobCell(std::sync::RwLock::new(buf))
-    }
-
-    /// Shared access; panics while the buffer is borrowed mutably, as `RefCell::borrow` does.
-    pub fn borrow(&self) -> std::sync::RwLockReadGuard<'_, BlobBuf> {
-        let guard = match self.0.try_read() {
-            Ok(g) => g,
-            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => panic!("already mutably borrowed"),
-        };
-        guard.looked_at();
-        guard
-    }
-
-    /// Exclusive access; panics while the buffer is borrowed, as `RefCell::borrow_mut` does.
-    pub fn borrow_mut(&self) -> std::sync::RwLockWriteGuard<'_, BlobBuf> {
-        let guard = match self.0.try_write() {
-            Ok(g) => g,
-            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => panic!("already borrowed"),
-        };
-        guard.looked_at();
-        guard
-    }
-}
+pub use crate::blob_cell::{BlobCell, BlobRead, BlobWrite};
 
 /// A Blob value in one slot (a record variable's field, a Variant): the buffer, which every holder of the value shares,
 /// and the saved state, which belongs to this slot alone. A clone of the slot copies both, so a second record that takes
@@ -1253,7 +1221,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         if shared {
             b.borrow_mut().temp_inserted = false;
             if std::sync::Arc::strong_count(b) > 1 {
-                let mut copy = b.borrow().clone();
+                let mut copy = b.with_whole(BlobBuf::clone);
                 copy.inserted = false;
                 *b = BlobRef::of(BlobCell::new(copy));
             }
@@ -1812,7 +1780,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     if let Err(e) = crate::file_streams::read_check(&mut live) {
         return Some(Err(e));
     }
-    let count_use = |live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>, uses: &mut u32| {
+    let count_use = |live: &mut Option<BlobWrite<'_>>, uses: &mut u32| {
         if let Some(buf) = live {
             buf.line_breaks.in_uses += 1;
         }
