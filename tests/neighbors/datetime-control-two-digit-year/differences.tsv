@@ -93,7 +93,6 @@ NB DT Tests::Refused_DateWord_PmHour13	ASSUMED testpage-typed-date-text (corpus 
 NB DT Tests::Refused_DateWord_Word	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Refused_SymbolFirst	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Refused_ClosingLetter	ASSUMED testpage-typed-date-text (corpus PR 2681)
-NB DT Tests::Refused_ZerosBeforeYear	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Language1031_Word_noon	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Language1031_ClosingLetter	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::NotModelled_DateWordCutShort	REFUSED SetValue of a DateTime control: its spelling is not modelled yet

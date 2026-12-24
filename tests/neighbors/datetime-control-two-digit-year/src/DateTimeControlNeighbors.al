@@ -661,18 +661,6 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure Refused_Entry24_IsShortened()
-    begin
-        CardRefuses('02/30/27 05:06:07.123 PM', 'Your entry of ''02/30/27...7.123 PM''');
-    end;
-
-    [Test]
-    procedure Refused_PmHour13_Entry22_IsShortened()
-    begin
-        CardRefuses('02/04/2027 13:00:00 PM', 'Your entry of ''02/04/20...00:00 PM''');
-    end;
-
-    [Test]
     procedure Refused_Word()
     begin
         CardRefuses('noon', 'can''t be evaluated into type DateTime.');
@@ -847,7 +835,7 @@ codeunit 70345 "NB DT Tests"
     end;
 
     [Test]
-    procedure Refused_ZerosBeforeYear()
+    procedure Unchanged_ZerosBeforeYear()
     begin
         CardRefuses('2/4/02027', 'The date is not valid.');
     end;
@@ -918,6 +906,20 @@ codeunit 70345 "NB DT Tests"
         GlobalLanguage(1030);
         asserterror Card.DtVarCtl.SetValue('05:06 PM');
         Contains(GetLastErrorText(), 'is not an acceptable value');
+    end;
+
+    // Refused by main.
+
+    [Test]
+    procedure Refused_Entry24_IsShortened()
+    begin
+        CardRefuses('02/30/27 05:06:07.123 PM', 'Your entry of ''02/30/27...7.123 PM''');
+    end;
+
+    [Test]
+    procedure Refused_PmHour13_Entry22_IsShortened()
+    begin
+        CardRefuses('02/04/2027 13:00:00 PM', 'Your entry of ''02/04/20...00:00 PM''');
     end;
 
     // Refused by the runner, so they run last.
