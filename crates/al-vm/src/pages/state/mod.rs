@@ -576,6 +576,8 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
+    pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
@@ -1183,6 +1185,16 @@ pub struct PageState {
     pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// What the test did on this page before `New()` (`new_row_focus.rs`).
+    pub before_new: super::new_row_focus::BeforeNew,
+    /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
+    pub new_row_focus_was: Option<Option<usize>>,
+    /// The row the SetValue after such a New() inserted (`new_row_focus.rs`).
+    pub typed_new_row: super::new_row_focus::TypedRow,
+    /// The control the SetValue that inserted that row typed into.
+    pub typed_new_control: Option<usize>,
+    /// The focus has since moved to another control outside the key, where main inserts that row too.
+    pub typed_row_inserted_on_main: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
     /// the host keeps the mark.
     pub served_unsaved: bool,
@@ -1902,12 +1914,15 @@ pub struct ControlRef {
 
 /// What `TestPage.GetField` found by a control id (`get_field.rs`): a field control of the page; a field whose Value only the
 /// cells measure (a page extension's field on BC 27, a field control on a Worksheet, a ListPlus or a CardPart a TestPart shows);
-/// or a part, a cuegroup, a fixed or a grid, whose field reads empty.
+/// a part, a cuegroup, a fixed or a grid, whose field reads empty; an actionref, whose Value reads empty; or a RoleCenter's
+/// field in a cuegroup, whose Value raises that it is not found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ById {
     Field,
     ValueOnly,
     Empty,
+    ActionRef,
+    RoleCenterCue,
 }
 
 #[cfg(test)]
