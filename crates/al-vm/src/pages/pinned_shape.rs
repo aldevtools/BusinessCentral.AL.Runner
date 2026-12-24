@@ -1167,6 +1167,56 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
         })
 }
 
+/// `e` is log text: text constants, `Format(x)` of a value `formatted` accepts and the values `leaf` accepts, joined with `+`.
+pub(super) fn log_text(e: &ir::Expr, formatted: &dyn Fn(&ir::Expr) -> bool, leaf: &dyn Fn(&ir::Expr) -> bool) -> bool {
+    match e.unconverted() {
+        ir::Expr::Const(ir::Const::Text(_)) => true,
+        ir::Expr::Binary(ir::BinOp::Add, a, b) => log_text(a, formatted, leaf) && log_text(b, formatted, leaf),
+        ir::Expr::Builtin {
+            id,
+            receiver: None,
+            args,
+            ..
+        } if id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1 => {
+            matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
+        }
+        e => leaf(e),
+    }
+}
+
+/// Statement `s` of routine `routine` is a log call (`Log.Add('T-I ' + Format("Line No."))`): a procedure that only appends
+/// text (`text_log_routine`) of a codeunit in a local variable, not as a try call, with one argument that is `log_text`.
+pub(super) fn log_call(
+    program: &ir::Program,
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+) -> bool {
+    let ir::Stmt::Expr(ir::Expr::Call {
+        object,
+        routine: callee,
+        instance: Some(instance),
+        args,
+        try_call: false,
+    }) = s
+    else {
+        return false;
+    };
+    matches!(&**instance, ir::Expr::Load(ir::Place::Local(l))
+        if routine.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*object as u32)))
+        && text_log_routine(program, *object, *callee)
+        && matches!(args.as_slice(), [ir::Arg::Value(v)] if log_text(v, formatted, leaf))
+}
+
+/// `e` reads a field of the record in global `slot`.
+pub(super) fn field_of(e: &ir::Expr, slot: usize) -> Option<usize> {
+    match e {
+        ir::Expr::Load(ir::Place::Field(base, f)) if matches!(**base, ir::Place::Global(g) if g == slot) => Some(*f),
+        _ => None,
+    }
+}
+
 /// The declaration of the shared trace's entry table, as `table_lines` writes it (SHTrace.Codeunit.al, table "SH Trace Entry",
 /// at corpus b9d177abd): an AutoIncrement Integer field, the Text[250] field the trace's Add assigns, and the clustered key on
 /// the first.
