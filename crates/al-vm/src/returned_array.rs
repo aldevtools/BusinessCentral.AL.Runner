@@ -75,14 +75,15 @@ pub(crate) fn alive(element: Value) -> Result<Value, Signal> {
     }
 }
 
-/// The JsonObject elements a `Clear` emptied here and not on BC (`Session::cleared_json_elements`).
+/// The JsonObject elements a `Clear` emptied, which BC is not measured to do (`Session::cleared_json_elements`): elements of
+/// arrays of two or more dimensions. In a one-dimensional array `Clear` changes nothing (`json_vars.rs`).
 pub(crate) type ClearedJson = Vec<std::rc::Weak<RefCell<al_builtins::value::LibraryValue>>>;
 
-const CLEARED_JSON: &str = "an element of a returned array of JsonObject after Clear of that element: real BC keeps its content, the runner empties it";
+const CLEARED_JSON: &str = "an element of a returned array of JsonObject of two or more dimensions after Clear of that element (not measured)";
 
 impl Session {
-    /// `Clear` of element `p` of an array left `v` there. A JsonObject element keeps its content on BC; the runner empties it,
-    /// so a read of it off a returned array refuses ([`Session::json_element_read`]).
+    /// `Clear` of element `p` of an array left `v` there. The runner empties a JsonObject element here, so a read of it off a
+    /// returned array refuses ([`Session::json_element_read`]).
     pub(crate) fn note_json_element_cleared(&mut self, p: &al_ir::Place, v: &Value) {
         if let (al_ir::Place::Index(..), Value::Library(LibraryKind::JsonObject, h)) = (p, v) {
             self.cleared_json_elements.retain(|w| w.strong_count() > 0);
@@ -90,7 +91,7 @@ impl Session {
         }
     }
 
-    /// `element`, read off a returned array, unless a `Clear` emptied it here and not on BC.
+    /// `element`, read off a returned array, unless a `Clear` emptied it.
     pub(crate) fn json_element_read(&self, element: Value) -> Result<Value, Signal> {
         match &element {
             Value::Library(_, h)

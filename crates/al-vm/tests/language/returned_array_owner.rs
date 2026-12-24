@@ -100,28 +100,27 @@ fn an_array_the_returning_procedure_owns_is_dead() {
     );
 }
 
-/// `Clear(Saved[2])` of a JsonObject element keeps its content on BC and empties it here: the read off the returned array
-/// refuses for that element only, until the element takes another object.
+/// `Clear(Saved[2])` of a JsonObject element of a one-dimensional array changes nothing (assumption
+/// `json-variable-object-and-node`). In an array of two dimensions the runner empties the element, which BC is not measured
+/// to do: the read off the returned array refuses for that element only, until the element takes another object.
 #[test]
-fn a_cleared_json_object_element_read_off_the_array_is_refused() {
+fn a_cleared_json_object_element_read_off_the_array() {
     let src = r#"
 codeunit 50101 Prov {
-    var Saved: array[2] of JsonObject;
+    var Saved: array[2] of JsonObject; Grid: array[2, 2] of JsonObject;
     procedure Get(): array[2] of JsonObject begin exit(Saved); end;
-    procedure Fill() begin Saved[1].Add('k', 'a'); Saved[2].Add('k', 'b'); Clear(Saved[2]); end;
-    procedure Cleared() S: Text begin Fill(); Get()[2].WriteTo(S); end;
-    procedure Other() S: Text begin Fill(); Get()[1].WriteTo(S); end;
-    procedure Replaced() S: Text var J: JsonObject; begin Fill(); J.Add('k', 'n'); Saved[2] := J; Get()[2].WriteTo(S); end;
+    procedure GetGrid(): array[2, 2] of JsonObject begin exit(Grid); end;
+    procedure Fill() begin Saved[2].Add('k', 'b'); Clear(Saved[2]); Grid[1, 1].Add('k', 'a'); Grid[1, 2].Add('k', 'b'); Clear(Grid[1, 2]); end;
+    procedure Kept() S: Text begin Fill(); Get()[2].WriteTo(S); end;
+    procedure Cleared() S: Text begin Fill(); GetGrid()[1, 2].WriteTo(S); end;
+    procedure Other() S: Text begin Fill(); GetGrid()[1, 1].WriteTo(S); end;
+    procedure Replaced() S: Text var J: JsonObject; begin Fill(); J.Add('k', 'n'); Grid[1, 2] := J; GetGrid()[1, 2].WriteTo(S); end;
 }
 "#;
+    let text = |r: &str| al_testkit::text(al_testkit::run_in(src, "Prov", r));
+    assert_eq!(text("Kept"), r#"{"k":"b"}"#);
     let cleared = format!("{:?}", al_testkit::run_in(src, "Prov", "Cleared"));
-    assert!(cleared.contains("real BC keeps its content"), "{cleared}");
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(src, "Prov", "Other")),
-        r#"{"k":"a"}"#
-    );
-    assert_eq!(
-        al_testkit::text(al_testkit::run_in(src, "Prov", "Replaced")),
-        r#"{"k":"n"}"#
-    );
+    assert!(cleared.contains("(not measured)"), "{cleared}");
+    assert_eq!(text("Other"), r#"{"k":"a"}"#);
+    assert_eq!(text("Replaced"), r#"{"k":"n"}"#);
 }
