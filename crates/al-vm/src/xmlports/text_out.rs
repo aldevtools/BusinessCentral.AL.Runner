@@ -8,10 +8,19 @@
 //! corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader; a nested pair: corpus:"LT DF XmlPort Leads"/VariableText_Nested_Export;
 //! the other states: assumption `xmlport-text-table-without-record`.)
 
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Field,
+    Record,
+    Table,
+}
+
 #[derive(Default)]
 pub(super) struct TextOut {
     text: String,
-    pending: Option<String>,
+    pending: Option<(End, String)>,
+    /// A separator dropped another kind's pending one because their texts are the same.
+    pub(super) told_by_text: bool,
     /// The values written and the records ended so far: a table element that adds none has no record in the text.
     pub(super) steps: usize,
 }
@@ -24,16 +33,16 @@ impl TextOut {
     }
 
     pub(super) fn end_field(&mut self, field_separator: &str) {
-        self.pending = Some(field_separator.to_string());
+        self.pending = Some((End::Field, field_separator.to_string()));
     }
 
     pub(super) fn end_record(&mut self, field_separator: &str, record_separator: &str) {
-        self.end(field_separator, record_separator);
+        self.end((End::Field, field_separator), (End::Record, record_separator));
         self.steps += 1;
     }
 
     pub(super) fn end_table(&mut self, record_separator: &str, table_separator: &str) {
-        self.end(record_separator, table_separator);
+        self.end((End::Record, record_separator), (End::Table, table_separator));
     }
 
     /// The text written so far, without the pending separator.
@@ -42,15 +51,16 @@ impl TextOut {
     }
 
     /// Leaves `separator` pending; a pending `replaced` is dropped for it.
-    fn end(&mut self, replaced: &str, separator: &str) {
-        if self.pending.as_deref() != Some(replaced) {
-            self.write_pending();
+    fn end(&mut self, replaced: (End, &str), (kind, separator): (End, &str)) {
+        match &self.pending {
+            Some((pending, text)) if text == replaced.1 => self.told_by_text |= *pending != replaced.0,
+            _ => self.write_pending(),
         }
-        self.pending = Some(separator.to_string());
+        self.pending = Some((kind, separator.to_string()));
     }
 
     fn write_pending(&mut self) {
-        if let Some(separator) = self.pending.take() {
+        if let Some((_, separator)) = self.pending.take() {
             self.text.push_str(&separator);
         }
     }

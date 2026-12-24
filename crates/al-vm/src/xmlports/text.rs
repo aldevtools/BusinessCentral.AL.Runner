@@ -324,19 +324,37 @@ impl Session {
         let mut out = TextOut::default();
         let mut seps = None;
         let mut ends = Vec::new();
+        let mut table_ends = Vec::new();
         for table in &tables {
             let end = self.xp_text_rows(inst, schema, table, None, &mut seps, &mut out)?;
             ends.push(end);
-            let record_separator = assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?;
             // Nothing follows the only table element, so its TableSeparator is not read either.
             if tables.len() > 1 && end.0.ends_with_separator() {
-                out.end_table(&record_separator, &table_separator(inst, xp)?);
+                // The pending record separator is the one the rows were written with, not one set since (assumption
+                // `xmlport-text-table-without-record`).
+                let record_separator = match &seps {
+                    Some(s) => s.record.clone(),
+                    None => assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
+                };
+                let separator = table_separator(inst, xp)?;
+                out.end_table(&record_separator, &separator);
+                table_ends.push(separator);
             }
             // A Quit ends the export with what was written so far; the request stays set for `xp_run`. A Break in OnPreXmlItem of
             // the first element leaves out the element after it.
             if matches!(end.0, RowsRead::Quit | RowsRead::NotStarted) {
                 break;
             }
+        }
+        // A TableSeparator set after a sibling element ended (assumption `xmlport-text-table-without-record`).
+        if !table_ends.is_empty() {
+            let last = table_separator(inst, xp)?;
+            if table_ends.iter().any(|t| *t != last) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+            }
+        }
+        if out.told_by_text {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
         }
         // A Quit in the first element ends the export as in a port of one table element.
         if let [first, ..] = &ends[..]
@@ -498,6 +516,7 @@ impl Session {
         out: &mut TextOut,
     ) -> Result<(RowsRead, bool), Signal> {
         let before = out.steps;
+        let mut childless = false;
         let read = for_each_row(self, inst, schema, table.node, |me, inst, schema| {
             let seps = match of_parent {
                 Some(s) => s.clone(),
@@ -505,12 +524,27 @@ impl Session {
             };
             let stopped = me.xp_text_columns_out(inst, schema, table, &seps, out)?;
             if let Some(child) = table.child.as_ref().filter(|_| !stopped) {
-                let (read, _) = me.xp_text_rows(inst, schema, child, Some(&seps), first_seps, out)?;
+                let (read, wrote) = me.xp_text_rows(inst, schema, child, Some(&seps), first_seps, out)?;
+                childless |= !wrote;
+                // The child records are written with the parent's RecordSeparator; one set since is not pinned once a parent
+                // had no child record.
+                let record_now = assigned::separator(inst, 2, schema.xp().record_separator.as_deref(), "\r\n")?;
+                if childless && record_now != seps.record {
+                    return unsupported(NESTED_SEPARATOR_SET);
+                }
                 if read == RowsRead::Quit {
                     return Err(Signal::Exit(None));
                 }
                 if read.ends_with_separator() {
-                    out.end_table(&seps.record, seps.table.as_deref().unwrap_or_default());
+                    // Read as the nested element ends, as between two sibling elements.
+                    let separator = table_separator(inst, schema.xp())?;
+                    // Set since this parent record started (assumption `xmlport-text-table-without-record`).
+                    if seps.table.as_deref() != Some(separator.as_str()) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord,
+                        );
+                    }
+                    out.end_table(&seps.record, &separator);
                 }
             }
             out.end_record(&seps.field, &seps.record);
@@ -631,7 +665,7 @@ impl RowSeparators {
         let first = first.get_or_insert_with(|| now.clone());
         if first.record != now.record || first.table != now.table {
             return unsupported(if nested {
-                "a separator set after the first row of a nested export (not pinned)"
+                NESTED_SEPARATOR_SET
             } else {
                 "a RecordSeparator set after the first row of an export (not pinned)"
             });
@@ -639,6 +673,8 @@ impl RowSeparators {
         Ok(now)
     }
 }
+
+const NESTED_SEPARATOR_SET: &str = "a separator set after the first row of a nested export (not pinned)";
 
 fn table_separator(inst: &Inst, xp: &ir::XmlPort) -> Result<String, Signal> {
     assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")
