@@ -62,7 +62,7 @@ impl Session {
                 if self.tx_model == TxModel::AutoRollback {
                     return unsupported("guarded XmlPort.Import with a pending write under AutoRollback (not pinned)");
                 }
-                return Err(crate::transactions::transaction_stopped());
+                return Err(self.transaction_stopped());
             }
             if self.tx.try_depth > 0 {
                 return unsupported("guarded XmlPort.Import inside a TryFunction (not pinned)");
@@ -131,7 +131,7 @@ impl Session {
         self.last_error = al_builtins::native::unpinned_error();
         if self.opening_company {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::CompanyOpenPendingTransaction);
-            if let Signal::Error(e) = crate::transactions::transaction_stopped() {
+            if let Signal::Error(e) = self.transaction_stopped() {
                 self.last_error = *e;
             }
         }

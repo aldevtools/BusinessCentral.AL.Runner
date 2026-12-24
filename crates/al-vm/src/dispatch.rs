@@ -403,7 +403,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
+            let before = isolate.then(|| self.isolated_subscriber_save());
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map

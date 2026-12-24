@@ -121,9 +121,9 @@ pub(crate) struct BgNotes {
     taken: std::collections::BTreeSet<(String, String)>,
     /// The session's counts of commits and rollbacks when it took them: one transaction.
     taken_at: Option<(u64, u64)>,
-    /// A guarded `Codeunit.Run` of the session stopped on its open write transaction (cells N01-N03 and N05 of
+    /// The last stopped transaction's error of the session was a guarded `Codeunit.Run`'s (cells N01-N03 and N05 of
     /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
-    guarded_run_stopped: bool,
+    stopped_by_guarded_run: std::cell::Cell<bool>,
     /// The media objects as they were at the session's start or at its last Commit.
     media_committed: std::collections::HashSet<[u8; 16]>,
 }
@@ -349,7 +349,7 @@ impl Session {
         let measured_record = plain_record || (no_record && uncatchable);
         let notes = std::mem::take(&mut self.background_notes);
         let measured_error =
-            measured_error || (notes.guarded_run_stopped && e.message == crate::transactions::TRANSACTION_STOPPED);
+            measured_error || (notes.stopped_by_guarded_run.get() && e.message == crate::transactions::TRANSACTION_STOPPED);
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
@@ -451,9 +451,17 @@ impl Session {
         }
     }
 
-    /// A guarded `Codeunit.Run` stops on the open write transaction.
-    pub(crate) fn bg_note_guarded_run_stopped(&mut self) {
-        self.background_notes.guarded_run_stopped = true;
+    /// A guarded `Codeunit.Run` stops on the open write transaction: its error, noted as the guarded run's.
+    pub(crate) fn guarded_run_stopped(&self) -> Signal {
+        let stop = self.transaction_stopped();
+        self.background_notes.stopped_by_guarded_run.set(true);
+        stop
+    }
+
+    /// The stopped transaction's error is raised ([`Self::transaction_stopped`]): an earlier guarded run's, trapped since,
+    /// is not the one that ends the session.
+    pub(crate) fn bg_note_other_stop(&self) {
+        self.background_notes.stopped_by_guarded_run.set(false);
     }
 
     /// The session committed: its media objects stay.
@@ -464,16 +472,12 @@ impl Session {
     }
 
     /// The failed session's imports since its last Commit leave Tenant Media with its rows (cells Q01 and Q02 of
-    /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests"). An import it committed, and a media of a MediaSet, are in
-    /// no cell.
+    /// BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests"). An import it committed is in no cell, nor is an import into a
+    /// MediaSet ([`Self::note_background_unmeasured`] at the import, whatever the set holds later).
     fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
         let committed = std::mem::take(&mut self.background_notes.media_committed);
         let mut objects = self.media.objects.borrow_mut();
-        let sets = self.media.sets.borrow();
-        let in_a_set = |id: &[u8; 16]| sets.values().any(|members| members.contains(id));
-        if committed.iter().any(|id| !before.contains(id))
-            || objects.keys().any(|id| !committed.contains(id) && in_a_set(id))
-        {
+        if committed.iter().any(|id| !before.contains(id)) {
             self.background_notes.unmeasured = true;
         }
         objects.retain(|id, _| committed.contains(id));

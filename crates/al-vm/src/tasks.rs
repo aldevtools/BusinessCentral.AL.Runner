@@ -35,6 +35,8 @@ use al_builtins::value::Value;
 /// The tasks this session created and did not cancel. A rollback takes a creation and a cancellation back alike: a task whose
 /// cancellation is rolled back exists again and can be cancelled again (cells K05 and K05c of BgSessionMatrix.al,
 /// corpus-pr2471:"SES BgMx Tests": K05c starts by cancelling the task K05 left).
+pub(crate) type TaskIds = std::collections::BTreeSet<[u8; 16]>;
+
 #[derive(Default, Clone)]
 pub(crate) struct Tasks {
     /// As the running transaction sees them.
@@ -72,8 +74,18 @@ impl Tasks {
     }
 
     pub(crate) fn rollback(&mut self) {
-        self.restored.extend(self.committed.difference(&self.now));
-        self.now.clone_from(&self.committed);
+        self.put_back(self.committed.clone());
+    }
+
+    /// The tasks as the running transaction sees them, for a save that [`Tasks::put_back`] returns to.
+    pub(crate) fn save(&self) -> TaskIds {
+        self.now.clone()
+    }
+
+    /// A rollback to the save `then`: the last Commit, or the one an isolated subscriber's error returns to.
+    pub(crate) fn put_back(&mut self, then: TaskIds) {
+        self.restored.extend(then.difference(&self.now));
+        self.now = then;
     }
 }
 

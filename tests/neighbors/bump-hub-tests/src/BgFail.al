@@ -1,11 +1,13 @@
 // Failed sessions of StartSession under Disabled test isolation, cells N01, K05, K05c, Q01 and Q02 of the corpus matrix
 // BgSessionMatrix.al (corpus pull request 2471).
+// SETREM and STOP keep main's refusal: no cell of the matrix imports into a MediaSet or ends a session with an XmlPort stop.
 table 50100 "BHT Row"
 {
     fields
     {
         field(1; "Key"; Code[30]) { }
         field(2; Pic; Media) { }
+        field(3; Pics; MediaSet) { }
     }
     keys { key(PK; "Key") { Clustered = true; } }
 }
@@ -18,6 +20,53 @@ table 50101 "BHT Blob"
         field(2; Data; Blob) { }
     }
     keys { key(PK; PK) { Clustered = true; } }
+}
+
+xmlport 50100 "BHT Port"
+{
+    schema
+    {
+        textelement(root) { }
+    }
+}
+
+codeunit 50104 "BHT Publisher"
+{
+    [IntegrationEvent(false, false, true)]
+    procedure OnCancel(Id: Guid; CommitAfter: Boolean)
+    begin
+    end;
+}
+
+codeunit 50105 "BHT Subscriber"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"BHT Publisher", 'OnCancel', '', false, false)]
+    local procedure CancelAndFail(Id: Guid; CommitAfter: Boolean)
+    begin
+        TaskScheduler.CancelTask(Id);
+        if CommitAfter then
+            Commit();
+        Error('the subscriber fails on purpose');
+    end;
+}
+
+codeunit 50106 "BHT Stop Inner"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 50107 "BHT Stop Outer"
+{
+    trigger OnRun()
+    var
+        Row: Record "BHT Row";
+    begin
+        Row."Key" := 'STOP-OUTER';
+        Row.Insert();
+        if Codeunit.Run(Codeunit::"BHT Stop Inner") then;
+    end;
 }
 
 codeunit 50100 "BHT Noop"
@@ -46,6 +95,8 @@ codeunit 50102 "BHT Session"
     trigger OnRun()
     var
         Row: Record "BHT Row";
+        Port: XmlPort "BHT Port";
+        Ok: Boolean;
     begin
         case Rec."Key" of
             'N01':
@@ -74,6 +125,26 @@ codeunit 50102 "BHT Session"
                     Pic(Row);
                     Row.Modify();
                 end;
+            'NEWCANCEL':
+                begin
+                    Row."Key" := 'NC-A';
+                    Row.Insert();
+                    TaskScheduler.CancelTask(TaskScheduler.CreateTask(Codeunit::"BHT Noop", 0, false));
+                end;
+            'SETREM':
+                begin
+                    Row."Key" := 'SR-A';
+                    SetPic(Row);
+                    Row.Pics.Remove(Row.Pics.Item(1));
+                    Row.Insert();
+                end;
+            'STOP':
+                begin
+                    if Codeunit.Run(Codeunit::"BHT Stop Outer") then;
+                    Row."Key" := 'STOP-A';
+                    Row.Insert();
+                    Ok := Port.Import();
+                end;
         end;
         Error('the session fails on purpose');
     end;
@@ -96,6 +167,20 @@ codeunit 50102 "BHT Session"
         Row."Key" := RowKey;
         Pic(Row);
         Row.Insert();
+    end;
+
+    local procedure SetPic(var Row: Record "BHT Row")
+    var
+        Tmp: Record "BHT Blob" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        OutS.WriteText('media');
+        Tmp.Insert();
+        Tmp.CalcFields(Data);
+        Tmp.Data.CreateInStream(InS);
+        Row.Pics.ImportStream(InS, 'media');
     end;
 
     local procedure Pic(var Row: Record "BHT Row")
@@ -250,5 +335,62 @@ codeunit 50103 "BHT Tests"
         Row.Get('Q02-A');
         Check('has value', 'No', Format(Row.Pic.HasValue()));
         Check('media', '0', Format(MediaRows() - Before));
+    end;
+
+    [Test]
+    procedure NewTaskCancel_Error_KeepsNothing()
+    var
+        Row: Record "BHT Row";
+    begin
+        Clean();
+        RunCell('NEWCANCEL');
+        Check('rows', '0', Format(Row.Count()));
+        Check('tasks', '0', Format(Tasks()));
+    end;
+
+    [Test]
+    procedure IsolatedSubscriber_CancelThenError_TaskComesBack()
+    var
+        Task: Record "Scheduled Task";
+        Publisher: Codeunit "BHT Publisher";
+    begin
+        Clean();
+        NewTask();
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        Task.FindFirst();
+        Publisher.OnCancel(Task.ID, false);
+        Check('exists', Format(true), Format(TaskScheduler.TaskExists(Task.ID)));
+        Check('cancelled', Format(true), Format(TaskScheduler.CancelTask(Task.ID)));
+        Check('tasks', '0', Format(Tasks()));
+        Commit();
+    end;
+
+    [Test]
+    procedure IsolatedSubscriber_CancelCommitError_TaskStaysCancelled()
+    var
+        Task: Record "Scheduled Task";
+        Publisher: Codeunit "BHT Publisher";
+    begin
+        Clean();
+        NewTask();
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        Task.FindFirst();
+        Publisher.OnCancel(Task.ID, true);
+        Check('exists', Format(false), Format(TaskScheduler.TaskExists(Task.ID)));
+        Check('tasks', '0', Format(Tasks()));
+    end;
+
+    [Test]
+    procedure MediaSetImportRemoved_Error_NotServed()
+    begin
+        Clean();
+        RunCell('SETREM');
+    end;
+
+    [Test]
+    procedure ImportStopAfterTrappedStop_NotServed()
+    begin
+        Clean();
+        RunCell('STOP');
     end;
 }

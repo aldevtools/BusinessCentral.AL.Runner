@@ -328,6 +328,9 @@ pub trait Ctx: FormatCtx {
         Err(Signal::unsupported(format!("Query.{method} needs a query runtime")))
     }
 
+    /// A `MediaSet` import made a member: a session `StartSession` started that fails later is not served.
+    fn note_media_set_import(&mut self) {}
+
     /// `RecordRef`, `FieldRef` and `KeyRef` methods need the table schema and
     /// the store, like record methods. `id` is the catalog overload id
     /// (`RecordRef.Open#2`); the VM resolves it to the method.

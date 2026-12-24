@@ -708,7 +708,7 @@ codeunit 50761 "Set Task Ready Writer"
 codeunit 50762 "Cancel Task Writer"
 {
     TableNo = "Row";
-    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'SESSION-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.CancelTask(T); if ST.Count() < 0 then; Error('session fails'); end;
+    trigger OnRun() var R: Record "Row"; ST: Record "Scheduled Task"; T: Guid; begin R.K := 'CANCEL-A'; R.Insert(); T := TaskScheduler.CreateTask(Codeunit::"Failing Row Writer", 0, false); TaskScheduler.CancelTask(T); if ST.Count() < 0 then; Error('session fails'); end;
 }
 codeunit 50758 "Failed Starter"
 {
@@ -743,10 +743,12 @@ codeunit 50758 "Failed Starter"
         Session.StartSession(Id, Codeunit::"Set Task Ready Writer", CompanyName(), R);
     end;
     [Test] procedure CancelTaskCall()
-    var Id: Integer; R: Record "Row";
+    var Id: Integer; R: Record "Row"; ST: Record "Scheduled Task";
     begin
         R.K := 'START';
         Session.StartSession(Id, Codeunit::"Cancel Task Writer", CompanyName(), R);
+        if ST.Count() <> 0 then Error('a task row stayed');
+        if Rows.Has('CANCEL-A') then Error('the open row stayed');
     end;
     [Test] procedure TestFieldError()
     var Id: Integer; R: Record "Row";
@@ -775,7 +777,8 @@ fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
         let two = t("TwoKindsTwoCommits");
         assert_eq!(two.2, Outcome::Pass, "BC {major}: {o:?}");
         // The session creates a task, cancels it and fails. BC 28.5 keeps no task and no row (standalone probe, run
-        // local-20261224-161441-653353-28.5-standalone, cell CancelThenError; its control without the error keeps one).
+        // local-20261224-161441-653353-28.5-standalone, cell CancelThenError; its control, which only creates the task and ends
+        // without an error, keeps one).
         let cancel = t("CancelTaskCall");
         assert_eq!(cancel.2, Outcome::Pass, "BC {major}: {o:?}");
         assert!(cancel.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
@@ -1118,4 +1121,71 @@ codeunit 50782 "Sequence Reader"
         ),
         "{o:?}"
     );
+}
+
+// The two refusals a failed session keeps, each one step away from a served shape. The stopped transaction's error is
+// measured from a guarded Codeunit.Run only (cells N01 to N03 and N05), also when an earlier one was trapped; a media is
+// measured in a Media field only (cells Q01, Q02), so a MediaSet import and a committed import stay refused.
+const FAILED_SESSION_STOPS_AND_MEDIA: &str = r#"
+table 50770 "Pics Row"
+{
+    fields { field(1; K; Code[20]) { } field(2; Pic; Media) { } field(3; Pics; MediaSet) { } }
+    keys { key(PK; K) { } }
+}
+table 50771 "Bytes" { fields { field(1; K; Integer) { } field(2; Data; Blob) { } } keys { key(PK; K) { } } }
+xmlport 50772 "Stop Port" { schema { textelement(root) { } } }
+codeunit 50773 "Stop Inner" { trigger OnRun() begin end; }
+codeunit 50774 "Stop Outer" { trigger OnRun() var R: Record "Row"; begin R.K := 'OUTER'; R.Insert(); if Codeunit.Run(Codeunit::"Stop Inner") then; end; }
+codeunit 50775 "Import Stop Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var R: Record "Row"; X: XmlPort "Stop Port"; Ok: Boolean;
+    begin if Codeunit.Run(Codeunit::"Stop Outer") then; R.K := 'SESSION-A'; R.Insert(); Ok := X.Import(); end;
+}
+codeunit 50776 "Pics Source"
+{
+    procedure Open(var Tmp: Record "Bytes" temporary; var InS: InStream)
+    var OutS: OutStream;
+    begin Tmp.Data.CreateOutStream(OutS); OutS.WriteText('media'); Tmp.Insert(); Tmp.CalcFields(Data); Tmp.Data.CreateInStream(InS); end;
+}
+codeunit 50777 "Set Removed Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var P: Record "Pics Row"; Tmp: Record "Bytes" temporary; S: Codeunit "Pics Source"; InS: InStream;
+    begin S.Open(Tmp, InS); P.K := 'P'; P.Pics.ImportStream(InS, 'x'); P.Pics.Remove(P.Pics.Item(1)); P.Insert(); Error('session fails'); end;
+}
+codeunit 50778 "Set Kept Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var P: Record "Pics Row"; Tmp: Record "Bytes" temporary; S: Codeunit "Pics Source"; InS: InStream;
+    begin S.Open(Tmp, InS); P.K := 'P'; P.Pics.ImportStream(InS, 'x'); P.Insert(); Error('session fails'); end;
+}
+codeunit 50779 "Committed Media Writer"
+{
+    TableNo = "Row";
+    trigger OnRun() var P: Record "Pics Row"; Tmp: Record "Bytes" temporary; S: Codeunit "Pics Source"; InS: InStream;
+    begin S.Open(Tmp, InS); P.K := 'P'; P.Pic.ImportStream(InS, 'x'); P.Insert(); Commit(); Error('session fails'); end;
+}
+codeunit 50780 "Failed Refusals"
+{
+    Subtype = Test;
+    [Test] procedure ImportStopAfterTrappedStop()
+    var Id: Integer; R: Record "Row"; begin R.K := 'START'; Session.StartSession(Id, Codeunit::"Import Stop Writer", CompanyName(), R); end;
+    [Test] procedure MediaSetImportRemoved()
+    var Id: Integer; R: Record "Row"; begin R.K := 'START'; Session.StartSession(Id, Codeunit::"Set Removed Writer", CompanyName(), R); end;
+    [Test] procedure MediaSetImport()
+    var Id: Integer; R: Record "Row"; begin R.K := 'START'; Session.StartSession(Id, Codeunit::"Set Kept Writer", CompanyName(), R); end;
+    [Test] procedure CommittedMediaImport()
+    var Id: Integer; R: Record "Row"; begin R.K := 'START'; Session.StartSession(Id, Codeunit::"Committed Media Writer", CompanyName(), R); end;
+}
+"#;
+
+#[test]
+fn a_failed_session_keeps_the_refusal_for_an_unmeasured_stop_and_for_a_set_or_committed_media() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(29, 0));
+    let o = results_on(FAILED_SESSION_STOPS_AND_MEDIA, TestIsolation::Disabled, Some(&target));
+    for name in ["ImportStopAfterTrappedStop", "MediaSetImportRemoved", "MediaSetImport", "CommittedMediaImport"] {
+        let t = o.iter().find(|(_, t, _, _)| t == name).unwrap();
+        assert!(not_run(&t.2, "an error in the new session"), "{name}: {o:?}");
+    }
 }

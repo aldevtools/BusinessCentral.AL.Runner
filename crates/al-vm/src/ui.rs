@@ -899,7 +899,7 @@ impl Session {
         }
         if modal {
             return Some(match self.in_write_transaction() {
-                Ok(true) => crate::transactions::transaction_stopped(),
+                Ok(true) => self.transaction_stopped(),
                 Ok(false) => Signal::Unsupported(
                     "Page.RunModal in install code with no write open: what BC raises then is not pinned".into(),
                 ),
