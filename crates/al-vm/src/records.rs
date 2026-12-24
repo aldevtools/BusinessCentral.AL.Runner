@@ -61,6 +61,7 @@ mod running_call_xrec;
 pub(crate) mod running_ops;
 pub(crate) mod same_dep_cell;
 mod system_id_unique;
+mod transfer_errors;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod write_call_xrec;

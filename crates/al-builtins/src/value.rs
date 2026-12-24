@@ -1804,6 +1804,33 @@ pub struct LoadState {
     /// fields tell `touch` and `written`. Kept as its own flag so the full-load path pays one
     /// branch.
     pub partial: bool,
+    /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
+    /// `AreFieldsLoaded` (al-vm `partial.rs`).
+    pub write_mark: WriteMark,
+}
+
+/// Whether a value went into a record since its last `Clear` (assumption `load-fields-written`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum WriteMark {
+    #[default]
+    None,
+    /// No value went in, but a field was handed to a call that did not write it: `AreFieldsLoaded`
+    /// answers as for `None`, as a flagged pass.
+    HandedBack,
+    Written,
+}
+
+impl WriteMark {
+    pub fn written(self) -> bool {
+        self == WriteMark::Written
+    }
+
+    /// Notes a hand-back that wrote nothing.
+    pub fn handed_back(&mut self) {
+        if *self == WriteMark::None {
+            *self = WriteMark::HandedBack;
+        }
+    }
 }
 
 impl LoadState {
