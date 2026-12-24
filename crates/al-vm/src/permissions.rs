@@ -129,6 +129,14 @@ fn subtract_level(have: u8, excluded: u8) -> Option<u8> {
     }
 }
 
+/// A copy of `rec` to calculate FlowFields on for a page: a temporary source's too reads the counted table.
+pub(crate) fn calc_probe(rec: &crate::records::Rec) -> crate::records::Rec {
+    let mut p = rec.borrow().clone();
+    p.temporary = false;
+    p.auto_calc.clear();
+    std::rc::Rc::new(std::cell::RefCell::new(p))
+}
+
 impl Content {
     /// The level the content gives permission `p` on object `(kind, id)`: the better of the kind's wildcard and the
     /// object's own grant.
@@ -2014,7 +2022,7 @@ impl Session {
         r
     }
 
-    /// `calc_value` for a control of a page, as [`Self::page_calc_fields`].
+    /// `calc_value` for a control of a page, as [`Self::page_calc_fields`], on a `calc_probe`.
     pub(crate) fn page_calc_value(
         &mut self,
         rec: &crate::records::Rec,

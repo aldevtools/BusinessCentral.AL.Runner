@@ -627,6 +627,60 @@ impl Session {
         })
     }
 
+    /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the
+    /// caption or the OptionCaption of field `pos` or for the caption of the table, declared or not. A file that cannot be read
+    /// counts. Under 1033 no file is asked.
+    pub(crate) fn has_name_translation(&self, t: &al_data::TableDef, pos: usize) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(t.object as usize) else {
+            return false;
+        };
+        let units = [
+            field_unit(o, t, pos, "Caption"),
+            field_unit(o, t, pos, "OptionCaption"),
+            format!(
+                "{} - {}",
+                al_ir::xliff_part("Table", &o.name),
+                al_ir::xliff_part("Property", "Caption")
+            ),
+        ];
+        std::iter::once(o)
+            .chain(extensions_of(p, o))
+            .any(|x| units.iter().any(|u| self.has_unit(x.app as usize, u)))
+    }
+
+    /// Whether the file of the language in force of enum `id`'s app may give a unit for the caption of its value `name`, with or
+    /// without a declared `Caption`.
+    pub(crate) fn has_enum_value_translation(&self, id: u32, name: &str) -> bool {
+        let o = &self.engine.program.objects[id as usize];
+        self.has_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name))
+    }
+
+    /// Whether a translation file of app `app` for the language in force, of its culture or of another culture of the language,
+    /// holds `unit`, or cannot be asked. [`Self::app_translation`] prefers the culture's own file and answers "no unit" when
+    /// only another culture's file has it; which text BC prints in an error there is not measured.
+    fn has_unit(&self, app: usize, unit: &str) -> bool {
+        let language = al_builtins::format::FormatCtx::language(self);
+        let Some(a) = self.engine.program.apps.get(app) else {
+            return false;
+        };
+        if language == 1033 || !translates_into(a, language) {
+            return false;
+        }
+        let Some(culture) = crate::platform::culture_name(language) else {
+            return true;
+        };
+        let heads = a.translation_heads();
+        heads.is_empty()
+            || heads.iter().enumerate().any(|(i, head)| {
+                head.error.is_some()
+                    || family(&head.target_language) == family(culture) && {
+                        let file = a.translation_file(i);
+                        file.error.is_some() || file.unit(unit).is_some()
+                    }
+            })
+    }
+
     /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths
     /// below serve.
     fn under_probe_language(&self) -> bool {
@@ -1050,11 +1104,16 @@ fn enum_value_unit(kind: &str, owner: &str, value: &str) -> String {
 
 /// The XLIFF unit id of the caption of field `pos` of table `o` (`Table <table> - Field <field> - Property Caption`).
 fn field_caption_unit(o: &al_ir::Object, t: &al_data::TableDef, pos: usize) -> String {
+    field_unit(o, t, pos, "Caption")
+}
+
+/// The XLIFF unit id of the property `property` of field `pos` of table `o`.
+fn field_unit(o: &al_ir::Object, t: &al_data::TableDef, pos: usize, property: &str) -> String {
     format!(
         "{} - {} - {}",
         al_ir::xliff_part("Table", &o.name),
         al_ir::xliff_part("Field", &t.fields[pos].name),
-        al_ir::xliff_part("Property", "Caption")
+        al_ir::xliff_part("Property", property)
     )
 }
 

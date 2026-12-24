@@ -1815,6 +1815,9 @@ pub struct LoadState {
     /// fields tell `touch` and `written`. Kept as its own flag so the full-load path pays one
     /// branch.
     pub partial: bool,
+    /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
+    /// `AreFieldsLoaded` (al-vm `partial.rs`).
+    pub write_mark: crate::load_write_mark::WriteMark,
 }
 
 impl LoadState {

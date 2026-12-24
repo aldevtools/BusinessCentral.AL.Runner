@@ -331,6 +331,11 @@ pub fn words_of_letters(word: &str) -> bool {
     word.split(' ')
         .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
 }
+
+/// The prefix of the error for a value that is no member of an Enum field; the value as the token holds it follows. The caller
+/// decides whether the text is a shape it answers (al-vm `enum_non_member_error`); every other caller refuses it.
+pub const ENUM_NOT_MEMBER: &str = "Enum filter value that is no member: ";
+
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
@@ -1444,7 +1449,7 @@ impl Parser<'_> {
                     .map(|(v, _)| v);
                 match named.or_else(|| text.trim().parse().ok()) {
                     Some(v) => Value::Enum(*id, v),
-                    None => return Err(format!("`{text}` is not a member of the enum")),
+                    None => return Err(format!("{ENUM_NOT_MEMBER}{text}")),
                 }
             }
             // A Guid filter value is braced or plain, with dashes, or the 32 digits alone, in any case; it shows as the braced upper
