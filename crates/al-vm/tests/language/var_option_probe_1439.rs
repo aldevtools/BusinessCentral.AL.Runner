@@ -1404,7 +1404,10 @@ fn base_application_shapes_the_probes_do_not_measure_refuse() {
         "NumericCaptionFieldToPublisher",
         "handed directly to an event publisher's",
     );
-    refused("DirectCallersToMembersPublisher", "caller the probe does not measure");
+    assert_eq!(
+        clean("DirectCallersToMembersPublisher"),
+        "Second|1#Third|2@Second|1#Third|2@Second|1#Third|2"
+    );
     // A memberless local through a memberless `var` hop to a parameter with members: the callee reads the value's (no) list
     // (corpus PR 1569, OptionVarMembersCallee.al VarHop_Memberless_Local), flagged (var_option_carried.rs).
     assumptions::clear_hits();

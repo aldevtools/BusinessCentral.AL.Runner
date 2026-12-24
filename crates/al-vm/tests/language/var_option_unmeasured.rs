@@ -749,6 +749,17 @@ fn clean(routine: &str) -> String {
     }
 }
 
+/// `routine` ran through `var-option-heard-memberless-publisher` (corpus PR 2651).
+fn heard_memberless(routine: &str) -> String {
+    assumptions::clear_hits();
+    let out = text(al_testkit::run_in(SRC, "C", routine));
+    assert!(
+        assumptions::take_hits().contains(&assumptions::Assumption::VarOptionHeardMemberlessPublisher),
+        "{routine}: not flagged"
+    );
+    out
+}
+
 fn refused(routine: &str, reason: &str) {
     match run(routine).0 {
         Err(Signal::Unsupported(why)) => assert!(why.contains(reason), "{routine}: {why}"),
@@ -780,13 +791,14 @@ fn a_caption_field_handed_on_to_a_memberless_subscriber_refuses() {
     refused("CaptionFieldTwoHops", SUBSCRIBER);
 }
 
-// Not measured: two hops, a global record's field, a caller without members, the publisher called directly.
+// Not measured: two hops and a memberless local handed straight to a publisher with members. The other three routines are
+// measured by the pinned corpus cases of OptionVarMemberlessDirectCallers.al.
 #[test]
 fn unmeasured_callers_of_a_memberless_subscriber_refuse() {
     refused("LocalTwoHops", SUBSCRIBER);
-    refused("GlobalRecordFieldHop", SUBSCRIBER);
-    refused("MemberlessLocalHop", SUBSCRIBER);
-    refused("DirectLocalToMembersPublisher", SUBSCRIBER);
+    assert_eq!(clean("GlobalRecordFieldHop"), "Second|1");
+    assert_eq!(clean("MemberlessLocalHop"), "Second|1");
+    assert_eq!(clean("DirectLocalToMembersPublisher"), "Second|1");
     refused("DirectMemberlessLocalToMembersPublisher", PUBLISHER);
 }
 
@@ -798,8 +810,8 @@ fn unmeasured_callers_of_a_memberless_subscriber_refuse() {
 // corpus:"OVU Unheard Callers Tests"/ArrayParameters_UnheardPublishers, corpus:"OVU Unheard Callers Tests"/MemberlessLocal_UnheardPublisher, corpus:"OVU Unheard Callers Tests"/VarParameters_UnheardPublishers).
 #[test]
 fn a_publisher_called_directly_refuses_only_when_a_subscriber_hears_it() {
-    refused("DirectLocalToMemberlessPublisher", PUBLISHER);
-    refused("DirectByValueToMemberlessPublisher", PUBLISHER);
+    assert_eq!(heard_memberless("DirectLocalToMemberlessPublisher"), "Second|1");
+    assert_eq!(heard_memberless("DirectByValueToMemberlessPublisher"), "PrimaryKey|1");
     assert_eq!(clean("UnheardMemberlessPublisher"), "Second|1@Three");
     assert_eq!(clean("UnheardMembersPublisher"), "1@R");
     assert_eq!(clean("UnheardFromParameters"), "Second|1@Second|1");
