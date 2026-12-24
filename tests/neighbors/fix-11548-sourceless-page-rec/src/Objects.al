@@ -29,3 +29,5 @@ codeunit 78685 "SP Listener" {
 page 78689 "SP Doc Bare" { PageType = Document; SourceTable = "SP Head"; layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } part(Lines; "SP Bare Part") { ApplicationArea = All; } } } }
 page 78690 "SP Doc Caption" { PageType = Document; SourceTable = "SP Head"; layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } part(Lines; "SP Caption Part") { ApplicationArea = All; } } } }
 page 78691 "SP Doc Heard" { PageType = Document; SourceTable = "SP Head"; layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } part(Lines; "SP Heard Part") { ApplicationArea = All; } } } }
+page 78692 "SP Plus Mark" { PageType = ListPlus; SourceTable = "SP Head"; layout { area(Content) { field("No."; Rec."No.") { ApplicationArea = All; } part(Lines; "SP Part") { ApplicationArea = All; } } }
+    actions { area(Processing) { action(Mark) { ApplicationArea = All; trigger OnAction() begin end; } } } }
