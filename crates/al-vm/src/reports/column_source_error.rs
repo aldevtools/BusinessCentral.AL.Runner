@@ -188,8 +188,8 @@ impl Session {
     /// it is; every other one is [`Session::page_save_error`]'s. That refuses the error of a column's source: BC raises it
     /// only after the handler has ended, and the runner runs the report at the save call (issue ISSUE).
     pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema) -> Signal {
-        let wrapped =
-            std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat && e.code == "ReportSourceExpression";
+        let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat
+            && e.code == "ReportSourceExpression";
         // Without an extension every layout set is measured (`Session::column_session`).
         if !(wrapped && self.column_session(schema)) {
             return self.page_save_error(e);
