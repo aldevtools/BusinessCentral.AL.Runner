@@ -233,9 +233,11 @@ impl Session {
     }
 
     /// Whether `r` is no temporary record, or one that holds the buffer of its own Insert, nothing written or read since
-    /// (corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord).
+    /// (corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord), or no
+    /// row at all (corpus:"XRS Tests"/Subscriber_VarRec_TemporaryNeverInserted).
     fn temporary_buffer_pinned(r: &RecordState) -> bool {
-        !r.temporary || Self::origin_facts(r) == Some((true, false, false, false, false, ReadBy::NoRead))
+        let own_insert = (true, false, false, false, false, ReadBy::NoRead);
+        !r.temporary || Self::origin_facts(r).is_none_or(|o| o == own_insert)
     }
 
     /// Whether `r` is a buffer the pinned tests of [`Self::through_own_procedure`] run on: a temporary record as
