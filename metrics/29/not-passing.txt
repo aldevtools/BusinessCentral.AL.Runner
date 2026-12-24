@@ -1612,7 +1612,6 @@
 72416 P106_Invoke_DrillDown
 72418 P106_LookupRef_Errors
 72418 P106_LookupRef_OnLookupTrigger
-72502 NumberRanges
 72512 Error_ErrorInfo
 72516 PYC_ForDownto_BigIntegerBoundOnInteger
 72522 DateTimePlusDecimal_Overflow
@@ -5425,7 +5424,6 @@
 85601 ResponseFilledInCallee_ReadInCaller
 85601 SameRequestMessageSentTwice
 85601 SecretDefaultHeader_AfterSend
-85722 DecimalManyDigits_RoundTrip
 85722 DecimalRange_ReadFrom_Beyond
 85722 ReadFrom_FailedOnChildInsideParent
 85723 W5_BracketKeys_Escapes_Brackets_Missing
@@ -6526,7 +6524,6 @@
 91328 TwoNone_OpenFilter_SalesTypeWithoutSave
 91361 Y7_Callstack_Collected_Equality
 91361 Y7_Callstack_LastError_TwoTryCalls_Equality
-91401 Y8_Json_19Digits_Fraction
 91515 PageTriggerRows_CallsAfterTestPageEdit
 91539 MaxIterationRecord_RunTwiceSameInstance
 91726 Y15_SK_GoToRecordAfterRefreshWithoutFirst
