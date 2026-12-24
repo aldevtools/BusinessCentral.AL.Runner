@@ -143,7 +143,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure TwoDigits()
+    procedure TwoDigitsAtRoot()
     var
         J: JsonValue;
         TempBlob: Codeunit "Temp Blob";
@@ -159,7 +159,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure TabRefused()
+    procedure TabBetweenTokens()
     var
         J: JsonObject;
         TempBlob: Codeunit "Temp Blob";

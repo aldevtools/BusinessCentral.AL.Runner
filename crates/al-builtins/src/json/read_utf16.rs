@@ -1,6 +1,6 @@
 //! `ReadFrom(InStream)` of bytes that are UTF-16 little endian ASCII without a byte order mark, read as UTF-8: every
-//! second character is NUL. BC skips a NUL between tokens, keeps it in a string and finds a literal, a sign, a fraction or
-//! an escape broken by it. Only the measured token shapes are read; every other one refuses (`STREAM_NUL`).
+//! second character is NUL. BC skips a NUL between tokens, keeps it in a string, ends a number after its first digit and
+//! finds a literal, a sign or an escape broken by it. Only the measured token shapes are read; every other one refuses (`STREAM_NUL`).
 //!
 //! Pin: corpus PR 2680, `JsonReadFromUtf16NoBom.al` ("LT JsU ReadFrom Utf16NoBom").
 
@@ -46,8 +46,9 @@ pub(super) fn read(doc: &[u8], into: ReadInto) -> Result<Option<(Handle, bool)>,
     };
     r.ws();
     let whole = r.i == r.s.len();
-    // Text after the value is ignored: measured after an object a JsonToken read.
-    if !whole && !(into == ReadInto::Token && first == Some(b'{')) {
+    // Text after the value is ignored: measured after a number, and after an object a JsonToken read.
+    let number = first.is_some_and(|c| c.is_ascii_digit());
+    if !whole && !(number || into == ReadInto::Token && first == Some(b'{')) {
         return unsupported(STREAM_NUL);
     }
     assume(Assumption::JsonStreamUtf16NoBom);
@@ -72,7 +73,7 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn ws(&mut self) {
-        while matches!(self.s.get(self.i), Some(b' ' | b'\n')) {
+        while matches!(self.s.get(self.i), Some(b' ' | b'\n' | b'\r' | b'\t')) {
             self.i += 1;
         }
     }
@@ -114,14 +115,12 @@ impl Reader<'_> {
     }
 
     fn number(&mut self) -> PResult<Handle> {
-        let digits = self.s[self.i..].iter().take_while(|b| b.is_ascii_digit()).count();
+        // A NUL ends a number after its first digit: what follows is ignored at the root and not valid inside a container.
         let digit = self.s[self.i];
-        self.i += digits;
-        if matches!(self.s.get(self.i), Some(b'.' | b'e' | b'E')) {
+        self.i += 1;
+        let more = matches!(self.s.get(self.i), Some(b'0'..=b'9' | b'.' | b'e' | b'E'));
+        if more && self.depth > 1 {
             return Err(ParseError::Invalid);
-        }
-        if digits != 1 {
-            return Self::unmeasured();
         }
         Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(i64::from(digit - b'0'))))))
     }
