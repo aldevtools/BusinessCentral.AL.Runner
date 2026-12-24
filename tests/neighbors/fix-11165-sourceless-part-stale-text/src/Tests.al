@@ -1,0 +1,269 @@
+codeunit 79940 "NSS Tests"
+{
+    Subtype = Test;
+
+    local procedure Initialize()
+    var
+        Row: Record "NSS Row";
+        Number: Integer;
+    begin
+        Row.DeleteAll();
+        for Number := 1 to 3 do begin
+            Row."No." := Number;
+            Row.Note := 'R' + Format(Number);
+            Row.Insert();
+        end;
+    end;
+
+    local procedure Check(Got: Text; Want: Text)
+    begin
+        if Got <> Want then
+            Error('expected [%1] but was [%2]', Want, Got);
+    end;
+
+    [Test]
+    procedure Served_Document_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Card_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_List_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS List";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_ListPlus_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS ListPlus";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Worksheet_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Worksheet";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Document_GoToKey()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.GoToKey(3);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_DocumentView_Last()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Last();
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_DocumentView_NextPrevious()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Next();
+        Host.Next();
+        Host.Previous();
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_CardView_Last()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Last();
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_CardView_NextPrevious()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Next();
+        Host.Next();
+        Host.Previous();
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_ListView_Next()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS List";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Next();
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Served_Document_ActionRefreshes()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Host.Nothing.Invoke();
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Served_Document_AssertEquals()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Host.Msg.Shown.AssertEquals('R1');
+    end;
+
+    [Test]
+    procedure Main_Document_OwnUpdateRefreshes()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document Upd";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_CardEdit_Next()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Next();
+        Check(Host.Msg.Shown.Value(), 'R2');
+    end;
+
+    [Test]
+    procedure Main_DocumentView_GoToRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenView();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_ListView_Last()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS List";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Last();
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Card_HostWrite()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Card";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_Filtered()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Filter.SetFilter("No.", '1|3');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+}

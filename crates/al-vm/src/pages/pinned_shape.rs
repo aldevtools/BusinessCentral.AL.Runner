@@ -468,6 +468,7 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);

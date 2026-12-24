@@ -1,0 +1,13 @@
+# key	entry
+NSS Tests::Served_CardView_Last	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_CardView_NextPrevious	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Card_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_DocumentView_Last	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_DocumentView_NextPrevious	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Document_AssertEquals	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Document_GoToKey	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Document_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_ListPlus_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_ListView_Next	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_List_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
+NSS Tests::Served_Worksheet_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
