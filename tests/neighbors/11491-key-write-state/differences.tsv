@@ -15,4 +15,3 @@ NB Tests::TempPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2702; issu
 NB Tests::ViewActionKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2702; issue 11491: the key of a row the page holds keeps its value)
 NB Tests::SiblingPendingPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2730; issue 11491: the sibling edit is stored and the key write is ignored)
 NB Tests::UnsavedHostPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2730; issue 11491: the new host row is stored and the key write is ignored)
-NB Tests::DialogHostPartKey	Unchanged answer (the key is written); only the flag of the refusal main raised in an earlier test differs

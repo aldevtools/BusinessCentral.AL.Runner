@@ -1190,6 +1190,11 @@ codeunit 50715 "NB Tests"
         if not R.Get('N') then
             Error('host not stored');
     end;
+}
+
+codeunit 50737 "NB Dialog Host Tests"
+{
+    Subtype = Test;
 
     [Test]
     procedure DialogHostPartKey()
