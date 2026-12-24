@@ -280,7 +280,18 @@ impl Session {
         if !waits || self.reads_no_row(st, m, target)? {
             return Ok(());
         }
-        if let Some(next) = self.measured_step_after_test_filter(st, m, target, field_read) {
+        let next = self.measured_step_after_test_filter(st, m, target, field_read);
+        // The read right after the second filter: the cells typed the same value again, so it found the held row.
+        let value_after_filter = m == PageMethod::Value
+            && matches!(
+                next,
+                Some(TestFilterReread::On {
+                    step: Step::Filtered,
+                    ..
+                })
+            );
+        let measured = !value_after_filter || self.held_row_refiltered(st)?;
+        if let Some(next) = next.filter(|_| measured) {
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }
@@ -464,6 +475,44 @@ impl Session {
         step && cell.is_round_card() && host.is_some_and(|h| h.borrow().test_open_edit())
     }
 
+    /// Whether the test made the calls of the cells that read the row at each step and no other (reads aside): the host's
+    /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again.
+    fn made_the_step_cells_calls(st: &St, refiltered: bool) -> bool {
+        let goto = TestCall::Page(PageMethod::GoToRecord);
+        let step = match st.borrow().left_view_asked_by {
+            HostStep::GoToRecord => goto,
+            _ => TestCall::Other(PageMethod::Invoke),
+        };
+        let filter = PartStep::Own(TestCall::Other(PageMethod::SetFilter));
+        let mut calls = vec![
+            PartStep::Host(goto),
+            filter,
+            PartStep::Own(TestCall::Page(PageMethod::First)),
+            PartStep::Host(step),
+        ];
+        if refiltered {
+            calls.push(filter);
+        }
+        Self::part_steps(st).is_some_and(|steps| steps == calls)
+    }
+
+    /// Whether the filter the test typed again after the host step, in the cells' history, finds the row part `st` held.
+    fn held_row_refiltered(&mut self, st: &St) -> Result<bool, Signal> {
+        if !Self::made_the_step_cells_calls(st, true) {
+            return Ok(false);
+        }
+        let held = st.borrow().refresh.update_left_view().cloned();
+        let Some([held]) = held.as_deref() else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let used = self.ret_used;
+        let rows = self.view_rows(&rec, 2);
+        self.ret_used = used;
+        Ok(matches!(rows?.as_slice(), [row] if Self::same_key(&table.primary_key(row), held)))
+    }
+
     /// A Value read of part `st` right after the host step, before any other call on the part, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
@@ -488,15 +537,8 @@ impl Session {
         let name = page_of(&self.engine(), st).controls[idx].name.clone();
         let filtered = matches!(st.borrow().test_filters.as_slice(), [f] if f.field == cell.filter_field
             && matches!(f.expr, FilterExpr::Eq(_)));
-        // The cells' calls right before this read: the part's First after the filter, then the host step.
-        let step = match st.borrow().left_view_asked_by {
-            HostStep::GoToRecord => TestCall::Page(PageMethod::GoToRecord),
-            _ => TestCall::Other(PageMethod::Invoke),
-        };
-        let after_step = matches!(Self::part_steps(st).as_deref(),
-            Some([.., PartStep::Own(TestCall::Page(PageMethod::First)), PartStep::Host(c)]) if *c == step);
         if !(filtered
-            && after_step
+            && Self::made_the_step_cells_calls(st, false)
             && self.reads_at_each_step(st, cell)
             && cell.value_reads.iter().any(|n| n.eq_ignore_ascii_case(&name))
             && self.writes_measured(st, cell))
