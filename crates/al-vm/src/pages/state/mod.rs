@@ -747,6 +747,10 @@ pub struct PageState {
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
+    /// The key of a row that the validation wrote before its `Error('')` ended a `SetValue` quietly: the page still holds
+    /// the row as before, so its next save of that row is refused (`empty_table_error.rs` `note_row_written_under_page`)
+    /// until the page reads a row again (`empty_table_error.rs` `drop_row_written_under_page`).
+    pub row_written_under_page: Option<Vec<Value>>,
     /// A new line of this part was inserted before a host action: the part's refresh after the action stays on it
     /// (pages/actions/Y45SaveBeforeAction.al:1748 Doc_Existing_NewLine_Action `...;C H1;lC 30000`).
     pub inserted_before_host_action: bool,
@@ -1176,6 +1180,9 @@ pub struct PageState {
     pub shows_sibling_save: Option<Vec<Value>>,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
+    /// the host keeps the mark.
+    pub served_unsaved: bool,
     /// A part: its host's field validate was served by the part reload (`part_reads_again.rs`); a first field read on it
     /// saves nothing.
     pub host_write_served: bool,

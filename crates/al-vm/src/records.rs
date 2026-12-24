@@ -80,7 +80,7 @@ pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
 };
-mod appended_key;
+pub(crate) mod appended_key;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -1581,9 +1581,12 @@ impl Session {
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
         let stamped = self.write_trigger_starts(object, routine, rec);
-        let r = self
-            .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
-            .map(|_| ());
+        let r = if self.is_crm_write_trigger(object, routine, rec) {
+            self.run_crm_write_trigger(object, routine, rec)
+        } else {
+            self.call_on_record(object, routine, rec.clone(), xrec, Vec::new())
+                .map(|_| ())
+        };
         if stamped {
             self.write_trigger_runs.pop();
         }

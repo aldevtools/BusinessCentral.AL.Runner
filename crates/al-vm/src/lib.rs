@@ -141,6 +141,7 @@ mod install_left;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
+pub mod setup_ask_left;
 pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
