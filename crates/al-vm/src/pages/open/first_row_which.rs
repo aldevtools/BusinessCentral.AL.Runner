@@ -367,7 +367,7 @@ impl Session {
     /// - a Date FlowFilter assigned: a temporary List opened with OpenView, unfiltered (:978 - :1026);
     /// - a Blob: no cell.
     ///
-    /// No cell of either probe declares OnInit.
+    /// No cell of these probes declares OnInit.
     fn other_answers_measured(&self, st: &St, held: Held, list_open_view: bool) -> bool {
         let rec = self.page_rec(st);
         let (temporary, filtered) = {

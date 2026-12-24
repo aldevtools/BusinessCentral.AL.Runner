@@ -1767,6 +1767,53 @@ page 79745 "NB FOA Db SysId Set"
     end;
 }
 
+page 79700 "NB FOA Db SysId Last"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.SystemId := CreateGuid();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(false);
+        exit(Rec.FindLast());
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
 page 79746 "NB FOA Set Part"
 {
     PageType = ListPart;
@@ -4308,6 +4355,17 @@ codeunit 79790 "NB FOA Tests"
     procedure DbSystemIdFindSet_KeepsMain()
     var
         P: TestPage "NB FOA Db SysId Set";
+    begin
+        Initialize();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure DbSystemIdFalseThenLast_KeepsMain()
+    var
+        P: TestPage "NB FOA Db SysId Last";
     begin
         Initialize();
         P.OpenView();
