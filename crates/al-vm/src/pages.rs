@@ -312,6 +312,7 @@ mod dev_endpoint;
 mod dirty_step;
 mod draft;
 mod empty_after_action;
+mod empty_table_error;
 mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
