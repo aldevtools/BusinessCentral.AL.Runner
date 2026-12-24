@@ -380,7 +380,7 @@ codeunit 50103 "NB XP Tests"
     procedure Empty_StrictPort()
     begin
         Verify(50110, '',
-            'Cannot import the specified XML document because the file is empty.|XmlPortData ## S0=:0 ##');
+            'Cannot import the specified XML document because the file is empty.|XmlPortData ## S0=:0 ## ');
     end;
 
     [Test]
