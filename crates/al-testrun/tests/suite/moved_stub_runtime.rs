@@ -512,11 +512,28 @@ fn run_marks(apps: Vec<AppSource>) -> CorpusRuntime {
     run_marks_with(apps, None, &RunOptions::default())
 }
 
-fn run_marks_with(mut apps: Vec<AppSource>, target: Option<&al_version::Target>, opts: &RunOptions) -> CorpusRuntime {
+fn run_marks_with(apps: Vec<AppSource>, target: Option<&al_version::Target>, opts: &RunOptions) -> CorpusRuntime {
+    run_marks_of(apps, &[], target, opts)
+}
+
+/// As [`run_marks_with`], with the apps of `dependencies` (by id) as dependency apps: their install code runs for the
+/// captured install baseline, and their tests do not run.
+fn run_marks_of(
+    mut apps: Vec<AppSource>,
+    dependencies: &[&str],
+    target: Option<&al_version::Target>,
+    opts: &RunOptions,
+) -> CorpusRuntime {
     let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
         .expect("System.app reads")
         .1;
-    let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
+    let mut kinds: Vec<_> = apps
+        .iter()
+        .map(|a| match dependencies.contains(&a.id.as_str()) {
+            true => al_sema::AppKind::Dependency,
+            false => al_sema::AppKind::Workspace,
+        })
+        .collect();
     kinds.push(al_sema::AppKind::Dependency);
     apps.push(AppSource {
         id: al_sema::workspace::PLATFORM_APP_ID.into(),
@@ -634,7 +651,23 @@ fn rows_install_code_left_carry_the_assumption_of_the_moved_table_it_read() {
     assert_left_marks(LEFT_BY_INSTALL, 1);
 }
 
-/// The same for the rows a codeunit with RequiredTestIsolation = Disabled left for the next one.
+/// The same when a dependency app's install code did it: its rows reach the test through the captured install baseline.
+#[test]
+fn rows_a_dependency_install_left_carry_the_assumption_of_the_moved_table_it_read() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let (table, reader) = LEFT_PLAIN.split_at(LEFT_PLAIN.find("codeunit").expect("a test codeunit"));
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("installer", &["live", platform], &format!("{LEFT_BY_INSTALL}{table}")),
+        app("main", &["installer", platform], reader),
+    ];
+    // The stub is the workspace's (only such a stub makes the pair an assumed one); the install code is a dependency's.
+    let dependencies = ["live", "installer"];
+    let rt = run_marks_of(apps, &dependencies, None, &RunOptions::default());
+    assert_marks(&rt, "moved-table-stub-of-dependency", 1);
+}
+
 #[test]
 fn rows_a_disabled_codeunit_left_carry_the_assumption_of_the_moved_table_it_read() {
     assert_left_marks(LEFT_BY_DISABLED, 2);

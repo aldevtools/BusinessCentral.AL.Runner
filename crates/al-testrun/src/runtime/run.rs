@@ -387,7 +387,7 @@ fn run_login(
     let (lowered, isolation, observed, moved) = (steps.lowered, steps.isolation, steps.observed, steps.moved_in);
     let disabled = isolation == TestIsolation::Disabled;
     let engine = session.engine.clone();
-    session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+    session.take_kept_hit_bits();
     let (flags, check) = (scratch.flags, scratch.flags.login_replay_check());
     // Al-runner issue 8211: what the login can read, before it runs (the key of a login start, or of the check). Only a
     // raised login can be replayed: a session whose login is not raised takes no key. A retry on a new session
@@ -442,7 +442,7 @@ fn run_login(
             let wrote =
                 crate::install::test_session_company_open(lowered, session, disabled, skipped_installs, after_refusal)?;
             session.commit_transaction();
-            let hits = session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+            let hits = session.take_kept_hit_bits();
             if let (Some(no_key), true) = (&no_key, wrote.raised) {
                 crate::login_start::no_key(&engine, no_key);
             }
@@ -919,7 +919,7 @@ fn run_codeunit_inner(
                 let watchdog = limit.map(|l| Watchdog::start_paused(session.stop_flag(), l, Vec::new(), None));
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
-                session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+                session.take_kept_hit_bits();
                 if let Err(why) = runner.before_on_run(session, obj) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -1013,7 +1013,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+                on_run_marks = session.take_kept_hit_bits();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1021,7 +1021,7 @@ fn run_codeunit_inner(
                 // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
                 session.store_mut().watch(Default::default());
                 crate::stopped_state::roll_back_refused_test(session, carried);
-                session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+                session.take_kept_hit_bits();
                 on_run_refused = Some(why);
             }
         }
@@ -1102,7 +1102,7 @@ fn run_codeunit_inner(
             let mut runner_refused: Option<String> = None;
             session.clear_fault_site();
             session.report_refusal_after_denial = refusal_after_denial(engine, lowered, &mut reach_index, object, r);
-            session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+            session.take_kept_hit_bits();
             session.take_tdd_reached();
             let mut began = false;
             let mut skipped = false;
@@ -1141,7 +1141,7 @@ fn run_codeunit_inner(
                             .store_mut()
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
-                        session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
+                        session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         al_builtins::assumptions::add_hit_bits(session.kept_table_marks());
                         assume_kept_bindings(&unfinished, &bound_before);

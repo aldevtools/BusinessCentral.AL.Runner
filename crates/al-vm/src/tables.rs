@@ -5,10 +5,10 @@
 //! the definition up. A record state is made without that look-up, so `Session::fresh_record` calls `Tables::mark` itself.
 //! A mark is never dropped while the data lives: the session keeps it for its later tests, and a `Baseline` made from its
 //! data (`Baseline::table_marks`) gives it to every session that starts from it.
-//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::keep_table_marks`.
+//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::take_kept_hit_bits`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, HitBits, assume, hit_bits, take_hits};
+use al_builtins::assumptions::{Assumption, HitBits, assume, hit_bits, take_hit_bits, take_hits};
 use al_data::TableDef;
 use std::sync::Arc;
 
@@ -63,19 +63,23 @@ impl Tables {
 }
 
 impl Session {
-    /// `marks` are what a part of the run marked, given back: the runner takes its marks between two parts only through this.
-    /// A record of an assumed table can stay in a global of
-    /// the codeunit or of a single instance, and a later read of its fields looks no definition up: the marks of such a table
-    /// stay for the later tests ([`Session::kept_table_marks`]) and move with the single instances.
-    pub fn keep_table_marks(&mut self, marks: HitBits) -> HitBits {
-        self.table_marks = self.table_marks | self.engine.tables.own(marks);
-        marks
+    /// The hits of the part of the run that ended ([`take_hit_bits`]), those of an assumed table kept: the runner takes its
+    /// marks between two parts only through this and [`Session::take_test_marks`]. A record of an assumed table can stay in
+    /// a global of the codeunit or of a single instance, and a later read of its fields looks no definition up: the marks of
+    /// such a table stay for the later tests ([`Session::kept_table_marks`]) and move with the single instances.
+    pub fn take_kept_hit_bits(&mut self) -> HitBits {
+        self.keep_table_marks();
+        take_hit_bits()
     }
 
     /// The marks of the test that ended ([`take_hits`]), those of an assumed table kept.
     pub fn take_test_marks(&mut self) -> Vec<Assumption> {
-        self.keep_table_marks(hit_bits());
+        self.keep_table_marks();
         take_hits()
+    }
+
+    fn keep_table_marks(&mut self) {
+        self.table_marks = self.table_marks_now();
     }
 
     /// The marks of every assumed table the session used so far: what its data rests on.
