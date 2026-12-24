@@ -146,12 +146,17 @@ impl PartControl {
                 && !self.host.borrow().editable_off)
     }
 
-    /// After OpenView the part is in view mode, so `Editable()` reads No without a rule, unless the host has no source
-    /// table and its part control reads as opened for edit: a CardPart on no row then needs no assumption here.
-    fn view_reads_no_already(&self) -> bool {
-        // Asked for a record field on no row only.
-        let shown_as_edit = !self.host_has_source && self.reads_as_edit_whatever_its_row(true, false);
-        self.host.borrow().test_open_view() && !shown_as_edit
+    /// Asked for a record field of a part in view mode: whether it reads `Editable()` No without any rule of this
+    /// module. So on a host with a source table. On one without: where the part control is not read as opened for edit,
+    /// and, under a false host group or page `Editable = false` (`edit_blocked`), only a part control without a property
+    /// or with an Editable expression (the control-property gate may refuse the others there).
+    fn view_reads_no_already(&self, edit_blocked: bool) -> bool {
+        let no_without_rule = if edit_blocked {
+            self.plain() || self.editable_expression
+        } else {
+            !self.reads_as_edit_whatever_its_row(true, false)
+        };
+        self.host_has_source || no_without_rule
     }
 
     /// The routes measured for a CardPart on no row linked by `const(..)` or behind a literal true: OpenEdit and OpenView
@@ -186,7 +191,21 @@ impl Session {
         if page_of(&self.engine(), st).controls[read].kind != ir::ControlKind::Field {
             return Ok(false);
         }
+        let record_field = matches!(
+            page_of(&self.engine(), st).controls[read].binding,
+            ir::Binding::Field(_)
+        );
+        // A record field of a part in view mode reads No without a rule (`view_reads_no_already`): no assumption there,
+        // a clean answer stays clean.
+        let in_view = editable && record_field && st.borrow().mode == PageMode::View;
         if editable && self.sourceless_says_editable_false(st) {
+            if in_view
+                && self
+                    .measured_host_part(st, true)
+                    .is_some_and(|pc| pc.view_reads_no_already(true))
+            {
+                return Ok(false);
+            }
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);
         }
@@ -194,6 +213,9 @@ impl Session {
             return Ok(false);
         };
         if self.host_group_says_false(&pc, editable)? {
+            if in_view && pc.view_reads_no_already(true) {
+                return Ok(false);
+            }
             let measured = matches!(pc.link, Link::None | Link::Field)
                 && (match editable {
                     true => matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledExpression),
@@ -204,10 +226,7 @@ impl Session {
                 return Ok(true);
             }
         }
-        let engine = self.engine();
-        let record_field = matches!(page_of(&engine, st).controls[read].binding, ir::Binding::Field(_));
         let card_part = !pc.list_part;
-        drop(engine);
         // A `const(..)` link too, behind no property or the literal true, and an unlinked part behind the literal true
         // (PartUnderGroupRowState.al `KPlain_*` `PlainCCstN`, `DPlain_NoHost_*` `PlainCCst`, `Ctl_Empty_*` `CCst`,
         // `CardTrue`, corpus PR 2588; PartFilterViewNoRow.al `LT PGF Row Tests`, both literal trues on every host, and
@@ -219,7 +238,7 @@ impl Session {
                 && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue)
                 && !pc.new_record
                 && pc.literal_true_route_measured()
-                && !pc.view_reads_no_already());
+                && !(in_view && pc.view_reads_no_already(false)));
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
             return Ok(true);

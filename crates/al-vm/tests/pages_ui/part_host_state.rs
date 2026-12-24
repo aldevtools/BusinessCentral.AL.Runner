@@ -377,20 +377,15 @@ fn a_host_without_a_source_table_that_says_editable_false_reads_its_parts_no() {
 }
 
 // With a source table (CardSrc_NoRow_OpenView `Lines NYNYNN`), with a source table and Editable = false (no cell), or on a
-// List host: as before.
+// List host: as before. Under a host group that says Editable = false, unmeasured const-linked and Editable-expression
+// part controls on a sourceless OpenView host keep the view answer No (review round 2 HIGH 1).
 #[test]
 fn other_hosts_opened_for_view_answer_as_before() {
     answers("SourceView", "NY", false);
     answers("SourceLockedView", "Y", false);
     answers("SourcelessListView", "N", false);
-}
-
-// Under a host group that says Editable = false, a const-linked and an Editable-expression part on a sourceless OpenView
-// host read No, as BC does (PartUnderGroupNeighbours.al LnkNS_OpenView `OffConst NYNNNYYNY`, `OffExpr`, corpus PR 2513).
-#[test]
-fn a_false_group_on_a_sourceless_view_host_reads_no() {
-    answers("SourcelessViewGroupConst", "N", true);
-    answers("SourcelessViewGroupExpr", "N", true);
+    answers("SourcelessViewGroupConst", "N", false);
+    answers("SourcelessViewGroupExpr", "N", false);
 }
 
 // An unmeasured group arm falls through to the CardPart-on-no-row rule (review round 2 HIGH 2).

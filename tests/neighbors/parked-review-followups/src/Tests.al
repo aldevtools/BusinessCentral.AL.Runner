@@ -1835,6 +1835,39 @@ codeunit 50790 "NHL Tests"
             Error('Served_View_Card_LinesEn_Record: LinesEn.Quantity.Editable() got %1, want Yes', Format(TP.LinesEn.Quantity.Editable()));
     end;
 
+    [Test]
+    procedure Keep_EdF_Doc_Record_OpenEdit()
+    var
+        TP: TestPage "NHL EdF Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        if TP.Lines.Quantity.Editable() then
+            Error('Keep_EdF_Doc_Record_OpenEdit: got Yes, want No');
+    end;
+
+    [Test]
+    procedure Keep_EdF_Card_CardRecord_OpenView()
+    var
+        TP: TestPage "NHL EdF Card";
+    begin
+        Init();
+        TP.OpenView();
+        if TP.CardP.Quantity.Editable() then
+            Error('Keep_EdF_Card_CardRecord_OpenView: got Yes, want No');
+    end;
+
+    [Test]
+    procedure Keep_View_Card_ConstOff_Record()
+    var
+        TP: TestPage "NHL Card";
+    begin
+        Init();
+        TP.OpenView();
+        if TP.Const1.Quantity.Editable() then
+            Error('Keep_View_Card_ConstOff_Record: got Yes, want No');
+    end;
+
     [PageHandler]
     procedure RoHandler(var TP: TestPage "NHL Ro Card")
     begin
