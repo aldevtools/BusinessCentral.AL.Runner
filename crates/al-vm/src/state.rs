@@ -1188,6 +1188,8 @@ pub(crate) enum ColumnError {
     None,
     /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
     Wrapped,
+    /// [`ColumnError::Wrapped`], where the failing expression is a format expression of the column, not its source.
+    WrappedFormat,
     /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
     Unwrapped,
 }

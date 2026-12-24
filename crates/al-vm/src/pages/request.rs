@@ -577,7 +577,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
-        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, ("Xml", true))?;
+        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, true)?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
         let parameters = self.save_as_xml_parameters();
@@ -653,7 +653,7 @@ impl Session {
         }
         let once = self.layout_evaluates_once(placeholder.as_ref(), &schema);
         let twice = crate::reports::format_evaluated_twice(true, false, once);
-        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, (format, twice))?;
+        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, twice)?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
         drop(written);
@@ -665,7 +665,7 @@ impl Session {
     }
 
     /// Runs the report of the open request page there and then, with the page's values: the part of `SaveAsXml`,
-    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `format` is the save's, `twice` its row of the
+    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `twice` is the save's row of the
     /// save route table (`reports::format_evaluated_twice`).
     fn request_page_report_run(
         &mut self,
@@ -673,7 +673,7 @@ impl Session {
         object: usize,
         inst: &Inst,
         schema: &crate::reports::Schema,
-        (format, twice): (&str, bool),
+        twice: bool,
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();

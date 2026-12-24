@@ -28,7 +28,7 @@
 //!   an extension that adds a trigger or columns), `DefaultLayout = RDLC` without a file, a processing-only report and the format
 //!   Html get an error before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly), which is the save
 //!   table's and not this file's.
-//! - A request page save: the layout sets of [`Session::request_page_save_error`].
+//! - A request page save: a failing format expression only ([`Session::request_page_save_error`]); a failing source is refused.
 //! - Not measured, so refused: a real Word or Excel layout in any other format than Xml, a successful RDLC render, an extension
 //!   with a layout of another kind or several extensions, a layout selection row or a stored layout, the company build, an
 //!   allow-listed report, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
@@ -184,11 +184,12 @@ impl Session {
         matches!(default_kind, "word" | "custom")
     }
 
-    /// An error that leaves the run of a request page save: a column's source or format expression error that the cells measure
-    /// (the layouts of the request page cells) leaves the handler as it is; every other one is [`Session::page_save_error`]'s.
+    /// An error that leaves the run of a request page save: the error of a column's format expression leaves the handler as
+    /// it is; every other one is [`Session::page_save_error`]'s. That refuses the error of a column's source: BC raises it
+    /// only after the handler has ended, and the runner runs the report at the save call (issue ISSUE).
     pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema) -> Signal {
         let wrapped =
-            std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped && e.code == "ReportSourceExpression";
+            std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat && e.code == "ReportSourceExpression";
         // Without an extension every layout set is measured (`Session::column_session`).
         if !(wrapped && self.column_session(schema)) {
             return self.page_save_error(e);
@@ -222,7 +223,11 @@ impl Session {
                 Ok(_) => {}
                 Err(Signal::Error(e)) => {
                     assume(Assumption::ReportColumnFormatProcedure);
-                    return Err(self.column_source_error(c, name, true, e));
+                    let signal = self.column_source_error(c, name, true, e);
+                    if self.report.column_error == ColumnError::Wrapped {
+                        self.report.column_error = ColumnError::WrappedFormat;
+                    }
+                    return Err(signal);
                 }
                 Err(other) => return Err(other),
             }
@@ -316,7 +321,7 @@ impl Session {
     pub(super) fn save_column_error(&mut self, e: Box<AlError>, schema: &Schema, call: &FailedSave) -> ColumnSave {
         let kind = std::mem::take(&mut self.report.column_error);
         let left = match kind {
-            ColumnError::Wrapped => e.code == "ReportSourceExpression",
+            ColumnError::Wrapped | ColumnError::WrappedFormat => e.code == "ReportSourceExpression",
             ColumnError::Unwrapped => argument_operator_error_code(&e.code),
             ColumnError::None => false,
         };
@@ -324,7 +329,7 @@ impl Session {
             return ColumnSave::Other(e);
         }
         let served = match kind {
-            ColumnError::Wrapped => match self.column_cell_served(schema, call) {
+            ColumnError::Wrapped | ColumnError::WrappedFormat => match self.column_cell_served(schema, call) {
                 Ok(served) => served,
                 Err(signal) => return ColumnSave::Answer(Err(signal)),
             },
