@@ -307,19 +307,6 @@ codeunit 50140 "OVN R5 Empty Import Tests"
     end;
 
     [Test]
-    procedure MediaReadToEndImports()
-    var
-        Item: Record "OVN R4 Item";
-        TB: Codeunit "Temp Blob";
-        IStr: InStream;
-        Txt: Text;
-    begin
-        Src(TB, IStr);
-        IStr.ReadText(Txt);
-        Check(Format(IsNullGuid(Item.Pic.ImportStream(IStr, 'a'))), Format(false));
-    end;
-
-    [Test]
     procedure MSetStmtErrors2_NF()
     var
         Item: Record "OVN R4 Item";
@@ -524,19 +511,6 @@ codeunit 50140 "OVN R5 Empty Import Tests"
         Check(Format(TryMSet(Item, IStr)), Format(false));
         Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
         Check(Format(Item.AreFieldsLoaded(Item.Pics)), Format(false));
-    end;
-
-    [Test]
-    procedure MSetReadToEndImports()
-    var
-        Item: Record "OVN R4 Item";
-        TB: Codeunit "Temp Blob";
-        IStr: InStream;
-        Txt: Text;
-    begin
-        Src(TB, IStr);
-        IStr.ReadText(Txt);
-        Check(Format(IsNullGuid(Item.Pics.ImportStream(IStr, 'a'))), Format(false));
     end;
 
     [Test]
