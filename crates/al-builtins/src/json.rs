@@ -200,8 +200,8 @@ fn is_ancestor_or_self(maybe_ancestor: &Handle, h: &Handle) -> bool {
 
 /// The handle to store when `child` is added to `container`: the child itself when it is free, a deep copy when it already
 /// belongs to a tree (or would form a cycle). A variable on the child is then on the member; a JsonValue set to another
-/// value afterwards takes a node of its own and leaves the container as it was (corpus:"PA Json Contracts"/
-/// ValueTypes_DurationTimeDateTime; `var::repoint`).
+/// value afterwards takes a node of its own and leaves the container as it was (`var::repoint`;
+/// corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime).
 fn attachable(container: &Handle, child: Handle) -> Handle {
     if parent_of(&child).is_some() || is_ancestor_or_self(&child, container) {
         deep_clone(&child)
