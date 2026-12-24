@@ -1,6 +1,9 @@
 //! Why a part of a host reads again after a host control's validate (runner issues 11038, 11049, 10340): the one owner.
-//! Two reasons: the validate wrote rows of the table a part shows (`reload_parts_after_host_validate_writes`), and the
-//! host's refresh applies the part's link again (`relink_parts_after_validate`; how is `part_kept_view.rs`). Measured by the
+//! Four reasons. (1) The validate wrote rows of the table a part shows (`reload_parts_after_host_validate_writes`). (2) The
+//! host's refresh applies the part's link again (`relink_parts_after_validate`; how is `part_kept_view.rs`). (3) The validate
+//! turned the part's Visible expression from false to true (`read_parts_turned_visible`). (4) The part's procedure ran the
+//! part's `CurrPage.Update` (`read_parts_that_asked_update`). 3 and 4 are assumption `host-validate-part-reads`
+//! (corpus-pr2705:"LT PRV Part Reads Again Tests"). 1 and 2 were measured by the
 //! probe branches probe-part-reload-r1 (corpus PR 2430, host with one part, 203 cells) and p1220-probe-part-reload (no pull
 //! request), served under assumption `host-validate-writes-part-rows` until they are pinned.
 //!
@@ -603,9 +606,9 @@ impl Session {
         Ok(out)
     }
 
-    /// Reason 1: a part whose Visible expression the validate turned from false to true reads its rows from the row it stands
+    /// Reason 3: a part whose Visible expression the validate turned from false to true reads its rows from the row it stands
     /// on, under the view it held before the validate: a filter the code set on Rec without an Update is gone
-    /// (corpus-prNNNN:"LT PRV Part Reads Again Tests"/Full_4RowsHidden_VF, Full_4RowsHidden_X_V).
+    /// (corpus-pr2705:"LT PRV Part Reads Again Tests"/Full_4RowsHidden_VF, Full_4RowsHidden_X_V).
     pub(super) fn read_parts_turned_visible(&mut self, host: &St, start: &ValidateStart) -> Result<(), Signal> {
         if start.hidden.is_empty() {
             return Ok(());
@@ -626,7 +629,7 @@ impl Session {
         Ok(())
     }
 
-    /// Reason 2: a part that asked its own `CurrPage.Update` in the validate (`part_updates`) reads its rows from the row it
+    /// Reason 4: a part that asked its own `CurrPage.Update` in the validate (`part_updates`) reads its rows from the row it
     /// stands on, under the filters its Rec holds; also a part that stays hidden. A part on no row is asked `=><`.
     pub(super) fn read_parts_that_asked_update(
         &mut self,
@@ -657,10 +660,11 @@ impl Session {
         Ok(())
     }
 
-    /// The parts the cells of reasons 1 and 2 measure: an open ListPart over a stored table, with OnAfterGetRecord and
+    /// The parts the cells of reasons 3 and 4 measure: an open ListPart over a stored table, with OnAfterGetRecord and
     /// OnAfterGetCurrRecord and both or none of OnFindRecord and OnNextRecord, no part of its own, no Provider link, no extension,
     /// no subscriber and no unsaved edit; its host is a top-level ListPlus, Card or Document in edit mode that stands on a stored
-    /// row. The part itself may stand on a row or on none.
+    /// row. The part itself may stand on a row, on none, or on the untouched new line of an empty part (not under a modal host).
+    /// A view in another key than the primary key needs OnFindRecord.
     fn reads_whole_view(&mut self, host: &St, control: usize, part: &St) -> Result<bool, Signal> {
         let engine = self.engine();
         let page = page_of(&engine, part);
