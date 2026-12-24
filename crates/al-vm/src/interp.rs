@@ -2268,11 +2268,7 @@ impl Session {
             ir::Place::ExtGlobal(e, i) => {
                 let ext = self.sibling_instance(f, *e)?;
                 self.alias_access_of(&ext, *i, f)?;
-                match how {
-                    Store::CallBack { may_write, .. } => self.note_ext_write_back(&ext, *i, &v, may_write),
-                    Store::Builtin(_) | Store::HandedBack => self.note_ext_write_back(&ext, *i, &v, true),
-                    _ => self.note_ext_write(&ext, *i),
-                }
+                self.note_ext_store(&ext, *i, &v, how);
                 let mut b = ext.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,

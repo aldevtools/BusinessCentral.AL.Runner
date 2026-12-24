@@ -1,5 +1,6 @@
 //! Which variables of a report and of its extensions were written before the run: those keep their value over the stored
 //! request page values (`pages/open/values.rs`).
+use crate::var_option::Store;
 use crate::{Session, Signal};
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
@@ -99,6 +100,15 @@ impl Session {
     pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
         if !self.report.ext_writes.is_empty() {
             self.note_ext_write_slow(inst, g, Some((v, may_write)));
+        }
+    }
+
+    /// The note for a store `how` that puts `v` into global `g` of `inst`.
+    pub(crate) fn note_ext_store(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, how: Store) {
+        match how {
+            Store::CallBack { may_write, .. } => self.note_ext_write_back(inst, g, v, may_write),
+            Store::Builtin(_) | Store::HandedBack => self.note_ext_write_back(inst, g, v, true),
+            _ => self.note_ext_write(inst, g),
         }
     }
 
