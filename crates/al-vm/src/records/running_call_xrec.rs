@@ -7,10 +7,9 @@
 //! - the xRec a nested field OnValidate trigger has after its own Rename (`Session::rename_in_nested_trigger`);
 //! - the view of an xRec (`XrecView`).
 
-use super::nested_validate::{Touch, ValidateSite};
+
 use crate::Session;
 use crate::records::Rec;
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
 use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
