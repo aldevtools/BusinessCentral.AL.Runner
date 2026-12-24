@@ -348,8 +348,8 @@ impl Session {
             };
         let measured_record = plain_record || (no_record && uncatchable);
         let notes = std::mem::take(&mut self.background_notes);
-        let measured_error = measured_error
-            || (notes.guarded_run_stopped && e.message == crate::transactions::TRANSACTION_STOPPED);
+        let measured_error =
+            measured_error || (notes.guarded_run_stopped && e.message == crate::transactions::TRANSACTION_STOPPED);
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
