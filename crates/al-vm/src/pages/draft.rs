@@ -2,10 +2,12 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
+use super::new_row_focus::TypedRow;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value_codec;
 
 /// The page's own Modify of a stored row in `Session::save_row_outcome`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +21,7 @@ pub(super) struct PageModify {
 /// The refusal of a changed row that is no longer stored under its key.
 pub(super) const CHANGED_ROW_GONE: &str =
     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)";
+const ROW_CHANGED_UNDER_PAGE: &str = "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)";
 
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
@@ -65,9 +68,17 @@ impl Session {
         Ok(true)
     }
 
+    /// `New()` on an open page: what is unsaved above the page is stored first, then the page starts the new record.
+    pub(super) fn new_action(&mut self, st: &St) -> Result<Value, Signal> {
+        self.note_typed_card_under_provider_new(st);
+        self.save_unsaved_host_first(st)?;
+        self.insert_untouched_new_host(st)?;
+        self.new_record(st)
+    }
+
     /// `TestPage.New()` (corpus:"Test Page Insert Allowed Tests"/New_OnInsertAllowedFalsePage_IsDenied,
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
-    pub(super) fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
+    fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -473,6 +484,11 @@ impl Session {
                 .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
     }
 
+    /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
+    pub(super) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| value_codec::same_stored(x, y))
+    }
+
     /// `same_values`, where a Blob of `rec` that no stream wrote since it was read counts as unchanged.
     pub(super) fn same_but_unwritten_blobs(rec: &[Value], xrec: &[Value]) -> bool {
         rec.len() == xrec.len()
@@ -493,6 +509,14 @@ impl Session {
             Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
             _ => None,
         })
+    }
+
+    /// Whether the table holds `rec`'s row with exactly the values `rec` holds.
+    pub(super) fn row_stored_unchanged(&mut self, rec: &Rec) -> Result<bool, Signal> {
+        let fields = rec.borrow().fields.clone();
+        Ok(self
+            .stored_row(rec)?
+            .is_some_and(|stored| Self::same_values(&stored, &fields)))
     }
 
     /// A new record on the page: xRec stays on the row the cursor was on, Rec starts from the table's
@@ -581,6 +605,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);
+        let takes_focus = keep_focus && self.new_row_takes_focus(st);
         Self::failed_step_starts_draft(st);
         {
             let mut s = st.borrow_mut();
@@ -590,12 +615,18 @@ impl Session {
                 Cursor::Row
             };
             s.draft = true;
+            s.left_opened_shape = true;
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
+                s.focus_in_row = true;
+            } else if takes_focus {
+                // On a page that shows one row, the focused control stands in the new row (`new_row_focus.rs`).
+                s.new_row_focus_was = Some(s.focus);
+                s.focus = s.focus.or(first);
                 s.focus_in_row = true;
             } else {
                 // Focus stays on the control of the row the cursor left
@@ -703,6 +734,15 @@ impl Session {
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
             return Ok(None);
         }
+        // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
+        if self.part_takes_no_line(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
+            let mut s = st.borrow_mut();
+            s.cursor = Cursor::None;
+            s.draft = false;
+            s.dirty = false;
+            return Ok(None);
+        }
         if draft {
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
@@ -711,8 +751,10 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        let set_value_held =
-            std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().running_action.is_some();
+        // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
+        // 2610 "NSI Tests"/*_NameBlank_PartValue).
+        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
+            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);
@@ -792,6 +834,12 @@ impl Session {
             }
             return unsupported("a page saves an edit after an OnModifyRecordEvent subscriber vetoed one (not pinned)");
         }
+        let written = st.borrow().row_written_under_page.clone();
+        if let Some(key) = written {
+            if Self::same_key(&key, &self.row_key(&rec)?) {
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
+            }
+        }
         if !self.page_event(st, "onmodifyrecordevent", Some(true), None)? {
             st.borrow_mut().modify_vetoed = Some(rec.borrow().fields.to_vec());
             return Ok(None);
@@ -808,9 +856,7 @@ impl Session {
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {
             if e.code == "DB:RecordChanged" {
-                return unsupported(
-                    "a page saves a row that code changed after the page read it (whether the client reads the row again first is not pinned)",
-                );
+                return unsupported(ROW_CHANGED_UNDER_PAGE);
             }
             // A changed row that is no longer stored (an asserterror rolled its insert back, code deleted it): real BC closes a
             // list in that state without an error (corpus:"LT BE Enum SetValue Tests"/QZ_NotBlankEnum_SetValueBlank_List

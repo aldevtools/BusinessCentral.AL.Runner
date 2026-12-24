@@ -2944,11 +2944,11 @@ impl Session {
                     self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
                 }
                 // The filtered list then stands on its blank line: the fields read the filter values, a value typed there is
-                // inserted at Close with the first Line No. of AutoSplitKey (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `shown-after-action` T1/B1/0:,
-                // `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
+                // inserted at Close with the first Line No. of AutoSplitKey (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `shown-after-action` T1/B1/0:, `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
                 if filtered {
                     let mut s = st.borrow_mut();
                     (s.placeholder_line, s.split_burned, s.cursor, s.draft) = (true, false, Cursor::NewLine, true);
+                    s.left_opened_shape = true;
                     (s.typed_before_key, s.lower_key, s.split_starts_low) = (false, None, true);
                     drop(s);
                     self.failed_step_arrives_on_new_line(st)?;

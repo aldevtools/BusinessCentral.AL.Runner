@@ -1790,10 +1790,17 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
     s.draft_from_new = false;
+    s.left_opened_shape = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.held_lines = None;
     s.draft_start = None;
     s.part_accessed = false;
+    s.before_new = Default::default();
+    s.new_row_focus_was = None;
+    s.typed_new_row = Default::default();
+    s.typed_new_control = None;
+    s.typed_row_inserted_on_main = false;
+    s.served_unsaved = false;
     s.host_write_served = false;
     s.part_pass = Default::default();
     s.new_host_part_rows = false;

@@ -1214,6 +1214,8 @@ impl Session {
         if let Some(prev) = before {
             self.set_xrec_fields(st, prev);
         }
+        // The page has read the row it arrives on: a write under the page before this is no longer under it.
+        Self::drop_row_written_under_page(st);
         let r = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
         self.set_xrec(st);
         r?;
@@ -1232,6 +1234,9 @@ impl Session {
         }
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
+        }
+        if self.provider_keeps_no_row(st, how)? {
+            return Ok(Value::Boolean(false));
         }
         if let Some(moved) = self.move_without_link(st, how)? {
             return Ok(Value::Boolean(moved));
@@ -2037,6 +2042,9 @@ impl Session {
                     "TestInvalidNumberOfKeyFieldValues",
                 ));
             }
+        }
+        if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
+            return self.go_to_key_miss(st, result_used);
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         let want = self.wanted_key(st, key)?;
