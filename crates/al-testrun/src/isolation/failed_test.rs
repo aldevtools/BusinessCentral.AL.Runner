@@ -117,7 +117,7 @@ pub fn noting_body<V>(
     sequences.autocommit_inserts &= autocommit || session.sequences_inserted_since(&before).is_empty();
     sequences.body = Some(Body {
         autocommit,
-        raised: matches!(out, Err(Signal::Error(_))),
+        raised: out.as_ref().is_err_and(|e| e.raised().is_some()),
         access: (access, session.data_access()),
     });
     out

@@ -188,7 +188,6 @@
 98064 Cell9_HandlerWrote_Content
 98064 CellD_HandlerSetNothing
 98064 HandlerAddedResponseHeader
-98064 HandlerReadsItsOwnResponse
 98084 UsLogo_GuidedExperienceIcon_Jpeg16x8_AppH
 98084 UsLogo_GuidedExperienceIcon_Jpeg400x300_AppJ
 98084 UsLogo_GuidedExperienceIcon_Jpeg535x534_AppG
