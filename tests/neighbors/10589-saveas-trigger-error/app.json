@@ -1,0 +1,15 @@
+{
+  "id": "4b7c1e90-1589-4d2a-9a51-0d3f6b8a2c42",
+  "name": "Neighbors SaveAs trigger error",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 77200,
+      "to": 77239
+    }
+  ]
+}
