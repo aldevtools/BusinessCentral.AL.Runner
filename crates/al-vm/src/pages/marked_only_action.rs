@@ -177,7 +177,7 @@ impl Session {
     /// `Cell_save_MoveChangeUpdateOff`). On the row shown, SaveRecord after MarkedOnly(true) saves, and the list keeps every row
     /// (`Cell_save_StayChangeSave`): that refresh is not built, so the later calls keep their refusal.
     pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<bool, Signal> {
-        if !(st.borrow().running_action.is_some() && Self::on_view_row(st)) {
+        if !(self.has_source(st) && st.borrow().running_action.is_some() && Self::on_view_row(st)) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
