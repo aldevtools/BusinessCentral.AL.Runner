@@ -372,7 +372,7 @@ fn adds_columns_only(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, false, |x| !x.adds.is_empty())
 }
 
-/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, data item, label or `modify`.
+/// Whether the reportextension adds columns and an OnPreReport, and no OnPostReport, OnPreRendering, data item, label or `modify`.
 fn adds_columns_and_on_pre_report(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, true, |x| !x.adds.is_empty())
 }
@@ -382,7 +382,7 @@ fn adds_nothing_to_the_run(program: &al_ir::Program, ext: usize) -> bool {
     extension_shape(program, ext, false, |x| x.adds.is_empty())
 }
 
-/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, data item, label or `modify`, and `adds`
+/// The reportextension has an OnPreReport exactly when `on_pre`, no OnPostReport, OnPreRendering, data item, label or `modify`, and `adds`
 /// holds for its `add(Item)` blocks.
 fn extension_shape(
     program: &al_ir::Program,
@@ -393,6 +393,7 @@ fn extension_shape(
     program.objects[ext].report_ext.as_ref().is_some_and(|x| {
         x.on_pre.is_some() == on_pre
             && x.on_post.is_none()
+            && x.on_pre_rendering.is_none()
             && x.modifies.is_empty()
             && x.added.is_empty()
             && x.labels.is_empty()

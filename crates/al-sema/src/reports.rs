@@ -863,8 +863,15 @@ pub fn changes_a_run(ext: &ast::Object) -> bool {
         || ext.sections().any(|s| !s.name().eq_ignore_ascii_case("requestpage"))
 }
 
+/// Whether `OnPreRendering` triggers are all that reportextension `ext` changes a run with (procedures run only when called).
+pub(crate) fn changes_only_pre_rendering(ext: &ast::Object) -> bool {
+    ext.sections().next().is_none()
+        && ext.triggers().next().is_some()
+        && ext.triggers().all(|t| t.name().eq_ignore_ascii_case("OnPreRendering"))
+}
+
 /// Walks reportextension `obj`. Only what the corpus pins is understood
-/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`,
+/// (corpus:"RXT Report Extension Tests"): `OnPreReport` and `OnPostReport`, `OnPreRendering`,
 /// `modify(Item)` with its two triggers, `add(Item)` of columns, and `addfirst`, `addlast`, `addbefore` and
 /// `addafter` of data items.
 pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
@@ -886,7 +893,7 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
     }
     for t in obj.triggers() {
         let n = t.name().to_ascii_lowercase();
-        if !["onprereport", "onpostreport"].contains(&n.as_str()) {
+        if !["onprereport", "onpostreport", "onprerendering"].contains(&n.as_str()) {
             out.reasons
                 .push(format!("reportextension trigger {n} is not supported yet"));
         }
@@ -1833,6 +1840,15 @@ fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> b
         })
 }
 
+/// The table of the data item an extension's `add(Item)` names.
+fn target_table(base_items: &[ir::ReportItem], item: ir::ItemAnchor) -> Option<usize> {
+    match item {
+        ir::ItemAnchor::Base(i) => base_items[i].table,
+        ir::ItemAnchor::Foreign(item) => item.table,
+        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
+    }
+}
+
 /// The IR of the reportextension `cx.oi`, and why it cannot run if it cannot.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>) {
     let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
@@ -2060,14 +2076,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
         match target_index(name) {
             Some(item) => adds.push(ir::ReportExtAdd {
                 item,
-                columns: o.columns(
-                    sec,
-                    match item {
-                        ir::ItemAnchor::Base(i) => cx.base_items[i].table,
-                        ir::ItemAnchor::Foreign(item) => item.table,
-                        ir::ItemAnchor::Added(_) => unreachable!("the target names a base or dependency item"),
-                    },
-                ),
+                columns: o.columns(sec, target_table(cx.base_items, item)),
             }),
             None => reasons.push(format!("add({name}): the report has no such data item")),
         }
@@ -2077,6 +2086,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             base: cx.base,
             on_pre: object_trigger(&o, obj, "OnPreReport"),
             on_post: object_trigger(&o, obj, "OnPostReport"),
+            on_pre_rendering: object_trigger(&o, obj, "OnPreRendering"),
             aliases,
             modifies,
             added,
