@@ -43,8 +43,8 @@ use std::collections::HashMap;
 use std::rc::Weak;
 use worker::WorkerReads;
 
-/// One table's group 1 filters. An entry stays when a variable that did not hold the set takes its last filter back: one
-/// that still holds an old filter reads the set, not its own ([`Session::forms_read`]).
+/// One table's group 1 filters. An entry stays when its last filter is taken back: a variable that still holds an old
+/// filter reads the set, not its own ([`Session::forms_read`]).
 struct Entry {
     /// The filters, as text to compare ([`group1_signature`]).
     signature: String,
@@ -64,8 +64,6 @@ struct Entry {
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
     made_in: MadeIn,
-    /// CopyFilters on a variable that did not hold the set took it from one that did ([`Session::note_copy_of_set`]).
-    copied: bool,
 }
 
 /// Where a set was made, which decides what the end of an app's install session does to it
@@ -92,7 +90,6 @@ struct ImagedEntry<F> {
     worker: WorkerReads,
     by_rule: bool,
     made_in: MadeIn,
-    copied: bool,
 }
 
 impl<F> ImagedEntries<F> {
@@ -102,7 +99,7 @@ impl<F> ImagedEntries<F> {
         for (t, e) in &self.0 {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, setter, worker) = (e.signature.clone(), e.setter, e.worker);
-            let (by_rule, made_in, copied) = (e.by_rule, e.made_in, e.copied);
+            let (by_rule, made_in) = (e.by_rule, e.made_in);
             out.push((
                 *t,
                 ImagedEntry {
@@ -112,7 +109,6 @@ impl<F> ImagedEntries<F> {
                     worker,
                     by_rule,
                     made_in,
-                    copied,
                 },
             ));
         }
@@ -169,6 +165,13 @@ pub(crate) struct Group1Filters {
     worker_parked: Option<Vec<u32>>,
     /// A record reads with group 1 filters another record set (`Session::with_group1`), not its own.
     sharing: bool,
+}
+
+impl Entry {
+    /// Emptied by the variables that held it: every variable without an old filter reads as with no entry.
+    fn idle(&self) -> bool {
+        self.signature.is_empty() && !self.by_rule
+    }
 }
 
 impl Group1Filters {
@@ -231,7 +234,6 @@ impl Group1Filters {
                         setter: e.setter,
                         worker: e.worker,
                         by_rule: e.by_rule,
-                        copied: e.copied,
                         made_in: e.made_in,
                     },
                 )
@@ -257,7 +259,6 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     by_rule: e.by_rule,
-                    copied: e.copied,
                     made_in: e.made_in,
                 };
                 (*t, entry)
@@ -294,7 +295,8 @@ impl Group1Filters {
         self.worker_kept_aside.clear();
         let worker = std::mem::replace(&mut self.filters, parked);
         let filtered = std::mem::take(&mut self.worker_filtered);
-        for table in worker.by_table.into_keys().chain(filtered) {
+        let worker = worker.by_table.into_iter().filter(|(_, e)| !e.idle());
+        for table in worker.map(|(t, _)| t).chain(filtered) {
             if !self.worker_ended.contains(&table) {
                 self.worker_ended.push(table);
             }
@@ -367,16 +369,9 @@ impl Session {
             _ => own.cloned().collect(),
         };
         let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
-        let copied = old.is_some_and(|e| e.copied);
-        // No cell reads the copy after this take-back, and the runner refused the CopyFilters before (issue 10646).
-        if filters.is_empty() && copied && matches!(set, Group1Set::Holder) {
-            return unsupported(
-                "taking the filter in filter group 1 (the global group) back after CopyFilters copied it to another \
-                 record (not pinned)",
-            );
-        }
-        if filters.is_empty() && (old.is_none() || matches!(set, Group1Set::Holder) && !by_rule) {
-            self.global_group1.filters.by_table.remove(&table);
+        // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
+        // included, reads it and not its own (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
+        if filters.is_empty() && old.is_none() {
             return Ok(());
         }
         let setter = VarKind::of(by_record, rec.borrow().temporary);
@@ -399,18 +394,9 @@ impl Session {
             temporary_not_at_clears,
             by_rule,
             made_in,
-            copied,
         };
         self.global_group1.filters.by_table.insert(table, entry);
         Ok(())
-    }
-
-    /// A CopyFilters that reads the set through [`Self::group1_use`] copies it where `args` hold the record that has it.
-    pub(crate) fn note_copy_of_set(&mut self, table: u32, args: &[Value]) {
-        if let (Some(e), Some(Value::Record(src))) = (self.global_group1.filters.by_table.get_mut(&table), args.first())
-        {
-            e.copied |= !e.signature.is_empty() && group1_signature(&src.borrow()) == e.signature;
-        }
     }
 
     /// The routine whose body runs now is one of the two whose sets corpus:"LT G1S Install Session Tests" measured, in the
@@ -446,7 +432,6 @@ impl Session {
                 worker: WorkerReads::None,
                 by_rule: true,
                 made_in: MadeIn::Session,
-                copied: false,
             };
             true
         });
@@ -458,6 +443,12 @@ impl Filters {
     /// (`single_track.rs`): what this codeunit reads of them runs through the assumption.
     pub(crate) fn continue_from(&mut self, earlier: Filters) {
         for (table, mut e) in earlier.by_table {
+            // An emptied set no assumption made only matters to a variable that still holds an old filter: it never
+            // replaces this login's set, and marks no call.
+            if e.idle() {
+                self.by_table.entry(table).or_insert(e);
+                continue;
+            }
             let same = (self.by_table.get(&table)).is_some_and(|own| own.signature == e.signature && !own.by_rule);
             e.by_rule |= !same;
             self.by_table.insert(table, e);
@@ -648,10 +639,8 @@ pub(crate) enum Group1Use {
 /// How a SetFilter or SetRange in filter group 1 changes the session's entry ([`Session::set_global_group_filter`]).
 #[derive(Clone, Copy)]
 enum Group1Set {
-    /// A record that holds the set changes it (corpus:"LT P145 Page Run View"). When it takes the set back, the entry goes:
-    /// a copy that still holds the old filters reads its own.
-    Holder,
-    /// The set becomes the record's own group 1 filters. A database record with no set for its table; or a record that
+    /// The set becomes the record's own group 1 filters. A record that holds the set changes it (corpus:"LT P145 Page Run
+    /// View"); a database record with no set for its table; or a record that
     /// holds no group 1 filter takes back the set's one filter
     /// (FilterGroupOtherVariable.al:197-204 `ClearGroup1In3` at :748, `ClearGroup1In4` at :793; then a fresh variable reads
     /// every row, :762 and :797, and an empty group 1, :763).
@@ -728,7 +717,7 @@ impl Session {
             Some(e) if own == e.signature && own.is_empty() => starts_set(),
             Some(e) if own == e.signature => {
                 if !temporary || set_range && args.len() == 1 {
-                    return Ok(Group1Set::Holder);
+                    return Ok(Group1Set::Setter);
                 }
                 false
             }

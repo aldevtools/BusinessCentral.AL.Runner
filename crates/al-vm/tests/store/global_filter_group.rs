@@ -252,24 +252,36 @@ fn the_end_of_an_install_session_ends_only_the_sets_made_in_one() {
     }
 }
 
-// The holder took its own set back: the table has no set, and a copy that kept the old filter reads its own, clean.
+// The holder took its own set back: a copy that kept the old filter reads the table's empty set, also one CopyFilters made
+// (assumption `group-one-filter-forms-other-variable`, the stale-copy cells on a local Business Central). A record that never
+// held the filter stays clean.
 #[test]
-fn a_copy_that_kept_the_filter_after_the_holder_took_it_back_reads_its_own() {
-    let mut b = Built::from_source(SRC);
-    b.run_in("C", "Seed").unwrap();
-    al_builtins::assumptions::clear_hits();
-    assert_eq!(int(b.run_in("C", "CopyAfterHolderTookItBack")), 1);
-    let hits = al_builtins::assumptions::take_hits();
-    assert!(hits.is_empty(), "{hits:?}");
+fn a_copy_that_kept_the_filter_after_the_holder_took_it_back_reads_the_empty_set() {
+    for copy in ["CopyAfterHolderTookItBack", "CopyFiltersThenHolderTakesBack"] {
+        let mut b = Built::from_source(SRC);
+        b.run_in("C", "Seed").unwrap();
+        al_builtins::assumptions::clear_hits();
+        assert_eq!(int(b.run_in("C", copy)), 6, "{copy}");
+        let hits = al_builtins::assumptions::take_hits();
+        assert!(!hits.is_empty(), "{copy}");
+        assert_eq!(int(b.run_in("C", "CountFresh")), 6, "{copy}");
+        let hits = al_builtins::assumptions::take_hits();
+        assert!(hits.is_empty(), "{copy}: {hits:?}");
+    }
 }
 
-// No cell reads the copy a CopyFilters made after the holder took the set back: main refuses the program, and so does this.
+// An emptied set handed to the next test codeunit's session marks no call there.
 #[test]
-fn the_holder_s_take_back_after_copy_filters_is_refused() {
+fn an_emptied_set_moved_to_the_next_session_stays_clean() {
     let mut b = Built::from_source(SRC);
     b.run_in("C", "Seed").unwrap();
-    let r = b.run_in("C", "CopyFiltersThenHolderTakesBack");
-    assert!(unsupported(r).contains("after CopyFilters"));
+    b.run_in("C", "SetAndClearGlobal").unwrap();
+    let moved = b.session.take_single_instances();
+    b.session.adopt_single_instances(moved);
+    al_builtins::assumptions::clear_hits();
+    assert_eq!(int(b.run_in("C", "CountFresh")), 6);
+    let hits = al_builtins::assumptions::take_hits();
+    assert!(hits.is_empty(), "{hits:?}");
 }
 
 #[test]
