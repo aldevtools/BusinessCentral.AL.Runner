@@ -189,6 +189,138 @@ codeunit 50110 "NB AC Served"
     end;
 
     [Test]
+    procedure GetRoot_RootRemoved()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        XmlDocument.ReadFrom('<r/>', Doc);
+        Doc.GetRoot(Root);
+        Root.Remove();
+        asserterror Doc.GetRoot := Root;
+        Assert.Same('The XML node is not set.', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure GetRoot_DocumentWithOnlyAComment()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlComment.Create('c'));
+        asserterror Doc.GetRoot := Root;
+        Assert.Same('The XML node is not set.', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure GetRoot_DocumentWithOnlyADeclaration()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', 'yes'));
+        asserterror Doc.GetRoot(Root);
+        Assert.Same('The XML node is not set.', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure RecGet_PageAction()
+    var
+        Card: TestPage "NB AC Own Rec Card";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(3);
+        Card.RecGet.Invoke();
+        Assert.Same('row2', Card.Txt.Value());
+    end;
+
+    [Test]
+    procedure RecFindSet_PageAction()
+    var
+        Card: TestPage "NB AC Own Rec Card";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(3);
+        Card.RecFindSet.Invoke();
+        Assert.Same('row1', Card.Txt.Value());
+    end;
+
+    [Test]
+    procedure XRecGet_PageAction()
+    var
+        Card: TestPage "NB AC Own Rec Card";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(3);
+        Card.XRecGet.Invoke();
+        Assert.Same('row2', Card.Seen.Value());
+    end;
+
+    [Test]
+    procedure RunRec_PageAction()
+    var
+        Card: TestPage "NB AC Own Rec Card";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(3);
+        Card.RunRec.Invoke();
+        Assert.Same('ran 3', Card.Seen.Value());
+    end;
+
+    [Test]
+    procedure RecGet_TableProcedure()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.GetOwn(2);
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure RecFindSet_TableProcedure()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.FindSetOwn();
+        Assert.Same('row1', Row.Txt);
+    end;
+
+    [Test]
+    procedure RecGet_OnRun()
+    var
+        Row: Record "NB AC Row";
+        Runner: Codeunit "NB AC Own Get Runner";
+    begin
+        Seed();
+        Row.Get(3);
+        Runner.Run(Row);
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure XRecGet_TableTrigger()
+    var
+        Row: Record "NB AC XRec Row";
+        I: Integer;
+    begin
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Txt := 'row' + Format(I);
+            Row.Insert();
+        end;
+        Row.Modify(true);
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
     procedure Unbind_NotBound_IsNoError()
     var
         Sub: Codeunit "NB AC Subscriber";
@@ -322,25 +454,33 @@ codeunit 50113 "NB AC Kept"
     end;
 
     [Test]
-    procedure GetRoot_DocumentWithOnlyAComment()
+    procedure RecGet_PageExtensionAction()
     var
-        Doc: XmlDocument;
-        Root: XmlElement;
+        Card: TestPage "NB AC Own Rec Card";
     begin
-        Doc := XmlDocument.Create();
-        Doc.Add(XmlComment.Create('c'));
-        asserterror Doc.GetRoot := Root;
+        Seed();
+        Card.OpenEdit();
+        Card.ExtRecGet.Invoke();
     end;
 
     [Test]
-    procedure GetRoot_DocumentWithOnlyADeclaration()
+    procedure XRecFindSet_PageAction()
     var
-        Doc: XmlDocument;
-        Root: XmlElement;
+        Card: TestPage "NB AC Own Rec Card";
     begin
-        Doc := XmlDocument.Create();
-        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', 'yes'));
-        asserterror Doc.GetRoot(Root);
+        Seed();
+        Card.OpenEdit();
+        Card.XRecFindSet.Invoke();
+    end;
+
+    [Test]
+    procedure RunRec_TableProcedure()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get(1);
+        Row.RunOwn();
     end;
 
     [Test]

@@ -18,6 +18,23 @@ table 50100 "NB AC Row"
     begin
         FindSet := true;
     end;
+
+    procedure GetOwn(RowId: Integer)
+    begin
+        Rec.Get := RowId;
+    end;
+
+    procedure FindSetOwn()
+    begin
+        Rec.FindSet := true;
+    end;
+
+    procedure RunOwn()
+    var
+        Runner: Codeunit "NB AC Runner";
+    begin
+        Runner.Run := Rec;
+    end;
 }
 
 table 50101 "NB AC Guid Row"
@@ -54,6 +71,38 @@ table 50102 "NB AC Own Get Row"
     procedure FindSet(Value: Boolean)
     begin
         Seen := 7;
+    end;
+}
+
+table 50103 "NB AC XRec Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Txt; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        xRec.Get := 2;
+        Rec.Txt := xRec.Txt;
+    end;
+}
+
+codeunit 50104 "NB AC Own Get Runner"
+{
+    TableNo = "NB AC Row";
+
+    trigger OnRun()
+    begin
+        Rec.Get := 2;
     end;
 }
 
@@ -328,4 +377,89 @@ page 50102 "NB AC Own Update"
     begin
         Rec.Txt := 'own update';
     end;
+}
+
+// The page's own Rec and xRec as the target and as the value.
+page 50106 "NB AC Own Rec Card"
+{
+    PageType = Card;
+    SourceTable = "NB AC Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { }
+            field(Txt; Rec.Txt) { }
+            field(Seen; SeenText) { }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(RecGet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Get := 2;
+                end;
+            }
+            action(RecFindSet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FindSet := true;
+                end;
+            }
+            action(XRecGet)
+            {
+                trigger OnAction()
+                begin
+                    xRec.Get := 2;
+                    SeenText := xRec.Txt;
+                end;
+            }
+            action(RunRec)
+            {
+                trigger OnAction()
+                var
+                    Runner: Codeunit "NB AC Runner";
+                begin
+                    Runner.Run := Rec;
+                    SeenText := Rec.Txt;
+                end;
+            }
+            action(XRecFindSet)
+            {
+                trigger OnAction()
+                begin
+                    xRec.FindSet := true;
+                end;
+            }
+        }
+    }
+
+    var
+        SeenText: Text;
+}
+
+pageextension 50102 "NB AC Own Rec Ext" extends "NB AC Own Rec Card"
+{
+    actions
+    {
+        addlast(Processing)
+        {
+            action(ExtRecGet)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Get := 2;
+                end;
+            }
+        }
+    }
 }

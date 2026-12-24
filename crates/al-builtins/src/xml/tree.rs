@@ -487,12 +487,13 @@ pub(super) fn get_root(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) 
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // A document with no node and no declaration, as `XmlDocument.Create()` gives it: corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm
-        // (`getRoot_empty`, through the assignment form, which is the call: must-not-compile 2372).
-        None if children_of(&h).is_empty() && with(&h, |d| matches!(d, XData::Document { decl: None, .. })) => {
+        // Every rootless document raises: emptied by `RemoveNodes` or `Root.Remove`, or with only a comment, a declaration, a
+        // processing instruction or a document type (corpus PR 2737, the `GetRoot_ResultUnused_` tests of codeunit 69451). The
+        // created document of corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm is in the same state as an emptied one, so it is flagged with them.
+        None => {
+            assume(Assumption::XmlGetrootWithoutRootUnused);
             Err(error("The XML node is not set.", "XmlNodeNotFound"))
         }
-        None => unsupported("GetRoot of a document without a root, result unused (error text not pinned yet)"),
     }
 }
 

@@ -281,7 +281,7 @@ impl Res {
     pub fn assumption(&self) -> Option<al_builtins::assumptions::Assumption> {
         match self {
             Res::Assumed { assumption, .. } => Some(*assumption),
-            Res::With { inner, .. } => inner.assumption(),
+            Res::With { inner, .. } | Res::AssignCall(inner) => inner.assumption(),
             _ => None,
         }
     }

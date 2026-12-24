@@ -36,9 +36,10 @@ fn in_codeunit(statement: &str) -> String {
 
 /// `statement` as the only statement of a trigger of a page, or of a page extension.
 fn in_page(kind: &str, statement: &str, own: &str) -> String {
+    let source_table = if kind == PAGE { "SourceTable = T;" } else { "" };
     let (ws, l) = lower_src(&format!(
         "{OBJECTS} page 50100 Base {{ SourceTable = T; }}
-         {kind} {{ trigger OnOpenPage() var V: Variant; begin {statement}; end; {own} }}"
+         {kind} {{ {source_table} trigger OnOpenPage() var V: Variant; Run1: Codeunit Runner; begin {statement}; end; {own} }}"
     ));
     routine(&ws, &l, "P", "OnOpenPage")
 }
@@ -83,11 +84,7 @@ fn a_measured_assignment_lowers_as_the_call_statement() {
             "{target} := {value}"
         );
     }
-    for (kind, target) in [
-        (PAGE, "CurrPage.Update"),
-        (PAGE, "Update"),
-        (PAGE_EXTENSION, "CurrPage.Update"),
-    ] {
+    for (kind, target) in [(PAGE, "CurrPage.Update"), (PAGE, "Update")] {
         for value in ["true", "false"] {
             let call = in_page(kind, &format!("{target}({value})"), "");
             assert!(call.contains("Builtin"), "{target}({value}): {call}");
@@ -97,6 +94,29 @@ fn a_measured_assignment_lowers_as_the_call_statement() {
                 "{target} := {value}"
             );
         }
+    }
+}
+
+/// `Rec` and `xRec` of the object's code and `CurrPage.Update` of a page extension wait for corpus PR 2737.
+#[test]
+fn an_assignment_of_the_objects_own_record_is_the_call_and_flagged() {
+    for (kind, target, value) in [
+        (PAGE, "Rec.Get", "2"),
+        (PAGE, "Rec.FindSet", "true"),
+        (PAGE, "xRec.Get", "2"),
+        (PAGE, "Run1.Run", "Rec"),
+        (PAGE_EXTENSION, "CurrPage.Update", "true"),
+        (PAGE_EXTENSION, "CurrPage.Update", "false"),
+    ] {
+        let call = in_page(kind, &format!("{target}({value})"), "");
+        assert!(call.contains("Builtin") && !call.contains("Assume"), "{call}");
+        let assigned = in_page(kind, &format!("{target} := {value}"), "");
+        assert_eq!(
+            assigned.replace("Assume(BuiltinAssignOwnRecord), ", ""),
+            call,
+            "{target} := {value}"
+        );
+        assert_ne!(assigned, call, "{target} := {value} is not flagged");
     }
 }
 
@@ -136,6 +156,10 @@ fn a_form_the_corpus_does_not_measure_stays_refused() {
     }
     for (kind, statement, own) in [
         (PAGE_EXTENSION, "Update := true", ""),
+        (PAGE_EXTENSION, "Rec.Get := 2", ""),
+        (PAGE_EXTENSION, "Run1.Run := Rec", ""),
+        (PAGE, "xRec.FindSet := true", ""),
+        (PAGE, "Run1.Run := xRec", ""),
         (PAGE, "CurrPage.Update := V", ""),
     ] {
         let out = in_page(kind, statement, own);
