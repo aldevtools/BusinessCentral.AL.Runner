@@ -487,7 +487,8 @@ impl Session {
             }
         };
         if !pinned {
-            if !run.measured() {
+            // `Other` (a relation lookup from a place no pin names) keeps the refusal it had (issue 7479).
+            if of == ModalRun::Other || !run.measured() {
                 if vetoed {
                     self.refuse_unpinned_modal_veto(st)?;
                 }
