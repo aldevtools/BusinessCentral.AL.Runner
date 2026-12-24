@@ -954,3 +954,63 @@ page 77199 "NB CIA Both"
         Log.Add('C ' + Rec."No.");
     end;
 }
+
+page 77200 "NB CIA BothClose"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FilterDrop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.SetRange("No.", Rec."No.");
+                    CurrPage.Close();
+                    Rec.Delete();
+                    Log.Add('F ' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('C ' + Rec."No.");
+    end;
+
+    trigger OnClosePage()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('P ' + Rec."No.");
+    end;
+}

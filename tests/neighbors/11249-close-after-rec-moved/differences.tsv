@@ -16,3 +16,4 @@ NB CIA ErrorThenAllowStay::ErrorThenAllowStay	ASSUMED close-in-action-restores-r
 NB CIA WalkDrop::WalkDrop	REFUSED CurrPage.Close() in an action that left another row in Rec
 NB CIA SortedDrop::SortedDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; an unmoved Rec deleted under a descending sort keeps main's read)
 NB CIA BothDrop::BothDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; a Rec deleted under a descending sort keeps main's read)
+NB CIA BothCloseDrop::BothCloseDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; an unmoved Rec deleted on a page with close triggers keeps main's read)
