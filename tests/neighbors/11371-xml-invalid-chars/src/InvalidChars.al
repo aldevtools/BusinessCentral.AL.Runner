@@ -1060,7 +1060,8 @@ codeunit 78624 "NB XI AfterStop"
         L.Same(Head8 + '<a>x#1;y</a>py', L.Bytes(Row));
     end;
 
-    // An XML write and a new OutStream leave the position at 0 too, but the copy is measured only right after the stop.
+    // An XML write and a new OutStream leave the position at 0 too, but the copy is measured only right after the stop. Main cuts
+    // the Blob behind a copy through its newest OutStream (assumption copystream-cuts-blob).
     [Test]
     procedure Kept_CopyAfterMeasuredWriter()
     var
@@ -1077,6 +1078,296 @@ codeunit 78624 "NB XI AfterStop"
         Row.Body.CreateOutStream(Again);
         Source('copy', InS);
         CopyStream(Again, InS);
-        L.Same('copy?xml version="1.0" encoding="utf-8"?><a>x#1;y</a>t', L.Bytes(Row));
+        L.Same('copy', L.Bytes(Row));
+    end;
+}
+
+// The next write after a stop through a new OutStream of the same Blob, for every WriteTo of this app that raises, and through the
+// same OutStream after XmlElement.WriteTo stopped at its namespace (corpus codeunit "Xml Stop Next Write Cells"). Every write
+// starts at byte 0 and replaces only what it writes.
+codeunit 78626 "NB XI NextWrite"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB XI Lib";
+        Row: Record "NB XI Row" temporary;
+        SourceRow: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Mark: Label '#239;#187;#191;', Locked = true;
+        Head: Label '<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+        Line: Label '#13;#10;', Locked = true;
+
+    // 1 and 2: a document with options, U+0001 in the text and in the namespace; 3: a document without options, 4 and 5: an element, without
+    // and with options, all in the namespace.
+    [TryFunction]
+    local procedure TryStop(Kind: Integer; Target: OutStream)
+    var
+        Opt: XmlWriteOptions;
+    begin
+        Opt.PreserveWhitespace(true);
+        case Kind of
+            1:
+                L.InDoc(XmlElement.Create('a', '', L.Bad(1))).WriteTo(Opt, Target);
+            2:
+                L.InDoc(XmlElement.Create('a', L.Bad(1))).WriteTo(Opt, Target);
+            3:
+                L.InDoc(XmlElement.Create('a', L.Bad(1))).WriteTo(Target);
+            4:
+                XmlElement.Create('a', L.Bad(1)).WriteTo(Target);
+            5:
+                XmlElement.Create('a', L.Bad(1)).WriteTo(Opt, Target);
+        end;
+    end;
+
+    local procedure Stop(Kind: Integer; Target: OutStream)
+    begin
+        if TryStop(Kind, Target) then
+            Error('stop %1 raised nothing', Kind);
+        L.Same('Argument', GetLastErrorCode());
+        L.Same(Held(Kind), L.Bytes(Row));
+    end;
+
+    // The stop, and the OutStream of the next write: the same one, or a new one.
+    local procedure After(Kind: Integer; New: Boolean)
+    begin
+        Clear(Row);
+        Row.Body.CreateOutStream(OutS);
+        Stop(Kind, OutS);
+        if New then
+            Row.Body.CreateOutStream(OutS);
+        L.Same(Held(Kind), L.Bytes(Row));
+    end;
+
+    local procedure Held(Kind: Integer): Text
+    begin
+        case Kind of
+            1:
+                exit(Mark + Head + '<a>');
+            2:
+                exit(Mark + Head + '<a xmlns="');
+            3:
+                exit(Mark + Head + Line + '<a xmlns="');
+            4, 5:
+                exit(Mark + '<a xmlns="');
+        end;
+    end;
+
+    // The Blob holds Written and behind it what it held there before.
+    local procedure Over(Kind: Integer; Written: Text)
+    var
+        Rest: Text;
+        i: Integer;
+    begin
+        Rest := Held(Kind);
+        for i := 1 to ByteCount(Written) do
+            Rest := WithoutFirstByte(Rest);
+        L.Same(Written + Rest, L.Bytes(Row));
+    end;
+
+    local procedure ByteCount(Shown: Text) Result: Integer
+    begin
+        while Shown <> '' do begin
+            Shown := WithoutFirstByte(Shown);
+            Result += 1;
+        end;
+    end;
+
+    local procedure WithoutFirstByte(Shown: Text): Text
+    begin
+        if CopyStr(Shown, 1, 1) = '#' then
+            exit(CopyStr(Shown, StrPos(Shown, ';') + 1));
+        exit(CopyStr(Shown, 2));
+    end;
+
+    local procedure Source(Value: Text; var InS: InStream)
+    var
+        SourceOut: OutStream;
+    begin
+        Clear(SourceRow);
+        SourceRow.Body.CreateOutStream(SourceOut);
+        if Value <> '' then
+            SourceOut.WriteText(Value);
+        SourceRow.Body.CreateInStream(InS);
+    end;
+
+    local procedure ValidDocument(Options: Boolean)
+    begin
+        if Options then
+            L.TryStream(L.InDoc(XmlElement.Create('b')), OutS)
+        else
+            L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
+    end;
+
+    local procedure XmlWrites(Kind: Integer; New: Boolean)
+    begin
+        After(Kind, New);
+        Stop(Kind, OutS);
+        After(Kind, New);
+        ValidDocument(true);
+        Over(Kind, Mark + Head + '<b />');
+        After(Kind, New);
+        ValidDocument(false);
+        Over(Kind, Mark + Head + Line + '<b />');
+        After(Kind, New);
+        XmlElement.Create('b').WriteTo(OutS);
+        Over(Kind, Mark + '<b />');
+    end;
+
+    local procedure Copies(Kind: Integer; New: Boolean)
+    var
+        InS: InStream;
+        Part: Text;
+    begin
+        After(Kind, New);
+        Source('copy', InS);
+        CopyStream(OutS, InS);
+        L.Same('copy', L.Bytes(Row));
+        After(Kind, New);
+        Row.Body.CreateInStream(InS);
+        CopyStream(OutS, InS);
+        L.Same(Held(Kind) + Held(Kind), L.Bytes(Row));
+        After(Kind, New);
+        Row.Body.CreateInStream(InS);
+        InS.ReadText(Part, 5);
+        CopyStream(OutS, InS);
+        L.Same(Held(Kind) + Held(Kind), L.Bytes(Row));
+    end;
+
+    local procedure OtherWrites(Kind: Integer; New: Boolean)
+    var
+        J: JsonObject;
+    begin
+        After(Kind, New);
+        J.WriteTo(OutS);
+        Over(Kind, '{}');
+        After(Kind, New);
+        OutS.Write('t');
+        Over(Kind, 't#0;');
+        After(Kind, New);
+        OutS.WriteText();
+        Over(Kind, Line);
+        After(Kind, New);
+        OutS.WriteText('t');
+        Over(Kind, 't');
+    end;
+
+    [Test]
+    procedure NewOutStream_XmlWrites()
+    var
+        Kind: Integer;
+    begin
+        for Kind := 1 to 5 do
+            XmlWrites(Kind, true);
+    end;
+
+    [Test]
+    procedure NewOutStream_Copies()
+    var
+        Kind: Integer;
+    begin
+        for Kind := 1 to 5 do
+            Copies(Kind, true);
+    end;
+
+    [Test]
+    procedure NewOutStream_OtherWrites()
+    var
+        Kind: Integer;
+    begin
+        for Kind := 1 to 5 do
+            OtherWrites(Kind, true);
+    end;
+
+    [Test]
+    procedure ElementNamespace_XmlWrites()
+    var
+        Kind: Integer;
+    begin
+        for Kind := 4 to 5 do begin
+            XmlWrites(Kind, false);
+            After(Kind, false);
+            OutS.WriteText('t');
+            ValidDocument(true);
+            Over(Kind, 't' + Head + '<b />');
+        end;
+    end;
+
+    [Test]
+    procedure ElementNamespace_Copies()
+    var
+        InS: InStream;
+        Kind: Integer;
+    begin
+        for Kind := 4 to 5 do begin
+            Copies(Kind, false);
+            After(Kind, false);
+            Source('', InS);
+            CopyStream(OutS, InS);
+            L.Same('', L.Bytes(Row));
+            After(Kind, false);
+            Source('copy', InS);
+            CopyStream(OutS, InS, 0);
+            Over(Kind, '');
+        end;
+    end;
+
+    [Test]
+    procedure ElementNamespace_OtherWrites()
+    var
+        Kind: Integer;
+    begin
+        for Kind := 4 to 5 do begin
+            OtherWrites(Kind, false);
+            After(Kind, false);
+            OutS.WriteText('t');
+            OutS.WriteText('u');
+            Over(Kind, 'tu');
+            After(Kind, false);
+            OutS.WriteText('');
+            Over(Kind, '');
+        end;
+    end;
+
+    // XmlElement.WriteTo with options raises only in the measured shape: a statement into an OutStream, PreserveWhitespace(true),
+    // the character in the namespace of an element that holds nothing else. Every other shape keeps main's result.
+    [Test]
+    procedure Kept_ElementWithOptions()
+    var
+        Element: XmlElement;
+        Opt: XmlWriteOptions;
+        Result: Text;
+        Ok: Boolean;
+    begin
+        Opt.PreserveWhitespace(true);
+        Element := XmlElement.Create('a', L.Bad(1));
+        Element.WriteTo(Opt, Result);
+        L.Same('<a xmlns="x#1;y" />', L.Show(Result));
+        Fresh();
+        Ok := Element.WriteTo(Opt, OutS);
+        L.Same('Yes ' + Mark + '<a xmlns="x#1;y" />', Format(Ok) + ' ' + L.Bytes(Row));
+        Fresh();
+        Element.AsXmlNode().WriteTo(Opt, OutS);
+        L.Same(Mark + '<a xmlns="x#1;y" />', L.Bytes(Row));
+        Fresh();
+        XmlElement.Create('a', L.Bad(2)).WriteTo(Opt, OutS);
+        L.Same(Mark + '<a xmlns="x#2;y" />', L.Bytes(Row));
+        Fresh();
+        XmlElement.Create('a', L.Bad(1), 't').WriteTo(Opt, OutS);
+        L.Same(Mark + '<a xmlns="x#1;y">t</a>', L.Bytes(Row));
+        Fresh();
+        XmlElement.Create('a', '', L.Bad(1)).WriteTo(Opt, OutS);
+        L.Same(Mark + '<a>x#1;y</a>', L.Bytes(Row));
+        Fresh();
+        Opt.PreserveWhitespace(false);
+        Element.WriteTo(Opt, OutS);
+        L.Same(Mark + '<a xmlns="x#1;y" />', L.Bytes(Row));
+    end;
+
+    local procedure Fresh()
+    begin
+        Clear(Row);
+        Row.Body.CreateOutStream(OutS);
     end;
 }

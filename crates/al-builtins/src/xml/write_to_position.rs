@@ -362,8 +362,8 @@ pub(super) fn kept_before_value(
     Ok(Some((value, placed)))
 }
 
-/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document that raises at `bad` (`write_to.rs`,
-/// `raises_with_options`): what was written up to the start of the value, into the stream the corpus measured
+/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document or element that raises at `bad` (`write_to.rs`,
+/// `raises_with_options`, `element_raises_with_options`): what was written up to the start of the value, into the stream the corpus measured
 /// (corpus:"Xml Invalid Chars Paths", corpus:"Xml Invalid Chars Elem Paths", observation `DocOptStream`): one OutStream made
 /// without an encoding on an empty Temp Blob, nothing written, or the same stop once before (`stream_after_stop`). `None` for every other stream, which keeps main's result.
 pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {

@@ -97,6 +97,16 @@ fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwrit
     measured_value && measured_document
 }
 
+/// Whether `XmlElement.WriteTo(XmlWriteOptions, OutStream)` with `PreserveWhitespace(true)` raises at `bad`: U+0001 in the
+/// namespace of the element, which holds nothing else (corpus PR 2742, first write `StoppedElemOptNamespace`, assumption
+/// `xml-write-to-after-stop`). Measured as a statement and into an OutStream only: a Text keeps main's result.
+fn element_raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
+    let own_namespace = matches!(bad.value_start, Some((_, Place::OwnNamespace)));
+    (recv, bad.c, bad.level, own_namespace) == (Receiver::Own, '\u{1}', 0, true)
+        && holds_one_thing(h)
+        && preserves_whitespace(options)
+}
+
 fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
@@ -237,7 +247,9 @@ fn write_node_to_outstream(
                 (text, None, Keep::Whole)
             }
             Err(bad) => {
-                let kept = if !used && raises_with_options(recv, &h, options, &bad) {
+                let raises = raises_with_options(recv, &h, options, &bad)
+                    || element_raises_with_options(recv, &h, options, &bad);
+                let kept = if !used && raises {
                     super::write_to_position::kept_with_options(&a[stream], &bad)?
                 } else {
                     None
@@ -316,7 +328,10 @@ fn write_node_to_outstream(
         } else {
             super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
         }
-        // With options only a pinned shape gets here (`raises_with_options`).
+        // With options only a pinned document gets here (`raises_with_options`), or an element 2742 measured.
+        if with_options && kind(&h) == "XmlElement" {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToAfterStop);
+        }
         return Err(if with_options {
             nav_argument()
         } else {
@@ -512,6 +527,17 @@ pub(super) enum OutDecl {
     Latin1,
 }
 
+/// XmlWriteOptions on which `PreserveWhitespace(true)` was set.
+fn preserves_whitespace(options: &Value) -> bool {
+    matches!(options, Value::Library(_, cell) if matches!(
+        &*cell.borrow(),
+        LibraryValue::XmlWriteOptions {
+            preserve_whitespace: true,
+            unindented: true
+        }
+    ))
+}
+
 /// The pinned shapes, all of a document with one root element and nothing else:
 /// - read by `ReadFrom` from text and written without XmlWriteOptions, with no declaration, a `version="1.0"` declaration
 ///   without encoding, `encoding="utf-16"` or `encoding="UTF-8"` (corpus:"LT P97 Doc WriteTo"/QZ_WriteTo_OutStream_ReadFromText
@@ -537,17 +563,7 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
     // Options: none, or a value that `PreserveWhitespace(true)` set (it writes unindented).
     let preserve = match options {
         None => false,
-        Some(Value::Library(_, cell))
-            if matches!(
-                &*cell.borrow(),
-                LibraryValue::XmlWriteOptions {
-                    preserve_whitespace: true,
-                    unindented: true
-                }
-            ) =>
-        {
-            true
-        }
+        Some(options) if preserves_whitespace(options) => true,
         Some(_) => return None,
     };
     let decl = with(h, |d| match d {

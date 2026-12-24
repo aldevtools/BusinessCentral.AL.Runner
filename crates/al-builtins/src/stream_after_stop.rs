@@ -1,10 +1,14 @@
 //! The Blob after a `WriteTo(OutStream)` that stopped at a character with XmlWriteOptions, or at the namespace of the element
 //! written: it holds what was written up to the value, and the position the Blob's streams share is 0.
 //!
-//! The writers corpus PR 2704 measured next go on from there ([`measured`], assumption `xml-write-to-after-stop`): their bytes
-//! go over the held ones from the position, a copy of another Blob replaces them. Every other writer keeps main's result: main
-//! wrote the whole document, and what measured writers added since after it. That comes back right before the first byte of
-//! such a writer ([`write_start`]), never for a call that writes nothing.
+//! The writers corpus PRs 2704 and 2742 (through a new OutStream) measured next go on from there ([`measured`], assumption
+//! `xml-write-to-after-stop`): their bytes go over the held ones from the position, a copy of another Blob replaces them. Every
+//! other writer keeps main's result: main wrote the whole document, and what measured writers added since after it.
+//!
+//! When main's bytes come back: for an AL writer right before its first byte ([`write_start`]), not for a call that writes
+//! nothing. Before that, for three callers that look at the bytes or the position first ([`before_other_writer`]): a DotNet
+//! object that gets the OutStream, `Query.SaveAsCsv`, and a CopyStream after a DotNet `GZipStream` used the Blob. There main's
+//! bytes are back even when the caller then writes nothing; no corpus test covers one of the three after a stop.
 
 use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
