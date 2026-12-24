@@ -799,7 +799,7 @@ pub(super) fn application_object_metadata_rows(p: &Providers, t: &TableDef) -> V
             }
             let blob = al_builtins::stream::new_blob();
             al_builtins::stream::write_bytes(&blob, &o.id.unwrap_or(0).to_le_bytes());
-            blob.borrow_mut().render_pending = Some(al_builtins::stream::QUERY_METADATA.into());
+            blob.borrow_mut().put_mark(al_builtins::stream::QUERY_METADATA.into());
             r[pos(t, 6)] = Value::Blob(blob);
             Ok(())
         },
