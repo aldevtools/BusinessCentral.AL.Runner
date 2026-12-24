@@ -994,7 +994,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('u 45');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1005,7 +1005,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('Dez 4 2027');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1016,7 +1016,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('Mai 4 2027');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1027,7 +1027,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('März 4 2027');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1038,7 +1038,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('4 Dez 2027');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1049,7 +1049,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('Okt 5');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1060,7 +1060,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('Dez');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     [Test]
@@ -1071,7 +1071,7 @@ codeunit 70345 "NB DT Tests"
         OpenCard(Card);
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('Do Dez 4 2027');
-        Contains(GetLastErrorText(), 'is not an acceptable value');
+        Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
     // Refused by main.

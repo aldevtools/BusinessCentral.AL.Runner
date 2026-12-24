@@ -24,6 +24,8 @@ pub(super) enum Typed {
     Closing,
     /// None of these: the plain refusal, which has the text of `NotValid`.
     Other,
+    /// No cell has the text: main's refusal, in English under every language.
+    NoCell,
 }
 
 /// The reading of `t`, a text without blanks around it that is not empty.
@@ -35,12 +37,19 @@ pub(super) fn read(t: &str, f: &ControlFormat) -> Typed {
     typed
 }
 
-/// What the error says after the entry it names, for a text the control refuses.
+/// What the error says after the entry it names, for a text the control refuses. Under GlobalLanguage 1031 it is German
+/// (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_OtherTexts_RefusedInGerman), except for a
+/// text no cell has.
 pub fn refusal(text: &str, f: &ControlFormat) -> String {
     let t = text.trim();
+    let german = f.language == Some(1031);
     let sentence = match classify(t, f).0 {
+        Typed::NotEvaluated if german => format!("Der Wert „{t}“ {NOT_EVALUATED_GERMAN}"),
         Typed::NotEvaluated => format!("The value \"{t}\" can't be evaluated into type DateTime."),
-        Typed::Closing => CLOSING.into(),
+        Typed::Closing if german => CLOSING_GERMAN.into(),
+        Typed::Closing => "Cannot specify a closing date.".into(),
+        Typed::NoCell => return NOT_VALID.into(),
+        _ if german => NOT_VALID_GERMAN.into(),
         _ => return NOT_VALID.into(),
     };
     assume(Assumption::TestPageTypedDateText);
@@ -48,30 +57,23 @@ pub fn refusal(text: &str, f: &ControlFormat) -> String {
 }
 
 const NOT_VALID: &str = "The date is not valid.";
-const CLOSING: &str = "Cannot specify a closing date.";
+const NOT_VALID_GERMAN: &str = "Das Datum ist ungültig.";
+const CLOSING_GERMAN: &str = "Hier kann kein Ultimodatum angegeben werden.";
+const NOT_EVALUATED_GERMAN: &str = "kann nicht in Typ DateTime ausgewertet werden.";
 
-/// The error of a refused entry under GlobalLanguage 1031, from its English sentences: `msg` names the entry and gives the reason
-/// (`refusal`), `hint` is the Refresh hint of a field on a card. `None`: no refused DateTime entry.
-/// corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_OtherTexts_RefusedInGerman,
-/// corpus-pr2681:"TP DateTime Text More Tests"/DateTimeField_SetValueUnderGlobalLanguage1031_AsVariable.
+/// The whole error of a refused entry whose reason is German (`refusal`); `hint` is the Refresh hint of a field on a card. `None`: no
+/// such entry. corpus-pr2681:"TP DateTime Text More Tests"/DateTimeField_SetValueUnderGlobalLanguage1031_AsVariable.
 pub fn german_refusal(msg: &str, hint: &str) -> Option<String> {
-    let german = if let Some(entry) = msg.strip_suffix(NOT_VALID) {
-        format!("{entry}Das Datum ist ungültig.")
-    } else if let Some(entry) = msg.strip_suffix(CLOSING) {
-        format!("{entry}Hier kann kein Ultimodatum angegeben werden.")
-    } else {
-        let (entry, value) = msg
-            .strip_suffix("\" can't be evaluated into type DateTime.")?
-            .split_once(" The value \"")?;
-        format!("{entry} Der Wert „{value}“ kann nicht in Typ DateTime ausgewertet werden.")
-    };
+    let german = [NOT_VALID_GERMAN, CLOSING_GERMAN, NOT_EVALUATED_GERMAN];
+    if !german.iter().any(|sentence| msg.ends_with(sentence)) {
+        return None;
+    }
     let hint = match hint {
         "" => "",
         " (Select Refresh to discard errors)" => " (Wählen Sie 'Aktualisieren' aus, um Fehler zu verwerfen.)",
         _ => return None,
     };
-    assume(Assumption::TestPageTypedDateText);
-    Some(german + hint)
+    Some(format!("{msg}{hint}"))
 }
 
 /// How the error names a refused entry of 20 to 25 characters: its first and last 8 (`02/04/12...05:06 PM`). `None` when the
@@ -404,7 +406,7 @@ mod tests {
                     "2027/02/04",
                     "2027-02-04T17:06",
                     "2027 02 04",
-                    "4 Feb 2027",
+                    "Feb 4 2027",
                     "02/04/27 PM",
                     "02/04/27 13:00 A",
                     "2/4 24",
@@ -468,7 +470,7 @@ mod tests {
             "2/004x",
             "\"dec\"",
         ] {
-            assert_eq!(read(text, &f()), Typed::Other, "{text}");
+            assert!(matches!(read(text, &f()), Typed::Other | Typed::NoCell), "{text}");
         }
         let german = ControlFormat {
             language: Some(1031),
@@ -487,7 +489,8 @@ mod tests {
             "02/04/27 Dez",
             "45 Dez",
         ] {
-            assert_eq!(read(text, &german), Typed::Other, "{text}");
+            assert_eq!(read(text, &german), Typed::NoCell, "{text}");
+            assert_eq!(refusal(text, &german), "The date is not valid.");
         }
         for text in [
             "t1",

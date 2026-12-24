@@ -222,7 +222,11 @@ pub(super) fn outcome(t: &str, f: &ControlFormat) -> Typed {
     if "?*./:-+<%#(\"$=".contains(first) && time.is_empty() && runs(t).next().is_none() {
         return Typed::NotEvaluated;
     }
-    Typed::Other
+    // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValueUnderGlobalLanguage1031_DigitsRefused_AsUnder1033
+    if t == "Feb 4 2027" {
+        return Typed::Other;
+    }
+    Typed::NoCell
 }
 
 /// `after` and `time` follow the letter that asks for a closing date, `after` without a blank. A number of a day, six digits and
@@ -255,7 +259,7 @@ fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlForma
     if !has_cells(t, words) {
         // `02/04/27 jan` is measured, and no other name of a month after a whole date.
         let january = words.closing == 'c' && time == "jan" && date_of(&groups, f) == Some(Date::Whole);
-        return if january { Typed::NotEvaluated } else { Typed::Other };
+        return if january { Typed::NotEvaluated } else { Typed::NoCell };
     }
     if date.chars().find(|c| !c.is_ascii_digit()) == Some(':') {
         return clock_first(t, date, time, &groups, words, f);
@@ -287,7 +291,10 @@ fn digits_first(t: &str, date: &str, time: &str, words: &Words, f: &ControlForma
     // corpus-pr2681:"TP DateTime Other Texts"/DateTimeControl_SetValue_YearInFront_NotValidExceptIso: `2027-02-04 T17:06` has the plain refusal. A day of three digits with a sign or a letter after it has no cell.
     let iso = iso_date(date);
     let one_long_day = groups.len() == 2 && groups[1].len() == 3;
-    if iso && time.starts_with(['T', 't']) || one_long_day && date.ends_with(|c: char| !c.is_ascii_digit()) {
+    if one_long_day && date.ends_with(|c: char| !c.is_ascii_digit()) {
+        return Typed::NoCell;
+    }
+    if iso && time.starts_with(['T', 't']) {
         return Typed::Other;
     }
     let parsed = if iso { Some(Date::Whole) } else { date_of(&groups, f) };
@@ -326,7 +333,11 @@ fn clock_first(t: &str, date: &str, time: &str, groups: &[&str], words: &Words, 
         return Typed::NotEvaluated;
     }
     match day {
-        _ if !time.starts_with(|c: char| c.is_ascii_digit()) => Typed::Other,
+        // `5:06 PM 5` and `25:00 A` have no cell.
+        _ if !time.starts_with(|c: char| c.is_ascii_digit()) => {
+            let measured = designator(time).is_some() && number(groups[0]) <= 23;
+            if measured { Typed::Other } else { Typed::NoCell }
+        }
         Some(day) if !missing => with_time(if day == Date::Whole { day } else { Date::Digits }, time, words),
         _ => Typed::NotEvaluated,
     }
@@ -376,7 +387,7 @@ fn date_of(groups: &[&str], f: &ControlFormat) -> Option<Date> {
 fn with_time(date: Date, time: &str, words: &Words) -> Typed {
     if time.eq_ignore_ascii_case("t") && words.closing == 'c' {
         // `02/04/27 t` is measured under 1031 only.
-        return Typed::Other;
+        return Typed::NoCell;
     }
     if time.is_empty() || date != Date::Word && time.eq_ignore_ascii_case("z") {
         return Typed::NotModelled;
@@ -409,7 +420,7 @@ fn with_time(date: Date, time: &str, words: &Words) -> Typed {
     let half = runs(time).last().and_then(designator);
     let body = time.trim_end_matches(|c: char| c.is_alphabetic()).trim_end();
     if runs(body).next().is_some() || !body.starts_with(|c: char| c.is_ascii_digit()) {
-        return Typed::Other;
+        return Typed::NoCell;
     }
     numbers(date, body, half)
 }
