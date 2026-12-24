@@ -6,6 +6,7 @@ table 50103 "LT NC Head"
         field(1; K; Code[10]) { }
         field(10; "Line Count"; Integer) { FieldClass = FlowField; CalcFormula = count("LT NC Per Company" where(K = field(K))); }
         field(11; "Line Sum"; Integer) { FieldClass = FlowField; CalcFormula = sum("LT NC Per Company".V where(K = field(K))); }
+        field(31; "Period Count"; Integer) { FieldClass = FlowField; CalcFormula = count("Accounting Period"); }
         field(30; "Has Period"; Boolean) { FieldClass = FlowField; CalcFormula = exist("Accounting Period"); }
     }
     keys { key(PK; K) { Clustered = true; } }
@@ -444,6 +445,34 @@ codeunit 50211 "LT NC F50211"
     begin
         if not Read(Facts) then
             Facts := 'error: ' + GetLastErrorText();
+        Result.Shape := 'FIELDREFPERIODCOUNTNAMED';
+        Result.Answer := CopyStr(Facts, 1, MaxStrLen(Result.Answer));
+        Result.Insert();
+    end;
+
+    [TryFunction]
+    local procedure Read(var Facts: Text)
+    var
+        R: RecordRef;
+        F: FieldRef;
+    begin
+        R.Open(Database::"LT NC Head", false, 'CRONUS International Ltd.');
+        F := R.Field(31);
+        F.CalcField();
+        Facts := Format(F.Value());
+    end;
+}
+codeunit 50212 "LT NC F50212"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerDatabase()
+    var
+        Result: Record "LT NC Result";
+        Facts: Text;
+    begin
+        if not Read(Facts) then
+            Facts := 'error: ' + GetLastErrorText();
         Result.Shape := 'FIELDREFPERIODNAMED';
         Result.Answer := CopyStr(Facts, 1, MaxStrLen(Result.Answer));
         Result.Insert();
@@ -461,7 +490,7 @@ codeunit 50211 "LT NC F50211"
         Facts := Format(F.Value());
     end;
 }
-codeunit 50212 "LT NC F50212"
+codeunit 50213 "LT NC F50213"
 {
     Subtype = Install;
 
@@ -486,7 +515,7 @@ codeunit 50212 "LT NC F50212"
         Facts := Format(R.IsEmpty());
     end;
 }
-codeunit 50213 "LT NC F50213"
+codeunit 50214 "LT NC F50214"
 {
     Subtype = Install;
 
@@ -511,7 +540,7 @@ codeunit 50213 "LT NC F50213"
         Facts := Format(R.FindFirst());
     end;
 }
-codeunit 50214 "LT NC F50214"
+codeunit 50215 "LT NC F50215"
 {
     Subtype = Install;
 
@@ -536,7 +565,7 @@ codeunit 50214 "LT NC F50214"
         Facts := Format(R.GetBySystemId(CreateGuid()));
     end;
 }
-codeunit 50215 "LT NC F50215"
+codeunit 50216 "LT NC F50216"
 {
     Subtype = Install;
 
@@ -560,7 +589,7 @@ codeunit 50215 "LT NC F50215"
         Facts := Format(R.GetBySystemId(CreateGuid()));
     end;
 }
-codeunit 50216 "LT NC F50216"
+codeunit 50217 "LT NC F50217"
 {
     Subtype = Install;
 
@@ -587,7 +616,7 @@ codeunit 50216 "LT NC F50216"
         Facts := Format(R."Line Count");
     end;
 }
-codeunit 50217 "LT NC F50217"
+codeunit 50218 "LT NC F50218"
 {
     Subtype = Install;
 
@@ -611,7 +640,7 @@ codeunit 50217 "LT NC F50217"
         Facts := Format(R.CountApprox());
     end;
 }
-codeunit 50218 "LT NC F50218"
+codeunit 50219 "LT NC F50219"
 {
     Subtype = Install;
 

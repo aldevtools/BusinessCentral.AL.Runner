@@ -103,6 +103,12 @@ codeunit 50301 "LT NC Flow Tests"
     end;
 
     [Test]
+    procedure FieldRefPeriodCountNamed()
+    begin
+        Check('FIELDREFPERIODCOUNTNAMED', '36');
+    end;
+
+    [Test]
     procedure FieldRefPeriodNamed()
     begin
         Check('FIELDREFPERIODNAMED', 'Yes');
