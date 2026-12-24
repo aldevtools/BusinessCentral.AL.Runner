@@ -2,21 +2,46 @@
 //! `RecordRef.Close` in al-vm `refs.rs`, and by an `Open` that raised or a `Get` that left a ref never opened not open, al-vm
 //! `unopened_refs.rs` `after_open_attempt`) or one emptied by `Clear` or `Open(0)` (`LibraryValue::EmptiedRef`, [`cleared`] and
 //! `after_open_attempt`). Every place that answers a RecordRef that is not open answers all of them alike, except the members the
-//! corpus measured only in some of these states (al-vm `unopened_refs.rs`).
+//! corpus measured only in some of these states (al-vm `unopened_refs.rs`); [`ClosedBy`] says how a closed one came to be so.
 //!
 //! a RecordRef that is not open, never opened (`LibraryValue::Empty`) or closed
 //! (`LibraryValue::ClosedRecordRef`, set by `RecordRef.Close`).
 
 use crate::value::{EmptiedRef, LibraryValue};
 
+/// What left a RecordRef not open ([`LibraryValue::ClosedRecordRef`]). The corpus measured each named state on its own
+/// (corpus:"LT RUO Probe"/MakeState, corpus:"LT RUO Closed KeyIndex Tests", corpus:"LT UH RecordRef After Calls"/Try), so al-vm
+/// `unopened_refs.rs` serves a member only in the states it was measured in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosedBy {
+    /// `Close` of an open RecordRef that was not temporary and named no company, whatever table it held and however it was
+    /// opened (`Open`, `GetTable`, `Get`): `Close` drops all of that.
+    Close,
+    /// `Close` of a RecordRef never opened.
+    CloseOfNeverOpened,
+    /// `Close` of a RecordRef never opened, then an `Open(0)` that raised nothing.
+    CloseOfNeverOpenedThenOpenZero,
+    /// An `Open` of a table that does not exist, on a RecordRef never opened.
+    OpenOfMissingTable,
+    /// A `Get` of a blank RecordId that answered false, on a RecordRef never opened.
+    GetOfBlankRecordId,
+    /// A `Get` of a RecordId whose row does not exist that answered false, on a RecordRef never opened.
+    GetOfMissingRow,
+    /// Any other sequence.
+    Other,
+}
+
 /// Whether a RecordRef handle holds no open record: never opened, closed, or emptied.
 pub fn not_open(l: &LibraryValue) -> bool {
     matches!(
         l,
         LibraryValue::Empty
-            | LibraryValue::ClosedRecordRef
+            | LibraryValue::ClosedRecordRef(_)
             | LibraryValue::EmptiedRef(
-                EmptiedRef::ClearedOpenRecordRef | EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::OtherRecordRef
+                EmptiedRef::ClearedOpenRecordRef
+                    | EmptiedRef::ZeroOpenedRecordRef
+                    | EmptiedRef::ZeroOpenedOtherForm
+                    | EmptiedRef::OtherRecordRef
             )
     )
 }

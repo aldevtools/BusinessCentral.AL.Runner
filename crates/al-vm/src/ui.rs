@@ -200,6 +200,22 @@ impl Session {
         (!h.typed).then_some((h.object, h.routine))
     }
 
+    /// Whether the running test method has no handler function.
+    pub(crate) fn no_handler_bound(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
+    }
+
+    /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
+    /// the last dialog none took, and the page handlers running (al-vm `setup_ask_left.rs`).
+    pub(crate) fn handlers_line(&self) -> String {
+        let scope = self.ui_state.scope.as_ref().map(|s| {
+            let fired: Vec<bool> = s.handlers.iter().map(|h| h.fired).collect();
+            (fired, s.in_handler, s.last_unhandled.clone())
+        });
+        let answered = &self.ui_state.dev_endpoint.answered;
+        crate::state_render::content(&(scope, self.ui_state.page_handler_depth, answered.len()))
+    }
+
     /// Checks that routine `routine` of `object` has the signature BC requires
     /// of a handler of `kind`, and binds it to `instance` (the test codeunit's).
     pub fn ui_handler(

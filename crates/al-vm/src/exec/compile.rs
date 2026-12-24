@@ -55,6 +55,7 @@ fn compile_form(
             builtins: Vec::new(),
             fors: Vec::new(),
             appends: Vec::new(),
+            open_branches: Vec::new(),
             dotnets: Vec::new(),
             aux: Vec::new(),
             foreachs: Vec::new(),
@@ -115,12 +116,12 @@ struct LoopCtx {
     cont: Vec<usize>,
 }
 
-struct Compiler<'a> {
+pub(super) struct Compiler<'a> {
     /// The declared type of each local.
     locals_ty: Vec<RtType>,
     /// Where the static types come from; the instruction selection asks only this.
-    tys: DeclaredTypes<'a>,
-    chunk: Chunk,
+    pub(super) tys: DeclaredTypes<'a>,
+    pub(super) chunk: Chunk,
     next: u16,
     max: u16,
     loops: Vec<LoopCtx>,
@@ -635,7 +636,6 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
-                    crm_into_variant: self.crm_into_variant(e, args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -1159,11 +1159,14 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::Clear { a: d });
             }
             S::If(c, t, e) => {
+                let test = self.here();
                 let jf = self.cond_jump(c, 0)?;
+                let then_at = self.here();
                 self.block(t)?;
                 if e.is_empty() {
                     let end = self.here();
                     self.patch(jf, end);
+                    self.note_open_if(c, test..then_at, [(t, then_at..end), (e, end..end)]);
                 } else {
                     let jend = self.emit(Op::Jump { t: 0 });
                     let else_at = self.here();
@@ -1171,6 +1174,7 @@ impl<'a> Compiler<'a> {
                     self.block(e)?;
                     let end = self.here();
                     self.patch(jend, end);
+                    self.note_open_if(c, test..then_at, [(t, then_at..jend as u32), (e, else_at..end)]);
                 }
             }
             S::While(c, body) => {
@@ -1330,7 +1334,9 @@ impl<'a> Compiler<'a> {
             } => {
                 let a = self.expr_copy(scrutinee)?;
                 let mut ends = Vec::new();
+                let (mut tests, mut bodies) = (Vec::new(), Vec::new());
                 for (labels, body) in branches {
+                    let test = self.here();
                     let hits = self.label_tests(a, labels)?;
                     let miss = self.emit(Op::Jump { t: 0 });
                     let hit_at = self.here();
@@ -1339,13 +1345,18 @@ impl<'a> Compiler<'a> {
                     }
                     self.emit(Op::Clear { a });
                     self.block(body)?;
+                    tests.push((&labels[..], test..hit_at));
+                    bodies.push((&body[..], hit_at..self.here()));
                     ends.push(self.emit(Op::Jump { t: 0 }));
                     let next = self.here();
                     self.patch(miss, next);
                 }
+                let else_at = self.here();
                 self.emit(Op::Clear { a });
                 self.block(otherwise)?;
                 let end = self.here();
+                bodies.push((&otherwise[..], else_at..end));
+                self.note_open_case(tests, bodies);
                 for j in ends {
                     self.patch(j, end);
                 }
@@ -1609,7 +1620,6 @@ impl<'a> Compiler<'a> {
         let ir::Expr::Convert(RtType::Variant, inner) = e else {
             return Ok(false);
         };
-        self.crm_assigned(p, inner);
         let Some(source) = crate::variant_copy::source_of(inner, &self.locals_ty, self.params, self.by_var) else {
             return Ok(false);
         };
@@ -1675,46 +1685,6 @@ impl<'a> Compiler<'a> {
                     if matches!(&**e, ir::Expr::Load(ir::Place::Local(slot))
                         if *slot >= self.params && matches!(self.locals_ty.get(*slot), Some(RtType::Record(..)))) =>
                 {
-                    u16::try_from(i).ok()
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The slot of `e` when it is a plain local Record variable of a CRM table, not a parameter.
-    fn crm_local(&self, e: &ir::Expr) -> Option<u16> {
-        let ir::Expr::Load(ir::Place::Local(slot)) = e else {
-            return None;
-        };
-        let crm = matches!(self.locals_ty.get(*slot), Some(RtType::Record(t, _))
-            if ir::ObjectFacts::of(&self.program.objects[*t as usize]).crm());
-        (crm && *slot >= self.params).then(|| u16::try_from(*slot).ok())?
-    }
-
-    /// `p := e` where `e` goes into a Variant: `Op::CrmIntoVariant` for a [`Compiler::crm_local`], in the targets the cells have, a
-    /// local variable, a `var` parameter and a global. A by-value parameter is not measured.
-    fn crm_assigned(&mut self, p: &ir::Place, e: &ir::Expr) {
-        let measured = match p {
-            ir::Place::Local(i) => *i >= self.params || self.by_var.get(*i) == Some(&true),
-            ir::Place::Global(_) => true,
-            _ => false,
-        };
-        if let Some(i) = self.crm_local(e).filter(|_| measured) {
-            self.emit(Op::CrmIntoVariant { i });
-        }
-    }
-
-    /// The arguments of `call` that hand a plain local Record variable of a CRM table, not a parameter, to a by-value Variant
-    /// parameter (`CallSite::crm_into_variant`), in the measured call: a local procedure of the same object without attributes.
-    fn crm_into_variant(&self, call: &'a ir::Expr, args: &'a [ir::Arg]) -> Box<[u16]> {
-        if !self.calls_own_local_procedure(call) {
-            return Box::default();
-        }
-        args.iter()
-            .enumerate()
-            .filter_map(|(i, a)| match a {
-                ir::Arg::Value(ir::Expr::Convert(RtType::Variant, e)) if self.crm_local(e).is_some() => {
                     u16::try_from(i).ok()
                 }
                 _ => None,

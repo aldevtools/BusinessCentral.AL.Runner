@@ -982,7 +982,7 @@ fn run_codeunit_inner(
                         )));
                     }
                     Err(Signal::Unsupported(r)) => break 'on_run Some(format!("OnRun: {r}")),
-                    Err(Signal::Error(e)) => {
+                    Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                         if on_run_rows == OnRunRows::PerTest {
                             return Err(all(Outcome::NotRun(format!(
                                 "OnRun failed (runner behaviour not pinned): {}",
@@ -1281,11 +1281,11 @@ fn run_codeunit_inner(
                         // ADR-062: a test that lowered its permissions to sets that do not grant everything, and made no
                         // access since that the gate refused, is not run either: no access kind is enforced yet.
                         let result = match result {
-                            Ok(_) | Err(Signal::Error(_)) => match session.permissions_lowered_at_end() {
+                            Err(e) if e.raised().is_none() => Err(e),
+                            result => match session.permissions_lowered_at_end() {
                                 Some(why) => Err(Signal::unsupported(why)),
                                 None => result,
                             },
-                            r => r,
                         };
                         session.tx_model = al_vm::TxModel::AutoCommit;
                         let unexecuted = session.end_ui_scope();
@@ -1336,7 +1336,7 @@ fn run_codeunit_inner(
                                 };
                                 Outcome::NotRun(r.into_reason())
                             }
-                            Err(Signal::Error(e)) => {
+                            Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                                 session.rollback_transaction();
                                 let message = e.message.clone();
                                 failure = Some(*e);
@@ -2503,10 +2503,7 @@ fn ended_of(outcome: &Outcome, began: bool) -> Option<Ended> {
 
 /// The AL error a call ended with, if any.
 fn on_run_error<T>(ran: &Result<T, Signal>) -> Option<&AlError> {
-    match ran {
-        Err(Signal::Error(e)) => Some(e),
-        _ => None,
-    }
+    ran.as_ref().err().and_then(Signal::raised)
 }
 
 /// Ends OnRun's time limit when a runner step around OnRun was refused: the watchdog stops and the Sleep budget ends, so
@@ -2560,6 +2557,10 @@ fn start_isolation(
     session.stop_noting_tx_ends();
     let sequences = (isolation == TestIsolation::Codeunit)
         .then(|| crate::isolation::CodeunitSequences::begin(session, measured_runner));
+    // What an asserterror leaves of a Delete there reads them (al-vm `sequence_start/tx_changes.rs` `disabled_step_fate`).
+    if isolation == TestIsolation::Disabled {
+        session.note_tx_ends(false);
+    }
     session.begin_codeunit_row_locks(isolation == TestIsolation::Codeunit && !execute, onrun_from);
     (checkpoint, sequences)
 }

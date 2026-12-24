@@ -36,6 +36,9 @@ codeunit 50711 OpsLib
         r.Reset();
         r.SetFilter(Name, '<>%1', 'x');
         r.ModifyAll(Qty, 5, true);
+        t.DeleteAll();
+        t.DeleteAll(true);
+        t.DeleteAll(false);
         r.CalcFields(Total);
         t."No." := '9';
         t.Insert();
@@ -128,6 +131,9 @@ fn write_arguments_calc_fields_and_temporary_are_named() {
     let m = of(&v, "ModifyAll")[0];
     assert_eq!(m.modify_all_field.as_ref().map(|f| f.name.as_str()), Some("Qty"));
     assert_eq!(m.run_trigger, Some(true));
+    let mut all: Vec<_> = of(&v, "DeleteAll").iter().map(|d| d.run_trigger).collect();
+    all.sort();
+    assert_eq!(all, [Some(false), Some(false), Some(true)]);
     assert_eq!(m.filters[0].field.name, "Name");
     assert_eq!(m.filters[0].text, Some(Some("<>x".into())));
     let c = of(&v, "CalcFields")[0];

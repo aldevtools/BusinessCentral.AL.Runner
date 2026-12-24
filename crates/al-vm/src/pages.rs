@@ -237,6 +237,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
@@ -312,11 +313,13 @@ mod dev_endpoint;
 mod dirty_step;
 mod draft;
 mod empty_after_action;
+mod empty_table_error;
 mod empty_view_update;
 mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
@@ -378,6 +381,10 @@ mod hidden_part_journal;
 mod hidden_part_journal_code;
 mod host_moved_part_rec;
 mod list_card_action;
+mod moved_rec_actions;
+mod moved_rec_linked;
+mod moved_rec_parts;
+mod moved_rec_walk;
 mod new_host_part_access;
 mod new_host_part_bodies;
 mod no_row_part_cells;
@@ -594,7 +601,12 @@ impl Session {
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {
-            "onaftergetrecord" => self.host_read_part_marks(st),
+            "onaftergetrecord" => {
+                // The part a host's earlier read of this move asked reads before the host reads again
+                // (`part_refill_at_open.rs` `reread_moved_rec_parts_pending`).
+                self.reread_moved_rec_parts_pending(st, part_refill_at_open::Reread::BeforeHostRead)?;
+                self.host_read_part_marks(st)
+            }
             _ => Vec::new(),
         };
         let r = self.in_page_trigger(st, name, |s| s.page_trigger_run(st, name, args));
@@ -1189,7 +1201,7 @@ impl Session {
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
-    fn check_page_events(&self, st: &St) -> Result<(), Signal> {
+    fn check_page_events(&self, st: &St, handled: bool) -> Result<(), Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // Subscribers that are compiled and subscribers that are declared and not (both would run
@@ -1206,7 +1218,7 @@ impl Session {
         let mut declared: Vec<_> = declared.collect();
         declared.sort();
         for (o, ev) in &declared {
-            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev) {
+            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev, handled) {
                 return unsupported(why);
             }
         }

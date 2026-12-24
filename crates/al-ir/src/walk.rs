@@ -329,7 +329,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         match publisher {
             PublisherRef::NotSubscriber | PublisherRef::Unread | PublisherRef::NotVisible => {}
             PublisherRef::Only(o) => object32(v, o),
-            PublisherRef::Picked { object, twins } => {
+            PublisherRef::Picked { object, twins } | PublisherRef::PickedAssumed { object, twins } => {
                 object32(v, object);
                 twins.iter_mut().for_each(|t| object32(v, t));
             }
@@ -1259,6 +1259,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         caption_attributes: _,
         format_region: _,
         excel_multiple_data_sheets: _,
+        dataset_limit: _,
         declares_globals: _,
         about_title: _,
         about_text: _,

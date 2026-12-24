@@ -55,7 +55,7 @@
 //! - `crates/al-builtins/src/filter.rs` `static FILTER_LANGUAGE`, `crates/al-builtins/src/ops.rs` `static TURKIC_CODE`:
 //!   follows, `Session::restore_carried`.
 //! - `crates/al-builtins/src/value.rs` `static BORN_RESTRICTED`: follows, each instance's `born`.
-//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::bump`): run (an id counter: a write of a record's filters
+//! - `crates/al-builtins/src/value.rs` `static NEXT` (`FilterGeneration::next`): run (an id counter: a write of a record's filters
 //!   takes the next value, and a value is only compared with the one a page reading recorded; the text of a record state
 //!   shows none).
 //! - `crates/al-builtins/src/instance_cycles.rs` `static MADE`, `static PRUNE_AT`, `static GUARDS`, `static LIVE`:
@@ -233,8 +233,8 @@ macro_rules! session_fields {
             fresh {
                 spare_vecs,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
-                background_unmeasured,
                 background_measured_at,
+                background_notes,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
@@ -274,7 +274,7 @@ macro_rules! session_fields {
                     stop => |_| Stop::Value(|s| s.tasks.stop_form()),
                 sessions_started => |s: &Session| s.sessions_started == 0;
                     stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
-                crm_stores => |s: &Session| s.crm_stores.is_empty();
+                crm_stores => |s: &Session| s.crm_stores.as_new();
                     stop => |_| Stop::Value(|s| s.crm_stop_form()),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
