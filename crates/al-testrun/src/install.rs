@@ -11,8 +11,8 @@
 //! `company open calls`); SingleInstance state starts again in
 //! each company and in the per-database part, and carries between the routines of one company (`counter`); the
 //! per-database part runs last, with `CompanyName()` empty (`:138-140`). Inside one app and part the routines run in
-//! ascending codeunit id, across the 65536 id boundary (amendment 3, [`order_of`]); only the order of two subscribers of
-//! one codeunit is not pinned, and every test that can see it is refused (A2).
+//! ascending codeunit id, across the 65536 id boundary (amendment 3), and the routines of one codeunit by the character
+//! codes of their names (amendment 10); [`order_of`] says what each order rests on.
 //!
 //! The install code of each app (ADR-046 step A): install codeunit triggers and `Extension Triggers`
 //! subscribers per app and part (`plan`), the tables whose install rows tests may not read (`facts`:
@@ -143,8 +143,11 @@ pub(crate) fn plan(
         };
         routines.push((*so, *sr, part));
     }
-    // Amendment 3: ascending codeunit id across the 65536 boundary ([`order_of`]).
-    routines.sort_by_key(|&(o, r, _)| (object_id(lowered, o), o, r));
+    // The run order of [`order_of`]: ascending codeunit id, then the UTF-16 codes of the routine names.
+    routines.sort_by_cached_key(|&(o, r, _)| {
+        let name = &lowered.program.objects[o].routines[r].name;
+        (object_id(lowered, o), o, name.encode_utf16().collect::<Vec<_>>())
+    });
     for (o, r, part) in routines {
         let app = objs[o].app as usize;
         let e = by_app.entry(app).or_insert_with(|| AppInstall {
@@ -238,13 +241,22 @@ const HIGHEST_PROBED_ID: u32 = 99_999;
 /// UrBlockOrderTests.al:59-81, 50300 50301 50302 before 90511 90512 90515, corpus PR 810, writer UR, branch
 /// al-runtime-rs-staging-ur 1ac158e1; inside one block corpus:"LT UM Install Order Tests"/InstallCodeunits_OneApp_RunOrderPerPart, corpus PR
 /// 807). Both are in the pinned corpus. Ids above 99999 could not be published there: the same integer comparison is an
-/// assumption. Two subscribers of one codeunit are not
-/// pinned (every pin has one routine per codeunit and event). The earlier contradiction,
+/// assumption. The routines of one codeunit run by the character codes of their names, the install trigger at the place of
+/// its own name (amendment 10; assumption `install-order-in-one-codeunit`, corpus PR 2614). Equal names, and a trigger
+/// not spelled `OnInstallAppPerCompany` or `OnInstallAppPerDatabase`, are not measured. The earlier contradiction,
 /// corpus:"LT BF Install Tests"/InstallOrder_AllInstallRows_InSystemRowVersionOrder, is SystemRowVersion of buffered plain Inserts (corpus:"LT UR Block Order Tests"/MainApp_InstallPlainInsert_RowVersionAgainstLaterInsert, corpus:"LT UR Block Order Tests"/TestSession_PlainInsert_RowVersionAgainstLaterInserts),
 /// not the run order.
 fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     if a.0 == b.0 {
-        return Order::Unknown;
+        let routines = &lowered.program.objects[a.0].routines;
+        let (a, b) = (&routines[a.1], &routines[b.1]);
+        let events = [Part::Company.event(), Part::Database.event()];
+        let measured = |r: &al_vm::ir::Routine| !r.is_trigger || events.contains(&r.name.as_str());
+        return if a.name != b.name && measured(a) && measured(b) {
+            Order::Assumed(al_builtins::assumptions::Assumption::InstallOrderInOneCodeunit)
+        } else {
+            Order::Unknown
+        };
     }
     if object_id(lowered, a.0).max(object_id(lowered, b.0)) > HIGHEST_PROBED_ID {
         Order::Assumed(al_builtins::assumptions::Assumption::InstallOrderIdsAboveProbedRange)
@@ -313,12 +325,11 @@ pub fn facts_of(
                 if routines.len() < 2 {
                     continue;
                 }
-                // Amendment 3: the routines run in ascending codeunit id ([`order_of`]); only two subscribers of one
-                // codeunit have no known order. A table the order shows is refused only through such a pair; through
-                // any other pair it is a flagged pass.
+                // Amendments 3 and 10: a table the order shows is refused only through a pair of unknown order
+                // ([`order_of`]); through an assumed one it is a flagged pass.
                 let order = |i: usize, j: usize| {
                     format!(
-                        "{} and {} of {name} are install subscribers of one codeunit in the {} part, and the order BC runs them in is not pinned (ADR-046 amendment 3)",
+                        "{} and {} of {name} are install routines of one codeunit in the {} part, and the order BC runs them in is not measured for equal names or another spelling of the trigger's name (ADR-046 amendment 10)",
                         label(lowered, routines[i].0, routines[i].1),
                         label(lowered, routines[j].0, routines[j].1),
                         part.label()
