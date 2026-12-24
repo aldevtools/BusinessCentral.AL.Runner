@@ -370,8 +370,8 @@ fn a_form_feed_reads_as_a_blank_only_after_a_colon() {
 #[test]
 fn a_raw_control_character_in_a_key_or_single_quoted_string_reads_in_the_measured_cells() {
     // json/JsonReadFrom.al:549 `tok_tab_in_key`, :550 `tok_tab_single_quoted`, :458-474 TokenReadFromRawControlInString;
-    // the cells of assumption `json-readfrom-raw-control` (corpus pull request 1582): a Text, codes 1-31, a double-quoted
-    // key and a member value in either quote, read by a JsonToken.
+    // corpus:"LT JsT ReadFrom CtlChars": a Text, codes 1-31, a double-quoted key and a member value in either quote, read
+    // by a JsonToken.
     for routine in [
         "TabInKey",
         "TabSingleQuoted",
@@ -387,7 +387,6 @@ fn a_raw_control_character_in_a_key_or_single_quoted_string_reads_in_the_measure
 
 #[test]
 fn readfrom_instream_reads_a_raw_control_in_a_double_quoted_member_value() {
-    // The same assumption, InStream cell: a member value in double quotes, read by a JsonObject (code 9 here).
-    // json/JsonReadFrom.al:440-509 pins ReadFrom(Text) only.
+    // corpus:"LT JsT ReadFrom CtlChars"/Object_ReadFromStream_DoubleQuotedValue_Codes0To15 (code 9 here).
     assert_eq!(text(run("StreamTab")), "Yes");
 }
