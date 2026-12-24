@@ -98,14 +98,21 @@ enum ForeignItems {
 }
 
 impl Session {
+    fn lowered_report_ext(&self, extension: usize) -> &ir::ReportExt {
+        let ext = self.engine.program.objects[extension].report_ext.as_ref();
+        ext.expect("a report names only extensions that were lowered")
+    }
+
     /// Whether the item another extension adds at `anchor` stands beside a data item of the report. None: no such item.
     fn beside_base(&self, anchor: ir::ItemAnchor) -> Option<bool> {
         let ir::ItemAnchor::Foreign(f) = anchor else {
             return None;
         };
-        let owner = self.engine.program.objects[f.extension].report_ext.as_ref();
-        let owner = owner.expect("a report names only extensions that were lowered");
-        Some(owner.added[f.item].place.is_beside_base_item())
+        Some(
+            self.lowered_report_ext(f.extension).added[f.item]
+                .place
+                .is_beside_base_item(),
+        )
     }
 
     /// What CurrReport.Break and Skip do in `trigger` of a `modify` of the item at `anchor`, when that item stands beside a data
@@ -138,18 +145,12 @@ impl Session {
         let Some(report) = objects[object].report.as_ref().filter(|r| r.dependency_items) else {
             return ForeignItems::Unused;
         };
-        let ext = |e: usize| {
-            objects[e]
-                .report_ext
-                .as_ref()
-                .expect("a report names only extensions that were lowered")
-        };
         let uses = |anchors: &mut dyn Iterator<Item = ir::ItemAnchor>| {
             anchors
                 .filter_map(|anchor| self.beside_base(anchor))
                 .collect::<Vec<_>>()
         };
-        let exts = || report.extensions.iter().map(|&e| ext(e));
+        let exts = || report.extensions.iter().map(|&e| self.lowered_report_ext(e));
         let modified = uses(&mut exts().flat_map(|x| x.modifies.iter().map(|m| m.item)));
         let columns = uses(&mut exts().flat_map(|x| x.adds.iter().map(|a| a.item)));
         if modified.iter().chain(&columns).all(|beside| *beside) {
