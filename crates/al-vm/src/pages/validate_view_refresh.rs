@@ -157,7 +157,7 @@ impl Session {
             let (mut callees, mut names) = (Callees::new(), Names::default());
             page_is(&engine, object, want_page, &mut callees, &mut names)
                 && table_is(&engine, table, want_table, &mut callees, &mut names)
-                && callees_with_calls_or_trace_are(self, &[table], &callees, want_callees, &mut names)
+                && callees_with_calls_or_trace_are(&self.engine(), &[table], &callees, want_callees, &mut names)
         })
     }
 

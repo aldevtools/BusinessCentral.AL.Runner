@@ -1263,7 +1263,7 @@ impl Session {
                         return self.page_first_row(st);
                     }
                 }
-                return self.page_first_row_from(st, "=><", true);
+                return self.page_first_row_from(st, "=><", true, Forward::No);
             }
         } else if st.borrow().host.is_none()
             // The base page's or a page extension's OnOpenPage: a base without the trigger and an extension with it opens on the
