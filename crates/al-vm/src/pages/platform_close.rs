@@ -44,8 +44,9 @@ pub enum VariableForm {
 pub struct VariableRuns {
     /// RunModal, not Run.
     last_modal: Option<bool>,
-    /// The run now is a later one: of the other kind than the last, or non-modal again on a page with variables of its own.
-    later: bool,
+    /// Main refuses the run now: a later one (of the other kind than the last, or non-modal again on a page with variables of
+    /// its own), or one whose refused close only the rule of this file serves.
+    main_refuses: bool,
     /// `TestPage.Close()` in a modal handler ended a run that only the rule of this file serves: so is every run after it.
     closed_in_handler: bool,
     /// A run showed a page setting the runner does not show as Business Central does (`shows_setting`).
@@ -255,9 +256,9 @@ impl Session {
         let last = st.borrow_mut().variable_runs.last_modal.replace(modal);
         let later = !trapped && last.is_some_and(|last| last != modal || (!modal && self.has_own_globals(st)));
         let mut s = st.borrow_mut();
-        s.variable_runs.later = later || s.variable_runs.closed_in_handler;
+        s.variable_runs.main_refuses = later || s.variable_runs.closed_in_handler;
         drop(s);
-        self.refuse_later_setting(st)
+        self.refuse_shown_setting(st)
     }
 
     /// The page declares variables of its own.
@@ -273,18 +274,24 @@ impl Session {
     }
 
     /// The run shows a page setting that differs from Business Central on a variable's first run already (al-runner issue 11481),
-    /// so no later run is served with it: `Editable` = false, set by the page or through the variable (R3_set_{D,F,DI,CI}_*), and
+    /// so no run main refuses is served with it: `Editable` = false, set by the page or through the variable (R3_set_{D,F,DI,CI}_*), and
     /// the two reads below.
     pub(super) fn shows_setting(&self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().variable_runs.setting = true;
-        self.refuse_later_setting(st)
+        self.refuse_shown_setting(st)
     }
 
-    fn refuse_later_setting(&self, st: &St) -> Result<(), Signal> {
+    /// The run is one main refuses: a setting it shows, before or after this, keeps it refused.
+    fn served_only_here(&self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().variable_runs.main_refuses = true;
+        self.refuse_shown_setting(st)
+    }
+
+    fn refuse_shown_setting(&self, st: &St) -> Result<(), Signal> {
         let runs = st.borrow().variable_runs;
-        if runs.later && runs.setting {
+        if runs.main_refuses && runs.setting {
             return unsupported(
-                "a later run of a Page variable whose Caption, Editable or LookupMode the runner does not show as measured (al-runner issue 11481)",
+                "a later or refused run of a page whose Caption, Editable or LookupMode the runner does not show as measured (al-runner issue 11481)",
             );
         }
         Ok(())
@@ -398,6 +405,7 @@ impl Session {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
             assume(Assumption::DialogCloseRefused);
+            self.served_only_here(st)?;
         }
         if run.refused {
             self.last_error = veto_error();
@@ -427,7 +435,9 @@ impl Session {
         };
         // R3_one_*: OK, Cancel, Yes, No and Close() alike.
         let by_test = test_close || via_action;
-        if by_test && in_handler && run.measured() && (page_run || run.modal && by_code) {
+        // Main refuses the read of a non-modal run's refused TestPage.Close(): kept where the page shows such a setting.
+        let as_main = test_close && own && !run.modal && st.borrow().variable_runs.setting;
+        if by_test && in_handler && !as_main && run.measured() && (page_run || run.modal && by_code) {
             // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
@@ -485,12 +495,8 @@ impl Session {
                 );
             }
             assume(Assumption::DialogCloseRefused);
-            {
-                let mut s = st.borrow_mut();
-                s.variable_runs.closed_in_handler = true;
-                s.variable_runs.later = true;
-            }
-            self.refuse_later_setting(st)?;
+            st.borrow_mut().variable_runs.closed_in_handler = true;
+            self.served_only_here(st)?;
         }
         st.borrow_mut().modal = false;
         // RunModal raises, so the form goes with `clear_failed_page_var`.

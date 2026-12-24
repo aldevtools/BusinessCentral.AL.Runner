@@ -9,8 +9,6 @@ CRD Close Tests 64721::Dialog_Run_Vetoed_SecondRunAfterHandlerReturned	ASSUMED d
 CRD Close Tests 64722::Dialog_RunModal_Vetoed_SecondRunAfterHandlerReturned	ASSUMED dialog-close-refused (corpus PR 2412)
 NB Close Shapes 64760::Clear_WithHeldHandle_AsksOnceMore	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::Close_WithHeldHandle_AsksOnce_HandleStays	ASSUMED dialog-close-refused (corpus PR 2634)
-NB Close Shapes 64760::GetRecord_AfterRefusedRun	REFUSED Page.GetRecord after a Run whose close was refused
-NB Close Shapes 64760::ListRunModal_Allowed_TestPageClose	REFUSED a TestPage.Close() in a ModalPageHandler of a page type or run other than
 NB Close Shapes 64760::ListRunModal_TestPageClose_Action	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::RunModal_ExtAllows_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Shapes 64760::RunModal_ExtRefuses_HandlerClose	ASSUMED dialog-close-refused (corpus PR 2634)
@@ -30,3 +28,12 @@ NB Close Tests 64756::Dialog_CallAfterRefusedRun	ASSUMED dialog-close-refused (c
 NB Close Tests 64757::Dialog_RunModalAfterRefusedRun	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Tests 64758::Card_Run_Vetoed_HandlerOk	ASSUMED dialog-close-refused (corpus PR 2634)
 NB Close Tests 64759::Card_SecondRunModalAfterVeto	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Kept 64770::ListRun_Allowed_GlobalsAfter	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Settings 64771::PageRun_Refused_ReadsEditable	REFUSED a later or refused run of a page whose Caption, Editable or LookupMode
+NB Close Settings 64771::Run_LookupMode_Allowed_ReadsEditable	ASSUMED dialog-close-refused,ran-after-refused-step (corpus PR 2634)
+NB Close Settings 64771::Run_LookupMode_Refused_ReadsEditable	REFUSED a later or refused run of a page whose Caption, Editable or LookupMode
+NB Close Settings 64771::Run_Refused_ReadsEditable	REFUSED a later or refused run of a page whose Caption, Editable or LookupMode
+NB Close Settings 64771::Run_Refused_ReadsEditable_TestPageClose	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::GetRecord_AfterAllowedRun	ASSUMED dialog-close-refused (corpus PR 2634)
+NB Close Shapes 64760::GetRecord_AfterRefusedRun	ASSUMED dialog-close-refused,ran-after-refused-step (corpus PR 2634)
+NB Close Shapes 64760::ListRunModal_Allowed_TestPageClose	ASSUMED dialog-close-refused (corpus PR 2634)
