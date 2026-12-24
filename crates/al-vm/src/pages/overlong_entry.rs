@@ -4,6 +4,7 @@
 //! Measured, not yet pinned: corpus-pr2633:"LT OVL Tests" (corpus PR 2633, BC 28.5).
 
 use super::*;
+use crate::pages::array_element_editable::NewLineEntry;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -403,8 +404,9 @@ impl Session {
         }
         let answer = self.failed_page_answer(st, name)?;
         if failed.is_none() && self.is_confirmation_dialog(st) {
-            if name == PageMethod::New && !st.borrow().draft {
-                // New() raises the entry of a stored row and closes the dialog (K_New); on a new row it goes on (K_New_New).
+            if name == PageMethod::New && (!st.borrow().draft || self.dialog_on_opened_line(st)) {
+                // New() raises the entry of a stored row, or of the line OpenNew() opened, and closes the dialog (K_New,
+                // corpus-pr2633:"LT OVN Dialog Tests"/D_K_New); on a later new row it goes on (K_New_New).
                 assume(Assumption::OverlongEntryHeldForSave);
                 let message = st.borrow().held_entries.unsaved()?;
                 self.mark_closed(st);
@@ -706,8 +708,35 @@ impl Session {
         let mut s = st.borrow_mut();
         s.held_entries.host_row = host_row;
         s.held_entries.put(idx, text, (!flow_filter).then_some(message));
-        s.dirty = true;
+        drop(s);
+        let flow_filter_only = self.flow_filter_on_list_new_line(st, idx);
+        st.borrow_mut().dirty |= !flow_filter_only;
         Some(Ok(Value::Null))
+    }
+
+    /// Whether a SetValue on control `idx` leaves a list's new line untouched: a FlowFilter nothing validates, on the line a move or
+    /// New() brought on a list the test opened. It stores no row, however long the entry is (corpus-pr2633:"LT OVN Line Tests"/
+    /// Z_LNext_FT_Ok, Z_LNew_FT_Long, Z_LEmptyNew_FT_Ok). The line of a list opened over an empty table is stored
+    /// (corpus-pr2633:"LT OVN Line Tests"/Z_LEmpty_FT_Ok).
+    pub(super) fn flow_filter_on_list_new_line(&self, st: &St, idx: usize) -> bool {
+        let brought_line = {
+            let s = st.borrow();
+            s.open
+                && s.opened_by_test
+                && !s.modal
+                && s.host.is_none()
+                && s.draft
+                && !s.draft_from_open
+                && matches!(s.new_line_entry, NewLineEntry::Started | NewLineEntry::Moved)
+        };
+        let untouched = brought_line
+            && self.is_list_page(st)
+            && self.control_field(st, idx).is_some_and(|f| f.flow_filter)
+            && !self.entry_is_validated(st, idx);
+        if untouched {
+            assume(Assumption::OverlongEntryHeldForSave);
+        }
+        untouched
     }
 
     /// An entry longer than its field on a control whose table field is Numeric: `None` when this rule does not apply, `Some(None)` for

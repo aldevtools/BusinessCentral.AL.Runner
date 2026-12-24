@@ -986,7 +986,7 @@ impl Session {
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        st.borrow_mut().dirty |= rec_bound;
+        st.borrow_mut().dirty |= rec_bound && !self.flow_filter_on_list_new_line(st, idx);
         let from_page_trigger = std::cell::Cell::new(false);
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
