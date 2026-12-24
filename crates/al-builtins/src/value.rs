@@ -2369,6 +2369,9 @@ pub enum LibraryValue {
     Notification(NotificationState),
     /// A `ModuleInfo`: what one app reports about itself.
     ModuleInfo(ModuleInfoState),
+    /// A `ModuleInfo` a `GetModuleInfo` that found no module left behind: every member read ends the run
+    /// ([`crate::moduleinfo`]).
+    ModuleInfoNotFound,
     /// A `DataTransfer` that `SetTables` staged: (source table, destination table).
     DataTransfer(Option<(i32, i32)>),
     /// A `DataTransfer` staged inside install code: what its copy will do (al-vm `datatransfer`).

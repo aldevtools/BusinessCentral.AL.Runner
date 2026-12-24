@@ -126,7 +126,13 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = false;
         }
-        let ret = ret?;
+        let ret = match ret {
+            Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
+                self.builtin_write_back(id, class, None, args, &mut values, drain_pending, f)?;
+                return Err(e);
+            }
+            r => r?,
+        };
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
