@@ -889,6 +889,10 @@ impl Session {
                 self.var_decimal_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::XmlPortFirstUse => {
+                self.xp_first_use_of(&v)?;
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {

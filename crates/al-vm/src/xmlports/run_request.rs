@@ -66,23 +66,6 @@ impl Session {
         if let Some(why) = schema.xp().run_unsupported.first() {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
-        let routines = &schema.engine.program.objects[schema.object].routines;
-        let init = routines
-            .iter()
-            .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnInitXmlPort"));
-        Self::xp_clear_flow(inst);
-        if let Some(r) = init {
-            if !inst.borrow().xp_text.iter().any(|(k, _)| *k == 11) {
-                inst.borrow_mut().xp_text.push((11, String::new()));
-                self.xp_run_object_trigger(inst, r)?;
-                if Self::xp_flow(inst).is_some() {
-                    Self::xp_clear_flow(inst);
-                    return unsupported(
-                        "Break, Skip or Quit in OnInitXmlPort of a run with the request window (not pinned)",
-                    );
-                }
-            }
-        }
         match self.bind_page_handler(crate::ui::UiKind::RequestPage, schema.object as u32) {
             Ok(_) => unsupported("a request page handler bound to an xmlport's request page (not pinned)"),
             Err(e) => Err(e),

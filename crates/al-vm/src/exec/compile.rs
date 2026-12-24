@@ -620,10 +620,7 @@ impl<'a> Compiler<'a> {
                             ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
                         })))
                 .then(|| self.emit(Op::TryArgs { end: 0, d }));
-                let instance = match instance {
-                    Some(i) => Some(self.expr_copy(i)?),
-                    None => None,
-                };
+                let instance = self.call_receiver(*object, instance.as_deref())?;
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
                 self.end_try_args(guard);
@@ -957,7 +954,13 @@ impl<'a> Compiler<'a> {
                 self.keep(d);
                 Ok((d, ir::Arg::Ref(p.clone())))
             }
-            _ => self.arg_reg(a, rest_pure),
+            _ => {
+                let (r, arg) = self.arg_reg(a, rest_pure)?;
+                if receiver_of.is_some_and(|id| id.class() == Class::Xmlport) {
+                    self.builtin_receiver_use(a, r);
+                }
+                Ok((r, arg))
+            }
         }
     }
 
@@ -1450,7 +1453,7 @@ impl<'a> Compiler<'a> {
             ir::Place::Global(g) if free_of_global(e, *g, 0) => Some((*g as u32, SingleWriteKind::Replace)),
             _ => None,
         };
-        if self.variant_copy(p, e, single)? {
+        if self.variant_copy(p, e, single)? || self.assign_xmlport(p, e, single)? {
             return Ok(());
         }
         match p {
@@ -1893,6 +1896,7 @@ fn plain_builtin(
 }
 
 mod discarded_operand;
+mod xmlport_first_use;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;

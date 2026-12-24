@@ -1,0 +1,18 @@
+XmlportInitAtFirstUse => {
+    id: "xmlport-init-at-first-use",
+    assumed: "OnInitXmlPort runs once per instance at the first use of an xmlport variable, before the arguments of that call are evaluated (al-vm `xmlports/init_trigger.rs`). (1) A first use is a call of a procedure of the port, any builtin on the variable (SetSource, SetDestination, SetTableView, Export, Import, Run, and the get or set of a property), or the variable as the right side of an assignment, after which both variables are one instance. Passing it by value or by var is none. Each array element has its own instance; Clear makes a new one. (2) Skip, Break and BreakUnbound end the trigger only. Quit too, but every later Export and Import of the instance does nothing and succeeds; Run still opens the request page. (3) An error is raised at the first use, the called procedure does not run, and the next use makes the globals again and runs the trigger again. (4) A static Export or Import runs it first; with the result used, an error in it gives false and a Quit true, and a static Import into an Xml port after an uncommitted write runs it before it gives false. A VariableText import into a port that declares WINDOWS whose OnInitXmlPort sets TextEncoding is refused.",
+    tests: "No Microsoft test.",
+    probe: "Corpus PR 2719 (codeunit 71839 \"LT P112 Xml Tests\"). The corpus branch probe-11596-xmlport-init (tests/al-language/xmlports/init-trigger/) holds the other cells, measured on a local BC.",
+    awaiting: Awaiting {
+        issues: &[11596],
+        cases: &[
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_Export_GlobalSetByProcedureBeforeIt_IsKept"#,
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_Import_GlobalSetByProcedureBeforeIt_IsKept"#,
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_SetDestination_FirstUseOfVariable_RunsOnInitXmlPort"#,
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_SetSource_FirstUseOfVariable_RunsOnInitXmlPort"#,
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_SetTableView_FirstUseOfVariable_RunsOnInitXmlPort"#,
+            r#"corpus-pr2719:"LT P112 Xml Tests"/P112_Clear_Variable_NextProcedureCallRunsOnInitXmlPortAgain"#,
+        ],
+        since: "2026-12-24",
+    },
+}

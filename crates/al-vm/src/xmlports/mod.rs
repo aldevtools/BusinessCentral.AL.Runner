@@ -59,6 +59,7 @@ mod import_encoding;
 mod import_record;
 mod import_view;
 mod import_xml;
+pub(crate) mod init_trigger;
 mod legacy_guid;
 mod linked_view;
 mod pass;
@@ -477,23 +478,24 @@ impl Session {
         let routines = &schema.engine.program.objects[schema.object].routines;
         let mut pre = None;
         let mut post = None;
-        let mut init = None;
         for (i, r) in routines.iter().enumerate().filter(|(_, r)| r.is_trigger) {
             if r.name.eq_ignore_ascii_case("OnPreXmlPort") {
                 pre = Some(i);
             } else if r.name.eq_ignore_ascii_case("OnPostXmlPort") {
                 post = Some(i);
-            } else if r.name.eq_ignore_ascii_case("OnInitXmlPort") {
-                init = Some(i);
             }
         }
-        // A guarded static Import of an Xml port that BC turns into false for a pending write runs no object trigger
-        // (`xp_static_import_blocked`). With an OnInitXmlPort, and for a text port (whose source is read before OnPreXmlPort, and
-        // an empty one fails first as before), it is not pinned and keeps the order below.
+        // OnInitXmlPort ran at the first use of the variable (`init_trigger`); a Quit in it leaves nothing to write or read
+        // (corpus:"LT P112 Xml Tests"/P112_Export_Init_Quit).
+        if init_trigger::quit_in_init(inst) {
+            return Ok(if ret_used { Value::Boolean(true) } else { Value::Null });
+        }
+        // A guarded static Import of an Xml port that BC turns into false for a pending write runs no object trigger but
+        // OnInitXmlPort (`xp_static_import_blocked`). For a text port, whose source is read before OnPreXmlPort and an empty one
+        // fails first, it is not pinned and keeps the order below.
         if dir == Dir::Import
             && static_form
             && ret_used
-            && init.is_none()
             && schema.xp().format == ir::XmlFormat::Xml
             && self.xp_static_import_blocked()?
         {
@@ -501,22 +503,6 @@ impl Session {
         }
         Self::xp_clear_flow(inst);
         assigned::mark_run_start(inst);
-        // OnInitXmlPort runs once, when the variable is first used: a second Export or Import of the same variable does not
-        // run it again, a static call makes a new instance (corpus:"LT P112 Xml Tests"/P112_Export_RoundTrip_SameInstance,
-        // P112_Static_Export_Import). A Quit in it ends the run with nothing written (P112_Export_Init_Quit); Skip and Break
-        // only end the trigger (P112_Import_Init_Actions).
-        if let Some(r) = init {
-            let first = !inst.borrow().xp_text.iter().any(|(k, _)| *k == 11);
-            if first {
-                inst.borrow_mut().xp_text.push((11, String::new()));
-                self.xp_run_object_trigger(inst, r)?;
-                if Self::xp_flow(inst) == Some(Flow::Quit) {
-                    Self::xp_clear_flow(inst);
-                    return Ok(if ret_used { Value::Boolean(true) } else { Value::Null });
-                }
-                Self::xp_clear_flow(inst);
-            }
-        }
         // The source of a text-format import is read, and found empty, before OnPreXmlPort runs (corpus:"LT P112 Csv Tests":
         // P112_Import_EmptySource, `init 1;init done;`); the text waits for the import.
         if dir == Dir::Import

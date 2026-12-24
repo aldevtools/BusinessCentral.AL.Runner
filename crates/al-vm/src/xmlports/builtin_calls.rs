@@ -118,6 +118,7 @@ impl Session {
         };
         let object = self.xp_static_object(id, *n, args.len())?;
         let inst = self.instance(object);
+        self.xp_first_use(&inst)?;
         let schema = self.xp_schema(&inst)?;
         let (slot, want) = match dir {
             Dir::Export => (schema.xp().destination_slot, "OutStream"),
@@ -187,6 +188,7 @@ impl Session {
                 "XmlPortExportDirection",
             ));
         }
+        self.xp_first_use(&inst)?;
         self.xp_run_static_existing(args, import, &inst, &schema)
     }
 }

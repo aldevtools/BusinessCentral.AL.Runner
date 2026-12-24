@@ -89,9 +89,32 @@ pub(super) fn set_encoding(inst: &Inst) -> Option<i64> {
 /// The `Instance::xp_text` kind that holds the encoding set when the run started (`mark_run_start`).
 const ENCODING_AT_START: u8 = 17;
 
+/// The `Instance::xp_text` kind that holds the encoding OnInitXmlPort set (`note_init_encoding`).
+const ENCODING_FROM_INIT: u8 = 21;
+
+/// Notes the encoding OnInitXmlPort set. A run treats it, or the one the caller set after it, as set by the port's triggers
+/// (`set_in_run`), as it did when the trigger ran at the start of the run.
+pub(super) fn note_init_encoding(inst: &Inst) {
+    if let Some(e) = set_encoding(inst) {
+        inst.borrow_mut().xp_text.push((ENCODING_FROM_INIT, e.to_string()));
+    }
+}
+
+/// Whether the encoding in force is the one OnInitXmlPort set.
+pub(super) fn set_in_init(inst: &Inst) -> bool {
+    let now = set_encoding(inst).map(|e| e.to_string());
+    let i = inst.borrow();
+    i.xp_text
+        .iter()
+        .any(|(k, v)| *k == ENCODING_FROM_INIT && now.as_deref() == Some(v))
+}
+
 /// Notes the encoding set on the variable when a run starts, before OnPreXmlPort.
 pub(super) fn mark_run_start(inst: &Inst) {
-    let now = set_encoding(inst).map_or(String::new(), |e| e.to_string());
+    let from_init = inst.borrow().xp_text.iter().any(|(k, _)| *k == ENCODING_FROM_INIT);
+    let now = set_encoding(inst)
+        .filter(|_| !from_init)
+        .map_or(String::new(), |e| e.to_string());
     let mut i = inst.borrow_mut();
     i.xp_text.retain(|(k, _)| *k != ENCODING_AT_START);
     i.xp_text.push((ENCODING_AT_START, now));
