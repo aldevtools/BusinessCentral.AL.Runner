@@ -1508,9 +1508,11 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::SetAutoCalcFields => {
                 let table = rec.borrow().table as usize;

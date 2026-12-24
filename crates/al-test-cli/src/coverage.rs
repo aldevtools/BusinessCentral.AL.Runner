@@ -37,7 +37,7 @@ pub fn collect_calls(ws: &Workspace, checked: &CheckResult, catalog: &Catalog) -
     let mut out = std::collections::BTreeSet::new();
     for (key, res) in checked.resolutions.iter() {
         let (file, start, end) = &key;
-        let Res::Builtin(id) = res else { continue };
+        let Res::Builtin(id) = res.inner() else { continue };
         let f = &ws.files[*file];
         if ws.kinds[f.app] != al_sema::AppKind::Workspace {
             continue;
@@ -205,7 +205,7 @@ pub fn microsoft_calls(ws: &Workspace, checked: &CheckResult, catalog: &Catalog)
     let mut args: BTreeMap<usize, CallArgs> = BTreeMap::new();
     for (key, res) in checked.resolutions.iter() {
         let (file, start, end) = &key;
-        let Res::Builtin(id) = res else { continue };
+        let Res::Builtin(id) = res.inner() else { continue };
         let app = ws.files[*file].app;
         if ws.kinds[app] == al_sema::AppKind::Dependency && !ws.apps[app].name.contains("AL Language") {
             let id = select_at(ws, checked, catalog, &mut args, (*file, *start, *end), id);
