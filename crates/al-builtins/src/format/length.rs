@@ -212,6 +212,12 @@ pub(crate) fn with_format_string(
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthDateStringMore);
         return Ok(());
     }
+    // An Integer, a BigInteger or a Decimal fits any format string's text the same way (corpus PR 2711,
+    // format-evaluate/format-length/FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string).
+    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) {
+        crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
+        return Ok(());
+    }
     Err(format!(
         "Format of {} with length {length} and a format string (not pinned)",
         v.describe()
@@ -267,15 +273,18 @@ const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
     ]
 };
 
-/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a Decimal or BigInteger in a
-/// positive length; an Integer (the `INTEGER_STRING_CELLS` rule), a Date, a Time and a DateTime (the `DATE_STRING_CELLS` rule) in
-/// a positive or a negative one. A negative length cuts a Date, a closing Date and a Time under a lone `<Standard Format,0>` too
+/// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a number (corpus PR 2711),
+/// a Date, a Time and a DateTime (the `DATE_STRING_CELLS` rule), in a positive or a negative one. A negative length cuts a Date, a closing Date and a Time under a lone `<Standard Format,0>` too
 /// (corpus:"FLN Length Neighbors"/StandardFormatString_Length_1, corpus:"FLN Length Neighbors"/StandardFormatString_Length_2). Read by `formatstr::format_codes`; the gate decides
 /// separately whether the call runs.
 pub(crate) fn cuts_to_length(v: &Value, length: i32) -> bool {
     match v {
-        Value::Decimal(_) | Value::BigInteger(_) => length > 0,
-        Value::Integer(_) | Value::Date(..) | Value::Time(_) | Value::DateTime(_) => length != 0,
+        Value::Integer(_)
+        | Value::BigInteger(_)
+        | Value::Decimal(_)
+        | Value::Date(..)
+        | Value::Time(_)
+        | Value::DateTime(_) => length != 0,
         _ => false,
     }
 }
