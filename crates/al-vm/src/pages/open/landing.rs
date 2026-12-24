@@ -519,6 +519,28 @@ impl Session {
         }
     }
 
+    /// The cursor is on the blank line, Rec is the empty record; nothing of the page runs.
+    pub(in crate::pages) fn stand_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
+        // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
+        st.borrow_mut().draft_start = None;
+        st.borrow_mut().draft_from_open = false;
+        st.borrow_mut().draft_from_new = false;
+        st.borrow_mut().blank_after_empty_last = false;
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        self.note_lower_key(st)?;
+        let fresh = self.initial_fields(table);
+        rec.borrow_mut().fields = fresh;
+        let mut s = st.borrow_mut();
+        s.placeholder_line = true;
+        s.split_burned = false;
+        s.cursor = Cursor::NewLine;
+        s.draft = true;
+        s.new_line_entry = NewLineEntry::Moved;
+        s.typed_before_key = false;
+        Ok(())
+    }
+
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
     /// of OnAfterGetCurrRecord comes out as `Err`.
     pub(in crate::pages) fn land_on_new_line_staged(
@@ -535,25 +557,8 @@ impl Session {
                 "the blank new-row line of a list whose repeater's Editable is an expression other than page variables (whether it shows is not pinned)",
             );
         }
-        // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
-        st.borrow_mut().draft_start = None;
-        st.borrow_mut().draft_from_open = false;
-        st.borrow_mut().draft_from_new = false;
-        st.borrow_mut().blank_after_empty_last = false;
-        let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
-        self.note_lower_key(st)?;
-        let fresh = self.initial_fields(table);
-        rec.borrow_mut().fields = fresh;
-        {
-            let mut s = st.borrow_mut();
-            s.placeholder_line = true;
-            s.split_burned = false;
-            s.cursor = Cursor::NewLine;
-            s.draft = true;
-            s.new_line_entry = NewLineEntry::Moved;
-            s.typed_before_key = false;
-        }
+        self.stand_on_new_line(st)?;
+        let table = self.page_rec(st).borrow().table as usize;
         self.failed_step_arrives_on_new_line(st)?;
         let held = self.page_xrec_fields(st);
         let blank_held = if st.borrow().host.is_some() {

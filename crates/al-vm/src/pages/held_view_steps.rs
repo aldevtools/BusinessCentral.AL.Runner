@@ -19,7 +19,7 @@
 //! Entry points: `held_move`, `held_go_to`, `held_find`, `walk_columns`, `columns_to_walk`, `blank_line_read`,
 //! `blank_line_columns`, `sync_parts_on_scan_step`.
 
-use super::state::ReadUpFromLast;
+use super::state::{ReadUpFromLast, RowExprs};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -67,11 +67,11 @@ pub(super) fn held_visits(step: HeldStep, pos: HeldPosition) -> (Vec<Visit>, Vec
     // The way back to `origin` after a walk that ended on the blank line or on the last row.
     let back_from_end = |origin: usize| (blank_line || origin + 1 != n).then_some(row(origin));
     let (walk, back): (Vec<Visit>, Option<Visit>) = match step {
-        // A search from the blank line ends back on it: the way back is its one visit.
-        HeldStep::FindFirst => match at {
-            Some(i) => ((skip_first..n).map(row).chain(blank).collect(), back_from_end(i)),
-            None => ((0..n).map(row).collect(), blank),
-        },
+        // A search from the blank line ends back on it: that visit is no way back.
+        HeldStep::FindFirst => {
+            let walk = (skip_first..n).map(row).chain(blank).collect();
+            (walk, at.and_then(back_from_end))
+        }
         HeldStep::FindNext => match at {
             Some(i) => ((i + 1..n).map(row).chain(blank).collect(), back_from_end(i)),
             None => (Vec::new(), None),
@@ -110,19 +110,23 @@ impl Session {
     /// the client runs itself. A page without OnAfterGetCurrRecord reads nothing there and shows the value the walk noted
     /// (corpus LastOnLongListAfterLastMatrix.al `Shape_NoCurrFn_41Rows_View_LGk5` `s2Log` = `0:`).
     pub(super) fn walk_columns(&mut self, st: &St) -> Vec<usize> {
-        if !self.declares(st, "onaftergetcurrrecord") {
-            return Vec::new();
-        }
-        let walked = st.borrow().last_walk.as_ref().map(|w| w.columns.clone());
-        let columns = match walked {
-            Some(columns) => columns,
-            None if self.holds_view(st) => self.columns_to_walk(st),
-            None => Vec::new(),
-        };
+        let columns = self.columns_of_a_visit(st);
         if !columns.is_empty() {
             assume(Assumption::LastLongListCode);
         }
         columns
+    }
+
+    fn columns_of_a_visit(&mut self, st: &St) -> Vec<usize> {
+        if !self.declares(st, "onaftergetcurrrecord") {
+            return Vec::new();
+        }
+        let walked = st.borrow().last_walk.as_ref().map(|w| w.columns.clone());
+        match walked {
+            Some(columns) => columns,
+            None if self.holds_view(st) => self.columns_to_walk(st),
+            None => Vec::new(),
+        }
     }
 
     /// The function columns `Last` and the steps after it run themselves: every one but those the page runs after each of its row
@@ -215,7 +219,7 @@ impl Session {
     /// One visit of the walk or the way back of a step.
     fn run_visit(&mut self, st: &St, visit: Visit) -> Result<(), Signal> {
         let r = match visit {
-            Visit::Blank => self.blank_line_visit(st),
+            Visit::Blank => self.blank_line_visit(st).map(|_| ()),
             Visit::Row(i) => {
                 let before = self.xrec_before_move(st);
                 {
@@ -249,13 +253,22 @@ impl Session {
             // That nothing asks a find page for the row before the first one is measured by the probe only.
             HeldStep::Previous if finds && pos.at == Some(0) => false,
             HeldStep::GoTo(_) if !current => reads_rows || !finds || !loaded,
+            // A find page without row triggers is asked nothing (pages/triggers corpus:"LT QC Find View Tests"/
+            // ViewList_FirstNextLastPrevious `walk_log`, `last_log`, `previous_log`, `first_log` empty; the open and GoToKey on an
+            // unfiltered one: corpus:"LT ListRows OpenNone"/OpenView_FindNext5Rows_ReadsAtOpen).
+            HeldStep::Next | HeldStep::Previous | HeldStep::First | HeldStep::Last if !current && !loaded => true,
             HeldStep::FindPrevious if !current && (pos.at.is_none() || (finds && loaded)) => false,
             HeldStep::Previous if !current && finds && loaded => false,
             _ if !current => reads_rows || !finds,
             _ if finds && !reads_rows => false,
             HeldStep::Next => !finds || !st.borrow().window.holds_one_load(),
             HeldStep::First | HeldStep::Previous => true,
-            HeldStep::GoTo(row) if finds => pos.at == Some(0) && row > 0,
+            // From a later row the client starts again at the first one, as the miss of corpus:"LT Y61 GoToKey Edges"/
+            // G613_Find_25Rows_Miss_FromLaterRow does (`miss log`).
+            HeldStep::GoTo(row) if finds => match pos.at {
+                Some(0) => row > 0,
+                at => loaded && at.is_some(),
+            },
             HeldStep::GoTo(_) => pos.at.is_some() || !reads_rows,
             HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
             HeldStep::Last if on_end => reads_rows && !finds && !loaded,
@@ -367,21 +380,19 @@ impl Session {
         let Some(pos) = self.held_position(st)? else {
             return Ok(None);
         };
-        // A search for the value the blank line shows is not measured; one back from the first row looks at no row.
-        let looks = !(step == HeldStep::FindPrevious && pos.at == Some(0));
-        if looks && pos.blank_line && self.blank_line_shows(st, idx, wanted)? {
-            return Ok(None);
-        }
         let (walk, back) = held_visits(step, pos);
-        if !self.visited_rows_alive(st, &walk)? {
-            return Ok(None);
-        }
         // The client looks at the row it stands on without a read: a search from the first row that starts there.
         let from_here = step == HeldStep::FindFirst && pos.at == Some(0);
-        if from_here && Self::variant_matches(&self.control_value(st, idx)?, wanted) {
-            // Main's answer and reads, but for a find page, which main asks for the row again; with OnAfterGetRecord alone it does not.
-            if self.declares(st, "onfindrecord")
-                && (self.declares(st, "onaftergetcurrrecord") || !self.declares(st, "onaftergetrecord"))
+        let noted = self.expression_columns(st, true).contains(&idx);
+        if !self.visited_rows_alive(st, &walk)? || (noted && !self.values_noted(st, idx, from_here, &walk)) {
+            return Ok(None);
+        }
+        if from_here && self.held_row_shows(st, 0, idx, noted, wanted)? {
+            // Main's answer and reads, but for a function column, which main runs, and for a find page, which main asks for the
+            // row again; with OnAfterGetRecord alone it does not.
+            if noted
+                || (self.declares(st, "onfindrecord")
+                    && (self.declares(st, "onaftergetcurrrecord") || !self.declares(st, "onaftergetrecord")))
             {
                 assume(Assumption::LastLongListCode);
             }
@@ -391,15 +402,18 @@ impl Session {
         st.borrow_mut().window.by_last = false;
         let searched = from_here || !walk.is_empty();
         for visit in walk {
-            self.run_visit(st, visit)?;
-            if visit != Visit::Blank {
-                let here = self.control_value(st, idx)?;
-                if Self::variant_matches(&here, wanted) {
-                    return Ok(Some((true, searched)));
+            let found = match visit {
+                Visit::Blank => self.search_blank_line(st, idx, noted, wanted, pos.at.is_none())?,
+                Visit::Row(row) => {
+                    self.run_visit(st, visit)?;
+                    self.held_row_shows(st, row, idx, noted, wanted)?
                 }
-                if !st.borrow().parts.is_empty() {
-                    self.sync_parts(st)?;
-                }
+            };
+            if found {
+                return Ok(Some((true, searched)));
+            }
+            if visit != Visit::Blank && !st.borrow().parts.is_empty() {
+                self.sync_parts(st)?;
             }
         }
         self.assume_miss(st, step, pos);
@@ -434,14 +448,71 @@ impl Session {
         Ok(true)
     }
 
-    fn blank_line_shows(&mut self, st: &St, idx: usize, wanted: &Value) -> Result<bool, Signal> {
+    /// Whether the client has a value of function column `idx` for every row the search compares: noted before, or by the visit.
+    fn values_noted(&mut self, st: &St, idx: usize, from_here: bool, walk: &[Visit]) -> bool {
+        let by_visit = self.columns_of_a_visit(st).contains(&idx);
+        let noted = |row: usize| {
+            let key = st.borrow().window[row].key.clone();
+            Self::noted_row_value(st, &key, idx).is_some()
+        };
+        (!from_here || noted(0))
+            && walk.iter().all(|visit| match *visit {
+                Visit::Row(row) => by_visit || noted(row),
+                Visit::Blank => true,
+            })
+    }
+
+    /// Whether held row `row`, which the client stands on, shows `wanted`. A function column (`noted`) shows the value the client
+    /// noted; the search does not run it.
+    fn held_row_shows(
+        &mut self,
+        st: &St,
+        row: usize,
+        idx: usize,
+        noted: bool,
+        wanted: &Value,
+    ) -> Result<bool, Signal> {
+        if !noted {
+            return Ok(Self::variant_matches(&self.control_value(st, idx)?, wanted));
+        }
+        let key = st.borrow().window[row].key.clone();
+        let value = Self::noted_row_value(st, &key, idx);
+        self.noted_matches(st, idx, value, wanted)
+    }
+
+    /// The walk of a search reaches the blank line and compares it like a row; whether it shows `wanted`. The cursor stays on it
+    /// then, and also when the search came from it (`from_it`).
+    fn search_blank_line(
+        &mut self,
+        st: &St,
+        idx: usize,
+        noted: bool,
+        wanted: &Value,
+        from_it: bool,
+    ) -> Result<bool, Signal> {
+        if noted {
+            let visit = self.blank_line_visit(st);
+            let shown = self.torn_down_on_error(st, visit)?;
+            let value = shown.into_iter().find(|(c, _)| *c == idx).map(|(_, v)| v);
+            let found = self.noted_matches(st, idx, value, wanted)?;
+            if found || from_it {
+                self.stand_on_new_line(st)?;
+            }
+            return Ok(found);
+        }
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let held = rec.borrow().fields.clone();
         rec.borrow_mut().fields = self.initial_fields(table);
         let here = self.control_value(st, idx);
         rec.borrow_mut().fields = held;
-        Ok(Self::variant_matches(&here?, wanted))
+        let found = Self::variant_matches(&here?, wanted);
+        if found || from_it {
+            self.land_on_new_line(st)?;
+        } else {
+            self.run_visit(st, Visit::Blank)?;
+        }
+        Ok(found)
     }
 
     /// What the client does when the walk of an editable list reaches the blank line: `blank_line_visit`, then the last row is
@@ -457,8 +528,8 @@ impl Session {
 
     /// The client passes the blank line of an editable list without staying on it: the function columns on the empty record,
     /// OnAfterGetCurrRecord on it, the columns again (`F0;C0;F0`); no OnAfterGetRecord. Rec is then the last row held, or, on a
-    /// page without OnAfterGetCurrRecord, the record it was.
-    fn blank_line_visit(&mut self, st: &St) -> Result<(), Signal> {
+    /// page without OnAfterGetCurrRecord, the record it was. Gives the values the client notes for the columns.
+    fn blank_line_visit(&mut self, st: &St) -> Result<RowExprs, Signal> {
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         let last = st.borrow().window.last().map(|w| w.stored.clone());
@@ -468,16 +539,16 @@ impl Session {
         if !columns.is_empty() {
             assume(Assumption::LastLongListCode);
         }
-        self.run_row_exprs(st, &columns);
+        let shown = self.run_row_exprs(st, &columns);
         if !self.declares(st, "onaftergetcurrrecord") {
             rec.borrow_mut().fields = held;
-            return Ok(());
+            return Ok(shown);
         }
         let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
         let columns = self.columns_to_walk(st);
-        self.run_row_exprs(st, &columns);
+        let shown = self.run_row_exprs(st, &columns);
         rec.borrow_mut().fields = last.map_or(held, Into::into);
-        ran.map(|_| ())
+        ran.map(|_| shown)
     }
 
     /// The function columns that run around OnAfterGetCurrRecord when the cursor goes onto the blank line of a list whose

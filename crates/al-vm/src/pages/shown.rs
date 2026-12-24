@@ -695,6 +695,13 @@ impl Session {
         values
     }
 
+    /// The value the list noted for control `idx` in the row with `key` (`Some(None)`: the expression failed there).
+    pub(super) fn noted_row_value(st: &St, key: &[Value], idx: usize) -> Option<Option<Value>> {
+        let s = st.borrow();
+        let noted = s.row_exprs.get(key)?;
+        noted.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone())
+    }
+
     /// The value control `idx` of `st` showed when the list read the row the cursor stands on (module comment); `None` when the
     /// page keeps no such value for it.
     pub(super) fn row_expr_value(&mut self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
@@ -718,12 +725,7 @@ impl Session {
             }
         }
         let key = self.row_key(&self.page_rec(st))?;
-        let held = st
-            .borrow()
-            .row_exprs
-            .get(&key)
-            .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
-        match held {
+        match Self::noted_row_value(st, &key, idx) {
             // A walked list ran no function of its own for a row it did not read (the open reads the rows of its first window
             // only when the page keeps their values): what BC shows there is not pinned.
             None if walked_past_block => unsupported(format!(
@@ -732,10 +734,29 @@ impl Session {
             )),
             None => Ok(None),
             Some(Some(v)) => Ok(Some(v)),
-            Some(None) => unsupported(format!(
-                "control {} shows an expression that failed when the list read the row (what BC shows then is not pinned)",
-                page_of(&self.engine(), st).controls[idx].name
-            )),
+            Some(None) => self.failed_row_expr(st, idx),
+        }
+    }
+
+    fn failed_row_expr<T>(&self, st: &St, idx: usize) -> Result<T, Signal> {
+        unsupported(format!(
+            "control {} shows an expression that failed when the list read the row (what BC shows then is not pinned)",
+            page_of(&self.engine(), st).controls[idx].name
+        ))
+    }
+
+    /// Whether `noted`, the value the client noted for function column `idx`, is `wanted`.
+    pub(super) fn noted_matches(
+        &self,
+        st: &St,
+        idx: usize,
+        noted: Option<Option<Value>>,
+        wanted: &Value,
+    ) -> Result<bool, Signal> {
+        match noted {
+            Some(None) => self.failed_row_expr(st, idx),
+            Some(Some(v)) => Ok(Self::variant_matches(&v, wanted)),
+            None => Ok(false),
         }
     }
 
