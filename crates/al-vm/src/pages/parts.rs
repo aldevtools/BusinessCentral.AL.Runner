@@ -1741,6 +1741,7 @@ impl Session {
         let prec = self.page_rec(st);
         let part_stored = !st.borrow().draft && st.borrow().cursor == Cursor::Row && self.stored_row(&prec)?.is_some();
         // A part that stood on its new row (`part_new_row_update.rs`).
+        let stored_before = new_line.is_none() && part_stored;
         let start = new_line.or_else(|| {
             (!part_stored).then(|| NewLineStart {
                 line: self.page_xrec_fields(st),
@@ -1760,7 +1761,7 @@ impl Session {
             }
         }
         if !host_changed {
-            return self.part_update_host_unchanged(st, &host, c, both, part_stored);
+            return self.part_update_host_unchanged(st, &host, (c, both), part_stored, stored_before);
         }
         let kept = self.tree_part_keeps_typed_row(st, both)?;
         {
@@ -1792,9 +1793,9 @@ impl Session {
         &mut self,
         st: &St,
         host: &St,
-        c: usize,
-        both: bool,
+        (c, both): (usize, bool),
         part_stored: bool,
+        stored_before: bool,
     ) -> Result<bool, Signal> {
         if !self.pinned_part_host(host) || !part_stored || host.borrow().dirty {
             return unsupported(
@@ -1824,7 +1825,7 @@ impl Session {
             // round 10; as round 8c for the host's Update, `part_on_later_row`).
             if !self.moved_rec_validate_update(st)?
                 && !self.moved_rec_part_on_opened_row(st)?
-                && !self.part_keeps_later_row(st)?
+                && !self.part_keeps_later_row(st, stored_before)?
             {
                 self.sync_part(host, c, st)?;
             }
@@ -1920,9 +1921,9 @@ impl Session {
     /// Document host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
     /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
-    /// :1162). On a Card host the same for a row its `New()` started (`part_new_row_update.rs`). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// :1162). On a Card host the same for a row its `New()` started, stored before the value was typed (`update_on_card_host`). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
-    fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
+    fn part_keeps_later_row(&mut self, st: &St, stored_before: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let table = self.table(&rec)?;
@@ -1932,7 +1933,7 @@ impl Session {
             return Ok(false);
         }
         if !self.is_list(st)
-            || !(self.list_part_on_document_host(st) || self.update_on_card_host(st))
+            || !(self.list_part_on_document_host(st) || self.update_on_card_host(st, stored_before))
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
         {
@@ -1963,11 +1964,16 @@ impl Session {
         self.list_part_on_host(st, &al_ir::PageType::Document)
     }
 
+    /// The page is a ListPart.
+    pub(super) fn list_part(&self, st: &St) -> bool {
+        let own = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
+    }
+
     /// The page is a ListPart shown in a page of type `host_type`.
     pub(super) fn list_part_on_host(&self, st: &St, host_type: &al_ir::PageType) -> bool {
         let engine = self.engine();
-        let own = &engine.object_facts[st.borrow().object as usize].page_type;
-        matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
+        self.list_part(st)
             && st
                 .borrow()
                 .host
@@ -2637,6 +2643,7 @@ impl Session {
             if child.borrow().open {
                 self.close_denied_modify(&child)?;
                 self.reread_part_at_close(&child)?;
+                self.close_modifies_blank_line(&child);
                 self.save_row(&child)?;
             }
         }

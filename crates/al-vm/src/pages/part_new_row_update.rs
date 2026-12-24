@@ -3,7 +3,7 @@
 //! `host_after_part_update` (parts.rs). Pins: corpus:"LT QJ Part Propagation Tests" QL_*_NewPartRow_* and QN_*_NewPartRow_*; the
 //! other shapes: assumption `new-part-row-update` (open corpus pull request 2710, `NPR Tests`, 81 cells).
 
-use super::pinned_shape::{TestCall, TreeCall};
+use super::pinned_shape::{PartStep, TestCall, TreeCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
@@ -41,16 +41,35 @@ impl Session {
         })
     }
 
-    /// A ListPart on a Card host saved its row by `CurrPage.Update(true)`, or stands on the stored row its `New()` started: on a
-    /// row other than its first it stays there, as on the Document host `part_keeps_later_row` pins (`NPR Tests` Card_Var_1Rows_*
-    /// `qty log`; `Update(false)`: corpus pull request 2724, `CardNoDI_3Rows_On2_QtyValidate_UpdateFalse` `call log`).
-    pub(super) fn update_on_card_host(&self, st: &St) -> bool {
-        let new_row = {
-            let s = st.borrow();
-            s.saved_by_update || s.after_new.is_some()
+    /// Since the part's last `New()` the test only typed values into its controls (reads aside), and with `closes` then closed the host.
+    pub(super) fn only_typed_since_new(st: &St, closes: bool) -> bool {
+        let Some(steps) = Self::part_steps_past_reads(st) else {
+            return false;
         };
-        let measured =
-            new_row && self.declares(st, "onaftergetcurrrecord") && self.list_part_on_host(st, &PageType::Card);
+        let steps = match &steps[..] {
+            [typed @ .., PartStep::Host(TestCall::Page(PageMethod::Close))] if closes => typed,
+            typed if !closes => typed,
+            _ => return false,
+        };
+        let new = steps
+            .iter()
+            .rposition(|s| matches!(s, PartStep::Own(TestCall::Page(PageMethod::New))));
+        new.is_some_and(|new| {
+            new + 1 < steps.len()
+                && steps[new + 1..]
+                    .iter()
+                    .all(|s| matches!(s, PartStep::Own(TestCall::Write(_))))
+        })
+    }
+
+    /// `CurrPage.Update` in the OnValidate of a value typed on the row `New()` started, stored before that value was typed, in a
+    /// ListPart on a Card host: the part stays on the row, as on the Document host `part_keeps_later_row` pins (`NPR Tests`
+    /// Card_Var_1Rows_* `qty log`; `Update(false)`: corpus pull request 2724, `CardNoDI_3Rows_On2_QtyValidate_UpdateFalse` `call log`).
+    pub(super) fn update_on_card_host(&self, st: &St, stored_before: bool) -> bool {
+        let measured = stored_before
+            && Self::only_typed_since_new(st, false)
+            && self.declares(st, "onaftergetcurrrecord")
+            && self.list_part_on_host(st, &PageType::Card);
         if measured {
             assume(Assumption::NewPartRowUpdate);
         }
@@ -58,7 +77,7 @@ impl Session {
     }
 
     /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
-    /// Business Central then takes the line for a stored one (`refuse_save_after_blank_line_update`).
+    /// Business Central then takes the line for a stored one (`close_modifies_blank_line`).
     pub(super) fn note_blank_line_update_true(&self, st: &St, method: PageOp) {
         let measured = method != PageOp::PageSaveRecord
             && matches!(&*st.borrow(), s if s.draft && !s.dirty && s.cursor == Cursor::NewLine)
@@ -69,15 +88,21 @@ impl Session {
         }
     }
 
-    /// Business Central modifies the line instead of inserting it, and the close fails: the row does not exist (corpus pull
-    /// request 2724, `CardPlain_3Rows_On2_PartAGCR_UpdateTrue`, `CardNew_3Rows_On2_PartAGCR_UpdateTrue`). Only that close is measured.
-    pub(super) fn refuse_save_after_blank_line_update(st: &St) -> Result<(), Signal> {
-        if st.borrow().blank_line_update_true {
-            return unsupported(
-                "the save of a part's new row after its OnAfterGetCurrRecord called CurrPage.Update(true) on the blank row (Business Central modifies the row and fails, corpus pull request 2724)",
-            );
+    /// The host's close saves the part's line after `note_blank_line_update_true`: Business Central modifies the line instead of
+    /// inserting it (OnModifyRecord, the table's OnModify), and the close fails, because the row does not exist (corpus pull request
+    /// 2724, `CardPlain_3Rows_On2_PartAGCR_UpdateTrue` and `CardNew_3Rows_On2_PartAGCR_UpdateTrue` `close|text`). The mark is kept only
+    /// for that save; another save inserts the line (not measured).
+    pub(super) fn close_modifies_blank_line(&self, st: &St) {
+        let modifies = {
+            let s = st.borrow();
+            s.blank_line_update_true && s.draft && s.dirty
+        } && Self::only_typed_since_new(st, true);
+        let mut s = st.borrow_mut();
+        s.blank_line_update_true = modifies;
+        if modifies {
+            assume(Assumption::NewPartRowUpdate);
+            (s.draft, s.cursor) = (false, Cursor::Row);
         }
-        Ok(())
     }
 
     /// `CurrPage.Update(true)` in a control's OnValidate inserts a new line only page code changed (the control shows a page
@@ -113,22 +138,20 @@ impl Session {
             .clone();
         let host_ok = self.pinned_part_host(host);
         if u.both && !u.stored {
-            if !host_ok && !u.host_changed {
+            // On a Card host only `Update(false)` in a ListPart is measured (`NPR Tests` CardBoth_*_UpdateFalse).
+            let on_card = page_type == Some(PageType::Card) && !u.host_changed;
+            if !host_ok && !u.host_changed || on_card && (u.saves || !self.list_part_on_host(st, &PageType::Card)) {
                 return Ok(None);
             }
-            if page_type == Some(PageType::Card) && !u.host_changed {
+            if on_card {
                 assume(Assumption::NewPartRowUpdate);
             }
             st.borrow_mut().refresh.cancel();
             self.host_reads_alone(host, u.start.host_read)?;
             return Ok(Some(true));
         }
-        // The row is read twice at the end of the walk for OnAfterGetCurrRecord. A part without that trigger ends the walk before
-        // (corpus:"PG NV New Row Page Variable" *VariableWithUpdate* `AGR 0 | AGR 10000 | AGR 0`): the stored-row path reads it.
+        // A part without OnAfterGetCurrRecord ends the walk before the reads of the current row (`Walk::PartUnsettled`).
         let reads_current = self.declares(st, "onaftergetcurrrecord");
-        if u.stored && !reads_current {
-            return Ok(None);
-        }
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, load_size() + 1)?;
         let part_ok = self.is_list(st)
@@ -155,11 +178,20 @@ impl Session {
         let object = st.borrow().object as usize;
         let observes_new =
             self.declares(st, "onnewrecord") || self.engine().events.is_subscribed(object, "onnewrecordevent");
+        if !reads_current && !self.settles_without_current_read(st, &u, &rows, at, observes_new)? {
+            if u.stored {
+                return Ok(None);
+            }
+            return unsupported(
+                "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord with OnNewRecord, or sorted by another key than the primary key (not pinned)",
+            );
+        }
         // What the pinned corpus answers, and what the walk of a stored first row answered before (one row, no host read).
         let pinned = if u.stored {
             at == 0 && rows.len() == 1 && (u.both || !u.host_changed)
         } else {
-            rows.len() == 1
+            reads_current
+                && rows.len() == 1
                 && !observes_new
                 && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed)
         };
@@ -169,16 +201,23 @@ impl Session {
                     "a part's CurrPage.Update(true) on a new part row that stored no row, UpdatePropagation not Both (not pinned)",
                 );
             }
-            if !reads_current {
-                return unsupported(
-                    "a part's CurrPage.Update(false) on a new part row that is dropped, a part without OnAfterGetCurrRecord on other than one stored row (not pinned)",
-                );
-            }
             assume(Assumption::NewPartRowUpdate);
         }
         st.borrow_mut().refresh.cancel();
+        // The other parts of the host are read with its row where main reads them: on the part's first row.
+        let siblings: Vec<_> = host
+            .borrow()
+            .parts
+            .iter()
+            .filter(|_| u.both && u.stored && at == 0)
+            .cloned()
+            .collect();
+        let own = siblings.iter().position(|(_, p)| Rc::ptr_eq(p, st)).unwrap_or(0);
         if u.both {
             self.host_reads_alone(host, u.start.host_read.clone())?;
+        }
+        for (c, sibling) in siblings.iter().take(own) {
+            self.sync_part(host, *c, sibling)?;
         }
         if !u.stored {
             // The dropped line is gone with the row it was started below: the next one stands after the last row
@@ -203,7 +242,11 @@ impl Session {
             if !u.stored {
                 self.read_refilled_row(st, &rec, &rows[at])?;
             }
-            self.read_part_rows_around(st, &rows, at)?;
+            match (reads_current, u.stored) {
+                (true, _) => self.read_part_rows_around(st, &rows, at)?,
+                (false, true) => self.read_part_rows_unsettled(st, &rows, at)?,
+                (false, false) => self.read_part_rows_unsettled_walk(st, &rows, at)?,
+            }
             if !u.stored {
                 // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row
                 // as xRec, as after `New()`.
@@ -213,6 +256,9 @@ impl Session {
                 self.land_on_new_line(st)?;
             }
         }
+        for (c, sibling) in siblings.iter().skip(own + 1) {
+            self.sync_part(host, *c, sibling)?;
+        }
         if !u.both && u.host_changed {
             if u.stored && Self::first_update_in_modal_host(&host.borrow()) {
                 host.borrow_mut().agcr_xrec = None;
@@ -220,6 +266,31 @@ impl Session {
             self.host_reads_alone(host, u.start.host_read)?;
         }
         Ok(Some(true))
+    }
+
+    /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR
+    /// Tests`): it reads the rows as a part with the trigger, without the reads of the current row. The first of these comes at the
+    /// host's close when the update stored the row and the part holds others (`CardNC_1Rows_VAL_UpdateTrue` `close log`). `false`: the
+    /// caller goes on with main's rules (the only stored row; the pinned pages of corpus:"PG NV New Row Page Variable").
+    fn settles_without_current_read(
+        &self,
+        st: &St,
+        u: &NewRowUpdate,
+        rows: &[Vec<Value>],
+        at: usize,
+        observes_new: bool,
+    ) -> Result<bool, Signal> {
+        if Self::reads_in_view_order(&self.page_rec(st)) || !self.list_part(st) {
+            return Ok(false);
+        }
+        if !u.stored {
+            return Ok(!observes_new);
+        }
+        Ok(rows.len() > 1
+            && !u.both
+            && !u.host_changed
+            && Self::only_typed_since_new(st, false)
+            && !self.part_update_unsettled(st, rows, at)?)
     }
 
     /// The host is the page of a `Page.RunModal(Id, Rec)` whose handler called only `New()` on the part and typed one value there:

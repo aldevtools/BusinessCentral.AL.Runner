@@ -738,7 +738,6 @@ impl Session {
             return Ok(None);
         }
         if draft {
-            Self::refuse_save_after_blank_line_update(st)?;
             self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
         }
@@ -870,7 +869,9 @@ impl Session {
                 let st = st.borrow();
                 st.part_call_saving || st.close.saving
             };
-            let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            // The line the close modifies was never stored (`close_modifies_blank_line`): the error is measured.
+            let from_trigger = saving && self.stored_row(&rec)?.is_some()
+                || std::mem::take(&mut st.borrow_mut().blank_line_update_true);
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
                 return unsupported(
                     "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",

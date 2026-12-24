@@ -20,6 +20,7 @@
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// The pages of the pin (PartNewRowPageVariable.al pages 62635..62637 on hosts 62640..62642), see `part_pages_are`: a Document
@@ -158,11 +159,15 @@ impl Session {
     /// but the pinned ones (`unsettled_calls`), reads its row once more; the read keeps what was typed on the row since, and
     /// the save after it stores it (:1248 `closed`).
     pub(super) fn reread_part_at_close(&mut self, child: &St) -> Result<(), Signal> {
-        if !std::mem::take(&mut child.borrow_mut().reread_at_close)
-            || !self.unsettled_pages_pinned(child)?
-            || !matches!(self.unsettled_calls(child), Some((_, _, true)))
-        {
+        if !std::mem::take(&mut child.borrow_mut().reread_at_close) {
             return Ok(());
+        }
+        // Outside the pinned pages: corpus pull request 2724, `CardNC_*` `close log` (`settles_without_current_read`).
+        if !self.unsettled_pages_pinned(child)? || !matches!(self.unsettled_calls(child), Some((_, _, true))) {
+            if !Self::only_typed_since_new(child, true) {
+                return Ok(());
+            }
+            assume(Assumption::NewPartRowUpdate);
         }
         let rec = self.page_rec(child);
         let (typed, dirty, x) = (
