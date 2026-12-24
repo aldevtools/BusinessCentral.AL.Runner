@@ -163,8 +163,15 @@ pub(crate) fn heard_publisher_error(heard: &[HeardArg]) -> Result<(), Signal> {
 #[derive(Clone, Debug)]
 pub(crate) struct Shown {
     members: Arc<[String]>,
-    /// A corpus case pins the hop from this variable: no assumption.
-    pinned: bool,
+    pin: Pin,
+}
+
+/// Which subscribers a corpus case pins the hop from a variable for: without one, no assumption.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pin {
+    Any,
+    OneStatic,
+    None,
 }
 
 /// The captions a publisher's argument shows its subscribers without members in place of its member names (argument
@@ -225,6 +232,9 @@ pub(crate) struct HeardArg {
     page: bool,
     /// The captions the place shows, when they are not its member names.
     captions: Option<Arc<[String]>>,
+    /// The corpus pins the call (`pinned_direct_place`, `sole_static_subscriber`): no assumption, unless a subscriber
+    /// leaves a number outside the members (`heard_finals`), which no pinned case does.
+    pinned: bool,
 }
 
 /// The refusal of a heard publisher call whose subscribers left, in argument `HeardArg::i`, a number outside the publisher's
@@ -232,6 +242,11 @@ pub(crate) struct HeardArg {
 /// measures it for a variable of the routine's `var` section only).
 pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), Signal> {
     for a in heard {
+        if a.pinned
+            && matches!(finals.get(a.i), Some(Value::Option(o, _)) if usize::try_from(*o).map_or(true, |o| o >= a.members))
+        {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
         if let Some(Value::Option(o, _)) = finals.get(a.i)
             && !a.any_number
             && *o != a.handed
@@ -496,15 +511,16 @@ impl crate::Session {
     /// (`shown_members`); `None`: not measured. The variable has the parameter's members, or is a variable of the `var`
     /// section without members, which shows the parameter's (OVMD:611; corpus PR 2651 `Hop_Numbers`).
     pub(crate) fn option_shown_of(
-        &self,
+        &mut self,
         object: usize,
         routine: usize,
         args: &[al_ir::Arg],
         values: &[Value],
-        f: &crate::Frame,
+        f: &mut crate::Frame,
     ) -> Vec<Option<Shown>> {
         use al_ir::Place::{Field, Global, Local};
-        let program = &self.engine.program;
+        let engine = self.engine.clone();
+        let program = &engine.program;
         let r = &program.objects[object].routines[routine];
         let caller = &program.objects[f.object].routines[f.routine];
         let declared = |s: usize| s >= caller.params && Some(s) != caller.ret_local;
@@ -520,19 +536,32 @@ impl crate::Session {
                     return None;
                 }
                 let members = self.shown_members(p, d, f)?;
-                // corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber (a local), OVMC:249 (a
-                // global), :196 (a parameter passed by value), :311 (a field without captions).
-                let pinned = has == d
+                // For any subscribers: corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber (a local),
+                // OVMC:249 (a global), :196 (a parameter passed by value), :311 (a field without captions). For one static
+                // subscriber (tests/al-language/types/enum-option/OptionVarMemberlessDirectCallers.al (OVMD)): a global
+                // record's field (:548), a field whose captions are its members (:590), a memberless local (:611).
+                let field = |base: &al_ir::Place| matches!(base, Local(s) if declared(*s));
+                let any = has == d
                     && match p {
                         Local(s) => declared(*s) || (*s < caller.params && caller.by_var.get(*s) == Some(&false)),
                         Global(_) => true,
-                        Field(base, pos) => {
-                            matches!(base.as_ref(), Local(s) if declared(*s))
-                                && self.field_without_captions(base, *pos, f)
+                        Field(base, pos) => field(base) && self.field_without_captions(base, *pos, f),
+                        _ => false,
+                    };
+                let one = members == *d
+                    && match p {
+                        Local(s) => declared(*s),
+                        Field(base, _) => {
+                            (field(base) || matches!(base.as_ref(), Global(_))) && !self.temporary_record(base, f)
                         }
                         _ => false,
                     };
-                Some(Shown { members, pinned })
+                let pin = match (any, one) {
+                    (true, _) => Pin::Any,
+                    (_, true) => Pin::OneStatic,
+                    _ => Pin::None,
+                };
+                Some(Shown { members, pin })
             })
             .collect()
     }
@@ -580,9 +609,14 @@ impl crate::Session {
                     }
                     continue;
                 }
-                let hop = matches!(p, al_ir::Place::Local(s)
-                    if running.locals.get(*s).map(|l| &l.ty) == Some(&slot.ty)
-                        && f.option_shown.get(*s).is_some_and(|s| s.as_ref().is_some_and(|s| s.pinned)));
+                let pin = match p {
+                    al_ir::Place::Local(s) if running.locals.get(*s).map(|l| &l.ty) == Some(&slot.ty) => {
+                        f.option_shown.get(*s).and_then(|s| Some(s.as_ref()?.pin))
+                    }
+                    _ => None,
+                };
+                let hop =
+                    pin == Some(Pin::Any) || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
                 if other
                     || (!hop && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name))
                 {
@@ -665,32 +699,44 @@ impl crate::Session {
             value,
             &self.engine.program.objects[object].routines[routine].locals[i].ty,
         ) else {
-            return Err(Signal::unsupported(
-                "an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure (assumption var-option-heard-publisher)",
-            ));
+            let same = matches!(value, Some(Value::Option(_, held))
+                if matches!(&self.engine.program.objects[object].routines[routine].locals[i].ty, RtType::Option(d) if held == d));
+            return Err(Signal::unsupported(if memberless_subscribers && same {
+                "an event subscriber's `var` Option parameter declared without members, handed the publisher's Option with members from a caller the probe does not measure (not pinned)"
+            } else {
+                "an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure (assumption var-option-heard-publisher)"
+            }));
         };
-        let of_memberless = memberless(d);
+        let (of_memberless, d, handed) = (memberless(d), d.clone(), *handed);
         let members = match option_members(&self.place_type(p, f)) {
             Some(has) if of_memberless => has.len(),
             _ => d.len(),
         };
-        assume(if of_memberless {
-            Assumption::VarOptionHeardMemberlessPublisher
-        } else if memberless_subscribers {
-            Assumption::VarOptionHeardMemberlessSubscriber
-        } else {
-            Assumption::VarOptionHeardPublisher
-        });
+        let captions = shown.filter(|s| s != held);
+        let pinned = memberless_subscribers
+            && !of_memberless
+            && !page
+            && captions.is_none()
+            && self.pinned_direct_place(p, handed, held, &d, f)
+            && self.sole_static_subscriber(object, routine);
+        if of_memberless {
+            assume(Assumption::VarOptionHeardMemberlessPublisher);
+        } else if !memberless_subscribers {
+            assume(Assumption::VarOptionHeardPublisher);
+        } else if !pinned {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
         if page {
             assume(Assumption::VarOptionHeardPagePublisher);
         }
         Ok(HeardArg {
             i,
-            handed: *handed,
+            handed,
             members,
             any_number,
             page,
-            captions: shown.filter(|s| s != held),
+            captions,
+            pinned,
         })
     }
 
@@ -961,6 +1007,48 @@ impl crate::Session {
             .publishers
             .get(&(object, routine))
             .is_some_and(|p| events.is_heard(p.object, &p.event, |o| self.is_bound_object(o)))
+    }
+
+    fn temporary_record(&mut self, base: &al_ir::Place, f: &mut crate::Frame) -> bool {
+        !matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary)
+    }
+
+    /// Whether place `p`, holding `held` and number `o` and handed directly to a publisher with members `d`, is one the
+    /// corpus pins for a subscriber without members (OptionVarMemberlessDirectCallers.al:160-507): it holds the
+    /// publisher's members and a number inside them, and is no `var` parameter and no field of a temporary record.
+    fn pinned_direct_place(
+        &mut self,
+        p: &al_ir::Place,
+        o: i32,
+        held: &Arc<[String]>,
+        d: &Arc<[String]>,
+        f: &mut crate::Frame,
+    ) -> bool {
+        use al_ir::Place::{Field, Global, Index, Local};
+        let r = &self.engine.program.objects[f.object].routines[f.routine];
+        let var_param = matches!(p, Local(s) if *s < r.params && r.by_var.get(*s) == Some(&true));
+        held == d
+            && option_members(&self.place_type(p, f)).as_ref() == Some(d)
+            && usize::try_from(o).is_ok_and(|o| o < d.len())
+            && !var_param
+            && match p {
+                Local(_) | Global(_) => true,
+                Index(base, _) => matches!(base.as_ref(), Local(_) | Global(_)),
+                Field(base, _) => matches!(base.as_ref(), Local(_) | Global(_)) && !self.temporary_record(base, f),
+                _ => false,
+            }
+    }
+
+    /// Whether event publisher `routine` of `object` is heard by one subscriber, a static one.
+    fn sole_static_subscriber(&self, object: usize, routine: usize) -> bool {
+        let events = &self.engine.events;
+        let Some(p) = events.publishers.get(&(object, routine)) else {
+            return false;
+        };
+        events.subscribers.get(&(p.object, p.event.clone())).is_some_and(|subs| {
+            let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
+            matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
+        })
     }
 
     /// Whether a subscriber of event publisher `routine` of `object` declares its parameter `name` an Option without members.
