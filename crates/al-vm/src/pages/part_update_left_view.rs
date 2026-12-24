@@ -530,7 +530,7 @@ impl Session {
         Ok(matches!(rows?.as_slice(), [row] if Self::same_key(&table.primary_key(row), held)))
     }
 
-    /// A Value read of part `st` right after the host step, before any other call on the part, in a cell of
+    /// A Value, AsInteger() or AssertEquals() read of part `st` right after the host step, before any other call on the part, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
     fn read_right_after_host_step(

@@ -309,7 +309,9 @@ impl Session {
     fn kept_view_in_cell(&self, host: &St, idx: usize, child: &St) -> CellMove {
         let route = Self::measured_route(host);
         // GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow, Next_ and GoToKey_CurrRecCard_RefillOnI1_PartFindsNoRow and
-        // Previous_CurrRecCard_RefillOnI2_PartFindsNoRow.
+        // Previous_CurrRecCard_RefillOnI2_PartFindsNoRow. Those three are measured on the trapped route; on OpenEdit they are
+        // a chain: that open is measured with a GoToRecord (GoToRecord_CurrRecCard_OpenEdit_RefillOnI1_PartFindsNoRow), and
+        // the move after it on the trapped route.
         let move_measured = matches!(
             self.host_move_running,
             Some(m) if m == HostMove::moved(PageMethod::GoToRecord)
