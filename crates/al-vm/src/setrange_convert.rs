@@ -16,7 +16,9 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::fieldref_variant_cells::{nav_of, temporal_value_error, text_evaluate_error, variant_guid_error};
+use al_builtins::fieldref_variant_cells::{
+    guid_value_error, nav_of, temporal_value_error, text_evaluate_error, typed_boolean_into_field,
+};
 use al_builtins::native::Signal;
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value};
 use rust_decimal::Decimal;
@@ -111,6 +113,8 @@ enum Pair {
     NumberIntoText(Number),
     /// A Text or Code into a Guid field in a call `GUID_TEXT_ROWS` names (corpus PR 2022).
     GuidText,
+    /// A typed Boolean into a field of another type (`Session::typed_boolean_cell`).
+    TypedBoolean,
 }
 
 /// The kinds and sizes of a number the cells measure (`number_kind`).
@@ -395,6 +399,7 @@ fn measured_call(at: CellAt, field: &RtType, state: State, pair: Pair) -> bool {
         Pair::NumberIntoCode(kind) => (NUMBER_INTO_CODE, kind),
         Pair::NumberLongerThanCode(kind) => (NUMBER_LONGER_THAN_CODE, kind),
         Pair::NumberIntoText(kind) => (NUMBER_INTO_TEXT, kind),
+        Pair::TypedBoolean => return state == STORED_GROUP_0 && typed_boolean_call(at),
         Pair::GuidText => return guid_text_row(at).is_some() && (GUID_TEXT_STATES.contains(&state)),
     };
     let called = at.written.map(|written| key(at.call, written, at.values, at.filter));
@@ -470,6 +475,15 @@ fn guid_text_row(at: CellAt) -> Option<&'static GuidTextRow> {
     GUID_TEXT_ROWS
         .iter()
         .find(|row| at.values == 1 && row.call == at.call && row.written == written && row.filters.contains(&at.filter))
+}
+
+/// `FieldRef.SetRange(X)` and `FieldRef.SetFilter('%1', X)` with one typed value, the routes r and f of
+/// corpus:"LT FRC Probe"/TryBool. A literal takes the same id as a variable; that BC converts both alike is measured on a Code
+/// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod).
+fn typed_boolean_call(at: CellAt) -> bool {
+    matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
+        && at.written == Some(Written::Typed)
+        && at.values == 1
 }
 
 /// The measured calls of corpus PR 1552: the routes of the probe (a, aLit, c: typed SetRange; b: Variant SetRange; d1, d2: a
@@ -597,6 +611,13 @@ impl Session {
                 && measured_call(at, &f.ty, state(), pair)
         };
         for v in values.iter_mut() {
+            // Pinned, so without an assumption. A Boolean in any other shape goes on below, as before.
+            if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
+                && measured(Pair::TypedBoolean)
+            {
+                *v = converted?;
+                continue;
+            }
             let kind = number_kind(v);
             let (pair, too_long) = match (&f.ty, kind) {
                 (RtType::Code(_), Some(k)) => (Pair::NumberIntoCode(k), Some(Pair::NumberLongerThanCode(k))),
@@ -646,6 +667,15 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// What a Boolean written as such gives in the field at `pos` of `t` (`typed_boolean_into_field`, which names the pins);
+    /// `None` for another value or type, and for an Option field no cell has ([`Session::boolean_member_measured`]).
+    fn typed_boolean_cell(&self, v: &Value, t: &al_data::TableDef, pos: usize) -> Option<Result<Value, Signal>> {
+        let Value::Boolean(b) = v else { return None };
+        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
+        self.boolean_member_measured(t, pos, *b)
+            .then(|| typed_boolean_into_field(*b, &t.fields[pos].ty, from28))?
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe
@@ -796,7 +826,7 @@ fn guid_cell(s: &str, at: CellAt, from28: bool) -> Cell {
     let guid = || hyphened_guid(s);
     let hex32 = || hex32_guid(s);
     match (at.call, at.written) {
-        (_, Some(Written::Variant)) if !s.is_empty() => Cell::Convert(Err(variant_guid_error(s, from28))),
+        (_, Some(Written::Variant)) if !s.is_empty() => Cell::Convert(Err(guid_value_error("NavVariant", s, from28))),
         (Call::FieldRefSetRange, Some(Written::Typed)) if !s.is_empty() => Cell::Main(ENTRY),
         (Call::FieldRefSetFilter, Some(Written::Typed)) if guid() => Cell::Main(ENTRY),
         (Call::FieldRefSetFilter, Some(Written::Typed)) if hex32() => Cell::Unmeasured,

@@ -21,6 +21,9 @@ impl Session {
         v: &Value,
         written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
     ) -> Result<Value, Signal> {
+        if let Some(r) = self.typed_boolean_write(rec, t, pos, v, written) {
+            return r;
+        }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         // The facts are read only for the one pair `integer_into_date_field` answers.
         if let (Value::Integer(_), RtType::Date) = (v, fty) {
@@ -109,6 +112,50 @@ impl Session {
 }
 
 impl Session {
+    /// What `FieldRef.Value := X`, `FieldRef.Value(X)` (the same call) and `FieldRef.Validate(X)` write for a Boolean `X` that
+    /// lowering saw as a typed local (`written`), into a field of another type (`typed_boolean_into_field`, which names the
+    /// pins): a Normal field outside the primary key, of a non-temporary record of the session's company, in an en-US
+    /// session, as in every cell (corpus:"LT FRC Probe"/CellBool). `None` for every other write: converted as before.
+    ///
+    /// The error frame is no fact here, unlike in [`Session::integer_into_date_write`]: the Date errors and the BC 28 Guid
+    /// error are what every other Boolean write raises in every frame too. Only the BC 27 Guid error differs, and there the
+    /// other text (of a NavVariant) is wrong for a typed value.
+    pub(crate) fn typed_boolean_write(
+        &self,
+        rec: &crate::records::Rec,
+        t: &TableDef,
+        pos: usize,
+        v: &Value,
+        written: Option<al_builtins::fieldref_variant_cells::WrittenArg>,
+    ) -> Option<Result<Value, Signal>> {
+        use al_builtins::fieldref_variant_cells::{WrittenArg, typed_boolean_into_field};
+        let (Value::Boolean(b), Some(WrittenArg::FieldRefBoolean)) = (v, written) else {
+            return None;
+        };
+        let f = &t.fields[pos];
+        let record = {
+            let r = rec.borrow();
+            !r.temporary && r.company.is_none()
+        };
+        let measured = record
+            && f.stored
+            && f.id < 2_000_000_000
+            && !t.keys[0].contains(&pos)
+            && self.global_language() == 1033
+            && self.boolean_member_measured(t, pos, *b);
+        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
+        measured.then(|| typed_boolean_into_field(*b, &f.ty, from28))?
+    }
+
+    /// Whether the field at `pos` is no Option field, or one as in the cells of a Boolean (the Option A,B,C of
+    /// corpus:table:"LT FRC Row"): without captions, and its member of the ordinal of `b` exists and is not blank.
+    pub(crate) fn boolean_member_measured(&self, t: &TableDef, pos: usize, b: bool) -> bool {
+        let RtType::Option(members) = &t.fields[pos].ty else {
+            return true;
+        };
+        self.option_without_captions(t, pos) && members.get(usize::from(b)).is_some_and(|m| !m.trim().is_empty())
+    }
+
     /// The facts of a `FieldRef.Value` write into the field at `pos` of `rec` that
     /// `fieldref_variant_cells::integer_into_date_field` reads: how lowering saw the value (`written`); whether
     /// the field is Normal (`stored`: al-sema `lower/tables.rs` stores no FlowField or FlowFilter), of a

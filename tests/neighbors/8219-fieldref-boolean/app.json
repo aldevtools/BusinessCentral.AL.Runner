@@ -1,0 +1,16 @@
+{
+  "id": "6d1f3c20-1a2b-4c3d-9e8f-821900000001",
+  "name": "Neighbors 8219 FieldRef Boolean",
+  "publisher": "Probe",
+  "version": "1.0.0.1",
+  "runtime": "16.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 50100,
+      "to": 50199
+    }
+  ],
+  "dependencies": []
+}
