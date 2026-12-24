@@ -28,9 +28,10 @@ impl<'a> Compiler<'a> {
     /// The first use of the receiver `a` in register `r` of an `Xmlport` builtin.
     pub(super) fn builtin_receiver_use(&mut self, a: &ir::Arg, r: u16, id: Option<ir::BuiltinId>) {
         let runs = match a {
-            ir::Arg::Ref(p) => self.xmlport_place(p).is_none_or(|o| self.has_init(o)),
+            ir::Arg::Ref(p) | ir::Arg::Value(ir::Expr::Load(p)) => {
+                self.xmlport_place(p).is_none_or(|o| self.has_init(o))
+            }
             ir::Arg::Value(ir::Expr::ThisInstance) => false,
-            ir::Arg::Value(ir::Expr::Load(p)) => self.xmlport_place(p).is_none_or(|o| self.has_init(o)),
             ir::Arg::Value(_) => true,
         };
         if runs {
