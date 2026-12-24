@@ -452,7 +452,6 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     if crate::xml::is_searched_type(v) {
         use crate::xml::SearchEq;
         return match crate::xml::list_search_equal(x, v) {
-            SearchEq::Pinned(equal) => Ok(equal),
             SearchEq::Assumed(equal) => {
                 assume(Assumption::ListSearchXml);
                 Ok(equal)

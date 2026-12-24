@@ -1,8 +1,10 @@
 //! Whether two XML values are equal for a search of a List (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call
 //! site is `collections.rs`). BC compares the node, never its content: corpus:"COL List Search Xml" pins it for XmlNode,
-//! XmlElement, XmlDocument and XmlAttribute in one state each ([`pinned`]). The other states, the other node types and the
-//! variables without a node are measured by the open corpus probe "COL List Search Xml States" (assumption
-//! `list-search-xml`). Any other pair is [`SearchEq::Refused`].
+//! XmlElement, XmlDocument and XmlAttribute in a few states. The other states, the other node types and the variables
+//! without a node are measured by the open corpus probes "COL List Search Xml States" and "COL List Search Xml Names".
+//! Every answer runs through the assumption `list-search-xml`, the pinned states too: a node keeps no record of its edits
+//! or of a second ReadFrom, so the runner cannot tell a pinned state from one that only the probe has. Any other pair is
+//! [`SearchEq::Refused`].
 //! Entry: `list_search_equal`.
 //!
 //! The runner's node is its cell (`Handle`), so "the same node" is the same cell. That holds only while an edit keeps or
@@ -15,8 +17,6 @@ use crate::library_kind::LibraryKind as K;
 
 /// The answer for one element of the list against the searched value.
 pub(crate) enum SearchEq {
-    /// Pinned by corpus:"COL List Search Xml".
-    Pinned(bool),
     /// Measured by the open probe: assumption `list-search-xml`.
     Assumed(bool),
     /// One of the two holds no node: the search raises `NotInitialized` naming the type (the open probe).
@@ -81,10 +81,9 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> SearchEq {
     }
     let same = Rc::ptr_eq(a, b);
     match (held(a), held(b)) {
-        (Held::Node(_), Held::Node(_)) if pinned(ty, a, b) => SearchEq::Pinned(same),
-        // The same variable, a copy of it or the same node read again, whatever it holds: the tests *_Search_Unassigned (the
-        // pins *_Search_UnassignedVariable have the variable itself; the runner cannot tell a copy or an array element from
-        // it), *_Search_Cleared, *_AfterMissedSelect, *_AfterMissedGet, XmlNodeList_Search_NodeOfUnassignedElement,
+        // The same variable, a copy of it or the same node read again, whatever it holds: *_SameVariable, *_CopiedVariable,
+        // *_RefetchedHandle and *_UnassignedVariable of "COL List Search Xml"; in the probe *_Search_Unassigned,
+        // *_Search_Cleared, *_AfterMissedSelect, *_AfterMissedGet, XmlNodeList_Search_NodeOfUnassignedElement,
         // XmlDocumentList_Search_FilledWithoutCreate, and every test of a node.
         _ if same => SearchEq::Assumed(true),
         // Two variables without a node, or two documents filled without an assignment, are another value for BC, but two
@@ -92,6 +91,8 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> SearchEq {
         // the runner has one cell for each.
         (Held::Nothing | Held::Node(true), Held::Nothing | Held::Node(true)) => SearchEq::Refused(MAYBE_ONE_ARRAY),
         (Held::Node(_), Held::Node(_)) if maybe_one_declaration(a, b) => SearchEq::Refused(MAYBE_ONE_DECLARATION),
+        // *_SameContentOther* of "COL List Search Xml"; in the probe also the other node types, XmlElementList_Search_AfterEdit
+        // and XmlDocumentList_Search_ReadFrom.
         (Held::Node(_), Held::Node(_)) => SearchEq::Assumed(false),
         // One of the two holds a node: *_Search_UnassignedAndAssigned, *_Search_ClearedAndAssigned, *_AfterMissedSelect,
         // *_AfterMissedGet.
@@ -114,54 +115,4 @@ fn maybe_one_declaration(a: &Handle, b: &Handle) -> bool {
 /// one emptied by Remove or Clear, which is the same here, so every such search runs through the assumption.
 pub(crate) fn empty_list_search(needle: &Value) -> bool {
     is_searched_type(needle) && matches!(needle, Value::Library(_, h) if !matches!(held(h), Held::Other))
-}
-
-/// Where a node stands, as far as the pins tell nodes apart.
-#[derive(Clone, Copy, PartialEq)]
-enum Site {
-    /// Created and never added to a parent.
-    New,
-    /// An element that is the root of a document, or an attribute of an element.
-    Attached,
-    /// A document with a root element.
-    WithRoot,
-    /// In no pin.
-    Other,
-}
-
-fn site(ty: &K, h: &Handle) -> Site {
-    match (ty, kind(h)) {
-        (K::XmlDocument, "XmlDocument") if children_of(h).iter().any(|c| kind(c) == "XmlElement") => Site::WithRoot,
-        (K::XmlNode | K::XmlElement, "XmlElement") | (K::XmlAttribute, "XmlAttribute") => match parent_of(h) {
-            None if never_attached(h) => Site::New,
-            Some(p) if *ty == K::XmlAttribute || kind(&p) == "XmlDocument" => Site::Attached,
-            _ => Site::Other,
-        },
-        _ => Site::Other,
-    }
-}
-
-/// The states of two nodes in the tests of corpus:"COL List Search Xml", each by equality:
-/// - XmlNode: two new elements, the same one (_SameVariable, _CopiedVariable, _RefetchedHandle) or not (_SameContentOtherNode).
-/// - XmlElement: the root of a document found; a new element beside it, on either side, or two new ones not found.
-/// - XmlDocument: documents with a root element.
-/// - XmlAttribute: an attribute of an element found; a new one beside it, on either side, or two new ones not found.
-///
-/// It reads where the node stands, not what happened to it. So a node in one of these places that was edited, removed and
-/// added again or read by ReadFrom is answered without the assumption too; the probe measures the same answer for them
-/// (XmlElementList_Search_AfterEdit, XmlAttributeList_Search_AfterWrite, XmlDocumentList_Search_ReadFrom).
-fn pinned(ty: &K, stored: &Handle, needle: &Handle) -> bool {
-    use Site::*;
-    let filled = |h: &Handle| matches!(held(h), Held::Node(true));
-    if filled(stored) || filled(needle) {
-        return false;
-    }
-    let sites = (site(ty, stored), site(ty, needle));
-    match ty {
-        K::XmlNode => sites == (New, New),
-        K::XmlDocument => sites == (WithRoot, WithRoot),
-        K::XmlElement | K::XmlAttribute if Rc::ptr_eq(stored, needle) => sites == (Attached, Attached),
-        K::XmlElement | K::XmlAttribute => matches!(sites, (New, New) | (New, Attached) | (Attached, New)),
-        _ => false,
-    }
 }

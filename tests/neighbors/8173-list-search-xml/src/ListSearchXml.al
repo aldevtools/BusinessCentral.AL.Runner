@@ -263,6 +263,22 @@ codeunit 50100 "NB XL Tests"
     end;
 
     [Test]
+    procedure Attribute_WithNamespace()
+    var
+        L: List of [XmlAttribute];
+        E: XmlElement;
+        V: XmlAttribute;
+        S: XmlAttribute;
+    begin
+        E := XmlElement.Create('e');
+        V := XmlAttribute.Create('a', 'urn:p', '1');
+        E.Add(V);
+        E.Attributes().Get('a', 'urn:p', S);
+        L.Add(V);
+        AreEqual('1', Format(L.IndexOf(S)));
+    end;
+
+    [Test]
     procedure Remove_Statement()
     var
         L: List of [XmlElement];

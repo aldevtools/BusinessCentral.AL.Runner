@@ -1,7 +1,7 @@
 # key	entry
-NB XL Tests::Pinned_NodeOfElement	PINNED corpus:"COL List Search Xml"/XmlNodeList_Search_SameVariable
-NB XL Tests::Pinned_RootElementReadAgain	PINNED corpus:"COL List Search Xml"/XmlElementList_Search_RefetchedHandle
-NB XL Tests::Pinned_OtherAttributeSameContent	PINNED corpus:"COL List Search Xml"/XmlAttributeList_Search_SameContentOtherAttribute
+NB XL Tests::Pinned_NodeOfElement	ASSUMED list-search-xml (corpus:"COL List Search Xml"/XmlNodeList_Search_SameVariable pins it, the mark is explained in the entry)
+NB XL Tests::Pinned_RootElementReadAgain	ASSUMED list-search-xml (corpus:"COL List Search Xml"/XmlElementList_Search_RefetchedHandle pins it, the mark is explained in the entry)
+NB XL Tests::Pinned_OtherAttributeSameContent	ASSUMED list-search-xml (corpus:"COL List Search Xml"/XmlAttributeList_Search_SameContentOtherAttribute pins it, the mark is explained in the entry)
 NB XL Tests::Element_AddIfMissing	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_EmptyList)
 NB XL Tests::Element_ReadBySelect	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_BelowRoot)
 NB XL Tests::Element_ChangedAfterAdd	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_AfterEdit)
@@ -11,8 +11,8 @@ NB XL Tests::Node_UnassignedAgainstAssigned	ASSUMED list-search-xml (corpus PR 2
 NB XL Tests::Node_Text	ASSUMED list-search-xml (corpus PR 2744 XmlNodeList_Search_NodeOfText)
 NB XL Tests::Comment_Copy	ASSUMED list-search-xml (corpus PR 2744 XmlCommentList_Search)
 NB XL Tests::Document_WithoutRoot	ASSUMED list-search-xml (corpus PR 2744 XmlDocumentList_Search_WithoutRoot)
-NB XL Tests::Document_ReadIntoAgain	PINNED corpus:"COL List Search Xml"/XmlDocumentList_Search_SameContentOtherDocument (that a second ReadFrom makes another document: corpus PR 2744 XmlDocumentList_Search_ReadFrom)
-NB XL Tests::Attribute_WrittenAfterAdd	PINNED corpus:"COL List Search Xml"/XmlAttributeList_Search_RefetchedHandle (that a write keeps the attribute: corpus PR 2744 XmlAttributeList_Search_AfterWrite)
+NB XL Tests::Document_ReadIntoAgain	ASSUMED list-search-xml (corpus PR 2744 XmlDocumentList_Search_ReadFrom)
+NB XL Tests::Attribute_WrittenAfterAdd	ASSUMED list-search-xml (corpus PR 2744 XmlAttributeList_Search_AfterWrite)
 NB XL Tests::Remove_Statement	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Remove_Statement)
 NB XL Tests::Caller_TryFunction	ASSUMED list-search-xml (corpus PR 2744 every search runs in a TryFunction)
 NB XL Tests::Caller_TableProcedure	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
@@ -22,3 +22,4 @@ NB XL Tests::Carrier_ListInDictionary	ASSUMED list-search-xml (corpus PR 2744 Xm
 NB XL Tests::Carrier_GetRange	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
 NB XL Tests::Carrier_Variant	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
 NB XL Tests::Declaration_ReadBack	ASSUMED list-search-xml (corpus PR 2744 XmlDeclarationList_Search_ReadBack)
+NB XL Tests::Attribute_WithNamespace	ASSUMED list-search-xml (corpus PR 2758 XmlAttributeList_Search_WithNamespace_Attached_FoundWhenReadAgain)

@@ -1,6 +1,6 @@
 //! `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a List of XML values (al-runner issues 8165, 8173). The corpus cases of
-//! "COL List Search Xml" test the served answers. Here: which answers are clean and which run through the assumption
-//! `list-search-xml`, and the shapes that refuse. Lists of other types keep their answers.
+//! "COL List Search Xml" test the served answers. Here: every answer runs through the assumption `list-search-xml`, and the
+//! shapes that refuse. Lists of other types keep their answers.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 use al_builtins::native::Signal;
@@ -37,17 +37,15 @@ const NOT_MEASURED: &str = "not measured";
 const ONE_ARRAY: &str = "elements of one array";
 
 #[test]
-fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
-    let flagged = vec![Assumption::ListSearchXml];
+fn every_answer_is_flagged() {
     let root = "D := XmlDocument.Create(); V := XmlElement.Create('a'); D.Add(V);";
-    for (ty, vars, body, answer, hits) in [
+    for (ty, vars, body, answer) in [
         // corpus:"COL List Search Xml"/XmlNodeList_Search_SameVariable
         (
             "XmlNode",
             "V: XmlNode;",
             "V := XmlElement.Create('a').AsXmlNode(); L.Add(V); exit(Format(L.IndexOf(V)));".to_string(),
             "1",
-            vec![],
         ),
         // corpus:"COL List Search Xml"/XmlElementList_Search_SameVariable: the root of a document.
         (
@@ -55,15 +53,19 @@ fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
             "D: XmlDocument; V: XmlElement;",
             format!("{root} L.Add(V); exit(Format(L.Remove(V)));"),
             "Yes",
-            vec![],
         ),
-        // The same as a statement.
+        // The same after an edit, and as a statement. The runner cannot tell the edited root from the pinned one.
+        (
+            "XmlElement",
+            "D: XmlDocument; V: XmlElement;",
+            format!("{root} L.Add(V); V.SetAttribute('k', '1'); exit(Format(L.IndexOf(V)));"),
+            "1",
+        ),
         (
             "XmlElement",
             "D: XmlDocument; V: XmlElement;",
             format!("{root} L.Add(V); L.Remove(V); exit(Format(L.Count()));"),
             "0",
-            flagged.clone(),
         ),
         // An element that never had a parent, and one below the root.
         (
@@ -71,14 +73,12 @@ fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
             "V: XmlElement;",
             "V := XmlElement.Create('a'); L.Add(V); exit(Format(L.IndexOf(V)));".to_string(),
             "1",
-            flagged.clone(),
         ),
         (
             "XmlElement",
             "D: XmlDocument; V: XmlElement; C: XmlElement;",
             format!("{root} C := XmlElement.Create('c'); V.Add(C); L.Add(C); exit(Format(L.IndexOf(C)));"),
             "1",
-            flagged.clone(),
         ),
         // A document filled in a variable nobody assigned.
         (
@@ -86,7 +86,6 @@ fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
             "D: XmlDocument;",
             "D.Add(XmlElement.Create('a')); L.Add(D); exit(Format(L.IndexOf(D)));".to_string(),
             "1",
-            flagged.clone(),
         ),
         // A copy of an unassigned variable cannot be told from the variable the corpus pins.
         (
@@ -94,7 +93,6 @@ fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
             "V: XmlNode; S: XmlNode;",
             "S := V; L.Add(V); exit(Format(L.IndexOf(S)));".to_string(),
             "1",
-            flagged.clone(),
         ),
         // An empty list: never filled and emptied are the same here.
         (
@@ -102,12 +100,11 @@ fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
             "V: XmlNode;",
             "V := XmlElement.Create('a').AsXmlNode(); exit(Format(L.IndexOf(V)));".to_string(),
             "0",
-            flagged.clone(),
         ),
     ] {
         take_hits();
         assert_eq!(text(search(ty, vars, &body)), answer, "{ty}: {body}");
-        assert_eq!(take_hits(), hits, "{ty}: {body}");
+        assert_eq!(take_hits(), vec![Assumption::ListSearchXml], "{ty}: {body}");
     }
 }
 
