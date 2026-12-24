@@ -465,6 +465,11 @@ impl Session {
                  marked rows the client then holds are not built)"
             ));
         }
+        if Self::shows_marked_view(st) && !Self::marked_view_call_measured(method) {
+            return unsupported(format!(
+                "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
+            ));
+        }
         if st.borrow().marked_only_unpinned {
             if method == PageOp::TestPageClose {
                 st.borrow_mut().marked_only_unpinned = false;

@@ -9,7 +9,7 @@
 use super::empty_after_action::SettledRow;
 use super::state::MarkedView;
 use super::*;
-use al_builtins::page_op::PageMethod;
+use al_builtins::page_op::{PageMethod, PageOp};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -44,6 +44,24 @@ impl Session {
     /// The list shows the marked rows an action left (`MarkedAction::view`).
     pub(super) fn shows_marked_view(st: &St) -> bool {
         st.borrow().marked_action.view.is_some()
+    }
+
+    /// Whether TestPage call `method` is measured on such a list; any other one is refused.
+    pub(super) fn marked_view_call_measured(method: PageOp) -> bool {
+        matches!(
+            method,
+            PageOp::TestFieldValue
+                | PageOp::TestFieldSetValue
+                | PageOp::TestActionInvoke
+                | PageOp::TestPageOK
+                | PageOp::TestPageCancel
+                | PageOp::TestPageNew
+                | PageOp::TestPageFirst
+                | PageOp::TestPageNext
+                | PageOp::TestPageLast
+                | PageOp::TestPageGoToKey
+                | PageOp::TestPageClose
+        )
     }
 
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
