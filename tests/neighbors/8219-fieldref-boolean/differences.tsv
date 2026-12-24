@@ -101,6 +101,7 @@ FRB Shape Tests::Assign_True_NamedYesNo	ASSUMED fieldref-typed-boolean-shapes (c
 FRB Shape Tests::Validate_True_NamedYesNo	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionNamedYesNo)
 FRB Shape Tests::Range_True_NamedYesNo	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionNamedYesNo)
 FRB Shape Tests::Filter_True_NamedYesNo	ASSUMED fieldref-typed-boolean-shapes (corpus PR 2718, FieldRef_Boolean_IntoOptionNamedYesNo)
+# Naming the session's own company opens the same record as naming none, which is what the pinned cells do.
 FRB Shape Tests::Assign_NamedCompany	PINNED corpus:"LT FRC More Tests"/BoolTrue_Int
 FRB Shape Tests::Validate_NamedCompany	PINNED corpus:"LT FRC More Tests"/BoolTrue_Int
 FRB Shape Tests::Range_NamedCompany	PINNED corpus:"LT FRC More Tests"/BoolTrue_Int

@@ -37,7 +37,7 @@ impl Session {
 
     /// The field and session the cells have (corpus:"LT FRC Probe"/CellBool), for writes and filters alike: an en-US session, a
     /// record of the session's company, and a Normal field that an ordinary table declares itself. No cell measures a field of a
-    /// table extension, a system field, a table of the platform, or a record opened for or changed to a named company.
+    /// table extension, a system field, a table of the platform, or a record of another company.
     pub(crate) fn typed_boolean_scope(&self, rec: &crate::records::Rec, t: &TableDef, pos: usize) -> bool {
         let f = &t.fields[pos];
         let table = &self.engine.program.objects[t.object as usize];
