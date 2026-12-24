@@ -265,7 +265,10 @@ impl Session {
     /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
     /// cells (corpus PR 2075). True outside a test method (an install, an OnRun) when the codeunit has it.
     pub(crate) fn test_method_permissions_disabled(&self) -> bool {
-        let method = self.test_method_permissions.as_ref().filter(|(object, _)| *object == self.test_object());
+        let method = self
+            .test_method_permissions
+            .as_ref()
+            .filter(|(object, _)| *object == self.test_object());
         self.test_permissions_disabled() && method.is_none_or(|(_, v)| v.eq_ignore_ascii_case("Disabled"))
     }
 

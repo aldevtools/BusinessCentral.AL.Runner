@@ -2389,7 +2389,8 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
-                let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
+                let failed =
+                    save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
                 let quit = match self.static_save_init(&inst, &failed)? {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
@@ -2512,6 +2513,7 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
+        let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
             s.report_body(&inst, &schema, false, Some(&parameters), deferred)
         });
@@ -2550,8 +2552,10 @@ impl Session {
             Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
             Err(Signal::Error(e)) => {
                 let failed = failed.after(&output, changes);
-                let standard = custom.is_none() && !document_ready;
-                self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)?;
+                let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
+                if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
+                    return self.false_or_raise(e, result_used);
+                }
                 self.save_trigger_error(e, &schema, failed)
             }
             Err(other) => Err(other),

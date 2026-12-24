@@ -22,8 +22,6 @@ pub(super) struct FailedSave<'a> {
     pub format: &'a str,
     /// `Rep.SaveAs(..)` on a report variable, not the static `Report.SaveAs(Id, ..)`.
     pub by_variable: bool,
-    /// The parameters string is empty and no RecordRef is given.
-    pub plain: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
     pub result_used: bool,
@@ -48,7 +46,6 @@ impl<'a> FailedSave<'a> {
         FailedSave {
             format,
             by_variable: at == 0,
-            plain: parameters.is_empty() && record_ref.is_none(),
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
@@ -670,19 +667,21 @@ impl Session {
     /// OnInitReport of a static SaveAs, which runs before the run of the SaveAs (`save_run`): whether it quit the report, or
     /// the answer of a SaveAs whose result is used and that an error left there. That answer is false, the error stays the
     /// last error and nothing is written, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
-    /// `Error('literal')`, whatever the format, the layout and the target (assumption `saveas-init-and-post-report-error`). The
-    /// statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
-    /// (`report_instance`). Any other error, and a call with parameters or a RecordRef, keeps main's answer: it is raised.
+    /// `Error('literal')`, to a stream, whatever the format and the layout (assumption `saveas-init-and-post-report-error`).
+    /// The statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
+    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
+    /// is raised.
     pub(super) fn static_save_init(
         &mut self,
         inst: &Inst,
         call: &FailedSave<'_>,
     ) -> Result<Result<bool, Value>, Signal> {
         match self.report_init(inst) {
-            Err(Signal::Error(e)) if call.result_used && call.plain && (is_cancel(&e.code) || literal_error(&e)) => {
+            Err(Signal::Error(e))
+                if call.result_used && call.plain_stream && (is_cancel(&e.code) || literal_error(&e)) =>
+            {
                 assumptions::assume(Assumption::SaveasInitAndPostReportError);
-                self.hold_error(*e)?;
-                Ok(Err(Value::Boolean(false)))
+                self.false_or_raise(e, true).map(Err)
             }
             init => init.map(Ok),
         }
@@ -699,9 +698,10 @@ impl Session {
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
     /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
     /// that the other formats are not empty). An error
-    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no OnDocumentReady.
-    /// Where the content has no cell, or cannot be written, the stream keeps main's answer, nothing. A file is never written
-    /// after an error.
+    /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no subscriber to
+    /// OnDocumentReady the test can see. Answers whether the output was written: then the error is answered as those cells
+    /// measured it ([`Session::false_or_raise`]). Where the content has no cell, or cannot be written, and for a file, nothing
+    /// is written and the error keeps main's answer.
     pub(super) fn save_output_of_post_error(
         &mut self,
         e: &AlError,
@@ -709,23 +709,37 @@ impl Session {
         call: &FailedSave<'_>,
         (target, standard): (SaveTarget, bool),
         written: Option<Dataset>,
-    ) -> Result<(), Signal> {
-        let (SaveTarget::Stream(_), Some(dataset)) = (&target, written.filter(|d| d.items_done)) else {
-            return Ok(());
+    ) -> Result<bool, Signal> {
+        let Some(dataset) = written.filter(|d| d.items_done) else {
+            return Ok(false);
         };
         let measured = standard
-            && call.plain
+            && call.plain_stream
             && measured_output(e, schema, call.format)
             && (is_cancel(&e.code) || literal_error(e));
         if !measured {
-            return Ok(());
+            return Ok(false);
         }
-        let output = self.dataset_header(schema).and_then(|header| dataset.finish_counted(&header));
-        if let Ok((bytes, rows, _)) = output {
-            assumptions::assume(Assumption::SaveasInitAndPostReportError);
-            self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
+        let output = self
+            .dataset_header(schema)
+            .and_then(|header| dataset.finish_counted(&header));
+        let Ok((bytes, rows, _)) = output else {
+            return Ok(false);
+        };
+        assumptions::assume(Assumption::SaveasInitAndPostReportError);
+        self.write_save_output(target, call.output.clone(), schema, &bytes, rows, None)?;
+        Ok(true)
+    }
+
+    /// The answer the cells measured for an error of a SaveAs: the statement form raises it; with the result used the SaveAs
+    /// answers false, the error is the last error and it unwinds no further.
+    pub(super) fn false_or_raise(&mut self, e: Box<AlError>, result_used: bool) -> Result<Value, Signal> {
+        if !result_used {
+            return Err(Signal::Error(e));
         }
-        Ok(())
+        self.clear_trigger_origin();
+        self.hold_error(*e)?;
+        Ok(Value::Boolean(false))
     }
 
     pub(super) fn save_trigger_error(
@@ -736,11 +750,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
         if is_cancel(&e.code) {
-            if !call.result_used {
-                return Err(Signal::Error(e));
-            }
-            self.hold_error(*e)?;
-            return Ok(Value::Boolean(false));
+            return self.false_or_raise(e, call.result_used);
         }
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
@@ -786,20 +796,12 @@ impl Session {
                 if let Cover::Assumed(a) = cover {
                     assumptions::assume(a);
                 }
-                if !call.result_used {
-                    return Err(Signal::Error(e));
-                }
-                self.hold_error(*e)?;
-                Ok(Value::Boolean(false))
+                self.false_or_raise(e, call.result_used)
             }
             _ => match cover {
                 Cover::Assumed(a) => {
                     assumptions::assume(a);
-                    if !call.result_used {
-                        return Err(Signal::Error(e));
-                    }
-                    self.hold_error(*e)?;
-                    Ok(Value::Boolean(false))
+                    self.false_or_raise(e, call.result_used)
                 }
                 _ => unsupported(format!(
                     "an error in a SaveAs of report \"{}\", which has a layout of this kind or an extension \
