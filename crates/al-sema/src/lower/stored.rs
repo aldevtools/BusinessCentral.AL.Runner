@@ -103,6 +103,7 @@ pub struct StoredLowered {
     pub uncompiled_subscribers: Vec<ir::UncompiledSubscriber>,
     pub tdd_stubs: Vec<String>,
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    pub assumed_tables: Vec<(u32, al_builtins::assumptions::Assumption)>,
     pub implied_compile_apps: Vec<u32>,
     pub table_extension_order: Vec<(u32, Option<Vec<u32>>)>,
     pub enum_value_order: Vec<(u32, Vec<i32>)>,
@@ -172,6 +173,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        assumed_tables,
         implied_compile_apps,
         table_extension_order,
         enum_value_order,
@@ -215,6 +217,7 @@ pub fn store(lowered: &Lowered, apps: Vec<ir::AppInfo>, sources: Vec<ir::SourceF
         uncompiled_subscribers: uncompiled_subscribers.clone(),
         tdd_stubs: tdd_stubs.clone(),
         assumes: assumes.clone(),
+        assumed_tables: assumed_tables.clone(),
         implied_compile_apps: implied_compile_apps.clone(),
         table_extension_order: table_extension_order.clone(),
         enum_value_order: enum_value_order.clone(),
@@ -255,6 +258,7 @@ pub fn restore(
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        assumed_tables,
         implied_compile_apps,
         table_extension_order,
         enum_value_order,
@@ -335,6 +339,7 @@ pub fn restore(
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        assumed_tables,
         implied_compile_apps,
         table_extension_order,
         enum_value_order,
@@ -417,6 +422,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
         uncompiled_subscribers,
         tdd_stubs,
         assumes,
+        assumed_tables,
         implied_compile_apps,
         table_extension_order,
         enum_value_order,
@@ -433,6 +439,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
     let _ = writeln!(out, "uncompiled_subscribers {}", json(uncompiled_subscribers));
     let _ = writeln!(out, "tdd_stubs {tdd_stubs:?}");
     let _ = writeln!(out, "assumes {assumes:?}");
+    let _ = writeln!(out, "assumed_tables {assumed_tables:?}");
     let _ = writeln!(out, "implied_compile_apps {}", json(implied_compile_apps));
     let _ = writeln!(out, "table_extension_order {}", json(table_extension_order));
     let _ = writeln!(out, "enum_value_order {}", json(enum_value_order));

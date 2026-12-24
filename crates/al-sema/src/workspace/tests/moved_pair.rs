@@ -1,4 +1,4 @@
-//! `has_moved_table_stub_beyond_pin`: a moved-stub pair the pinned corpus measures (tests/al-language/table-objects/moved-tables/
+//! `moved_table_stubs_beyond_pin`: a moved-stub pair the pinned corpus measures (tests/al-language/table-objects/moved-tables/
 //! MvMovedTableTests.al with the fixtures MvXaLiveTable.al and MvXbMovedStub.al, corpus PR 1363) marks nothing; each shape the
 //! pin does not vary marks `moved-table-stub-of-dependency`. The corpus cannot reach this decision: it pins the run, not the mark.
 
@@ -37,11 +37,11 @@ fn beyond_pin(stub_src: &str, live_src: &str, extra: &[(&str, &str)], kinds: Vec
             &al_version::ReleasedMinors::NotRecorded,
         ),
     );
-    assert!(
-        (0..ws.objects.len()).any(|i| ws.moved_table_of_dependency(i).is_some()),
-        "the fixture is a stub pair"
-    );
-    ws.has_moved_table_stub_beyond_pin()
+    let pair = (0..ws.objects.len()).find_map(|i| Some([i, ws.moved_table_of_dependency(i)?]));
+    let marked = ws.moved_table_stubs_beyond_pin();
+    // Both tables of the pair or none.
+    assert!(marked.is_empty() || marked == pair.expect("the fixture is a stub pair"), "{marked:?}");
+    !marked.is_empty()
 }
 
 fn from_source() -> Vec<AppKind> {

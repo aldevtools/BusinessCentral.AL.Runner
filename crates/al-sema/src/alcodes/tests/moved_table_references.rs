@@ -590,7 +590,10 @@ fn a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program() {
         *kinds.last_mut().unwrap() = AppKind::Workspace;
         let mut ws = Workspace::load_apps(apps, kinds, &Default::default());
         ws.set_propagate_dependencies(propagate.iter().map(|&(id, p)| (id.to_string(), p)).collect());
-        ws.binds_moved_table_over_unseen()
+        let marked = ws.moved_tables_bound_over_unseen();
+        // The Moved table is marked, never the table of the app that `main` does not see.
+        assert!(marked.iter().all(|&t| ws.apps[ws.objects[t].app].id == "lib"), "{marked:?}");
+        !marked.is_empty()
     };
     let no_propagation = [("live", false), ("lib", false), ("mid", false)];
     // `live` has the name, `main` sees `lib` and `mid` only, and `mid` does not propagate `live`: the Moved table is alone.

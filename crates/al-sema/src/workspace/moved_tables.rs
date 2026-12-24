@@ -2,9 +2,9 @@
 //!
 //! a workspace table kept as the `ObsoleteState = Moved` stub of a direct dependency's table (al-
 //! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
-//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
-//! assumption on `ir::Program::assumes` (marked for every test) when a pair is not the one the pinned corpus measures
-//! (`has_moved_table_stub_beyond_pin`). Entry points: `moved_table_of_dependency`.
+//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts both
+//! tables of a pair that is not the one the pinned corpus measures (`moved_table_stubs_beyond_pin`) on
+//! `ir::Program::assumed_tables` (a test that uses one carries the assumption). Entry points: `moved_table_of_dependency`.
 
 use super::{AppKind, Diagnostic, ObjKind, Workspace, fold_name};
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
@@ -435,7 +435,7 @@ impl Workspace {
     /// Whether the text of a file of app `from` can hold a name of table `table`: its name as written in source (a `"` is
     /// doubled; its id when `by_id`) is written anywhere, folded like [`fold_name`], the fold of `by_name`; in the file that
     /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the flag of
-    /// [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
+    /// [`Self::moved_tables_bound_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
     /// it reads the text and never misses a name. An app with no such text binds nothing.
     fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
         let t = &self.objects[table];
@@ -458,12 +458,14 @@ impl Workspace {
             })
     }
 
-    /// Whether a name of the workspace binds a Moved table where main bound another table: the Moved table is alone in an
+    /// The Moved tables that a name of the workspace binds where main bound another table: the Moved table is alone in an
     /// app's view ([`Self::binds_moved_table`]) and the runner's wider view finds a table of the same name or id in an app
-    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name compiles (a namespace-qualified name, a name held by a Moved table
-    /// or field) the binding is the compiler's and its run-time behavior is not measured: the program is flagged (assumption
-    /// `moved-table-without-live-app`, `lower/assemble.rs`). Where it does not compile the program is refused first.
-    pub fn binds_moved_table_over_unseen(&self) -> bool {
+    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name
+    /// compiles (a namespace-qualified name, a name held by a Moved table or field) the binding is the compiler's and its
+    /// run-time behavior is not measured: a test that uses the table is flagged (assumption `moved-table-without-live-app`,
+    /// `lower/assemble.rs`). Where it does not compile the program is refused first. The Moved stub of a pair comes with its
+    /// live table: the run time reads that one ([`Self::moved_table_of_dependency`]).
+    pub fn moved_tables_bound_over_unseen(&self) -> Vec<usize> {
         let by_id = self
             .by_id
             .iter()
@@ -474,18 +476,26 @@ impl Workspace {
             .iter()
             .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
             .map(|(_, v)| (false, v));
-        by_id.chain(by_name).any(|(by_id, group)| {
-            group.iter().any(|&moved| {
-                self.is_moved_table(moved)
-                    && (0..self.apps.len()).any(|from| {
-                        self.binds_moved_table(from, moved, by_id)
-                            && self.names_table(from, moved, by_id)
-                            && group
-                                .iter()
-                                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
-                    })
+        let bound = |moved: usize, by_id: bool, group: &[usize]| {
+            self.is_moved_table(moved)
+                && (0..self.apps.len()).any(|from| {
+                    self.binds_moved_table(from, moved, by_id)
+                        && self.names_table(from, moved, by_id)
+                        && group
+                            .iter()
+                            .any(|&o| o != moved && self.sees(from, self.objects[o].app))
+                })
+        };
+        by_id
+            .chain(by_name)
+            .flat_map(|(by_id, group)| {
+                group
+                    .iter()
+                    .copied()
+                    .filter(move |&moved| bound(moved, by_id, group))
             })
-        })
+            .flat_map(|moved| std::iter::once(moved).chain(self.moved_table_of_dependency(moved)))
+            .collect()
     }
 
     /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).
@@ -540,15 +550,18 @@ impl Workspace {
         (!unknown).then_some(false)
     }
 
-    /// Whether a workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in a shape
-    /// the pinned corpus does not measure ([`Self::is_pinned_pair`]), or an app binds the stub ([`Self::binds_moved_stub`]):
-    /// the programs whose every test carries assumption `moved-table-stub-of-dependency` (`lower/assemble.rs`).
-    pub fn has_moved_table_stub_beyond_pin(&self) -> bool {
-        (0..self.objects.len()).any(|stub| {
-            self.moved_table_of_dependency(stub).is_some_and(|live| {
+    /// Both tables of each pair whose stub is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in
+    /// a shape the pinned corpus does not measure ([`Self::is_pinned_pair`]), or whose stub an app binds
+    /// ([`Self::binds_moved_stub`]): a test that uses one carries assumption `moved-table-stub-of-dependency`
+    /// (`lower/assemble.rs`).
+    pub fn moved_table_stubs_beyond_pin(&self) -> Vec<usize> {
+        (0..self.objects.len())
+            .filter_map(|stub| Some((stub, self.moved_table_of_dependency(stub)?)))
+            .filter(|&(stub, live)| {
                 !self.is_pinned_pair(stub, live) || (0..self.apps.len()).any(|from| self.binds_moved_stub(from, stub))
             })
-        })
+            .flat_map(|(stub, live)| [stub, live])
+            .collect()
     }
 
     /// Whether `stub` and `live` are the pair the pinned corpus measures (tests/al-language/table-objects/moved-tables/

@@ -942,19 +942,21 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
-fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
+/// `Program::assumed_tables`: the tables of a moved-stub pair the pinned corpus does not measure, and the Moved tables a
+/// name binds over a table its app does not see. The program compiles only through the assumption
+/// (`alcodes::duplicate_ids`, al-runner issue 7914), but only a test that uses the table can see what it assumes.
+fn assumed_tables(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
     use al_builtins::assumptions::Assumption;
-    [
-        ws.has_moved_table_stub_beyond_pin()
-            .then_some(Assumption::MovedTableStubOfDependency),
-        ws.binds_moved_table_over_unseen()
-            .then_some(Assumption::MovedTableWithoutLiveApp),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let ids = |tables: Vec<usize>, a: Assumption| tables.into_iter().map(move |t| (t as u32, a));
+    let mut out: Vec<_> = ids(ws.moved_table_stubs_beyond_pin(), Assumption::MovedTableStubOfDependency)
+        .chain(ids(
+            ws.moved_tables_bound_over_unseen(),
+            Assumption::MovedTableWithoutLiveApp,
+        ))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 pub(crate) fn lower_core(
@@ -999,7 +1001,7 @@ pub(crate) fn lower_core(
         enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        assumes: program_assumes(ws),
+        assumed_tables: assumed_tables(ws),
         table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
