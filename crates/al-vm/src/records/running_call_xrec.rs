@@ -226,6 +226,10 @@ impl Session {
     pub(super) fn running_call_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
         let table = rc.borrow().table as usize;
         let ext_trigger = self.ext_trigger_xrec_running(table, rc);
+        // No xRec of a CRM table's write trigger is measured (`crm/triggers.rs`), whatever the chain.
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = ext_trigger {
+            return ProcXrec::PlainUnpinned(mark);
+        }
         let own = self.table_or_its_extension(f.object, table);
         // The pinned chains of record/validate/XRecTableProcThroughCodeunit.al answer first, as on main.
         if own
