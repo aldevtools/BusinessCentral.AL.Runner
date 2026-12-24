@@ -1780,6 +1780,7 @@ impl Session {
             d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
+            d.load.write_mark = s.load.write_mark;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
             // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `settable_read_row` No, `settable_changed_row` Yes).
@@ -2001,6 +2002,7 @@ impl Session {
                         kind,
                     )?;
                     crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+                    crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2134,6 +2136,7 @@ impl Session {
                 }
                 self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 Ok(Value::Boolean(true))
             }
             "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),

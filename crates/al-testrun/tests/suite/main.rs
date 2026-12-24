@@ -70,6 +70,7 @@ mod no_client_geturl;
 mod no_client_session;
 mod no_company_reads;
 mod observer_cells;
+mod onopenpage_first_row_recorded;
 mod order_default;
 mod page_insert_by_code;
 mod page_run_view;
