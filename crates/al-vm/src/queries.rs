@@ -26,14 +26,6 @@ use al_ir as ir;
 
 /// The refusal of a query over the Field table other than `Query.Open` of one Field data item and no trigger.
 const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than Query.Open of one Field data item and no trigger (not measured; docs/probes-needed.md, relation-field-no-readers)";
-
-/// The error of `Query.Open` for a query over a virtual table.
-fn virtual_table_error() -> Signal {
-    crate::transactions::al_error_code(
-        "A query cannot be based on a virtual table. Please contact your system administrator.",
-        "DB:Ok",
-    )
-}
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -289,11 +281,10 @@ impl Session {
         match method {
             "Open" if self.field_table_query_open(def, object) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationFieldNoReaders);
-                Err(virtual_table_error())
-            }
-            "Open" if self.all_obj_with_caption_query(def, object) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::QueryOverAllObjWithCaption);
-                Err(virtual_table_error())
+                Err(crate::transactions::al_error_code(
+                    "A query cannot be based on a virtual table. Please contact your system administrator.",
+                    "DB:Ok",
+                ))
             }
             "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
@@ -1173,27 +1164,18 @@ impl Session {
         def.items.iter().any(|i| self.field_table_object(i.table))
     }
 
-    /// Whether `Query.Open` of query `def` raises [`virtual_table_error`] because a data item is AllObjWithCaption: as the
-    /// one data item, or joined to a table of the app as the outer or the inner data item, whatever the query selects or
-    /// filters (assumption query-over-all-obj-with-caption). A query with a trigger is not measured and runs as before.
-    fn all_obj_with_caption_query(&self, def: &ir::Query, object: usize) -> bool {
-        let all_obj = |table: usize| {
-            self.engine.program.objects[table].id == Some(crate::platform::objects::ALL_OBJ_WITH_CAPTION)
-        };
-        def.items.iter().any(|i| all_obj(i.table)) && self.no_triggers(object)
-    }
-
     /// `Query.Open` of query object `object` raises 'A query cannot be based on a virtual table. ...' (code DB:Ok) when its one
     /// data item is the Field table and it has no trigger: plain columns, a run-time filter on RelationFieldNo, a
     /// DataItemTableFilter and a ColumnFilter on it alike (corpus PR 1477, FieldRelationFieldNoReaders.al:27-73, :327-353; assumption
     /// relation-field-no-readers). Every other query over the Field table is refused at Open and in `query_rows`.
     fn field_table_query_open(&self, def: &ir::Query, object: usize) -> bool {
         let one_field_item = matches!(def.items.as_slice(), [item] if self.field_table_object(item.table));
-        one_field_item && self.no_triggers(object)
-    }
-
-    fn no_triggers(&self, object: usize) -> bool {
-        !self.engine.program.objects[object].routines.iter().any(|r| r.is_trigger)
+        let triggers = self.engine.program.objects[object]
+            .routines
+            .iter()
+            .filter(|r| r.is_trigger)
+            .count();
+        one_field_item && triggers == 0
     }
 
     fn query_rows(
