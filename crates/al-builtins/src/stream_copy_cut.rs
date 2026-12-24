@@ -132,6 +132,8 @@ pub fn end_from_dotnet(out: &BlobRef, clr_type: &str) -> End {
 /// behind them goes. An InStream made before that stands beyond the new end reads freed memory in BC, so a read there refuses
 /// (`stream_live_view::refuse_read_past_end`).
 pub fn cut(out: &BlobRef, stream: &Value, end: End) {
+    // A copy that wrote nothing after an XML `WriteTo` that stopped: no cell measures it, main's bytes and position decide.
+    crate::stream_after_stop::before_other_writer(out);
     match end {
         End::Kept => return,
         End::AfterGZip => return crate::stream_borrowed::cut_after_copy(out),
@@ -151,7 +153,6 @@ pub fn cut(out: &BlobRef, stream: &Value, end: End) {
     }
     buf.bytes.truncate(end);
     buf.live_view.shortened();
-    crate::stream_after_stop::forget(&mut buf);
     if buf.render_pending.is_some() {
         // The rest of the row's content the record never loaded is gone: what the Blob holds is all known.
         buf.render_pending = None;

@@ -8,7 +8,8 @@
 //! (`stream_copy_cut`), and no cell uses two in turn.
 //!
 //! When main's bytes come back: for an AL writer right before its first byte ([`write_start`]), not for a call that writes
-//! nothing. Before that, for three callers that look at the bytes or the position first ([`before_other_writer`]): a DotNet
+//! nothing, except a CopyStream without a count: main's bytes are back after it, because main cuts the Blob where the copy
+//! ends (`stream_copy_cut::cut`). Before the first byte, for three callers that look at the bytes or the position first ([`before_other_writer`]): a DotNet
 //! object that gets the OutStream, `Query.SaveAsCsv`, and a CopyStream after a DotNet `GZipStream` used the Blob. There main's
 //! bytes are back even when the caller then writes nothing; no corpus test covers one of the three after a stop.
 
@@ -113,13 +114,6 @@ pub(crate) fn write_text(
     })
 }
 
-/// A copy with nothing left to write cut `buf` at the position after a stop (`stream_copy_cut`): the Blob is one like any other.
-pub(crate) fn forget(buf: &mut BlobBuf) {
-    if take(buf).is_some() {
-        assume(Assumption::XmlWriteToAfterStop);
-    }
-}
-
 /// Before a writer that is not [`measured`] looks at the position: main's state.
 pub(crate) fn put_main_back(buf: &mut BlobBuf) {
     if let Some(s) = take(buf) {
@@ -180,9 +174,9 @@ pub(crate) fn holds_stop(buf: &BlobBuf, enc: Encoding, kept: &str) -> bool {
 }
 
 /// `CopyStream` without a count from `src` into `out`. From the start of another Blob its bytes replace what a stop kept, also
-/// when there are none; from the same Blob it reads from the position they share. Another Blob's InStream read before is not measured (one with
-/// nothing left cuts the Blob at the position, as `stream_copy_cut` measured it), nor is
-/// a copy after another writer went on from the stop.
+/// when there are none; from the same Blob it reads from the position they share. Another Blob's InStream read before is not measured, nor is a
+/// copy after another writer went on from the stop: both keep main's result, a copy that writes nothing too
+/// (`stream_copy_cut::cut` asks for it).
 pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {
     let Some(from) = src.live_blob() else {
         return;

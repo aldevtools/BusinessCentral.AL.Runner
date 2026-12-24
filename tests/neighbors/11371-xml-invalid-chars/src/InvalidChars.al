@@ -970,6 +970,23 @@ codeunit 78624 "NB XI AfterStop"
         end;
     end;
 
+    local procedure Whole(OptionsStop: Boolean): Text
+    begin
+        if OptionsStop then
+            exit(Head8 + '<a>x#1;y</a>');
+        exit(Head8 + Line + '<a xmlns="x#1;y" />');
+    end;
+
+    local procedure CopyDrained(var Target: OutStream)
+    var
+        InS: InStream;
+        Part: Text;
+    begin
+        Source('copy', InS);
+        InS.ReadText(Part);
+        CopyStream(Target, InS);
+    end;
+
     // Not measured, main's result: another binary value, a copy with a count, an OutStream of another encoding, an XmlNode.
     [Test]
     procedure Kept_WriteOfByte()
@@ -1038,23 +1055,39 @@ codeunit 78624 "NB XI AfterStop"
         L.Same(Head8 + '<a>x#1;y</a>t' + Head8 + '<a>x#1;y</a>', L.Bytes(Row));
     end;
 
-    // The first copy has nothing left to write and cuts the Blob at byte 0 (assumption copystream-cuts-blob), the second starts in the
-    // middle.
+    // Main's result: its whole document is back, also when the copy has nothing left to write, right after the stop and after a
+    // measured writer. A copy with nothing left through a new OutStream cuts at that stream's position, byte 0 (assumption
+    // copystream-cuts-blob). The last copy starts in the middle of its source.
     [Test]
     procedure Kept_CopyFromReadStream()
     var
+        Again: OutStream;
         InS: InStream;
         Part: Text;
         OptionsStop: Boolean;
     begin
         foreach OptionsStop in Both() do begin
             Stop(OptionsStop);
-            Source('copy', InS);
-            InS.ReadText(Part);
-            CopyStream(OutS, InS);
-            L.Same('', L.Bytes(Row));
+            CopyDrained(OutS);
+            L.Same(Whole(OptionsStop), L.Bytes(Row));
+            OutS.WriteText('u');
+            L.Same(Whole(OptionsStop) + 'u', L.Bytes(Row));
+            Stop(OptionsStop);
             OutS.WriteText('t');
-            L.Same('t', L.Bytes(Row));
+            CopyDrained(OutS);
+            L.Same(Whole(OptionsStop) + 't', L.Bytes(Row));
+            OutS.WriteText('u');
+            L.Same(Whole(OptionsStop) + 'tu', L.Bytes(Row));
+            Stop(OptionsStop);
+            Row.Body.CreateOutStream(Again);
+            CopyDrained(Again);
+            L.Same('', L.Bytes(Row));
+            Again.WriteText('u');
+            L.Same('u', L.Bytes(Row));
+            Stop(OptionsStop);
+            Row.Body.CreateOutStream(Again, TextEncoding::UTF8);
+            CopyDrained(Again);
+            L.Same('', L.Bytes(Row));
         end;
         Stop(true);
         Source('copy', InS);
