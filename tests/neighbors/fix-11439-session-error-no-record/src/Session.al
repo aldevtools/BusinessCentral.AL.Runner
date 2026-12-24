@@ -386,6 +386,18 @@ codeunit 78660 "SE Session Tests"
     end;
 
     [Test]
+    procedure NoRecord_XmlPortLiteralError()
+    var
+        Head: Record "SE Head";
+        Line: Record "SE Line";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Commit();
+        Start(Codeunit::"SE Export Literal", 'XmlPort literal error');
+    end;
+
+    [Test]
     procedure NoRecord_LiteralArg()
     begin
         Start(Codeunit::"SE Literal Arg", 'LiteralArg');
@@ -431,18 +443,6 @@ codeunit 78660 "SE Session Tests"
         Line.DeleteAll();
         Commit();
         Start(Codeunit::"SE Export Empty", 'XmlPort empty error');
-    end;
-
-    [Test]
-    procedure NoRecord_XmlPortLiteralError()
-    var
-        Head: Record "SE Head";
-        Line: Record "SE Line";
-    begin
-        Head.DeleteAll();
-        Line.DeleteAll();
-        Commit();
-        Start(Codeunit::"SE Export Literal", 'XmlPort literal error');
     end;
 
     [Test]
