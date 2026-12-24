@@ -2,6 +2,7 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
+use super::new_row_focus::TypedRow;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -589,6 +590,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);
+        let takes_focus = keep_focus && self.new_row_takes_focus(st);
         Self::failed_step_starts_draft(st);
         {
             let mut s = st.borrow_mut();
@@ -604,6 +606,11 @@ impl Session {
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
+                s.focus_in_row = true;
+            } else if takes_focus {
+                // On a page that shows one row, the focused control stands in the new row (`new_row_focus.rs`).
+                s.new_row_focus_was = Some(s.focus);
+                s.focus = s.focus.or(first);
                 s.focus_in_row = true;
             } else {
                 // Focus stays on the control of the row the cursor left
@@ -728,8 +735,10 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        let set_value_held =
-            std::mem::take(&mut st.borrow_mut().set_value_held) && st.borrow().running_action.is_some();
+        // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
+        // 2610 "NSI Tests"/*_NameBlank_PartValue).
+        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
+            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);
