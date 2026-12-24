@@ -13,12 +13,16 @@
 //! What dies with the call: the routine's locals, and the variables of the instance it runs on when that instance is
 //! *transient*: the empty record of the page open, a record or codeunit held in a local or in a variable of a
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
+//!
+//! The same walk answers whether a routine writes the rows of one table only as measured (`effects/table_write.rs`).
 
 use crate::Engine;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+mod table_write;
+pub(crate) use table_write::{Writes, root};
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -164,6 +168,26 @@ struct Walk<'a> {
     checked_write: Option<String>,
     /// The first dialog (`dialog_checked_at_run_time`) the walk let through, as `calls <Dialog.Method>`.
     dialog: Option<String>,
+    /// The walk of [`Engine::row_code_writes`] (`table_write.rs`): the table whose rows it watches.
+    watch: Option<table_write::Watch>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(engine: &'a Engine, reads_collections: bool, top: (usize, usize)) -> Self {
+        Walk {
+            engine,
+            seen: HashSet::new(),
+            kept: None,
+            strict: false,
+            reads_collections,
+            path: Vec::new(),
+            top,
+            rec_guarded: 0,
+            checked_write: None,
+            dialog: None,
+            watch: None,
+        }
+    }
 }
 
 /// The instance code runs on, for what its writes to the instance's variables do.
@@ -256,18 +280,7 @@ impl Engine {
         {
             return known.clone();
         }
-        let mut w = Walk {
-            engine: self,
-            seen: HashSet::new(),
-            kept: None,
-            strict: false,
-            reads_collections,
-            path: Vec::new(),
-            top: self.caption_expression_body(object, routine),
-            rec_guarded: 0,
-            checked_write: None,
-            dialog: None,
-        };
+        let mut w = Walk::new(self, reads_collections, self.caption_expression_body(object, routine));
         let effect = match w.routine(object, routine, Inst::Transient) {
             Err(why) => Some(Effect::Refused(why)),
             Ok(()) => w.kept.take().map(Effect::Kept),
@@ -356,6 +369,9 @@ impl Walk<'_> {
         // SingleInstance codeunit, the bound one of a manual subscriber, else a fresh one.
         if let Some(p) = self.engine.events.publishers.get(&at) {
             if let Some(subs) = self.engine.events.subscribers_at(p.object, &p.event) {
+                if self.watch.is_some() && !subs.is_empty() {
+                    return Err("raises an event a subscriber listens to".into());
+                }
                 for s in subs.clone() {
                     let on = if self.single_instance(s.object) {
                         Inst::Single
@@ -378,6 +394,8 @@ impl Walk<'_> {
             return self.strict_place(place, at);
         }
         match place {
+            // A variable is no table row; only what an index runs counts.
+            Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) if self.watch.is_some() => Ok(()),
             Place::Local(_) => Ok(()),
             Place::Global(slot) => {
                 let o = &self.engine.program.objects[at.0];
@@ -470,6 +488,7 @@ impl Walk<'_> {
                 self.expr(e, at, inst)
             }
             Stmt::Expr(e) => self.expr(e, at, inst),
+            Stmt::If(Expr::Load(Place::Global(g)), _, b) if self.switched_off(at.0, *g) => self.stmts(b, at, inst),
             Stmt::If(c, a, b) => {
                 self.expr(c, at, inst)?;
                 let guarded = !self.strict && at == self.top && self.reads_rec_and_constants_only(c, at.0);
@@ -617,8 +636,15 @@ impl Walk<'_> {
                 id,
                 receiver,
                 args,
-                ret_used: _,
+                ret_used,
             } => {
+                if self.watch.is_some() {
+                    self.watched_builtin(*id, receiver.as_deref(), args, *ret_used, at)?;
+                    if let Some(r) = receiver {
+                        self.args(std::slice::from_ref(r), at, inst)?;
+                    }
+                    return self.args(args, at, inst);
+                }
                 if dialog_checked_at_run_time(*id) {
                     self.dialog
                         .get_or_insert_with(|| format!("calls {}", id.name().split('#').next().unwrap_or(id.name())));

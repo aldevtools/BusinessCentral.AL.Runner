@@ -34,7 +34,7 @@ impl Session {
     /// - how it opened: `TestPage.OpenEdit`, so it shows the blank line;
     /// - the version: one that stays after a move onto a gone row (`stays_after_gone_move`). The block's moves onto gone
     ///   rows are measured there only, so every other version keeps the earlier moves for the whole list.
-    fn page_grows_one_block(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(super) fn page_grows_one_block(&mut self, st: &St) -> Result<bool, Signal> {
         const CODE: PinnedCode = PinnedCode {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
             control_triggers: &[],

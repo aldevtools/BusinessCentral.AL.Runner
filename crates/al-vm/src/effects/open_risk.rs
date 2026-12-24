@@ -14,7 +14,6 @@ use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::value::RtType;
 use al_ir::{Arg, BinOp, Const, Expr, Place, Stmt, UnOp};
-use std::collections::HashSet;
 
 /// Methods of Text that read their arguments, whatever they are, and cannot raise an error.
 const TEXT_READ: &[&str] = &[
@@ -66,7 +65,7 @@ const RECORD_READ: &[&str] = &[
 
 /// Record methods that read a field's caption: a field's CaptionClass runs AL code there, once per read, and what it changes
 /// stays changed (corpus:"LT QD CaptionClass Areas"/Literals_FieldCaption, corpus:"LT QD CaptionClass Areas"/Expressions_FieldCaption); a literal one runs the resolve subscribers.
-const RECORD_CAPTION_READ: &[&str] = &["FieldCaption", "GetFilter", "GetFilters"];
+pub(super) const RECORD_CAPTION_READ: &[&str] = &["FieldCaption", "GetFilter", "GetFilters"];
 
 /// Record methods whose result is a Text (for [`Walk::text_valued`]).
 const RECORD_TEXT_RESULT: &[&str] = &[
@@ -146,18 +145,8 @@ impl Engine {
         if let Some(found) = known.get(&(object, routine)) {
             return found.clone();
         }
-        let mut w = Walk {
-            engine: self,
-            seen: HashSet::new(),
-            kept: None,
-            strict: true,
-            reads_collections: false,
-            path: Vec::new(),
-            top: (object, routine),
-            rec_guarded: 0,
-            checked_write: None,
-            dialog: None,
-        };
+        let mut w = Walk::new(self, false, (object, routine));
+        w.strict = true;
         // The page's own instance outlives the run.
         let found = w.routine(object, routine, Inst::Lasting).err();
         known.insert((object, routine), found.clone());

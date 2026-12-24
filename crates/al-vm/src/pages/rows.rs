@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::state::OpenReadOn;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -445,9 +446,7 @@ impl Session {
     fn populate_window_in_view(&mut self, st: &St) -> Result<(), Signal> {
         self.part_window_read_starts(st);
         st.borrow_mut().tree_hidden.clear();
-        st.borrow_mut().window.from_start = false;
-        st.borrow_mut().window.eof = false;
-        st.borrow_mut().window.whole = false;
+        st.borrow_mut().forget_window_reads();
         st.borrow_mut().window.read_to_end = false;
         st.borrow_mut().window_top_unread = false;
         st.borrow_mut().moved_rec_open_partial = None;
@@ -718,6 +717,7 @@ impl Session {
         if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
+        self.open_reads_on_flat(st)?;
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
@@ -1500,6 +1500,7 @@ impl Session {
         {
             return Ok(None);
         }
+        Self::note_read_on_used(st);
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
@@ -1549,7 +1550,11 @@ impl Session {
         if how == PageMethod::Last && grows {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));
-        } else if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
+        } else if how == PageMethod::Last && st.borrow().open_read_on == OpenReadOn::OneBlock {
+            if let Some(moved) = self.last_after_one_block_read_on(st)? {
+                return Ok(Some(moved));
+            }
+        } else if how == PageMethod::Last && self.last_reads_past_the_rows_held(st, whole_find_view) {
             return self.last_past_the_window(st, find_page);
         }
         let rec = self.page_rec(st);
@@ -1625,10 +1630,10 @@ impl Session {
         // nothing either (corpus:"LT SU Refill Key Tests"/Id_Filter_Refill `last` `Yes/4:`, after a GoToRecord
         // miss left the cursor on row 4). In another key the same holds for a view of one row (corpus master 97c29f86,
         // corpus:"LT Y17 RK Tests"/Refill_Desc_ManyThenOne `last` `Yes/10:` after a refill to one row); with more
-        // rows it is not pinned and reads the row as before.
+        // rows it is not pinned and reads the row as before, as after a read on to the end (`read_on_reached_the_end`).
         if how == PageMethod::Last
             && at + 1 == window.len()
-            && !fills_a_load(window.len())
+            && (!fills_a_load(window.len()) || Self::read_on_reached_the_end(st))
             && st.borrow().host.is_none()
             && !st.borrow().new_line
             && !find_page
@@ -1646,6 +1651,9 @@ impl Session {
             PageMethod::Previous if at > 0 => at - 1,
             _ => return Ok(None),
         };
+        if how == PageMethod::Next && target + 1 == window.len() {
+            self.next_onto_the_last_row_held(st)?;
+        }
         let line_ran = how == PageMethod::Last && !find_page && st.borrow().new_line && st.borrow().host.is_none();
         // Only a list that offers the blank line: a view-mode list goes straight to the last row (misc/lt-probes-needed-6/
         // corpus:"LT PnF Find List Moves"/FindList_PlainDescending `plain3_last` = `R1;R1;C`).
@@ -1929,6 +1937,7 @@ impl Session {
     /// then 41 to 50, then 40 again). A second block of 20 rows is not pinned: corpus:"LT PnG GoTo Scan":
     /// GoToKeyOverTheWindowBoundary counts other reads for 60 rows, so that shape is refused.
     pub(super) fn arrive_held(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        Self::note_read_on_used(st);
         let held = st.borrow().window.len();
         let grows = self.grows_one_block(st)?;
         if st.borrow().window.loads_on_at(idx) {
@@ -1936,8 +1945,11 @@ impl Session {
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
             // Pinned by testpage/ListRowsWindow.al:GoToKeyLastThenRow2_Both41Rows, _Both60Rows (the probe read
             // `G60` at the end of a full block) and _Both61Rows, and by corpus:"W1 Nav Tests"/GoToKey_List_FiftyRows_RowsReadByAFarJump.
+            // After an open that read one block on, a block that ends the view leaves Last a move over the rows held (corpus PR
+            // 2180 Flat60_GoToKeyBack `gotokey61` `...;RC20;RC20;RC20;CC20;RO12;RO12;CO12;`, `last` `RC20;RC20;CC20;`).
             let left = self.xrec_before_move(st);
             let new_rows = self.load_after_last_held(st, LoadRows::ALoad)?;
+            st.borrow_mut().note_read_to_end();
             if grows {
                 // The reads of the move see the last row the load brought as xRec (the row the cursor left when it
                 // brought none), OnAfterGetCurrRecord the row the cursor left (corpus PR 2470).

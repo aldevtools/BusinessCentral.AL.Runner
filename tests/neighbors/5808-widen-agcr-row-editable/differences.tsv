@@ -1,0 +1,85 @@
+# key	entry
+# Cells of corpus PRs 2147 (testpage/RowEditableAfterGetCurrRecord.al), 2180 (testpage/EditableExpressionReadOn.al) and 2190
+# (testpage/EditableExpressionReadOnEdges.al), copied.
+# MissingMark30_OpenErrors: main reads 20 rows and opens; the head's read on fails on row 25 and notes the assumption.
+# Main held the first window only: its open log misses the rows read on, its Last lands as on a window of 20 rows, it refused
+# Editable() after the walk past row 20, and Last on a view of exactly one window. The head reads past the window as BC does
+# (al-vm pages/open_read_on.rs), from every block and in the refresh after an action.
+NB5808 Tests::Flat30_OpenLastFirst_ReadsPastTheWindow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen)
+NB5808 Tests::Flat30_WalkPastRow20_EditableOfLandedRow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 AgcrFlatStored_Walk_EditableOfLandedRow, AgcrFlatStored_WalkLog_TriggersOfLandedRow)
+NB5808 Tests::Tree30_OpenLast_ReadsTheWholeView	ASSUMED agcr-row-editable-after-read-on,list-open-reads-on-editable-expression (probe PR 2147 OpenByTestTree_OpenLog_ReadsOfTheOpen, AgcrTreeTemp_Moves_EditableOfLandedRow)
+NB5808 Tests::Tree30_WalkExpanding_EditableOfLandedRow	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 AgcrTreeTemp_Walk_EditableOfLandedRow)
+NB5808 Tests::Flat60_OpenLastFirst_ReadsOneBlockThenTheRest	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 Open60Rows_OpenLog_ReadsOfTheOpen)
+NB5808 Tests::Flat30_NewLine_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenBareInsert_OpenLog_ReadsOfTheOpen)
+NB5808 Tests::RecExpr30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 RecExpr30_OpenLastFirst)
+NB5808 Tests::EnabledOnly30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 EnabledOnly30_OpenLastFirst)
+NB5808 Tests::Trapped30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatTrapped30_OpenLastFirst)
+NB5808 Tests::Ranged60_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 ViewedRange_OpenLastFirst)
+NB5808 Tests::Flat20_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat20_OpenLastFirst)
+NB5808 Tests::Flat40_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat40_OpenLastFirst)
+NB5808 Tests::Flat60_NextPastTheRowsHeld	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_NextFrom36To45)
+NB5808 Tests::Flat60_PreviousThenGoToRecord	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_PreviousAndNext, Flat60_GoToRecord)
+NB5808 Tests::Flat60_SetValuePastTheBlock	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_SetValuePastTheBlock)
+NB5808 Tests::Flat60_Filter	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_Filter)
+NB5808 Tests::Flat30_FilterToOneWindow	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat30_Filter)
+NB5808 Tests::Flat60_NewLine_Last	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatInsert60_LastFirst)
+NB5808 Tests::FlatNoAgcr60_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatNoAgcr60_LastFirst)
+NB5808 Tests::Flat60_PropertyReads	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_PropertyReads)
+NB5808 Tests::StyleExpr30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 StyleExpr30_OpenLastFirst)
+NB5808 Tests::FlatNoAgcr60_NextPastTheRowsHeld	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 FlatNoAgcr60_NextFrom36To45)
+NB5808 Unchanged Tests::Flat60_GoToKeyMissThenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2180 Flat60_GoToKeyBack; the same answer as main, through the read on)
+NB5808 Tests::ExtField30_OpenLastFirst	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 ExtBase30_OpenLastFirst)
+NB5808 Tests::Flat45_GoToKeyLastThenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 Flat45_GoToKeyLastRow)
+NB5808 Tests::Actions60_InsertBefore	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 Actions60_InsertBefore)
+NB5808 Tests::Actions30_FlipEdit	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 Actions30_FlipEdit)
+NB5808 Tests::TreeActions30_FlipEdit	ASSUMED agcr-row-editable-after-read-on,list-open-reads-on-editable-expression (probe PR 2190 TreeAction30_FlipEdit)
+NB5808 Tests::Flat80_LastPastTheSecondBlock	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 Flat80_NextOntoTheLastRowHeld, Flat99_NextOntoTheLastRowHeld)
+NB5808 Tests::Flat80_NextPastTheSecondBlock	ASSUMED list-open-reads-on-editable-expression (probe PR 2190 Flat80_NextOntoTheLastRowHeld)
+# Shapes next to the measured ones that keep main's answer, through the open's read on (flagged): each fails when the check
+# of al-vm pages/open_read_on.rs that leaves it to main is removed.
+NB5808 Unchanged Tests::Flat60_FilterAfterManyReads	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 Flat60_Filter; a filter after more calls than the page keeps keeps main's read)
+NB5808 Unchanged Tests::ListActions60_InsertBefore	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 Flat60_NextFrom36To45; the refresh of a List keeps main's rows)
+NB5808 Unchanged Tests::NoAgcrActions60_InsertBefore	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 FlatNoAgcr60_LastFirst; the refresh without OnAfterGetCurrRecord keeps main's rows)
+NB5808 Unchanged Tests::ListActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the refresh standing past the first window keeps main's rows)
+NB5808 Unchanged Tests::NoAgcrActions30_WalkThenFlip	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 FlatNoAgcr60_LastFirst; the refresh standing past the first window keeps main's rows)
+NB5808 Unchanged Tests::Actions30_FlipEditFromRow3	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit `gotokey 20`; the refresh from the third row keeps main's rows)
+NB5808 Unchanged Tests::Actions30_FlipEditFromRow1	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit; the refresh of 30 rows from row 1 keeps main's rows)
+NB5808 Unchanged Tests::Actions45_InsertBeforeFromRow1	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions60_InsertBefore; the refresh of 45 rows keeps main's rows)
+NB5808 Unchanged Tests::Actions60_InsertBeforeFromRow2	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions60_InsertBefore; the refresh of 60 rows from row 2 keeps main's rows)
+NB5808 Unchanged Tests::Actions30_InsertBeforeFromRow2	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2190 Actions30_FlipEdit; the refresh of 30 rows with an insert keeps main's rows)
+NB5808 Unchanged Tests::TreeActions30_FlipEditFromRow4	ASSUMED list-open-reads-on-editable-expression (the tree's open reads on, probe PR 2147 AgcrTreeTemp_WalkLog; the refresh from the fourth row keeps main's rows)
+# The open's read on of a page whose OnAfterGetRecord runs leave a trace, one per kind of trace (al-vm pages/open_read_on.rs
+# `read_on_leaves_a_trace`): the test opens and reads the row it opens on, as on main; the extra runs make the pass flagged.
+# NoTrace30_OpenRead, without a trace, passes clean on both, and so does MessageTrace30_OpenRead: a message runs its handler,
+# so that page keeps main's read. DbTrace30_OpenRead and DbWriteCallee30_OpenLast write another table (corpus PR 2509
+# OtherTable_Insert_Direct30, OtherTable_Insert_Callee60).
+NB5808 Unchanged Tests::GlobalTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a variable of the page)
+NB5808 Unchanged Tests::SingleTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a SingleInstance codeunit)
+NB5808 Unchanged Tests::CalleeTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a procedure of the page writes a variable of the page)
+NB5808 Unchanged Tests::SubTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an OnAfterGetRecordEvent subscriber writes a SingleInstance codeunit)
+NB5808 Unchanged Tests::ExtTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an extension's OnAfterGetRecord writes a SingleInstance codeunit)
+# A TestPage global to the test codeunit: the open of the first test reads on, and the Last of the next test moves over the rows
+# read on, flagged by that Last (al-vm pages/open_read_on.rs `note_read_on_used`).
+NB5808 Global Page Tests::A_OpenThirtyRows	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen; the same answer as main, through the read on)
+NB5808 Global Page Tests::B_LastInTheNextTest	ASSUMED list-open-reads-on-editable-expression (probe PR 2147 OpenByTest_OpenLog_ReadsOfTheOpen `last`, in the next test)
+NB5808 Unchanged Tests::DbTrace30_OpenRead	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: an insert into another table)
+NB5808 Unchanged Tests::DbWriteCallee30_OpenLast	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; OnAfterGetRecord leaves a trace: a codeunit callee inserts into another table)
+NB5808 Unchanged Tests::MissingMark30_OpenErrors	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2180 RecExpr30_OpenLastFirst; a read on that ends with an error)
+# Served since corpus PR 2580 measured them: a row trigger that writes the source table, and the refresh of row 1.
+NB5808 Tests::RunInstance30_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2580 RunInstMod30_OpenLast)
+NB5808 Tests::RunById30_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2580 RunIdMod30_OpenLast)
+NB5808 Tests::Truncate30_OpenLast	ASSUMED list-open-reads-on-editable-expression (probe PR 2580 TruncLater30_OpenLast)
+NB5808 Tests::Actions60_FlipEditFromRow1	ASSUMED list-open-reads-on-editable-expression (probe PR 2580 Act60_block_flip)
+NB5808 Tests::Actions60_InsertBeforeAfterFurtherBlock	ASSUMED list-open-reads-on-editable-expression (probe PR 2580 Act60_block_ins)
+NB5808 Unchanged Tests::OtherModify30_OpenLast	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 DirectMod30_OpenLast)
+NB5808 Unchanged Tests::WriteFiltered30	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 RunIdMod30_OpenLast; the filtered view keeps main's read)
+NB5808 Unchanged Tests::WriteActions60_FlipEdit	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2580 DirectMod60_OpenLast; the refresh of a page whose row trigger writes the source table keeps main's rows)
+NB5808 Unchanged Tests::NoAgcrRecExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
+NB5808 Unchanged Tests::NoAgcrBothKinds30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
+NB5808 Unchanged Tests::AgcrRecExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
+NB5808 Unchanged Tests::AgcrVarExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
+NB5808 R2 Tests::TreeTrace60_Open	ASSUMED list-open-reads-on-editable-expression (a tree behind a trace nothing switches on reads on, probe PR 2147 AgcrTreeTemp_WalkLog)
+NB5808 R2 Tests::RefreshWrite60_Flip	ASSUMED list-open-reads-on-editable-expression (the open reads on, probe PR 2509 OtherTable_Insert_Direct60; the refresh keeps the rows of main, the same runs)
+NB5808 R2 Tests::GrowStyle60_Last	ASSUMED list-open-reads-on-editable-expression (the StyleExpr read on, probe PR 2180 StyleExpr30_OpenLastFirst; main grows no block on this version)	27
+NB5808 R2 Tests::GrowStyle60_Last	ASSUMED list-open-reads-on-editable-expression (the StyleExpr read on, probe PR 2180 StyleExpr30_OpenLastFirst; main grows no block on this version)	29
+NB5808 R2 Tests::ProcReads60_Open	ASSUMED list-open-reads-on-editable-expression (a table procedure on Rec that only reads, the read on of the open, probe PR 2180 RecExpr30_OpenLastFirst)

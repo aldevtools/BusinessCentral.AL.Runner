@@ -811,11 +811,14 @@ impl Session {
                 .as_ref()
                 .map(|v| (v.filters.clone(), v.key.0, v.key.1.clone(), v.ascending)),
         );
+        let action_rows_before = self.rows_before_action(st)?;
+        let outer_action_rows = std::mem::replace(&mut st.borrow_mut().open_read_on_action_rows, action_rows_before);
         // Refused once it ran (`part_tree_typed.rs`).
         let empty_tree_part_in_key = self.empty_tree_part_in_key(st);
         let was_running = st.borrow_mut().running_action.replace(idx);
         let r = self.action_invoke_body(st, idx);
         st.borrow_mut().view_before_action = outer_view;
+        st.borrow_mut().open_read_on_action_rows = outer_action_rows;
         let r = match r {
             // The part read the rows the action left (`land_empty_tree_part_after_action`).
             Ok(v) if std::mem::take(&mut st.borrow_mut().empty_tree_part_landed) => Ok(v),
@@ -1872,13 +1875,24 @@ impl Session {
     /// change no row and no row version.
     /// Whether the action running on `st` changed the filters or the key of the page's record (`view_before_action`).
     pub(super) fn view_changed_by_action(&self, st: &St) -> bool {
+        self.view_changed_by_action_in(st, false)
+    }
+
+    /// [`Self::view_changed_by_action`]; `but_the_cut`: a tree's cut is left out on both sides, as while its rows are read whole
+    /// (`read_tree_rows_whole`).
+    pub(super) fn view_changed_by_action_in(&self, st: &St, but_the_cut: bool) -> bool {
         let Some((filters, key, adhoc, ascending)) = st.borrow().view_before_action.clone() else {
             return false;
         };
         let rec = self.page_rec(st);
         let r = rec.borrow();
-        let same_filters = filters.len() == r.filters.len()
-            && filters.iter().zip(&r.filters).all(|(a, b)| {
+        let kept = |f: &&al_builtins::filter::FieldFilter| !but_the_cut || f.group != super::open::TREE_GROUP;
+        let (filters, now): (Vec<_>, Vec<_>) = (
+            filters.iter().filter(kept).collect(),
+            r.filters.iter().filter(kept).collect(),
+        );
+        let same_filters = filters.len() == now.len()
+            && filters.iter().zip(&now).all(|(a, b)| {
                 a.field == b.field
                     && a.group == b.group
                     && matches!((self.filter_text(&a.expr), self.filter_text(&b.expr)), (Ok(x), Ok(y)) if x == y)
@@ -1887,7 +1901,7 @@ impl Session {
     }
 
     /// Whether two views of a list hold the same filters (field, group and text of each, in order).
-    fn same_filters(&self, before: &ListView, now: &ListView) -> bool {
+    pub(super) fn same_filters(&self, before: &ListView, now: &ListView) -> bool {
         before.filters.len() == now.filters.len()
             && before.filters.iter().zip(&now.filters).all(|(a, b)| {
                 a.field == b.field
@@ -1899,76 +1913,6 @@ impl Session {
     /// Whether two views of a list are the same: filters, key and sort order.
     pub(super) fn same_list_view(&self, before: &ListView, now: &ListView) -> bool {
         self.same_filters(before, now) && before.key == now.key && before.ascending == now.ascending
-    }
-
-    pub(super) fn drop_window_of_the_old_view(&mut self, st: &St, before: Option<ListView>) -> Result<(), Signal> {
-        let Some(before) = before else {
-            return Ok(());
-        };
-        if !st.borrow().open
-            || !self.is_list(st)
-            || ["onaftergetrecord", "onfindrecord", "onnextrecord"]
-                .iter()
-                .any(|t| self.declares(st, t))
-        {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let now = ListView::of(&rec.borrow());
-        let same_filters = self.same_filters(&before, &now);
-        // A key change applies at once (corpus:"LT Y5 GK2 Tests"/Y5_GoToKeyAfterAction_SetCurrentKeyOnly on branch al-runtime-rs-staging-y5b), and
-        // so does `Rec.Ascending(false)` (corpus:"SPR Tests"/Action_AscendingFalse_ThenTestPageReadsRows_ShowsDescending, corpus:"SPR Tests"/Action_AscendingFalse_ReadByALaterAction_IsDescending: the list shows the rows
-        // descending). `SetAscending` of one field has no visible effect on the list (corpus:"LT Y5 GK2 Tests":
-        // 236-268: Next, First and Last stay ascending), so it is not compared.
-        if same_filters && before.key == now.key && before.ascending == now.ascending {
-            return Ok(());
-        }
-        {
-            let mut s = st.borrow_mut();
-            s.window.clear();
-            s.window.from_start = false;
-            s.window_top_unread = false;
-        }
-        if same_filters || st.borrow().cursor != Cursor::Row || st.borrow().draft || st.borrow().dirty {
-            return Ok(());
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ) {
-            return Ok(());
-        }
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0) {
-            let fields = probe.borrow().fields.clone();
-            rec.borrow_mut().fields = fields;
-            return Ok(());
-        }
-        // No row of the new view follows: the page stands on the nearest row before it, and moves go on from there
-        // (corpus:"LT Y15 NV Tests"/Y15_NV_ReporterShape `after show included` `2/Yes`, `next end`
-        // `false/2`; corpus:"LT Y15 NV Tests"/Y15_NV_MovesStraightAfterAction Next `false/2`, Previous `true/1`; corpus:"LT Y15 NV Tests"/Y15_NV_GoToAfterAction GoToRecord and GoToKey; corpus:"LT Y15 NV Tests"/Y15_NV_NarrowWithoutUpdate the same without
-        // CurrPage.Update). A view left without rows shows a blank row, and First and Last answer false (corpus:"LT Y15 NV Tests"/Y15_NV_MiddleRowAndEmptyView
-        // `after none` `[]`, `none first` `false/[]`; al-runner issue 6468).
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        self.ret_used = true;
-        if matches!(self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0) {
-            let fields = probe.borrow().fields.clone();
-            rec.borrow_mut().fields = fields;
-            return Ok(());
-        }
-        {
-            let mut s = st.borrow_mut();
-            s.cursor = Cursor::None;
-            s.focus = None;
-            s.focus_in_row = false;
-        }
-        let table = rec.borrow().table as usize;
-        let fresh = self.initial_fields(table);
-        rec.borrow_mut().fields = fresh;
-        Ok(())
     }
 
     /// Whether a GoToKey moved the list before this action (the mark `action_invoke_body` reads), refused after a field call
@@ -2159,6 +2103,7 @@ impl Session {
         key: &[Value],
         read_first: bool,
     ) -> Result<(), Signal> {
+        self.leave_an_unmeasured_refresh_to_main(st)?;
         let walked_past = !st.borrow().window.from_start;
         let ok = self.declares(st, "onaftergetrecord") && self.reads_again_from_row_held(st, rec, key)?;
         if !ok {
@@ -2319,6 +2264,14 @@ impl Session {
         }
         if once_more {
             self.populate_current(st)?;
+        }
+        if self.read_on_after_the_refresh(
+            st,
+            read_first && !view_left && !marked_by_action && !unmarked_by_action,
+            &back,
+            &rows,
+        )? {
+            return Ok(());
         }
         // Without OnAfterGetCurrRecord the refresh reads nothing more (corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain
         // DropCurrent_RowsAfter_Plain).
@@ -2634,6 +2587,7 @@ impl Session {
             self.window_at_settled_row(st, &rec, first)?;
         }
         st.borrow_mut().refresh.cancel();
+        self.tree_reads_on_after_the_refresh(st)?;
         // The parts read their rows again after the host's own triggers (corpus
         // corpus:"Probe Part Triggers"/HostCurrPageUpdate_ReReadsThePart:
         // "host.Action;host.AGCR(2);part.AGCR(2);", and no part OnOpenPage).

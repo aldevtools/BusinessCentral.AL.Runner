@@ -13,7 +13,7 @@
 use al_ir as ir;
 
 /// Global `slot` of codeunit `object` is false at every point of every run of the program.
-pub(super) fn never_on(engine: &crate::Engine, object: usize, slot: usize) -> bool {
+pub(crate) fn never_on(engine: &crate::Engine, object: usize, slot: usize) -> bool {
     *engine
         .trace_never_on
         .lock()

@@ -342,6 +342,7 @@ mod listpart_own_caption;
 mod long_view;
 mod lookup_editable;
 mod new_document_insert;
+mod open_read_on;
 mod rendered_field;
 use lookup_editable::LookupLock;
 mod lookup_next;
@@ -735,6 +736,9 @@ impl Session {
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
+            // What OnAfterGetCurrRecord left for the row a tree's open landed on ends with any OnAfterGetRecord after that open
+            // (`open_reads_on_tree` notes it once its read on ends).
+            s.agcr_prop_row = None;
             s.agr_row = Some(key);
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
@@ -756,8 +760,9 @@ impl Session {
             self.run_fn_controls(st, name == "onaftergetrecord")?;
         }
         // What the Editable and Enabled expressions of the repeater's controls read for the row: the variables as its
-        // OnAfterGetRecord left them (`row_prop_vars`).
-        if name == "onaftergetrecord" && declared && result.is_ok() {
+        // OnAfterGetRecord left them (`row_prop_vars`), and for the current row as OnAfterGetCurrRecord left them (`agcr_prop_row`).
+        if declared && result.is_ok() && (name == "onaftergetrecord" || (name == "onaftergetcurrrecord" && stored_row))
+        {
             self.note_row_prop_vars(st)?;
         }
         // The platform's OnAfterGetRecordEvent follows the page's trigger and the extensions' (corpus:"LT CL Event Leads"/PageTriggers_ExtensionsAndSubscribers_Order,
@@ -774,17 +779,34 @@ impl Session {
     /// page's own and the expression is made of the page's variables, constants and operators only (`Editable =
     /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression.
     pub(crate) fn prop_global_slots(&self, st: &St, idx: usize, name: &str) -> Option<Vec<usize>> {
-        fn slots(e: &ir::Expr, out: &mut Vec<usize>) -> bool {
+        let mut out = Vec::new();
+        let global = self.prop_is_expression_of(st, idx, name, &mut |place| {
+            let ir::Place::Global(n) = place else {
+                return false;
+            };
+            if !out.contains(n) {
+                out.push(*n);
+            }
+            true
+        });
+        global.then_some(out)
+    }
+
+    /// Whether property `name` of control `idx`, the page's own, is an expression of constants, operators and loads `load`
+    /// accepts.
+    pub(crate) fn prop_is_expression_of(
+        &self,
+        st: &St,
+        idx: usize,
+        name: &str,
+        load: &mut dyn FnMut(&ir::Place) -> bool,
+    ) -> bool {
+        fn walk(e: &ir::Expr, load: &mut dyn FnMut(&ir::Place) -> bool) -> bool {
             match e {
                 ir::Expr::Const(_) => true,
-                ir::Expr::Load(ir::Place::Global(n)) => {
-                    if !out.contains(n) {
-                        out.push(*n);
-                    }
-                    true
-                }
-                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => slots(a, out),
-                ir::Expr::Binary(_, a, b) => slots(a, out) && slots(b, out),
+                ir::Expr::Load(place) => load(place),
+                ir::Expr::Unary(_, a) | ir::Expr::Convert(_, a) => walk(a, load),
+                ir::Expr::Binary(_, a, b) => walk(a, load) && walk(b, load),
                 _ => false,
             }
         }
@@ -792,22 +814,21 @@ impl Session {
         let page = page_of(&engine, st);
         let c = &page.controls[idx];
         if c.owner.is_some() {
-            return None;
+            return false;
         }
         let Some(ir::PropVal::Routine(r)) = c.prop(name) else {
-            return None;
+            return false;
         };
         let object = st.borrow().object as usize;
         let body: &[ir::Stmt] = &engine.program.objects[object].routines[*r].body;
         let [ir::Stmt::Exit(Some(e))] = body else {
-            return None;
+            return false;
         };
-        let mut out = Vec::new();
-        slots(e, &mut out).then_some(out)
+        walk(e, load)
     }
 
     /// Notes, for the row the page's record holds, the page variables the Editable and Enabled expressions of the repeater's
-    /// controls read (see `row_prop_vars`).
+    /// controls read (see `row_prop_vars`), after OnAfterGetRecord or OnAfterGetCurrRecord ran with it.
     fn note_row_prop_vars(&mut self, st: &St) -> Result<(), Signal> {
         if !self.has_source(st) || st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
