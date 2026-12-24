@@ -30,7 +30,6 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
                 "a second run of a report variable after an error",
             ),
             ("_RunWithoutThePage_OverAStoredValue", "a run without its request page"),
-            ("_VarArgumentWithoutAWrite_OverAStoredValue", "gave the value it held"),
         ];
         match refused.iter().find(|(end, _)| name.ends_with(&format!("Refuses{end}"))) {
             Some((_, why)) => assert!(

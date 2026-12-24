@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// A `Report.SaveAs` run as `report_body` sees it.
+#[derive(Clone, Copy)]
+pub(super) struct SaveAsRun<'a> {
+    /// The parameters string of the call; empty: none.
+    pub(super) parameters: &'a str,
+    /// The call is `Rep.SaveAs('', ReportFormat::Xml, OutStr)` on a report variable: the run reads the stored request page values.
+    pub(super) of_variable: bool,
+}
+
 /// Which call hands a RecordRef next to a parameters string (`record_ref_with_parameters`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RefCall {

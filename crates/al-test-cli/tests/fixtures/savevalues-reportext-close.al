@@ -410,7 +410,7 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_VarArgumentWithoutAWrite_OverAStoredValue()
+    procedure VarArgumentWithoutAWrite_StoredValueWins()
     var
         Saved: Report "SVX Saved";
     begin
@@ -420,6 +420,8 @@ codeunit 50867 "SVX Tests"
         Log.Take();
         Mode := Mode::Read;
         Saved.RunModal();
+        Same('true/x/0;');
+        RunWith(Mode::Clean);
     end;
 
     [Test]

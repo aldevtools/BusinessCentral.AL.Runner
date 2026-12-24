@@ -270,10 +270,9 @@ impl Session {
     /// it. `None`: nothing is restored.
     pub(in crate::pages) fn saved_through_row(
         &mut self,
-        st: &St,
+        object: u32,
         saved: Option<Stored>,
     ) -> Result<Option<Stored>, Signal> {
-        let object = st.borrow().object;
         let (Some(entry), Some(t)) = (
             self.pages.saved_rows.get(&object).cloned(),
             self.table_def(OBJECT_OPTIONS),
