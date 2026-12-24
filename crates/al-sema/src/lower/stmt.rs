@@ -489,8 +489,8 @@ impl Lowerer<'_> {
         if captions.len() != names.len() {
             return None;
         }
-        // Captions equal to the names, on a field of an app's table: al-builtins `evaluate::option_field` reads the shapes corpus
-        // PR 1577 and the reporter of al-runner issue 8355 measured, and the rest as a field without captions. A platform
+        // Captions equal to the names, on a field of an app's table: al-builtins `evaluate::option_field` reads the
+        // numbers `option_text::same_as_names_number` takes, and the rest as a field without captions. A platform
         // table's field with such captions keeps that reading (`None`): no evidence measured one.
         if captions.iter().zip(names).all(|(c, n)| c == n) {
             return (!platform).then(|| (list.to_string(), OptionCaptions::SameAsNames));

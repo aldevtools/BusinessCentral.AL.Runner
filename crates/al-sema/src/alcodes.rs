@@ -16,7 +16,7 @@
 //!   these checks.
 //!
 //! The codes the checker itself reports (`check/`, where types are known) are AL0118, AL0122, AL0135, AL0139,
-//! AL0132, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
+//! AL0132, AL0136, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
 //! The implicit-conversion rules of `check/conv.rs` add AL0129, AL0130, AL0133, AL0174, AL0175, AL0369, AL0698 and AL0777
 //! for the shapes the compile matrix measured; those are listed in [`NOT_CHECKED`], with what is decided.
 //!
@@ -78,7 +78,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0104",
-        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049)",
+        "a parameter named begin, procedure or trigger without `var` (the first diagnostic, at the name); alc's full list for a file of two codeunits whose procedures take `<keyword>: Integer` and `var <keyword>: Integer` (cases 2016-2039), and for a variable \"If\" used unquoted (case 2040); a variable named by a keyword (alcodes/keyword_variable_names.rs; the first diagnostic, `'}' expected`, `'begin' expected` or `'procedure' expected`, at the name; case 0334 and issue 8539); `end`, `begin` or `var` as an option member, `O: Option Zero,End;` (alcodes/keyword_option_members.rs; the first diagnostic, `';' expected`, `')' expected` or `'end' expected`, at the word or the comma after it; issue 8657); a table FlowField's CalcFormula with an unquoted `filter(<>@)`, blanks in it or not, beside AL0726 and AL0870 (alcodes/calc_filter_at_sign.rs; cases 3806-3808); `'fields' expected`, `'{' expected` and `'}' expected` for a table whose body does not start with `fields` (alcodes/member_order.rs; cases 1376, 4241-4247, 4249 and 4307, assumption `section-order`); `'}' expected` beside AL0198 for a property where its body does not take one, and `':' expected` and `';' expected` beside AL0107 for a property right after a var section (alcodes/member_order.rs; the first diagnostics, at the property's name, its `=` or its `;`; cases 4330-4380, 4394, 4396-4658, assumption `property-after-section`); `'}' expected` beside AL0198 for the first section out of its place on the two oldest supported majors (alcodes/member_order.rs; at the section's keyword; cases 4780-4887 and 4900-4915, assumptions `section-order` and `property-after-section`); `':' expected` and `';' expected` beside AL0107 where the compilers read a section after a var section as declarations, on the two oldest supported majors and for `fieldgroups` on all three (alcodes/var_recovery.rs; cases 4930-5046, 4788, 4791, 4796, 4817, 4823, 4882, assumption `section-order`); `'=' expected` and `';' expected` beside AL0124 for `analysisviews` read as a property on the oldest supported major (alcodes/member_order.rs; cases 4256, 4311-4320, 5014, 5047-5049); `',' expected` for an event subscriber whose publisher is `Codeunit::<id>`, `Database::<id>` or `Page::<id>` beside the object type of the same kind (alcodes/subscriber_publisher_id.rs; cases 3216-3218)",
     ),
     (
         "AL0198",
@@ -118,7 +118,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0122",
-        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs)",
+        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs); an empty start literal or a two-character end literal of a `for ... to` loop over a local Char variable, the other bound a one-character literal (check/for_loop.rs; cases 3801, 3802)",
     ),
     (
         "AL0124",
@@ -135,6 +135,10 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0335",
         "a text attribute after a text element inside the same xmlport element (case 2253); none when alc skips it after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; case 4657, assumption `property-after-section`)",
+    ),
+    (
+        "AL0136",
+        "a `for ... to` loop over a local Text variable without a length, the bounds two one-character or two integer literals (check/for_loop.rs; cases 0288, 3803); other holders, types, bounds and `downto` are not judged",
     ),
     (
         "AL0161",
@@ -645,6 +649,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             page_customization_variables(ws, oi, &obj, &mut out);
         }
         subscriber_publishers(ws, oi, &obj, &mut out);
+        subscriber_publisher_id::check(ws, oi, &obj, &mut out);
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
@@ -1224,14 +1229,7 @@ fn subscriber_publishers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut
                 continue;
             };
             // `ObjectType::Codeunit, Codeunit::"Name"`: two scope expressions.
-            let scope = |n: &SyntaxNode| {
-                let mut k = n.children();
-                match (n.kind(), k.next(), k.next()) {
-                    (SyntaxKind::ScopeExpr, Some(l), Some(r)) if l.kind() == SyntaxKind::NameRef => Some((l, r)),
-                    _ => None,
-                }
-            };
-            let (Some((kl, kr)), Some((pl, pr))) = (scope(&kind), scope(&publisher)) else {
+            let (Some((kl, kr)), Some((pl, pr))) = (scoped(&kind), scoped(&publisher)) else {
                 continue;
             };
             if !kl.text_string().eq_ignore_ascii_case("ObjectType")
@@ -1264,6 +1262,15 @@ fn subscriber_publishers(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut
                 format!("The name '{}' does not exist in the current context.", pr.text()),
             );
         }
+    }
+}
+
+/// The two sides of `Left::Right`, where `Left` is a plain name.
+fn scoped(n: &SyntaxNode) -> Option<(SyntaxNode, SyntaxNode)> {
+    let mut k = n.children();
+    match (n.kind(), k.next(), k.next()) {
+        (SyntaxKind::ScopeExpr, Some(l), Some(r)) if l.kind() == SyntaxKind::NameRef => Some((l, r)),
+        _ => None,
     }
 }
 
@@ -2743,6 +2750,7 @@ mod page_layout_properties;
 mod page_views;
 mod permissions_property;
 mod scope_verbatim;
+mod subscriber_publisher_id;
 mod subscriber_var_param;
 #[cfg(test)]
 mod tests;
