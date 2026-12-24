@@ -33,7 +33,9 @@ impl Session {
         let rec = self.page_rec(st);
         let s = st.borrow();
         let turned = match rec.borrow().marked_only {
-            true => true,
+            // Turned on by this action, or by an earlier one whose view the client holds. A list that had MarkedOnly on before
+            // the action without such a view (OnOpenPage, OnDrillDown, OnValidate) keeps its own refresh.
+            true => !s.marked_action.on_before || s.marked_action.had_view,
             false => s.marked_action.on_before && s.marked_action.had_view,
         };
         // OpenEdit and OpenView (`B_route_oe_*`, `B_route_ov_*`), RunModal of a page variable with LookupMode(true) or without
