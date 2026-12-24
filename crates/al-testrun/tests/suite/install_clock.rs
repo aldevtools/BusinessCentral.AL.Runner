@@ -88,13 +88,42 @@ codeunit 50212 "IK Tests"
 }
 "#;
 
+/// The platform tables that show a login, as the System app declares them.
+const PLATFORM: &str = r#"
+table 2000000009 Session
+{
+    fields { field(1; "Connection ID"; Integer) { } field(2; "User ID"; Text[132]) { } field(3; "My Session"; Boolean) { }
+        field(5; "Login Time"; Time) { } field(6; "Login Date"; Date) { } field(16; "Database Name"; Text[128]) { }
+        field(17; "Application Name"; Text[80]) { } field(18; "Login Type"; Option) { OptionMembers = ,,"Username and Password"; }
+        field(19; "Host Name"; Text[250]) { } }
+    keys { key(PK; "Connection ID") { } }
+}
+table 2000000110 "Active Session"
+{
+    fields { field(1; "User SID"; Guid) { } field(2; "Server Instance ID"; Integer) { } field(3; "Session ID"; Integer) { }
+        field(4; "Server Computer Name"; Text[250]) { } field(5; "Server Instance Name"; Text[250]) { }
+        field(6; "User ID"; Text[132]) { } field(7; "Client Type"; Option) { OptionMembers = "Windows Client",,,,,Background,,"Web Client"; }
+        field(9; "Login Datetime"; DateTime) { } field(10; "Database Name"; Text[250]) { } field(11; "Session Unique ID"; Guid) { } }
+    keys { key(PK; "Server Instance ID", "Session ID") { } }
+}
+table 2000000112 "Server Instance"
+{
+    fields { field(1; "Server Instance ID"; Integer) { } field(2; "Service Name"; Text[250]) { }
+        field(3; "Server Computer Name"; Text[250]) { } field(4; "Last Active"; DateTime) { }
+        field(5; "Server Instance Name"; Text[250]) { } field(6; "Server Port"; Integer) { }
+        field(7; "Management Port"; Integer) { } field(8; Status; Option) { OptionMembers = Started,Stopped; }
+        field(9; "Last Tenant Config Version"; BigInteger) { } }
+    keys { key(PK; "Server Instance ID") { } }
+}
+"#;
+
 /// Per test its outcome and whether it carries the mark, over install code that sleeps for `wait` milliseconds.
 fn run(wait: i64) -> Vec<(String, Outcome, bool)> {
     let apps = vec![AppSource {
         id: "11111111-1111-1111-1111-111111111041".into(),
         name: "IK".into(),
         dependencies: Vec::new(),
-        files: vec![("f.al".into(), SRC.replace("WAIT", &wait.to_string()))],
+        files: vec![("f.al".into(), format!("{PLATFORM}{}", SRC.replace("WAIT", &wait.to_string())))],
     }];
     let kinds = vec![al_sema::AppKind::Workspace];
     let rt = CorpusRuntime::run_for_apps(apps, kinds, &[], &Default::default(), None, Default::default());

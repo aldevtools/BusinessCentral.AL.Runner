@@ -2,7 +2,7 @@
 //! works out once per program and `Engine::install_facts` holds. And the mark of a read of a stamp install code wrote
 //! (assumption `install-logs-in-before-tests`: `Session::note_install_stamp`, and two forms for reads of many rows).
 
-use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT};
+use crate::hostvalues::{InstallRun, SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT, datetime_of_unix_millis};
 use crate::{OpenedByOthers, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -60,7 +60,10 @@ fn holds_install_stamp(store: &MemStore, cx: &AccessContext, t: &TableDef, field
         let of_install = FieldFilter {
             lang: al_builtins::filter::filter_language(),
             field,
-            expr: FilterExpr::Range(Some(Value::DateTime(run.from)), Some(Value::DateTime(run.end))),
+            expr: FilterExpr::Range(
+                Some(datetime_of_unix_millis(run.from)),
+                Some(datetime_of_unix_millis(run.end)),
+            ),
             group: 0,
             typed_equal_ends: false,
         };
@@ -95,11 +98,16 @@ impl Session {
     /// Marks a read of field `pos` of a record of table `table` (`fields`, its values) that hands out a stamp of install
     /// code. The value decides, not the row: a row the test modified and a temporary copy keep the stamp.
     pub(crate) fn note_install_stamp(&self, table: u32, pos: usize, fields: &[Value]) {
-        let (Some(run), Some(Value::DateTime(at))) = (self.install_run_before(), fields.get(pos)) else {
+        let (Some(run), Some(at @ Value::DateTime(_))) = (self.install_run_before(), fields.get(pos)) else {
             return;
         };
         let t = self.engine.tables.get(table as usize).and_then(|t| t.as_ref());
-        if (run.from..=run.end).contains(at) && t.is_some_and(|t| is_stamp(t, pos)) {
+        let (Value::DateTime(at), Value::DateTime(from), Value::DateTime(end)) =
+            (at, datetime_of_unix_millis(run.from), datetime_of_unix_millis(run.end))
+        else {
+            return;
+        };
+        if (from..=end).contains(at) && t.is_some_and(|t| is_stamp(t, pos)) {
             self.assume_of_install(Assumption::InstallLogsInBeforeTests);
         }
     }
