@@ -22,7 +22,7 @@ impl Session {
         };
         match window {
             Some(true) if !import && args.get(3).is_none() && schema.xp().request_page => {
-                self.xp_run_request_window(inst, schema)
+                self.xp_run_request_window(schema)
             }
             Some(false) if !import && args.get(3).is_none() && schema.xp().request_page => {
                 let sink = Value::Library(
@@ -49,18 +49,18 @@ impl Session {
         let inst = self.xp_instance(receiver)?;
         let schema = self.xp_schema(&inst)?;
         if schema.xp().direction == ir::XmlDirection::Export && schema.xp().request_page {
-            return self.xp_run_request_window(&inst, &schema);
+            return self.xp_run_request_window(&schema);
         }
         unsupported(
             "Xmlport.Run on an xmlport variable without a request page, or not an export port: where it writes or reads and what the request window does are not pinned",
         )
     }
 
-    /// A run with the request window of a port with a request page: OnInitXmlPort runs (once per instance, as for an export),
-    /// then the page opens and, as a RequestPageHandler cannot be typed on an xmlport (must-not-compile case 2513), the test
+    /// A run with the request window of a port with a request page, after the first use of its instance (`init_trigger`; how
+    /// OnInitXmlPort ended changes nothing here): the page opens and, as a RequestPageHandler cannot be typed on an xmlport (must-not-compile case 2513), the test
     /// ends in `Unhandled UI: RequestPage <id>` (MissingUIHandler), inside a TryFunction too (corpus:"LT Y40 XRP Tests",
-    /// log `init;`). A Quit in OnInitXmlPort there is not pinned.
-    fn xp_run_request_window(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
+    /// log `init;`).
+    fn xp_run_request_window(&mut self, schema: &Schema) -> Result<Value, Signal> {
         self.clientless_xmlport_window_guard(schema.name())?;
         Self::xp_run_use_request_page_refused(schema)?;
         if let Some(why) = schema.xp().run_unsupported.first() {

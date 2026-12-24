@@ -199,7 +199,7 @@ impl Walk<'_> {
 
     /// The declared type of `place` in routine `at`: a local, a global of the routine's object, an element of an array of
     /// those, or a field of a record held in one.
-    fn place_ty(&self, place: &Place, at: (usize, usize)) -> Option<&RtType> {
+    pub(super) fn place_ty(&self, place: &Place, at: (usize, usize)) -> Option<&RtType> {
         let objects = &self.engine.program.objects;
         match place {
             Place::Local(n) => self.local_ty(at, *n),
