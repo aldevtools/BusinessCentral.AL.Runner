@@ -193,6 +193,126 @@ codeunit 78659 "SE Number"
     end;
 }
 
+table 78661 "SE Head"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 78662 "SE Line"
+{
+    fields
+    {
+        field(1; "Head No."; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+    }
+    keys { key(PK; "Head No.", "Line No.") { Clustered = true; } }
+}
+
+// The root table element once and zero with a linked line element (corpus XpRtEmpty.al): the node wraps an error of the
+// line's OnAfterGetRecord, and names an empty one by the platform's exception text.
+xmlport 78650 "SE XPort"
+{
+    Format = Xml;
+    FormatEvaluate = Legacy;
+    UseRequestPage = false;
+    Direction = Export;
+    Encoding = UTF8;
+
+    schema
+    {
+        tableelement(Document; "SE Head")
+        {
+            MaxOccurs = Once;
+            MinOccurs = Zero;
+            textelement(Sender)
+            {
+                TextType = Text;
+                MinOccurs = Once;
+                MaxOccurs = Once;
+            }
+            tableelement(Line; "SE Line")
+            {
+                MaxOccurs = Unbounded;
+                MinOccurs = Once;
+                LinkTable = Document;
+                LinkFields = "Head No." = field("No.");
+                textelement(Reference) { }
+
+                trigger OnAfterGetRecord()
+                begin
+                    if Line."Line No." = 1 then
+                        Error('');
+                    Error('boom');
+                end;
+            }
+        }
+    }
+}
+
+codeunit 78661 "SE Export Empty"
+{
+    trigger OnRun()
+    var
+        Row: Record "SE Row";
+        Head: Record "SE Head";
+        Line: Record "SE Line";
+        Buffer: Record "SE Buffer";
+        Target: OutStream;
+    begin
+        Row."Code" := 'KEPT';
+        Row.Insert();
+        Head."No." := 'H1';
+        Head.Insert();
+        Line."Head No." := 'H1';
+        Line."Line No." := 1;
+        Line.Insert();
+        Commit();
+        Row."Code" := 'GONE';
+        Row.Insert();
+        Buffer.Content.CreateOutStream(Target);
+        Xmlport.Export(Xmlport::"SE XPort", Target);
+    end;
+}
+
+codeunit 78662 "SE Export Literal"
+{
+    trigger OnRun()
+    var
+        Row: Record "SE Row";
+        Head: Record "SE Head";
+        Line: Record "SE Line";
+        Buffer: Record "SE Buffer";
+        Target: OutStream;
+    begin
+        Row."Code" := 'KEPT';
+        Row.Insert();
+        Head."No." := 'H1';
+        Head.Insert();
+        Line."Head No." := 'H1';
+        Line."Line No." := 2;
+        Line.Insert();
+        Commit();
+        Row."Code" := 'GONE';
+        Row.Insert();
+        Buffer.Content.CreateOutStream(Target);
+        Xmlport.Export(Xmlport::"SE XPort", Target);
+    end;
+}
+
+table 78663 "SE Buffer"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Content; Blob) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
 codeunit 78660 "SE Session Tests"
 {
     Subtype = Test;
@@ -299,6 +419,30 @@ codeunit 78660 "SE Session Tests"
     procedure NoRecord_Get()
     begin
         Start(Codeunit::"SE Get", 'Get');
+    end;
+
+    [Test]
+    procedure NoRecord_XmlPortEmptyError()
+    var
+        Head: Record "SE Head";
+        Line: Record "SE Line";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Commit();
+        Start(Codeunit::"SE Export Empty", 'XmlPort empty error');
+    end;
+
+    [Test]
+    procedure NoRecord_XmlPortLiteralError()
+    var
+        Head: Record "SE Head";
+        Line: Record "SE Line";
+    begin
+        Head.DeleteAll();
+        Line.DeleteAll();
+        Commit();
+        Start(Codeunit::"SE Export Literal", 'XmlPort literal error');
     end;
 
     [Test]

@@ -345,7 +345,7 @@ impl Session {
         // With no Record, BC measured the `ModuleInfo` read's error and `Error('plain x')` (corpus PR 2618
         // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
         // an empty one and every other kind are measured with a Record handed over only.
-        let measured_record = plain_record || (no_record && (uncatchable || (e.bare_literal && !e.message.is_empty())));
+        let measured_record = plain_record || (no_record && (uncatchable || e.bare_literal));
         let notes = std::mem::take(&mut self.background_notes);
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.

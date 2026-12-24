@@ -335,6 +335,8 @@ fn raise_error_text(
         }
         GlobalTextHit::UnlessCaughtByOwnTry | GlobalTextHit::No => None,
     };
+    // Decided here, not from the text later: a trigger boundary may rewrite the text of an `Error('')`.
+    let bare_literal = matches!(form, ErrorTextForm::Literal) && args.len() == 1 && !message.is_empty();
     Err(Signal::Error(Box::new(AlError {
         message,
         code: "Dialog".into(),
@@ -342,7 +344,7 @@ fn raise_error_text(
         exception,
         text_read_hit,
         global_text: !matches!(hit, GlobalTextHit::No),
-        bare_literal: matches!(form, ErrorTextForm::Literal) && args.len() == 1,
+        bare_literal,
         ..Default::default()
     })))
 }

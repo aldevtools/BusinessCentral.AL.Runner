@@ -42,7 +42,7 @@ pub struct AlError {
     /// (`AlError::at_unmeasured_boundary`).
     pub global_text: bool,
     /// Raised by `Error` with a string literal as its only argument (not a Label, a variable, a call or arguments to
-    /// substitute). Read by al-vm `bgsession.rs` `failed_session_served`.
+    /// substitute), and its text was not empty where it was raised. Read by al-vm `bgsession.rs` `failed_session_served`.
     pub bare_literal: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
