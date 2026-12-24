@@ -298,6 +298,7 @@ pub(crate) mod tests {
             temp_id: None,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: false,
             crm_opened: Default::default(),
             fields: Default::default(),
