@@ -1,0 +1,23 @@
+{
+ "id": "6d1f3c20-1a2b-4c3d-9e8f-106400000002",
+ "name": "Neighbors 10640 r1",
+ "publisher": "AL Runner",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "OnPrem",
+ "idRanges": [
+  {
+   "from": 50200,
+   "to": 50279
+  }
+ ],
+ "dependencies": [
+  {
+   "id": "6d1f3c20-1a2b-4c3d-9e8f-106400000003",
+   "name": "Neighbors 10640 Base",
+   "publisher": "AL Runner",
+   "version": "1.0.0.0"
+  }
+ ]
+}
