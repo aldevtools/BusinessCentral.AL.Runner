@@ -547,7 +547,7 @@ impl Session {
             return Ok(r);
         }
         st.borrow_mut().stay_answered = false;
-        if let Some(moved) = self.marked_view_move(st, method.method())? {
+        if let Some(moved) = self.marked_view_stays(st, method.method())? {
             return Ok(Value::Boolean(moved));
         }
         if let Some(answer) = self.stay_answer(st, method.method(), before, waiting)? {
@@ -555,6 +555,9 @@ impl Session {
             return Ok(answer);
         }
         let r = self.test_page_op_inner(method, st, args)?;
+        if let Value::Boolean(answer) = r {
+            self.marked_view_moved(st, method.method(), answer)?;
+        }
         if method.method() == PageMethod::Next && matches!(r, Value::Boolean(false)) {
             st.borrow_mut().next_answered_no = true;
         }

@@ -2100,6 +2100,9 @@ impl Session {
                 ));
             }
         }
+        if self.marked_view_go_to_shown(st, &key)? {
+            return Ok(Value::Boolean(true));
+        }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
@@ -2137,11 +2140,6 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
-        match self.marked_view_go_to_key(st, &want)? {
-            Some(true) => return Ok(Value::Boolean(true)),
-            Some(false) => return self.go_to_key_miss(st, result_used),
-            None => {}
-        }
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
         }

@@ -47,7 +47,7 @@ impl Session {
             && open_reads_built
             && !s.marked_action.at_load_end
             && s.host.is_none()
-            && !s.draft
+            && !(s.draft && s.draft_from_new)
             && (s.cursor == Cursor::Row || s.marked_action.had_view)
             && self.is_list_page(st)
             && self.is_list(st)
@@ -86,7 +86,7 @@ impl Session {
             last && !s.window.eof && is_a_load(s.window.len())
         };
         let mut s = st.borrow_mut();
-        if s.draft && s.marked_action.view.is_some() {
+        if s.draft && s.draft_from_new && s.marked_action.view.is_some() {
             return unsupported("an action on a row New opened on the marked rows an action left (not measured)");
         }
         s.marked_action.at_load_end = at_load_end;
@@ -119,10 +119,11 @@ impl Session {
     /// lets the user insert opens a new row, which is not built. On a row New opened only the calls of `B_op_new_ins_m1` and
     /// `B_op_newset_ins_m1` are measured.
     pub(super) fn marked_view_call_measured(&self, st: &St, method: PageOp) -> Result<bool, Signal> {
-        if std::env::var("X_NORMAL").is_ok() {
-            return Ok(true);
-        }
-        if st.borrow().draft {
+        let on_new = {
+            let s = st.borrow();
+            s.draft && s.draft_from_new
+        };
+        if on_new {
             return Ok(matches!(
                 method,
                 PageOp::TestFieldValue
@@ -147,10 +148,11 @@ impl Session {
                 | PageOp::TestPageNew
                 | PageOp::TestPageFirst
                 | PageOp::TestPageNext
+                | PageOp::TestPagePrevious
                 | PageOp::TestPageLast
                 | PageOp::TestPageGoToKey
                 | PageOp::TestPageClose
-        ))
+        ) || method == PageOp::PageUpdate && st.borrow().running_action.is_some())
     }
 
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
@@ -167,7 +169,7 @@ impl Session {
             SettledRow::NoRow => return self.refresh_empty_marked_view(st, &rec),
             _ if !self.declares(st, "onaftergetrecord")
                 || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
-                || !self.settle_forward(&rec)? =>
+                || !self.settle_in_view(&rec)? =>
             {
                 return Ok(false);
             }
@@ -185,7 +187,7 @@ impl Session {
             self.populate_current(st)?;
         }
         // The read ran the page's OnAfterGetRecord, which can unmark the row or filter it out.
-        if !self.settle_forward(&rec)? {
+        if !self.settle_in_view(&rec)? {
             st.borrow_mut().marked_action.unbuilt = true;
             return Ok(true);
         }
@@ -229,7 +231,14 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::MarkedOnlyActionRows);
-        self.show_no_row(st, rec);
+        // The client shows a new line on a page that allows insert (`h1_db_m0_first_next` `>next:1`, `l1_Keep_m0_next` `b=0/0/No`).
+        let new_line = st.borrow().opened_by_test && self.new_line_below_rows(st)?;
+        if new_line {
+            st.borrow_mut().window.set_rows(Vec::new());
+            self.start_draft(st, false)?;
+        } else {
+            self.show_no_row(st, rec);
+        }
         let holds_view = self.has_row_trigger(st);
         {
             let mut s = st.borrow_mut();
@@ -246,21 +255,15 @@ impl Session {
         Ok(true)
     }
 
-    /// Puts Rec on the row the refresh starts from: the row it stands on when the view holds it, else the next row of the view.
-    /// False when no row of the view follows it, and Rec stays where it is.
-    fn settle_forward(&mut self, rec: &Rec) -> Result<bool, Signal> {
+    /// Puts Rec on the row the refresh starts from: the row it stands on when the view holds it, else the next row of the view,
+    /// else its last row (`h3_Loop_s4` `act:7/1 agr6`). False when the view holds no row.
+    fn settle_in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
         match self.settled_row(rec)? {
-            SettledRow::InView => Ok(true),
-            SettledRow::NoRow => Ok(false),
-            // `settled_row` goes back when no row follows.
-            SettledRow::Moved(fields) => {
-                let follows = self.row_beside(rec, 1)?;
-                if follows {
-                    rec.borrow_mut().fields = fields;
-                }
-                Ok(follows)
-            }
+            SettledRow::InView => {}
+            SettledRow::NoRow => return Ok(false),
+            SettledRow::Moved(fields) => rec.borrow_mut().fields = fields,
         }
+        Ok(true)
     }
 
     /// Whether the view Rec holds has a row `step` rows from it. Rec stays where it is.
@@ -297,7 +300,7 @@ impl Session {
             let engine = self.engine();
             let asks = |c: &ir::Control| match c.kind {
                 ir::ControlKind::Action => c.trigger("onaction").is_some(),
-                ir::ControlKind::Field => Self::variable_with_on_validate(c),
+                ir::ControlKind::Field => Self::field_with_on_validate(c),
                 _ => false,
             };
             self.is_list_page(st) && self.has_source(st) && page_of(&engine, st).controls.iter().any(asks)
@@ -333,6 +336,7 @@ impl Session {
     /// Cancel of a lookup on marked rows reads the row shown once more (`B_op_cancel_m3` `agr3 agr3 qc:LookupCancel`), as an action does.
     pub(super) fn marked_view_cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row {
+            self.save_row(st)?;
             self.populate_current(st)?;
         }
         Ok(())
@@ -357,10 +361,10 @@ impl Session {
         Ok(())
     }
 
-    /// Whether `control` is a field bound to a page variable with an OnValidate.
-    fn variable_with_on_validate(control: &ir::Control) -> bool {
+    /// Whether `control` is a field bound to a page variable or a field of Rec, with an OnValidate.
+    fn field_with_on_validate(control: &ir::Control) -> bool {
         control.kind == ir::ControlKind::Field
-            && matches!(control.binding, ir::Binding::Var(_))
+            && matches!(control.binding, ir::Binding::Var(_) | ir::Binding::Field(_))
             && control.trigger("onvalidate").is_some()
     }
 
@@ -391,7 +395,7 @@ impl Session {
         };
         let engine = self.engine();
         let control = &page_of(&engine, st).controls[idx];
-        let variable = control.owner.is_none() && Self::variable_with_on_validate(control);
+        let variable = control.owner.is_none() && Self::field_with_on_validate(control);
         if doubt
             || !variable
             || !self.is_list_page(st)
@@ -409,115 +413,62 @@ impl Session {
         Ok(())
     }
 
-    /// First, Next and Last on the marked rows: a move onto a row the client holds reads nothing (`B_op_first_*`, `B_op_next_*`,
-    /// `B_op_last_*`, `B_cnt*_enum`). `None` when the page shows no
-    /// such rows or the call is no move.
-    pub(super) fn marked_view_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        if std::env::var("X_NORMAL").is_ok() {
+    /// First on the first row of the view, and Previous there: the test client stays on the row, so nothing is saved or read
+    /// (`h1_db_m3_first_first`, `h1_db_m3_first_prev`). `None` for every other call: the list moves over the rows it holds as any list.
+    pub(super) fn marked_view_stays(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        let first_known = st.borrow().marked_action.view.is_some_and(|v| v.start_known);
+        if !first_known || !matches!(how, PageMethod::First | PageMethod::Previous) || !Self::on_view_row(st) {
             return Ok(None);
-        }
-        let Some(view) = st.borrow().marked_action.view else {
-            return Ok(None);
-        };
-        if !matches!(how, PageMethod::First | PageMethod::Next | PageMethod::Last) {
-            return Ok(None);
-        }
-        if st.borrow().cursor != Cursor::Row {
-            return Ok(Some(false));
         }
         let key = self.row_key(&self.page_rec(st))?;
-        let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, &key));
-        let len = st.borrow().window.len();
-        let to = match (how, at) {
-            (PageMethod::First, _) => {
-                if !view.start_known {
-                    self.load_marked_to_start(st)?;
-                }
-                0
-            }
-            (PageMethod::Next, Some(at)) if at + 1 < len => at + 1,
-            (PageMethod::Next, Some(_)) if view.end_known => return Ok(Some(false)),
-            (PageMethod::Last, _) if view.end_known => len - 1,
-            _ => {
-                return unsupported(format!(
-                    "{how} past the marked rows a list holds after an action turned MarkedOnly on (not measured)"
-                ));
-            }
-        };
-        self.land_on_marked_row(st, to)?;
-        Ok(Some(true))
+        let on_first = matches!(st.borrow().window.first(), Some(w) if Self::same_key(&w.key, &key));
+        Ok(on_first.then_some(how == PageMethod::First))
     }
 
-    /// GoToKey on the marked rows: a row the client holds (`B_op_gomarked_*`), or no row when the client holds the whole view
-    /// (`B_op_gounmarked_*`).
-    pub(super) fn marked_view_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
-        if std::env::var("X_NORMAL").is_ok() {
-            return Ok(None);
+    /// GoToKey for the row the marked view already shows: nothing is saved or read (`h1_db_m3_first_first` `>goto2:1`).
+    pub(super) fn marked_view_go_to_shown(&mut self, st: &St, key: &[Value]) -> Result<bool, Signal> {
+        if !Self::shows_marked_view(st) || !Self::on_view_row(st) {
+            return Ok(false);
         }
-        let Some(view) = st.borrow().marked_action.view else {
-            return Ok(None);
-        };
-        let at = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
-        match at {
-            Some(at) => {
-                self.land_on_marked_row(st, at)?;
-                Ok(Some(true))
-            }
-            None if view.start_known && view.end_known => Ok(Some(false)),
-            None => unsupported(
-                "GoToKey for a row outside the marked rows a list holds after an action turned MarkedOnly on (not measured)",
-            ),
-        }
+        let shown = self.row_key(&self.page_rec(st))?;
+        Ok(shown.len() == key.len() && Self::same_key(&shown, key))
     }
 
-    /// The client shows row `at` of the rows it holds. On the last one, with the end of the view not known, it loads on: the row
-    /// before it, that row and up to one load of new rows (`B_cnt21_unm_enum`).
-    fn land_on_marked_row(&mut self, st: &St, at: usize) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        let view = st.borrow().marked_action.view.unwrap_or_default();
-        let len = st.borrow().window.len();
-        if at + 1 == len && !view.end_known {
-            let first = at.saturating_sub(1);
-            let stored = st.borrow().window[first].stored.clone();
-            rec.borrow_mut().fields = stored.into();
-            let mut rows = vec![self.read_row_held(st, &rec)?];
-            let ended = self.read_rows_held(st, &rec, 1, at - first + load_size(), &mut rows)?;
-            let new_rows = rows.len() - (at - first) - 1;
-            let mut s = st.borrow_mut();
-            let mut held: Vec<WindowRow> = s.window.iter().take(first).cloned().collect();
-            held.extend(rows);
-            s.window.set_rows(held);
-            let end_known = ended && !is_a_load(new_rows);
-            s.window.eof = end_known;
-            s.window.whole = end_known && view.start_known;
-            s.marked_action.view = Some(MarkedView {
-                end_known,
-                end_reread_open: new_rows == 0,
-                ..view
-            });
+    /// The page shows a stored row, not a new line.
+    fn on_view_row(st: &St) -> bool {
+        let s = st.borrow();
+        s.cursor == Cursor::Row && !s.draft
+    }
+
+    /// A move on the marked rows ended with `answer`. Last, and a GoToKey that finds no row, go over the new line below the
+    /// rows of a page that allows insert (`h2_agcr_last_n7_246_s5` `agcr0 agr6 agr6 agcr6`): the server then stands on no stored
+    /// row, and the next call to it reads the row shown (`l1_Keep_m1_last` `agr2 qc:OK`).
+    pub(super) fn marked_view_moved(&mut self, st: &St, how: PageMethod, answer: bool) -> Result<(), Signal> {
+        let over_new_line = matches!((how, answer), (PageMethod::Last, true) | (PageMethod::GoToKey, false))
+            || how == PageMethod::Next && st.borrow().draft;
+        if Self::shows_marked_view(st) && over_new_line && self.new_line_below_rows(st)? {
+            st.borrow_mut().marked_action.read_last = None;
         }
-        let shown = st.borrow().window[at].shown.clone();
-        rec.borrow_mut().fields = shown.into();
-        self.set_xrec(st);
         Ok(())
     }
 
-    /// First with rows of the view before the first one held: the server reads the row shown, then the first row held and every
-    /// row before it (`B_cnt60_later_enum` `agr61 agr41 agr40`).
-    fn load_marked_to_start(&mut self, st: &St) -> Result<(), Signal> {
-        self.read_shown_row(st)?;
-        let rec = self.page_rec(st);
-        let stored = st.borrow().window[0].stored.clone();
-        rec.borrow_mut().fields = stored.into();
-        let mut rows = vec![self.read_row_held(st, &rec)?];
-        self.read_rows_held(st, &rec, -1, usize::MAX, &mut rows)?;
-        rows.reverse();
-        let mut s = st.borrow_mut();
-        rows.extend(s.window.iter().skip(1).cloned());
-        s.window.set_rows(rows);
-        s.window.from_start = true;
-        if let Some(view) = &mut s.marked_action.view {
-            view.start_known = true;
+    /// Whether the client shows a new line below the rows: an editable page of the test that allows insert.
+    fn new_line_below_rows(&self, st: &St) -> Result<bool, Signal> {
+        Ok(self.page_editable(st) && !flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed")?)
+    }
+
+    /// The page saved the row it shows: the client holds it as saved (`h1_db_m3_first_next_prev` `b=2/500/Yes`).
+    pub(super) fn marked_row_saved(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        if !Self::shows_marked_view(st) {
+            return Ok(());
+        }
+        let key = self.row_key(rec)?;
+        let fields = rec.borrow().fields.to_vec();
+        let mut rows = st.borrow().window.iter().cloned().collect::<Vec<_>>();
+        if let Some(row) = rows.iter_mut().find(|w| Self::same_key(&w.key, &key)) {
+            row.stored = fields.clone();
+            row.shown = fields;
+            st.borrow_mut().window.set_rows(rows);
         }
         Ok(())
     }
