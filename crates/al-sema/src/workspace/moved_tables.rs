@@ -434,9 +434,10 @@ impl Workspace {
 
     /// Whether the text of a file of app `from` can hold a name of table `table`: its name as written in source (a `"` is
     /// doubled; its id when `by_id`) is written anywhere, folded like [`fold_name`], the fold of `by_name`; in the file that
-    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the flag of
-    /// [`Self::moved_tables_bound_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
-    /// it reads the text and never misses a name. An app with no such text binds nothing.
+    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the marks of
+    /// [`Self::moved_tables_bound_over_unseen`] and [`Self::moved_table_stubs_beyond_pin`] are set before any name is
+    /// resolved (a cached run resolves none of them), so it reads the text and never misses a name. An app with no such
+    /// text binds nothing.
     fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
         let t = &self.objects[table];
         let needle = match (by_id, t.id) {
@@ -562,14 +563,19 @@ impl Workspace {
     }
 
     /// Both tables of each pair whose stub is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in
-    /// a shape the pinned corpus does not measure ([`Self::is_pinned_pair`]), or whose stub an app binds
-    /// ([`Self::binds_moved_stub`]): a test that uses one carries assumption `moved-table-stub-of-dependency`
-    /// (`lower/assemble.rs`).
+    /// a shape the pinned corpus does not measure ([`Self::is_pinned_pair`]), or whose stub a name binds: an app that
+    /// would bind it ([`Self::binds_moved_stub`]) writes its name or id ([`Self::names_table`]). A test that uses one
+    /// carries assumption `moved-table-stub-of-dependency` (`lower/assemble.rs`). An app that only sees the stub leaves the
+    /// pair pinned: corpus PR 1939 adds one beside it (fixture XApp V, on XApp B, not on XApp A).
     pub fn moved_table_stubs_beyond_pin(&self) -> Vec<usize> {
         (0..self.objects.len())
             .filter_map(|stub| Some((stub, self.moved_table_of_dependency(stub)?)))
             .filter(|&(stub, live)| {
-                !self.is_pinned_pair(stub, live) || (0..self.apps.len()).any(|from| self.binds_moved_stub(from, stub))
+                !self.is_pinned_pair(stub, live)
+                    || (0..self.apps.len()).any(|from| {
+                        self.binds_moved_stub(from, stub)
+                            && (self.names_table(from, stub, false) || self.names_table(from, stub, true))
+                    })
             })
             .flat_map(|(stub, live)| [stub, live])
             .collect()

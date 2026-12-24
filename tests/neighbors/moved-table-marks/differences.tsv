@@ -1,0 +1,5 @@
+# main flags every test of the program with moved-table-stub-of-dependency; the head flags a test that uses the pair
+MTM Clean Before::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Clean After::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Clean Before::ObjectRow_OfAnotherTable	PINNED corpus:"Test AllObj Virtual Table"/AllObj_Get_TableObject_ReturnsMatchingRow
+MTM Clean Before::FieldRows_OfAnotherTable	PINNED corpus:"Test Temporary Virtual Tbl Rec"/Record_Field_Temporary_DoesNotAnswerFromRealFieldMetadata

@@ -2577,10 +2577,11 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
     }
 }
 
-/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`: it compiled only through
-/// them), when the codeunit's OnRun shape is assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login
-/// and Company Triggers step that opened the company for this session before its first test (orchestrator decision
-/// 2026-11-15, al-runner issue 8060: every test of the session runs on what that step left).
+/// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`, which no lowering fills
+/// today: what a table rests on is `ir::Program::assumed_tables`, marked per use), when the codeunit's OnRun shape is
+/// assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login and Company Triggers step that opened the
+/// company for this session before its first test (orchestrator decision 2026-11-15, al-runner issue 8060: every test of
+/// the session runs on what that step left).
 fn mark_test_start_assumptions(
     lowered: &Lowered,
     on_run_shape_assumed: bool,
