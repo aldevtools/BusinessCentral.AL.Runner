@@ -762,3 +762,48 @@ page 77190 "NB CIA ErrorOnce"
         exit(true);
     end;
 }
+
+page 77191 "NB CIA Gone"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Drop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    CurrPage.Close();
+                    Rec.Delete();
+                    Log.Add('F ' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}

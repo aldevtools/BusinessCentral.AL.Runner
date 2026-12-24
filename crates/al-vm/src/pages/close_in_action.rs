@@ -171,8 +171,8 @@ impl Session {
     }
 
     /// The routes the after-call and error cells open the page by: the test's own OpenView or OpenEdit (switched with the View
-    /// action too) and Page.RunModal; not a lookup, a Page.Run or a part (corpus-pr2679:"TPG CAM More Tests"/
-    /// Page_CloseInAction_EdErr_Walk_Modal_PageStaysOpen, EdErr_Walk_Switch_PageStaysOpen, WsErr_Walk_Edit_PageStaysOpen).
+    /// action too) and Page.RunModal; not a lookup, a Page.Run or a part
+    /// (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_EdErr_Walk_Modal_PageStaysOpen, EdErr_Walk_Switch_PageStaysOpen, WsErr_Walk_Edit_PageStaysOpen).
     fn close_route_measured(st: &St) -> bool {
         let s = st.borrow();
         !s.lookup && s.host.is_none() && (s.modal || (s.opened_by_test && s.mode != PageMode::New))
@@ -202,7 +202,13 @@ impl Session {
         if rereads || st.borrow().close_measured.is_some() {
             let rec = self.page_rec(st);
             if self.stored_row(&rec)?.is_none() {
-                if Self::close_route_measured(st) && self.read_when_rec_is_gone(st, &rec)? {
+                // On another route a restore reads nothing here, as before it was served; the pinned read back keeps its read.
+                let skip = if Self::close_route_measured(st) {
+                    self.read_when_rec_is_gone(st, &rec)?
+                } else {
+                    rereads
+                };
+                if skip {
                     return Ok(());
                 }
             } else if rereads {

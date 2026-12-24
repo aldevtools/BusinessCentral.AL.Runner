@@ -10,12 +10,13 @@
 //! (Y89GoneSingleMove.al:4079 Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the
 //! action, the platform's close after the handler).
 //!
-//! In every pinned case the second query refuses again. A second query that allows the close, a vetoed close
+//! In every pinned case the second query refuses again. A second query that allows the close a refusal stopped, a vetoed close
 //! from any other trigger or outside a TestPage call, on another page type or a part, with an extension's OnQueryClosePage,
 //! a subscriber to OnQueryClosePageEvent or a part that declares OnQueryClosePage are not pinned and are refused.
 //!
-//! An error instead of a refusal, for a close in an action of a list, is asked again too, under assumption
-//! `close-in-action-restores-row` (`note_close_error_in_action`, corpus PR 2643); the other shapes keep the single query.
+//! An error instead of a refusal, for a close in an action of a list on a measured route (`close_error_measured`), is asked
+//! again too, under assumption `close-in-action-restores-row` (`note_close_error_in_action`, corpus PRs 2643 and 2679): the
+//! second answer `true` closes the page. The other routes keep the single query.
 //!
 //! Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
@@ -200,8 +201,8 @@ impl Session {
         match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
             // The Invoke leaves PageCloseRequest with no text as the last error, whatever the second query answers
             // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`). An error
-            // of it is shown and keeps the page open, as does `false`; `true` closes the page (corpus-pr2679:"TPG CAM More
-            // Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
+            // of it is shown and keeps the page open, as does `false`; `true` closes the page
+            // (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
             answer if veto.error => {
                 match answer {
                     Err(Signal::Error(e)) => {
