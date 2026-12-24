@@ -1,4 +1,4 @@
-// Shapes no corpus test measures: each keeps main's result (FindFirst runs, the others are refused).
+// Shapes no corpus test measures: each keeps main's result (some run, most are refused).
 codeunit 50903 "NB Unopened Unmeasured"
 {
     Subtype = Test;
@@ -118,6 +118,57 @@ codeunit 50903 "NB Unopened Unmeasured"
         T: Text;
     begin
         R.Open(0); R.Close();
+        asserterror begin B := R.FindFirst(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_FindFirst()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.FindFirst(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_FindFirst()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.FindFirst(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_FindFirst()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
         asserterror begin B := R.FindFirst(); end;
         NotOpen();
     end;
@@ -544,6 +595,771 @@ codeunit 50903 "NB Unopened Unmeasured"
     begin
         R.Open(0);
         asserterror begin B := R.FindSet(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R2 := R.Duplicate(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_ClearMarks()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R.ClearMarks(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_AddLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R.AddLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_FilterGroupGet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin N := R.FilterGroup(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_FilterGroupSet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R.FilterGroup(2); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_MarkedOnly()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.MarkedOnly(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_Mark()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.Mark(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_HasFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.HasFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_SetRecFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R.SetRecFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_SetLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin R.SetLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_ReadPermission()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.ReadPermission(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroTemp_FindLast()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, true);
+        asserterror begin B := R.FindLast(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroTemp_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, true);
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroTemp_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, true);
+        asserterror begin R2 := R.Duplicate(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R2 := R.Duplicate(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_ClearMarks()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R.ClearMarks(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_AddLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R.AddLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_FilterGroupGet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin N := R.FilterGroup(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_FilterGroupSet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R.FilterGroup(2); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_MarkedOnly()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.MarkedOnly(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_Mark()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.Mark(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_HasFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.HasFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_SetRecFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R.SetRecFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_SetLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin R.SetLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_ReadPermission()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.ReadPermission(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroFalse_FindLast()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false);
+        asserterror begin B := R.FindLast(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroFalse_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, false);
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroFalse_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, false);
+        asserterror begin R2 := R.Duplicate(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R2 := R.Duplicate(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_ClearMarks()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R.ClearMarks(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_AddLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R.AddLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_FilterGroupGet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin N := R.FilterGroup(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_FilterGroupSet()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R.FilterGroup(2); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_MarkedOnly()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin B := R.MarkedOnly(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_Mark()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin B := R.Mark(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_HasFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin B := R.HasFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_SetRecFilter()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R.SetRecFilter(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_SetLoadFields()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin R.SetLoadFields(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_ReadPermission()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin B := R.ReadPermission(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure OpenZeroCompany_FindLast()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Open(0, false, CompanyName());
+        asserterror begin B := R.FindLast(); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroCompany_KeyIndex()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, false, CompanyName());
+        asserterror begin K := R.KeyIndex(1); end;
+        NotOpen();
+    end;
+
+    [Test]
+    procedure ClosedNewOpenZeroCompany_Duplicate()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        K: KeyRef;
+        Row: Record "NB Row";
+        Id: RecordId;
+        B: Boolean;
+        N: Integer;
+        T: Text;
+    begin
+        R.Close(); R.Open(0, false, CompanyName());
+        asserterror begin R2 := R.Duplicate(); end;
         NotOpen();
     end;
 

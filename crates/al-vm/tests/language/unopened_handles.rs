@@ -143,7 +143,10 @@ fn a_member_runs_only_in_the_not_open_states_it_was_measured_in() {
         (missed_get, key_index),
         (failed_open, find_last),
         (missed_get, find_last),
-        // Every closed state keeps the members main answered.
+        // Another form of Open(0) keeps the members main answered, and so does every closed state.
+        ("RR.Open(0, true);", find_last),
+        ("RR.Open(0, false);", key_index),
+        ("RR.Open(0, false, CompanyName());", "B := RR.FieldCount() = 0;"),
         (failed_open, "B := RR.FindFirst();"),
         ("RR.Open(50100, true); RR.Close();", "B := RR.FindFirst();"),
     ] {
@@ -159,6 +162,11 @@ fn a_member_runs_only_in_the_not_open_states_it_was_measured_in() {
     }
     for (setup, call) in [
         (failed_open, duplicate),
+        ("RR.Open(0, true);", duplicate),
+        ("RR.Open(0, false);", duplicate),
+        ("RR.Open(0, false, CompanyName());", duplicate),
+        ("RR.Open(0, true);", "B := RR.FindFirst();"),
+        ("RR.Close(); RR.Open(0, true);", key_index),
         ("asserterror RR.Open(50100, false, 'No such company');", key_index),
         ("RR.Close();", duplicate),
         ("RR.Close(); RR.Open(0);", duplicate),

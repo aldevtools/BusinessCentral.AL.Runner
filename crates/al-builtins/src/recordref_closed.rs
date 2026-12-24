@@ -38,7 +38,10 @@ pub fn not_open(l: &LibraryValue) -> bool {
         LibraryValue::Empty
             | LibraryValue::ClosedRecordRef(_)
             | LibraryValue::EmptiedRef(
-                EmptiedRef::ClearedOpenRecordRef | EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::OtherRecordRef
+                EmptiedRef::ClearedOpenRecordRef
+                    | EmptiedRef::ZeroOpenedRecordRef
+                    | EmptiedRef::ZeroOpenedOtherForm
+                    | EmptiedRef::OtherRecordRef
             )
     )
 }

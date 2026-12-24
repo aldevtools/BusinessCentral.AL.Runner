@@ -36,6 +36,9 @@ pub(crate) fn record_not_open() -> Signal {
 ///   AfterOpenClear_Members), and never opened in corpus:"LT UH Unopened RecordRef"/Try (`u_` steps).
 /// - `closed`: never opened and closed in corpus:"LT UH Unopened RecordRef"/Try (`u_` and `c_` steps). A RecordRef an `Open` or a
 ///   `Get` left not open counts as closed there.
+///
+/// The probes used `Open(0)` with no other argument. Another form (`EmptiedRef::ZeroOpenedOtherForm`) runs only the members it
+/// ran before that state had a name: those of `after`, and FieldCount.
 fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], used: bool) -> bool {
     use LibraryValue::{ClosedRecordRef, EmptiedRef as Emptied, Empty};
     let row = matches!(
@@ -47,10 +50,13 @@ fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], u
     let after = matches!(
         lib,
         Empty
-            | Emptied(EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::ClearedOpenRecordRef)
+            | Emptied(
+                EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::ZeroOpenedOtherForm | EmptiedRef::ClearedOpenRecordRef
+            )
             | ClosedRecordRef(ClosedBy::OpenOfMissingTable | ClosedBy::GetOfMissingRow)
     );
     let closed = matches!(lib, Empty | ClosedRecordRef(_));
+    let other_zero = matches!(lib, Emptied(EmptiedRef::ZeroOpenedOtherForm));
     let none = args.is_empty();
     let one = matches!(args, [Value::Integer(1)]);
     match method {
@@ -59,7 +65,8 @@ fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], u
         "FindSet" | "WritePermission" => closed && used && none,
         // FieldCount is also pinned by corpus:"LT RfT Open"/Closed_Errors (`fieldcount`) and, after `Open(0)`,
         // corpus:"LT RfT Open"/Open_Zero_Members#'fieldcount'.
-        "FindFirst" | "ReadPermission" | "FieldCount" => (closed || row) && used && none,
+        "FieldCount" => (closed || row || other_zero) && used && none,
+        "FindFirst" | "ReadPermission" => (closed || row) && used && none,
         "FindLast" | "GetFilters" | "Next" => after && used && none,
         // After `Close`, and after `Close` of one never opened with and without an `Open(0)` after it:
         // corpus:"LT RUO Closed KeyIndex Tests" (RecordRef_KeyIndex_AfterClose_AssertError_NotOpen, RecordRef_KeyIndex_AfterClose_Plain_EndsRun,
@@ -277,7 +284,8 @@ pub(crate) fn open_attempt_on_unopened_ref(method: &str, lib: &LibraryValue) -> 
 
 /// After an `Open` or a `Get` (`method`, with `args`, answering `r`) on a RecordRef that was not open: when it still is not, what
 /// left it so. A RecordRef never opened counts as closed after an `Open` that raised or a `Get` that did not find its row, and
-/// is `EmptiedRef::ZeroOpenedRecordRef` after an `Open(0)` that raised nothing (corpus:"LT RfT Open"/Open_Zero_Members). A state no
+/// is `EmptiedRef::ZeroOpenedRecordRef` after an `Open(0)` that raised nothing (corpus:"LT RfT Open"/Open_Zero_Members), or
+/// `EmptiedRef::ZeroOpenedOtherForm` after another form of it. A state no
 /// probe built is `ClosedBy::Other` (from a closed one) or `EmptiedRef::OtherRecordRef` (from an emptied one).
 pub(crate) fn after_open_attempt(
     method: &str,
@@ -285,12 +293,16 @@ pub(crate) fn after_open_attempt(
     args: &[Value],
     r: &Result<Value, Signal>,
 ) {
+    let zero_opened = method == "Open" && r.is_ok();
+    let measured_form = matches!(args, [Value::Integer(0)]);
     let next = match &*lib.borrow() {
-        LibraryValue::Empty if method == "Open" && r.is_ok() => {
-            LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef)
-        }
+        LibraryValue::Empty if zero_opened => LibraryValue::EmptiedRef(if measured_form {
+            EmptiedRef::ZeroOpenedRecordRef
+        } else {
+            EmptiedRef::ZeroOpenedOtherForm
+        }),
         LibraryValue::Empty => LibraryValue::ClosedRecordRef(attempt_on_new_ref(method, args, r)),
-        LibraryValue::ClosedRecordRef(ClosedBy::CloseOfNeverOpened) if method == "Open" && r.is_ok() => {
+        LibraryValue::ClosedRecordRef(ClosedBy::CloseOfNeverOpened) if zero_opened && measured_form => {
             LibraryValue::ClosedRecordRef(ClosedBy::CloseOfNeverOpenedThenOpenZero)
         }
         LibraryValue::ClosedRecordRef(_) => LibraryValue::ClosedRecordRef(ClosedBy::Other),
