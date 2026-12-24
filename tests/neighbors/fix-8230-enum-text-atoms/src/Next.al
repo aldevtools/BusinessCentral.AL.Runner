@@ -130,6 +130,20 @@ codeunit 50151 "EA Next Tests"
     end;
 
     [Test]
+    procedure PartWithoutTrigger_EqAtom()
+    var
+        P: TestPage "EA WT Part Plain";
+    begin
+        Fill.Rows();
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(DocType, '=Order');
+        Check(P.Filter.GetFilter(DocType), '');
+        P.First();
+        Check(P.IdCtl.Value(), '1');
+    end;
+
+    [Test]
     procedure HostFindTrigger_EqAtom_Temp()
     var
         P: TestPage "EA WT Find";
@@ -160,20 +174,6 @@ codeunit 50151 "EA Next Tests"
     procedure PartWithTrigger_EqAtom()
     var
         P: TestPage "EA WT Part Trig";
-    begin
-        Fill.Rows();
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(DocType, '=Order');
-        Check(P.Filter.GetFilter(DocType), '');
-        P.First();
-        Check(P.IdCtl.Value(), '1');
-    end;
-
-    [Test]
-    procedure PartWithoutTrigger_EqAtom()
-    var
-        P: TestPage "EA WT Part Plain";
     begin
         Fill.Rows();
         P.OpenEdit();

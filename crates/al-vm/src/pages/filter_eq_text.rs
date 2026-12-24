@@ -28,7 +28,7 @@ const DATABASE_WORKSHEET_OPTION_POSITION: usize = 1;
 
 /// The member count of the Option WorksheetEnumEqFilter.al measured (:25-46: Quote, Order, Invoice). An Option of another size is
 /// not measured.
-const PROBE_MEMBER_COUNT: usize = 3;
+pub(super) const PROBE_MEMBER_COUNT: usize = 3;
 
 /// The ordinal after the `=` corpus:"WEQ Tests" measured on an Option, on the temporary Worksheet and List (corpus:"WEQ Tests"/TempWorksheet_Option_Texts, corpus:"WEQ Tests"/TempList_Option_OtherValues).
 const OPTION_ORDINALS: [&str; 1] = ["1"];

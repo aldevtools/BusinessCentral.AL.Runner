@@ -10,6 +10,7 @@
 //!
 //! Which shapes the rule serves is `enum_text_rule`; the reads after the filter are those of every text (`filter_changed`).
 
+use super::filter_eq_text::PROBE_MEMBER_COUNT;
 use super::*;
 use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
@@ -222,7 +223,7 @@ impl Session {
         let positional = object.enum_captions.is_empty()
             && object.enum_captions_ml.is_empty()
             && !self.engine.program.objects.enum_extended(*id as usize)
-            && object.enum_values.len() == 3
+            && object.enum_values.len() == PROBE_MEMBER_COUNT
             && object
                 .enum_values
                 .iter()
