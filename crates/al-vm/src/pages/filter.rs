@@ -60,6 +60,9 @@ impl Session {
                 if let Some(t) = self.card_landed_flag_number_read(st, pos, first.as_ref()) {
                     return Ok(Value::Text(t.into()));
                 }
+                if let Some(t) = self.enum_blank_caption_read(st, &rec, &table.fields[pos].ty, pos) {
+                    return Ok(Value::Text(t.into()));
+                }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
                 if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
                     return Ok(Value::Text(t.into()));
@@ -192,9 +195,13 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let mut typed_as = None;
                 let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
                     EnumText::Unchanged => text,
-                    EnumText::Replace(kept) => kept.into(),
+                    EnumText::Replace { filter, typed } => {
+                        typed_as = typed;
+                        filter.into()
+                    }
                     EnumText::Dropped => {
                         self.filter_changed(st, true)?;
                         return Ok(Value::Null);
@@ -235,7 +242,7 @@ impl Session {
                     // page wrote after it (corpus the file header of corpus:"Test TestFilter Filter Groups").
                     let mut r = rec.borrow_mut();
                     st.borrow_mut()
-                        .note_test_filter(pos, Some((text.to_string(), expr.clone())));
+                        .note_test_filter(pos, Some((typed_as.unwrap_or_else(|| text.to_string()), expr.clone())));
                     let at = r.filters.iter().position(|f| f.field == pos && f.group == 0);
                     let step = super::filter_reading::TestSetStep::Set {
                         replaced: at.is_some(),

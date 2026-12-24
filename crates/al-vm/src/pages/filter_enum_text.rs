@@ -32,8 +32,8 @@ pub(super) enum EnumText {
     Unchanged,
     /// Every atom is dropped: no filter is set.
     Dropped,
-    /// The atoms that stay, joined by `|`.
-    Replace(String),
+    /// The atoms that stay, joined by `|`, as `filter`. `typed` is what GetFilter reads, when a kept atom is the `''` caption.
+    Replace { filter: String, typed: Option<String> },
 }
 
 /// What one atom of the text is.
@@ -195,6 +195,14 @@ impl Session {
                 false => (*a).to_owned(),
             })
             .collect();
+        // GetFilter reads a kept `''` caption as typed, not as its ordinal (corpus PR 2713 `WS_EC_*`, `LD_EC_*`).
+        let written: Vec<&str> = atoms
+            .iter()
+            .zip(&forms)
+            .filter(|(_, f)| **f == Atom::Kept)
+            .map(|(a, _)| *a)
+            .collect();
+        let typed = (written.contains(&"") && written.iter().all(|a| members.caption(a))).then(|| written.join("|"));
         let joined = kept.join("|");
         if (!kept.is_empty() && joined == text)
             || (kept.is_empty() && text.trim().is_empty())
@@ -205,8 +213,23 @@ impl Session {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
         match kept.is_empty() {
             true => EnumText::Dropped,
-            false => EnumText::Replace(joined),
+            false => EnumText::Replace { filter: joined, typed },
         }
+    }
+
+    /// What GetFilter reads on the Enum field at `pos` while the test's filter with a kept `''` caption is on it
+    /// (`EnumText::Replace::typed`; no other text with an empty atom parses on an Enum).
+    pub(super) fn enum_blank_caption_read(&self, st: &St, rec: &Rec, ty: &RtType, pos: usize) -> Option<String> {
+        if !matches!(ty, RtType::Enum(_)) {
+            return None;
+        }
+        let s = st.borrow();
+        let r = rec.borrow();
+        let typed = s.test_typed_filter(&r, pos)?;
+        typed.split('|').any(str::is_empty).then(|| {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
+            typed.to_owned()
+        })
     }
 
     /// Whether `text` is `=C` or `<>C` of a value caption `C` of the Enum field type `ty`: the two forms the `Hist*` walks
