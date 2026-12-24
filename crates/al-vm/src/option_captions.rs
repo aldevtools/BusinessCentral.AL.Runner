@@ -135,7 +135,9 @@ impl Session {
             let own_app_extension = declaring.and_then(|e| objects.get(e)).is_some_and(|e| e.app == o.app);
             return own_app_extension.then_some(caption);
         }
-        let caption = self.field_property(t, pos, "Caption").and_then(|v| crate::recmeta::string_literal(&v))?;
+        let caption = self
+            .field_property(t, pos, "Caption")
+            .and_then(|v| crate::recmeta::string_literal(&v))?;
         self.enu_unit(app, &xliff, &caption)
     }
 
