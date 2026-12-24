@@ -1258,7 +1258,7 @@ impl Session {
                         return self.page_first_row(st);
                     }
                 }
-                return self.page_first_row_from(st, "=><", true);
+                return self.page_first_row_from(st, "=><", true, Forward::No);
             }
         } else if st.borrow().host.is_none()
             // The base page's or a page extension's OnOpenPage: a base without the trigger and an extension with it opens on the
@@ -1794,6 +1794,11 @@ fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
+    s.before_new = Default::default();
+    s.new_row_focus_was = None;
+    s.typed_new_row = Default::default();
+    s.typed_new_control = None;
+    s.typed_row_inserted_on_main = false;
     s.served_unsaved = false;
     s.host_write_served = false;
     s.part_pass = Default::default();

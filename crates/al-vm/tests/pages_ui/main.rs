@@ -111,6 +111,7 @@ mod modify_event_veto_resave;
 mod moved_onto_deleted_y80;
 mod new_card_descr_then_key;
 mod new_line_move_unpinned_mode;
+mod new_one_row_page_focus;
 mod new_record_key_xrec;
 mod next_rereads_held_row;
 mod no_source_card;
