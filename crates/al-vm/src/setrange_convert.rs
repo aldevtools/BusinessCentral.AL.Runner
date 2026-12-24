@@ -481,7 +481,9 @@ fn guid_text_row(at: CellAt) -> Option<&'static GuidTextRow> {
 
 /// `FieldRef.SetRange(X)` and `FieldRef.SetFilter('%1', X)` with one typed value, the routes r and f of
 /// corpus:"LT FRC Probe"/TryBool. A literal takes the same id as a variable; that BC converts both alike is measured on a Code
-/// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod).
+/// field (corpus:"SBT Bool Into Text Tests"/LiteralFalse_Cod, corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod). The errors are
+/// measured in a TryFunction; without one the same error is raised. The company is no fact, as for the other pairs here: the
+/// filter depends on the field's type alone.
 fn typed_boolean_call(at: CellAt) -> bool {
     matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
         && at.written == Some(Written::Typed)

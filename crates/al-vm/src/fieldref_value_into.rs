@@ -112,10 +112,13 @@ impl Session {
 }
 
 impl Session {
-    /// What `FieldRef.Value := X`, `FieldRef.Value(X)` (the same call) and `FieldRef.Validate(X)` write for a Boolean `X` that
-    /// lowering saw as a typed local (`written`), into a field of another type (`typed_boolean_into_field`, which names the
-    /// pins): a Normal field outside the primary key, of a non-temporary record of the session's company, in an en-US
-    /// session, as in every cell (corpus:"LT FRC Probe"/CellBool). `None` for every other write: converted as before.
+    /// What `FieldRef.Value := X` and `FieldRef.Validate(X)` write for a Boolean `X` that lowering saw as a typed local
+    /// (`written`), into a field of another type (`typed_boolean_into_field`, which names the pins): a Normal field outside the
+    /// primary key, of a non-temporary record of the session's company, in an en-US session, as in every cell
+    /// (corpus:"LT FRC Probe"/CellBool). `FieldRef.Value(X)` is the same call as the assignment
+    /// (corpus:"LT VRO Option Tests"/Write_RecordMember_TryFunction_Value), and so is `Validate := X`
+    /// (corpus:"Probe Property Assign Forms"/Y36_RecordRef_Other_AssignForms). `None` for every other write: converted as
+    /// before. A FieldRef of `KeyRef.FieldIndex` never comes here with `written` (`fieldref_op`).
     ///
     /// The error frame is no fact here, unlike in [`Session::integer_into_date_write`]: the Date errors and the BC 28 Guid
     /// error are what every other Boolean write raises in every frame too. Only the BC 27 Guid error differs, and there the

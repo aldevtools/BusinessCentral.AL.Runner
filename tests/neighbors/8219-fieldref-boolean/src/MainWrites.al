@@ -472,20 +472,6 @@ codeunit 50104 "FRB Main Write Tests"
     end;
 
     [Test]
-    procedure Main_Danish_Guid()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Boolean;
-    begin
-        RR.Open(Database::"FRB Row");
-        GlobalLanguage(1030);
-        FR := RR.Field(6);
-        asserterror FR.Value := X;
-        Lib.Show(Lib.LastError());
-    end;
-
-    [Test]
     procedure Main_Enum()
     var
         RR: RecordRef;
@@ -577,5 +563,46 @@ codeunit 50104 "FRB Main Write Tests"
         V := X;
         R.Validate(Int, V);
         Lib.Show(Format(R.Int));
+    end;
+
+    [Test]
+    procedure Main_KeyRefField_Assign()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.KeyIndex(2).FieldIndex(1);
+        FR.Value := X;
+        Lib.Show(Format(FR.Value(), 0, 9));
+    end;
+
+    [Test]
+    procedure Main_KeyRefField_Validate()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.KeyIndex(2).FieldIndex(1);
+        FR.Validate(X);
+        Lib.Show(Format(FR.Value(), 0, 9));
+    end;
+
+    // Last, because the language stays set for the tests after it.
+    [Test]
+    procedure Main_Danish_Guid()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        GlobalLanguage(1030);
+        FR := RR.Field(6);
+        asserterror FR.Value := X;
+        Lib.Show(Lib.LastError());
     end;
 }

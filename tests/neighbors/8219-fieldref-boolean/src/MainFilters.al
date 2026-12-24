@@ -279,19 +279,6 @@ codeunit 50103 "FRB Main Filter Tests"
     end;
 
     [Test]
-    procedure Main_Danish_Guid()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        X: Boolean;
-    begin
-        RR.Open(Database::"FRB Row");
-        GlobalLanguage(1030);
-        asserterror RR.Field(6).SetRange(X);
-        Lib.Show(Lib.LastError());
-    end;
-
-    [Test]
     procedure Main_FlowField_Int()
     var
         RR: RecordRef;
@@ -400,5 +387,32 @@ codeunit 50103 "FRB Main Filter Tests"
         V := X;
         R.SetRange(Int, V);
         Lib.Show(R.GetFilter(Int));
+    end;
+
+    [Test]
+    procedure Main_KeyRefField_SecondKey()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        FR := RR.KeyIndex(2).FieldIndex(1);
+        FR.SetRange(X);
+        Lib.Show(FR.GetFilter());
+    end;
+
+    // Last, because the language stays set for the tests after it.
+    [Test]
+    procedure Main_Danish_Guid()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        X: Boolean;
+    begin
+        RR.Open(Database::"FRB Row");
+        GlobalLanguage(1030);
+        asserterror RR.Field(6).SetRange(X);
+        Lib.Show(Lib.LastError());
     end;
 }
