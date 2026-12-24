@@ -894,6 +894,8 @@ pub(crate) struct EventState {
     pub(crate) raise_watch: Option<Box<crate::raise_watch::RaiseWatch>>,
     /// What the subscribers of `Global Triggers` answered, per table object (globaltriggers.rs).
     pub(crate) global_setups: std::collections::HashMap<usize, globaltriggers::GlobalSetup>,
+    /// The record methods that write a database table and run now, the innermost last (delete_mask.rs).
+    pub(crate) database_writes: Vec<crate::delete_mask::DatabaseWrite>,
     /// The tables whose first plain Insert's setup ask failed in the measured shape (setup_ask_cells.rs), with the marks
     /// that ask collected and the call it ran in. Only a later plain Insert in that call reads it; every other reader
     /// sees the table as not asked (main).

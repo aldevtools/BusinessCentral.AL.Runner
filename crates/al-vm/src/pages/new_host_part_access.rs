@@ -63,7 +63,7 @@ impl Session {
         let engine = self.engine();
         let idx = child.borrow().host.as_ref().map(|(_, c)| *c);
         let link = idx.and_then(|i| page_of(&engine, host).controls[i].part_link.as_ref());
-        let field_linked = link.is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::Field(..))));
+        let field_linked = self.part_is_linked(host, child);
         let unlinked = link.is_none_or(|l| l.entries.is_empty() && l.provider.is_none());
         // After a swallowed insert nothing tries again (`part_save_swallowed.rs`; corpus:"LT DL Tests" R7031_* `editable_log = []`).
         // For a part without a link only Close is measured after it (corpus PR 2062 Error_* and Veto_*).
@@ -95,6 +95,18 @@ impl Session {
                     "{m} on a part while its new host shows rows of the blank key in another part (not pinned)"
                 ));
             }
+            return Ok(false);
+        }
+        // A call on a field-linked part in `area(FactBoxes)` inserts nothing: the Card inserts its new row at Close
+        // (assumption factbox-part-call-no-insert). A part of a Provider chain that a page extension added keeps the insert at the
+        // call: serving the assumption there flags corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
+        // which passes clean and does not observe the insert.
+        let factbox =
+            idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
+        if factbox && pinned_call && !reached_before && !host.borrow().dirty {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
+            // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
+            host.borrow_mut().new_host_part_rows = false;
             return Ok(false);
         }
         if !pinned_call || reached_before || host.borrow().dirty {
