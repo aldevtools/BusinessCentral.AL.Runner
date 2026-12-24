@@ -55,11 +55,41 @@ codeunit 50313 "Dep Log Install"
     trigger OnInstallAppPerDatabase() var S: Record "Session Company"; R: Record "Dep Rows"; L: Record "Dep Log"; begin
         S.Get(0); R.ChangeCompany(S.Name); L.Rows := R.Count(); L.Insert(); end;
 }
+table 50304 "Head" { fields { field(1; K; Code[10]) { }
+    field(2; "Has Period"; Boolean) { FieldClass = FlowField; CalcFormula = exist("Accounting Period"); }
+    field(3; "Series Count"; Integer) { FieldClass = FlowField; CalcFormula = count("No. Series"); } } keys { key(PK; K) { } } }
+table 50305 "Head Log" { DataPerCompany = false; fields { field(1; K; Integer) { } field(2; Rows; Integer) { } } keys { key(PK; K) { } } }
+codeunit 50314 "Head Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany() var H: Record "Head"; begin H.K := 'A'; H.Insert(); end;
+}
+codeunit 50315 "Filter Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
+        S.Get(0); H.ChangeCompany(S.Name); H.SetRange("Has Period", true); L.K := 1; L.Rows := H.Count(); L.Insert(); end;
+}
+codeunit 50316 "Auto Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
+        S.Get(0); H.ChangeCompany(S.Name); H.SetAutoCalcFields("Series Count"); if H.FindSet() then L.Rows := H."Series Count"; L.K := 2; L.Insert(); end;
+}
+codeunit 50317 "Calc Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
+        S.Get(0); H.ChangeCompany(S.Name); H.CalcFields("Has Period"); if H."Has Period" then L.Rows := 1; L.K := 3; L.Insert(); end;
+}
 codeunit 50320 "Log Tests"
 {
     Subtype = Test;
     [Test] procedure AccountingPeriods() var L: Record "Periods Log"; begin L.Get(0); if L.Rows <> 36 then Error('rows %1', L.Rows); end;
     [Test] procedure NoSeries() var L: Record "Series Log"; begin L.Get(0); if L.Rows <> 1 then Error('rows %1', L.Rows); end;
+    [Test] procedure FlowFieldFilter() var L: Record "Head Log"; begin L.Get(1); if L.Rows <> 1 then Error('rows %1', L.Rows); end;
+    [Test] procedure FlowFieldAuto() var L: Record "Head Log"; begin L.Get(2); if L.Rows = 0 then Error('rows %1', L.Rows); end;
+    [Test] procedure FlowFieldCalc() var L: Record "Head Log"; begin L.Get(3); if L.Rows <> 1 then Error('rows %1', L.Rows); end;
     [Test] procedure DependencyRows() var L: Record "Dep Log"; begin L.Get(0); if L.Rows <> 2 then Error('rows %1', L.Rows); end;
 }
 "#;
@@ -102,7 +132,14 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
         })
     };
     // The refused install routine wrote no log row; the test names the routine and why it stopped.
-    for (name, read) in [("AccountingPeriods", "Count"), ("NoSeries", "FindFirst")] {
+    // A FlowField reads its source table in the same company, whatever read of the row calculates it.
+    for (name, read) in [
+        ("AccountingPeriods", "Count"),
+        ("NoSeries", "FindFirst"),
+        ("FlowFieldFilter", "a FlowField"),
+        ("FlowFieldAuto", "a FlowField"),
+        ("FlowFieldCalc", "a FlowField"),
+    ] {
         let o = outcome(name);
         let why = format!("could not run: {read} on the Microsoft table");
         assert!(
