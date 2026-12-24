@@ -383,6 +383,7 @@ impl Session {
                     .or_else(|| from_format_field("decimalplaces"))
                     .and_then(|p| pagefmt::parse_decimal_places(&p))
             }),
+            shown_in_control: true,
             ..Default::default()
         };
         // An auto-format expression carries a precision: `<Precision,4:4><Standard Format,0>`
