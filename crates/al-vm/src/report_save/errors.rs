@@ -45,13 +45,3 @@ pub(super) fn error_of(id: ErrorId, report_id: u32, format: Format) -> AlError {
         ),
     }
 }
-
-/// The error of a report whose company row selects its built-in layout of `kind` (`rdlc`, `word`) and that declares none
-/// (`fact_selection::company_row_without_layout`, assumption `report-company-row-without-layout`).
-pub(super) fn no_layout_of_type(report_id: u32, kind: &str) -> AlError {
-    let kind = if kind == "word" { "Word" } else { "Rdlc" };
-    error(
-        format!("Report {report_id} does not have a layout of type {kind}."),
-        "ReportNoLayout",
-    )
-}
