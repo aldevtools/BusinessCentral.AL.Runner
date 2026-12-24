@@ -715,9 +715,12 @@ impl Session {
     }
 
     /// Whether a SetValue on control `idx` leaves a list's new line untouched: a FlowFilter nothing validates, on the line a move or
-    /// New() brought on a list the test opened. It stores no row, however long the entry is (corpus-pr2633:"LT OVN Line Tests"/
-    /// Z_LNext_FT_Ok, Z_LNew_FT_Long, Z_LEmptyNew_FT_Ok). The line of a list opened over an empty table is stored
-    /// (corpus-pr2633:"LT OVN Line Tests"/Z_LEmpty_FT_Ok).
+    /// New() brought on a list the test opened. It stores no row, however long the entry is. The line of a list opened over
+    /// an empty table is stored. Cells of codeunit "LT OVN Line Tests":
+    /// corpus-pr2633:"LT OVN Line Tests"/Z_LNext_FT_Ok
+    /// corpus-pr2633:"LT OVN Line Tests"/Z_LNew_FT_Long
+    /// corpus-pr2633:"LT OVN Line Tests"/Z_LEmptyNew_FT_Ok
+    /// corpus-pr2633:"LT OVN Line Tests"/Z_LEmpty_FT_Ok
     pub(super) fn flow_filter_on_list_new_line(&self, st: &St, idx: usize) -> bool {
         let brought_line = {
             let s = st.borrow();
