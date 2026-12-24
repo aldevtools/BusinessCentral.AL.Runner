@@ -616,8 +616,29 @@ impl Session {
         self.has_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name))
     }
 
+    /// Whether a translation file of app `app` for the language in force, of its culture or of another culture of the language,
+    /// holds `unit`, or cannot be asked. [`Self::app_translation`] prefers the culture's own file and answers "no unit" when
+    /// only another culture's file has it; which text BC prints in an error there is not measured.
     fn has_unit(&self, app: usize, unit: &str) -> bool {
-        !matches!(self.app_translation(app, unit, &String::new), Ok(None))
+        let language = al_builtins::format::FormatCtx::language(self);
+        let Some(a) = self.engine.program.apps.get(app) else {
+            return false;
+        };
+        if language == 1033 || !translates_into(a, language) {
+            return false;
+        }
+        let Some(culture) = crate::platform::culture_name(language) else {
+            return true;
+        };
+        let heads = a.translation_heads();
+        heads.is_empty()
+            || heads.iter().enumerate().any(|(i, head)| {
+                head.error.is_some()
+                    || family(&head.target_language) == family(culture) && {
+                        let file = a.translation_file(i);
+                        file.error.is_some() || file.unit(unit).is_some()
+                    }
+            })
     }
 
     /// Whether the session language is [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], the one language the field and enum caption paths

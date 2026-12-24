@@ -74,6 +74,16 @@ enum 70349 "NM Unit"
     value(1; Blue) { }
 }
 
+// Translations/*.da-GL.xlf, the file of another Danish culture, holds a unit for its value Red, for the field SiblingField and
+// for the OptionCaption of the field SiblingOpt. BothOpt has one in both files.
+enum 70350 "NM Sibling"
+{
+    Extensible = true;
+
+    value(0; Red) { }
+    value(1; Blue) { }
+}
+
 table 70340 "NM Row"
 {
     DataClassification = SystemMetadata;
@@ -113,6 +123,10 @@ table 70340 "NM Row"
         field(27; UnitField; Enum "NM Kind") { }
         field(28; UnitKind; Enum "NM Unit") { }
         field(29; UnitOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(30; SiblingOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(31; BothOpt; Option) { OptionMembers = Alpha,Beta,Gamma; }
+        field(32; SiblingField; Enum "NM Kind") { }
+        field(33; SiblingKind; Enum "NM Sibling") { }
     }
 
     keys { key(PK; Id) { Clustered = true; } }
@@ -336,15 +350,6 @@ codeunit 70340 "NM Tests"
     end;
 
     [Test]
-    procedure Option_LettersThenDigit()
-    var
-        Row: Record "NM Row";
-    begin
-        asserterror Row.SetFilter(Numbered, 'M9');
-        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2'));
-    end;
-
-    [Test]
     procedure FieldRef_Word()
     var
         RecRef: RecordRef;
@@ -441,15 +446,6 @@ codeunit 70340 "NM Tests"
     begin
         asserterror Row.SetFilter(Kind, 'Green|Purple');
         Verify(English('Green|Purple', 'Kind', 'Purple', 'Red,Verde,Blue'));
-    end;
-
-    [Test]
-    procedure Option_NextNumber()
-    var
-        Row: Record "NM Row";
-    begin
-        asserterror Row.SetFilter(Numbered, 'M3');
-        Verify(English('M3', 'Numbered', 'M3', 'M0,M1,M2'));
     end;
 
     [Test]
@@ -1210,6 +1206,84 @@ codeunit 70340 "NM Tests"
         GlobalLanguage(1030);
         asserterror Row.SetFilter(UnitOpt, '-1');
         Verify(Danish('-1', 'UnitOpt', '-1', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_OptionLettersThenDigit()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M9');
+        Verify(English('M9', 'Numbered', 'M9', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_OptionNextNumber()
+    var
+        Row: Record "NM Row";
+    begin
+        asserterror Row.SetFilter(Numbered, 'M3');
+        Verify(English('M3', 'Numbered', 'M3', 'M0,M1,M2'));
+    end;
+
+    [Test]
+    procedure Kept_DanishSiblingUnit()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(SiblingOpt, 'Delta');
+        Verify(Danish('Delta', 'SiblingOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_DanishSiblingUnitNegative()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(SiblingOpt, '-1');
+        Verify(Danish('-1', 'SiblingOpt', '-1', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitInBothFiles()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(BothOpt, 'Delta');
+        Verify(Danish('Delta', 'BothOpt', 'Delta', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_DanishUnitInBothFilesNegative()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(BothOpt, '-1');
+        Verify(Danish('-1', 'BothOpt', '-1', 'Alpha,Beta,Gamma'));
+    end;
+
+    [Test]
+    procedure Kept_DanishSiblingUnitOfField()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(SiblingField, 'Purple');
+        Verify(Danish('Purple', 'SiblingField', 'Purple', 'Red,Verde,Blue'));
+    end;
+
+    [Test]
+    procedure Kept_DanishSiblingUnitOfValue()
+    var
+        Row: Record "NM Row";
+    begin
+        GlobalLanguage(1030);
+        asserterror Row.SetFilter(SiblingKind, 'Purple');
+        Verify(Danish('Purple', 'SiblingKind', 'Purple', 'Red,Blue'));
     end;
 
     [Test]

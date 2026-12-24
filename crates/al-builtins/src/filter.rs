@@ -332,13 +332,6 @@ pub fn words_of_letters(word: &str) -> bool {
         .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
 }
 
-/// Whether `word` is letters and then digits (`M9`): the other word an Option filter reports as [`OPTION_NOT_MEMBER`]
-/// (corpus:"LT P68 Transfer Enum Opt"/OptionField_OrdinalNotAMember_AssignStoreAndFilter `setfilter_name_unknown`).
-pub fn letters_then_digits(word: &str) -> bool {
-    let digits = word.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-    !digits.is_empty() && digits.len() < word.len() && digits.bytes().all(|b| b.is_ascii_digit())
-}
-
 /// The prefix of the error for a value that is no member of an Enum field; the value as the token holds it follows. The caller
 /// decides whether the text is a shape it answers (al-vm `enum_non_member_error`); every other caller refuses it.
 pub const ENUM_NOT_MEMBER: &str = "Enum filter value that is no member: ";
@@ -1432,7 +1425,7 @@ impl Parser<'_> {
                 None => Value::Option(
                     text.parse().map_err(|_| {
                         let word = text.trim();
-                        if words_of_letters(word) || letters_then_digits(word) {
+                        if words_of_letters(word) {
                             format!("{OPTION_NOT_MEMBER}{text}")
                         } else if matches!(word, "\" \"" | "\"\"") {
                             format!(
