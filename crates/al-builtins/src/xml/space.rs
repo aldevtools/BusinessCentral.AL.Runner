@@ -5,7 +5,8 @@
 //! spaces too. Measured by corpus PR 2676 (XmlElement_WriteTo_XmlSpace_EachValue, XmlSpace_InvalidValue_EachWrite,
 //! XmlSpace_InvalidValue_ResultUsed, XmlSpace_SpacesAroundTheValue_EachWrite) and run under `xml-created-attribute-prefix`.
 //!
-//! An invalid value that was read keeps main's result: BC does not read it. Refused for one that was made: a stream (it keeps
+//! An invalid value that was read, or that `Value` gave to an attribute that was read, keeps main's result: BC does not read the
+//! first, and nobody measured the second. Refused for one that was made: a stream (it keeps
 //! the bytes up to the start tag), and InnerXml and the name of a detached attribute, where BC stops the test.
 
 use super::*;

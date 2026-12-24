@@ -2003,6 +2003,85 @@ codeunit 50102 "XNT Refused"
     end;
 
     [Test]
+    procedure Prefix_ReadDefaultDeclaration()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<e xmlns="urn:x"/>', Doc);
+        Doc.GetRoot(E);
+        E.Remove();
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E.Add(A);
+        Got := A.NamespacePrefix();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Name_ReadDefaultDeclaration()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        A: XmlAttribute;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<e xmlns="urn:x"/>', Doc);
+        Doc.GetRoot(E);
+        E.Remove();
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E.Add(A);
+        Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure AttributeWritten_ElementInTheNamespace()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('k', 'urn:x', 'v');
+        E := XmlElement.Create('e', 'urn:x');
+        E.Add(A);
+        A.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlNamespace_SetAttributeReplaces_ElementWithNamespace()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e', 'urn:p');
+        E.Add(XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'de'));
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlNamespace_SetAttributeReplaces_NestedElement()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        N: XmlNode;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'de'));
+        P := XmlElement.Create('p');
+        P.Add(E);
+        P.GetChildElements().Get(1, N);
+        N.AsXmlElement().SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
     procedure AttributeWritten_AttachedDeclared()
     var
         E: XmlElement;

@@ -237,19 +237,9 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
             |d| matches!(d, XData::Attribute { local, ns: n, .. } if *local == name && *n == ns),
         )
     });
-    if let Some(only) = existing.filter(|_| ns == XML_URI && attrs.len() == 1) {
-        // The value is replaced, of a created and of a read one (corpus PR 2676, XmlElement_SetAttribute_Namespace_NamesTheAttribute
-        // `xml_ns_replaces_created_element_xml`, `xml_ns_replaces_read_element_xml`, and the same through the collection).
-        assume(Assumption::XmlCreatedAttributePrefix);
-        set_origin(only, Origin::Reserved);
-        with(only, |d| {
-            if let XData::Attribute { value: v, .. } = d {
-                *v = value;
-            }
-        });
-        return Ok(Value::Null);
-    }
-    if existing.is_some() {
+    let nested = parent_of(&owner).is_some_and(|p| with(&p, |d| matches!(d, XData::Element { .. })));
+    let replaces = ns == XML_URI && attrs.len() == 1 && !nested;
+    if existing.is_some() && !replaces {
         return unsupported("XmlElement.SetAttribute with a namespace for an attribute that exists (not pinned)");
     }
     let mut at = Some(owner.clone());
@@ -267,6 +257,19 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         }
         first = false;
         at = parent_of(&h);
+    }
+    if let Some(only) = existing {
+        // The value is replaced, of a created and of a read one (corpus PR 2676, XmlElement_SetAttribute_Namespace_NamesTheAttribute
+        // `xml_ns_replaces_created_element_xml`, `xml_ns_replaces_read_element_xml`, and the same through the collection), on an element without a
+        // namespace or a parent element. Whether a variable that holds the attribute sees the new value is not measured: it does.
+        assume(Assumption::XmlCreatedAttributePrefix);
+        set_origin(only, Origin::Reserved);
+        with(only, |d| {
+            if let XData::Attribute { value: v, .. } = d {
+                *v = value;
+            }
+        });
+        return Ok(Value::Null);
     }
     let prefix = reserved_prefix(&ns);
     if prefix.is_some() {

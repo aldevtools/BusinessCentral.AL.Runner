@@ -121,3 +121,5 @@ XNT Refused::XmlSpace_InvalidValueDetachedPrefix	REFUSED the name of a detached 
 XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED a declaration given the value of a namespace its prefix cannot stand for
 XNT Refused::XmlnsNamespace_CollectionSetDefault	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
 XNT Refused::XmlnsNamespace_CollectionSetEmpty	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
+XNT Refused::XmlNamespace_SetAttributeReplaces_ElementWithNamespace	REFUSED XmlAttributeCollection.Set with a namespace on an element with a namespace
+XNT Refused::XmlNamespace_SetAttributeReplaces_NestedElement	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists

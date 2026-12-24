@@ -119,6 +119,10 @@ pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
     let at = attrs.iter().position(|a| Rc::ptr_eq(a, h))?;
     let declarations: Vec<usize> = (0..attrs.len()).filter(|&i| is_xmlns_decl(&attrs[i])).collect();
     let prefix = declared_prefix(&owner, &uri);
+    // A default declaration can only be read, and next to it no attribute is measured.
+    if prefix.as_deref() == Some("") {
+        return None;
+    }
     let plain = declarations.is_empty() || (declarations.len() == 1 && declarations[0] < at && prefix.is_some());
     if !plain && (!created || !owner_ns.is_empty()) || !owner_ns.is_empty() && (owner_ns != uri || !created) {
         return None;
@@ -129,12 +133,14 @@ pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
     Some(prefix.unwrap_or_default())
 }
 
-/// Whether `h` is an attribute `XmlAttribute.Create` made with a namespace, on an element that does not declare it: written on
+/// Whether `h` is an attribute `XmlAttribute.Create` made with a namespace, on an element without a namespace that does not declare it: written on
 /// its own it keeps the prefix `p0` of a detached one (corpus PR 2676, XmlAttribute_Create_ReservedNamespace_EachShape
 /// `ordinary_attached_written`).
 pub(super) fn is_attached_undeclared(h: &Handle) -> bool {
     let undeclared = origin_of(h) == Origin::Create
-        && parent_of(h).is_some_and(|e| attrs_of(&e).len() == 1)
+        && parent_of(h).is_some_and(|e| {
+            attrs_of(&e).len() == 1 && with(&e, |d| matches!(d, XData::Element { ns, .. } if ns.is_empty()))
+        })
         && attached_prefix(h).is_some_and(|p| p.is_empty());
     if undeclared {
         assume(Assumption::XmlCreatedAttributePrefix);
