@@ -139,7 +139,7 @@ pub struct BlobBuf {
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
     /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
-    /// over them. `CreateOutStream` clears it.
+    /// over them. `CreateOutStream` and a write that reaches the end clear it.
     pub dotnet_ahead: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.
@@ -629,6 +629,9 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     buf.inserted = false;
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
+    }
+    if buf.write_pos == buf.bytes.len() {
+        buf.dotnet_ahead = false;
     }
     (appended, buf.write_pos)
 }
@@ -1982,9 +1985,10 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
                     "OutsidePermittedRange",
                 );
             }
-            s.pos = (p - 1) as usize;
+            let old = std::mem::replace(&mut s.pos, (p - 1) as usize);
             s.past_call_stack_mark = false;
             s.moved_by_call();
+            crate::stream_borrowed::positioned(s, old);
             Ok(Value::Null)
         });
     }

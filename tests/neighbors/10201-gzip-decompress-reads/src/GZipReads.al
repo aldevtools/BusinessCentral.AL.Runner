@@ -8,6 +8,7 @@ dotnet
     assembly("mscorlib")
     {
         type("System.IO.MemoryStream"; NgzMemoryStream) { }
+        type("System.IO.Stream"; NgzStream) { }
         type("System.Text.Encoding"; NgzEncoding) { }
         type("System.Byte[]"; NgzBytes) { }
     }
@@ -148,6 +149,23 @@ codeunit 78631 "Neighbors GZip Read Tests"
     begin
         if Actual <> Expected then
             Error('got [%1], expected [%2]', Actual, Expected);
+    end;
+
+    [Test]
+    procedure CopyToOutStream_OutStreamCreatedOnTheBlobOnly()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Z.Data.CreateOutStream(OutS);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(40));
     end;
 
     [Test]
@@ -780,6 +798,83 @@ codeunit 78631 "Neighbors GZip Read Tests"
     end;
 
     [Test]
+    procedure CopyToOutStream_AfterPositionSet()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        InS.Position := 8;
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back) + Format(InS.Position), Pattern(40) + '8');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterPositionSetAndEos()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        InS.Position := 8;
+        if InS.EOS then;
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterTheBlobWasWritten()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        Other: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        InS2: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Fill(Other, 12);
+        Open(Z, InS, G);
+        Other.Data.CreateInStream(InS2);
+        Z.Data.CreateOutStream(OutS);
+        CopyStream(OutS, InS2);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(Format(Back.Data.HasValue()), Format(false));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_SecondStreamAfterTheFirstRaised()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        G2: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Damage(Z);
+        Open(Z, InS, G);
+        Again(InS, G2);
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        G2.CopyTo(OutS);
+        Same(Format(Back.Data.HasValue()), Format(false));
+    end;
+
+    [Test]
     procedure Refused_ALPositionBetweenReads()
     var
         Z: Record "Neighbors GZip Blob";
@@ -831,19 +926,46 @@ codeunit 78631 "Neighbors GZip Read Tests"
     end;
 
     [Test]
-    procedure Refused_CopyToOutStreamAfterPositionSet()
+    procedure Refused_CopyToOutStream_AnotherInStreamUsed()
     var
         Z: Record "Neighbors GZip Blob";
         Back: Record "Neighbors GZip Blob";
         G: DotNet NgzGZipStream;
         InS: InStream;
+        InS2: InStream;
         OutS: OutStream;
+        B: Byte;
+    // Main passes it; BC raises InvalidData, corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob `kept another stream after`.
     begin
         Fill(Z, 40);
         Open(Z, InS, G);
-        InS.Position := 8;
+        Z.Data.CreateInStream(InS2);
+        InS2.Read(B);
         Back.Data.CreateOutStream(OutS);
         G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(40));
+    end;
+
+    [Test]
+    procedure Refused_CopyToOutStream_CreatedAgainAndBlobUsed()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        Other: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+        B: Byte;
+    // Main passes it; BC raises InvalidData, corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob `other before`.
+    begin
+        Fill(Z, 40);
+        Fill(Other, 7);
+        Open(Z, InS, G);
+        InS.Read(B);
+        Other.Data.CreateInStream(InS);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(7));
     end;
 
     [Test]
@@ -855,6 +977,7 @@ codeunit 78631 "Neighbors GZip Read Tests"
         M: DotNet NgzMemoryStream;
         InS: InStream;
         OutS: OutStream;
+    // Main passes it; BC writes over the copied bytes ('XYcdefghijkl'), corpus PR 2641, GZipDotNet_CopyToOutStream_ThenDotNetWrites `argument [] []`.
     begin
         Fill(Z, 12);
         Open(Z, InS, G);
@@ -862,6 +985,27 @@ codeunit 78631 "Neighbors GZip Read Tests"
         G.CopyTo(OutS);
         M := M.MemoryStream(Encoding.UTF8.GetBytes('XY'));
         M.CopyTo(OutS);
+        Same(TextOf(Back), 'abcdefghijklXY');
+    end;
+
+    [Test]
+    procedure Refused_OutStreamIntoDotNetStreamAfterCopyTo()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        S: DotNet NgzStream;
+        InS: InStream;
+        OutS: OutStream;
+    // Main passes it; BC writes over the copied bytes ('XYcdefghijkl'), corpus PR 2641, GZipDotNet_CopyToOutStream_ThenDotNetWrites `variable [] []`.
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        S := OutS;
+        S.Write(Encoding.UTF8.GetBytes('XY'), 0, 2);
+        Same(TextOf(Back), 'abcdefghijklXY');
     end;
 
     [Test]

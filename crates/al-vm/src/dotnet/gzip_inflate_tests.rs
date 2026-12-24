@@ -22,8 +22,19 @@ fn crc0(mut packed: Vec<u8>) -> Vec<u8> {
     packed
 }
 
+/// What a `CopyTo` keeps, its runs joined.
+#[derive(Debug, PartialEq, Eq)]
+struct Decoded {
+    bytes: Vec<u8>,
+    raised: bool,
+}
+
 fn kept(stream: &[u8], buffer: usize) -> Decoded {
-    copy_to(stream, buffer).expect("served")
+    let copied = copy_to(stream, buffer).expect("served");
+    Decoded {
+        bytes: copied.runs.concat(),
+        raised: copied.raised,
+    }
 }
 
 fn refuses(stream: &[u8]) -> bool {
@@ -374,11 +385,8 @@ fn a_raising_read_gives_its_lost_bytes_once() {
     let mut reader = Reader::new(crc0(gzip(&pattern(30))));
     assert_eq!(reader.read(40).expect("served"), ReadAnswer::Raised(pattern(30)));
     assert_eq!(reader.read(40).expect("served"), ReadAnswer::Raised(Vec::new()));
-    let nothing = Copied {
-        runs: Vec::new(),
-        raised: true,
-    };
-    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing);
+    let again = reader.copy_rest(BUFFER).expect("served");
+    assert_eq!((again.runs.len(), again.raised), (0, true));
 }
 
 #[test]
@@ -394,32 +402,32 @@ fn a_copy_after_a_read_gives_the_rest_in_the_runs_of_its_buffer() {
 
 #[test]
 fn a_call_after_a_copy_gives_nothing_or_raises_again() {
-    let nothing = |raised| Copied {
-        runs: Vec::new(),
-        raised,
-    };
     // corpus PR 2641, GZipDotNet_CallsAfterARaisedCopyToMemory: Count 0 gives 0, every other call raises.
     let mut reader = Reader::new(crc0(gzip(&pattern(30))));
     assert!(reader.copy_rest(BUFFER).expect("served").raised);
     assert_eq!(reader.read(0).expect("served"), ReadAnswer::Bytes(Vec::new()));
     assert_eq!(reader.read(1).expect("served"), ReadAnswer::Raised(Vec::new()));
-    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing(true));
+    let again = reader.copy_rest(BUFFER).expect("served");
+    assert_eq!((again.runs.len(), again.raised), (0, true));
     // corpus PR 2641, GZipDotNet_SecondCallAfterCopyTo.
     let mut reader = Reader::new(gzip(&pattern(30)));
     assert!(!reader.copy_rest(BUFFER).expect("served").raised);
-    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing(false));
+    let again = reader.copy_rest(BUFFER).expect("served");
+    assert_eq!((again.runs.len(), again.raised), (0, false));
 }
 
 #[test]
-fn a_copy_that_raised_before_its_last_chunk_does_not_say_how_much_it_read() {
-    let whole = |stream: Vec<u8>| {
-        let mut reader = Reader::new(stream);
-        assert!(reader.copy_rest(BUFFER).expect("served").raised);
-        reader.taken()
-    };
-    let small = crc0(gzip(&pattern(30)));
-    assert_eq!(whole(small.clone()), Some(small.len()));
-    assert_eq!(whole(crc0(gzip(&noise(200_000)))), None);
+fn a_copy_that_raised_read_whole_buffers() {
+    // corpus PR 2641, GZipDotNet_CopyToOutStream_AfterAnotherRaisedPartWay `text then a member two`: a second GZipStream decodes
+    // the member behind the buffer the first one raised in.
+    let text = b"no gzip!".repeat(BUFFER / 8);
+    let stream = [text, gzip(&pattern(30))].concat();
+    let copied = copy_to(&stream, BUFFER).expect("served");
+    assert_eq!((copied.raised, copied.taken), (true, BUFFER));
+    assert_eq!(kept(&stream[copied.taken..], BUFFER).bytes, pattern(30));
+    let mut reader = Reader::new(stream);
+    assert!(reader.copy_rest(BUFFER).expect("served").raised);
+    assert_eq!(reader.taken(), BUFFER);
 }
 
 #[test]

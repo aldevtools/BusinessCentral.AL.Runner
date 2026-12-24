@@ -5,6 +5,11 @@
 //! position back to AL's (GZipDotNet_CopyToOutStream_AfterALUsedTheInStream, GZipDotNet_TwoGZipStreamsTakingTurns). `CreateInStream`
 //! into the same variable leaves the `GZipStream` with the stream it was made on (GZipDotNet_InStreamCreatedAgain).
 //!
+//! `InStream.Position := n` leaves the .NET position where AL stood before it, until AL's next use (GZipDotNet_CopyToOutStream_AfterPositionSet).
+//! BC keeps the .NET position with the Blob, so another `InStream` on the Blob moves it too, and a write to the Blob leaves nothing to
+//! read (GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob, GZipDotNet_CopyToOutStream_BlobWrittenBetween). It is kept with the
+//! stream here: [`Since`] tells those two apart.
+//!
 //! An `OutStream`: `CopyTo` writes at AL's position and leaves it, so the next write goes over the copied bytes
 //! (GZipDotNet_CopyToOutStream_TargetInUse).
 //!
@@ -26,8 +31,6 @@ enum NetPosition {
     AtAl,
     /// At this byte: a .NET call read up to it.
     At(usize),
-    /// A copy raised part way: where it stood is not tracked.
-    Unknown,
 }
 
 /// What an `InStream` keeps for the `GZipStream`s made on it ([`InState::borrowed`]).
@@ -50,6 +53,13 @@ pub(crate) fn used_by_al(s: &mut InState) {
     }
 }
 
+/// AL set `Position`, from byte `old`: .NET stands there until AL's next use.
+pub(crate) fn positioned(s: &mut InState, old: usize) {
+    if let Some(b) = &mut s.borrowed {
+        b.net = NetPosition::At(old);
+    }
+}
+
 /// The `InStream` `v` is handed to other .NET code, which counts as an AL use.
 pub fn handed_to_dotnet(v: &Value) {
     in_state_of(v, used_by_al);
@@ -61,10 +71,12 @@ pub fn handed_to_dotnet(v: &Value) {
 pub struct Lent {
     token: Arc<()>,
     blob: Weak<BlobCell>,
+    /// The edits of the Blob but `CreateOutStream`.
     edits: u32,
-    /// The uses AL made of the stream, and those of any stream on the Blob.
+    /// The uses AL made of the stream, those of any stream on the Blob, and those of the others.
     al_uses: u32,
     blob_uses: u32,
+    other_uses: u32,
     /// AL's position.
     pos: usize,
     net: NetPosition,
@@ -75,12 +87,14 @@ pub struct Lent {
 pub enum Since {
     /// Nothing by AL; another `GZipStream` may have read.
     Untouched,
-    /// AL used it: the .NET position is AL's.
+    /// AL used it.
     Used,
-    /// AL set `Position` to a byte other than the first.
-    Positioned,
-    /// The Blob's content changed, or another buffer took its place.
+    /// Another `InStream` on the Blob was used: BC reads on from where that one stands.
+    Shared,
+    /// Bytes were written to the Blob.
     Rewritten,
+    /// Another buffer took the Blob's place (a read of its record).
+    Replaced,
     /// The variable holds another stream now; nobody used the Blob since.
     CreatedAgain,
     /// The variable holds another stream now, and the Blob was used, changed or is gone.
@@ -101,9 +115,10 @@ fn lent(s: &InState) -> Option<Lent> {
     Some(Lent {
         token: b.token.clone(),
         blob: Arc::downgrade(blob),
-        edits: buf.content_edits,
+        edits: buf.line_breaks.edits_but_opens(buf.content_edits),
         al_uses: b.al_uses,
         blob_uses: buf.line_breaks.in_uses,
+        other_uses: buf.line_breaks.in_uses.wrapping_sub(s.uses),
         pos: s.pos,
         net: b.net,
     })
@@ -129,53 +144,57 @@ impl Lent {
     pub fn since(&self, v: &Value) -> Since {
         let own = in_state_of(v, |s| {
             let same = s.borrowed.as_ref().is_some_and(|b| Arc::ptr_eq(&b.token, &self.token));
-            same.then(|| (lent(s), s.moved_by_call))
+            same.then(|| lent(s))
         });
-        let Some(Some((now, moved))) = own else {
+        let Some(Some(now)) = own else {
             let kept = self.blob.upgrade().is_some_and(|b| {
                 let buf = b.borrow();
-                (buf.content_edits, buf.line_breaks.in_uses) == (self.edits, self.blob_uses)
+                let edits = buf.line_breaks.edits_but_opens(buf.content_edits);
+                (edits, buf.line_breaks.in_uses) == (self.edits, self.blob_uses)
             });
             return if kept { Since::CreatedAgain } else { Since::Lost };
         };
-        match now {
-            Some(now) if now.blob.ptr_eq(&self.blob) && now.edits == self.edits => {
-                if now.al_uses == self.al_uses {
-                    Since::Untouched
-                } else if moved && now.pos != self.pos && now.pos != 0 {
-                    Since::Positioned
-                } else {
-                    Since::Used
-                }
-            }
-            _ => Since::Rewritten,
+        let Some(now) = now.filter(|now| now.blob.ptr_eq(&self.blob)) else {
+            return Since::Replaced;
+        };
+        if now.edits != self.edits {
+            // A `CalcFields` loads the content again.
+            let written = now.blob.upgrade().is_some_and(|b| b.borrow().written);
+            return if written { Since::Rewritten } else { Since::Replaced };
+        }
+        if now.other_uses != self.other_uses {
+            Since::Shared
+        } else if now.al_uses != self.al_uses {
+            Since::Used
+        } else {
+            Since::Untouched
         }
     }
 
-    /// The bytes from the .NET position on, with the byte they start at; `None` when that position is not known. The position
-    /// itself moves with [`Lent::took`].
-    pub fn rest(&self, v: &mut Value) -> Result<Option<(usize, Vec<u8>)>, Signal> {
+    /// The bytes from the .NET position on, with the byte they start at. The position itself moves with [`Lent::took`].
+    pub fn rest(&self, v: &mut Value) -> Result<(usize, Vec<u8>), Signal> {
         if self.since(v) == Since::CreatedAgain {
             assume(Assumption::GZipReadContent);
-            let from = self.net.from(self.pos);
-            return Ok(self.blob.upgrade().zip(from).map(|(blob, from)| {
+            let from = self.net.or(self.pos);
+            let bytes = self.blob.upgrade().map(|blob| {
                 let mut buf = blob.borrow_mut();
                 buf.line_breaks.in_uses += 1;
-                (from, buf.visible().get(from..).unwrap_or_default().to_vec())
-            }));
+                buf.visible().get(from..).unwrap_or_default().to_vec()
+            });
+            return Ok((from, bytes.unwrap_or_default()));
         }
         // The read goes through `with_in` for its refusals and is no use by AL.
         let kept = in_state_of(v, |s| s.borrowed.clone()).flatten().unwrap_or_default();
         with_in(Some(v), |s| {
-            let from = kept.net.from(s.pos);
+            let from = kept.net.or(s.pos);
             s.borrowed = Some(kept);
-            Ok(from.map(|from| (from, s.with_data(|d| d.get(from..).unwrap_or_default().to_vec()))))
+            Ok((from, s.with_data(|d| d.get(from..).unwrap_or_default().to_vec())))
         })
     }
 
-    /// A .NET call read up to byte `to` (`None`: not known); the `GZipStream` sees the stream as it is now.
-    pub fn took(&mut self, v: &Value, to: Option<usize>) {
-        let net = to.map_or(NetPosition::Unknown, NetPosition::At);
+    /// A .NET call read up to byte `to`; the `GZipStream` sees the stream as it is now.
+    pub fn took(&mut self, v: &Value, to: usize) {
+        let net = NetPosition::At(to);
         if matches!(self.since(v), Since::CreatedAgain | Since::Lost) {
             self.net = net;
             if let Some(b) = self.blob.upgrade() {
@@ -196,11 +215,10 @@ impl Lent {
 }
 
 impl NetPosition {
-    fn from(self, al: usize) -> Option<usize> {
+    fn or(self, al: usize) -> usize {
         match self {
-            NetPosition::AtAl => Some(al),
-            NetPosition::At(at) => Some(at),
-            NetPosition::Unknown => None,
+            NetPosition::AtAl => al,
+            NetPosition::At(at) => at,
         }
     }
 }

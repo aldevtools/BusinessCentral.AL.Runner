@@ -33,10 +33,10 @@ fn marked() -> bool {
 }
 
 /// A .NET call that reads to the end.
-fn read_all(lent: &mut Lent, v: &mut Value) -> Option<Vec<u8>> {
-    let (from, rest) = lent.rest(v).expect("served")?;
-    lent.took(v, Some(from + rest.len()));
-    Some(rest)
+fn read_all(lent: &mut Lent, v: &mut Value) -> Vec<u8> {
+    let (from, rest) = lent.rest(v).expect("served");
+    lent.took(v, from + rest.len());
+    rest
 }
 
 #[test]
@@ -45,13 +45,13 @@ fn only_a_later_use_is_marked() {
     let b = blob(b"abc");
     let mut v = on(&b);
     let mut lent = open(&v).expect("a Blob");
-    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
+    assert_eq!(read_all(&mut lent, &mut v), b"abc".to_vec());
     assert_eq!(lent.since(&v), Since::Untouched);
     assert!(!marked(), "a first read is main's");
     al_uses(&mut v);
     assert!(marked(), "AL finds its position where it was");
     assert_eq!(lent.since(&v), Since::Used);
-    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
+    assert_eq!(read_all(&mut lent, &mut v), b"abc".to_vec());
     clear_hits();
 }
 
@@ -80,13 +80,14 @@ fn two_readers_share_the_position_until_one_is_opened() {
     let b = blob(b"abc");
     let mut v = on(&b);
     let (mut one, mut two) = (open(&v).expect("a Blob"), open(&v).expect("a Blob"));
-    assert_eq!(read_all(&mut one, &mut v), Some(b"abc".to_vec()));
-    assert_eq!(read_all(&mut two, &mut v), Some(Vec::new()));
+    assert_eq!(read_all(&mut one, &mut v), b"abc".to_vec());
+    assert_eq!(read_all(&mut two, &mut v), Vec::<u8>::new());
     assert_eq!(one.since(&v), Since::Untouched);
     let mut three = open(&v).expect("a Blob");
-    assert_eq!(read_all(&mut three, &mut v), Some(b"abc".to_vec()));
-    three.took(&v, None);
-    assert_eq!(read_all(&mut one, &mut v), None);
+    assert_eq!(read_all(&mut three, &mut v), b"abc".to_vec());
+    // One that raised after its first bytes.
+    three.took(&v, 2);
+    assert_eq!(read_all(&mut one, &mut v), b"c".to_vec());
     clear_hits();
 }
 
@@ -101,14 +102,22 @@ fn a_stream_created_again_leaves_the_reader_its_own() {
     };
     replace(&other);
     assert_eq!(lent.since(&v), Since::CreatedAgain);
-    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
-    assert_eq!(read_all(&mut lent, &mut v), Some(Vec::new()));
+    assert_eq!(read_all(&mut lent, &mut v), b"abc".to_vec());
+    assert_eq!(read_all(&mut lent, &mut v), Vec::<u8>::new());
     // Another stream on its Blob is used, the Blob is written, the Blob is gone.
     al_uses(&mut on(&b));
     assert_eq!(lent.since(&v), Since::Lost);
     let v = on(&b);
     let lent = open(&v).expect("a Blob");
+    al_uses(&mut on(&b));
+    assert_eq!(lent.since(&v), Since::Shared);
+    // A CreateOutStream alone writes nothing.
+    b.borrow_mut().line_breaks.note_out_open(Encoding::default(), false);
     b.borrow_mut().content_edits += 1;
+    assert_eq!(lent.since(&v), Since::Shared);
+    b.borrow_mut().content_edits += 1;
+    assert_eq!(lent.since(&v), Since::Replaced, "loaded again");
+    crate::stream::write_bytes(&b, b"x");
     assert_eq!(lent.since(&v), Since::Rewritten);
     drop((v, b));
     assert_eq!(lent.since(&on(&other)), Since::Lost);
@@ -141,6 +150,9 @@ fn a_copy_leaves_the_position_of_a_blob_and_moves_the_one_of_a_file() {
         assert!(!marked());
         crate::stream::write_bytes(&b, b"y");
         assert_eq!(marked(), !file);
+        // A write that reaches the end leaves nothing in front.
+        crate::stream::write_bytes(&b, b"zzzzz");
+        assert!(!b.borrow().dotnet_ahead);
     }
     clear_hits();
 }

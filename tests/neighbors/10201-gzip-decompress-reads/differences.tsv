@@ -31,7 +31,6 @@ Neighbors GZip Read Tests::Read_FirstStreamAfterASecondRead	ASSUMED gzip-read-co
 Neighbors GZip Read Tests::Refused_ALPositionBetweenReads	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
 Neighbors GZip Read Tests::Refused_BlobWrittenBeforeRead	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
 Neighbors GZip Read Tests::Refused_ReadAfterAnotherGZipStreamWasMade	REFUSED a DotNet GZipStream on an InStream another GZipStream read part way
-Neighbors GZip Read Tests::Refused_CopyToOutStreamAfterPositionSet	REFUSED DotNet GZipStream.CopyTo(OutStream) after AL set InStream.Position
 Neighbors GZip Read Tests::Refused_TwoFaults	REFUSED DotNet GZipStream.Read with two faults in one call
 Neighbors GZip Read Tests::CopyToOutStream_AfterALReadToTheEnd	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToOutStream_ThenJsonWriteTo	ASSUMED gzip-read-content (corpus PR 2641)
@@ -39,3 +38,10 @@ Neighbors GZip Read Tests::CopyToOutStream_ThenCopyStreamFromDotNet	ASSUMED gzip
 Neighbors GZip Read Tests::CopyToOutStream_ThenCopyStreamToDotNet	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToOutStream_ThenXmlReadFrom	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Refused_OutStreamToDotNetAfterCopyTo	REFUSED DotNet System.IO.MemoryStream.CopyTo: an OutStream of a Blob whose bytes a DotNet call wrote over, handed to .NET
+Neighbors GZip Read Tests::CopyToOutStream_AfterPositionSet	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterPositionSetAndEos	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterTheBlobWasWritten	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_SecondStreamAfterTheFirstRaised	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Refused_CopyToOutStream_AnotherInStreamUsed	REFUSED DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used
+Neighbors GZip Read Tests::Refused_CopyToOutStream_CreatedAgainAndBlobUsed	REFUSED DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used
+Neighbors GZip Read Tests::Refused_OutStreamIntoDotNetStreamAfterCopyTo	REFUSED an OutStream whose position is not the end of its Blob given to a DotNet Stream

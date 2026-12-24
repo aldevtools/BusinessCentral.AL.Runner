@@ -43,17 +43,11 @@ const READ_BUFFER: usize = 8192;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Copied {
     pub(super) runs: Vec<Vec<u8>>,
-    /// The last call raised InvalidData.
-    pub(super) raised: bool,
-}
-
-/// What a `GZipStream` decoded before it ended or raised.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Decoded {
-    /// The output of every `Inflate` call that did not raise, in order.
-    pub(super) bytes: Vec<u8>,
     /// The last call raised InvalidData (zlib's `Z_DATA_ERROR`).
     pub(super) raised: bool,
+    /// How many bytes of the wrapped stream were read: whole buffers up to the one that raised (corpus PR 2641,
+    /// GZipDotNet_CopyToOutStream_AfterAnotherRaisedPartWay).
+    pub(super) taken: usize,
 }
 
 /// The error of `GZipStream.CopyTo` over data zlib rejects (corpus:"PZ Gzip Probe"/GZip_Decompress_InvalidInput, corpus:"LT P170 GZip Edges"/P170_GZip_ShortStreams, corpus:"LT P170 GZip Edges"/P170_GZip_ValidHeaderThenGarbage,
@@ -149,15 +143,6 @@ fn plain_header(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER_LEN && bytes[..4] == [0x1f, 0x8b, 8, 0]
 }
 
-impl From<Decoded> for Copied {
-    fn from(d: Decoded) -> Self {
-        Copied {
-            runs: vec![d.bytes],
-            raised: d.raised,
-        }
-    }
-}
-
 /// What covers a raise.
 enum Cover {
     /// A cell of the pinned corpus.
@@ -191,12 +176,9 @@ const UNMEASURED: &str = "GZipStream decompression of a stream shape no corpus c
 
 /// `GZipStream.CopyTo` with a buffer of `buffer` bytes (what `ArrayPool<byte>.Shared.Rent` gave for the size asked); main's
 /// answer at a header no cell measures.
-pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
+pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Copied, Signal> {
     match run(&mut Inflater::new(), stream, 0, buffer)? {
-        Run::Served(copied) => Ok(Decoded {
-            bytes: copied.runs.concat(),
-            raised: copied.raised,
-        }),
+        Run::Served(copied) => Ok(copied),
         Run::UnmeasuredHeader { start, kept } => mains_answer(stream, buffer, start, kept),
     }
 }
@@ -204,11 +186,12 @@ pub(super) fn copy_to(stream: &[u8], buffer: usize) -> Result<Decoded, Signal> {
 /// Main's answer at a header error of a kind no cell measures, in the member at `start`: main left bytes after a member
 /// alone when there were fewer than a header's 10, and decoded a member of method 8 whatever its header CRC. So the
 /// stream decodes as one with that header repaired; main refused every raise there.
-fn mains_answer(stream: &[u8], buffer: usize, start: usize, kept: Vec<u8>) -> Result<Decoded, Signal> {
+fn mains_answer(stream: &[u8], buffer: usize, start: usize, kept: Vec<u8>) -> Result<Copied, Signal> {
     if start > 0 && stream.len() - start < HEADER_LEN {
-        return Ok(Decoded {
-            bytes: kept,
+        return Ok(Copied {
+            runs: vec![kept],
             raised: false,
+            taken: stream.len(),
         });
     }
     let Some(repaired) = repaired_header(stream, start) else {
@@ -250,7 +233,11 @@ fn run(inf: &mut Inflater, stream: &[u8], mut next: usize, buffer: usize) -> Res
                 Ok(_) => {}
                 Err(DataError(_)) => {
                     return match raise_cover(inf, stream, stream.len() <= buffer) {
-                        Cover::Pinned => Ok(Run::Served(Copied { runs, raised: true })),
+                        Cover::Pinned => Ok(Run::Served(Copied {
+                            runs,
+                            raised: true,
+                            taken: next,
+                        })),
                         Cover::UnmeasuredHeader => Ok(Run::UnmeasuredHeader {
                             start: inf.member_start,
                             kept: runs.concat(),
@@ -270,7 +257,11 @@ fn run(inf: &mut Inflater, stream: &[u8], mut next: usize, buffer: usize) -> Res
     if short_stream_unmeasured(stream) {
         return unsupported(UNMEASURED);
     }
-    Ok(Run::Served(Copied { runs, raised: false }))
+    Ok(Run::Served(Copied {
+        runs,
+        raised: false,
+        taken: next,
+    }))
 }
 
 /// What one `GZipStream.Read` does.
@@ -297,10 +288,7 @@ enum State {
     Open,
     /// A Read or a `CopyTo` raised: zlib stays in its error state, so every later call raises and gives nothing (corpus PR 2641,
     /// GZipDotNet_CallsAfterARaisedRead, GZipDotNet_CallsAfterARaisedCopyToOutStream, GZipDotNet_CallsAfterARaisedCopyToMemory).
-    /// `part_way`: a `CopyTo` raised before its last chunk, and how many it read is not tracked.
-    Raised {
-        part_way: bool,
-    },
+    Raised,
     /// A `CopyTo` ended: a later call gives nothing (corpus PR 2641, GZipDotNet_SecondCallAfterCopyTo).
     Copied,
 }
@@ -315,25 +303,21 @@ impl Reader {
         }
     }
 
-    /// The reader after [`copy_to`] ran over the whole stream.
-    pub(super) fn ended(raised: bool, part_way: bool) -> Self {
+    /// The reader after [`copy_to`] ran.
+    pub(super) fn ended(raised: bool) -> Self {
         Reader {
-            state: if raised {
-                State::Raised { part_way }
-            } else {
-                State::Copied
-            },
+            state: if raised { State::Raised } else { State::Copied },
             ..Reader::new(Vec::new())
         }
     }
 
     pub(super) fn raised(&self) -> bool {
-        matches!(self.state, State::Raised { .. })
+        self.state == State::Raised
     }
 
-    /// How many bytes of the wrapped stream it read; `None` when that is not known.
-    pub(super) fn taken(&self) -> Option<usize> {
-        (self.state != State::Raised { part_way: true }).then_some(self.next)
+    /// How many bytes of the wrapped stream it read.
+    pub(super) fn taken(&self) -> usize {
+        self.next
     }
 
     /// Whether every byte of the wrapped stream was read.
@@ -381,7 +365,7 @@ impl Reader {
         if !read_raise_measured(&self.inf, &self.stream) {
             return unsupported(UNMEASURED);
         }
-        self.state = State::Raised { part_way: false };
+        self.state = State::Raised;
         Ok(ReadAnswer::Raised(lost))
     }
 
@@ -391,18 +375,13 @@ impl Reader {
             return Ok(Copied {
                 runs: Vec::new(),
                 raised: self.raised(),
+                taken: self.next,
             });
         }
-        let next = std::mem::replace(&mut self.next, self.stream.len());
-        match run(&mut self.inf, &self.stream, next, buffer)? {
+        match run(&mut self.inf, &self.stream, self.next, buffer)? {
             Run::Served(copied) => {
-                self.state = if copied.raised {
-                    State::Raised {
-                        part_way: self.stream.len() - next > buffer,
-                    }
-                } else {
-                    State::Copied
-                };
+                self.next = copied.taken;
+                self.state = if copied.raised { State::Raised } else { State::Copied };
                 Ok(copied)
             }
             Run::UnmeasuredHeader { .. } => unsupported(UNMEASURED),

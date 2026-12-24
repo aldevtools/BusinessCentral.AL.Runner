@@ -3,14 +3,14 @@
 //! and the `MemoryStream` are objects of the .NET host.
 //!
 //! What corpus:"GZip DotNet Bad Trailer" does not pin runs through the assumption `gzip-read-content` (corpus PR 2641, which
-//! adds 31 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
+//! adds 36 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
 //! end, a raise or `Dispose`, a compressing stream, the target's position, and where .NET and AL stand in the wrapped `InStream`
 //! (`stream_borrowed`).
 //!
 //! Refused, because no cell measures it: AL used the `InStream` between two Reads or before the first one, or wrote the Blob between
 //! two calls; an `InStream` that reads no Blob or a `File`; two faults in one call; an array other than `Byte[]`; a target other than
-//! a writable `MemoryStream`. `CopyTo(OutStream)` as the first call on such an `InStream`, or after AL wrote the Blob, keeps main's
-//! answer.
+//! a writable `MemoryStream`. `CopyTo(OutStream)` over such an `InStream` keeps main's answer, and refuses
+//! after another `InStream` on its Blob was used, where BC reads on from that one's position.
 //!
 //! Entry points: `read`, `copy_to_memory`, `copy_to_out`, `opened`.
 
@@ -77,13 +77,11 @@ fn reading<T>(this: &DotNetObject, f: impl FnOnce(&mut Reader) -> Result<T, Sign
             return unsupported(USED);
         }
         if !p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
-            let Some((from, rest)) = lent.rest(source)? else {
-                return unsupported(NOT_KNOWN);
-            };
+            let (from, rest) = lent.rest(source)?;
             match &p.reader {
                 None => p.reader = Some((Reader::new(rest), from)),
                 // Another GZipStream moved the stream. One that has nothing left to read does not see it.
-                Some((r, base)) if r.taken().map(|n| base + n) != Some(from) && !(r.took_all() && rest.is_empty()) => {
+                Some((r, base)) if base + r.taken() != from && !(r.took_all() && rest.is_empty()) => {
                     return unsupported(NOT_KNOWN);
                 }
                 Some(_) => {}
@@ -91,7 +89,7 @@ fn reading<T>(this: &DotNetObject, f: impl FnOnce(&mut Reader) -> Result<T, Sign
         }
         let (reader, base) = p.reader.as_mut().expect("made above");
         let done = f(reader);
-        lent.took(source, reader.taken().map(|n| *base + n));
+        lent.took(source, *base + reader.taken());
         done
     })
 }
@@ -114,40 +112,38 @@ pub(super) fn copy_to_out(this: &DotNetObject, buffer: usize) -> Result<Copied, 
 /// `CopyTo(OutStream)` while no other call read from the `GZipStream`.
 fn copy_whole(p: &mut Progress, source: &mut Value, buffer: usize) -> Result<Copied, Signal> {
     let Some(lent) = &mut p.lent else {
-        return Ok(gzip_inflate::copy_to(&drain_in(source)?, buffer)?.into());
+        return gzip_inflate::copy_to(&drain_in(source)?, buffer);
     };
     let (since, again) = (lent.since(source), p.copied_out);
-    if again || matches!(since, Since::Used | Since::CreatedAgain) {
+    if again || matches!(since, Since::Used | Since::Rewritten | Since::CreatedAgain) {
         assume(Assumption::GZipReadContent);
     }
-    match since {
-        Since::Rewritten if again => return unsupported(USED),
-        Since::Lost => return unsupported(USED),
-        _ if p.reader.as_ref().is_some_and(|(r, _)| r.raised()) => {
-            return Ok(Copied {
-                runs: Vec::new(),
-                raised: true,
-            });
-        }
-        // Position := 8 gives the whole text (corpus PR 2641, GZipDotNet_CopyToOutStream_AfterALUsedTheInStream); what another
-        // position or another use after it gives is not measured.
-        Since::Positioned => return unsupported("DotNet GZipStream.CopyTo(OutStream) after AL set InStream.Position"),
-        _ => {}
-    }
-    let Some((from, rest)) = lent.rest(source)? else {
-        return unsupported(NOT_KNOWN);
+    let nothing = |raised| Copied {
+        raised,
+        ..Copied::default()
     };
-    let copied: Copied = if again && !gzip_inflate::starts_member(&rest) {
+    if p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
+        return Ok(nothing(true));
+    }
+    // BC reads on from where the other stream left the Blob (corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob);
+    // main reads the stream now in the variable, from AL's position.
+    if matches!(since, Since::Shared | Since::Lost) {
+        return unsupported(
+            "DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used (BC reads on from that one's position)",
+        );
+    }
+    let (from, rest) = lent.rest(source)?;
+    // A write leaves nothing to read (GZipDotNet_CopyToOutStream_BlobWrittenBetween).
+    let copied = if since == Since::Rewritten || again && !gzip_inflate::starts_member(&rest) {
         Copied {
-            runs: Vec::new(),
-            raised: false,
+            taken: rest.len(),
+            ..nothing(false)
         }
     } else {
-        gzip_inflate::copy_to(&rest, buffer)?.into()
+        gzip_inflate::copy_to(&rest, buffer)?
     };
-    let part_way = copied.raised && rest.len() > buffer;
-    lent.took(source, (!part_way).then_some(from + rest.len()));
-    p.reader = Some((Reader::ended(copied.raised, part_way), from + rest.len()));
+    lent.took(source, from + copied.taken);
+    p.reader = Some((Reader::ended(copied.raised), from + copied.taken));
     p.copied_out = true;
     Ok(copied)
 }
