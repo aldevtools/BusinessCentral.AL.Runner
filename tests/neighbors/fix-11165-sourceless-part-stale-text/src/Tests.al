@@ -673,7 +673,7 @@ codeunit 79940 "NSS Tests"
     end;
 
     [Test]
-    procedure Served_Document_FieldHiddenByMove()
+    procedure Served_Document_FieldVariableTurnsFalse()
     var
         Row: Record "NSS Row";
         Host: TestPage "NSS Doc Hides Field";
@@ -683,5 +683,18 @@ codeunit 79940 "NSS Tests"
         Row.Get(2);
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R1');
+    end;
+
+    [Test]
+    procedure Main_Document_InnerGroupHiddenByMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Hides Inner Group";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R2');
     end;
 }

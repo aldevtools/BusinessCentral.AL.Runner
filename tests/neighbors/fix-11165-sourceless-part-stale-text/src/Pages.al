@@ -971,3 +971,54 @@ page 79966 "NSS Doc Hides Field"
         CurrPage.Msg.Page.SetShown(Rec.Note, Rec."No." = 1);
     end;
 }
+
+page 79967 "NSS Hiding Group Part"
+{
+    PageType = CardPart;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            group(Around)
+            {
+                Visible = ShowGroup;
+                field(Shown; Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        Shown: Text;
+        ShowGroup: Boolean;
+
+    procedure SetShown(Value: Text; Show: Boolean)
+    begin
+        Shown := Value;
+        ShowGroup := Show;
+    end;
+}
+
+page 79968 "NSS Doc Hides Inner Group"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Msg; "NSS Hiding Group Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note, Rec."No." = 1);
+    end;
+}

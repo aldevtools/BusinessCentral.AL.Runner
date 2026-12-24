@@ -20,4 +20,4 @@ NSS Tests::Served_Document_OptionVariable	ASSUMED sourceless-part-text-kept-at-h
 NSS Tests::Served_Document_ArrayElement	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
 NSS Tests::Served_Document_DateVariable	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
 NSS Tests::Served_Document_WriteWithGlobalSubscriberOff	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
-NSS Tests::Served_Document_FieldHiddenByMove	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)
+NSS Tests::Served_Document_FieldVariableTurnsFalse	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2667)

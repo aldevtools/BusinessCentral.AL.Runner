@@ -382,7 +382,8 @@ impl Session {
     }
 
     /// Whether a part with a `Visible` variable is still shown: one a move hid is measured by no cell. A field inside the
-    /// part keeps its old value when its own variable turns false (`VarTypes_GoToRecord_ThenAction_PartLagsRowUntilAction`).
+    /// part keeps its old value when its own variable turns false on a move; its control reads `Visible` = No from the open
+    /// on (`VarTypes_GoToRecord_ThenAction_PartLagsRowUntilAction`).
     fn part_still_shown(&self, part: &St) -> bool {
         let Some((host, control)) = part.borrow().host.clone() else {
             return false;
@@ -395,11 +396,16 @@ impl Session {
         c.prop("visible").is_none_or(|v| self.variable_is_true(&host, c, v))
     }
 
-    /// Whether property `v` of control `c` reads one global that holds true. Read without running the routine, so no other
-    /// expression is measured.
+    /// Whether property `v` of control `c` reads one global that holds true.
     fn variable_is_true(&self, st: &St, c: &ir::Control, v: &ir::PropVal) -> bool {
+        matches!(self.variable_value(st, c, v), Some(Value::Boolean(true)))
+    }
+
+    /// The value of the one global property `v` of control `c` reads; `None` for any other expression. Read without running
+    /// the routine.
+    fn variable_value(&self, st: &St, c: &ir::Control, v: &ir::PropVal) -> Option<Value> {
         let (owner, routine) = match v {
-            ir::PropVal::Lit(_) => return false,
+            ir::PropVal::Lit(_) => return None,
             ir::PropVal::Routine(r) => (c.owner, *r),
             ir::PropVal::Ext(e, r) => (Some(*e), *r),
         };
@@ -407,10 +413,10 @@ impl Session {
         let object = owner.unwrap_or(st.borrow().object as usize);
         let body = &engine.program.objects[object].routines[routine].body;
         let [ir::Stmt::Exit(Some(ir::Expr::Load(ir::Place::Global(slot))))] = body.as_slice() else {
-            return false;
+            return None;
         };
         let inst = self.owner_instance(st, owner);
-        matches!(inst.borrow().globals.get(*slot), Some(Value::Boolean(true)))
+        inst.borrow().globals.get(*slot).cloned()
     }
 
     /// The page variables of measured types `part`'s controls show, outside a repeater, by control.
@@ -418,10 +424,14 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, part);
         (0..page.controls.len())
-            // A cuegroup shows its value by its own rule (`cue_value_shown`), measured by no cell.
+            // A cuegroup shows its value by its own rule (`cue_value_shown`); a group with a `Visible` around the
+            // control, and a `Visible` that is no variable, are measured by no cell.
             .filter(|&i| {
+                let c = &page.controls[i];
                 !self.in_repeater(part, i)
-                    && !ancestors(page, &page.controls[i]).any(|g| g.kind == ir::ControlKind::CueGroup)
+                    && !ancestors(page, c).any(|g| g.kind == ir::ControlKind::CueGroup || g.prop("visible").is_some())
+                    && c.prop("visible")
+                        .is_none_or(|v| self.variable_value(part, c, v).is_some())
             })
             .filter_map(|i| {
                 let (slot, owner, element) = Self::control_var(page, i)?;
