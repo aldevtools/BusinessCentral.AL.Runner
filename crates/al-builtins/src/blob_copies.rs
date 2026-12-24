@@ -5,6 +5,7 @@ use crate::assumptions::{Assumption, assume};
 use crate::record_fields::Fields;
 use crate::stream::{BlobBuf, BlobCell, BlobRef, new_blob};
 use crate::value::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -15,6 +16,23 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub struct SharedBefore {
     writes: Arc<AtomicU32>,
     seen: u32,
+}
+
+/// The buffers of one session copied for another (the login image and each session made from it): linked buffers stay linked
+/// to each other, with a counter of their own, so a write in one session flags no look in another.
+#[derive(Default)]
+pub struct SessionCopies(HashMap<*const AtomicU32, Arc<AtomicU32>>);
+
+impl SessionCopies {
+    pub fn copy(&mut self, b: &BlobBuf) -> BlobBuf {
+        let mut own = b.clone();
+        if let Some(s) = &mut own.shared_before {
+            let count = s.writes.load(Ordering::Relaxed);
+            let writes = self.0.entry(Arc::as_ptr(&s.writes));
+            s.writes = writes.or_insert_with(|| Arc::new(count.into())).clone();
+        }
+        own
+    }
 }
 
 impl BlobBuf {

@@ -582,6 +582,43 @@ fn a_blob_two_fields_share_stays_one_buffer() {
     );
 }
 
+/// The globals V1 and V2 of the keeper, two Blobs.
+fn blobs(s: &mut Session, keeper: usize) -> (al_builtins::stream::BlobRef, al_builtins::stream::BlobRef) {
+    let (Value::Blob(a), Value::Blob(b)) = (get(s, keeper, "V1"), get(s, keeper, "V2")) else {
+        panic!("globals hold blobs")
+    };
+    (a, b)
+}
+
+/// V2 has its own copy of V1's content, so a write into one flags the next look at the other (`blob_copies::own_content`):
+/// inside one session, not across the original and its twins.
+#[test]
+fn a_write_into_a_blob_flags_only_the_copies_of_its_own_session() {
+    use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+    let written = |b: &al_builtins::stream::BlobRef| b.borrow_mut().content_written();
+    let looks = |s: &mut Session, keeper: usize| {
+        clear_hits();
+        let (a, b) = blobs(s, keeper);
+        let _ = (a.borrow().bytes.len(), b.borrow().bytes.len());
+        take_hits()
+    };
+    let mut f = fx();
+    let blob = al_builtins::stream::new_blob();
+    f.set("V2", Value::Blob(al_builtins::stream::own_content(&blob)));
+    f.set("V1", Value::Blob(blob));
+    let image = image(&mut f.session);
+    written(&blobs(&mut f.session, f.keeper).0);
+    let (mut first, mut second) = (thaw(&f.session, &image), thaw(&f.session, &image));
+    assert_eq!(looks(&mut first, f.keeper), [], "after a write in the original");
+    written(&blobs(&mut first, f.keeper).0);
+    assert_eq!(looks(&mut second, f.keeper), [], "after a write in the other twin");
+    assert_eq!(
+        looks(&mut first, f.keeper),
+        [Assumption::BlobCompareRecordStates],
+        "after its own write"
+    );
+}
+
 fn media_object() -> al_builtins::media::MediaObject {
     al_builtins::media::MediaObject {
         bytes: vec![1, 2, 3],

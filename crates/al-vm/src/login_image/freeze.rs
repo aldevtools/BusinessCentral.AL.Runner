@@ -80,6 +80,7 @@ pub(crate) struct Walker<'a> {
     found: Vec<usize>,
     paths: Vec<String>,
     todo: Vec<NodeId>,
+    blobs: al_builtins::stream::SessionCopies,
     /// The instances `singletons` holds, by object index, and the live bindings, as nodes.
     pub(crate) singletons: Vec<(usize, NodeId)>,
     pub(crate) bindings: Vec<NodeId>,
@@ -99,6 +100,7 @@ impl<'a> Walker<'a> {
             found: Vec::new(),
             paths: Vec::new(),
             todo: Vec::new(),
+            blobs: Default::default(),
             singletons: Vec::new(),
             bindings: Vec::new(),
             temp_blob_fields: Vec::new(),
@@ -228,7 +230,7 @@ impl<'a> Walker<'a> {
                 let lv = borrowed(cell.try_borrow(), &path, "library value")?;
                 Ok(Node::Library(kind.clone(), self.library(&kind, &cell, &lv, &path)?))
             }
-            Holder::Blob(b) => Ok(Node::Blob(b.borrow().clone())),
+            Holder::Blob(b) => Ok(Node::Blob(self.blobs.copy(&b.borrow()))),
             Holder::TempTable(t) => {
                 let t = t.clone();
                 self.temp_table(&t, &path).map(Node::TempTable)
