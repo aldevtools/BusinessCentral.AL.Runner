@@ -630,9 +630,11 @@ fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> 
     if buf.write_pos == buf.bytes.len() && buf.render_pending.as_deref() == Some(UNLOADED_WRITE) {
         buf.render_pending = None;
     }
-    if buf.write_pos == buf.bytes.len() {
+    let end = buf.write_pos;
+    if end == buf.bytes.len() {
         buf.dotnet_ahead = false;
     }
+    crate::stream_borrowed::put_at(&mut buf, end);
     (appended, buf.write_pos)
 }
 
@@ -1769,7 +1771,11 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
-            f(s)
+            let done = f(s)?;
+            if !unknown_ok {
+                crate::stream_borrowed::left_in(s);
+            }
+            Ok(done)
         }
         _ => unsupported("use of an InStream that was never created"),
     }
@@ -1832,6 +1838,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
     let at = s.pos >= len;
     if InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, at, byte) {
+        if let Some(buf) = &mut live {
+            crate::stream_borrowed::left(buf, s.pos);
+        }
         return Some(Ok(None));
     }
     // The read.
@@ -1852,6 +1861,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         _ => buf[..width].copy_from_slice(got),
     }
     s.pos += width;
+    if let Some(b) = &mut live {
+        crate::stream_borrowed::left(b, s.pos);
+    }
     Some(Ok(Some(buf)))
 }
 
@@ -1925,9 +1937,12 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
     crate::stream_cleared::reset_uncreated(r.as_deref(), c.ret_used())?;
     with_in_unknown_ok(r, |s| {
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
-        s.pos = 0;
+        let old = std::mem::take(&mut s.pos);
         s.past_call_stack_mark = false;
         s.moved_by_call();
+        if let Some(b) = s.live_blob() {
+            crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
+        }
         Ok(Value::Boolean(true))
     })
 }
@@ -1988,7 +2003,9 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
             let old = std::mem::replace(&mut s.pos, (p - 1) as usize);
             s.past_call_stack_mark = false;
             s.moved_by_call();
-            crate::stream_borrowed::positioned(s, old);
+            if let Some(b) = s.live_blob() {
+                crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
+            }
             Ok(Value::Null)
         });
     }

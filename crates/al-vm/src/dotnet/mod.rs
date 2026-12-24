@@ -1420,6 +1420,7 @@ impl Session {
                 stream_failure(&clr_type, session.stream_write(handle, &bytes))?;
                 if let LibraryValue::InStream(st) = &mut *h.borrow_mut() {
                     st.pos = st.len();
+                    al_builtins::stream_borrowed::left_in(st);
                 }
                 self.close_temporary_entry_stream(out)
             }

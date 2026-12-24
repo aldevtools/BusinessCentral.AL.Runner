@@ -337,7 +337,9 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
             crate::stream_live_view::follow_for_read(s)?;
             // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
             // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
-            if s.view.moved() { Ok(s.rest()) } else { Ok(s.drain()) }
+            let bytes = if s.view.moved() { s.rest() } else { s.drain() };
+            crate::stream_borrowed::left_in(s);
+            Ok(bytes)
         }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }

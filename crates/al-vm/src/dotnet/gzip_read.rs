@@ -3,14 +3,14 @@
 //! and the `MemoryStream` are objects of the .NET host.
 //!
 //! What corpus:"GZip DotNet Bad Trailer" does not pin runs through the assumption `gzip-read-content` (corpus PR 2641, which
-//! adds 36 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
+//! adds 43 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
 //! end, a raise or `Dispose`, a compressing stream, the target's position, and where .NET and AL stand in the wrapped `InStream`
 //! (`stream_borrowed`).
 //!
-//! Refused, because no cell measures it: AL used the `InStream` between two Reads or before the first one, or wrote the Blob between
-//! two calls; an `InStream` that reads no Blob or a `File`; two faults in one call; an array other than `Byte[]`; a target other than
-//! a writable `MemoryStream`. `CopyTo(OutStream)` over such an `InStream` keeps main's answer, and refuses
-//! after another `InStream` on its Blob was used, where BC reads on from that one's position.
+//! Refused, because no cell measures it: AL used the `InStream` between two Reads or before the first one, or changed the Blob between
+//! two of its calls; an `InStream` that reads no Blob or a `File`; two faults in one call; an array other than `Byte[]`; a target other than
+//! a writable `MemoryStream`. `CopyTo(OutStream)` over such an `InStream` keeps main's answer; after a use or a write it goes on from
+//! the .NET position of the Blob.
 //!
 //! Entry points: `read`, `copy_to_memory`, `copy_to_out`, `opened`.
 
@@ -21,7 +21,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, raise, unsupported};
 use al_builtins::stream::drain_in;
-use al_builtins::stream_borrowed::{self, Lent, Since};
+use al_builtins::stream_borrowed::{self, Lent};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use al_host::dotnet::{DotNetFailure, DotNetHandle, DotNetReply, DotNetTarget, DotNetValue};
 use std::rc::Rc;
@@ -37,6 +37,9 @@ struct Progress {
     reader: Option<(Reader, usize)>,
     /// The first call was a `CopyTo(OutStream)`.
     copied_out: bool,
+    /// A call found bytes to read. Before that `CopyTo` starts as the first one does (GZipDotNet_CopyToOutStream_AUseThenBlobWritten
+    /// `byte before the write, eos after`).
+    fed: bool,
 }
 
 /// The progress of a `GZipStream` just made over `source`.
@@ -45,6 +48,7 @@ pub(super) fn opened(source: &Value) -> Box<dyn std::any::Any> {
         lent: stream_borrowed::open(source),
         reader: None,
         copied_out: false,
+        fed: false,
     })
 }
 
@@ -63,6 +67,7 @@ fn progress<T>(
 }
 
 const NOT_KNOWN: &str = "a DotNet GZipStream on an InStream another GZipStream read part way (not measured)";
+const NO_POSITION: &str = "DotNet GZipStream.CopyTo(OutStream) whose InStream variable holds another stream now and whose own Blob is gone or replaced (BC keeps reading its own)";
 const USED: &str = "a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made (what .NET reads then is not measured)";
 
 /// Runs `f` on the decoder of `this`, made at the first call over what the wrapped stream gives from its .NET position on.
@@ -73,11 +78,13 @@ fn reading<T>(this: &DotNetObject, f: impl FnOnce(&mut Reader) -> Result<T, Sign
                 "DotNet GZipStream.Read or CopyTo(MemoryStream) over an InStream that reads no Blob (not measured)",
             );
         };
-        if !matches!(lent.since(source), Since::Untouched | Since::CreatedAgain) {
+        if !lent.untouched(source) {
             return unsupported(USED);
         }
         if !p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
-            let (from, rest) = lent.rest(source)?;
+            let Some((from, rest)) = lent.rest(source)? else {
+                return unsupported(USED);
+            };
             match &p.reader {
                 None => p.reader = Some((Reader::new(rest), from)),
                 // Another GZipStream moved the stream. One that has nothing left to read does not see it.
@@ -114,30 +121,24 @@ fn copy_whole(p: &mut Progress, source: &mut Value, buffer: usize) -> Result<Cop
     let Some(lent) = &mut p.lent else {
         return gzip_inflate::copy_to(&drain_in(source)?, buffer);
     };
-    let (since, again) = (lent.since(source), p.copied_out);
-    if again || matches!(since, Since::Used | Since::Rewritten | Since::CreatedAgain) {
+    if p.copied_out || !lent.untouched(source) {
         assume(Assumption::GZipReadContent);
     }
-    let nothing = |raised| Copied {
-        raised,
-        ..Copied::default()
-    };
     if p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
-        return Ok(nothing(true));
+        return Ok(Copied {
+            raised: true,
+            ..Copied::default()
+        });
     }
-    // BC reads on from where the other stream left the Blob (corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob);
-    // main reads the stream now in the variable, from AL's position.
-    if matches!(since, Since::Shared | Since::Lost) {
-        return unsupported(
-            "DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used (BC reads on from that one's position)",
-        );
-    }
-    let (from, rest) = lent.rest(source)?;
-    // A write leaves nothing to read (GZipDotNet_CopyToOutStream_BlobWrittenBetween).
-    let copied = if since == Since::Rewritten || again && !gzip_inflate::starts_member(&rest) {
+    // Main reads the stream now in the variable, from AL's position (corpus PR 2641: BC does neither,
+    // GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob).
+    let Some((from, rest)) = lent.rest(source)? else {
+        return unsupported(NO_POSITION);
+    };
+    let copied = if p.fed && !gzip_inflate::starts_member(&rest) {
         Copied {
             taken: rest.len(),
-            ..nothing(false)
+            ..Copied::default()
         }
     } else {
         gzip_inflate::copy_to(&rest, buffer)?
@@ -145,6 +146,7 @@ fn copy_whole(p: &mut Progress, source: &mut Value, buffer: usize) -> Result<Cop
     lent.took(source, from + copied.taken);
     p.reader = Some((Reader::ended(copied.raised), from + copied.taken));
     p.copied_out = true;
+    p.fed |= !rest.is_empty();
     Ok(copied)
 }
 

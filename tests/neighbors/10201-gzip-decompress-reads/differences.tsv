@@ -42,6 +42,12 @@ Neighbors GZip Read Tests::CopyToOutStream_AfterPositionSet	ASSUMED gzip-read-co
 Neighbors GZip Read Tests::CopyToOutStream_AfterPositionSetAndEos	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToOutStream_AfterTheBlobWasWritten	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToOutStream_SecondStreamAfterTheFirstRaised	ASSUMED gzip-read-content (corpus PR 2641)
-Neighbors GZip Read Tests::Refused_CopyToOutStream_AnotherInStreamUsed	REFUSED DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used
-Neighbors GZip Read Tests::Refused_CopyToOutStream_CreatedAgainAndBlobUsed	REFUSED DotNet GZipStream.CopyTo(OutStream) after another InStream on its Blob was used
 Neighbors GZip Read Tests::Refused_OutStreamIntoDotNetStreamAfterCopyTo	REFUSED an OutStream whose position is not the end of its Blob given to a DotNet Stream
+Neighbors GZip Read Tests::CopyToOutStream_AnotherInStreamUsed	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AnotherInStreamThenTheFirst	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AnotherInStreamCopiedToDotNet	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_CreatedAgainAndBlobUsed	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterByteAndResetPosition	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterTheBlobWasWrittenAndEos	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterATextIntoTheBlob	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Refused_CopyToOutStream_CreatedAgainAndBlobGone	REFUSED DotNet GZipStream.CopyTo(OutStream) whose InStream variable holds another stream now and whose own Blob is gone

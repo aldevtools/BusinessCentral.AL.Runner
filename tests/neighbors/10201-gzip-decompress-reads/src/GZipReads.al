@@ -844,7 +844,7 @@ codeunit 78631 "Neighbors GZip Read Tests"
         OutS: OutStream;
     begin
         Fill(Z, 40);
-        Fill(Other, 12);
+        Fill(Other, 60);
         Open(Z, InS, G);
         Other.Data.CreateInStream(InS2);
         Z.Data.CreateOutStream(OutS);
@@ -872,6 +872,149 @@ codeunit 78631 "Neighbors GZip Read Tests"
         asserterror G.CopyTo(OutS);
         G2.CopyTo(OutS);
         Same(Format(Back.Data.HasValue()), Format(false));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AnotherInStreamUsed()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        InS2: InStream;
+        OutS: OutStream;
+        B: Byte;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Z.Data.CreateInStream(InS2);
+        InS2.Read(B);
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AnotherInStreamThenTheFirst()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        InS2: InStream;
+        OutS: OutStream;
+        B: Byte;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Z.Data.CreateInStream(InS2);
+        InS2.Read(B);
+        if InS.EOS then;
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(40));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AnotherInStreamCopiedToDotNet()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        M: DotNet NgzMemoryStream;
+        InS: InStream;
+        InS2: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Z.Data.CreateInStream(InS2);
+        M := M.MemoryStream();
+        CopyStream(M, InS2);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(Format(Back.Data.HasValue()), Format(false));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_CreatedAgainAndBlobUsed()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        Other: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+        B: Byte;
+    begin
+        Fill(Other, 7);
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        InS.Read(B);
+        Other.Data.CreateInStream(InS);
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterByteAndResetPosition()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+        B: Byte;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        InS.Read(B);
+        InS.ResetPosition();
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterTheBlobWasWrittenAndEos()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        Other: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        InS2: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Other, 60);
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Other.Data.CreateInStream(InS2);
+        Z.Data.CreateOutStream(OutS);
+        CopyStream(OutS, InS2);
+        if InS.EOS then;
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(60));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_AfterATextIntoTheBlob()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Z.Data.CreateOutStream(OutS);
+        OutS.WriteText('no');
+        Back.Data.CreateOutStream(OutS);
+        asserterror G.CopyTo(OutS);
+        Same(GetLastErrorCode(), 'DotNetInvoke:InvalidData');
     end;
 
     [Test]
@@ -926,49 +1069,6 @@ codeunit 78631 "Neighbors GZip Read Tests"
     end;
 
     [Test]
-    procedure Refused_CopyToOutStream_AnotherInStreamUsed()
-    var
-        Z: Record "Neighbors GZip Blob";
-        Back: Record "Neighbors GZip Blob";
-        G: DotNet NgzGZipStream;
-        InS: InStream;
-        InS2: InStream;
-        OutS: OutStream;
-        B: Byte;
-    // Main passes it; BC raises InvalidData, corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob `kept another stream after`.
-    begin
-        Fill(Z, 40);
-        Open(Z, InS, G);
-        Z.Data.CreateInStream(InS2);
-        InS2.Read(B);
-        Back.Data.CreateOutStream(OutS);
-        G.CopyTo(OutS);
-        Same(TextOf(Back), Pattern(40));
-    end;
-
-    [Test]
-    procedure Refused_CopyToOutStream_CreatedAgainAndBlobUsed()
-    var
-        Z: Record "Neighbors GZip Blob";
-        Back: Record "Neighbors GZip Blob";
-        Other: Record "Neighbors GZip Blob";
-        G: DotNet NgzGZipStream;
-        InS: InStream;
-        OutS: OutStream;
-        B: Byte;
-    // Main passes it; BC raises InvalidData, corpus PR 2641, GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob `other before`.
-    begin
-        Fill(Z, 40);
-        Fill(Other, 7);
-        Open(Z, InS, G);
-        InS.Read(B);
-        Other.Data.CreateInStream(InS);
-        Back.Data.CreateOutStream(OutS);
-        G.CopyTo(OutS);
-        Same(TextOf(Back), Pattern(7));
-    end;
-
-    [Test]
     procedure Refused_OutStreamToDotNetAfterCopyTo()
     var
         Z: Record "Neighbors GZip Blob";
@@ -1006,6 +1106,28 @@ codeunit 78631 "Neighbors GZip Read Tests"
         S := OutS;
         S.Write(Encoding.UTF8.GetBytes('XY'), 0, 2);
         Same(TextOf(Back), 'abcdefghijklXY');
+    end;
+
+    [Test]
+    procedure Refused_CopyToOutStream_CreatedAgainAndBlobGone()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        Other: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        InS: InStream;
+        OutS: OutStream;
+    // Main passes it: it reads the stream now in the variable. BC reads the one the GZipStream was made on, corpus PR 2641,
+    // GZipDotNet_CopyToOutStream_AnotherInStreamOnTheBlob `other after`.
+    begin
+        Fill(Other, 7);
+        Fill(Z, 40);
+        Open(Z, InS, G);
+        Other.Data.CreateInStream(InS);
+        Clear(Z);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(TextOf(Back), Pattern(7));
     end;
 
     [Test]
