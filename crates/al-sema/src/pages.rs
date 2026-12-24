@@ -122,6 +122,20 @@ fn request_page_control_routine(obj: &ast::Object, r: &ast::Routine) -> bool {
     })
 }
 
+/// The name of `names` (lower case) that `r`, a getter or setter made by [`expand`], reads or writes alone.
+pub(crate) fn bare_source_of(r: &ast::Routine, names: &std::collections::HashSet<String>) -> Option<String> {
+    if names.is_empty() || !r.name().starts_with("__source") {
+        return None;
+    }
+    let text = r.syntax().text().to_string().to_lowercase();
+    let text = text.trim_end().replace('"', "");
+    (names.iter())
+        .find(|n| {
+            text.ends_with(&format!("begin exit({n}); end;")) || text.ends_with(&format!("begin {n} := newvalue; end;"))
+        })
+        .cloned()
+}
+
 /// Name of the synthetic routine that returns a page's `DataCaptionExpression`.
 pub fn data_caption_routine() -> String {
     let name = synthetic_name("datacaption", 0);

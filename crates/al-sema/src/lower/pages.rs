@@ -1079,7 +1079,10 @@ impl Lowerer<'_> {
     /// control leaves a name that a source table field also has to the report's own names, as the control does.
     pub(super) fn request_page_var(&self, name: &str) -> Option<&usize> {
         let own_code = self.in_request_page;
-        (self.sees_request_page_vars && (own_code || !self.request_page_field_names.contains(name)))
+        (self.sees_request_page_vars
+            && (own_code
+                || !self.request_page_field_names.contains(name)
+                || self.field_getter.as_deref() == Some(name)))
             .then(|| self.request_page_globals.get(name))
             .flatten()
     }

@@ -208,6 +208,7 @@ pub(crate) fn make_lowerer<'a>(sh: &'a Shared<'a>, tl: &'a Local<'a>, seq: &'a S
         globals: Default::default(),
         request_page_globals: Default::default(),
         request_page_field_names: Default::default(),
+        field_getter: None,
         in_request_page: false,
         sees_request_page_vars: false,
         in_report_init_with_rec: None,
@@ -681,6 +682,7 @@ pub(crate) fn lower_object<'a>(
         lw.routine_idx = ri;
         let report = matches!(o.kind, ObjKind::Report | ObjKind::ReportExtension);
         (lw.in_request_page, lw.sees_request_page_vars) = crate::pages::request_page_scope(report, &obj, r);
+        lw.field_getter = crate::pages::bare_source_of(r, &lw.request_page_field_names);
         lw.in_report_init_with_rec = (o.kind == ObjKind::Report
             && table_of[oi].is_some()
             && r.is_trigger()
