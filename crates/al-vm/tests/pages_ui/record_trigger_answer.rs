@@ -817,11 +817,10 @@ fn unmeasured_neighbors_are_refused() {
         ("MMOneNoBranch", exit),
         ("MMArgAssign", exit),
         // round 3 of the review: an earlier call that ended another way than the measured one: a GoToKey that found no row, on
-        // the Cond card (B2, B3), the False card (B5) and the fixture page (A4), and a key SetValue that raised (F1)
+        // the Cond card (B2, B3), the False card (B5) and the fixture page (A4)
         ("CondGoToKeyMissClose", exit),
         ("CondGoToKeyMissNext", exit),
         ("FalseGoToKeyMissClose", named),
-        ("CondKeyFailedNew", exit),
         ("MMFixGoToKeyMiss", exit),
         // test code that writes a stored row between two calls (K5, A5)
         ("CondStoredRowChangedEdit", exit),
@@ -829,6 +828,14 @@ fn unmeasured_neighbors_are_refused() {
     ] {
         refused(proc, why);
     }
+    // BC holds an over-long key entry until the save, so `asserterror` finds no error around the SetValue. Measured on real
+    // BC 28.5 with this body in a standalone probe app: standalone-probe-11383-11439-expectations-dde1f7c43777, cell
+    // CondKeyFailedNew, "An error was expected inside an ASSERTERROR statement."
+    let r = run_in(SRC, "T", "CondKeyFailedNew");
+    assert!(
+        matches!(&r, Err(Signal::Error(e)) if e.message == "An error was expected inside an ASSERTERROR statement."),
+        "{r:?}"
+    );
 }
 
 /// A named return value that is never assigned keeps main's answer (no veto) and runs no assumption: not measured either way.
