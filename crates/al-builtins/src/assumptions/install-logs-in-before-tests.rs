@@ -5,7 +5,7 @@ InstallLogsInBeforeTests => {
     probe: "Corpus PR 2395, tests/al-language-install-session/IsInstallSessionTests.al InstallSession_LogSequence_EventsAndInstallCode, with the helper codeunit \"LT Session Identity\". The corpus bump that pins it deletes this entry.",
     awaiting: Awaiting {
         issues: &[11009],
-        cases: &[r#"corpus-pr2395:codeunit:"LT Session Identity""#],
+        cases: &[r#"corpus-pr2395:"LT Session Identity""#],
         since: "2026-12-24",
     },
 }
