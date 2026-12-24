@@ -571,7 +571,9 @@ What is built:
   the oracle's JUnit timestamp, so a start serves the sessions with the same start second; the others run their login.
 - **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" covers the
   cross-codeunit replays. It counts each later session of a key that should have a start and has none ("no kept start":
-  the caps dropped it, or the key's first session was kept from recording one). Passes run in parallel, so the check
+  the caps dropped it, or the key's first session was kept from recording one). A session that is no thaw target
+  (`Session::thaw_target_why`) runs its login under the replay too: it is counted as refused by the gate, not there (nightly
+  of 2026-12-24, BC 27: 209 sessions, "target: unmeasured"). Passes run in parallel, so the check
   holds a lock from noting a new key until its start is kept. A key whose session is not imaged is never replayed, so
   its sessions are not counted there. A first state is kept once per key and its rows, cells and state lines are shared with the other
   keys' (`login_replay/difference.rs` `Interned`): the check's memory stays at that of a run without it (see Evidence).
