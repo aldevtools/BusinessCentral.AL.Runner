@@ -2,7 +2,7 @@
 // Scope: in-scope
 // local object: the session's transaction type once a database call has started the transaction, and a write at a type that
 //   does not write
-// Fixtures used: shared Assert (60021); own table 97210 and test codeunit 97211
+// Fixtures used: shared Assert (60021), ALT Parent (60004), ALT Child (60005); own table 97210 and test codeunit 97211
 // Probe (al-runner issues 8707, 8708 and 8709; review of al-runner pull request 8607): what CurrentTransactionType(X) does once the transaction has started, by the
 //   type it has and the call that started it, and what a write does at a type that does not write. Each cell commits, sets
 //   the type before any database call (that takes effect), runs the call, then sets the type again or writes.
@@ -12,9 +12,17 @@
 //   * Snapshot, Browse and Report do not write: Insert, Modify, Delete, DeleteAll (also of no row) and ModifyAll raise
 //     DB:TransActionIsReadOnly, the type stays, and the row is unchanged (TxS16 to TxS30, TxS34). The error is trapped and
 //     rolled back, and a set after it takes effect (TxS31 to TxS33). A temporary record writes (TxS35).
+//   * The kind of the call does not matter (al-runner issue 9621, review of al-runner pull request 11440). After one write of any other
+//     kind (Modify, Delete, DeleteAll, ModifyAll, both also of no row, Rename, Truncate, an Insert after a Get or as a condition, a write
+//     through a RecordRef or in another company, IsolatedStorage.Set and Delete) a set has the effect it has after an Insert (TxS36 to
+//     TxS69). After one read of any other kind (Get, GetBySystemId, Find, FindLast, FindSet, Next, Count, CountApprox, IsEmpty,
+//     CalcFields, CalcSums, a RecordRef, another company, IsolatedStorage.Get) a set to the same type has no effect (TxS70 to TxS86).
+//   * Rename, Truncate, a DeleteAll and a ModifyAll of no row, a write through a RecordRef or in another company, IsolatedStorage.Set,
+//     LockTable and FindSet(true) raise DB:TransActionIsReadOnly at Snapshot, Browse and Report too (TxS87 to TxS101).
 //   Skipped: a set to another type after a read. Whether the read has started the transaction depends on whether the server
 //   answered it from its data cache: on one container the same read and set raised in one run and took effect in the next.
 //   Measured on a local BC 29.1 OnPrem w1 container (35/35 green, twice); BC 27.5, 28.5 and 29.0 are left to CI.
+//   TxS36 to TxS101 measured on a local BC 28.5 sandbox w1 container; BC 27.5 and 29.0 are left to CI.
 // BC versions: 27, 28, 29
 table 97210 "TxS Row"
 {
@@ -41,6 +49,9 @@ codeunit 97211 "TxS Set After Call"
         Assert: Codeunit Assert;
         CannotChangeTxt: Label 'The transaction type cannot be changed after a transaction has started.\\A transaction starts when the first database operation, such as FIND, NEXT, INSERT, DELETE, MODIFY, SUM, or COUNT, is run.\\The error occurred because the transaction type was changed from %1 to %2.', Locked = true;
         ReadOnlyTxt: Label 'Write operations in the database (INSERT, DELETE, and MODIFY) are not allowed for the selected transaction type.', Locked = true;
+        KindRow: Record "TxS Row";
+        OtherCompanyRow: Record "TxS Row";
+        KindRef: RecordRef;
 
     [Test]
     procedure TxS01_NoLocksWrite_SetUpdateNoLocks_NoEffect()
@@ -377,5 +388,644 @@ codeunit 97211 "TxS Set After Call"
     local procedure TrySet(NewType: TransactionType)
     begin
         CurrentTransactionType(NewType);
+    end;
+
+    [Test]
+    procedure TxS36_UpdateNoLocksModify_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'Modify');
+    end;
+
+    [Test]
+    procedure TxS37_UpdateModify_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'Modify');
+    end;
+
+    [Test]
+    procedure TxS38_UpdateNoLocksDelete_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'Delete');
+    end;
+
+    [Test]
+    procedure TxS39_UpdateDelete_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'Delete');
+    end;
+
+    [Test]
+    procedure TxS40_UpdateNoLocksDeleteAll_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'DeleteAll');
+    end;
+
+    [Test]
+    procedure TxS41_UpdateDeleteAll_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'DeleteAll');
+    end;
+
+    [Test]
+    procedure TxS42_UpdateNoLocksDeleteAllOfNoRow_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'DeleteAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS43_UpdateDeleteAllOfNoRow_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'DeleteAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS44_UpdateNoLocksModifyAll_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'ModifyAll');
+    end;
+
+    [Test]
+    procedure TxS45_UpdateModifyAll_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'ModifyAll');
+    end;
+
+    [Test]
+    procedure TxS46_UpdateNoLocksModifyAllOfNoRow_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'ModifyAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS47_UpdateModifyAllOfNoRow_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'ModifyAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS48_UpdateNoLocksRename_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'Rename');
+    end;
+
+    [Test]
+    procedure TxS49_UpdateRename_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'Rename');
+    end;
+
+    [Test]
+    procedure TxS50_UpdateNoLocksTruncate_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'Truncate');
+    end;
+
+    [Test]
+    procedure TxS51_UpdateTruncate_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'Truncate');
+    end;
+
+    [Test]
+    procedure TxS52_UpdateNoLocksGetThenInsert_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'GetInsert');
+    end;
+
+    [Test]
+    procedure TxS53_UpdateGetThenInsert_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'GetInsert');
+    end;
+
+    [Test]
+    procedure TxS54_UpdateNoLocksInsertAsCondition_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'InsertIf');
+    end;
+
+    [Test]
+    procedure TxS55_UpdateInsertAsCondition_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'InsertIf');
+    end;
+
+    [Test]
+    procedure TxS56_UpdateNoLocksRecordRefInsert_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'RefInsert');
+    end;
+
+    [Test]
+    procedure TxS57_UpdateRecordRefInsert_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'RefInsert');
+    end;
+
+    [Test]
+    procedure TxS58_UpdateNoLocksRecordRefModify_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'RefModify');
+    end;
+
+    [Test]
+    procedure TxS59_UpdateRecordRefModify_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'RefModify');
+    end;
+
+    [Test]
+    procedure TxS60_UpdateNoLocksRecordRefDelete_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'RefDelete');
+    end;
+
+    [Test]
+    procedure TxS61_UpdateRecordRefDelete_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'RefDelete');
+    end;
+
+    [Test]
+    procedure TxS62_UpdateNoLocksRecordRefDeleteAll_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'RefDeleteAll');
+    end;
+
+    [Test]
+    procedure TxS63_UpdateRecordRefDeleteAll_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'RefDeleteAll');
+    end;
+
+    [Test]
+    procedure TxS64_UpdateNoLocksOtherCompanyInsert_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'CompanyInsert');
+    end;
+
+    [Test]
+    procedure TxS65_UpdateOtherCompanyInsert_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'CompanyInsert');
+    end;
+
+    [Test]
+    procedure TxS66_UpdateNoLocksIsolatedStorageSet_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'StorageSet');
+    end;
+
+    [Test]
+    procedure TxS67_UpdateIsolatedStorageSet_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'StorageSet');
+    end;
+
+    [Test]
+    procedure TxS68_UpdateNoLocksIsolatedStorageDelete_SetEachType_OnlyUpdateAndSnapshotRaise()
+    begin
+        SetEachTypeAfterWrite(TransactionType::UpdateNoLocks, 'StorageDelete');
+    end;
+
+    [Test]
+    procedure TxS69_UpdateIsolatedStorageDelete_SetEachType_NoEffect()
+    begin
+        SetEachTypeAfterWrite(TransactionType::Update, 'StorageDelete');
+    end;
+
+    [Test]
+    procedure TxS70_EachTypeGet_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('Get');
+    end;
+
+    [Test]
+    procedure TxS71_EachTypeGetMissing_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('GetMissing');
+    end;
+
+    [Test]
+    procedure TxS72_EachTypeGetBySystemId_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('GetBySystemId');
+    end;
+
+    [Test]
+    procedure TxS73_EachTypeFind_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('Find');
+    end;
+
+    [Test]
+    procedure TxS74_EachTypeFindEquals_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('FindEquals');
+    end;
+
+    [Test]
+    procedure TxS75_EachTypeFindLast_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('FindLast');
+    end;
+
+    [Test]
+    procedure TxS76_EachTypeFindSet_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('FindSet');
+    end;
+
+    [Test]
+    procedure TxS77_EachTypeFindSetNext_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('FindSetNext');
+    end;
+
+    [Test]
+    procedure TxS78_EachTypeCount_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('Count');
+    end;
+
+    [Test]
+    procedure TxS79_EachTypeCountApprox_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('CountApprox');
+    end;
+
+    [Test]
+    procedure TxS80_EachTypeIsEmpty_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('IsEmpty');
+    end;
+
+    [Test]
+    procedure TxS81_EachTypeCalcFields_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('CalcFields');
+    end;
+
+    [Test]
+    procedure TxS82_EachTypeCalcSums_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('CalcSums');
+    end;
+
+    [Test]
+    procedure TxS83_EachTypeRecordRefFindFirst_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('RefFindFirst');
+    end;
+
+    [Test]
+    procedure TxS84_EachTypeRecordRefCount_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('RefCount');
+    end;
+
+    [Test]
+    procedure TxS85_EachTypeOtherCompanyFindFirst_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('CompanyFindFirst');
+    end;
+
+    [Test]
+    procedure TxS86_EachTypeIsolatedStorageGet_SetSameType_NoEffect()
+    begin
+        SetSameTypeAfterRead('StorageGet');
+    end;
+
+    [Test]
+    procedure TxS87_ReadOnlyTypes_DeleteAllOfNoRow_Raises()
+    begin
+        CallAtReadOnlyTypes('DeleteAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS88_ReadOnlyTypes_ModifyAllOfNoRow_Raises()
+    begin
+        CallAtReadOnlyTypes('ModifyAllNoRows');
+    end;
+
+    [Test]
+    procedure TxS89_ReadOnlyTypes_Rename_Raises()
+    begin
+        CallAtReadOnlyTypes('Rename');
+    end;
+
+    [Test]
+    procedure TxS90_ReadOnlyTypes_Truncate_Raises()
+    begin
+        CallAtReadOnlyTypes('Truncate');
+    end;
+
+    [Test]
+    procedure TxS91_ReadOnlyTypes_RecordRefInsert_Raises()
+    begin
+        CallAtReadOnlyTypes('RefInsert');
+    end;
+
+    [Test]
+    procedure TxS92_ReadOnlyTypes_RecordRefModify_Raises()
+    begin
+        CallAtReadOnlyTypes('RefModify');
+    end;
+
+    [Test]
+    procedure TxS93_ReadOnlyTypes_RecordRefDelete_Raises()
+    begin
+        CallAtReadOnlyTypes('RefDelete');
+    end;
+
+    [Test]
+    procedure TxS94_ReadOnlyTypes_OtherCompanyInsert_Raises()
+    begin
+        CallAtReadOnlyTypes('CompanyInsert');
+    end;
+
+    [Test]
+    procedure TxS95_ReadOnlyTypes_OtherCompanyModify_Raises()
+    begin
+        CallAtReadOnlyTypes('CompanyModify');
+    end;
+
+    [Test]
+    procedure TxS96_ReadOnlyTypes_OtherCompanyDelete_Raises()
+    begin
+        CallAtReadOnlyTypes('CompanyDelete');
+    end;
+
+    [Test]
+    procedure TxS97_ReadOnlyTypes_OtherCompanyDeleteAll_Raises()
+    begin
+        CallAtReadOnlyTypes('CompanyDeleteAll');
+    end;
+
+    [Test]
+    procedure TxS98_ReadOnlyTypes_OtherCompanyModifyAll_Raises()
+    begin
+        CallAtReadOnlyTypes('CompanyModifyAll');
+    end;
+
+    [Test]
+    procedure TxS99_ReadOnlyTypes_IsolatedStorageSet_Raises()
+    begin
+        CallAtReadOnlyTypes('StorageSet');
+    end;
+
+    [Test]
+    procedure TxS100_ReadOnlyTypes_LockTable_Raises()
+    begin
+        CallAtReadOnlyTypes('LockTable');
+    end;
+
+    [Test]
+    procedure TxS101_ReadOnlyTypes_FindSetForUpdate_Raises()
+    begin
+        CallAtReadOnlyTypes('FindSetUpdate');
+    end;
+
+    // At Before, one write of the given kind has started the transaction; then a set to each type: at UpdateNoLocks a set to
+    // Update or Snapshot raises, every other set has no effect.
+    local procedure SetEachTypeAfterWrite(Before: TransactionType; Op: Text)
+    var
+        Next: TransactionType;
+        Raises: Boolean;
+    begin
+        foreach Next in AllTypes() do begin
+            Prepare(Op);
+            CurrentTransactionType(Before);
+            RunCall(Op);
+            Raises := (Before = TransactionType::UpdateNoLocks) and (Next in [TransactionType::Update, TransactionType::Snapshot]);
+            Assert.AreEqual(not Raises, TrySet(Next), StrSubstNo('A set to %1 does not raise.', Next));
+            if Raises then begin
+                Assert.AreEqual('DB:CannotChangeTransactionType', GetLastErrorCode(), 'The error code of the set.');
+                Assert.AreEqual(StrSubstNo(CannotChangeTxt, Format(Before), Format(Next)), GetLastErrorText(), 'The error text of the set.');
+            end;
+            Assert.AreEqual(Format(Before), Format(CurrentTransactionType()), StrSubstNo('The type after a set to %1.', Next));
+        end;
+        CleanUp();
+    end;
+
+    // One read of the given kind at each type, then a set to the type the transaction has.
+    local procedure SetSameTypeAfterRead(Op: Text)
+    var
+        Same: TransactionType;
+    begin
+        foreach Same in AllTypes() do begin
+            Prepare(Op);
+            CurrentTransactionType(Same);
+            RunCall(Op);
+            Assert.IsTrue(TrySet(Same), StrSubstNo('A set to %1 does not raise.', Same));
+            Assert.AreEqual(Format(Same), Format(CurrentTransactionType()), 'The type after the set.');
+        end;
+        CleanUp();
+    end;
+
+    // The call at Snapshot, Browse and Report: it raises, the type stays and the rows are unchanged.
+    local procedure CallAtReadOnlyTypes(Op: Text)
+    var
+        Before: TransactionType;
+    begin
+        foreach Before in AllTypes() do
+            if Before in [TransactionType::Snapshot, TransactionType::Browse, TransactionType::Report] then begin
+                Prepare(Op);
+                CurrentTransactionType(Before);
+                asserterror RunCall(Op);
+                Assert.AreEqual('DB:TransActionIsReadOnly', GetLastErrorCode(), StrSubstNo('The error code at %1.', Before));
+                Assert.AreEqual(ReadOnlyTxt, GetLastErrorText(), StrSubstNo('The error text at %1.', Before));
+                Assert.AreEqual(Format(Before), Format(CurrentTransactionType()), 'The type after the call.');
+                KindRow.Reset();
+                Assert.AreEqual(1, KindRow.Count(), 'The rows after the call.');
+                KindRow.FindFirst();
+                Assert.AreEqual(1, KindRow."Entry No.", 'The key after the call.');
+                Assert.IsFalse(KindRow.Touched, 'The row after the call.');
+                if Op in ['CompanyModify', 'CompanyDelete', 'CompanyDeleteAll', 'CompanyModifyAll'] then begin
+                    OtherCompanyRow.Reset();
+                    Assert.AreEqual(1, OtherCompanyRow.Count(), 'The rows in the other company after the call.');
+                    OtherCompanyRow.FindFirst();
+                    Assert.IsFalse(OtherCompanyRow.Touched, 'The row in the other company after the call.');
+                end;
+                if Op = 'CompanyInsert' then
+                    Assert.IsTrue(OtherCompanyRow.IsEmpty(), 'No row in the other company after the call.');
+            end;
+        CleanUp();
+    end;
+
+    local procedure AllTypes() Types: List of [TransactionType]
+    begin
+        Types.Add(TransactionType::UpdateNoLocks);
+        Types.Add(TransactionType::Update);
+        Types.Add(TransactionType::Snapshot);
+        Types.Add(TransactionType::Browse);
+        Types.Add(TransactionType::Report);
+    end;
+
+    // Entry 1 is the only row, in another company too for the calls that need it there; the isolated storage key exists only for the
+    // calls that read or delete it. All committed, so the next set is made before any database call.
+    local procedure Prepare(Op: Text)
+    var
+        Company: Record Company;
+    begin
+        Clear(OtherCompanyRow);
+        if Op.StartsWith('Company') then begin
+            Company.SetFilter(Name, '<>%1', CompanyName());
+            Company.FindFirst();
+            OtherCompanyRow.ChangeCompany(Company.Name);
+        end;
+        CleanUp();
+        Clear(KindRow);
+        KindRow."Entry No." := 1;
+        KindRow.Insert();
+        KindRef.GetTable(KindRow);
+        if Op in ['CompanyModify', 'CompanyDelete', 'CompanyDeleteAll', 'CompanyModifyAll', 'CompanyFindFirst'] then begin
+            OtherCompanyRow."Entry No." := 1;
+            OtherCompanyRow.Insert();
+        end;
+        if Op in ['StorageGet', 'StorageDelete'] then
+            IsolatedStorage.Set('TxS', 'Value', DataScope::Module);
+        Commit();
+    end;
+
+    local procedure CleanUp()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        KindRow.Reset();
+        KindRow.DeleteAll();
+        OtherCompanyRow.DeleteAll();
+        if IsolatedStorage.Contains('TxS', DataScope::Module) then
+            IsolatedStorage.Delete('TxS', DataScope::Module);
+        Commit();
+    end;
+
+    // The one database call of a cell.
+    local procedure RunCall(Op: Text)
+    var
+        ALTParent: Record "ALT Parent";
+        ALTChild: Record "ALT Child";
+        Found: Boolean;
+        RowCount: Integer;
+        StoredValue: Text;
+    begin
+        case Op of
+            'Modify':
+                begin
+                    KindRow.Touched := true;
+                    KindRow.Modify();
+                end;
+            'Delete':
+                KindRow.Delete();
+            'DeleteAll':
+                KindRow.DeleteAll();
+            'DeleteAllNoRows':
+                begin
+                    KindRow.SetRange("Entry No.", -1);
+                    KindRow.DeleteAll();
+                end;
+            'ModifyAll':
+                KindRow.ModifyAll(Touched, true);
+            'ModifyAllNoRows':
+                begin
+                    KindRow.SetRange("Entry No.", -1);
+                    KindRow.ModifyAll(Touched, true);
+                end;
+            'Rename':
+                KindRow.Rename(2);
+            'Truncate':
+                KindRow.Truncate();
+            'GetInsert':
+                begin
+                    KindRow.Get(1);
+                    KindRow."Entry No." := 2;
+                    KindRow.Insert();
+                end;
+            'InsertIf':
+                begin
+                    KindRow."Entry No." := 2;
+                    if KindRow.Insert() then;
+                end;
+            'RefInsert':
+                begin
+                    KindRef.Field(1).Value := 2;
+                    KindRef.Insert();
+                end;
+            'RefModify':
+                begin
+                    KindRef.Field(2).Value := true;
+                    KindRef.Modify();
+                end;
+            'RefDelete':
+                KindRef.Delete();
+            'RefDeleteAll':
+                KindRef.DeleteAll();
+            'CompanyInsert':
+                begin
+                    OtherCompanyRow."Entry No." := 2;
+                    OtherCompanyRow.Insert();
+                end;
+            'CompanyModify':
+                begin
+                    OtherCompanyRow.Touched := true;
+                    OtherCompanyRow.Modify();
+                end;
+            'CompanyDelete':
+                OtherCompanyRow.Delete();
+            'CompanyDeleteAll':
+                OtherCompanyRow.DeleteAll();
+            'CompanyModifyAll':
+                OtherCompanyRow.ModifyAll(Touched, true);
+            'StorageSet':
+                IsolatedStorage.Set('TxS', 'Value', DataScope::Module);
+            'StorageDelete':
+                IsolatedStorage.Delete('TxS', DataScope::Module);
+            'LockTable':
+                KindRow.LockTable();
+            'FindSetUpdate':
+                KindRow.FindSet(true);
+            'Get':
+                KindRow.Get(1);
+            'GetMissing':
+                Found := KindRow.Get(9);
+            'GetBySystemId':
+                KindRow.GetBySystemId(KindRow.SystemId);
+            'Find':
+                KindRow.Find('-');
+            'FindEquals':
+                KindRow.Find();
+            'FindLast':
+                KindRow.FindLast();
+            'FindSet':
+                KindRow.FindSet();
+            'FindSetNext':
+                begin
+                    KindRow.FindSet();
+                    RowCount := KindRow.Next();
+                end;
+            'Count':
+                RowCount := KindRow.Count();
+            'CountApprox':
+                RowCount := KindRow.CountApprox();
+            'IsEmpty':
+                Found := not KindRow.IsEmpty();
+            'CalcFields':
+                begin
+                    ALTParent."Entry No." := 1;
+                    ALTParent.CalcFields("Child Amount");
+                end;
+            'CalcSums':
+                ALTChild.CalcSums(Amount);
+            'RefFindFirst':
+                KindRef.FindFirst();
+            'RefCount':
+                RowCount := KindRef.Count();
+            'CompanyFindFirst':
+                OtherCompanyRow.FindFirst();
+            'StorageGet':
+                IsolatedStorage.Get('TxS', DataScope::Module, StoredValue);
+            else
+                Error('Unknown call %1.', Op);
+        end;
     end;
 }

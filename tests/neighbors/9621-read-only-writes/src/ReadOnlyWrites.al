@@ -381,6 +381,328 @@ codeunit 77215 "NB RO Tests"
     end;
 
     [Test]
+    procedure SetsAfterUpdateModify()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Note := 'x';
+        Row.Modify();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateDelete()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Delete();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateDeleteAll()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.DeleteAll();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateDeleteAllNoRows()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.SetRange(Id, -1);
+        Row.DeleteAll();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateModifyAll()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.ModifyAll(Note, 'x');
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateRename()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Rename(2);
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateTruncate()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Truncate();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateInsertAsCondition()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        if Row.Insert() then;
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateInsertRunTrigger()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert(true);
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateRecordRefInsert()
+    var
+        Row: Record "NB RO Plain";
+        RowRef: RecordRef;
+    begin
+        StartAt(Row, TransactionType::Update);
+        RowRef.GetTable(Row);
+        RowRef.Field(1).Value := 2;
+        RowRef.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateGetThenInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Get(1);
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateIsolatedStorageSet()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        IsolatedStorage.Set('NB', 'x');
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportGet()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.Get(1);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportGetBySystemId()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.GetBySystemId(Row.SystemId);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFind()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.Find('-');
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindLast()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.FindLast();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindSet()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.FindSet();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindSetNext()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        Row.FindSet();
+        if Row.Next() = 0 then;
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportCount()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        if Row.Count() = 0 then;
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportIsEmpty()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        if Row.IsEmpty() then;
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportFindFirstAsCondition()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Report);
+        if Row.FindFirst() then;
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetSameAfterReportRecordRefFindFirst()
+    var
+        Row: Record "NB RO Plain";
+        RowRef: RecordRef;
+    begin
+        StartAt(Row, TransactionType::Report);
+        RowRef.GetTable(Row);
+        RowRef.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
     procedure Snapshot_Insert()
     var
         Row: Record "NB RO Plain";
@@ -522,6 +844,30 @@ codeunit 77215 "NB RO Tests"
         Refused(Format(TransactionType::Snapshot));
         if (Row.Count() <> 1) or not Row.Get(1) or (Row.Note <> '') then
             Error('the rows changed');
+        Done();
+    end;
+
+    [Test]
+    procedure Browse_DeleteAllNoRows()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Browse);
+        Row.SetRange(Id, -1);
+        asserterror Row.DeleteAll();
+        Refused('Browse');
+        Done();
+    end;
+
+    [Test]
+    procedure Snapshot_DeleteAllNoRows()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Snapshot);
+        Row.SetRange(Id, -1);
+        asserterror Row.DeleteAll();
+        Refused('Snapshot');
         Done();
     end;
 
@@ -1045,6 +1391,35 @@ codeunit 77215 "NB RO Tests"
         if (TempRow.Count() <> 1) or (Row.Count() <> 1) then
             Error('the rows');
         Done();
+    end;
+
+    // The table's setup was asked for by the writes in this company only. The last test, so that no test runs after its refusal.
+    [Test]
+    procedure OtherCompany_Insert()
+    var
+        Row: Record "NB RO Plain";
+        Company: Record Company;
+    begin
+        Company.Name := 'NB Other Co';
+        Company.Insert();
+        StartAt(Row, TransactionType::Snapshot);
+        Row.ChangeCompany('NB Other Co');
+        Row.Id := 2;
+        asserterror Row.Insert();
+        Refused('Snapshot');
+        Done();
+    end;
+
+    // One committed row, and the type set before any database call.
+    local procedure StartAt(var Row: Record "NB RO Plain"; Type: TransactionType)
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Commit();
+        CurrentTransactionType(Type);
     end;
 
     local procedure Refused(Type: Text)
