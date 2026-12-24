@@ -16,6 +16,10 @@ pub(super) struct PageModify {
     pub changes_before: u64,
 }
 
+/// The refusal of a changed row that is no longer stored under its key.
+pub(super) const CHANGED_ROW_GONE: &str =
+    "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)";
+
 impl Session {
     /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
     /// does, with no OnNewRecord (ui-handlers/Y41SelectionAfterClose.al:295 G401_OpenNew_List_SourceTableView,
@@ -104,7 +108,7 @@ impl Session {
         match left? {
             Left::Stay => Ok(Value::Null),
             Left::Go => {
-                self.new_line_without_link(st);
+                self.new_line_without_link(st)?;
                 let writes = self.write_mark();
                 let (r, origin) = self.traced(st, |s| s.start_draft(st, true));
                 match (r, origin.as_deref()) {
@@ -824,9 +828,7 @@ impl Session {
             };
             let from_trigger = saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger {
-                return unsupported(
-                    "a page saves a changed row that is no longer stored (whether the client writes it is not pinned)",
-                );
+                return unsupported(CHANGED_ROW_GONE);
             }
         }
         if modified.is_err() {

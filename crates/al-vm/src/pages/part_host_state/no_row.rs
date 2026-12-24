@@ -2,18 +2,16 @@
 //! apply the link there at all. One decision, `link_not_applied`, from the state of the host; its readers:
 //! - `sync_part` sets no link filter, so `Filter.GetFilter` is empty and a row the part inserts gets no `const` value;
 //! - `page_first_row_from` shows no row, whatever the table holds;
-//! - `move_without_link` (First, Next, Previous, Last) and `page_go_to_key_captions`;
+//! - `move_without_link` (First, Next, Previous, Last), `go_to_key_without_link` and `new_line_without_link`;
 //! - `const_card_part_no_row` (`TestField.Editable()`).
 //!
 //! - `gains_its_link`: a host that gains its first record makes such a part apply the link and read its rows.
 //!
 //! BC's rules (assumption const-part-shows-no-row, until the corpus pins the probe ConstPartNoHostRecord.al, codeunit
 //! 72669, corpus PR 2615; the Editable() reads also PartUnderGroupRowState.al, codeunit 81132, corpus PR 2588):
-//! - a ListPart shows no row and no call reaches one from the table, neither a line that matches the link nor another one;
-//!   a move between the lines the test made reads the line again, which shows the part blank;
-//! - on a ListPart a value typed on that line, or a line `New()` started, is a line of its own: `step_on` says what
-//!   each step then does with it. Whether the part page declares OnAfterGetCurrRecord decides what Last() does with a
-//!   typed line, and GoToKey with a `KeyedNew` one. Chains of steps that still differ from BC: issue 11459;
+//! - a ListPart shows no row and no call reaches one from the table, neither a line that matches the link nor another one:
+//!   each step moves between the lines the test made, as `held_lines.rs` says. A key typed on a line already stored still
+//!   differs from BC: issue 11459;
 //! - a typed line below a typed row that cannot be saved raises at `Close()`. At the end of a test method its error
 //!   takes the place of the test's own; a test without an error passes (`holds_typed_line_below_without_link`);
 //! - a CardPart shows no row either; First() and Last() answer No (First() reads the blank record again, Last() does
@@ -28,6 +26,7 @@
 use super::held_lines::{HeldLines, Moved, Step};
 use super::*;
 use crate::pages::array_element_editable::NewLineEntry;
+use crate::pages::draft::CHANGED_ROW_GONE;
 use crate::pages::parts::LINK_GROUP;
 use al_builtins::page_op::PageMethod;
 
@@ -196,23 +195,31 @@ impl Session {
     }
 
     /// `New()` on part `st`, after the save: one more line where the link is not applied.
-    pub(in crate::pages) fn new_line_without_link(&self, st: &St) {
+    pub(in crate::pages) fn new_line_without_link(&mut self, st: &St) -> Result<(), Signal> {
         if self.part_without_link(st).is_some_and(|pc| pc.list_part) {
-            self.note_saved_line(st);
+            self.note_saved_line(st)?;
             Self::held_lines(st, HeldLines::start_line);
         }
+        Ok(())
     }
 
-    /// The line of the ListPart `st` is stored: by the save of a step, or at once when a field was typed.
-    fn note_saved_line(&self, st: &St) {
-        let row = self.page_rec(st).borrow().fields.to_vec();
-        let mut s = st.borrow_mut();
-        if s.cursor == Cursor::Row
-            && !s.draft
-            && let Some(held) = &mut s.held_lines
-        {
-            held.saved(row);
+    /// The line of the ListPart `st` is stored: by the save of a step, or at once when a field was typed. A key typed on it after
+    /// that names no stored row: BC drops that key at the next step, which is not served (issue 11459, cells `L_O_QK_*`).
+    fn note_saved_line(&mut self, st: &St) -> Result<(), Signal> {
+        let (stored, dirty) = {
+            let s = st.borrow();
+            (s.cursor == Cursor::Row && !s.draft, s.dirty)
+        };
+        if !stored {
+            return Ok(());
         }
+        let rec = self.page_rec(st);
+        if dirty && self.stored_row(&rec)?.is_none() {
+            return unsupported(CHANGED_ROW_GONE);
+        }
+        let row = rec.borrow().fields.to_vec();
+        Self::held_lines(st, |held| held.saved(row));
+        Ok(())
     }
 
     /// Whether the line of part `st` has a key and the control last typed is bound to a field outside it (`NewKySet*`).
@@ -266,7 +273,7 @@ impl Session {
         if let Left::Stay = self.leave_row(st, PageMethod::Last)? {
             return Ok(false);
         }
-        self.note_saved_line(st);
+        self.note_saved_line(st)?;
         Ok(true)
     }
 
@@ -277,7 +284,7 @@ impl Session {
 
     /// Does `step` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
     fn step_without_link(&mut self, st: &St, step: Step) -> Result<bool, Signal> {
-        self.note_saved_line(st);
+        self.note_saved_line(st)?;
         let typed = st.borrow().dirty;
         if let Some(answer) = Self::held_lines(st, |held| held.stays(step, typed)) {
             return Ok(answer);
@@ -292,7 +299,7 @@ impl Session {
 
     /// GoToKey `want` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
     fn go_to_key_on_held_lines(&mut self, st: &St, want: &[Value]) -> Result<bool, Signal> {
-        self.note_saved_line(st);
+        self.note_saved_line(st)?;
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let blank_key = Self::same_key(&table.primary_key(&self.initial_fields(table.object as usize)), want);
