@@ -467,6 +467,8 @@ impl Session {
             s.tree_shown = Vec::new();
             s.caption_at_open(first_run);
             s.opening = true;
+            s.lookup_set_in_open = false;
+            s.set_record_after_close = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
             s.view_number_fields = Vec::new();

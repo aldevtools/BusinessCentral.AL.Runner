@@ -1041,6 +1041,10 @@ pub struct PageState {
     /// `SetSelectionFilter` on the empty modal Worksheet answered once since the page opened
     /// (`empty_modal_worksheet_selection`); its pin makes one call.
     pub empty_selection_given: bool,
+    /// `LookupMode(..)` ran in OnInit or OnOpenPage of this open (`closed_on_no_row.rs`).
+    pub lookup_set_in_open: bool,
+    /// `SetRecord` ran on the page variable after its page closed (`closed_on_no_row.rs`).
+    pub set_record_after_close: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner

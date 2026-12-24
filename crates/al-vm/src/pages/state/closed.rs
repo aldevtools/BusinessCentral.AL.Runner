@@ -242,6 +242,8 @@ closed_check! {
     unlinked_served_log: unlinked_served_log.is_none(),
     validate_view: validate_view.is_new(),
     empty_selection_given: !*empty_selection_given,
+    lookup_set_in_open: !*lookup_set_in_open,
+    set_record_after_close: !*set_record_after_close,
     row_before_write: row_before_write.is_none(),
     part_refind_forward: !*part_refind_forward,
     gone_view_list: !*gone_view_list,

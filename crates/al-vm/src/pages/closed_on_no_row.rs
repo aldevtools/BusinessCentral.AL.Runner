@@ -1,10 +1,8 @@
 //! A page variable's modal page that shows no row when it is closed: what OK of a worksheet in lookup mode and
 //! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
-//! `lookup_ok_on_no_row`) and `Session::selection_after_close_on_no_row` (by `Page.SetSelectionFilter`).
+//! `lookup_ok_on_no_row`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
 //!
-//! Measured on a Worksheet with InsertAllowed and DeleteAllowed false after `LookupMode(true)` (temporary and database
-//! source table) and a List with Editable false over a database table (corpus PR 2677, "LT NR Tests": no rows, a TestPage
-//! filter, SetTableView, rows deleted by an action).
+//! The cells (corpus PR 2677, "LT NR Tests") are pages over a table with a one-field Code key.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -17,17 +15,26 @@ impl Session {
             let s = st.borrow();
             s.lookup_kind == LookupKind::Variable && s.modal_run == ModalRun::Variable && s.cursor == Cursor::None
         };
-        if !run_from_variable || !self.measured_no_row_page(st, ir::PageType::Worksheet)? {
+        let object = st.borrow().object as usize;
+        if !run_from_variable
+            || self.engine.object_facts[object].page_type != Some(ir::PageType::Worksheet)
+            || !self.runs_measured_no_row_code(st)
+            || !(flag_denied(&self.engine, object, "InsertAllowed")?
+                && flag_denied(&self.engine, object, "DeleteAllowed")?)
+        {
             return Ok(false);
         }
         assume(Assumption::PageVariableClosedOnNoRow);
         Ok(true)
     }
 
-    /// Whether `st` is a page variable whose page ran modally, was closed by a TestPage handler on no row, and now hands
-    /// its selection: the record takes the filter on the blank key, as for a page on the blank record.
-    pub(super) fn selection_after_close_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
-        let (closed, looked_up) = {
+    /// `CurrPage.SetSelectionFilter(dst)` through the variable after a TestPage handler closed its modal page on no row.
+    /// `false`: not a measured shape, nothing is written.
+    ///
+    /// `dst` ends with the filter on the key alone: the blank key, or the key of the record `SetRecord` handed the
+    /// variable after the close. Filters it had are gone; its field values and MarkedOnly stay, and no row is marked.
+    pub(super) fn select_after_close_on_no_row(&mut self, st: &St, dst: &Rec) -> Result<bool, Signal> {
+        let (closed, set_after) = {
             let s = st.borrow();
             let closed = !s.open
                 && s.modal_run == ModalRun::Variable
@@ -35,35 +42,50 @@ impl Session {
                 // Invoked by the TestPage handler, or left open by it. A Page-typed handler's page never opened.
                 && matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
                 && s.cursor == Cursor::None;
-            (closed, s.lookup && s.lookup_kind == LookupKind::Variable)
+            (closed, s.set_record.clone().filter(|_| s.set_record_after_close))
         };
-        let measured = closed
-            && (looked_up && self.measured_no_row_page(st, ir::PageType::Worksheet)?
-                || self.measured_no_row_page(st, ir::PageType::List)?
-                    && !self.page_property_true(st, "SourceTableTemporary"));
-        if measured {
-            assume(Assumption::PageVariableClosedOnNoRow);
-        }
-        Ok(measured)
-    }
-
-    /// Whether the page is of `kind` with the properties its cells declare, and runs no OnAfterGetCurrRecord.
-    ///
-    /// The cells' pages run none. On a worksheet that declares one, BC runs it for the blank record after calls on no row
-    /// that the runner does not run it for (corpus PR 2571, "LT WR Lines C", WR_C_Lookup_OrdNone), so it keeps the refusal.
-    fn measured_no_row_page(&mut self, st: &St, kind: ir::PageType) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
-        let worksheet = matches!(kind, ir::PageType::Worksheet);
-        if self.engine.object_facts[object].page_type != Some(kind)
-            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
-            || self.engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
-        {
+        let measured_type = matches!(
+            self.engine.object_facts[object].page_type,
+            Some(
+                ir::PageType::Worksheet
+                    | ir::PageType::List
+                    | ir::PageType::Card
+                    | ir::PageType::Document
+                    | ir::PageType::ListPlus
+                    | ir::PageType::StandardDialog
+                    | ir::PageType::ListPart
+                    | ir::PageType::NavigatePage
+            )
+        );
+        // A destination with marks, or left in a filter group, has no cell.
+        let measured_dst = {
+            let d = dst.borrow();
+            d.marks.is_empty() && d.filter_group == 0
+        };
+        if !(closed && measured_type && measured_dst && self.runs_measured_no_row_code(st)) {
             return Ok(false);
         }
-        Ok(if worksheet {
-            flag_denied(&self.engine, object, "InsertAllowed")? && flag_denied(&self.engine, object, "DeleteAllowed")?
-        } else {
-            flag_denied(&self.engine, object, "Editable")?
-        })
+        let key_from = match set_after {
+            Some(record) => record,
+            None => self.page_rec(st),
+        };
+        assume(Assumption::PageVariableClosedOnNoRow);
+        dst.borrow_mut().clear_filters();
+        self.filter_on_primary_key(dst, &key_from)?;
+        Ok(true)
+    }
+
+    /// Whether the page's code leaves a close on no row as the cells measure it. BC differs from the runner for:
+    /// - OnAfterGetCurrRecord, which BC runs for the blank record after calls on no row (corpus PR 2571, "LT WR Lines C",
+    ///   WR_C_Lookup_OrdNone);
+    /// - OnFindRecord that finds nothing: the worksheet has no OK action, and BC asks for other `Which` strings;
+    /// - `CurrPage.LookupMode(true)` in OnOpenPage: the page has an OK action and RunModal returns `OK`.
+    fn runs_measured_no_row_code(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        !st.borrow().lookup_set_in_open
+            && !self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            && !self.declares_or_ext_declares(st, "onfindrecord")
+            && !self.engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
     }
 }
