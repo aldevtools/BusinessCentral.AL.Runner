@@ -130,23 +130,29 @@ impl Session {
     /// (corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CaptionAndGrants, `Page LT Y90 Shown Caption has to close.`), else its name. A CaptionML without Caption is not
     /// pinned.
     pub(crate) fn page_close_for_permission(&self, object: usize) -> Signal {
+        let Some(message) = self.page_close_text(object) else {
+            return Signal::Unsupported(
+                "a permission check ends the open of a page with CaptionML only (the text of `Page <caption> has to close.` is pinned for Caption, Y90PermOpenPage.al:36)".into(),
+            );
+        };
+        Signal::Error(Box::new(al_builtins::native::AlError {
+            message,
+            code: "FormAbort:Permission".into(),
+            ..Default::default()
+        }))
+    }
+
+    /// `Page <caption, else name> has to close.` for page `object`; `None`: a CaptionML without a Caption.
+    pub(crate) fn page_close_text(&self, object: usize) -> Option<String> {
         let heads = self.engine.program.objects.heads();
         let props = &self.engine.program.objects[object].properties;
         let prop = |name: &str| props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v);
         let shown = match (prop("Caption"), prop("CaptionML")) {
             (Some(c), _) => crate::pages::unquote(c),
-            (None, Some(_)) => {
-                return Signal::Unsupported(
-                    "a permission check ends the open of a page with CaptionML only (the text of `Page <caption> has to close.` is pinned for Caption, Y90PermOpenPage.al:36)".into(),
-                );
-            }
+            (None, Some(_)) => return None,
             (None, None) => heads[object].name.clone(),
         };
-        Signal::Error(Box::new(al_builtins::native::AlError {
-            message: format!("Page {shown} has to close."),
-            code: "FormAbort:Permission".into(),
-            ..Default::default()
-        }))
+        Some(format!("Page {shown} has to close."))
     }
 }
 

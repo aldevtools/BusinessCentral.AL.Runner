@@ -17,25 +17,6 @@ pub(super) struct PageModify {
 }
 
 impl Session {
-    /// OpenNew of a List whose page says `Editable = false` and that has a SourceTableView opens on its first row as OpenView
-    /// does, with no OnNewRecord (ui-handlers/Y41SelectionAfterClose.al:295 G401_OpenNew_List_SourceTableView,
-    /// `agcr id=1`, shown 1; the shape of Purchase Invoices). Without the view, or on another page type, it is not pinned and
-    /// opens a new row as before.
-    pub(super) fn open_new_mode(&self, st: &St, mode: PageMode) -> PageMode {
-        let object = st.borrow().object as usize;
-        let engine = self.engine();
-        let facts = &engine.object_facts[object];
-        let read_only = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
-        let list = facts.page_type == Some(al_ir::PageType::List);
-        if mode == PageMode::New && list && read_only && facts.has_source_table_view && st.borrow().host.is_none() {
-            return PageMode::View;
-        }
-        mode
-    }
-
     /// New() on the request page of a report with a source table, standing on an unchanged stored row: the page shows a blank
     /// row, runs OnAfterGetCurrRecord (base, then extensions) for it and no OnNewRecord, and stores nothing; closing with OK or
     /// Cancel then runs only the close triggers (corpus:"LT Y80 RX Tests" Y80_RX_New_OK
@@ -161,8 +142,16 @@ impl Session {
                 "OpenNew of an API page other than one with DelayedInsert that declares only OnInsertRecord (not pinned)",
             );
         }
+        self.insert_denied_open_error(st)
+    }
+
+    /// The error of a `TestPage.OpenNew` the page denies, with the text and code of every page that denies it (corpus:"LT CF Page Leads"/TryApiTrueClose,
+    /// corpus:"LT P146 Page Expr SetValue"/QG_NoSource_OpenNew_StepLog; corpus-pr2208:"LT ONR Tests"/OpenNew_InsOffCard_TwoRows).
+    pub(super) fn insert_denied_open_error(&self, st: &St) -> Result<Signal, Signal> {
+        let engine = self.engine();
+        let o = &engine.program.objects[st.borrow().object as usize];
         let Some(id) = o.id else {
-            return unsupported("OpenNew of an API page without an id (the error text is not pinned)");
+            return unsupported("OpenNew of a page without an id (the error text is not pinned)");
         };
         let app = engine
             .program
@@ -189,22 +178,7 @@ impl Session {
         if o.page.as_ref().is_some_and(|p| !p.extensions.is_empty()) {
             return unsupported("OpenNew of an extended page without a source table (not pinned)");
         }
-        let Some(id) = o.id else {
-            return unsupported("OpenNew of a page without an id (the error text is not pinned)");
-        };
-        let app = engine
-            .program
-            .apps
-            .get(o.app as usize)
-            .map(|a| a.name.clone())
-            .unwrap_or_default();
-        Ok(error_code(
-            format!(
-                "Sorry, the current permissions prevented the action. (Page {id} {} Insert: {app})",
-                o.name
-            ),
-            "DB:ClientInsertDenied",
-        ))
+        self.insert_denied_open_error(st)
     }
 
     /// After the page inserted its new row: a row outside the page's filters. SetValue on a field outside the key of a list
@@ -602,8 +576,7 @@ impl Session {
             self.set_xrec_fields(st, last);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        let held = self.new_record_of_draft(st)?;
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());
@@ -646,8 +619,10 @@ impl Session {
         // A new row nobody has saved raises OnAfterGetCurrRecord but no OnAfterGetRecord (corpus
         // corpus:"ALT Page Update New Row Test"/OpenNew_TraceIsOneOnAfterGetCurrRecord).
         self.populate_expressions(st)?;
-        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        if !held {
+            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        }
         // Page code that inserts the new row itself (a template step) hands the page the stored row.
         if !existed && !st.borrow().new_row_inserted_by_trigger && self.stored_row(&rec)?.is_some() {
             let mut s = st.borrow_mut();

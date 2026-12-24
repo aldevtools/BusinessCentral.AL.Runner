@@ -3002,10 +3002,7 @@ impl Session {
         if !flag_denied(&engine, object, "InsertAllowed")? {
             return Ok(false);
         }
-        let read_only = engine.program.objects[object]
-            .properties
-            .iter()
-            .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && v.trim().eq_ignore_ascii_case("false"));
+        let read_only = self.says_editable_false(st);
         let lookup_list = self.lookup_list(st);
         if read_only || lookup_list {
             return Ok(false);

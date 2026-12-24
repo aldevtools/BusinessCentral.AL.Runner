@@ -2,9 +2,8 @@
 //! (al-vm pages/array_element_editable.rs, al-runner issue 10710): a Worksheet, an element of a Time array, a page whose code set
 //! `CurrPage.Editable` other than in OnOpenPage (OnInit, a part's OnInit, OnAfterGetCurrRecord, an action), a page or a
 //! part's host that a page extension extends, a part whose part control says `Visible = true` (only a Visible expression
-//! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, OpenNew of a Card that
-//! says `Editable = false`, a part on a host with a SourceTable, with a SubPageLink, inside a group or in `area(FactBoxes)`,
-//! and a new line reached by a move or a filter after an earlier `New()` or over an empty table. The measured Card answers
+//! is measured), a new line reached by `Next()` or left by a filter rather than started by `New()`, a part on a host with a SourceTable, with a SubPageLink, inside a group or in
+//! `area(FactBoxes)`, and a new line reached by a move or a filter after an earlier `New()` or over an empty table. The measured Card answers
 //! Yes, as its plain twin does (PR 2144 `OpenEdit_CardOwnCells`), and so do the new line of an empty table at the open and
 //! the line `New()` started (`OpenEdit_InsertListEmpty`, `OpenEdit_CardHost_InsertListPartEmpty`, `OpenEdit_InsertList_NewLine`).
 
@@ -397,8 +396,10 @@ fn an_element_on_a_new_line_reached_by_next_is_refused() {
 }
 
 #[test]
-fn an_element_on_open_new_of_a_read_only_card_is_refused() {
-    assert!(refusal("ReadOnlyOpenNew").contains("element of a page array"));
+fn an_element_on_open_new_of_a_read_only_card_reads_as_the_open_on_its_first_row() {
+    // OpenNew of a card that says `Editable = false` opens on the first stored row, as OpenView does (open_mode.rs, assumption
+    // `open-new-editable-false-first-row`); the element then answers as it does there (`OpenView_ReadOnlyCardHost_OwnCells`).
+    assert_eq!(text(run_in(SRC, "C", "ReadOnlyOpenNew")), "No");
 }
 
 #[test]

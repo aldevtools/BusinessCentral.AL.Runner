@@ -524,7 +524,8 @@ impl Session {
             // error of the argument expression itself (a conversion, an overflow, a builtin) goes on at the call as before:
             // lane T14 keeps the conversion of a by-value argument there, not pinned (docs/probes-needed.md).
             Err(Signal::Error(e)) if e.call_stack.is_empty() => Err(Signal::Error(e)),
-            Err(Signal::Error(mut e)) => {
+            Err(Signal::Error(e)) => {
+                let mut e = Self::caught_here(e, crate::caught_errors::TrappedBy::TryArguments)?;
                 self.cap_close_to(open);
                 self.add_top_frame(&mut e);
                 // No cell of `runner_rollback::statements_kept` has an error in the arguments.

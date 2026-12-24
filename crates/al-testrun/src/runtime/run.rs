@@ -1338,7 +1338,7 @@ fn run_codeunit_inner(
                             }
                             Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
                                 session.rollback_transaction();
-                                let message = e.message.clone();
+                                let message = e.test_failure_text();
                                 failure = Some(*e);
                                 Outcome::Fail(message)
                             }

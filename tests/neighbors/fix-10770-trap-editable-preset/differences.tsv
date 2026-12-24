@@ -1,0 +1,10 @@
+# key	entry
+N10770 Tests::Src_Trap	ASSUMED trap-page-editable-preset (corpus PR 2209, open: PageVariableEditableTrap.al Src_Trap)
+N10770 Tests::NoSrc_Trap	ASSUMED trap-page-editable-preset (corpus PR 2209, open: PageVariableEditableTrap.al NoSrc_Trap)
+N10770 Tests::NoSrc_Trap_AssignmentForm	ASSUMED trap-page-editable-preset (the assignment form sets the same variable state as the call: corpus pages/run-modal/TestPageVariableEditableContracts.al:7-11)
+N10770 Tests::Src_Trap_EditableBeforeSetRecord	ASSUMED trap-page-editable-preset (the order of Editable and SetRecord does not change the preset: corpus testpage/PnD13_PageEditableViewMode.al:181)
+N10770 Tests::NoSrc_Trap_SecondRunAfterClose	ASSUMED trap-page-editable-preset (the first run takes the preset; the second run reads Yes, as BC 28.5 does in this app)
+N10770 Tests::NoSrc_Trap_SetValueOnReadOnlyPage	ASSUMED trap-page-editable-preset (SetValue on the read-only trapped page works as on the handler route: NoSrc_Handler_SetValueOnReadOnlyPage)
+N10770 Tests::Act_Trap_EditableFalse	ASSUMED trap-page-editable-preset (BC reads NN: corpus PR 2511, "PAG OMa PresetsAndCreate", Pre_Act_F_Trap; main read YY)
+N10770 Tests::List_Trap_EditableFalse	ASSUMED trap-page-editable-preset (BC reads NN: corpus PR 2511, "PAG OMa PresetsAndCreate", Pre_List_F_Trap; main read YY)
+N10770 Tests::Host_Trap_EditableFalse	ASSUMED trap-page-editable-preset (BC 28.5 reads NNN in this app, part included; corpus PR 2511, "PAG OMa PresetsAndCreate" Pre_Part_F_Trap for the page and its fields; main read YYY)

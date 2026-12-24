@@ -3,6 +3,7 @@
 //! cites the corpus test that measured it on real BC.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
@@ -144,6 +145,11 @@ impl Session {
             ir::RunMode::View => PageMode::View,
             ir::RunMode::Create => PageMode::New,
         };
+        if mode == PageMode::New {
+            // The action's refusal is not pinned yet (assumption run-page-mode-create-insert-off-first-row); OpenNew's is.
+            self.refuse_worksheet_create(target)
+                .inspect_err(|_| assume(Assumption::RunPageModeCreateInsertOffFirstRow))?;
+        }
         // A page caught by TestPage.Trap() is not answered by a handler (corpus
         // corpus:"ARPM Tests"/RunPageModeCreate_Trapped_Triggers).
         let mut target_state = Rc::new(RefCell::new(PageState::closed(target as u32)));
@@ -169,6 +175,16 @@ impl Session {
         }
         target_state.borrow_mut().modal = modal;
         target_state.borrow_mut().page_run = None;
+        target_state.borrow_mut().action_run = Some(ro.mode);
+        // A Create of a page that cannot insert shows a stored row (`open_mode`): the handed one, or the first of its view.
+        let mut create_shown_row = false;
+        let mode = match self.open_on(&target_state, OpenRoute::CreateAction, mode) {
+            OpenOn::FirstRow(first_row) => {
+                create_shown_row = true;
+                first_row
+            }
+            _ => mode,
+        };
         let record = self.run_object_record(st, &target_state, ro, mode)?;
         // What Rec holds in the target's OnOpenPage when only `RunPageLink` hands it the host's values: real BC fills the linked
         // fields and GetFilters() reads '' (corpus issue 712), the runtime holds the link as a filter. The corpus pins GetFilter
@@ -200,6 +216,7 @@ impl Session {
         let opened = self.open_page(&target_state, mode, record, if trapped { None } else { Some(kind) });
         self.pages.lenient_bind = false;
         let handler = opened?;
+        target_state.borrow_mut().create_shown_row = create_shown_row;
         let answered = match handler {
             Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
             None if trapped => Ok(()),
@@ -527,15 +544,13 @@ impl Session {
                 });
             }
             if let Some(view) = &link.view {
-                self.set_view_in(
-                    &rec,
-                    &table,
-                    &crate::views::property_view(view),
-                    Some(RUN_VIEW_GROUP),
-                    false,
-                    false,
-                    false,
-                )?;
+                let view = crate::views::property_view(view);
+                // An `order()` without `sorting()` is ignored, as in a SubPageView (assumption
+                // run-page-view-order-without-sorting).
+                if crate::views::orders_without_sorting(&view) {
+                    assume(Assumption::RunPageViewOrderWithoutSorting);
+                }
+                self.set_view_in(&rec, &table, &view, Some(RUN_VIEW_GROUP), false, true, false)?;
             }
         }
         Ok(Some(rec))

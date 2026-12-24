@@ -8,6 +8,7 @@
 //!   (OnNewRecord raised `Dialog`, the open returned ok, the error is the last error).
 //! - `facts`, `LANDINGS`: how often BC runs the landing for a page; `main_runs`: what main ran, so a shape no cell measured
 //!   keeps main's count (`measured`).
+use super::dialog_open::HeldControls;
 use super::open::{Landing, RepeaterLine};
 use super::*;
 
@@ -39,6 +40,8 @@ enum Kind {
     Worksheet,
     /// ListPlus with a repeater.
     ListPlus,
+    /// StandardDialog or NavigatePage without a repeater, however it is opened (`dialog_open.rs`).
+    Dialog,
 }
 
 /// The facts of a page the landing rules read.
@@ -66,6 +69,8 @@ const LANDINGS: &[(Kind, bool, RepeaterLine, Option<bool>, u8)] = &[
     (Kind::ListPlus, false, RepeaterLine::Free, Some(true), 2), // TestBlankRowListPlusPlain, BRY XFind_PageRun_Quiet_First
     (Kind::ListPlus, false, RepeaterLine::Free, Some(false), 1), // TestBlankRowListPlusInsertNotAllowed
     (Kind::ListPlus, false, RepeaterLine::Denied, None, 1),     // TestBlankRowListPlusEditableLiteralFalse
+    // corpus PR 2550 (open), testpage/open-modes/: the Empty_* cells of every open route (assumption open-new-dialog-first-row).
+    (Kind::Dialog, true, RepeaterLine::Free, None, 1),
 ];
 
 /// BC's count for `f`: `Some(0)` for a page that is not editable as a whole (TestBlankRow*PageEditableFalse, BRY CPgEd_*
@@ -107,21 +112,36 @@ impl Session {
     /// The landing of a page over an empty view (`Ok(true)`: it ran or BC runs none, the caller reads the expressions;
     /// `Ok(false)`: main's later branches follow). A shape BC's count of which no cell measures lands main's count.
     pub(super) fn land_over_empty_view(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
-        let Some(f) = self.facts(st)? else {
+        let Some(f) = self
+            .facts(st)?
+            .filter(|f| f.kind != Kind::Dialog || cause == Cause::Open)
+        else {
             return self.landing_as_main_ran(st);
         };
         let main = main_runs(&f, cause);
-        let measured = self.blank_row_measured(st);
+        let measured = match f.kind {
+            Kind::Dialog => true,
+            _ => self.blank_row_measured(st),
+        };
         let served = bc_runs(&f).filter(|bc| *bc == main || measured);
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
-        if served.is_some_and(|bc| bc != main) && self.landing_dispatches_a_body(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
+        let differs = served.is_some_and(|bc| bc != main);
+        // A dialog's parts read the blank host, and its fields read No (marked where read: `blank_field_editable`).
+        let dialog = f.kind == Kind::Dialog;
+        if differs && (self.landing_dispatches_a_body(st) || dialog && self.has_part(st)) {
+            al_builtins::assumptions::assume(match dialog {
+                true => al_builtins::assumptions::Assumption::OpenNewDialogFirstRow,
+                false => al_builtins::assumptions::Assumption::BlankRecordLanding,
+            });
         }
         if runs == 0 {
             return Ok(served.is_some());
         }
-        let held = self.land_blank_record(st, cause, served.is_some() && measured)?;
+        let held = match f.kind {
+            Kind::Dialog => self.land_blank_dialog_record(st, cause)?,
+            _ => self.land_blank_record(st, cause, served.is_some() && measured)?,
+        };
         if runs == 1 || held {
             st.borrow_mut()
                 .set_no_row(if held { NoRow::Held } else { NoRow::Blank });
@@ -180,16 +200,22 @@ impl Session {
             Some(al_ir::PageType::List) if list => Kind::List,
             Some(al_ir::PageType::Worksheet) if list => Kind::Worksheet,
             Some(al_ir::PageType::ListPlus) => Kind::ListPlus,
+            Some(al_ir::PageType::StandardDialog | al_ir::PageType::NavigatePage)
+                if !list && self.dialog_lands(st, mode) =>
+            {
+                Kind::Dialog
+            }
             _ => return Ok(None),
         };
-        let mode_lands = mode == PageMode::Edit || (mode == PageMode::View && kind == Kind::Worksheet);
+        let mode_lands =
+            mode == PageMode::Edit || kind == Kind::Dialog || (mode == PageMode::View && kind == Kind::Worksheet);
         if !top_level
             || lookup
             || !mode_lands
             || (new_line && failed_step)
             || !self.has_source(st)
             || self.tree_indentation(st).is_some()
-            || (kind != Kind::Card && self.page_property_true(st, "DelayedInsert"))
+            || (![Kind::Card, Kind::Dialog].contains(&kind) && self.page_property_true(st, "DelayedInsert"))
         {
             return Ok(None);
         }
@@ -252,6 +278,20 @@ impl Session {
         }
     }
 
+    /// The one landing of a dialog's blank record; `dialog_open.rs` owns what an error does.
+    fn land_blank_dialog_record(&mut self, st: &St, cause: Cause) -> Result<bool, Signal> {
+        self.pages.failed_trigger = None;
+        let shown = self.dialog_controls_when_held(st, false)?;
+        match self.land_on_new_line_staged(st, false) {
+            Ok(landing) => {
+                let held = self.dialog_landing_error(st, cause, landing)?;
+                st.borrow_mut().held_controls = if held { shown } else { HeldControls::Live };
+                Ok(held)
+            }
+            Err(e) => Self::refuse_empty_view_landing_error(Err(e)).map(|()| false),
+        }
+    }
+
     /// The second run of a list's landing: xRec is blank again at the second OnNewRecord
     /// (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_OpenOnNoRow `P.NEW(T1/B1/0 x=//0 below=Yes);P.AGCR(T1/B1/0 x=T1/B1/0)` twice).
     pub(super) fn second_new_line_landing(&mut self, st: &St) -> Result<(), Signal> {
@@ -287,6 +327,10 @@ impl Session {
         let Some(f) = self.facts(st)? else {
             return Ok(None);
         };
+        // A dialog's First on its blank record is not measured: main's path.
+        if f.kind == Kind::Dialog {
+            return Ok(None);
+        }
         match (f.kind == Kind::Card, found) {
             (false, None) if st.borrow().blank_view_filled() => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordFirstAfterPageCode);
@@ -311,5 +355,10 @@ impl Session {
             .any(|t| page.triggers.iter().any(|(n, _)| n == t) || page.ext_triggers.iter().any(|(n, ..)| n == t))
             || engine.events.is_subscribed(object, "onnewrecordevent")
             || engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    fn has_part(&self, st: &St) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls.iter().any(|c| c.part_page.is_some())
     }
 }

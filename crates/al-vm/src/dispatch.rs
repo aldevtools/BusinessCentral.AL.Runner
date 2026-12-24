@@ -475,6 +475,7 @@ impl Session {
                 // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
                 // do not run (assumption `module-info-read-after-failed-lookup`).
                 Err(Signal::Error(e)) if isolate => {
+                    let e = Self::caught_here(e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
                     let restored =

@@ -52,6 +52,8 @@ pub use tree_call_set::TreeCallSet;
 use window::Window;
 
 use crate::pages::blank_record::NoRow;
+use crate::pages::dialog_open::HeldControls;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_handle::{ControlHandle, PageHandle};
 use al_builtins::value::{Instance, RecordState, RunPageLinkFill, Value};
 use std::cell::RefCell;
@@ -508,6 +510,9 @@ pub struct PageState {
     /// The new row is the one TestPage.OpenNew started (not a later New() or a filter's new row): its parts' blank reads are
     /// pinned (`card_part_new_host.rs`).
     pub draft_from_open: bool,
+    /// A `RunPageMode = Create` action of a page that cannot insert shows a stored row (`open_mode`): the caption keeps
+    /// `New - ` in front.
+    pub create_shown_row: bool,
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
@@ -678,6 +683,8 @@ pub struct PageState {
     /// the save raises). The control shows the text; the next SetValue of the control drops it; the Close raises the error
     /// (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_*).
     pub deferred_overlong: Option<(usize, String, String)>,
+    /// What the page-variable controls read on a dialog that holds the error of its landing (`dialog_open.rs`).
+    pub held_controls: HeldControls,
     /// The control and the list row (its key) where a control's ValuesAllowed refused an entry: a Value read of that control on
     /// another row is not pinned (corpus:"LT Y37 VA Tests"/LT_C315_List_RepeaterRecField).
     pub values_allowed_refused_row: Option<(usize, Vec<Value>)>,
@@ -711,6 +718,8 @@ pub struct PageState {
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
+    /// The RunPageMode of the action whose RunObject opened the page; `None`: AL code or the test opened it.
+    pub action_run: Option<al_ir::RunMode>,
     /// The current run is a `RunModal` compiled in the method body of the innermost running `asserterror`
     /// (`Session::run_modal_asserted`, set by `page_var_run_modal` and by the static `Page.RunModal` at each run).
     pub run_asserted: bool,
@@ -1160,6 +1169,14 @@ pub struct PageState {
     /// `P.Editable(false)` or `P.Editable := false` on a Page variable before it runs: the page
     /// opens non-editable (corpus:"Probe Page Variable Editable").
     pub editable_preset: Option<bool>,
+    /// What `Editable(x)` on the Page variable last set; no run takes it. The answers without assumption
+    /// trap-page-editable-preset come from it, and a mark is recorded only where the answer differs from those.
+    pub variable_preset: Option<bool>,
+    /// The preset the last run took (`take_editable_preset`): a run consumes `editable_preset`.
+    pub open_preset: Option<bool>,
+    /// The open that starts is a non-modal `Page.Run` of a Card (`begin_handled_run`): what its OnInit assigned to
+    /// `CurrPage.Editable` stands. `editable_after_init` consumes it.
+    pub oninit_editable_stands: bool,
     /// `CurrPage.Caption := x` (corpus:page:"TP Dynamic Caption Card"/OnOpenPage); reset when the page opens.
     pub caption: Option<String>,
     /// Where `caption` was set: the page's OnOpenPage or elsewhere (`state/caption_set.rs`); reset when the page opens.
@@ -1397,6 +1414,7 @@ impl PageState {
     pub(in crate::pages) fn drop_held(&mut self) {
         if self.no_row == NoRow::Held {
             self.no_row = NoRow::Off;
+            self.held_controls = HeldControls::Live;
         }
     }
 
@@ -1585,11 +1603,70 @@ impl PageState {
         }
     }
 
-    /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
-    /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened).
-    pub(crate) fn editable_after_init(&mut self) {
-        self.editable_off = self.editable_preset == Some(false);
+    /// An open starts: no `CurrPage.Editable` lock is left over. `true` when OnInit has still to run.
+    pub(crate) fn begin_open_init(&mut self) -> bool {
+        self.editable_off = false;
         self.editable_off_in_open = false;
+        !std::mem::replace(&mut self.inited, true)
+    }
+
+    /// The `Editable` preset this run takes, leaving none for the next one (assumption trap-page-editable-preset).
+    /// Marked where the taking is read: `editable_after_init`, `run_preset` and the Page variable's `Editable()`.
+    pub(crate) fn take_editable_preset(&mut self) -> Option<bool> {
+        // A RunModal leaves the value on the variable: its next RunModal opens locked again
+        // (corpus PR 2550 (open), testpage/open-modes/: Seq_Dlg_ModalFalseThenReuse, Seq_Nav_ModalFalseThenReuse).
+        let preset = if self.modal {
+            self.editable_preset
+        } else {
+            self.editable_preset.take()
+        };
+        if preset.is_some() {
+            self.open_preset = preset;
+        }
+        preset
+    }
+
+    /// The preset a Page variable hands to the TestPage that trapped its run: the variable keeps none and took none.
+    pub(crate) fn hand_over_editable_preset(&mut self) -> Option<bool> {
+        self.editable_preset.take()
+    }
+
+    /// The run that took a preset ended (`mark_closed`): the next open of this page has none
+    /// (corpus-pr2511:"PAG OMa PresetsAndCreate", the Seq_Reuse* and Seq_SecondRun* cells).
+    pub(crate) fn end_run_preset(&mut self) {
+        self.open_preset = None;
+    }
+
+    /// The preset the running page took, or one it still holds (a part takes none).
+    pub(crate) fn run_preset(&self) -> Option<bool> {
+        let preset = self.editable_preset.or(self.open_preset);
+        if preset.is_some() != self.variable_preset.is_some() {
+            assume(Assumption::TrapPageEditablePreset);
+        }
+        preset
+    }
+
+    /// OnInit has run: the Editable set on the page variable before it ran applies now, and what OnInit assigned to
+    /// `CurrPage.Editable` is forgotten (`open_editable` keeps that it happened). On a non-modal `Page.Run` of a Card
+    /// with no preset it stands (assumption trap-page-editable-preset; a `TestPage.Open*` and a RunObject action forget it,
+    /// corpus PR 2511 "PAG OMa PresetsAndCreate").
+    pub(crate) fn editable_after_init(&mut self) {
+        let stands = std::mem::take(&mut self.oninit_editable_stands);
+        match self.take_editable_preset() {
+            Some(on) => {
+                self.editable_off = !on;
+                self.editable_off_in_open = false;
+            }
+            None if stands => {}
+            None => {
+                self.editable_off = false;
+                self.editable_off_in_open = false;
+            }
+        }
+        let variable_alone = (self.variable_preset == Some(false), false);
+        if (self.editable_off, self.editable_off_in_open) != variable_alone {
+            assume(Assumption::TrapPageEditablePreset);
+        }
         self.editable_set_later = None;
         self.open_editable = self.open_editable.after_init();
     }
@@ -1732,6 +1809,7 @@ impl PageState {
     pub fn closed(object: u32) -> PageState {
         PageState {
             object,
+            action_run: None,
             request_editable: true,
             bg_next_id: 1,
             ..Default::default()

@@ -810,6 +810,7 @@ impl Session {
             PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::OpenNew => {
                 st.borrow_mut().caught_by_trap = false;
                 st.borrow_mut().trapped_run = None;
+                st.borrow_mut().action_run = None;
                 let mode = match method.method() {
                     PageMethod::OpenEdit => PageMode::Edit,
                     PageMethod::OpenView => PageMode::View,
@@ -980,18 +981,7 @@ impl Session {
                 // what the page opens with, for Run and RunModal alike
                 // (corpus:"Probe Page Variable Editable").
                 if !st.borrow().open {
-                    return match args.first() {
-                        Some(v) => {
-                            let on = ops::truthy(v)?;
-                            self.build_cleared_for_setting(st)?;
-                            st.borrow_mut().editable_preset = Some(on);
-                            Ok(Value::Null)
-                        }
-                        // What it was set to, else the page's own `Editable` property (corpus
-                        // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
-                        // reads No before it runs).
-                        None => Ok(self.page_var_editable(st)),
-                    };
+                    return self.page_var_editable(st, args);
                 }
                 match args.first() {
                     // CurrPage.Editable(false) in OnOpenPage makes the page, page-variable controls

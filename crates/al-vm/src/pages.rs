@@ -150,6 +150,31 @@ fn effective_prop(engine: &Engine, object: usize, name: &str) -> Result<Option<S
     }
 }
 
+/// Whether the page says `Editable = false`, its extensions included: the one owner of that reading. On a Card, Document, List,
+/// ListPlus, Worksheet, StandardDialog or NavigatePage one extension's value wins over the page's own (assumption
+/// page-extension-editable-wins). Elsewhere, and when several extensions set it, the page's own value.
+fn editable_says_false(engine: &Engine, object: usize) -> bool {
+    use al_ir::PageType as T;
+    let is_false = |v: &str| v.trim().eq_ignore_ascii_case("false");
+    let own = engine.program.objects[object]
+        .properties
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("Editable") && is_false(v));
+    let effective = match effective_prop(engine, object, "Editable") {
+        Ok(v) => v.is_some_and(|v| is_false(&v)),
+        Err(_) => own,
+    };
+    let measured = matches!(
+        engine.object_facts[object].page_type,
+        Some(T::Card | T::Document | T::List | T::ListPlus | T::Worksheet | T::StandardDialog | T::NavigatePage)
+    );
+    if effective == own || !measured {
+        return own;
+    }
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageExtensionEditableWins);
+    effective
+}
+
 /// Whether the page declares InsertAllowed or ModifyAllowed as false, extensions counted
 /// (ZInsertAllowed_1 to _4, ZModifyAllowed_1 to _4 in the same file). An extension's value other than a
 /// literal true or false is not pinned.
@@ -309,8 +334,11 @@ mod data_caption_open;
 mod data_caption_run;
 mod delayed_blank_key_save;
 mod dev_endpoint;
+mod dialog_open;
 mod dirty_step;
 mod draft;
+mod open_mode;
+use open_mode::{OpenOn, OpenRoute};
 mod empty_after_action;
 mod empty_view_update;
 mod report_preview_open;

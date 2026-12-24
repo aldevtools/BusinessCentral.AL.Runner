@@ -37,9 +37,7 @@ impl Session {
         };
         match e.code.as_str() {
             "Dialog" => {
-                let mut e = *e;
-                e.code = "Dialog:TargetInvocation".into();
-                self.hold_error(e)?;
+                self.hold_landing_error(*e)?;
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NewRecordErrorHeld);
                 Ok(true)
             }
@@ -59,6 +57,15 @@ impl Session {
             }
             _ => Self::refuse_empty_view_landing_error(Err(Signal::Error(e))).map(|()| false),
         }
+    }
+
+    /// The error of a landing stays as the last error; the open goes on. The code of `Error` gets the suffix, the code of a failed
+    /// Get stays `DB:RecordNotFound` (local BC run for runner PR 10778, cells H_*).
+    pub(super) fn hold_landing_error(&mut self, mut e: al_builtins::native::AlError) -> Result<(), Signal> {
+        if e.code == "Dialog" {
+            e.code = "Dialog:TargetInvocation".into();
+        }
+        self.hold_error(e)
     }
 
     /// The page is gone: no close trigger runs.
@@ -98,7 +105,7 @@ impl Session {
         }
     }
 
-    fn own_new_record_failed(&self, st: &St) -> bool {
+    pub(super) fn own_new_record_failed(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         self.pages
             .failed_trigger
@@ -119,7 +126,11 @@ impl Session {
     pub(in crate::pages) fn blank_field_editable(&self, st: &St, idx: usize) -> Option<bool> {
         let no_row = st.borrow().no_row();
         let on_field = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
-        (no_row != NoRow::Off && on_field && !(no_row == NoRow::Blank && self.is_list(st))).then_some(false)
+        let blank = no_row != NoRow::Off && on_field && !(no_row == NoRow::Blank && self.is_list(st));
+        if blank && self.is_source_dialog(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDialogFirstRow);
+        }
+        blank.then_some(false)
     }
 
     /// A call of the test on a page whose OnNewRecord error was held (`NoRow::Held`); `call` is the test's call
@@ -142,6 +153,9 @@ impl Session {
                 Ok(())
             }
             Some(TestCall::Read | TestCall::Other(PageMethod::Editable)) => Ok(()),
+            // A held dialog reads its page caption and whether the page is editable (Empty_*_ErrT*, ErrE*, Sub*, XErr* cells,
+            // `dialog_open.rs`).
+            Some(TestCall::Page(PageMethod::Caption | PageMethod::Editable)) if self.is_source_dialog(st) => Ok(()),
             Some(TestCall::Page(PageMethod::New)) => Err(self.new_denied_error(st)?),
             Some(TestCall::Page(PageMethod::GoToKey)) if list => Err(crate::pages::row_not_found()),
             Some(TestCall::Write(i)) => self.set_value_on_held(st, i, list),

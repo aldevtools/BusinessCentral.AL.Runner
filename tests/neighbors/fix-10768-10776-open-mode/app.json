@@ -1,0 +1,11 @@
+{
+  "id": "5e1c9a07-3f42-4b6d-9d8e-10768000a001",
+  "name": "AL Language Coverage Tests",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [{ "from": 69160, "to": 69169 }, { "from": 80800, "to": 80807 }, { "from": 81705, "to": 81760 }, { "from": 81800, "to": 81820 }],
+  "dependencies": []
+}

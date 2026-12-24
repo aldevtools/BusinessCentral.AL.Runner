@@ -13,19 +13,15 @@ impl Session {
         // OpenNew of a Worksheet fails with NotSupportedPageViewMode (corpus pages/extensions/
         // corpus:"LT BL Implicit Creation"/Worksheet_OpenNew), before OnInit or OnOpenPage run (corpus:"LT Y8 OpenNew Page Types"/Y8_OpenNew_Worksheet_Triggers,
         // `log=` empty for a worksheet that declares both).
-        let mode = self.open_new_mode(st, mode);
+        let asked = mode;
+        let mode = match self.open_on(st, OpenRoute::TestOpenNew, mode) {
+            OpenOn::FirstRow(first_row) => first_row,
+            OpenOn::AsAsked | OpenOn::InsertDenied => mode,
+        };
         if mode == PageMode::New {
             let object = st.borrow().object as usize;
             let engine = self.engine();
-            if engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet) {
-                let Some(id) = engine.program.objects[object].id else {
-                    return unsupported("OpenNew of a Worksheet without an id (the error text is not pinned)");
-                };
-                return Err(error_code(
-                    format!("The view mode 'Create' is not supported by the page ID '{id}'."),
-                    "NotSupportedPageViewMode",
-                ));
-            }
+            self.refuse_worksheet_create(object)?;
             if matches!(&engine.object_facts[object].page_type, Some(al_ir::PageType::Other(t)) if t == "api") {
                 return Err(self.api_open_new_denied(st)?);
             }
@@ -39,7 +35,25 @@ impl Session {
         st.borrow_mut().modal = false;
         st.borrow_mut().page_run = None;
         self.pages.test_open = true;
+        st.borrow_mut().test_opened_new = asked == PageMode::New;
         self.open_page(st, mode, None, None).map(|_| Value::Null)
+    }
+
+    /// The error of a Worksheet asked for the Create view mode, by `OpenNew` or by an action with `RunPageMode = Create`
+    /// (corpus:"LT BL Implicit Creation"/Worksheet_OpenNew; the action: corpus-pr2227:"LT RCI Tests"/Create_InsOffWorksheet_TwoRows,
+    /// Create_PlainWorksheet_TwoRows).
+    pub(in crate::pages) fn refuse_worksheet_create(&self, object: usize) -> Result<(), Signal> {
+        let engine = self.engine();
+        if engine.object_facts[object].page_type != Some(al_ir::PageType::Worksheet) {
+            return Ok(());
+        }
+        let Some(id) = engine.program.objects[object].id else {
+            return unsupported("the Create view mode of a Worksheet without an id (the error text is not pinned)");
+        };
+        Err(error_code(
+            format!("The view mode 'Create' is not supported by the page ID '{id}'."),
+            "NotSupportedPageViewMode",
+        ))
     }
 
     /// Whether the page has a source table (and so a `Rec`).
@@ -199,7 +213,10 @@ impl Session {
             // OnInit reads the page's own Editable, not what the variable was set to before (pages/PWPageVariableEditable.al:221-240;
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
-            let preset = st.borrow_mut().editable_preset.take();
+            let (preset, variable) = {
+                let mut s = st.borrow_mut();
+                (s.editable_preset.take(), s.variable_preset.take())
+            };
             if self.declares_or_ext_declares(st, "oninit") {
                 self.note_cleared_read(st);
             }
@@ -207,6 +224,7 @@ impl Session {
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
+                s.variable_preset = variable;
             }
             drop(s);
             r?;
@@ -258,6 +276,15 @@ impl Session {
         t.ext_instances = exts;
         t.inited = inited;
         t.hidden_parts = early;
+        drop(t);
+        self.adopt_editable_preset(from, to);
+    }
+
+    /// A trapped `Page.Run` takes the Page variable's `Editable` preset as a handled run does, on every page shape, and the run
+    /// consumes it (assumption trap-page-editable-preset).
+    fn adopt_editable_preset(&self, from: &St, to: &St) {
+        let preset = from.borrow_mut().hand_over_editable_preset();
+        to.borrow_mut().editable_preset = preset;
     }
 
     /// Opens the page: OnInit, OnOpenPage, the control expressions and the first row. `record`
@@ -422,7 +449,7 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.new_row_inserted_by_trigger = false;
-            s.test_opened_new = test_open && mode == PageMode::New;
+            s.test_opened_new = test_open && s.test_opened_new && mode != PageMode::View;
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
@@ -617,7 +644,7 @@ impl Session {
             // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
             // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
             // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
-            if !std::mem::replace(&mut st.borrow_mut().inited, true) {
+            if st.borrow_mut().begin_open_init() {
                 self.run_oninit(st)?;
             }
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
@@ -1083,20 +1110,14 @@ impl Session {
             self.no_source_open_current_record_event(st)?;
             return Ok(());
         }
-        if let Some(with_record) = (mode == PageMode::New)
-            .then(|| self.open_new_on_onopenpage_row(st))
-            .transpose()?
-            .flatten()
+        // The page that cannot insert fails its OpenNew here, after OnInit and OnOpenPage (`open_mode`).
+        if mode == PageMode::New
+            && st.borrow().test_opened_new
+            && self.open_on(st, OpenRoute::TestOpenNew, mode) == OpenOn::InsertDenied
         {
-            // A NavigatePage whose OnOpenPage inserted its rows opens on the row Rec stands on as OpenEdit does with that
-            // record (al-runner issue 7811; OpenNewTempOnOpenPageRow.al:525 NavTempTwo_OpenNew_SetValue_Close shows the
-            // second of two rows; corpus 4623dffc, not in the runner's pin yet).
-            al_builtins::assumptions::assume(
-                al_builtins::assumptions::Assumption::OpenNewTempNavigatePageEditsInsertedRow,
-            );
-            st.borrow_mut().mode = PageMode::Edit;
-            return self.load_first_row(st, PageMode::Edit, with_record);
+            return Err(self.insert_denied_open_error(st)?);
         }
+        let (mode, with_record) = self.open_new_load(st, mode, with_record)?;
         if mode == PageMode::New {
             // corpus testpage/TestPageCreateModeNewRecordArgs.al:212-239: OnOpenPage, then
             // OnNewRecord with BelowxRec true and xRec on the last row.
@@ -1219,7 +1240,7 @@ impl Session {
                     }
                 }
             }
-            self.modal_card_asks_find_equals(st)?;
+            self.modal_page_asks_find_equals(st, true)?;
             // A record that names no row of the view (a blank one, a SetTableView, a row outside the view or not in the table)
             // opens the page `=><` from the record's own values: the row itself, else the next one in the view's direction, else
             // the one before. A descending view opened on a blank record lands on its last row (corpus:"W2 Page Props Tests"/SetTableView_DescendingOrder
@@ -1297,6 +1318,9 @@ impl Session {
             return self.open_on_rec_moved_by_onopenpage(st);
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
+        }
+        if !with_record {
+            self.modal_page_asks_find_equals(st, false)?;
         }
         self.page_first_row(st)
     }
@@ -1768,6 +1792,7 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
     s.draft_from_new = false;
+    s.create_shown_row = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;

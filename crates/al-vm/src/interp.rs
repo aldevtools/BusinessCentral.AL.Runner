@@ -1101,7 +1101,8 @@ impl Session {
             (Err(Signal::Error(e)), true) if e.code == crate::transactions::TRY_FUNCTION_WRITE => {
                 return Err(Signal::Error(e));
             }
-            (Err(Signal::Error(mut e)), true) => {
+            (Err(Signal::Error(e)), true) => {
+                let mut e = Self::caught_here(e, crate::caught_errors::TrappedBy::TryFunction)?;
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::TryFunction)?;
                 return Ok(Value::Boolean(false));

@@ -384,7 +384,6 @@ fn a_page_outside_the_evidence_page_facts_keeps_the_refusal_at_the_open() {
         "X69917", // Editable = false
         "X69918", // DelayedInsert = true
         "X69919", // a label 'Picked %10': placeholder ten, no %1
-        "X69921", // an extension's Editable = false
     ]
     .into_iter()
     .filter(|t| {
@@ -393,6 +392,11 @@ fn a_page_outside_the_evidence_page_facts_keeps_the_refusal_at_the_open() {
     })
     .collect::<Vec<_>>();
     assert!(wrong.is_empty(), "not refused at the open: {wrong:?}");
+    // An extension's Editable = false: refused as well. Its page reads the property first (corpus PR 2511,
+    // "PAG OMa PresetsAndCreate", Editable_PageAndPageExtensionDisagree_ByRoute).
+    let (o, h) = get(&out, "X69921");
+    assert!(o.contains("NotRun") && o.contains(NEIGHBOR), "{o}");
+    assert_eq!(h, [Assumption::PageExtensionEditableWins]);
 }
 
 /// The modal shape (corpus:"DKO Tests"/LinesPure: a temporary record filtered to `"Entry No." = 1` handed by SetTableView,

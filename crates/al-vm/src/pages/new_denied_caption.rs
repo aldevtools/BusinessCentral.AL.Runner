@@ -75,10 +75,10 @@ impl Session {
             Some(T::Card | T::Document | T::List | T::Worksheet | T::ListPlus)
         ) && matches!(s.cursor, Cursor::Row | Cursor::None)
             // No cell runs the page with a PageHandler.
-            && matches!(
+            && (matches!(
                 s.cell_route(),
                 Some(CellRoute::TestOpen | CellRoute::TrappedStaticRun | CellRoute::StaticRunModal)
-            );
+            ) || (s.create_shown_row && s.caught_by_trap));
         if !shape {
             return Ok(false);
         }
