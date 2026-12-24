@@ -44,9 +44,14 @@ const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
     steps_assumption: None,
 };
 
+const HIST_END_REASON: &str = "a call of the test on a temporary Worksheet it opened with OpenEdit, after the '=0' or '=1' \
+                               filter, other than GetFilter, First, Next, GoToKey, a control's value read, Close or SetFilter \
+                               with '=' or '<>' and a value caption on an Enum field (not measured; al-runner issue 6924)";
+
 /// The calls after the filter in the `Hist*` walks of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:881-915): those of
 /// `OPEN_EDIT_END` without the action, and the next `SetFilter` (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit).
 const OPEN_EDIT_HIST_END: PinnedEnd = PinnedEnd {
+    reason: HIST_END_REASON,
     set_filter: true,
     ..OPEN_EDIT_END
 };
@@ -266,6 +271,19 @@ impl Session {
             ..OPEN_EDIT_END
         });
         EqCell::Pinned
+    }
+
+    /// The next `SetFilter` of a `Hist*` walk is one of the two the walk sends, `=C` or `<>C` on an Enum field
+    /// (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit): every other one refuses.
+    pub(super) fn eq_text_hist_next_filter(&self, st: &St, ty: &RtType, text: &str) -> Result<(), Signal> {
+        let end = st.borrow().pinned_end.filter(|e| e.set_filter);
+        match end {
+            Some(end) if !self.enum_eq_or_ne_caption(ty, text) => Err(Signal::unsupported(format!(
+                "TestPage.Filter.SetFilter: {}",
+                end.reason
+            ))),
+            _ => Ok(()),
+        }
     }
 
     /// Whether the test's calls before the filter are those of the `Hist*` tests (WorksheetOpenEditTemp.al:881-915,

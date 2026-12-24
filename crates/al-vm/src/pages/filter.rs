@@ -169,6 +169,7 @@ impl Session {
                 };
                 self.note_card_set_filter(st, pos);
                 let ty = table.fields[pos].ty.clone();
+                self.eq_text_hist_next_filter(st, &ty, &text)?;
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
                 let option_text = self.filter_reading_option_text(st, &table, pos, &text);
@@ -190,6 +191,15 @@ impl Session {
                 {
                     return Ok(Value::Null);
                 }
+                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
+                    EnumText::Unchanged => text,
+                    EnumText::Replace(kept) => kept.into(),
+                    EnumText::Dropped => {
+                        self.filter_changed(st, true)?;
+                        return Ok(Value::Null);
+                    }
+                };
                 // An empty text or one of spaces takes the user's filter off the field: GetFilter reads empty and every row shows
                 // (corpus:"LT AO TestPage Probes"/TestFilter_SetFilterSpace, corpus:"LT AO TestPage Probes"/TestFilter_SetFilterEmpty TestFilter_SetFilterSpace, _SetFilterEmpty, corpus:"LT AO TestPage Probes"/SF_TestFilter_SetFilterTwoSpaces
                 // SF_TestFilter_SetFilterTwoSpaces).
@@ -205,15 +215,6 @@ impl Session {
                 // filter on the field as it was (corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst; corpus PR 1392
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). Where the page stands right after it is not measured (each measured case moves with
                 // First() next); the page reads its view again, as after the empty text.
-                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
-                let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
-                    EnumText::Unchanged => text,
-                    EnumText::Replace(kept) => kept.into(),
-                    EnumText::Dropped => {
-                        self.filter_changed(st, true)?;
-                        return Ok(Value::Null);
-                    }
-                };
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);

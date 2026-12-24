@@ -2,11 +2,12 @@
 //! atoms of the text (the parts between `|`) set a filter (al-runner issues 8230, 6924; corpus PR 2406
 //! `FilterFactsTests.al` `Text_*`, assumption `testfilter-enum-text-atoms`).
 //!
-//! An atom stays when it is exactly a value caption (the name when the value has none), an ordinal of a value, or one of the
-//! operator forms of such captions `<>C`, `C..C`, `>C`, `>=C`, `<C`, `<=C`, `C..`, `..C`, `C&<>C`. A measured other form is
-//! dropped: a blank atom, another case, quotes, blanks around it, a name that is not the caption, `*`, the start of a caption
-//! with `*`, `(C)`, and `=C`. When no atom stays, no filter is set and no error is raised. A text with an
-//! atom of any other form is not this rule's: the caller's answer stays.
+//! An atom stays when it is exactly a value caption (the name when the value has none; a blank caption is a caption like any
+//! other: `' '` or the empty atom between two `|`), an ordinal of a value, or one of the operator forms of non-blank captions
+//! `<>C`, `C..C`, `>C`, `>=C`, `<C`, `<=C`, `C..`, `..C`, `C&<>C`. A measured other form is dropped: any other blank atom, a
+//! quoted blank, another case, quotes or blanks around a caption, a name that is not the caption, `*`, the start of a caption
+//! with `*`, `(C)`, and `=` before nothing, a blank or a caption. When no atom stays, no filter is set and no error is raised.
+//! A text with an atom of any other form is not this rule's: the caller's answer stays.
 //!
 //! Which shapes the rule serves is `enum_text_rule`; the reads after the filter are those of every text (`filter_changed`).
 
@@ -38,14 +39,18 @@ pub(super) enum EnumText {
 /// What one atom of the text is.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Atom {
-    /// An exact caption.
-    Caption,
-    /// An ordinal of a value, or an operator form of captions.
+    /// An exact caption, an ordinal of a value, or an operator form of captions.
     Kept,
-    /// `=` with a caption.
-    Eq,
     Dropped,
     Unmeasured,
+}
+
+/// `text` without one pair of quotes around it.
+fn unquoted(text: &str) -> &str {
+    ['\'', '"']
+        .iter()
+        .find_map(|q| text.strip_prefix(*q).and_then(|t| t.strip_suffix(*q)))
+        .unwrap_or(text)
 }
 
 /// The captions and the value names of one Enum.
@@ -55,49 +60,61 @@ struct Members<'a> {
     ordinals: Vec<String>,
 }
 
-impl Members<'_> {
+impl<'a> Members<'a> {
+    fn of(object: &'a al_ir::Object) -> Self {
+        Members {
+            captions: object
+                .enum_values
+                .iter()
+                .map(|(o, name)| {
+                    let caption = object.enum_captions.iter().find(|(c, _)| c == o);
+                    caption.map_or(name.as_str(), |(_, t)| t.as_str())
+                })
+                .collect(),
+            names: object.enum_values.iter().map(|(_, n)| n.as_str()).collect(),
+            ordinals: object.enum_values.iter().map(|(o, _)| o.to_string()).collect(),
+        }
+    }
+
     fn caption(&self, text: &str) -> bool {
         self.captions.contains(&text)
     }
 
+    /// A caption an operator takes: the cells put no blank one after an operator.
+    fn operand(&self, text: &str) -> bool {
+        !text.trim().is_empty() && self.caption(text)
+    }
+
     fn operator_form(&self, atom: &str) -> bool {
-        let after = |prefix: &str| atom.strip_prefix(prefix).is_some_and(|c| self.caption(c));
+        let after = |prefix: &str| atom.strip_prefix(prefix).is_some_and(|c| self.operand(c));
         ["<>", ">=", "<=", ">", "<", ".."].iter().any(|p| after(p))
-            || atom.strip_suffix("..").is_some_and(|c| self.caption(c))
-            || atom
-                .split_once("..")
-                .is_some_and(|(a, b)| self.caption(a) && self.caption(b))
-            || atom
-                .split_once("&<>")
-                .is_some_and(|(a, b)| self.caption(a) && self.caption(b))
+            || atom.strip_suffix("..").is_some_and(|c| self.operand(c))
+            || ["..", "&<>"].iter().any(|op| {
+                atom.split_once(op)
+                    .is_some_and(|(a, b)| self.operand(a) && self.operand(b))
+            })
     }
 
     fn atom(&self, atom: &str) -> Atom {
-        if atom.trim().is_empty() {
-            return Atom::Dropped;
-        }
         if self.caption(atom) {
-            return Atom::Caption;
+            return Atom::Kept;
+        }
+        let blank = |text: &str| unquoted(text.trim()).trim().is_empty();
+        if blank(atom) {
+            return Atom::Dropped;
         }
         if self.ordinals.iter().any(|o| o == atom) || self.operator_form(atom) {
             return Atom::Kept;
         }
         if let Some(rest) = atom.strip_prefix('=') {
-            // Every `=` atom of corpus-pr2406:"FFC Tests" is `=Order` (FilterFactsTests.al:2821, t34-t36): another member keeps main's
-            // answer.
-            return match rest == "Order" && self.caption(rest) {
-                true => Atom::Eq,
+            let caption = self.captions.iter().any(|c| c.eq_ignore_ascii_case(rest));
+            return match blank(rest) || caption {
+                true => Atom::Dropped,
                 false => Atom::Unmeasured,
             };
         }
         // Another case, quotes or blanks around a caption or a name, or the name itself.
-        let bare = atom.trim();
-        let bare = ['\'', '"']
-            .iter()
-            .find_map(|q| bare.strip_prefix(*q).and_then(|b| b.strip_suffix(*q)))
-            .unwrap_or(bare)
-            .trim()
-            .to_lowercase();
+        let bare = unquoted(atom.trim()).trim().to_lowercase();
         let named = self
             .captions
             .iter()
@@ -109,7 +126,7 @@ impl Members<'_> {
         let bracketed = atom
             .strip_prefix('(')
             .and_then(|a| a.strip_suffix(')'))
-            .is_some_and(|c| self.caption(c));
+            .is_some_and(|c| self.operand(c));
         match named || wildcard || bracketed {
             true => Atom::Dropped,
             false => Atom::Unmeasured,
@@ -122,11 +139,12 @@ impl Session {
     /// holds, else the text goes on as it is:
     /// - an Enum field, without an enumextension value, a CaptionML or a translation, in session language 1033;
     /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing;
-    /// - every atom in a measured form; an `=` atom only alone or with exact captions;
+    /// - every atom in a measured form;
     /// - no filter on the field, and a control of the page bound to it;
     /// - for a text that starts with `=`, reads after the filter that nothing observes (`rereads_unseen`).
     ///
-    /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there).
+    /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
+    /// which no atom stays, are the caller's: they take the filter off.
     pub(super) fn enum_text_rule(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize, text: &str) -> EnumText {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return EnumText::Unchanged;
@@ -140,6 +158,9 @@ impl Session {
             return EnumText::Unchanged;
         }
         let list = page_type == Some(al_ir::PageType::List);
+        if text.is_empty() {
+            return EnumText::Unchanged;
+        }
         let pinned = text
             .strip_prefix('=')
             .is_some_and(|rest| self.eq_text_measured(st, rec, table, pos, rest, list) == EqCell::Pinned);
@@ -158,44 +179,46 @@ impl Session {
         {
             return EnumText::Unchanged;
         }
-        let members = Members {
-            captions: object
-                .enum_values
-                .iter()
-                .map(|(o, name)| {
-                    let caption = object.enum_captions.iter().find(|(c, t)| c == o && !t.is_empty());
-                    caption.map_or(name.as_str(), |(_, t)| t.as_str())
-                })
-                .collect(),
-            names: object.enum_values.iter().map(|(_, n)| n.as_str()).collect(),
-            ordinals: object.enum_values.iter().map(|(o, _)| o.to_string()).collect(),
-        };
+        let members = Members::of(object);
         let atoms: Vec<&str> = text.split('|').collect();
         let forms: Vec<Atom> = atoms.iter().map(|a| members.atom(a)).collect();
-        let eq_atoms = forms.iter().filter(|f| **f == Atom::Eq).count();
-        let eq_mixed = eq_atoms > 0 && forms.iter().any(|f| !matches!(f, Atom::Eq | Atom::Caption));
-        if forms.contains(&Atom::Unmeasured) || eq_atoms > 1 || eq_mixed {
+        if forms.contains(&Atom::Unmeasured) {
             return EnumText::Unchanged;
         }
-        let kept: Vec<&str> = atoms
+        // A blank caption that stays is written in quotes, which the filter parser reads as that value.
+        let kept: Vec<String> = atoms
             .iter()
             .zip(&forms)
-            .filter(|(_, f)| matches!(f, Atom::Caption | Atom::Kept))
-            .map(|(a, _)| *a)
+            .filter(|(_, f)| **f == Atom::Kept)
+            .map(|(a, _)| match a.trim().is_empty() {
+                true => format!("'{a}'"),
+                false => (*a).to_owned(),
+            })
             .collect();
-        if kept.len() == atoms.len() || (text.starts_with('=') && !self.rereads_unseen(st)) {
+        let joined = kept.join("|");
+        if (!kept.is_empty() && joined == text)
+            || (kept.is_empty() && text.trim().is_empty())
+            || (text.starts_with('=') && !self.rereads_unseen(st))
+        {
             return EnumText::Unchanged;
         }
-        // `=Order` on a temporary Worksheet is pinned (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit,
-        // corpus:"WOE Tests"/HistFull_EqText_OpenView, corpus:"WOE Tests"/HistPlain_TenEnum_OpenEdit).
-        let worksheet = page_type == Some(al_ir::PageType::Worksheet);
-        if !(worksheet && rec.borrow().temporary && text == "=Order" && members.caption("Order")) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
-        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
         match kept.is_empty() {
             true => EnumText::Dropped,
-            false => EnumText::Replace(kept.join("|")),
+            false => EnumText::Replace(joined),
         }
+    }
+
+    /// Whether `text` is `=C` or `<>C` of a value caption `C` of the Enum field type `ty`: the two forms the `Hist*` walks
+    /// send after their Boolean filter (`filter_eq_text.rs`).
+    pub(super) fn enum_eq_or_ne_caption(&self, ty: &RtType, text: &str) -> bool {
+        let RtType::Enum(id) = ty else {
+            return false;
+        };
+        let members = Members::of(&self.engine.program.objects[*id as usize]);
+        ["=", "<>"]
+            .iter()
+            .any(|op| text.strip_prefix(op).is_some_and(|c| members.operand(c)))
     }
 
     /// Whether a control of the page `st` is bound to the field at `pos` of its Rec.
