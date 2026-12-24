@@ -805,7 +805,7 @@ codeunit 50207 "XS Tests"
     [Test] procedure RefusedAssign_Nested_Temporary() var L: Record "XS Line" temporary; begin AfterInsert(L); ValidateItem(L, 'nested-assign', ''); end;
     // The value assigned back: neither trigger can tell (the record was assigned before, so `AreFieldsLoaded` reads the same).
     [Test] procedure OneXrec_Nested_AssignedAndRestored() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-assign-restore', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Codeunit_ThroughInterfaceFromTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-iface', ''); end;
+    [Test] procedure Assumed_Codeunit_ThroughInterfaceFromTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-iface', 'V x=0/NEW/I1;CI x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_ExtProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_BaseProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-base', 'V x=0/NEW/I1;CP x=0/NEW/I1;'); end;
     [Test] procedure Codeunit_ExtProc_AfterGet() var L: Record "XS Line"; begin AfterGet(L); ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
@@ -832,16 +832,16 @@ codeunit 50207 "XS Tests"
         Check('I x=0/NEW/I2;T x=0/NEW/I2;X x=0/NEW/I2;P x=0/NEW/I2;');
     end;
 
-    [Test] procedure Refused_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', ''); end;
+    [Test] procedure Assumed_Sub_IncludeSender() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-sender', 'T x=0/NEW/I1;XE x=0/NEW/I1;'); end;
     [Test] procedure Composed_Sub_SecondParamByValue() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-byval2', 'T x=0/NEW/I1;XB x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', ''); end;
+    [Test] procedure Assumed_Sub_ManualSubscriber() var L: Record "XS Line"; M: Codeunit "XS Manual Subscriber"; begin AfterInsert(L); BindSubscription(M); ValidateMode(L, 'sub-manual', 'T x=0/NEW/I1;XM x=0/NEW/I1;'); end;
     [Test] procedure Composed_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', ''); end;
-    [Test] procedure Refused_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', ''); end;
-    [Test] procedure Refused_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', ''); end;
+    [Test] procedure Assumed_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
+    [Test] procedure Assumed_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
     [Test] procedure Refused_Nested_FromExtensionTrigger() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested-ext'); L.Validate(ExtTrig, 1); end;
-    [Test] procedure Refused_Codeunit_ReadByFindFirst() var L: Record "XS Line"; R: Record "XS Line"; begin AfterInsert(L); R.FindFirst(); ValidateViaCodeunit(R, 'cu-ext', ''); end;
-    [Test] procedure Refused_TableEventSubscriberAboveTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'modify-event', ''); end;
+    [Test] procedure Assumed_Codeunit_ReadByFindFirst() var L: Record "XS Line"; R: Record "XS Line"; begin AfterInsert(L); R.FindFirst(); ValidateViaCodeunit(R, 'cu-ext', 'V x=0/OLD/I1;C x=0/OLD/I1;'); end;
+    [Test] procedure Assumed_TableEventSubscriberAboveTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'modify-event', 'V x=0/NEW/I1;XT x=0/NEW/I1;'); end;
     [Test] procedure OneXrec_Nested_RecDotProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-recproc', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Nested_OneArgumentValidate() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-onearg', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Nested_Temporary() var L: Record "XS Line" temporary; begin AfterInsert(L); ValidateItem(L, 'nested', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
@@ -854,14 +854,14 @@ codeunit 50207 "XS Tests"
     // The one xRec: MarkedOnly on it is a change of the record both triggers hold.
     [Test] procedure OneXrec_Nested_ProcedureMarksXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-marked', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
     // Shapes no cell measured (review of PR 8304, 2026-11-20): each refuses a read of xRec.
-    [Test] procedure Refused_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', ''); end;
-    [Test] procedure Refused_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', ''); end;
-    [Test] procedure Refused_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', ''); end;
-    [Test] procedure Refused_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', ''); end;
-    [Test] procedure Refused_Sub_OtherFieldValidatedFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-validate-first', ''); end;
-    [Test] procedure Refused_Sub_ValidateFromOnInsert() var L: Record "XS Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; L."Item No." := 'I1'; Log.Set('sub-oninsert'); L.Insert(true); end;
+    [Test] procedure Assumed_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_OtherFieldValidatedFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-validate-first', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_ValidateFromOnInsert() var L: Record "XS Line"; begin Log.Set(''); L.DeleteAll(); L."Line No." := 1; L.Series := 'NEW'; L."Item No." := 'I1'; Log.Set('sub-oninsert'); L.Insert(true); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     // Rec.OtherProc() inside the procedure that shares the trigger's xRec: not measured; the unqualified call shares it.
-    [Test] procedure Refused_Sub_RecDotProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-rec-proc', ''); end;
+    [Test] procedure Assumed_Sub_RecDotProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-rec-proc', 'T x=0/NEW/I1;R x=0/NEW/I1;'); end;
     [Test] procedure Sub_UnqualifiedProcInSharedProc() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-own-proc', 'T x=0/NEW/I1;U x=0/NEW/I1;'); end;
     // BC: the filter shows in both triggers (XRecTableProcThroughSubscriber.al:1078).
     [Test] procedure OneXrec_Nested_ProcedureFiltersXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-filter', 'I x=0/NEW/I1;T x=0/NEW/I1;XF filters=Series: F;T filters=Series: F;I filters=Series: F;'); end;
@@ -874,15 +874,15 @@ codeunit 50207 "XS Tests"
     [Test] procedure Assumed_Nested_FromReportThroughCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Report", false, false, L); Check('I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Codeunit_FromCodeunitProcedure() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('cu-ext'); H.ValidateViaCodeunit(L); Check('V x=0/NEW/I1;C x=0/NEW/I1;'); end;
     // Callers and subscribers no cell measured: each refuses a read of xRec.
-    [Test] procedure Refused_Codeunit_FromCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('cu-ext'); Codeunit.Run(Codeunit::"XS Runner", L); end;
-    [Test] procedure Refused_Sub_FromReportDirectly() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Direct Report", false, false, L); end;
-    [Test] procedure Refused_Sub_FromSingleInstanceCodeunit() var L: Record "XS Line"; H: Codeunit "XS Single Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOneSingleInstance() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-single', ''); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', ''); end;
-    [Test] procedure Refused_Sub_TwoSubscribersOtherDeclaresOnlySecond() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide-other', ''); end;
+    [Test] procedure Assumed_Codeunit_FromCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('cu-ext'); Codeunit.Run(Codeunit::"XS Runner", L); Check('V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromReportDirectly() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Direct Report", false, false, L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromSingleInstanceCodeunit() var L: Record "XS Line"; H: Codeunit "XS Single Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TwoSubscribersOneSingleInstance() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TwoSubscribersOtherDeclaresOnlySecond() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide-other', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromTryFunctionStatement() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); H.TryValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
-    [Test] procedure Refused_Sub_FromInterface() var L: Record "XS Line"; V: Codeunit "XS Iface Validator"; I: Interface "XS IValidator"; begin AfterInsert(L); Log.Set('sub'); I := V; I.ValidateMode(L); end;
-    [Test] procedure Refused_Sub_FromGuardedCodeunitRunInTest() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); Commit(); if Codeunit.Run(Codeunit::"XS Runner", L) then; end;
+    [Test] procedure Assumed_Sub_FromInterface() var L: Record "XS Line"; V: Codeunit "XS Iface Validator"; I: Interface "XS IValidator"; begin AfterInsert(L); Log.Set('sub'); I := V; I.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_FromGuardedCodeunitRunInTest() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); Commit(); if Codeunit.Run(Codeunit::"XS Runner", L) then; Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     // Base Application's planning shapes (record/validate/XRecTableProcCallers.al Wide_*, *ThroughGuardedCodeunitRun).
     [Test] procedure Assumed_Sub_TwoSubscribersOneDeclaringOnlyTheRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Nested_FromReportThroughGuardedCodeunitRun() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Guarded Report", false, false, L); Check('I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;run ok;'); end;

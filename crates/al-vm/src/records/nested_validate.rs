@@ -19,7 +19,7 @@
 
 use crate::records::Rec;
 use crate::{Frame, Session};
-use al_builtins::assumptions::{self, Assumption};
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::Signal;
 use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;

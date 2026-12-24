@@ -29,14 +29,9 @@
 //! ([`CopyPlace::ExtProcedure`]), read under the same assumption as the trigger's own xRec. Every other chain keeps main's
 //! answer (`running_call_xrec.rs`).
 
-use super::{CallKind, CallScope, CopyPlace, Reader, WriteCall};
 use crate::records::Rec;
-use crate::records::nested_validate::{ProcXrec, ValidateSite};
-use crate::records::page_insert_xrec::XREC_OF_PAGE_INSERT;
-use crate::{Frame, Session};
-use al_builtins::assumptions::Assumption;
-use al_builtins::value::Value;
-use al_ir::ObjKind;
+use crate::records::nested_validate::ValidateSite;
+use crate::Session;
 use std::rc::Rc;
 
 impl Session {

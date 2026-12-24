@@ -61,7 +61,7 @@ impl Session {
         kind: crate::state::TxWriteKind,
         pk: &[Value],
         before: u64,
-        (bulk_shape, by, changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
+        (bulk_shape, by, _changed): (crate::state::BulkShape, Option<crate::state::WriteBy>, Vec<u32>),
     ) {
         self.note_write_after_drop(kind);
         self.note_row_lock_write(t.object, &company, kind, pk);
