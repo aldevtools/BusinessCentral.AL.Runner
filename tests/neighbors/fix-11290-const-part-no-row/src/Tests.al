@@ -809,6 +809,108 @@ codeunit 77300 "NB CN Tests"
     end;
 
     [Test]
+    procedure NoHost_NewKeyedGoToKey()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.New();
+        TP.Cst."No.".SetValue('L2');
+        TP.Cst.Qty.SetValue(5);
+        Check(TP.Cst.GoToKey('', 'L2'), false);
+        TP.Cst."No.".AssertEquals('L2');
+        Line.Get('', 'L2');
+        Line.TestField(Qty, 5);
+    end;
+
+    [Test]
+    procedure NoHost_NewKeyedGoToKey_Curr()
+    var
+        TP: TestPage "NB CN Curr Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.New();
+        TP.Cst."No.".SetValue('L2');
+        TP.Cst.Qty.SetValue(5);
+        Check(TP.Cst.GoToKey('', 'L2'), false);
+        TP.Cst."No.".AssertEquals('');
+        Line.Get('', 'L2');
+        Line.TestField(Qty, 5);
+    end;
+
+    [Test]
+    procedure NoHost_NewKeyOnlyGoToKey()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.New();
+        TP.Cst."No.".SetValue('L2');
+        Check(TP.Cst.GoToKey('', 'L2'), false);
+        TP.Cst."No.".AssertEquals('');
+        Check(Line.Get('', 'L2'), true);
+    end;
+
+    [Test]
+    procedure NoHost_ListKeyTypedGoToKey()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst."No.".SetValue('L2');
+        Check(TP.Cst.GoToKey('H1', 'L1'), false);
+        TP.Cst."No.".AssertEquals('L2');
+        Check(Line.Get('', 'L2'), true);
+    end;
+
+    [Test]
+    procedure NoHost_ListKeyTypedLast_Curr()
+    var
+        TP: TestPage "NB CN Curr Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst."No.".SetValue('L2');
+        Check(TP.Cst.Last(), false);
+        TP.Cst."No.".AssertEquals('');
+    end;
+
+    [Test]
+    procedure NoHost_SecondBlankLine()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.Qty.SetValue(5);
+        Check(TP.Cst.Next(), true);
+        TP.Cst.Qty.SetValue(6);
+    end;
+
+    [Test]
+    procedure NoHost_SecondBlankLineClose()
+    var
+        TP: TestPage "NB CN Card";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst.Qty.SetValue(5);
+        Check(TP.Cst.Next(), true);
+        TP.Cst.Qty.SetValue(6);
+        asserterror TP.Close();
+        if StrPos(GetLastErrorText(), 'already exists') = 0 then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
     procedure NoHost_PartFilterText()
     var
         TP: TestPage "NB CN Card";

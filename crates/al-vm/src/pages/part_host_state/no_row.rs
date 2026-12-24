@@ -49,6 +49,8 @@ enum Line {
     Typed,
     /// The same on a line `New()` started.
     TypedNew,
+    /// A line `New()` started with the key typed first and another field after it.
+    KeyedNew,
     /// The same on the line below a typed row.
     TypedBelow,
     /// The row typed on the opened line, stored.
@@ -73,6 +75,10 @@ enum Does {
     NewLine,
     /// Saves what was typed and shows the part blank, with so many runs of OnNewRecord and OnAfterGetCurrRecord.
     Blank(bool, usize),
+    /// Saves what was typed. A part page with an OnAfterGetCurrRecord then shows the part blank and answers No, with three
+    /// runs of the two triggers (`V3`, `V5`, `V7`, `V9`); one without it stays on the saved line with this answer (the other
+    /// page variants).
+    Saves(bool),
 }
 
 /// The table of the lines and the steps. The names are the cells (`S_KL_E_*`, `T_KL_*`): New, Set (Qty typed), Ky (the key
@@ -89,12 +95,13 @@ fn step_on(line: Line, step: Step) -> Does {
         // SetNext, KyNext, NewSetNext, NewKyNext, SetNextKyNext.
         (_, Step::Next) => NewLine,
         // NewFirst, NewSetFirst, NewKyFirst; NewPrev, NewSetPrev, NewKyPrev; NewLast, NewSetLast, NewKyLast.
-        (Line::New | Line::TypedNew, Step::First) => Blank(false, 1),
-        (Line::New | Line::TypedNew, Step::Previous) => Blank(true, 1),
-        (Line::New | Line::TypedNew, Step::Last) => Blank(false, 3),
-        // NewKeyM1; NewSetKeyM1, NewKyKeyM1, NewKyKeyOwn.
+        (Line::New | Line::TypedNew | Line::KeyedNew, Step::First) => Blank(false, 1),
+        (Line::New | Line::TypedNew | Line::KeyedNew, Step::Previous) => Blank(true, 1),
+        (Line::New, Step::Last) => Blank(false, 3),
+        // NewKeyM1; NewSetKeyM1, NewKyKeyM1, NewKyKeyOwn; NewKySetKeyM1, NewKySetKeyOwn.
         (Line::New, Step::GoToKey) => Blank(false, 2),
         (Line::TypedNew, Step::GoToKey) => Blank(false, 1),
+        (Line::KeyedNew, Step::GoToKey) => Saves(false),
         // SetNextFirst, KyNextFirst; SetNextPrev, KyNextPrev; SetNextLast, KyNextLast; SetNextKeyM1, KyNextKeyM1.
         (Line::Below, Step::First | Step::GoToKey) => Blank(false, 2),
         (Line::Below, Step::Previous) => Blank(true, 2),
@@ -106,8 +113,9 @@ fn step_on(line: Line, step: Step) -> Does {
         // KyFirst, KyPrev; SetFirst, KySetFirst; SetPrev, KySetPrev. Close still saves the line (KyFirstClose, SetFirstClose).
         (Line::Stored, Step::First) => Stays(true),
         (Line::Typed | Line::Stored, Step::First | Step::Previous) => Stays(false),
-        // KyLast, SetLast, KySetLast; KyKeyM1, SetKeyM1, KySetKeyM1.
-        (Line::Typed | Line::Stored, Step::Last | Step::GoToKey) => Blank(false, 3),
+        // KyLast, SetLast, KySetLast, NewKyLast, NewSetLast, NewKySetLast; KyKeyM1, SetKeyM1, KySetKeyM1.
+        (Line::Typed | Line::Stored | Line::TypedNew | Line::KeyedNew, Step::Last) => Saves(true),
+        (Line::Typed | Line::Stored, Step::GoToKey) => Saves(false),
     }
 }
 
@@ -257,10 +265,12 @@ impl Session {
         Ok(found)
     }
 
-    fn line_without_link(st: &St) -> Line {
+    fn line_without_link(&mut self, st: &St) -> Result<Line, Signal> {
+        let keyed = self.key_typed_before_the_focus(st)?;
         let s = st.borrow();
         let typed = s.dirty || s.cursor == Cursor::Row;
-        match s.new_line_entry {
+        Ok(match s.new_line_entry {
+            NewLineEntry::Started if typed && keyed => Line::KeyedNew,
             NewLineEntry::Started if typed => Line::TypedNew,
             NewLineEntry::Started => Line::New,
             NewLineEntry::BelowStoredRow if typed => Line::TypedBelow,
@@ -268,7 +278,21 @@ impl Session {
             _ if s.cursor == Cursor::Row && !s.draft => Line::Stored,
             _ if s.dirty => Line::Typed,
             _ => Line::Open,
-        }
+        })
+    }
+
+    /// Whether the line of part `st` has a key and the control last typed is bound to a field outside it (`NewKySet*`).
+    fn key_typed_before_the_focus(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(focus) = st.borrow().focus else {
+            return Ok(false);
+        };
+        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[focus].binding else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let blank = table.primary_key(&self.initial_fields(table.object as usize));
+        Ok(!table.keys[0].contains(&pos) && !Self::same_key(&blank, &self.row_key(&rec)?))
     }
 
     /// Whether a value typed after the key on part `st` leaves the line unsaved: the line `New()` started on a ListPart whose
@@ -283,12 +307,11 @@ impl Session {
 
     /// Does `step` on the ListPart `st`, whose link is not applied, as `step_on` says.
     fn step_without_link(&mut self, st: &St, step: Step) -> Result<bool, Signal> {
-        let line = Self::line_without_link(st);
-        let (answer, runs) = match step_on(line, step) {
-            Does::Stays(answer) => return Ok(answer),
-            Does::NewLine => (true, None),
-            Does::Blank(answer, runs) => (answer, Some(runs)),
-        };
+        let line = self.line_without_link(st)?;
+        let does = step_on(line, step);
+        if let Does::Stays(answer) = does {
+            return Ok(answer);
+        }
         // A line below a typed row that cannot be saved stays, whatever the step (`SetNextSetFirst`, `SetNextSetPrev`).
         let leave = match step {
             Step::First if line != Line::TypedBelow => PageMethod::First,
@@ -298,17 +321,18 @@ impl Session {
         if let Left::Stay = self.leave_row(st, leave)? {
             return Ok(false);
         }
-        // A page without OnAfterGetCurrRecord stays on the saved line (`V0_KyLast`, `V6_SetLast`; with it `V7_KyLast`).
-        let typed = matches!(line, Line::Typed | Line::TypedNew | Line::Stored);
-        if step == Step::Last && typed && !self.declares_or_ext_declares(st, "onaftergetcurrrecord") {
-            return Ok(true);
-        }
-        let Some(runs) = runs else {
-            let walked = self.walk_onto_new_line(st)?;
-            if walked {
-                st.borrow_mut().new_line_entry = NewLineEntry::BelowStoredRow;
+        let (answer, runs) = match does {
+            Does::Stays(answer) => return Ok(answer),
+            Does::NewLine => {
+                let walked = self.walk_onto_new_line(st)?;
+                if walked {
+                    st.borrow_mut().new_line_entry = NewLineEntry::BelowStoredRow;
+                }
+                return Ok(walked);
             }
-            return Ok(walked);
+            Does::Blank(answer, runs) => (answer, runs),
+            Does::Saves(..) if self.declares_or_ext_declares(st, "onaftergetcurrrecord") => (false, 3),
+            Does::Saves(answer) => return Ok(answer),
         };
         self.reload_blank_line(st, runs)?;
         Ok(answer)
@@ -336,11 +360,14 @@ impl Session {
         let stood_on = self.row_key(&rec)?;
         if pc.list_part {
             // KyKeyOwn, KySetKeyOwn, SetKeyBlank: the typed line is found and not saved.
-            let typed = matches!(Self::line_without_link(st), Line::Typed | Line::Stored);
-            if !(typed && Self::same_key(&stood_on, want)) {
-                self.step_without_link(st, Step::GoToKey)?;
+            let typed = matches!(self.line_without_link(st)?, Line::Typed | Line::Stored);
+            if typed && Self::same_key(&stood_on, want) {
+                return Ok(Some(true));
             }
-            return Ok(Some(Self::same_key(&self.row_key(&rec)?, want)));
+            self.step_without_link(st, Step::GoToKey)?;
+            // A line saved and not left is not reached, its own key neither (`V0_NewKySetKeyOwn`).
+            let saved = st.borrow().cursor == Cursor::Row;
+            return Ok(Some(!saved && Self::same_key(&self.row_key(&rec)?, want)));
         }
         let on_line = {
             let s = st.borrow();
