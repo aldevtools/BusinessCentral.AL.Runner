@@ -122,7 +122,12 @@ fn login_changed_tables(
     let (Ok(now), Some(left)) = (now, &opened.rows) else {
         return tables;
     };
-    (crate::login_replay::differing(left, &now).into_iter())
+    tables_apart(left, &now)
+}
+
+/// The tables whose rows `a` and `b` hold differently, in any company.
+fn tables_apart(a: &RowsDigest, b: &RowsDigest) -> std::collections::BTreeSet<u32> {
+    (crate::login_replay::differing(a, b).into_iter())
         .map(|(_, t)| *t)
         .collect()
 }
@@ -380,11 +385,7 @@ fn differing_rows(
 ) -> Option<std::collections::BTreeSet<u32>> {
     let a = crate::login_replay::committed_tables_digest(a.store_mut(), tables).ok()?;
     let b = crate::login_replay::committed_tables_digest(b.store_mut(), tables).ok()?;
-    Some(
-        (crate::login_replay::differing(&a, &b).into_iter())
-            .map(|(_, t)| *t)
-            .collect(),
-    )
+    Some(tables_apart(&a, &b))
 }
 
 /// Per SingleInstance codeunit (object index), what the held session holds (`kept`) and what a fresh login left (`left`),

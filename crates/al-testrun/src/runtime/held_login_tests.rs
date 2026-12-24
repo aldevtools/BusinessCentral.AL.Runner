@@ -457,8 +457,8 @@ const STATE_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integ
 
 // The rows of the held login and its SingleInstance state are pinned for a later hub codeunit under Disabled or Codeunit
 // isolation (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit
-// whose state a login of its own would leave otherwise carries nothing (a Global Triggers subscriber that counts its asks marked
-// every test that writes a row), nor does one that reads a login table no codeunit changed.
+// whose state a login of its own would leave otherwise carries nothing, nor does one that reads a login table no codeunit
+// changed.
 #[test]
 fn a_hub_codeunit_with_the_held_image_marks_no_unchanged_login_table_and_no_single() {
     for isolation in [TestIsolation::Codeunit, TestIsolation::Disabled] {
