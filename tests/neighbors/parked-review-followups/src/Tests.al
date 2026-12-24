@@ -1392,6 +1392,30 @@ codeunit 50790 "NHL Tests"
             Error('Keep_Doc_SortedFilterGroup: got %1, want Yes', Format(TP.SortedFlt.Quantity.Editable()));
     end;
 
+    [Test]
+    procedure Keep_Doc_NewCall_ConstEdTrue()
+    var
+        TP: TestPage "NHL Route Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.New();
+        if Format(TP.CEd.Quantity.Editable()) <> 'Yes' then
+            Error('Keep_Doc_NewCall_ConstEdTrue: got %1, want Yes', Format(TP.CEd.Quantity.Editable()));
+    end;
+
+    [Test]
+    procedure Keep_Doc_NewCall_FilterGroup()
+    var
+        TP: TestPage "NHL Route Doc";
+    begin
+        Init();
+        TP.OpenEdit();
+        TP.New();
+        if Format(TP.FltLines.Quantity.Editable()) <> 'Yes' then
+            Error('Keep_Doc_NewCall_FilterGroup: got %1, want Yes', Format(TP.FltLines.Quantity.Editable()));
+    end;
+
     [PageHandler]
     procedure RoHandler(var TP: TestPage "NHL Ro Card")
     begin

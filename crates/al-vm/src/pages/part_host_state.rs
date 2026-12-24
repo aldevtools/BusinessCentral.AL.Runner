@@ -57,8 +57,10 @@
 //! on BC (CardPartNoRowNeighbours.al `FactBox NYNNNNN`, al-runner issue 10797), which the runner does not serve.
 
 use super::page_run_close::PageRunCall;
+use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 /// How the part control of a host links its part, as the cells name the links.
 #[derive(Clone, Copy, PartialEq)]
@@ -92,6 +94,9 @@ struct PartControl {
     filter_view: bool,
     /// The `SubPageView` has a `sorting(..)` or `order(..)`.
     sorted_view: bool,
+    /// The test called `New()` on the host or a part: not measured
+    /// for a `filter(..)` view or a CardPart linked by `const(..)` or behind a literal true (PartFilterViewNoRow.al).
+    new_record: bool,
     /// The part control's only property is an Editable expression.
     editable_expression: bool,
     extension: bool,
@@ -175,6 +180,7 @@ impl Session {
             || (matches!(pc.link, Link::None | Link::Const)
                 && !pc.extension
                 && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue)
+                && !pc.new_record
                 && pc.literal_true_route_measured());
         if editable && card_part && record_field && measured && st.borrow().cursor == Cursor::None {
             assume(Assumption::PartFieldUnderHostState);
@@ -207,6 +213,7 @@ impl Session {
             && opened
             && pc.props == Props::None
             && !pc.sorted_view
+            && !pc.new_record
             && pc.host.borrow().cursor != Cursor::None;
         if !shape || locked || pc.extension || pc.link == Link::Other || (pc.filter_view && !filter_view_cell) {
             return Ok(false);
@@ -355,6 +362,7 @@ impl Session {
         // page at all: those keep the earlier answer.
         let part = st.borrow();
         let set_by_code = h.editable_set_after_open || part.editable_off || part.editable_set_after_open;
+        let new_record = !h.tree_call_set.all(|_, c| c != TestCall::Page(PageMethod::New));
         drop(part);
         let measured = h.still_as_opened() && route && !locked && !set_by_code;
         drop(h);
@@ -367,6 +375,7 @@ impl Session {
             extension,
             filter_view,
             sorted_view,
+            new_record,
             card_host,
             document_host,
             list_part,
