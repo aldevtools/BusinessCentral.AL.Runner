@@ -137,6 +137,7 @@ impl Session {
     /// as a statement it raises "Sorting cannot be done" for the FlowField (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ).
     /// Those two pins are a Lookup first; every other calculation method, type, sign and place in the key runs through the
     /// assumption `temporary-flowfield-key` (corpus PR 2687, al-runner issue 11524). `None` on a stored record.
+    /// A view's SORTING reaches this too and no cell measures it: it keeps the Lookup-first rule, refused outside the two pins.
     pub(super) fn temporary_flowfield_key(
         &self,
         rec: &Rec,
@@ -151,15 +152,26 @@ impl Session {
         let Some(&flow) = wanted.iter().find(|&&p| calc(p).is_some()) else {
             return Ok(None);
         };
-        let pinned = flow == wanted[0]
+        let lookup_first = flow == wanted[0]
             && wanted[1..].iter().all(|&p| calc(p).is_none())
-            && calc(flow).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup && !c.negate)
+            && calc(flow).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
+        if self.sorting_from_view && !lookup_first {
+            return Ok(None);
+        }
+        let pinned = lookup_first
+            && calc(flow).is_some_and(|c| !c.negate)
             && match t.fields[flow].ty {
                 RtType::Boolean => self.ret_used,
                 RtType::Text(_) => !self.ret_used,
                 _ => false,
             };
         if !pinned {
+            if self.sorting_from_view {
+                return unsupported(format!(
+                    "SetCurrentKey on a temporary record with the Lookup FlowField {} first: only a Boolean lookup with the answer used and a Text lookup as a statement are pinned",
+                    t.fields[flow].name
+                ));
+            }
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TemporaryFlowfieldKey);
         }
         if self.ret_used {

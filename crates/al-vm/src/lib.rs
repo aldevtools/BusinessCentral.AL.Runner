@@ -1167,6 +1167,8 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The SetCurrentKey running is a view's SORTING (`views.rs`), not the AL call.
+    pub(crate) sorting_from_view: bool,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1558,13 +1560,7 @@ impl Session {
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
-        // A restored database hands out row versions after its own: every row a session writes sorts after the restored
-        // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
-        let restored_row_version = engine
-            .test_data
-            .as_ref()
-            .and_then(|td| td.provider.last_row_version())
-            .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
+        let restored_row_version = testdata::restored_row_version(&engine);
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1666,6 +1662,7 @@ impl Session {
             },
             baseline_rows: Default::default(),
             baseline_origin: None,
+            sorting_from_view: false,
             seed_refusal: None,
             ret_used: true,
             exited_with_value: false,
@@ -1790,8 +1787,7 @@ impl Session {
             coverage: CoverageState::default(),
             report: ReportState::default(),
         };
-        // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
-        // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
+        // Drop the permissions an earlier session left in the thread-local that new instances read.
         al_builtins::value::set_born_restricted(false);
         session.set_language(session.host.identity.global_language());
         session.seed_platform_rows(&ident);
