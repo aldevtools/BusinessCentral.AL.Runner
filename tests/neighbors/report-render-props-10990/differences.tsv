@@ -29,5 +29,5 @@ NBR Image Tests::ExtImgImageProperty_Run	ASSUMED report-enable-external-images-i
 NBR Rendering Tests::RenderingExtRdlc_Rows	ASSUMED report-layout-list-property-rows
 NBR Rendering Tests::RenderingExtTwo_Rows	ASSUMED report-layout-list-property-rows
 NBR Rendering Tests::MissingExtRdlc_Rows	ASSUMED report-layout-list-property-rows
-NBR Rendering Tests::MissingExtRdlc_Runs	ASSUMED report-extension-layout-properties
+NBR Rendering Tests::MissingExtRdlc_Runs	ASSUMED report-extension-layout-properties,report-run-without-output
 NBR Rendering Tests::MissingExtWord_Runs	ASSUMED report-extension-layout-properties
