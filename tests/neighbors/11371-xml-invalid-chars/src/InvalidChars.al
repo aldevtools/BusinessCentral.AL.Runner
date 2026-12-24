@@ -343,6 +343,35 @@ codeunit 78625 "NB XI Inside"
         E.Add(B);
         L.Same('<b c="x#9;y&amp;#x9;" />', L.Show(E.InnerXml()));
     end;
+
+    [Test]
+    procedure AttributeOfGrandchildBelowNamespace()
+    var
+        E: XmlElement;
+        B: XmlElement;
+        C: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', 't');
+        B := XmlElement.Create('b', 'urn:n');
+        C := XmlElement.Create('c');
+        C.SetAttribute('k', L.Bad(1) + L.Bad(9));
+        B.Add(C);
+        E.Add(B);
+        L.Same('t<b xmlns="urn:n"><c k="x&#x1;yx#9;y" xmlns="" /></b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure AttributeOfChildInNamespace()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b', 'urn:n');
+        B.SetAttribute('k', L.Bad(1));
+        E.Add(B);
+        L.Same('<b k="x&#x1;y" xmlns="urn:n" />', L.Show(E.InnerXml()));
+    end;
 }
 
 // Shapes no corpus case measures: main's answer stays.

@@ -516,7 +516,7 @@ impl Writer {
         let mut generated: Vec<(String, String)> = Vec::new();
         let mut attr_text = String::new();
         for (ap, al, ans, av) in &items {
-            let s = self.char_refs.attribute(av, (prefix, ns), attrs, children);
+            let s = self.char_refs.attribute(av, prefix, attrs, children);
             if ans == XMLNS_URI {
                 let declared = if ap == "xmlns" { al.clone() } else { String::new() };
                 if !bound.contains(&declared) {

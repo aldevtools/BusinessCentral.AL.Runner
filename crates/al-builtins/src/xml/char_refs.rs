@@ -71,15 +71,10 @@ impl CharRefs {
         }
     }
 
-    /// The value of the attribute `a` of the element `prefix`, `ns` with `attrs` and `children`, escaped. `InnerXml` keeps a tab
-    /// that `WriteTo` writes as `&#x9;` (corpus PR 2644, `child attribute u0009`), when the attribute is all the element has.
-    pub(super) fn attribute(
-        self,
-        a: &str,
-        (prefix, ns): (&str, &str),
-        attrs: &[Handle],
-        children: &[Handle],
-    ) -> String {
+    /// The value of the attribute `a` of the element with `prefix`, `attrs` and `children`, escaped. `InnerXml` keeps a tab
+    /// that `WriteTo` writes as `&#x9;` (corpus PR 2644, `child attribute u0009`), when the element has no prefix, no content and
+    /// no other attribute, with or without a namespace.
+    pub(super) fn attribute(self, a: &str, prefix: &str, attrs: &[Handle], children: &[Handle]) -> String {
         let mut s = String::new();
         escape_attr(a, &mut s);
         let plain = |a: &Handle| {
@@ -90,7 +85,6 @@ impl CharRefs {
         };
         let measured = self == CharRefs::Content
             && prefix.is_empty()
-            && ns.is_empty()
             && children.is_empty()
             && matches!(attrs, [only] if plain(only));
         if !measured {

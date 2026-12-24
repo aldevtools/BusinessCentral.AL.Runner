@@ -20,3 +20,5 @@ NB XI Inside::TextBesideComment	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TextBesideCommentWithIt	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TextOfChildElement	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TextOfGrandchildInNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeOfChildInNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeOfGrandchildBelowNamespace	ASSUMED xml-innerxml-char-refs
