@@ -889,7 +889,7 @@ codeunit 50207 "XS Tests"
     [Test] procedure Assumed_Sub_FromReportDirectly() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('sub'); L.SetRange("Line No.", 1); Report.Run(Report::"XS Direct Report", false, false, L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromSingleInstanceCodeunit() var L: Record "XS Line"; H: Codeunit "XS Single Helper"; begin AfterInsert(L); Log.Set('sub'); H.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Measured_Sub_TwoSubscribersOneSingleInstance() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
-    [Test] procedure Measured_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TwoSubscribersOneWithoutParams() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-two-noparams', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Measured_Sub_TwoSubscribersOtherDeclaresOnlySecond() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-wide-other', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromTryFunctionStatement() var L: Record "XS Line"; H: Codeunit "XS Helper"; begin AfterInsert(L); Log.Set('sub'); H.TryValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_FromInterface() var L: Record "XS Line"; V: Codeunit "XS Iface Validator"; I: Interface "XS IValidator"; begin AfterInsert(L); Log.Set('sub'); I := V; I.ValidateMode(L); Check('T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;

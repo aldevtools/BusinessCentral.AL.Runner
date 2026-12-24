@@ -597,7 +597,8 @@ impl Session {
     ///   Invoice Subform.OnNewRecord calls Rec.InitType, which copies xRec.Type; pages/xrec-in-table-procedure/
     ///   corpus:"LT XRP Tests" `proc xRec=2/22/two`).
     /// - An operation (Validate, Insert, Modify, Delete, Rename) runs on Rec: that operation's xRec, whatever code calls
-    ///   ([`Session::innermost_operation_xrec`]; a running write call's copy where it has the call's view).
+    ///   ([`Session::innermost_operation_xrec`]; a running write call's copy where it has the call's view); behind a subscriber
+    ///   that leaves out parameters it refuses on the 27 series ([`Session::left_out_params_unmeasured`]).
     /// - The table's write triggers of a CRM table, and an extension's insert or delete trigger in a row no write call serves: a
     ///   blank xRec whose reads refuse.
     pub(crate) fn table_proc_xrec(&mut self, object: usize, rc: &Rec, f: &Frame) -> ProcXrec {
@@ -617,6 +618,9 @@ impl Session {
             && !self.operation_xrec_left(rc, &call)
         {
             return ProcXrec::OfWriteCall(call, place);
+        }
+        if self.left_out_params_unmeasured(rc) {
+            return ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL);
         }
         if let Some(x) = self.innermost_operation_xrec(rc, pinned) {
             return x;
@@ -665,8 +669,7 @@ impl Session {
     pub(crate) fn outer_validate_before(&self, rec: &Rec) -> Option<BeforeImage> {
         let handle = Rc::as_ptr(rec) as usize;
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
-        let own = (self.call_stack.len().checked_sub(1)).is_some_and(|d| self.runs_on_variable(d, rec));
-        (own || self.stamp_validating.contains(&handle)).then(|| before.clone())
+        (self.own_code_runs_on(rec) || self.stamp_validating.contains(&handle)).then(|| before.clone())
     }
 
     /// Whether the Validates `runs` of one record `rec` (the innermost one's trigger in frame `o`, the code running now in

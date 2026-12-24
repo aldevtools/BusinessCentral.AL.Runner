@@ -7,7 +7,6 @@
 //! - the xRec a nested field OnValidate trigger has after its own Rename (`Session::rename_in_nested_trigger`);
 //! - the view of an xRec (`XrecView`).
 
-
 use crate::Session;
 use crate::records::Rec;
 use al_builtins::value::{RecordState, Value};

@@ -21,8 +21,8 @@ use crate::Session;
 use crate::records::Rec;
 use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{ReadBy, RecordState, Value};
-use al_ir::ObjKind;
+use al_builtins::value::{ReadBy, RecordState, RtType, Value};
+use al_ir::{ObjKind, Routine};
 use std::rc::Rc;
 
 /// A use of an operation's xRec by a running table procedure or by a Validate nested in the operation (`Session::shared_xrecs`).
@@ -30,6 +30,8 @@ pub(crate) struct SharedXrec {
     pub(crate) x: Rec,
     /// The fields at the start, when this use answers for the flag of assumption `xrec-innermost-operation` on the xRec.
     before: Option<Fields>,
+    /// A Validate nested in a row of a `DeleteAll(true)`: the row's xRec and the fields of its copy `x` at the start.
+    row: Option<(Rec, Fields)>,
 }
 
 /// An operation running on a record variable: the frame depth of its triggers, its xRec, and the method.
@@ -76,15 +78,14 @@ impl Session {
     /// In a row of a `DeleteAll(true)` it is a copy, the row as read with Rec's view at the Validate: the one of the row's write
     /// call where that answers (corpus:"LT XOV Tests"/T0_DeleteAll_Range, /TV_DeleteAll_SetRangeInTrigger,
     /// /T0_DeleteAll_Range_Temporary, /SalesHeader_DeleteAll_SubscriberAssigns), else flagged while it differs from `main`, the
-    /// values an xRec of its own has. No cell writes to it: a write stays in the Validate.
+    /// values an xRec of its own has. What the Validate writes there goes back to the row ([`Self::leave_shared_xrec`]).
     pub(crate) fn nested_validate_xrec(&mut self, rec: &Rec, main: &[Value]) -> Option<Rec> {
         let table = rec.borrow().table as usize;
         if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rec) {
             let image = (rec.borrow().fields.to_vec(), Some(mark));
             return Some(Self::validate_xrec_handle(rec, &image));
         }
-        let own = (self.call_stack.len().checked_sub(1)).is_some_and(|d| self.runs_on_variable(d, rec));
-        let op = own.then(|| self.operations_on(rec).pop())??;
+        let op = self.own_code_runs_on(rec).then(|| self.operations_on(rec).pop())??;
         if op.method != RecordOp::DeleteAll {
             return Some(op.xrec);
         }
@@ -99,15 +100,23 @@ impl Session {
         })
     }
 
-    /// A Validate of `rec` starts that hands `x` to its triggers; true when it is nested in the operation whose handle `x` is and
-    /// a read can be flagged ([`Self::leave_shared_xrec`] then ends it). `main`: the values an xRec of its own has. In a pinned
+    /// A Validate of `rec` starts that hands `x` to its triggers; true when [`Self::leave_shared_xrec`] must end it: it is nested
+    /// in the operation whose handle `x` is and a read can be flagged, or own code nests it in a row of a `DeleteAll(true)`. `main`: the values an xRec of its own has. In a pinned
     /// step of a Validate of the table's own field nothing is flagged; in the others the reads are while the values differ from
     /// `main` and from the copy a running write call hands out, and after a write.
     pub(crate) fn enter_nested_validate(&mut self, rec: &Rec, x: &Rec, main: &[Value]) -> bool {
-        let around = |op: Operation| Rc::ptr_eq(&op.xrec, x).then_some(op);
-        let Some(op) = self.operations_on(rec).pop().and_then(around) else {
+        let Some(op) = self.operations_on(rec).pop() else {
             return false;
         };
+        if !Rc::ptr_eq(&op.xrec, x) {
+            let in_row = op.method == RecordOp::DeleteAll && self.own_code_runs_on(rec);
+            if in_row {
+                let start = x.borrow().fields.clone();
+                let (x, row) = (x.clone(), Some((op.xrec, start)));
+                self.shared_xrecs.push(SharedXrec { x, before: None, row });
+            }
+            return in_row;
+        }
         let (pinned, table) = (self.pinned_step(rec, true), rec.borrow().table as usize);
         if pinned && op.method == RecordOp::Validate && self.field_on_validate_at(table, op.depth) {
             return false;
@@ -138,11 +147,12 @@ impl Session {
     ///   an assigned field is no touch, corpus:"XRR Tests"/AfterEvent_TriggerAssigns_TableProc), or at another site ([`Self::pinned_site`]);
     ///   no pinned test nests one through a procedure of the table running on another variable;
     ///   the outer one of a nest also from the callers of [`Self::outer_callers_measured`] (corpus:"XNV Tests");
+    ///   a temporary record only with the buffer of [`Self::temporary_buffer_pinned`];
     /// - the field OnValidate of the table, or that or the OnAfterValidate of an extension, of the one `Record.Validate` of Rec calls
     ///   the procedure itself (corpus:"XTP XRec Table Proc Tests"/Stored, /Fresh, record/validate/XRecTableProcCalls.al:186-339) or
     ///   through a procedure of the table and a codeunit ([`Self::through_own_procedure`]): who called the Validate, what ran on
     ///   Rec and an operation around the Validate are no facts;
-    /// - one `Insert(true)`, `Modify(true)` or `Delete(true)` from there, in the triggers of [`Self::pinned_host`], Rec as the
+    /// - one `Insert(true)`, `Modify(true)` or `Delete(true)` from there on a record that is not temporary, in the triggers of [`Self::pinned_host`], Rec as the
     ///   trigger found it (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc), or with fields assigned, in the subscriber of an
     ///   event the table's OnInsert or OnDelete itself raises, with or without xRec as a parameter
     ///   (events/xrec-manual-binding/XRecManualBindTrigInsTests.al:50, :171, XRecManualBindTrigDelTests.al:48,
@@ -155,6 +165,7 @@ impl Session {
         let from_test = |depth: usize| self.only_test_codeunit_frames(0, top.saturating_sub(depth));
         let hops = |from: usize, to: usize, write: bool| (from + 1..to).all(|d| self.pinned_hop(d, table, write));
         let untouched = |v: &super::ValidateRun| v.touches.len() == usize::from(by_validate);
+        let (temporary, buffer) = (rc.borrow().temporary, Self::temporary_buffer_pinned(&rc.borrow()));
         let writes = self.running_ops.borrow();
         let writes: Vec<_> = writes.iter().filter(|o| o.handle() == handle).collect();
         let validates: Vec<_> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();
@@ -167,7 +178,7 @@ impl Session {
             {
                 self.pinned_host(v.depth, table, RecordOp::Validate) && hops(v.depth, top, false)
             }
-            ([op], [v]) => {
+            ([op], [v]) if !temporary => {
                 (op.facts.method, op.facts.statement()) == (RecordOp::Modify, true)
                     && self.after_modify_subscriber_at(v.depth - 1, table)
                     && self.pinned_site(v, rc, table)
@@ -175,6 +186,7 @@ impl Session {
             }
             ([], [v]) => {
                 let from_al = self.al_validates_at(handle, v.depth).is_some()
+                    && buffer
                     && untouched(v)
                     && (from_test(v.depth) || (by_validate && self.outer_callers_measured(v.depth)));
                 (from_al || self.pinned_site(v, rc, table))
@@ -183,6 +195,7 @@ impl Session {
             }
             ([], [outer, .., inner]) => {
                 self.al_validates_at(handle, inner.depth).is_some()
+                    && buffer
                     && untouched(inner)
                     && (from_test(outer.depth) || self.outer_callers_measured(outer.depth))
                     && validates
@@ -193,7 +206,7 @@ impl Session {
                         .all(|d| !self.table_or_its_extension(self.frames[d], table) || self.runs_on_variable(d, rc))
                     && hops(inner.depth, top, false)
             }
-            ([op], []) => {
+            ([op], []) if !temporary => {
                 op.facts.statement()
                     && from_test(op.depth)
                     && self.pinned_host(op.depth, table, op.facts.method)
@@ -219,13 +232,18 @@ impl Session {
             && self.engine.program.objects[self.frames[depth + 2]].kind == ObjKind::Codeunit
     }
 
-    /// Whether `r` is a buffer the pinned tests of [`Self::through_own_procedure`] run on: a temporary record on which exactly
-    /// an Insert and the Validate ran (corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord), else a fresh one, the record's own
-    /// Insert, a Get or a FindFirst (/Way3_FreshRecord, /Way3_PlainCodeunit_AfterInsert, /Way3_PlainCodeunit_AfterGet, /Way3_FindFirst,
+    /// Whether `r` is no temporary record, or one that holds the buffer of its own Insert, nothing written or read since
+    /// (corpus:"XTC XRec Through Cu Tests"/Way3_TemporaryRecord, corpus:"XRS Tests"/Subscriber_VarRec_TemporaryRecord).
+    fn temporary_buffer_pinned(r: &RecordState) -> bool {
+        !r.temporary || Self::origin_facts(r) == Some((true, false, false, false, false, ReadBy::NoRead))
+    }
+
+    /// Whether `r` is a buffer the pinned tests of [`Self::through_own_procedure`] run on: a temporary record as
+    /// [`Self::temporary_buffer_pinned`] says, else a fresh one, the record's own Insert, a Get or a FindFirst (/Way3_FreshRecord, /Way3_PlainCodeunit_AfterInsert, /Way3_PlainCodeunit_AfterGet, /Way3_FindFirst,
     /// /Way3_GetOfCommittedRow).
     fn own_procedure_buffer(r: &RecordState) -> bool {
         if r.temporary {
-            return r.methods.others_are(&[RecordOp::Insert, RecordOp::Validate]);
+            return Self::temporary_buffer_pinned(r);
         }
         let read = |by: ReadBy| Self::origin_facts(r).is_some_and(|o| o.5 == by);
         r.row_origin.is_none() || read(ReadBy::NoRead) || read(ReadBy::Get) || read(ReadBy::AlFindFirst)
@@ -278,8 +296,8 @@ impl Session {
     }
 
     /// Whether frame `d`, between the trigger of an operation and the caller of the procedure, is a step a pinned test has: a
-    /// procedure of the table or an extension, an `[IntegrationEvent(false, false)]` publisher and its subscriber (bound
-    /// manually or not; a SingleInstance one bound manually, XRecManualBindTrigSITests), a procedure of a codeunit that is neither SingleInstance nor a
+    /// procedure of the table or an extension, an `[IntegrationEvent(false, false)]` publisher and its subscriber (with all the
+    /// parameters, [`Self::leaves_out_params`]; bound manually or not; a SingleInstance one bound manually, XRecManualBindTrigSITests), a procedure of a codeunit that is neither SingleInstance nor a
     /// test codeunit (no pinned test has one that is); in a Validate (`!write`) also such a procedure called through an
     /// interface (corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterInsert), a TryFunction and the OnRun of `Codeunit.Run`
     /// (record/validate/XRecFramesToRaise.al:275, codeunit 50316; codeunit 78165).
@@ -296,7 +314,7 @@ impl Session {
             return false;
         }
         let facts = &self.engine.object_facts[o];
-        if subscriber && facts.single_instance && !facts.manual_subscriber {
+        if subscriber && ((facts.single_instance && !facts.manual_subscriber) || self.leaves_out_params(d)) {
             return false;
         }
         if frame.event {
@@ -306,6 +324,44 @@ impl Session {
             return codeunit && !write && r.name.eq_ignore_ascii_case("OnRun");
         }
         subscriber || r.attributes.is_empty() || (codeunit && !write && Self::has_attribute(r, "TryFunction"))
+    }
+
+    /// Whether frame `d` runs a subscriber of an event that leaves out parameters of the event, or another subscriber that
+    /// receives the event does, other than one that declares the record alone (the pinned
+    /// corpus:"XRC Tests"/Wide_FirstDeclaresOnlyRecord).
+    fn leaves_out_params(&self, d: usize) -> bool {
+        let Some(p) = d.checked_sub(1).filter(|p| self.call_stack[*p].event) else {
+            return false;
+        };
+        let publisher = self.routine_at(p).1;
+        let all = |s: &Routine| Self::declares_all_params(s, publisher);
+        let only_the_record = |s: &Routine| s.params == 1 && matches!(s.locals[0].ty, RtType::Record(..));
+        let routine = |s: &crate::events::Subscriber| &self.engine.program.objects[s.object].routines[s.routine];
+        let runs = |s: &crate::events::Subscriber| {
+            !self.engine.object_facts[s.object].manual_subscriber || self.is_bound_object(s.object)
+        };
+        !all(self.routine_at(d).1)
+            || (self.engine.events)
+                .subscribers_at(self.frames[p], &publisher.name.to_lowercase())
+                .is_some_and(|subs| {
+                    subs.iter()
+                        .any(|s| runs(s) && !all(routine(s)) && !only_the_record(routine(s)))
+                })
+    }
+
+    /// Whether a subscriber that leaves out parameters of its event ([`Self::leaves_out_params`]) stands between the innermost
+    /// operation on `rc` and the caller now, on a BC version for which its cells are not measured (`al_version::
+    /// xrec_leading_params_measured`: the 27 series refuses, owner decision 2026-12-11).
+    pub(super) fn left_out_params_unmeasured(&self, rc: &Rec) -> bool {
+        if al_version::xrec_leading_params_measured(self.engine.target.as_ref()) {
+            return false;
+        }
+        let handle = Rc::as_ptr(rc) as usize;
+        let writes = self.running_ops.borrow();
+        let writes = (writes.iter()).filter(|o| o.handle() == handle && o.xrec.borrow().is_some());
+        let validates = self.validate_sites.iter().filter(|v| v.handle == handle);
+        let innermost = writes.map(|o| o.depth).chain(validates.map(|v| v.depth)).max();
+        innermost.is_some_and(|o| (o + 1..self.frames.len()).any(|d| self.leaves_out_params(d)))
     }
 
     /// Whether the xRec of the innermost operation on `rc` holds other fields than the buffer of `call`.
@@ -339,6 +395,11 @@ impl Session {
     pub(super) fn runs_on_variable(&self, d: usize, rc: &Rec) -> bool {
         let instance = self.call_stack[d].instance;
         (rc.borrow().globals.instances().iter()).any(|(_, i)| std::ptr::eq(Rc::as_ptr(i), instance))
+    }
+
+    /// Whether the code that runs now runs on the record variable `rc` itself ([`Self::runs_on_variable`]).
+    pub(super) fn own_code_runs_on(&self, rc: &Rec) -> bool {
+        (self.call_stack.len().checked_sub(1)).is_some_and(|d| self.runs_on_variable(d, rc))
     }
 
     /// A `Rename` of `rec`, whose xRec was `xrec`, ended well while its operation is still the innermost one: the xRec of the
@@ -393,14 +454,30 @@ impl Session {
         let mut xs = x.borrow_mut();
         let before = (!xs.innermost_xrec_assumed).then(|| xs.fields.clone());
         xs.innermost_xrec_assumed |= flag;
-        self.shared_xrecs.push(SharedXrec { x: x.clone(), before });
+        self.shared_xrecs.push(SharedXrec {
+            x: x.clone(),
+            before,
+            row: None,
+        });
     }
 
-    /// The newest use of an operation's xRec ended: a read of the xRec is no longer flagged, unless the use changed it.
+    /// The newest use of an operation's xRec ended: a read of the xRec is no longer flagged, unless the use changed it. The
+    /// fields a Validate nested in a row of a `DeleteAll(true)` changed in its copy go to the row's xRec, flagged: every later
+    /// reader of the row has them (measured on BC 28.5, two rows, `Rec.Proc()` and a codeunit; assumption
+    /// `xrec-innermost-operation`). A filter set on the copy stays in the Validate.
     pub(crate) fn leave_shared_xrec(&mut self) {
-        let Some(SharedXrec { x, before }) = self.shared_xrecs.pop() else {
+        let Some(SharedXrec { x, before, row }) = self.shared_xrecs.pop() else {
             return;
         };
+        if let Some((row, start)) = row {
+            let (x, mut row) = (x.borrow(), row.borrow_mut());
+            for (i, (new, old)) in x.fields.iter().zip(start.iter()).enumerate() {
+                if !Self::same_values(std::slice::from_ref(new), std::slice::from_ref(old)) {
+                    row.fields[i] = new.clone();
+                    row.innermost_xrec_assumed = true;
+                }
+            }
+        }
         if let Some(before) = before {
             let mut xs = x.borrow_mut();
             xs.innermost_xrec_assumed = !Self::same_values(&xs.fields, &before);
