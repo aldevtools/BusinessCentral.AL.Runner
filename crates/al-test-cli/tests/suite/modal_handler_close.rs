@@ -2,10 +2,10 @@
 //! RunModal of a StandardDialog (corpus:"LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome ModalHandler_CallsClose_RunModalOutcome) and a Page
 //! variable's RunModal of a Card (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses Update_Then_RunModal_Card_HandlerCloses),
 //! the static RunModal of a Card (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError), and, under the
-//! assumption `dialog-close-refused`, a Page variable's RunModal of a StandardDialog (corpus PR 2634, RefusedCloseMatrix.al
+//! assumption `dialog-close-refused`, a Page variable's RunModal of a StandardDialog (corpus PR 2655, RefusedCloseMatrix.al
 //! A_allow_D_vm_close). A Page variable's RunModal of a List raises
 //! under the same assumption (BC 28.5, probe cells R4_L_repeater_vm_close_empty and _row: List with a source table and a
-//! repeater, no triggers, both raise; corpus PR 2634, PageVariableRunsList.al PVL_L_repeater_vm_close_empty, _row).
+//! repeater, no triggers, both raise; corpus PR 2655, PageVariableRunsList.al PVL_L_repeater_vm_close_empty, _row).
 
 use al_test_cli::report::Outcome;
 

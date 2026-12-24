@@ -3,7 +3,7 @@
 //! `closed_in_modal_handler` (by `answer_page`), `raise_registered_form` and `end_variable_run` (by `run_page_var`),
 //! `ask_held` (by `Clear` and `Close()`), `take_released_form` (by `page_instance`, which makes the next form).
 //!
-//! Measured in corpus PR 2634 (pages/refused-close-matrix; the cell names below) and 2412
+//! Measured in corpus PR 2655 (pages/refused-close-matrix; the cell names below), 2701 (pages/page-variable-runs) and 2412
 //! (pages/dialog-close-refused/DialogCloseRefused.al). One rule (`EndedRun::leaves`) and one predicate (`EndedRun::measured`)
 //! serve every site; what the pinned corpus does not hold runs under the assumption `dialog-close-refused`, and a run outside
 //! the predicate keeps main's answer.
@@ -62,6 +62,9 @@ pub struct VariableRuns {
     closed_in_handler: bool,
     /// A run showed a page setting the runner does not show as Business Central does (`shows_setting`).
     setting: bool,
+    /// The handler of a non-modal Run raised. Business Central still asks OnQueryClosePage there (BC 28.5, probe cells
+    /// ERR_C_r_var_err_*, corpus PR 2701), the runner does not, so what the page holds afterwards is not known.
+    pub(crate) handler_raised: bool,
 }
 
 impl VariableRuns {

@@ -217,6 +217,7 @@ impl Session {
             // A RunModal that raises takes the form from its variable (`clear_failed_page_var`; PART_H_m_var_test_a).
             if answered.is_err() {
                 s.modal_run = crate::pages::ModalRun::Other;
+                s.variable_runs.handler_raised |= !modal;
             }
         }
         self.prune_page_held();
@@ -320,7 +321,7 @@ impl Session {
             return Fate::Refused;
         }
         if var_run {
-            return match (outside, measured) {
+            return match (outside, measured && !s.variable_runs.handler_raised) {
                 (true, true) => Fate::Released,
                 (true, false) => Fate::Unknown,
                 (false, _) => Fate::Gone,
