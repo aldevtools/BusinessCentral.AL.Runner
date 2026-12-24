@@ -217,9 +217,7 @@ pub(crate) fn with_format_string(
     // An Integer, a BigInteger or a Decimal fits any format string's text the same way (corpus PR 2711,
     // format-evaluate/format-length/FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string).
     // Only where the string's own path gave that text: a `<Comma,x>` or a text code can pad a longer text without cutting it.
-    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_))
-        && out == fitted(bare, length)
-    {
+    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) && out == fitted(bare, length) {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
         return Ok(());
     }
