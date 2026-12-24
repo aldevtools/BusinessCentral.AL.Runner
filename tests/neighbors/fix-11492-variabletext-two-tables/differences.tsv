@@ -1,0 +1,14 @@
+# Main wrote every record of a MaxOccurs = Once table element; head writes the first, as BC 28.5 does.
+# BreakFirst is not run on both: head assumes the Once rule before it refuses the empty part.
+NB XT Tests::BothOnceField	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::BreakFirst	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::LineOnceField	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::LinkedOnceField	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::NestedHeadOnce	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::NestedLineOnce	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::OneOnceText	ASSUMED xmlport-text-once-element (corpus PR 2051 cells and the XTO cells)
+NB XT Tests::SkipFirst	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::UnlinkedOnceField	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::FixedLinked	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::FixedOne	ASSUMED xmlport-text-once-element (corpus PR 2051 and the XTO cells of the MaxOccurs probe)
+NB XT Tests::FixedSkip	REFUSED a VariableText export of two table elements where one has no record
