@@ -1152,7 +1152,7 @@ impl Session {
                 // A close in an earlier action that failed must not leak into this one.
                 s.close_restored_row = false;
                 s.close_rereads_row = false;
-                s.close_restored_moved = false;
+                s.close_main_did = MainClose::Nothing;
                 s.close_measured = None;
                 std::mem::replace(&mut s.action_shown_row, shown)
             };

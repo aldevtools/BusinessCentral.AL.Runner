@@ -900,3 +900,57 @@ page 77195 "NB CIA ErrorNoRead"
         exit(true);
     end;
 }
+
+page 77199 "NB CIA Both"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(FilterDrop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.SetRange("No.", 'A');
+                    Rec.FindFirst();
+                    CurrPage.Close();
+                    Rec.Delete();
+                    Log.Add('F ' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('C ' + Rec."No.");
+    end;
+}

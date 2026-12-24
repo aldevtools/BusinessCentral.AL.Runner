@@ -135,11 +135,15 @@ impl Session {
             // `Q(A.a x=A.a a=OK)`).
             self.set_xrec(st);
         }
-        let unread = moved && !self.read_back_shape(st);
+        let main_did = match self.read_back_shape(st) {
+            false if moved => MainClose::Refused,
+            true if moved || self.has_close_triggers(st) => MainClose::Read,
+            _ => MainClose::Nothing,
+        };
         let mut s = st.borrow_mut();
         s.close_restored_row = true;
         s.close_rereads_row = true;
-        s.close_restored_moved = unread;
+        s.close_main_did = main_did;
         Ok(())
     }
 
@@ -226,11 +230,12 @@ impl Session {
                     true => self.read_when_rec_is_gone(st, &rec)?,
                     false => None,
                 };
-                // Unmeasured: a Rec that moved before the close was refused and stays refused; another keeps main's read.
+                // Unmeasured: keep what main did.
+                let main_did = st.borrow().close_main_did;
                 let skip = match measured {
                     Some(skip) => skip,
-                    None if st.borrow().close_restored_moved => return refuse_moved_close(),
-                    None => rereads,
+                    None if main_did == MainClose::Refused => return refuse_moved_close(),
+                    None => rereads && main_did != MainClose::Read,
                 };
                 if skip {
                     return Ok(());
