@@ -234,27 +234,20 @@ pub(super) fn decimal_from_text(t: &str) -> Result<Value, Signal> {
     }
 }
 
-/// `written` as .NET writes the double.
-fn decimal_from_double(written: &str) -> Result<Value, Signal> {
-    let number = written.parse().expect("a JSON number is written as a double");
-    double::as_decimal(number)
-        .map(Value::Decimal)
-        .ok_or_else(|| conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18"))
-}
-
 pub(super) fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
+    if let Some(number) = double::held(s) {
+        return double::as_decimal(number)
+            .map(Value::Decimal)
+            .ok_or_else(|| conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18"));
+    }
     match s {
         Scalar::Val(Value::Decimal(d)) => Ok(Value::Decimal(*d)),
-        Scalar::Double(d) => decimal_from_double(&d.to_string()),
-        Scalar::Raw(t) if t.contains(['.', 'E']) => decimal_from_double(t),
         Scalar::Val(Value::Integer(n)) => Ok(Value::Decimal(Decimal::from(*n))),
         Scalar::Val(Value::BigInteger(n)) => Ok(Value::Decimal(Decimal::from(*n))),
         Scalar::Val(Value::Byte(n)) => Ok(Value::Decimal(Decimal::from(*n))),
         // corpus:"LT JsonTyped Char Read"/P192_ArrayAdd_Char_Get0#'dec' `dec` 65.
         Scalar::Val(Value::Char(n)) => Ok(Value::Decimal(Decimal::from(*n))),
-        Scalar::Raw(t) if t.parse::<Decimal>().is_ok() && t.bytes().all(|b| b.is_ascii_digit() || b == b'-') => {
-            Ok(Value::Decimal(t.parse::<Decimal>().expect("checked")))
-        }
+        Scalar::Raw(t) if t.parse::<Decimal>().is_ok() => Ok(Value::Decimal(t.parse::<Decimal>().expect("checked"))),
         // A whole number beyond the 96 bits of a .NET decimal raises the conversion error (corpus:"LT JsT Value Getters"/NumberRanges
         // `huge_asdecimal`, 30 digits).
         Scalar::Raw(t) if all_digits(t) && t.parse::<Decimal>().is_err() => {

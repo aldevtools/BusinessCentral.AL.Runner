@@ -2,10 +2,22 @@
 //! where a Decimal set from AL keeps all of its own. The number is scaled to 15 digits in double arithmetic, so the scaled
 //! double decides how close to a tie it is, not the written digits.
 //!
-//! Entry point: `as_decimal`.
+//! Entry points: `held` and `as_decimal`.
 
+use super::Scalar;
 use crate::assumptions::{Assumption, assume};
 use rust_decimal::Decimal;
+
+/// The number BC holds as a double for `s`; `None` when it holds no double. A whole number too large for a BigInteger is a
+/// `Raw` too, written without a point and an exponent.
+pub(super) fn held(s: &Scalar) -> Option<f64> {
+    let written = match s {
+        Scalar::Double(d) => &d.to_string(),
+        Scalar::Raw(t) if t.contains(['.', 'E']) => t,
+        _ => return None,
+    };
+    Some(written.parse().expect("a JSON number is written as a double"))
+}
 
 /// The Decimal of `number`; `None` when it is beyond the range of a .NET decimal, which is the conversion error.
 ///
@@ -16,13 +28,9 @@ use rust_decimal::Decimal;
 pub(super) fn as_decimal(number: f64) -> Option<Decimal> {
     let (scaled, power) = scaled_to_fifteen_digits(number.abs());
     let digits = scaled.round_ties_even().copysign(number) as i128;
-    let answer = match u32::try_from(power) {
-        Ok(places) => Some(Decimal::from_i128_with_scale(digits, places).normalize()),
-        Err(_) => 10i128
-            .checked_pow(power.unsigned_abs())
-            .and_then(|by| digits.checked_mul(by))
-            .and_then(|whole| Decimal::try_from_i128_with_scale(whole, 0).ok()),
-    };
+    let answer = Decimal::from_scientific(&format!("{digits}e{}", -power))
+        .ok()
+        .map(|d| d.normalize());
     if !pinned(number, scaled, answer) {
         assume(Assumption::JsonDoubleAsDecimal);
     }
@@ -36,9 +44,8 @@ fn pinned(number: f64, scaled: f64, answer: Option<Decimal>) -> bool {
         return number == 1e40;
     };
     let clear_of_a_tie = (scaled.fract() - 0.5).abs() > 0.1;
-    let itself = || answer.to_string().parse() == Ok(number);
-    (0.1..1e19).contains(&number) && clear_of_a_tie
-        || (1e-4..1e17).contains(&number.abs()) && itself()
+    ((0.1..1e19).contains(&number) && clear_of_a_tie)
+        || ((1e-4..1e17).contains(&number.abs()) && answer.to_string().parse() == Ok(number))
         || number.to_bits() == 0
 }
 
@@ -60,13 +67,13 @@ fn scaled_to_fifteen_digits(number: f64) -> (f64, i32) {
     let exponent = i32::try_from((number.to_bits() >> 52) & 0x7ff).expect("11 bits") - 1022;
     let estimate = 14 - (f64::from(exponent) * std::f64::consts::LOG10_2).floor() as i32;
     let mut power = estimate.min(MAX_SCALE);
-    let mut scaled = match power {
-        0.. => number * power_of_ten(power),
-        -1 if number < BEYOND => {
-            power = 0;
-            number
-        }
-        _ => number / power_of_ten(-power),
+    if power == -1 && number < BEYOND {
+        power = 0;
+    }
+    let mut scaled = if power < 0 {
+        number / power_of_ten(-power)
+    } else {
+        number * power_of_ten(power)
     };
     if scaled < LEAST && power < MAX_SCALE {
         scaled *= 10.0;
@@ -96,6 +103,10 @@ mod tests {
             assert_eq!(as_decimal(number).unwrap().to_string(), expected);
         }
         assert_eq!(as_decimal(7.93e28), None);
+        assert_eq!(
+            as_decimal(-7.92e28).unwrap().to_string(),
+            "-79200000000000000000000000000"
+        );
         assert_eq!(as_decimal(1e300), None);
         assert_eq!(as_decimal(1e-300), Some(Decimal::ZERO));
     }

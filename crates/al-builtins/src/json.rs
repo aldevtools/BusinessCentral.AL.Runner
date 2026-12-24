@@ -69,8 +69,8 @@ pub enum Scalar {
     /// Char, Date, Time, DateTime, Duration or Option.
     Val(Value),
     /// A number with a fraction or an exponent read from JSON text: BC holds it as a double. The Decimal is the number as it
-    /// is written back; every reader reads that Decimal (`Scalar::al_value`), except `AsDecimal`, which converts the
-    /// double (`double.rs`). A Decimal set from AL is a `Val`.
+    /// is written back; it parses back to the same double. Every reader reads that Decimal, except `AsDecimal`,
+    /// which converts the double (`double.rs`). A Decimal set from AL is a `Val`.
     Double(Decimal),
     /// A number the way .NET writes it, when no AL value holds it: an exponent form, `-0.0`, an integer beyond a
     /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; `AsDecimal` reads the double (`double.rs`).
