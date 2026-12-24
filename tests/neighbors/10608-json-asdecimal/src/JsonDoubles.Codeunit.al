@@ -102,6 +102,13 @@ codeunit 50100 "NB Json Doubles"
     end;
 
     [Test]
+    procedure FifteenDigitsMainWritesAsExponent()
+    begin
+        if Read('99999999999999900.0').AsDecimal() <> 99999999999999900.0 then
+            Error('other number');
+    end;
+
+    [Test]
     procedure TinyNumberIsNotZero()
     begin
         if Read('4e-19').AsDecimal() <= 0 then

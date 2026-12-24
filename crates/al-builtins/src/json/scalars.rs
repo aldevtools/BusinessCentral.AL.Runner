@@ -236,7 +236,7 @@ pub(super) fn decimal_from_text(t: &str) -> Result<Value, Signal> {
 
 pub(super) fn as_decimal(s: &Scalar) -> Result<Value, Signal> {
     if let Some(number) = double::held(s) {
-        return double::as_decimal(number)
+        return double::as_decimal(s, number)
             .map(Value::Decimal)
             .ok_or_else(|| conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.Decimal18"));
     }

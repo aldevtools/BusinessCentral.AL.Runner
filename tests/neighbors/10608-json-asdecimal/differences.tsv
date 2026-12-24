@@ -13,3 +13,4 @@ NB Json Doubles::NumbersTheCorpusReads	ASSUMED json-double-as-decimal (corpus PR
 NB Json Doubles::ErrorAboveTheDecimalRange	ASSUMED json-double-as-decimal (corpus PR 2685)
 NB Json Doubles::RoundedUpBelowOne	ASSUMED json-double-as-decimal (corpus PR 2685)
 NB Json Doubles::NumbersTheCorpusReadsByOtherRoutes	ASSUMED get-resource-as-json-object-value,json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::FifteenDigitsMainWritesAsExponent	ASSUMED json-double-as-decimal (corpus PR 2685)

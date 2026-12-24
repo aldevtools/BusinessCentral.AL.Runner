@@ -19,7 +19,7 @@ pub(super) fn held(s: &Scalar) -> Option<f64> {
     Some(written.parse().expect("a JSON number is written as a double"))
 }
 
-/// The Decimal of `number`; `None` when it is beyond the range of a .NET decimal, which is the conversion error.
+/// The Decimal of `number`, the double `s` holds (`held`); `None` when it is beyond the range of a .NET decimal, which is the conversion error.
 ///
 /// The corpus reads four numbers it changes, each from a Text: 0.30000000000000004 is 0.3
 /// (corpus:"LT JsT Value Getters"/NumberRanges#'float_noise_asdecimal'), 0.12345678901111111 is 0.123456789011111
@@ -27,22 +27,22 @@ pub(super) fn held(s: &Scalar) -> Option<f64> {
 /// (corpus:"LT Y8 BigInt Fraction Compare"/Y8_Json_19Digits_Fraction), 1e40 is the error
 /// (corpus:"LT DB Json Leads"/DecimalRange_ReadFrom_Beyond). They do not measure the rule for other numbers or routes, so every
 /// changed answer and every error runs through the assumption `json-double-as-decimal`.
-pub(super) fn as_decimal(number: f64) -> Option<Decimal> {
-    let (scaled, power) = scaled_to_fifteen_digits(number.abs());
-    let digits = scaled.round_ties_even().copysign(number) as i128;
-    let answer = Decimal::from_scientific(&format!("{digits}e{}", -power))
-        .ok()
-        .map(|d| d.normalize());
-    if !unchanged(number, answer) {
+pub(super) fn as_decimal(s: &Scalar, number: f64) -> Option<Decimal> {
+    let answer = fifteen_digits(number);
+    // A number of at most 15 digits in no exponent form is the Decimal it is written as, by every route.
+    if !matches!(s, Scalar::Double(written) if answer == Some(*written)) {
         assume(Assumption::JsonDoubleAsDecimal);
     }
     answer
 }
 
-/// Whether `answer` is `number` itself, in no exponent form: the answer of every number of at most 15 digits, by every route.
-fn unchanged(number: f64, answer: Option<Decimal>) -> bool {
-    number.to_bits() == 0
-        || ((1e-4..1e17).contains(&number.abs()) && answer.is_some_and(|d| d.to_string().parse() == Ok(number)))
+/// `number` as .NET converts a double to a decimal.
+fn fifteen_digits(number: f64) -> Option<Decimal> {
+    let (scaled, power) = scaled_to_fifteen_digits(number.abs());
+    let digits = scaled.round_ties_even().copysign(number) as i128;
+    Decimal::from_scientific(&format!("{digits}e{}", -power))
+        .ok()
+        .map(|d| d.normalize())
 }
 
 /// The largest number of decimal places of a .NET decimal.
@@ -97,14 +97,14 @@ mod tests {
             (-0.0073205954072047144, "-0.00732059540720472"),
             (1.2345678901234567e-10, "0.000000000123456789012346"),
         ] {
-            assert_eq!(as_decimal(number).unwrap().to_string(), expected);
+            assert_eq!(fifteen_digits(number).unwrap().to_string(), expected);
         }
-        assert_eq!(as_decimal(7.93e28), None);
+        assert_eq!(fifteen_digits(7.93e28), None);
         assert_eq!(
-            as_decimal(-7.92e28).unwrap().to_string(),
+            fifteen_digits(-7.92e28).unwrap().to_string(),
             "-79200000000000000000000000000"
         );
-        assert_eq!(as_decimal(1e300), None);
-        assert_eq!(as_decimal(1e-300), Some(Decimal::ZERO));
+        assert_eq!(fifteen_digits(1e300), None);
+        assert_eq!(fifteen_digits(1e-300), Some(Decimal::ZERO));
     }
 }
