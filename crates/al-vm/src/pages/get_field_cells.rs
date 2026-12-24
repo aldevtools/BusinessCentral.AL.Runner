@@ -30,6 +30,12 @@ fn viewed_on_row(st: &St) -> bool {
     s.test_open_view() && s.still_as_opened() && s.cursor == Cursor::Row
 }
 
+/// The same with OpenEdit.
+fn edited_on_row(st: &St) -> bool {
+    let s = st.borrow();
+    s.test_open_edit() && s.still_as_opened() && s.cursor == Cursor::Row
+}
+
 impl Session {
     /// The page type of `st`, lower case.
     fn page_type_name(&self, st: &St) -> String {
@@ -53,10 +59,10 @@ impl Session {
     }
 
     /// What `GetField(id)` on `st` gives where the owner of the id is pinned:
-    /// - on a Worksheet opened with OpenEdit (corpus:"LT GFI Owner Tests"/Worksheet_GetFieldExtensionActionIds): an actionref by
+    /// - on a Worksheet opened with OpenEdit that stands on a row (corpus:"LT GFI Owner Tests"/Worksheet_GetFieldExtensionActionIds): an actionref by
     ///   the id of the object that declares it (`extref`, `ownref`) is a field whose Value is empty; an extension's actionref by
     ///   the base page's id (`extrefbase`) and an extension's action by the extension's id (`extact`) are not found;
-    /// - on the CardPart a Card opened with OpenEdit shows (corpus:"LT GFI Owner Tests"/CardPartOfHost_GetFieldHostExtensionFieldIds):
+    /// - on the CardPart a Card opened with OpenEdit that stands on a row shows (corpus:"LT GFI Owner Tests"/CardPartOfHost_GetFieldHostExtensionFieldIds):
     ///   a field an extension adds to the Card, by the extension's id (`ext`) or the Card's (`base`), is not found;
     /// - on a RoleCenter opened with OpenView (corpus:"LT GFI Owner Tests"/RoleCenter_GetFieldPartExtensionFieldIds): a field an
     ///   extension adds to the CardPart it shows, by the extension's id (`ext`) or the part page's (`base`), is not found.
@@ -64,14 +70,10 @@ impl Session {
     /// `None` for every other id and page.
     pub(super) fn owner_cell(&self, st: &St, id: i32) -> Result<Option<OwnerCell>, Signal> {
         let kind = self.page_type_name(st);
-        let as_opened = |s: &St, edit: bool| {
-            let s = s.borrow();
-            s.still_as_opened() && if edit { s.test_open_edit() } else { s.test_open_view() }
-        };
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         match host {
-            None if kind == "worksheet" && as_opened(st, true) => self.worksheet_action_cell(st, id),
-            None if kind == "rolecenter" && as_opened(st, false) => {
+            None if kind == "worksheet" && edited_on_row(st) => self.worksheet_action_cell(st, id),
+            None if kind == "rolecenter" && st.borrow().test_open_view() && st.borrow().still_as_opened() => {
                 let parts: Vec<St> = st.borrow().parts.iter().map(|(_, p)| p.clone()).collect();
                 for part in &parts {
                     if self.page_type_name(part) == "cardpart" && self.adds_field_with_id(part, id)? {
@@ -83,7 +85,7 @@ impl Session {
             Some(host)
                 if kind == "cardpart"
                     && self.page_type_name(&host) == "card"
-                    && as_opened(&host, true)
+                    && edited_on_row(&host)
                     && self.in_calling_app(st.borrow().object as usize)
                     && self.adds_field_with_id(&host, id)? =>
             {
@@ -94,16 +96,30 @@ impl Session {
     }
 
     /// Whether `id` is the id, by the extension or by the page, of a field with `ApplicationArea = All` that a page extension
-    /// adds to page `st`.
+    /// adds to page `st` as the cells do: bound to a field of Rec, directly in a plain group, nothing else stated.
     fn adds_field_with_id(&self, st: &St, id: i32) -> Result<bool, Signal> {
         if self.extension_count(st) != 1 {
             return Ok(false);
         }
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        for c in &page_of(&engine, st).controls {
+        let page = page_of(&engine, st);
+        for c in &page.controls {
             let Some(ext) = c.owner else { continue };
-            if c.kind != ir::ControlKind::Field || !area_all(c) {
+            let in_plain_group = c.parent.map(|p| &page.controls[p]).is_some_and(|g| {
+                g.kind == ir::ControlKind::Group
+                    && !g.fixed_or_grid
+                    && g.parent.is_none()
+                    && g.owner.is_none()
+                    && g.props.is_empty()
+                    && g.ext_modifies.is_empty()
+            });
+            if c.kind != ir::ControlKind::Field
+                || !matches!(c.binding, ir::Binding::Field(_))
+                || !in_plain_group
+                || !area_all(c)
+                || !plain(c)
+            {
                 continue;
             }
             let id = i64::from(id);

@@ -207,7 +207,10 @@ page 70406 "NB GF Card Part"
     {
         area(Content)
         {
-            field(PartName; Rec.Name) { ApplicationArea = All; }
+            group(Inner)
+            {
+                field(PartName; Rec.Name) { ApplicationArea = All; }
+            }
         }
     }
 }
@@ -216,12 +219,21 @@ pageextension 70407 "NB GF Card Part Ext" extends "NB GF Card Part"
 {
     layout
     {
-        addlast(Content)
+        addlast(Inner)
         {
             field(PartExt; Rec.Qty) { ApplicationArea = All; }
             field(PartExtNoArea; Rec.Qty) { }
+            field(PartExtHidden; Rec.Qty) { ApplicationArea = All; Visible = false; }
+            field(PartExtVariable; PartText) { ApplicationArea = All; }
+        }
+        addlast(Content)
+        {
+            field(PartExtNoGroup; Rec.Qty) { ApplicationArea = All; }
         }
     }
+
+    var
+        PartText: Text;
 }
 
 page 70408 "NB GF Card"
@@ -372,6 +384,8 @@ pageextension 70410 "NB GF Host Ext" extends "NB GF Host"
         {
             field(HostExt; Rec.Qty) { ApplicationArea = All; }
             field(HostExtNoArea; Rec.Qty) { }
+            field(HostExtHidden; Rec.Qty) { ApplicationArea = All; Visible = false; }
+            field(HostExtVariable; HostText) { ApplicationArea = All; }
         }
     }
 
@@ -389,6 +403,9 @@ pageextension 70410 "NB GF Host Ext" extends "NB GF Host"
             }
         }
     }
+
+    var
+        HostText: Text;
 }
 
 page 70411 "NB GF Role"
@@ -1023,6 +1040,129 @@ codeunit 70420 "NB GF Tests"
         Initialize();
         Pg.OpenEdit();
         asserterror Shown := Pg.Part.GetField(1235906696).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_ExtFieldHiddenByExtId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(548662356).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_ExtFieldHiddenByHostId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(1189964468).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldHiddenByExtId()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(1231817621).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldHiddenByPartId()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(395318204).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_ExtFieldVariableByExtId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(1244849768).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_ExtFieldVariableByHostId()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(911148088).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldVariableByExtId()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(1859094697).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldVariableByPartId()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(1866439000).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldOutsideGroup()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(543371279).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Sheet_OwnActionRef_NoRow()
+    var
+        Pg: TestPage "NB GF Sheet";
+    begin
+        Initialize();
+        Row.DeleteAll();
+        Pg.OpenEdit();
+        Shown := Pg.GetField(453173904).Value();
+        Expect('');
+    end;
+
+    [Test]
+    procedure Host_ExtField_NoRow()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Row.DeleteAll();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(1563914358).Value();
         ExpectNotFound();
     end;
 
