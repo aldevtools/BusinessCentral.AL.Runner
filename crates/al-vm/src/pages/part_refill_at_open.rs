@@ -36,8 +36,7 @@
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
 //! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`; with no earlier open of the host, probe PR 2694);
-//! its close reads only with no call before it, and after any call the part keeps main's path
-//! (`RefillFrom::OpenCloseOnly`).
+//! after it the calls are those of the cells above (probe PR 2747).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any
@@ -177,8 +176,9 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
-            // The cells' `close` `R30;`, with no call before it (probe PR 2071 `OpenView_CardHost_PartFindFirst`).
-            OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenCloseOnly),
+            // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
+            // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
+            OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
@@ -604,9 +604,6 @@ impl Session {
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
     /// its OK.
-    ///
-    /// On a cell measured for the open and the close alone (`RefillFrom::OpenCloseOnly`), any call of the test is
-    /// unmeasured, and the close reads nothing instead of refusing, as main does there.
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
@@ -614,7 +611,18 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
-            RefillFrom::OpenCloseOnly => moves == Moves::default(),
+            // Probe PR 2747 `*_HostNext_Close` `R30;` and `*_HostOK` `R30;`; the host's Last reads the part again,
+            // which the runner does not do, so a host move that lands stays refused.
+            RefillFrom::OpenForward => {
+                let sole = moves.part == 0 && moves.host_landed == 0 && moves.host + u32::from(moves.host_ok) == 1;
+                let without_ok = Moves {
+                    host_ok: false,
+                    ..moves
+                };
+                moves.part_keys == 0
+                    && without_ok.without_no_writes_or_ok()
+                    && (moves.host == 0 && !moves.host_ok || sole)
+            }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
         }

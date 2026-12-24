@@ -230,9 +230,9 @@ pub enum RefillFrom {
     /// The host's OnAfterGetRecord at its open (`part_refill_at_open.rs`), on a cell whose host's moves after it no cell
     /// measured.
     Open,
-    /// As `Open`, on a cell only whose close with no call before it was measured (`OpenRead::ForwardSecond`): after any
-    /// call the part keeps main's path, which reads nothing at the close.
-    OpenCloseOnly,
+    /// `Open` on a `=>` cell (`OpenRead::ForwardSecond`), which also measured one host Next that answers No, and OK,
+    /// each alone.
+    OpenForward,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
     /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
@@ -976,10 +976,6 @@ impl Session {
             // any other call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no
             // refusal main did not have).
             if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
-                continue;
-            }
-            // Main read this part once and refilled nothing, so it read nothing more at any close (no new refusal).
-            if from == RefillFrom::OpenCloseOnly && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {

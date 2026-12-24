@@ -30,10 +30,10 @@ codeunit 70430 "NB PF Tests"
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
     end;
 
-    // The log of the call and of the close after it, as main reads them.
-    local procedure ExpectLogs(CallLog: Text; Want: Text; CloseLog: Text)
+    // The log of the call and of the close after it, as BC reads them (probe PR 2747).
+    local procedure ExpectLogs(CallLog: Text; Want: Text; CloseLog: Text; CloseWant: Text)
     begin
-        if (CallLog <> Want) or (CloseLog <> '') then
+        if (CallLog <> Want) or (CloseLog <> CloseWant) then
             Error('call %1 close %2', CallLog, CloseLog);
     end;
 
@@ -291,7 +291,7 @@ codeunit 70430 "NB PF Tests"
         Host.Lines.Next();
         CallLog := Walker.Take();
         Host.Close();
-        ExpectLogs(CallLog, '', Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take(), 'R31;');
     end;
 
     [Test]
@@ -309,7 +309,7 @@ codeunit 70430 "NB PF Tests"
         Host.Lines.Previous();
         CallLog := Walker.Take();
         Host.Close();
-        ExpectLogs(CallLog, '', Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take(), 'R29;');
     end;
 
     [Test]
@@ -345,7 +345,7 @@ codeunit 70430 "NB PF Tests"
         Host.Lines.First();
         CallLog := Walker.Take();
         Host.Close();
-        ExpectLogs(CallLog, 'R30;R10;' + StepUpFromNine(), Walker.Take());
+        ExpectLogs(CallLog, 'R30;R10;' + StepUpFromNine(), Walker.Take(), '');
     end;
 
     [Test]
@@ -381,7 +381,7 @@ codeunit 70430 "NB PF Tests"
         Host.Next();
         CallLog := Walker.Take();
         Host.Close();
-        ExpectLogs(CallLog, '', Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take(), 'R30;');
     end;
 
     [Test]
@@ -399,7 +399,7 @@ codeunit 70430 "NB PF Tests"
         Host.Last();
         CallLog := Walker.Take();
         Host.Close();
-        ExpectLogs(CallLog, HostLastLog(), Walker.Take());
+        ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
     end;
 
     [Test]
@@ -417,7 +417,7 @@ codeunit 70430 "NB PF Tests"
         Host.OK().Invoke();
         // OK closes the host: its log is the close's.
         CallLog := Walker.Take();
-        ExpectLogs(CallLog, '', '');
+        ExpectLogs(CallLog, 'R30;', '', '');
     end;
 
     [Test]
