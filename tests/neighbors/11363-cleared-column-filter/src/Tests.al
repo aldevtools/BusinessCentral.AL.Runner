@@ -919,6 +919,19 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure AssumedGetter_PlaceholderFilterRemoved()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Q.SetFilter(Contact, '%1|%2', 'C1', 'C2');
+        Q.SetRange(Contact);
+        Same('', Q.GetFilter(Contact));
+        Same('Id: 1', Q.GetFilters());
+    end;
+
+    [Test]
     procedure AssumedGetter_RangeOnACodeColumn()
     var
         Q: Query "NCF Code Const";

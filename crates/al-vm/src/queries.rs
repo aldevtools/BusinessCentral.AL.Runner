@@ -375,6 +375,7 @@ impl Session {
                 let before = before.map(|i| q.filters.remove(i).1);
                 q.filter_replaced |= before.is_some();
                 let call = match (method, &expr, args.len()) {
+                    ("SetFilter", Some(_), 3..) => ColumnFilterCall::SetFilterPlaceholders,
                     ("SetFilter", Some(_), _) => ColumnFilterCall::SetFilter,
                     ("SetFilter", None, _) => ColumnFilterCall::SetFilterBlank,
                     (_, None, _) => ColumnFilterCall::SetRangeBlank,

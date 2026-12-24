@@ -334,6 +334,8 @@ pub enum ColumnFilterState {
 pub enum ColumnFilterCall {
     /// `SetFilter(Column, Text)`.
     SetFilter,
+    /// `SetFilter(Column, Text, Value, ...)`.
+    SetFilterPlaceholders,
     /// `SetFilter(Column, '')`.
     SetFilterBlank,
     /// `SetRange(Column)`.
