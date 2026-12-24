@@ -237,14 +237,19 @@ impl Session {
     fn assume_held_step(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
         let reads_rows = self.declares(st, "onaftergetrecord");
         let finds = self.declares(st, "onfindrecord");
+        let current = self.declares(st, "onaftergetcurrrecord");
         let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
         let pinned = match step {
-            _ if !self.declares(st, "onaftergetcurrrecord") => reads_rows || !finds,
+            HeldStep::GoTo(_) if !current => true,
+            HeldStep::FindPrevious if !current && (pos.at.is_none() || (finds && loaded)) => false,
+            HeldStep::Previous if !current && finds && loaded => false,
+            _ if !current => reads_rows || !finds,
             _ if finds && !reads_rows => false,
-            HeldStep::Next | HeldStep::First => true,
+            HeldStep::Next => !finds || !st.borrow().window.holds_one_load(),
+            HeldStep::First => true,
             HeldStep::Previous => !finds || pos.at != Some(0),
-            HeldStep::GoTo(_) if finds => pos.at == Some(0),
+            HeldStep::GoTo(row) if finds => pos.at == Some(0) && row > 0,
             HeldStep::GoTo(_) => pos.at.is_some() || !reads_rows,
             HeldStep::Last if on_end && pos.blank_line => pos.at.is_some() && !pos.by_last,
             HeldStep::Last if on_end => reads_rows && !finds && !loaded,
@@ -256,11 +261,13 @@ impl Session {
         }
     }
 
-    /// Flags the run for the way back of a search that found nothing, unless it goes back to the first row as a move does.
-    fn assume_miss(&mut self, st: &St, pos: HeldPosition) {
+    /// Flags the run for the way back of a search that found nothing, unless it goes back to the first row as a move does or
+    /// looked before the first row, where nothing runs.
+    fn assume_miss(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
         let reads_rows = self.declares(st, "onaftergetrecord");
         let finds = self.declares(st, "onfindrecord");
-        let as_a_move = pos.at == Some(0) && !finds && (!pos.blank_line || !reads_rows);
+        let as_a_move =
+            pos.at == Some(0) && !finds && (!pos.blank_line || !reads_rows || step == HeldStep::FindPrevious);
         if !as_a_move && (self.declares(st, "onaftergetcurrrecord") || (finds && !reads_rows)) {
             assume(Assumption::LastLongListCode);
         }
@@ -327,6 +334,14 @@ impl Session {
         Ok(true)
     }
 
+    fn held_search(how: PageMethod) -> HeldStep {
+        match how {
+            PageMethod::FindFirstField => HeldStep::FindFirst,
+            PageMethod::FindNextField => HeldStep::FindNext,
+            _ => HeldStep::FindPrevious,
+        }
+    }
+
     /// FindFirstField, FindNextField or FindPreviousField on a held view: whether it found `wanted` in control `idx`, and
     /// whether there was a row to look at; `None`: not that shape.
     pub(super) fn held_find(
@@ -336,11 +351,7 @@ impl Session {
         idx: usize,
         wanted: &Value,
     ) -> Result<Option<(bool, bool)>, Signal> {
-        let step = match how {
-            PageMethod::FindFirstField => HeldStep::FindFirst,
-            PageMethod::FindNextField => HeldStep::FindNext,
-            _ => HeldStep::FindPrevious,
-        };
+        let step = Self::held_search(how);
         let Some(pos) = self.held_position(st)? else {
             return Ok(None);
         };
@@ -367,7 +378,7 @@ impl Session {
                 }
             }
         }
-        self.assume_miss(st, pos);
+        self.assume_miss(st, step, pos);
         for visit in back {
             match visit {
                 // The way back onto the blank line stays on it.
@@ -380,19 +391,19 @@ impl Session {
 
     /// The way back to `origin` of a search whose walk, one move per row, ended the view: one visit of that row, as on a view
     /// held from the start (`held_visits`). False: the client still does not hold the view.
-    pub(super) fn held_way_back(&mut self, st: &St, origin: &[Value]) -> Result<bool, Signal> {
+    pub(super) fn held_way_back(&mut self, st: &St, how: PageMethod, origin: &[Value]) -> Result<bool, Signal> {
         let Some(pos) = self.held_position(st)? else {
             return Ok(false);
         };
         let Some(row) = st.borrow().window.iter().position(|w| Self::same_key(&w.key, origin)) else {
             return Ok(false);
         };
-        let back = Visit::Row(row);
+        let (step, back) = (Self::held_search(how), Visit::Row(row));
         if !self.visited_rows_alive(st, &[back])? {
             return Ok(false);
         }
         if pos.at != Some(row) {
-            self.assume_miss(st, HeldPosition { at: Some(row), ..pos });
+            self.assume_miss(st, step, HeldPosition { at: Some(row), ..pos });
             st.borrow_mut().window.by_last = false;
             self.run_visit(st, back)?;
         }

@@ -2385,7 +2385,7 @@ impl Session {
             at = self.page_move(st, step)?;
         }
         let mut key = origin;
-        if !self.held_way_back(st, &key)? {
+        if !self.held_way_back(st, how, &key)? {
             self.page_go_to_key(st, &mut key)?;
         }
         Ok((false, searched))
