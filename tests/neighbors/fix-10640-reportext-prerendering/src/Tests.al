@@ -142,22 +142,23 @@ codeunit 50155 "NB PR 4 Ext_Accepted_SaveAsX"
         Lib.Check(Got, Want);
     end;
 }
-codeunit 50156 "NB PR 5 Ext_Unmeasured_SaveA"
+codeunit 50156 "NB PR 5 Ext_BoolVersion_Save"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     [Test]
-    procedure Ext_Unmeasured_SaveAsXml()
+    procedure Ext_BoolVersion_SaveAsXml()
     var
         Log: Codeunit "NB PR Log";
         Buffer: Record "NB PR Buffer" temporary;
         Out: OutStream;
     begin
-        Log.Init('unmeasured');
+        Log.Init('bool-version');
         Buffer.Data.CreateOutStream(Out);
-        Report.SaveAs(Report::"NB PR One", '', ReportFormat::Xml, Out);
-        Check(Log.Take(), '0[];1[];');
+        // {"version":true}: BC 28.5 raises (standalone run of this app; PRVTests.Codeunit.al Matrix_M_version, cell bool, corpus PR 2623).
+        asserterror Report.SaveAs(Report::"NB PR One", '', ReportFormat::Xml, Out);
+        Check(GetLastErrorText(), 'Unable to deserialize report rendering payload.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
@@ -267,22 +268,23 @@ codeunit 50160 "NB PR 9 Base_Accepted_SaveAs"
         Lib.Check(Got, Want);
     end;
 }
-codeunit 50161 "NB PR 10 Base_Unmeasured_Save"
+codeunit 50161 "NB PR 10 Base_BoolVersion_Sav"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     [Test]
-    procedure Base_Unmeasured_SaveAsXml()
+    procedure Base_BoolVersion_SaveAsXml()
     var
         Log: Codeunit "NB PR Log";
         Buffer: Record "NB PR Buffer" temporary;
         Out: OutStream;
     begin
-        Log.Init('base-unmeasured');
+        Log.Init('base-bool-version');
         Buffer.Data.CreateOutStream(Out);
-        Report.SaveAs(Report::"NB PR Base", '', ReportFormat::Xml, Out);
-        Check(Log.Take(), '0[];');
+        // {"version":true}: BC 28.5 raises (standalone run of this app; PRVTests.Codeunit.al Matrix_M_version, cell bool, corpus PR 2623).
+        asserterror Report.SaveAs(Report::"NB PR Base", '', ReportFormat::Xml, Out);
+        Check(GetLastErrorText(), 'Unable to deserialize report rendering payload.');
     end;
 
     local procedure Check(Got: Text; Want: Text)
@@ -367,22 +369,23 @@ codeunit 50164 "NB PR 13 Proc_Ext_Accepted_Ru"
         Lib.Check(Got, Want);
     end;
 }
-codeunit 50165 "NB PR 14 Proc_Ext_Unmeasured_"
+codeunit 50165 "NB PR 14 Proc_Ext_BoolVersio"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
     [Test]
-    procedure Proc_Ext_Unmeasured_Run()
+    procedure Proc_Ext_BoolVersion_Run()
     var
         Log: Codeunit "NB PR Log";
         Buffer: Record "NB PR Buffer" temporary;
         Out: OutStream;
     begin
-        Log.Init('unmeasured');
+        Log.Init('bool-version');
         Buffer.Data.CreateOutStream(Out);
-        Report.Run(Report::"NB PR Proc", false);
-        Check(Log.Take(), '0[];1[];');
+        // {"version":true}: BC 28.5 raises (standalone run of this app; PRVTests.Codeunit.al Matrix_M_version, cell bool, corpus PR 2623).
+        asserterror Report.Run(Report::"NB PR Proc", false);
+        Check(GetLastErrorText(), 'Unable to deserialize report rendering payload.');
     end;
 
     local procedure Check(Got: Text; Want: Text)

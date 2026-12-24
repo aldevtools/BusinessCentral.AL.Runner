@@ -32,7 +32,7 @@ codeunit 50100 "NB PR Log"
                     Payload.Add('Foo', 'x');
                 'base-accepted':
                     Payload.Add('version', '1.0.0.0');
-                'base-unmeasured':
+                'base-bool-version':
                     Payload.Add('version', true);
             end;
         if Who = 1 then
@@ -41,7 +41,7 @@ codeunit 50100 "NB PR Log"
                     Payload.Add('Foo', 'x');
                 'accepted':
                     Payload.Add('version', '1.0.0.0');
-                'unmeasured':
+                'bool-version':
                     Payload.Add('version', true);
                 'error':
                     Error('ext boom');
