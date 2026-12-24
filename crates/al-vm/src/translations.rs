@@ -615,7 +615,10 @@ impl Session {
             return Ok(None);
         };
         let o = &self.engine.program.objects[id as usize];
-        if o.kind != al_ir::ObjKind::Enum {
+        let apps = &self.engine.program.apps;
+        // A package whose files are not read: the refusal names the enum, not its first value.
+        let unread = |a: &al_ir::AppInfo| a.translations && a.translation_heads().is_empty();
+        if o.kind != al_ir::ObjKind::Enum || apps.get(o.app as usize).is_none_or(unread) {
             return Err(why);
         }
         let mut changed = false;
