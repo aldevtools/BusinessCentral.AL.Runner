@@ -666,7 +666,7 @@ fn read_dependencies(req: &Request<'_>, provision: Option<&Provision>) -> Result
             }),
             runtime: None,
             app_json_keys: Vec::new(),
-            platform_internals_visible_to: std::mem::take(&mut d.platform_internals_visible_to),
+            internals_visible_to: std::mem::take(&mut d.internals_visible_to),
         });
         summary.push(format!("{} {}", d.app.name, d.version));
         lazy.push(d.lazy);
