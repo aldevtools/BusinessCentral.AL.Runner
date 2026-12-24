@@ -383,4 +383,46 @@ codeunit 98905 "N96 Refused"
         OutS.WriteText('B');
         if InS.EOS() then;
     end;
+
+    [Test]
+    procedure Utf8SecondCall()
+    var
+        Row: Record "N96 Row" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        OutS.WriteText(H.Hundred());
+        Row.Data.CreateInStream(InS, TextEncoding::UTF8);
+        Base64.ToBase64(InS, true);
+        Base64.ToBase64(InS, true);
+    end;
+
+    [Test]
+    procedure Utf8EosAfterTheCall()
+    var
+        Row: Record "N96 Row" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        OutS.WriteText(H.Hundred());
+        Row.Data.CreateInStream(InS, TextEncoding::UTF8);
+        Base64.ToBase64(InS, true);
+        if InS.EOS() then;
+    end;
+
+    [Test]
+    procedure Utf8LengthAfterTheCall()
+    var
+        Row: Record "N96 Row" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Row.Data.CreateOutStream(OutS);
+        OutS.WriteText(H.Hundred());
+        Row.Data.CreateInStream(InS, TextEncoding::UTF8);
+        Base64.ToBase64(InS, true);
+        if InS.Length() > 0 then;
+    end;
 }

@@ -105,6 +105,20 @@ codeunit 50100 C
         Blob.CreateInStream(InS2);
         exit(Impl.ToBase64(InS));
     end;
+    procedure AfterTheCall(Utf8: Boolean; Use: Integer): Text
+    var Row: Record "Plain Blob" temporary; Native: Codeunit Base64Convert; OutS: OutStream; InS: InStream; T: Text;
+    begin
+        Row.B.CreateOutStream(OutS);
+        OutS.WriteText(Digits());
+        if Utf8 then Row.B.CreateInStream(InS, TextEncoding::UTF8) else Row.B.CreateInStream(InS);
+        T := Native.ToBase64(InS, true);
+        case Use of
+            1: exit(Format(StrLen(Native.ToBase64(InS, true))));
+            2: if InS.EOS then exit('eos') else exit('more');
+            3: exit(Format(InS.Length));
+        end;
+        exit(Format(StrLen(T)));
+    end;
     procedure TempRecordOutsideTheImpl(): Text
     var Row: Record "Plain Blob" temporary; OutS: OutStream; InS: InStream;
     begin
@@ -233,6 +247,31 @@ fn a_stream_moved_by_an_unmeasured_read_refuses() {
 fn a_blob_changed_after_the_stream_was_made_refuses() {
     refused(session().run_in("C", "ClearedRecord"), "Clear of the record");
     refused(session().run_in("C", "WrittenAfterCreate"), "a CreateOutStream after");
+}
+
+/// The cells of the state after a call read a stream of the default encoding
+/// (corpus:"STR B64 Blob Stream History"/ToBase64_SecondCallSameStream_LineBreaks); the UTF-8 cell converts once
+/// (corpus:"STR B64 Blob Stream History"/ToBase64_Utf8InStream_LineBreaks).
+#[test]
+fn a_converted_utf8_stream_refuses_every_later_use() {
+    let call = |utf8: bool, later: i32| {
+        let mut b = session();
+        let (oi, ri) = b.routine_in("C", "AfterTheCall");
+        b.call(oi, ri, vec![Value::Boolean(utf8), Value::Integer(later)])
+            .map(|(v, _)| v)
+    };
+    for (later, expected) in [(0, "138"), (1, "138"), (2, "more"), (3, "100")] {
+        let r = call(false, later);
+        assert!(
+            matches!(&r, Ok(Value::Text(t)) if &**t == expected),
+            "use {later}: {r:?}"
+        );
+    }
+    let once = call(true, 0);
+    assert!(matches!(&once, Ok(Value::Text(t)) if &**t == "138"), "{once:?}");
+    for (later, what) in [(1, "a second call"), (2, "EOS"), (3, "Length")] {
+        refused(call(true, later), what);
+    }
 }
 
 #[test]

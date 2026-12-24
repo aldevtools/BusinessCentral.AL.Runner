@@ -62,7 +62,8 @@ pub fn line_break_source(v: &mut Value, out_form: bool) -> Result<Option<Vec<u8>
 ///   corpus:"STR B64 Blob Stream History"/ToBase64_ReadWithLengthBeforeCall_LineBreaks), before its end. A read without a length that
 ///   stops at a line feed, a read of another type and `ResetPosition` are not measured.
 /// - Its encoding is the default one, or UTF-8 on an unread stream in the InStream form
-///   (corpus:"STR B64 Blob Stream History"/ToBase64_Utf8InStream_LineBreaks).
+///   (corpus:"STR B64 Blob Stream History"/ToBase64_Utf8InStream_LineBreaks), for its first call alone: the cells of the state
+///   after a call read a stream of the default encoding.
 ///
 /// `EOS`, another InStream on the Blob and `InS2 := InS` change nothing
 /// (corpus:"STR B64 Blob Stream History"/ToBase64_EosBeforeCall_LineBreaks,
@@ -77,7 +78,7 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
     let content = (buf.loaded, buf.file, buf.dotnet_view, buf.dotnet_rewritten);
     let encoding = match s.enc {
         Encoding::MsDos => true,
-        Encoding::Utf8 => (s.pos, out_form) == (0, false),
+        Encoding::Utf8 => (s.pos, out_form, s.after_line_break_call) == (0, false, false),
         Encoding::Windows | Encoding::Utf16 => false,
     };
     made == (true, true, buf.content_edits)
@@ -104,7 +105,7 @@ pub(crate) fn refuse_look_after_call(s: &InState) -> Result<(), Signal> {
         return Ok(());
     }
     unsupported(
-        "EOS or Length of an InStream after Base64Convert.ToBase64(InStream, true ...) other than the InStream form on a Blob not written since (not measured)",
+        "EOS or Length of an InStream after Base64Convert.ToBase64(InStream, true ...) other than the InStream form on a stream of the default encoding and a Blob not written since (not measured)",
     )
 }
 
@@ -341,7 +342,7 @@ fn never_stored_buffer(b: &BlobBuf) -> bool {
 }
 
 /// The target of `ToBase64(InStream, true, OutStream)` as the corpus measured it: the one OutStream of the default encoding on
-/// the Blob of another live record of a `TableType = Temporary` table, a Temp Blob's own
+/// a Blob field other than the source's, of a live record of a `TableType = Temporary` table, a Temp Blob's own
 /// (corpus:"B64 LineBreaks InStream"/ToBase64_OutStream57Bytes_OneFullLine,
 /// corpus:"STR B64 Blob Stream History"/ToBase64_OutStreamFormToTempBlob_LineBreaks) or the test's
 /// (corpus:"STR B64 Blob Stream History"/ToBase64_OutStreamFormToTempTableBlob_LineBreaks), empty or after one `WriteText` of it
@@ -372,7 +373,7 @@ pub fn refuse_unmeasured_line_break_target(ctx: &dyn Ctx, target: &mut Value, so
         return Ok(());
     }
     unsupported(
-        "Base64Convert.ToBase64(InStream, true, OutStream) into an OutStream other than the one OutStream of the default encoding at the end of the Blob of another Temp Blob or record of a temporary table, empty or after one WriteText, no InStream on it used (not measured)",
+        "Base64Convert.ToBase64(InStream, true, OutStream) into an OutStream other than the one OutStream of the default encoding at the end of a Blob other than the source's, a Temp Blob's or a temporary table record's, empty or after one WriteText, no InStream on it used (not measured)",
     )
 }
 
