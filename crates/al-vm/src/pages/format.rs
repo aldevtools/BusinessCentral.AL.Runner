@@ -5,13 +5,7 @@
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
-
-/// The caption the page extensions of a page give it (`page_extension_caption`).
-pub(super) enum ExtensionCaption {
-    None,
-    Measured(String),
-    Unmeasured,
-}
+use crate::translations::literal_caption_only;
 
 impl Session {
     /// The value a control shows: its binding, read now.
@@ -1286,31 +1280,30 @@ impl Session {
             return c.clone();
         }
         let object = st.borrow().object as usize;
-        match self.page_extension_caption(object) {
-            ExtensionCaption::Measured(c) => c,
-            ExtensionCaption::None | ExtensionCaption::Unmeasured => self.declared_page_caption(object),
+        if let Some(c) = self.page_extension_caption(object) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit);
+            return c;
         }
+        self.declared_page_caption(object)
     }
 
-    /// What the page extensions of page `object` say about its caption. One extension of another app that declares
-    /// `Caption` sets it (corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension;
-    /// measured on a real BC container, the 28 series, minor 5). Two, one of the page's own app, and
-    /// `CaptionML` are not measured. A page part's caption does not read this: not measured either.
-    pub(super) fn page_extension_caption(&self, object: usize) -> ExtensionCaption {
+    /// The caption a page extension gives page `object` under 1031 or 1033: the one extension of the page, of another app,
+    /// declares a literal `Caption`, as the page itself does (assumption `xliff-caption-without-unit`,
+    /// corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension). Every other set of extensions
+    /// keeps the page's own caption, and a page part does not read this.
+    pub(super) fn page_extension_caption(&self, object: usize) -> Option<String> {
         let engine = self.engine();
         let page = &engine.program.objects[object];
-        let mut declaring = crate::translations::extensions_of(&engine.program, page).filter_map(|e| {
-            let found = e.properties.iter().find(|(k, _)| {
-                k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML")
-            })?;
-            Some((e.app, found))
-        });
-        match (declaring.next(), declaring.next()) {
-            (None, _) => ExtensionCaption::None,
-            (Some((app, (key, value))), None) if app != page.app && key.eq_ignore_ascii_case("Caption") => {
-                ExtensionCaption::Measured(unquote(value))
-            }
-            _ => ExtensionCaption::Unmeasured,
+        if !matches!(al_builtins::format::FormatCtx::language(self), 1031 | 1033)
+            || page.kind != ir::ObjKind::Page
+            || literal_caption_only(page).is_none()
+        {
+            return None;
+        }
+        let mut extensions = crate::translations::extensions_of(&engine.program, page);
+        match (extensions.next(), extensions.next()) {
+            (Some(e), None) if e.app != page.app => literal_caption_only(e).map(unquote),
+            _ => None,
         }
     }
 

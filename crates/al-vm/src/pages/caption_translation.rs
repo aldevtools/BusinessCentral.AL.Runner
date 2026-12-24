@@ -1,9 +1,9 @@
 //! `Caption()` of a TestPage control under a language other than 1033, when the page's app ships a translation file
 //! (ADR-053 step 2, al-runner issue 7187).
 
-use super::format::ExtensionCaption;
 use super::*;
-use crate::translations::member_part;
+use crate::translations::{has_property, literal_caption_only, member_part};
+use al_builtins::assumptions::{assume, Assumption};
 
 /// What a control's caption read does under the language in force.
 pub(super) enum ControlCaption {
@@ -80,48 +80,84 @@ impl Session {
         }
     }
 
-    /// Why the caption of page `object` is refused: a translation file may have a unit for it in the language in force
-    /// (ADR-053 step 1). A request page keeps the per-file refusal: the XLIFF id of its caption is not known.
+    /// Why the caption of page `object` is refused: a translation file of the page's app, or of the app of an extension of it,
+    /// in the language in force (ADR-053 step 1). Served without a unit only in the measured shapes
+    /// ([`Self::page_caption_without_unit`]).
     pub(super) fn page_caption_refusal(&self, object: usize) -> Option<String> {
+        let why = self.translated_read_refusal(object, || {
+            format!("the caption of page {}", self.engine.program.objects[object].name)
+        })?;
+        if !self.page_caption_without_unit(object) {
+            return Some(why);
+        }
+        assume(Assumption::XliffCaptionWithoutUnit);
+        None
+    }
+
+    /// Assumption `xliff-caption-without-unit`, the page caption: a page with a literal `Caption` that no extension extends,
+    /// or whose caption one foreign extension sets, without a unit for it under 1031
+    /// (corpus-pr2733:"TlCaption Without Unit"/PageCaption_NoUnit,
+    /// corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension).
+    fn page_caption_without_unit(&self, object: usize) -> bool {
         let o = &self.engine.program.objects[object];
-        let ml = o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
-        let part = ir::xliff_part("Property", "Caption");
-        // Page extension captions outside the measured shape keep the per-file refusal.
-        let known = o.kind == ir::ObjKind::Page
-            && !ml
-            && !matches!(self.page_extension_caption(object), ExtensionCaption::Unmeasured);
-        self.translated_text_refusal(object, known.then_some(part.as_str()), || {
-            format!("the caption of page {}", o.name)
-        })
+        al_builtins::format::FormatCtx::language(self) == 1031
+            && o.kind == ir::ObjKind::Page
+            && literal_caption_only(o).is_some()
+            && (!self.extended(object) || self.page_extension_caption(object).is_some())
+            && !self.text_may_have_unit(object, &ir::xliff_part("Property", "Caption"), 1031)
     }
 
     /// Why the caption of control `idx`, a [`ControlCaption::Legacy`] one, is refused: a translation file may have a unit for
-    /// the caption of the control or of its source field in the language in force (ADR-053 step 1). Two controls keep the
-    /// per-file refusal, since the XLIFF id is not known: one of a request page, and one whose `modify` block writes its name
-    /// in another case than its declaration.
+    /// the caption of the control or of its source field in the language in force (ADR-053 step 1). These controls keep the
+    /// per-file refusal: one of a request page and one whose `modify` block writes its name in another case than its
+    /// declaration, since the XLIFF id is not known, and one with a `CaptionClass` on it or on its source field outside the
+    /// measured shape ([`Self::caption_class_without_unit`]).
     pub(super) fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
         let engine = self.engine();
         let page = st.borrow().object as usize;
         let po = &engine.program.objects[page];
         let ctl = &page_of(&engine, st).controls[idx];
         let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
-        let known = po.kind == ir::ObjKind::Page
+        let field = self.control_field(st, idx);
+        let class = ctl.prop("captionclass").is_some()
+            || field.as_ref().is_some_and(|f| has_property(&f.properties, "captionclass"));
+        let known = !class
+            && po.kind == ir::ObjKind::Page
             && ctl.prop("captionml").is_none()
             && ctl.caption_modifies.iter().all(|(_, written)| *written == ctl.name);
         let part = member_part("Control", &ctl.name, "Caption");
-        self.translated_text_refusal(page, known.then_some(part.as_str()), what)
+        let why = self
+            .translated_text_refusal(page, known.then_some(part.as_str()), what)
             .or_else(|| {
                 if al_builtins::format::FormatCtx::language(self) == 1033 {
                     return None;
                 }
-                let field = self.control_field(st, idx)?;
-                let ml = field
-                    .properties
-                    .iter()
-                    .any(|(k, _)| k.eq_ignore_ascii_case("captionml"));
+                let field = field.as_ref()?;
+                let unknown = class || has_property(&field.properties, "captionml");
                 let part = member_part("Field", &field.name, "Caption");
-                self.translated_text_refusal(field.declared_in? as usize, (!ml).then_some(part.as_str()), what)
+                self.translated_text_refusal(field.declared_in? as usize, (!unknown).then_some(part.as_str()), what)
+            })?;
+        if !(class && self.caption_class_without_unit(page, ctl, field.as_ref())) {
+            return Some(why);
+        }
+        assume(Assumption::XliffCaptionWithoutUnit);
+        None
+    }
+
+    /// Assumption `xliff-caption-without-unit`, the CaptionClass text
+    /// (corpus-pr2733:"TlCaption Without Unit"/ControlCaptionClass_NoUnit).
+    fn caption_class_without_unit(&self, page: usize, ctl: &ir::Control, field: Option<&ir::Field>) -> bool {
+        let po = &self.engine.program.objects[page];
+        al_builtins::format::FormatCtx::language(self) == 1031
+            && po.kind == ir::ObjKind::Page
+            && !self.extended(page)
+            && matches!(ctl.prop("captionclass"), Some(ir::PropVal::Lit(c)) if unquote(c).starts_with("3,"))
+            && ctl.prop("caption").is_none()
+            && ctl.prop("captionml").is_none()
+            && field.is_none_or(|f| {
+                ["caption", "captionml", "captionclass"].iter().all(|p| !has_property(&f.properties, p))
             })
+            && !self.text_may_have_unit(page, &member_part("Control", &ctl.name, "Caption"), 1031)
     }
 
     /// [`Self::control_caption_translation`] of a control with its own literal `Caption`, on a page an extension extends

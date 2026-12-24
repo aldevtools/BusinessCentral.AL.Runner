@@ -1890,7 +1890,7 @@ fn a_foreign_extension_of_a_base_table_without_a_file_gives_the_source_caption()
             matches!(&outcome, Outcome::Fail(why) if why.contains("Base Captioned")),
             "{test}: {outcome:?}"
         );
-        assert!(assumed.is_empty(), "{test}: {assumed:?}");
+        assert_eq!(assumed, &[al_testrun::assumptions::Assumption::XliffCaptionWithoutUnit], "{test}");
     }
 }
 

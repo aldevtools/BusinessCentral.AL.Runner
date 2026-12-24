@@ -82,6 +82,18 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
 
 /// The part of an XLIFF id after its object for the property `property` of member `name` of kind `kind` (`Field`,
 /// `EnumValue`): `Field <hash> - Property <hash>`.
+pub(crate) fn has_property(properties: &[(String, String)], name: &str) -> bool {
+    properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name))
+}
+
+/// The literal `Caption` of an object that declares no `CaptionML`, as written.
+pub(crate) fn literal_caption_only(o: &al_ir::Object) -> Option<&str> {
+    let caption = o.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case("Caption"));
+    caption
+        .filter(|_| !has_property(&o.properties, "CaptionML"))
+        .map(|(_, v)| v.as_str())
+}
+
 pub(crate) fn member_part(kind: &str, name: &str, property: &str) -> String {
     format!(
         "{} - {}",
@@ -181,7 +193,7 @@ impl Session {
 
     /// Whether the app of object `object` may translate its texts in `language` (`translates_into`): it ships a translation
     /// file of that language, or one whose language is not known.
-    fn app_translates_into(&self, object: usize, language: i32) -> bool {
+    pub(crate) fn app_translates_into(&self, object: usize, language: i32) -> bool {
         let p = &self.engine.program;
         p.objects
             .get(object)
@@ -981,6 +993,10 @@ impl Session {
             .apps
             .get(o.app as usize)
             .is_some_and(|a| translates_into(a, al_builtins::format::FormatCtx::language(self)));
+        if !base_translates && allow_foreign_extension && self.foreign_extended_caption_without_unit(object) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit);
+            return Ok(None);
+        }
         let mut extension_assumption = None;
         if self.extended(object) {
             if !base_translates || (!allow_own_app && !allow_foreign_extension) {
@@ -1006,6 +1022,26 @@ impl Session {
         );
         let unit = self.app_translation(o.app as usize, &xliff, &|| format!("the caption of table {}", o.name));
         unit.map(|u| u.map(|text| (text, extension_assumption)))
+    }
+
+    /// Assumption `xliff-caption-without-unit`, the table caption: a table of an app without a file of 1031, without a
+    /// namespace, that one extension of another app extends without a caption, and no unit for it
+    /// (corpus-pr2733:"TlCaption Without Unit"/TableCaption_ForeignExtensionOfTableWithoutFile).
+    fn foreign_extended_caption_without_unit(&self, object: usize) -> bool {
+        let p = &self.engine.program;
+        let Some(o) = p.objects.get(object) else {
+            return false;
+        };
+        let mut extensions = extensions_of(p, o);
+        let one_foreign = matches!(
+            (extensions.next(), extensions.next()),
+            (Some(e), None) if e.app != o.app && !extension_declares_caption(e)
+        );
+        let part = al_ir::xliff_part("Property", "Caption");
+        al_builtins::format::FormatCtx::language(self) == 1031
+            && o.namespace.is_none()
+            && one_foreign
+            && !self.text_may_have_unit(object, &part, 1031)
     }
 
     /// Whether an extension of table `object` decides its caption against the owning app's own unit: it declares a

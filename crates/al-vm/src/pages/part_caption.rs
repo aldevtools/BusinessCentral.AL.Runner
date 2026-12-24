@@ -34,7 +34,7 @@
 //!   OpenEdit, with an empty value, or read after any call of the test but a value read and a caption read (the cell reads
 //!   it right after the open).
 //!
-//! A caption a translation file could change (`page_caption_refusal`) keeps main's path too. So do a part on no row and a
+//! A caption a translation file could change (`translated_read_refusal`) keeps main's path too. So do a part on no row and a
 //! ListPart or List without its own DataCaptionFields: main reads their caption alone as well (on no row the caption stands
 //! alone, corpus:"Test Page Caption Tests"; a ListPart, corpus:"LT Y37 Cap Tests"/LT_C313_Part_LinkOnPK), so this entry
 //! does not flag them.
@@ -52,7 +52,10 @@ impl Session {
             return Ok(None);
         };
         let object = st.borrow().object as usize;
-        if self.page_caption_refusal(object).is_some() {
+        if self
+            .translated_read_refusal(object, || "the caption of a part".to_string())
+            .is_some()
+        {
             return Ok(None);
         }
         let caption = match own {

@@ -187,9 +187,9 @@ codeunit 52100 "TUT Tests"
     begin
         GlobalLanguage(1031);
         P.OpenView();
-        A := P.Caption() + '|' + P.Other.Caption() + '|' + P.Added.Caption();
+        A := P.Other.Caption() + '|' + P.Added.Caption();
         P.Close();
-        Same('Ext card caption|Ext other control|Added control', A);
+        Same('Ext other control|Added control', A);
     end;
 
     [Test]
@@ -244,6 +244,45 @@ codeunit 52101 "TUT Refused"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    [Test]
+    procedure ExtendedPage_PageCaption_NoUnit()
+    var
+        P: TestPage "TUT Ext Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Ext card caption', A);
+    end;
+
+    [Test]
+    procedure ControlCaptionClass_FieldWithCaption_NoUnit()
+    var
+        P: TestPage "TUT Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.ClassOnCaption.Caption();
+        P.Close();
+        Same('Class on captioned field', A);
+    end;
+
+    [Test]
+    procedure PageCaption_ForeignPageExtension_OtherLanguage()
+    var
+        P: TestPage "TUT Own Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1043);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Caption of the page extension', A);
+    end;
 
     [Test]
     procedure FieldCaptionML_NoUnit()

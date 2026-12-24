@@ -60,6 +60,7 @@ page 52100 "TUT Card"
             field(WithUnit; Rec."With Unit") { ApplicationArea = All; }
             field(Own; Rec."Entry No.") { ApplicationArea = All; Caption = 'Own control caption'; }
             field(ClassText; Rec.Opt) { ApplicationArea = All; CaptionClass = '3,Class caption'; }
+            field(ClassOnCaption; Rec.Plain) { ApplicationArea = All; CaptionClass = '3,Class on captioned field'; }
             field(MlField; Rec.ML) { ApplicationArea = All; }
         }
     }
