@@ -65,10 +65,19 @@ pub fn member_texts(names: &[String], list: &str) -> Vec<String> {
         .collect()
 }
 
+/// `Ctx::option_captions_in_force` for a reader whose text main gives without a translation: a lookup the owner refuses
+/// keeps that text, marked.
+pub fn captions_or_main(ctx: &dyn Ctx, table: i32, field: i32) -> Option<CaptionsInForce> {
+    ctx.option_captions_in_force(table, field)
+        .inspect_err(|_| assume(Assumption::TranslatedOptionFieldrefValueText))
+        .ok()
+        .flatten()
+}
+
 /// `c` as the Option with the captions in the language in force, and whether they are pinned; `None` where they are not
 /// known (`Ctx::option_captions_in_force`) or give the same text as the names `c` was read with.
 fn in_force(ctx: &dyn Ctx, c: &CaptionedOption) -> Option<(Value, bool)> {
-    let captions = ctx.option_captions_in_force(c.table, c.field).ok().flatten()?;
+    let captions = captions_or_main(ctx, c.table, c.field)?;
     let i = usize::try_from(c.ordinal).ok()?;
     (captions.texts.get(i)? != c.members.get(i)?)
         .then(|| (Value::Option(c.ordinal, captions.texts.clone()), captions.pinned))

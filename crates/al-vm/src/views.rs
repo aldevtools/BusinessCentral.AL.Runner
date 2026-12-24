@@ -15,6 +15,7 @@
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
@@ -378,7 +379,7 @@ impl Session {
         let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
         let Some(shown_captions) = numbers
             .filter(|_| option)
-            .and_then(|(table, field)| self.option_captions_in_force(table, field).ok().flatten())
+            .and_then(|(table, field)| captions_or_main(self, table, field))
         else {
             return Ok(source);
         };

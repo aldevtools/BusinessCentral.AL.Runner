@@ -155,3 +155,28 @@ OVR Main Kept::NoCaptionEqualConstants	ASSUMED translated-option-fieldref-value-
 OVR Main Kept::NoCaptionEqualVariants	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Measured::Assign_Code	ASSUMED translated-option-fieldref-value-text corpus PR 2594
 OVR Measured::Assign_Text	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_blank_bb_field	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_nounit_two_fr	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_nounit_two_getfilter	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_nounit_two_getfilters	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_nounit_two_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_opt_posted_field	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_opt_posted_fr	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_opt_posted_getfilter	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_opt_posted_getfilters	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_opt_posted_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_short_bb_fr	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_short_bb_getfilter	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_short_bb_getfilters	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::da_short_bb_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_blank_bb_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_nounit_two_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_opt_posted_field	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_opt_posted_fr	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_opt_posted_getfilter	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_opt_posted_getfilters	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_opt_posted_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_short_bb_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Cells::en_short_cc_variant	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Short Cells::da_short_bb_field	ASSUMED translated-option-fieldref-value-text corpus PR 2594
+OVR Fallback Short Cells::da_short_cc_field	ASSUMED translated-option-fieldref-value-text corpus PR 2594

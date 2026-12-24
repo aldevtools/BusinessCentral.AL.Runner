@@ -19,7 +19,9 @@
           <source>Draft Cap,Posted Cap</source>
           <target>Kladde,Bogført</target>
         </trans-unit>
-      </group>
+      <trans-unit id="Table 272792231 - Field 2405121198 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve"><source>A Src,B Src,C Src</source><target>A DA,B DA</target></trans-unit>
+<trans-unit id="Table 272792231 - Field 3098773014 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve"><source>A Src,B Src,C Src</source><target>A DA,,C DA</target></trans-unit>
+</group>
     </body>
   </file>
 </xliff>

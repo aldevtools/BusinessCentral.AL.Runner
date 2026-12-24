@@ -3,7 +3,7 @@
 //! itself (`field`, fifth argument `option_captions::TRANSLATABLE`).
 
 use super::unsupported;
-use crate::conv::option_field_variant::member_texts;
+use crate::conv::option_field_variant::{captions_or_main, member_texts};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -59,7 +59,7 @@ pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], direct: bool) -> Result<Va
     let sources: Vec<&str> = source.split(',').collect();
     let source_texts = member_texts(&names, &source);
     let shown = match form && !source.is_empty() {
-        true => c.option_captions_in_force(table, field).ok().flatten(),
+        true => captions_or_main(c, table, field),
         false => None,
     };
     let Some(shown) = shown.filter(|s| s.texts.len() == names.len() && s.texts[..] != source_texts[..]) else {

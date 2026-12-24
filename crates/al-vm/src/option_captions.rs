@@ -7,6 +7,7 @@
 //! Entry points: `option_captions_in_force`, `option_caption_unit`, `captions_in_force_members`, `translated_option_caption`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::{CaptionsInForce, member_texts};
 
 /// Which captions of an Option field the caller of `Session::members_of_field_in` shows.
@@ -24,9 +25,16 @@ pub(crate) enum CaptionRead {
 pub(crate) struct Unit {
     /// `None`: the source text holds.
     pub(crate) list: Option<String>,
-    /// A corpus case pins it: the field is the table's own, no table extension modifies the field or extends the table,
-    /// and the list is not the en-US file's.
+    /// A corpus case pins it ([`pinned_shape`]); every other shape a reader shows carries the assumption id.
     pub(crate) pinned: bool,
+}
+
+/// Whether the captions of an Option field are the shape a corpus case pins: the field is the table's own and no table
+/// extension modifies it or extends the table (`plain`), the deciding app's file of the language in force has the unit
+/// (`translated`), and that list and the source one (`literal`) have one entry per member, none blank.
+fn pinned_shape(plain: bool, translated: &str, literal: &str, members: usize) -> bool {
+    let full = |l: &str| l.split(',').count() == members && l.split(',').all(|e| !e.is_empty());
+    plain && full(translated) && full(literal)
 }
 
 impl Session {
@@ -37,6 +45,7 @@ impl Session {
     /// OptionCaptionML, and one two table extensions modify, keep [`Self::translated_option_caption`]'s result.
     pub(crate) fn option_caption_unit(&self, t: &al_data::TableDef, pos: usize) -> Result<Unit, String> {
         let source = |pinned| Ok(Unit { list: None, pinned });
+        // Without an OptionCaption the texts are the member names, which no reader marks.
         let objects = &self.engine.program.objects;
         let Some(o) = objects
             .get(t.object as usize)
@@ -51,7 +60,7 @@ impl Session {
         if modified.len() > 1 || self.field_property(t, pos, "OptionCaptionML").is_some() {
             return Ok(Unit {
                 list: self.option_caption_of(t, pos)?,
-                pinned: true,
+                pinned: false,
             });
         }
         let literal = self
@@ -70,11 +79,15 @@ impl Session {
             Some(_) => unit_of(modifier, "Change"),
             None => base(),
         };
+        let members = match &t.fields[pos].ty {
+            RtType::Option(names) => names.len(),
+            _ => 0,
+        };
         if al_builtins::format::FormatCtx::language(self) != 1033 {
             if let Some(list) = self.app_translation(app, &xliff, &what)? {
                 return Ok(Unit {
+                    pinned: pinned_shape(plain, &list, &literal, members),
                     list: Some(list),
-                    pinned: plain,
                 });
             }
             if modifier.is_some() {
@@ -92,7 +105,7 @@ impl Session {
                 list: Some(list),
                 pinned: false,
             }),
-            None => source(plain),
+            None => source(false),
         }
     }
 
@@ -141,7 +154,10 @@ impl Session {
         let declaring = self.declaring_extension(t, pos);
         let (app, xliff) = self.field_unit(t, pos, o, declaring, "Field", "Caption");
         if al_builtins::format::FormatCtx::language(self) != 1033
-            && let Some(caption) = self.app_translation(app, &xliff, &String::new).ok()?
+            && let Some(caption) = self
+                .app_translation(app, &xliff, &String::new)
+                .inspect_err(|_| assume(Assumption::TranslatedOptionFieldrefValueText))
+                .ok()?
         {
             let own_app_extension = declaring.and_then(|e| objects.get(e)).is_some_and(|e| e.app == o.app);
             return own_app_extension.then_some(caption);
@@ -170,7 +186,7 @@ impl Session {
             return Ok(match self.members_of_field_in(&t, pos, Some(CaptionRead::All)) {
                 Ok(Some((false, members))) => Some(CaptionsInForce {
                     texts: crate::refs::member_captions(&members),
-                    pinned: true,
+                    pinned: false,
                 }),
                 _ => None,
             });
@@ -208,13 +224,18 @@ impl Session {
         let literal = self
             .field_property(t, pos, "OptionCaption")
             .and_then(|v| crate::recmeta::string_literal(&v))?;
-        let unit = self.option_caption_unit(t, pos).ok()?;
+        let Ok(unit) = self.option_caption_unit(t, pos) else {
+            // A lookup the owner refuses: the older rule's text, which main gives.
+            if !matches!(read, CaptionRead::Names) {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+            }
+            return None;
+        };
         let list = unit.list.as_deref().unwrap_or(&literal);
         let texts = member_texts(names, list);
         if texts.len() != names.len() || texts.join(",") == literal {
             return None;
         }
-        let full = |l: &str| l.split(',').filter(|e| !e.is_empty()).count() == names.len();
         // Without a translation (`list` is the literal) the older rule shows the list's entries, where it has one per member.
         let written: Vec<&str> = literal.split(',').collect();
         let same = |i: usize| written.get(i).copied() == texts.get(i).map(String::as_str);
@@ -225,8 +246,8 @@ impl Session {
                 CaptionRead::Member(n) => usize::try_from(n).is_ok_and(|i| !same(i)),
                 CaptionRead::All => !(0..names.len()).all(same),
             };
-        if differs && !(unit.pinned && full(list) && full(&literal)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        if differs && !unit.pinned {
+            assume(Assumption::TranslatedOptionFieldrefValueText);
         }
         let members = names.iter().zip(texts).enumerate();
         Some(members.map(|(i, (n, c))| (i as i32, n.clone(), c)).collect())
