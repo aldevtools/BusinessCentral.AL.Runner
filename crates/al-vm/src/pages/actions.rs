@@ -1298,7 +1298,7 @@ impl Session {
                 let rec = self.page_rec(st);
                 // A change the action saved itself (`Rec.Modify()` in the action) is not saved again: the
                 // page runs no OnModify for it (corpus:"W2 Glob Tests"/Modify_ActionCallsModifyItself).
-                let stored_now = self.stored_row(&rec)?;
+                let stored_now = self.stored_row_after_action(st, &rec)?;
                 let saved_by_action = stored_now
                     .as_ref()
                     .is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));

@@ -1373,7 +1373,9 @@ impl Session {
                     self.validate_step_update_false(st);
                     return Ok(Value::Null);
                 }
-                self.marked_action_update_back_to_row(st, method)?;
+                if self.marked_action_update_back_to_row(st, method)? {
+                    return Ok(Value::Null);
+                }
                 self.save_from_update(method, st)
             }
             // `Page.Activate([Refresh])` answers Yes and raises nothing where the test client shows no page:

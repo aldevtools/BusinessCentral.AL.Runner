@@ -102,6 +102,7 @@ impl Session {
         s.marked_action.had_view = s.marked_action.view;
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
+        s.marked_action.put_back = false;
         Ok(())
     }
 
@@ -169,28 +170,50 @@ impl Session {
         ) || method == PageOp::PageUpdate && st.borrow().running_action.is_some())
     }
 
-    /// CurrPage.Update(true) in the action that turned MarkedOnly on, after its code moved Rec to another row: Rec goes back to
-    /// the row shown and nothing is saved over the other one (`h3_LoopUpdT_s5` `act:5/1`). A row the code changed too, a save by
-    /// CurrPage.SaveRecord and an action that turned MarkedOnly off are not measured.
-    pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<(), Signal> {
+    /// CurrPage.SaveRecord and CurrPage.Update(true) in the action that turned MarkedOnly on or off. True: nothing is saved.
+    /// Code that moved Rec to another row: Rec gets the primary key of the row shown back, keeps its other fields, and no row
+    /// is written (the save cells `T_On_L_*`, `T_On_G_*` of corpus pull request 2675). On the row shown, SaveRecord after
+    /// MarkedOnly(true) saves, and the list does not show the marked rows (`T_On_S_*_Save`): the refresh is not built, so the
+    /// later calls keep their refusal.
+    pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<bool, Signal> {
         let in_action = st.borrow().running_action.is_some() && Self::on_view_row(st);
         if !in_action || !self.marked_only_action_refresh(st) {
-            return Ok(());
+            return Ok(false);
         }
         let rec = self.page_rec(st);
         let shown = self.page_xrec_fields(st);
         if Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?) {
-            return Ok(());
-        }
-        let unchanged = matches!(self.stored_row(&rec)?, Some(row) if Self::same_values(&row, &rec.borrow().fields));
-        if method != PageOp::PageUpdate || !rec.borrow().marked_only || !unchanged {
-            return unsupported(
-                "a save by the action that turned MarkedOnly on or off, after its code moved Rec to another row (not measured)",
-            );
+            let turned_on = rec.borrow().marked_only && !st.borrow().marked_action.had_view;
+            if method != PageOp::PageUpdate && turned_on {
+                st.borrow_mut().marked_action.reads_unbuilt = true;
+            }
+            return Ok(false);
         }
         assume(Assumption::MarkedOnlyActionRows);
-        rec.borrow_mut().fields = shown.into();
+        st.borrow_mut().marked_action.put_back = true;
+        let table = self.table(&rec)?;
+        for &field in &table.keys[0] {
+            rec.borrow_mut().fields[field] = shown[field].clone();
+        }
+        Ok(true)
+    }
+
+    /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so
+    /// nothing is saved for the fields the code left in it (`T_On_L_*`, `T_On_G_*`: the list then reads the stored values).
+    pub(super) fn reload_put_back_row(&mut self, st: &St) -> Result<(), Signal> {
+        if std::mem::take(&mut st.borrow_mut().marked_action.put_back) {
+            let rec = self.page_rec(st);
+            if let Some(row) = self.stored_row(&rec)? {
+                rec.borrow_mut().fields = row.into();
+            }
+        }
         Ok(())
+    }
+
+    /// The stored row of Rec where an action ends, after `reload_put_back_row`.
+    pub(super) fn stored_row_after_action(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        self.reload_put_back_row(st)?;
+        self.stored_row(rec)
     }
 
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
@@ -200,6 +223,7 @@ impl Session {
         if !self.marked_only_action_refresh(st) {
             return Ok(false);
         }
+        self.reload_put_back_row(st)?;
         let rec = self.page_rec(st);
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;

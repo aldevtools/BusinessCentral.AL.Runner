@@ -24,6 +24,8 @@ pub struct MarkedAction {
     /// last row of a full load whose end is not known (BC loads on at the GoToKey onto that row), or a GoToKey for the row
     /// already shown makes the action read it twice (`h3_Plain_s1`).
     pub reads_unbuilt: bool,
+    /// A save by the action wrote no row, and Rec is read again when it ends.
+    pub put_back: bool,
     /// While an action runs: the refresh after it was `Session::refresh_marked_only_action`.
     pub refreshed: bool,
 }
