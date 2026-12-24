@@ -1544,13 +1544,8 @@ impl Lowerer<'_> {
         {
             return self.call(&kids[0], &kids[0], &kids[1..2]).map(ir::Stmt::Expr);
         }
-        // `B.Append := 'abc'` is the call statement `B.Append('abc')` (`is_assign_call`); `Sleep := 1` too.
-        if matches!(kids[0].kind(), SyntaxKind::MemberExpr | SyntaxKind::NameRef)
-            && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign)
-            && matches!(self.res(&kids[0]), Some(Res::Builtin(id))
-                if self.catalog.by_id(id).is_some_and(|s| super::is_assign_call(&s.receiver, &s.name)))
-        {
-            return self.call(&kids[0], &kids[0], &kids[1..2]).map(unused_result);
+        if let Some(stmt) = self.assign_call(n, kids) {
+            return stmt;
         }
         // `Proc := value` calls a procedure of this object that takes one value parameter (Base Application's Service
         // Line writes `SetHideWarrantyWarning := true`; corpus:"LT Assign One"). The checker leaves the
@@ -2285,7 +2280,7 @@ impl Lowerer<'_> {
 }
 
 /// A call as a statement: its result is not used.
-fn unused_result(e: ir::Expr) -> ir::Stmt {
+pub(super) fn unused_result(e: ir::Expr) -> ir::Stmt {
     match e {
         ir::Expr::Builtin { id, receiver, args, .. } => ir::Stmt::Expr(ir::Expr::Builtin {
             id,
