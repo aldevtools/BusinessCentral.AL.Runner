@@ -298,3 +298,49 @@ fn a_trigger_that_writes_more_than_the_log_keeps_the_mark() {
         );
     }
 }
+
+/// One xRec with two assumptions keeps both ids: the Validate an extension's OnAfterInsert starts has the copy of assumption
+/// `xrec-insert-delete-call`, and a SingleInstance codeunit hands it on to a table procedure (`xrec-innermost-operation`, corpus PR 2671).
+#[test]
+fn an_unmeasured_step_on_an_assumed_xrec_keeps_both_ids() {
+    let src = r#"
+codeunit 50440 "Z Single" { SingleInstance = true;
+    procedure Read(var R: Record "Z Both") begin R.ReadX(); end; }
+codeunit 50441 "Z Plain" { procedure Read(var R: Record "Z Both") begin R.ReadX(); end; }
+table 50440 "Z Both"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Mirror; Integer)
+        {
+            trigger OnValidate()
+            var S: Codeunit "Z Single"; P: Codeunit "Z Plain";
+            begin
+                if Rec.Mirror = 1 then S.Read(Rec) else P.Read(Rec);
+            end;
+        }
+        field(3; Seen; Integer) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+    procedure ReadX() begin Rec.Seen := xRec.Id; end;
+}
+tableextension 50440 "Z Both Ext" extends "Z Both"
+{
+    fields { field(50440; Step; Integer) { } }
+    trigger OnAfterInsert() begin Rec.Validate(Mirror, Rec.Step); end;
+}
+codeunit 50442 "Z Both Single" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Both"; begin R.Id := 7; R.Step := 1; R.Insert(true); if R.Seen <> 7 then Error('%1', R.Seen); end; }
+codeunit 50443 "Z Both Plain" { Subtype = Test;
+    [Test] procedure T() var R: Record "Z Both"; begin R.Id := 7; R.Step := 2; R.Insert(true); if R.Seen <> 7 then Error('%1', R.Seen); end; }
+"#;
+    for codeunit in ["Z Both Single", "Z Both Plain"] {
+        let o = al_testkit::outcomes_and_marks_in(src, codeunit);
+        assert!(
+            matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XrecInnermostOperation)
+                && marks.contains(&Assumption::XRecInsertDeleteCall)),
+            "{codeunit}: {o:?}"
+        );
+    }
+}

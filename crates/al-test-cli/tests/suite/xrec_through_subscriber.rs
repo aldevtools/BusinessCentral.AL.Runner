@@ -860,10 +860,13 @@ codeunit 50207 "XS Tests"
     // The one xRec: MarkedOnly on it is a change of the record both triggers hold.
     [Test] procedure OneXrec_Nested_ProcedureMarksXRec() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-marked', 'I x=0/NEW/I1;T x=0/NEW/I1;'); end;
     // Shapes of the review of PR 8304.
-    [Test] procedure Measured_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_SingleInstanceSubscriber() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-single', 'T x=0/NEW/I1;X x=0/NEW/I1;'); end;
     // The value an assumed step wrote stays assumed when a pinned step reads it.
     [Test] procedure Assumed_Codeunit_PinnedReadOfAssumedWrite() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single-write', 'V x=0/NEW/I1;C x=0/SET/I1;'); end;
     [Test] procedure Assumed_Codeunit_SingleInstanceHelper() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'cu-single', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    // A temporary record after a Get: no pinned test hands one on (corpus PR 2671, `Hop_TP_TempGet`, `Hop_NS_TempGet`).
+    [Test] procedure Assumed_Codeunit_TemporaryAfterGet() var L: Record "XS Line" temporary; begin AfterInsert(L); L.Get(1); L.Series := 'NEW'; ValidateViaCodeunit(L, 'cu-ext', 'V x=0/NEW/I1;C x=0/NEW/I1;'); end;
+    [Test] procedure Assumed_Sub_TemporaryAfterGet() var L: Record "XS Line" temporary; begin AfterInsert(L); L.Get(1); L.Series := 'NEW'; ValidateMode(L, 'sub', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_ModifyBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-modify', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_GetBeforeRead() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-get', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Assumed_Sub_OtherFieldValidatedFirst() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-validate-first', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
@@ -912,6 +915,6 @@ fn measured_chains_share_the_trigger_xrec() {
             wrong.push(format!("{name}: {outcome} {hits:?}"));
         }
     }
-    assert_eq!(o.len(), 72);
+    assert_eq!(o.len(), 74);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
