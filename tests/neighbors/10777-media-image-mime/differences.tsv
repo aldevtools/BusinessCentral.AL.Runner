@@ -129,3 +129,5 @@ NB10777 Mime::F_Four_Octet	ASSUMED media-import-keeps-position (corpus PR 2577)	
 NB10777 Mime::F_Four_Octet	ASSUMED media-import-keeps-position (corpus PR 2577)	28
 NB10777 Mime::F_Four_Statement	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	27
 NB10777 Mime::F_Four_Statement	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_NoMime_TextName	ASSUMED media-import-keeps-position (corpus PR 2577)	29
+NB10777 Mime::F_Four_Octet	ASSUMED media-import-keeps-position (corpus PR 2577)	29
