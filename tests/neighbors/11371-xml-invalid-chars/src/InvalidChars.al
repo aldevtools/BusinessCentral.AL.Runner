@@ -1015,4 +1015,48 @@ codeunit 78624 "NB XI AfterStop"
         XmlElement.Create('b').AsXmlNode().WriteTo(OutS);
         L.Same(Head8 + '<a>x#1;y</a>#239;#187;#191;<b />', L.Bytes(Row));
     end;
+
+    // After a measured writer main's result is the whole document and what that writer added.
+    [Test]
+    procedure Kept_AfterWriteText()
+    var
+        B: Byte;
+    begin
+        B := 117;
+        Stop(true);
+        OutS.WriteText('t');
+        OutS.Write(B);
+        L.Same(Head8 + '<a>x#1;y</a>tu', L.Bytes(Row));
+        Stop(true);
+        OutS.WriteText('t');
+        XmlElement.Create('b').AsXmlNode().WriteTo(OutS);
+        L.Same(Head8 + '<a>x#1;y</a>t#239;#187;#191;<b />', L.Bytes(Row));
+        Stop(true);
+        OutS.WriteText('t');
+        if not L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS) then
+            Error(GetLastErrorText());
+        L.Same(Head8 + '<a>x#1;y</a>t' + Head8 + '<a>x#1;y</a>', L.Bytes(Row));
+    end;
+
+    // The first copy has nothing left to write and changes nothing, the second starts in the middle.
+    [Test]
+    procedure Kept_CopyFromReadStream()
+    var
+        InS: InStream;
+        Part: Text;
+        OptionsStop: Boolean;
+    begin
+        foreach OptionsStop in Both() do begin
+            Stop(OptionsStop);
+            Source('copy', InS);
+            InS.ReadText(Part);
+            CopyStream(OutS, InS);
+            L.Same(Held(OptionsStop), L.Bytes(Row));
+        end;
+        Stop(true);
+        Source('copy', InS);
+        InS.Read(Part, 2);
+        CopyStream(OutS, InS);
+        L.Same(Head8 + '<a>x#1;y</a>py', L.Bytes(Row));
+    end;
 }

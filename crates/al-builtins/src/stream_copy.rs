@@ -90,7 +90,6 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     let (out, enc) = copy_target(&mut a[0])?;
     let mut call_stack = false;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
-        crate::stream_after_stop::before_self_copy(&out, enc, s);
         crate::stream_after_stop::before_whole_copy(&out, enc, s);
         let start = crate::stream_self_copy::shared_start(&out, s);
         call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
@@ -160,13 +159,13 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
     }
     let used = ctx.ret_used();
-    let (out, enc) = copy_target(&mut a[0])?;
+    let (out, _) = copy_target(&mut a[0])?;
     let mut detached = false;
     let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
-            crate::stream_after_stop::before_self_copy(&out, enc, s);
+            crate::stream_after_stop::before_counted_copy(&out, s);
             crate::stream_self_copy::shared_start(&out, s)
         } else {
             None

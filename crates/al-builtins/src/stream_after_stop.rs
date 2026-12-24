@@ -1,109 +1,132 @@
 //! The Blob after a `WriteTo(OutStream)` that stopped at a character with XmlWriteOptions, or at the namespace of the element
 //! written: it holds what was written up to the value, and the position the Blob's streams share is 0.
 //!
-//! The writers corpus PR 2704 measured next go on from there ([`Next::Measured`], assumption `xml-write-to-after-stop`): their
-//! bytes go over the held ones from the position, a copy of another Blob replaces them. Every other writer keeps main's
-//! result: main wrote the whole document, so that comes back right before the first byte of such a writer
-//! ([`write_start`]), never for a call that writes nothing.
+//! The writers corpus PR 2704 measured next go on from there ([`measured`], assumption `xml-write-to-after-stop`): their bytes
+//! go over the held ones from the position, a copy of another Blob replaces them. Every other writer keeps main's result: main
+//! wrote the whole document, and what measured writers added since after it. That comes back right before the first byte of
+//! such a writer ([`write_start`]), never for a call that writes nothing.
 
 use crate::assumptions::{Assumption, assume};
+use crate::native::Signal;
 use crate::stream::{BlobBuf, BlobRef, Encoding, InState};
 use crate::value_codec::{Reader, put_bytes, put_u8, put_u32};
 
-/// What a Blob keeps of the stop while only the writers above wrote into it since.
+/// What the Blob would hold on main, kept while only [`measured`] writers wrote into it since the stop.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AfterStop {
-    /// What main would hold; `None` once a measured writer went on from the stop.
-    pub main: Option<MainState>,
+    pub bytes: Vec<u8>,
+    /// The position of the next write.
+    pub pos: u32,
+    /// The position the Blob's streams share (`stream_self_copy`), when main's last writer carried it.
+    pub shared: Option<u32>,
     /// [`BlobBuf::content_edits`] this belongs to: any other edit of the Blob ends it.
     pub edits: u32,
 }
 
-/// The Blob as main's write leaves it, whole and without the stop.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct MainState {
-    pub bytes: Vec<u8>,
-    pub pos: u32,
-    /// Main's write carries the position the Blob's streams share (`stream_self_copy`).
-    pub shares: bool,
-}
-
-/// Who writes next.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Next {
-    /// A writer PR 2704 measured, through an OutStream of the default encoding.
-    Measured,
-    Other,
-}
-
-impl Next {
-    pub(crate) fn through(enc: Encoding) -> Next {
-        if enc == Encoding::MsDos {
-            Next::Measured
-        } else {
-            Next::Other
-        }
+impl AfterStop {
+    /// Main writes `bytes` at its position; `carries`: its writer carries the shared position past them.
+    fn write(&mut self, bytes: &[u8], carries: bool) {
+        let at = self.pos as usize;
+        let end = at + bytes.len();
+        self.bytes.splice(at..end.min(self.bytes.len()), bytes.iter().copied());
+        self.pos = u32::try_from(end).unwrap_or(u32::MAX);
+        self.shared = self.shared.filter(|_| carries).map(|_| self.pos);
     }
 }
 
-fn state(buf: &mut BlobBuf) -> Option<&mut AfterStop> {
+/// Takes the state out of `buf`, when it still belongs to what the Blob holds.
+fn take(buf: &mut BlobBuf) -> Option<AfterStop> {
     let edits = buf.content_edits;
-    buf.line_breaks.after_stop.as_mut().filter(|s| s.edits == edits)
+    buf.line_breaks.after_stop.take().filter(|s| s.edits == edits)
 }
 
-/// A `WriteTo` stopped and `buf` holds what it kept; main would have written `whole` at its position. The same stop again
-/// writes that after what main holds already.
+fn put_back(buf: &mut BlobBuf, mut s: AfterStop) {
+    s.edits = buf.content_edits;
+    buf.line_breaks.after_stop = Some(s);
+}
+
+/// A `WriteTo` stopped and `buf` holds what it kept; main would have written `whole` at its position, which puts the shared
+/// position to 0 when it `shares` one. The same stop again writes that after what main holds already.
 pub(crate) fn note(buf: &mut BlobBuf, whole: &[u8], shares: bool) {
-    let mut main = state(buf).and_then(|s| s.main.take()).unwrap_or_default();
-    let at = main.pos as usize;
-    let end = at + whole.len();
-    main.bytes.splice(at..end.min(main.bytes.len()), whole.iter().copied());
-    main.pos = u32::try_from(end).unwrap_or(u32::MAX);
-    main.shares = shares;
-    buf.line_breaks.after_stop = Some(AfterStop {
-        main: Some(main),
-        edits: buf.content_edits,
-    });
+    let mut s = take(buf).unwrap_or_default();
+    s.write(whole, false);
+    s.shared = shares.then_some(0);
+    put_back(buf, s);
 }
 
-/// `next` is about to write at least one byte into `buf`: it goes on from the stop, or from main's state.
-pub(crate) fn before_write(buf: &mut BlobBuf, next: Next) {
-    if next == Next::Other {
-        return put_main_back(buf);
+/// Runs `write`, a writer 2704 measured through an OutStream of the default encoding: it goes on from the stop. `on_main`: what the same call writes on main, and whether it carries the shared position; `None` ends the
+/// state, for a call main refuses or that leaves a Blob like any other. Through another encoding main's state comes back first.
+pub(crate) fn measured<T>(
+    b: &BlobRef,
+    enc: Encoding,
+    on_main: Option<(&[u8], bool)>,
+    write: impl FnOnce() -> Result<T, Signal>,
+) -> Result<T, Signal> {
+    if on_main.is_some_and(|(bytes, _)| bytes.is_empty()) {
+        return write();
     }
-    if let Some(s) = state(buf)
-        && s.main.take().is_some()
-    {
+    if enc != Encoding::MsDos {
+        put_main_back(&mut b.borrow_mut());
+        return write();
+    }
+    let state = take(&mut b.borrow_mut());
+    if state.is_some() {
         assume(Assumption::XmlWriteToAfterStop);
     }
+    let done = write()?;
+    if let (Some(mut s), Some((bytes, carries))) = (state, on_main) {
+        s.write(bytes, carries);
+        put_back(&mut b.borrow_mut(), s);
+    }
+    Ok(done)
 }
 
-fn put_main_back(buf: &mut BlobBuf) {
-    if let Some(main) = state(buf).and_then(|s| s.main.take()) {
-        buf.line_breaks.after_stop = None;
-        buf.write_pos = main.pos as usize;
-        crate::stream_self_copy::put_bytes(buf, main.bytes, main.shares);
+/// `WriteText`, with a text (`carries` the shared position) or without one, and `Write(Text)`: [`measured`], when there is
+/// something to write.
+pub(crate) fn write_text(
+    b: &BlobRef,
+    enc: Encoding,
+    bytes: &[u8],
+    carries: bool,
+    write: impl FnOnce(),
+) -> Result<(), Signal> {
+    let run = || {
+        write();
+        Ok(())
+    };
+    measured(b, enc, Some((bytes, carries)), || {
+        if carries {
+            crate::stream_self_copy::carry(b, crate::stream_self_copy::After::Written, run)
+        } else {
+            run()
+        }
+    })
+}
+
+/// Before a writer that is not [`measured`] looks at the position: main's state.
+pub(crate) fn put_main_back(buf: &mut BlobBuf) {
+    if let Some(s) = take(buf) {
+        buf.write_pos = s.pos as usize;
+        crate::stream_self_copy::put_bytes(buf, s.bytes, s.shared.map(|p| p as usize));
     }
 }
 
-/// Before a writer outside this crate that looks at the position or the bytes before it writes (a .NET object the OutStream is
-/// handed to, `Query.SaveAsCsv`): main's state.
+/// [`put_main_back`] for a writer outside this crate (a .NET object the OutStream is handed to, `Query.SaveAsCsv`).
 pub fn before_other_writer(b: &BlobRef) {
-    before_write(&mut b.borrow_mut(), Next::Other);
+    put_main_back(&mut b.borrow_mut());
 }
 
 /// Where a write of `len` bytes at `at` goes, right before it (every write into a Blob): at the stream's position after
-/// [`put_main_back`], when no measured writer came first.
+/// [`put_main_back`]. A write of nothing leaves the state.
 pub(crate) fn write_start(buf: &mut BlobBuf, at: usize, len: usize) -> usize {
     if at != buf.write_pos {
         return at;
     }
     if len > 0 {
         put_main_back(buf);
-    }
-    let next_edit = buf.content_edits.wrapping_add(1);
-    if let Some(s) = state(buf) {
-        s.edits = next_edit;
+    } else if let Some(mut s) = take(buf) {
+        s.edits = buf.content_edits.wrapping_add(1);
+        buf.line_breaks.after_stop = Some(s);
     }
     buf.write_pos
 }
@@ -111,72 +134,82 @@ pub(crate) fn write_start(buf: &mut BlobBuf, at: usize, len: usize) -> usize {
 /// `CreateOutStream` on `buf` counted as an edit and put the position to 0: the content stays, on main too.
 pub(crate) fn reopened(buf: &mut BlobBuf) {
     let before = buf.content_edits.wrapping_sub(1);
-    if let Some(s) = buf.line_breaks.after_stop.as_mut().filter(|s| s.edits == before) {
-        s.edits = buf.content_edits;
-        if let Some(main) = &mut s.main {
-            main.pos = 0;
-        }
+    if let Some(mut s) = buf.line_breaks.after_stop.take().filter(|s| s.edits == before) {
+        (s.pos, s.shared) = (0, Some(0));
+        put_back(buf, s);
     }
 }
 
-/// Whether the next XML write into `buf` goes on from the stop: over the held bytes from the stream's position, which it
-/// does not move, the byte order mark first only at position 0.
-pub(crate) fn goes_on(buf: &mut BlobBuf, enc: Encoding) -> bool {
-    enc == Encoding::MsDos && state(buf).is_some()
+/// Whether the next XML write through an OutStream of `enc` goes on from the stop: over the held bytes from the stream's
+/// position, which it does not move, the byte order mark first only at position 0.
+pub(crate) fn goes_on(buf: &BlobBuf, enc: Encoding) -> bool {
+    let live = buf
+        .line_breaks
+        .after_stop
+        .as_ref()
+        .is_some_and(|s| s.edits == buf.content_edits);
+    live && enc == Encoding::MsDos
 }
 
 /// Whether `buf` holds just what a stop kept, `kept`, the position at 0: the same `WriteTo` stops there again.
-pub(crate) fn holds_stop(buf: &mut BlobBuf, enc: Encoding, kept: &str) -> bool {
+pub(crate) fn holds_stop(buf: &BlobBuf, enc: Encoding, kept: &str) -> bool {
     let held = buf.bytes.strip_prefix(b"\xEF\xBB\xBF") == Some(kept.as_bytes());
-    held && enc == Encoding::MsDos && buf.write_pos == 0 && state(buf).is_some_and(|s| s.main.is_some())
+    held && buf.write_pos == 0 && goes_on(buf, enc)
 }
 
-/// `CopyStream` without a count from `src` into `out`: the bytes of another Blob replace what a stop kept, also when there are
-/// none.
+/// `CopyStream` without a count from `src` into `out`. From the start of another Blob its bytes replace what a stop kept, also
+/// when there are none; from the same Blob it reads from the position they share. A source read before is not measured, nor is
+/// a copy after another writer went on from the stop.
 pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {
-    let other = src
-        .live_blob()
-        .is_some_and(|b| !std::sync::Arc::ptr_eq(b, out) && b.borrow().loaded);
+    let Some(from) = src.live_blob() else {
+        return;
+    };
+    let same = std::sync::Arc::ptr_eq(from, out);
+    let served = same || (src.pos == 0 && from.borrow().loaded);
     let mut buf = out.borrow_mut();
-    if other && enc == Encoding::MsDos && state(&mut buf).is_some_and(|s| s.main.is_some()) {
-        before_write(&mut buf, Next::Measured);
+    if served && goes_on(&buf, enc) && buf.write_pos == 0 {
+        assume(Assumption::XmlWriteToAfterStop);
         buf.line_breaks.after_stop = None;
-        buf.bytes.clear();
+        if !same {
+            buf.bytes.clear();
+        }
+    } else if same {
+        put_main_back(&mut buf);
     }
 }
 
-/// `CopyStream` between two streams of the Blob `out`: it reads from the position they share, 0 after the stop.
-pub(crate) fn before_self_copy(out: &BlobRef, enc: Encoding, src: &InState) {
+/// `CopyStream` with a count between two streams of the Blob `out`: not measured.
+pub(crate) fn before_counted_copy(out: &BlobRef, src: &InState) {
     if src.live_blob().is_some_and(|b| std::sync::Arc::ptr_eq(b, out)) {
-        before_write(&mut out.borrow_mut(), Next::through(enc));
+        put_main_back(&mut out.borrow_mut());
     }
 }
 
 /// Appends the bytes form of `s` (`LineBreakHistory::put`).
 pub(crate) fn put(s: Option<&AfterStop>, out: &mut Vec<u8>) {
-    let AfterStop { main, edits } = s.cloned().unwrap_or_default();
-    let flags = [s.is_some(), main.is_some(), main.as_ref().is_some_and(|m| m.shares)];
-    for on in flags {
-        put_u8(out, u8::from(on));
-    }
-    let MainState { bytes, pos, .. } = main.unwrap_or_default();
+    let AfterStop {
+        bytes,
+        pos,
+        shared,
+        edits,
+    } = s.cloned().unwrap_or_default();
+    put_u8(out, u8::from(s.is_some()));
+    put_u8(out, u8::from(shared.is_some()));
     put_bytes(out, &bytes);
-    put_u32(out, pos);
-    put_u32(out, edits);
+    for n in [pos, shared.unwrap_or(0), edits] {
+        put_u32(out, n);
+    }
 }
 
 /// What [`put`] wrote; the outer `None` for bytes it did not write.
 pub(crate) fn read(r: &mut Reader) -> Option<Option<AfterStop>> {
-    let (on, has_main, shares) = (r.u8()? == 1, r.u8()? == 1, r.u8()? == 1);
+    let (on, shares) = (r.u8()? == 1, r.u8()? == 1);
     let bytes = r.bytes()?.to_vec();
-    let main = MainState {
-        bytes,
-        pos: r.u32()?,
-        shares,
-    };
-    let edits = r.u32()?;
+    let (pos, shared, edits) = (r.u32()?, r.u32()?, r.u32()?);
     Some(on.then_some(AfterStop {
-        main: has_main.then_some(main),
+        bytes,
+        pos,
+        shared: shares.then_some(shared),
         edits,
     }))
 }

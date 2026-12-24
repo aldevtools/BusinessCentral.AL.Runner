@@ -230,7 +230,7 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>, whole: Optio
 pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let mut buf = b.borrow_mut();
-    crate::stream_after_stop::before_write(&mut buf, crate::stream_after_stop::Next::Other);
+    crate::stream_after_stop::put_main_back(&mut buf);
     let since = (buf.content_edits, buf.line_breaks.default_text_writes());
     let Some(l) = buf.line_breaks.xml_last else {
         return Ok(());
@@ -334,8 +334,8 @@ pub(super) fn kept_before_value(
         _ => return Ok(None),
     };
     let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
-    let mut buf = b.borrow_mut();
-    let again = place == Place::OwnNamespace && crate::stream_after_stop::holds_stop(&mut buf, enc, &says_utf8(&value));
+    let buf = b.borrow();
+    let again = place == Place::OwnNamespace && crate::stream_after_stop::holds_stop(&buf, enc, &says_utf8(&value));
     let tos = buf.line_breaks.xml_write_tos;
     let fresh = (buf.bytes.len(), buf.write_pos, tos) == (0, 0, 0);
     let after_text = tos == 0
@@ -369,9 +369,9 @@ pub(super) fn kept_before_value(
 pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {
     let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let kept = bad.value_start.as_ref().map(|(value, _)| says_utf8(value));
-    let mut buf = b.borrow_mut();
+    let buf = b.borrow();
     if let Some(kept) = &kept
-        && crate::stream_after_stop::holds_stop(&mut buf, enc, kept)
+        && crate::stream_after_stop::holds_stop(&buf, enc, kept)
     {
         return Ok(Some(kept.clone()));
     }
@@ -392,7 +392,7 @@ pub(super) fn write_kept(h: &Handle, stream: &mut Value, kept: &str) -> Result<(
         return Ok(());
     }
     let (b, enc) = crate::stream::out_buf(Some(stream))?;
-    if crate::stream_after_stop::holds_stop(&mut b.borrow_mut(), enc, kept) {
+    if crate::stream_after_stop::holds_stop(&b.borrow(), enc, kept) {
         // The same stop again writes the same bytes over the held ones (2704 `SameAgain`).
         crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToAfterStop);
         return Ok(());
@@ -430,17 +430,17 @@ pub(super) fn write_after_stop(
         _ => false,
     };
     let (b, enc) = crate::stream::out_buf(Some(stream))?;
-    if !(measured && recv == Receiver::Own && crate::stream_after_stop::goes_on(&mut b.borrow_mut(), enc)) {
+    if !(measured && recv == Receiver::Own && crate::stream_after_stop::goes_on(&b.borrow(), enc)) {
         return Ok(false);
     }
-    crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToAfterStop);
-    crate::stream_after_stop::before_write(&mut b.borrow_mut(), crate::stream_after_stop::Next::Measured);
-    crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
-        let pos = b.borrow().write_pos;
-        let mark = if pos == 0 { UTF8_MARK } else { &[] };
-        crate::stream::write_bytes(&b, &[mark, text.as_bytes()].concat());
-        b.borrow_mut().write_pos = pos;
-        Ok(true)
+    let on_main = [UTF8_MARK, text.as_bytes()].concat();
+    crate::stream_after_stop::measured(&b, enc, Some((&on_main, false)), || {
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
+            let pos = b.borrow().write_pos;
+            crate::stream::write_bytes(&b, if pos == 0 { &on_main } else { text.as_bytes() });
+            b.borrow_mut().write_pos = pos;
+            Ok(true)
+        })
     })
 }
 

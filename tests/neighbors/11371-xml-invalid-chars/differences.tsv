@@ -39,3 +39,5 @@ NB XI AfterStop::Kept_CopyWithCount	PINNED corpus:"Xml Invalid Chars Paths"/Elem
 NB XI AfterStop::Kept_ElementAsNode	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
 NB XI AfterStop::Kept_Utf8OutStream	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
 NB XI AfterStop::Kept_WriteOfByte	ASSUMED xml-invalid-chars
+NB XI AfterStop::Kept_AfterWriteText	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::Kept_CopyFromReadStream	ASSUMED xml-invalid-chars

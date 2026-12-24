@@ -151,11 +151,9 @@ fn a_blob_row_read_back_from_the_bytes_keeps_every_buffer_field() {
         buf.line_breaks.in_uses = 4;
         buf.line_breaks.xml_main_after_stop = Some(vec![0xEF, b'a']);
         buf.line_breaks.after_stop = Some(al_builtins::stream_after_stop::AfterStop {
-            main: Some(al_builtins::stream_after_stop::MainState {
-                bytes: vec![0xEF, b'b'],
-                pos: 2,
-                shares: true,
-            }),
+            bytes: vec![0xEF, b'b'],
+            pos: 2,
+            shared: Some(0),
             edits: 7,
         });
     }
