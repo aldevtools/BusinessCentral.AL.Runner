@@ -56,7 +56,8 @@ codeunit 50100 "NB10777 Mime"
 
     local procedure NewRow(var Row: Record "NB Row")
     begin
-        Row.DeleteAll();
+        if Row.Get(1) then
+            Row.Delete();
         Row.Init();
         Row.Id := 1;
         Row.Insert();
