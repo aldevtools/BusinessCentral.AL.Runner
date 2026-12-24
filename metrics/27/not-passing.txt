@@ -1254,15 +1254,6 @@
 69381 TV_GetUrl_ClientApi
 69434 OpenEdit_ExtHost_LengthTen_RefillAfterOnAfterValidate
 69434 RunModal_ExtHost_LengthTen_RefillAfterOnAfterValidate
-69451 AssignCall_BarePageMembers_Update
-69451 AssignCall_CodeunitRun_RecordArgument
-69451 AssignCall_FieldRefFieldError_TextAndErrorInfo
-69451 AssignCall_FindSet_RowsAndEmptyTable
-69451 AssignCall_StaticMemberWithTypePrefix
-69451 AssignCall_TextSplit_TextAndListOfText
-69451 Y29_Record_AssignForms
-69451 Y29_TextBuilder_AssignForms
-69451 Y29_XmlDocument_GetRoot_AssignForm
 69543 FilterElement_InQueryProcedure_NoFilter
 69584 PX_MaxLength_OptionCaptionAndToolTip
 69592 ApiPage_PartAndReadOnlyIntent
@@ -1708,12 +1699,6 @@
 73454 P164_FindFirstField_BareNameWithLocalOfTheSameName
 73457 P164_FindFirstField_BareNameWithLocalOfTheSameName
 73460 P164_FindFirstField_BareNameWithLocalOfTheSameName
-73471 BoolFalse_Big
-73471 BoolFalse_D
-73471 BoolFalse_Dec
-73471 BoolFalse_G
-73471 BoolFalse_Int
-73471 BoolFalse_Opt
 73471 Date_Big
 73471 Date_Bool
 73471 Date_Dec
@@ -1744,10 +1729,6 @@
 73477 DecimalField_Comparison
 73477 Decimal_Comparison
 73477 Integer_Comparison
-73478 BoolTrue_Big
-73478 BoolTrue_G
-73478 BoolTrue_Int
-73478 BoolTrue_Opt
 73478 Code1_Opt
 73478 Dec2_Bool
 73482 Card_AfterGetEmpty
@@ -2658,7 +2639,6 @@
 76194 EmptyPart_View_OpenView_PartActionReadsRec
 76271 ById_AutoFormat45_OnResolveAutoFormat
 76271 ById_CaptionClass42_OnResolveCaptionClass
-76271 ById_ExtensionTriggers_OnInstallApp
 76271 ById_UIHelperTriggers_CaptionClassTranslate
 76388 Insert_Page_OpenNew_ExtAndTableTriggers
 76388 Insert_RecordRef_AfterValidate_ExtAndTableTriggers
@@ -6933,7 +6913,6 @@
 96391 Text_TextCode_Length
 96410 AssignCall_TryFunction
 96410 AssignCall_VarParameter_Bare
-96460 Get_AssignmentForm_OneValueOfTwo
 96518 NewLine_OnInsertWritesAnotherTable_ShowsAndSavesTheRow
 96554 NewLine_AutomaticPageSubscriber_RunsAtEachModifyOfThePage
 96554 NewLine_BoundPageSubscriber_RunsAtEachModifyOfThePage
