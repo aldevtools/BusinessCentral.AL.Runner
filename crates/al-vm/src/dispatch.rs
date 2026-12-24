@@ -303,6 +303,28 @@ impl Session {
         r
     }
 
+    /// Stores what a subscriber left in its `var` parameter, `v`, into publisher argument `j` and, when the argument is a
+    /// global (`origins`), into the global.
+    fn take_back(
+        &mut self,
+        j: usize,
+        v: &Value,
+        captions: &crate::var_option::Captions,
+        origins: &[Option<(Inst, usize)>],
+        args: &mut [Value],
+    ) {
+        if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = v {
+            self.variant_refs.note_passed_back(h, self.call_stack.len());
+        }
+        args[j] = crate::var_option::without_captions(captions, j, v, &args[j]);
+        if let Some(Some((inst, g))) = origins.get(j) {
+            self.marked_wrote(inst);
+            self.single_wrote(inst, *g);
+            inst.borrow_mut().globals[*g] = args[j].clone();
+            self.single_written(inst, *g);
+        }
+    }
+
     fn raise_to_subscribers(&mut self, ev: &EventCall, args: &mut [Value]) -> Result<(), Signal> {
         let EventCall {
             object,
@@ -324,6 +346,7 @@ impl Session {
         // PYC_MaxStrLen_EventSubscriberVarParameter: `direct raise field text100` = 100, `subscriber via var param text30` =
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
+        let captions = std::mem::take(&mut self.events.publisher_captions);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
         let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
@@ -384,8 +407,9 @@ impl Session {
             }
             let call_args: Vec<Value> = map
                 .iter()
-                .map(|m| match m {
-                    Some(j) => args[*j].clone(),
+                .zip(&r.locals)
+                .map(|(m, l)| match m {
+                    Some(j) => crate::var_option::with_captions(&captions, *j, &args[*j], &l.ty),
                     None => sender.clone().expect("sender checked"),
                 })
                 .collect();
@@ -483,24 +507,25 @@ impl Session {
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
+                // An Option keeps what the subscriber wrote before it raised the error (`var_option::error_write_kept`).
+                Err(e @ Signal::Error(_)) => {
+                    for (i, v) in self.error_finals.take().iter().flatten().enumerate() {
+                        if let (Some(Some(j)), Some(true)) = (map.get(i), r.by_var.get(i))
+                            && crate::var_option::error_write_kept(v)
+                        {
+                            self.take_back(*j, v, &captions, &origins, args);
+                        }
+                    }
+                    return Err(e);
+                }
                 r => r?,
             };
             if isolate {
                 self.commit_as(crate::CommitBy::IsolatedEvent);
             }
-            for (i, m) in map.iter().enumerate() {
-                if let (Some(j), true) = (m, r.by_var[i]) {
-                    if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &finals[i] {
-                        self.variant_refs.note_passed_back(h, self.call_stack.len());
-                    }
-                    args[*j] = finals[i].clone();
-                    if let Some(Some((inst, g))) = origins.get(*j) {
-                        // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
-                        self.marked_wrote(inst);
-                        self.single_wrote(inst, *g);
-                        inst.borrow_mut().globals[*g] = finals[i].clone();
-                        self.single_written(inst, *g);
-                    }
+            for (i, v) in finals.iter().enumerate() {
+                if let (Some(j), true) = (map[i], r.by_var[i]) {
+                    self.take_back(j, v, &captions, &origins, args);
                 }
             }
         }

@@ -962,6 +962,7 @@ impl Session {
         let mut heard = Vec::new();
         if facts.publisher {
             (kept, heard) = self.var_option_publisher_args(object, routine, args, &values, f)?;
+            self.events.publisher_captions = crate::var_option::captions_shown(&heard);
             self.events.raise_args = self.raise_args((object, routine), &values, (f.object, f.routine), &f.locals);
             let by_var = &self.engine.program.objects[object].routines[routine].by_var;
             self.events.var_origins = args
@@ -990,9 +991,9 @@ impl Session {
         // Only a routine that reads MaxStrLen of a `var` parameter, or hands one on, gets them (known at lowering), so other
         // calls pay nothing. An event's subscribers get the lengths of the publisher's arguments (`publish`).
         // A procedure's `var` Option parameter with members learns whether its caller's variable is one the probes measure
-        // handing on to an event publisher (`var_option::option_hops_of`); not through an interface.
+        // handing on to an event publisher (`var_option::option_shown_of`); not through an interface.
         if facts.option_hops && !self.next_interface_call {
-            self.events.next_option_hops = self.option_hops_of(object, routine, args, &values, f);
+            self.events.next_option_shown = self.option_shown_of(object, routine, args, &values, f);
             self.events.next_hand_on_origins = self.hand_on_origins_of(object, routine, args, f);
         }
         // Taken by the callee's binding (`lib.rs`).
@@ -1053,7 +1054,7 @@ impl Session {
             self.events.next_aliases.clear();
         }
         if facts.option_hops {
-            self.events.next_option_hops.clear();
+            self.events.next_option_shown.clear();
             self.events.next_hand_on_origins.clear();
             self.events.next_carried_kept.clear();
         }
@@ -1076,6 +1077,7 @@ impl Session {
             // A publisher call refused before `publish` took them leaves them behind; the next event must not alias this
             // caller's globals (al-runner issue 7615).
             self.events.var_origins.clear();
+            self.events.publisher_captions = None;
             self.events.raise_args = Default::default();
         }
         for (slot, inst, g) in &f.aliases {
@@ -1085,10 +1087,7 @@ impl Session {
             self.set_alias_live(f, true);
         }
         if let Err(Signal::Error(_)) = &result {
-            if !heard.is_empty() {
-                self.error_finals = None;
-                return Err(crate::var_option::heard_publisher_error());
-            }
+            crate::var_option::heard_publisher_error(&heard)?;
             if let Some(finals) = self.error_finals.take() {
                 if facts.dotnet_refs {
                     self.mock_assigned_then_failed(mock_assigns);

@@ -474,7 +474,7 @@ pub(crate) struct RoutineFacts {
     /// never for a publisher, whose subscribers would see them).
     pub var_lens: bool,
     /// A `var` Option parameter declared with members, of a routine that is no publisher: a call hands it whether its argument
-    /// is a variable the probes measure handing on to a publisher (`var_option::option_hops_of`, `Frame::option_hops`).
+    /// is a variable the probes measure handing on to a publisher (`var_option::option_shown_of`, `Frame::option_shown`).
     pub option_hops: bool,
     /// A `var` Option parameter declared without members (`var_option::option_carried_of`, `Frame::option_carried`).
     pub option_carries: bool,
@@ -2689,7 +2689,7 @@ impl Session {
             locals[i] = self.bind_blobs(argument, bound)?;
         }
         self.return_vec(args);
-        let (option_hops, hand_on_origins, option_carried) = self.take_option_marks(&facts);
+        let (option_shown, hand_on_origins, option_carried) = self.take_option_marks(&facts);
         let mut frame = Frame {
             object,
             routine,
@@ -2699,7 +2699,7 @@ impl Session {
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
             direct_dotnet: self.dotnet.take_direct_params((object, routine)),
-            option_hops,
+            option_shown,
             hand_on_origins,
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
@@ -2977,8 +2977,8 @@ struct Frame {
     /// `dotnet/mock_param.rs`). Empty for a frame no procedure call made.
     direct_dotnet: Vec<dotnet::mock_param::Bound>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
-    /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
-    option_hops: Vec<bool>,
+    /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_shown_of`).
+    option_shown: Vec<Option<crate::var_option::Shown>>,
     /// Per parameter: bound to a value the probe measures handing on to a memberless one (`carried::hand_on_origins_of`).
     hand_on_origins: Vec<bool>,
     /// Per parameter: a memberless `var` Option parameter's origin (`var_option::option_carried_of`, `raise_to_subscribers`).
