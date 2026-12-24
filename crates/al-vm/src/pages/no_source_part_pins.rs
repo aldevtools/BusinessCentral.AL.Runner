@@ -23,6 +23,7 @@ use super::pinned_body::{
     Callees, Names, callees_with_calls_are, object_code_reads_as, page_reads_as, subscribers_are, table_is,
 };
 use super::*;
+use al_ir::{LinkEntry, PartLink};
 
 /// The probe the refusals name.
 const PROBE: &str = "testpage/parts/NoSrcPartOwnUpdate.al";
@@ -542,6 +543,23 @@ const ROW_TRIGGERS: [&str; 4] = [
     "onnextrecord",
 ];
 
+/// Which row triggers the host's other parts have.
+#[derive(Default)]
+struct OtherTriggers {
+    after_get_record: bool,
+    after_get_curr_record: bool,
+}
+
+/// A SubPageLink with entries, each `field()` or `const()`: no `filter()` form is measured.
+fn measured_link(link: &PartLink) -> bool {
+    !link.entries.is_empty()
+        && link.entries.iter().enumerate().all(|(at, entry)| match entry {
+            LinkEntry::Field(..) => true,
+            LinkEntry::Filter(..) => link.consts.contains(&at),
+            LinkEntry::FieldFilter(..) => false,
+        })
+}
+
 /// What asked for the part's Update now: the action of `name`, or a host control's OnValidate.
 enum Asked {
     Action(String),
@@ -635,15 +653,21 @@ impl Session {
         {
             return false;
         }
-        let Some(others_triggered) = self.other_parts(part, host) else {
+        let Some(others) = self.other_parts(part, host) else {
             return false;
         };
-        let triggered = others_triggered || self.declares_or_ext_declares(host, "onaftergetrecord");
+        let host_agr = self.declares_or_ext_declares(host, "onaftergetrecord");
+        let triggered = host_agr || others.after_get_record || others.after_get_curr_record;
         // A Card's extension OnAfterGetCurrRecord is measured beside row triggers only (Sib_Card_AGCR_UpdFalse_GoTo).
         if ext_curr_rec && host_type == "card" && !triggered {
             return false;
         }
-        if triggered && !triggered_routes(host_type).contains(&route) {
+        if triggered && (!triggered_routes(host_type).contains(&route) || self.declares(host, "onaftergetcurrrecord")) {
+            return false;
+        }
+        // Any subset of the three triggers is measured on a Document after OpenEdit, all of them together elsewhere.
+        let all = host_agr && others.after_get_record && others.after_get_curr_record;
+        if triggered && !all && (host_type, route) != ("document", Route::Edit) {
             return false;
         }
         if hidden && !triggered && (host_type, route) != ("document", Route::Edit) {
@@ -653,17 +677,17 @@ impl Session {
             && !engine.events.any_subscriber_of(part.borrow().object as usize)
     }
 
-    /// Whether a part below `host` other than `part` has a row trigger, in a measured shape: `None` when one is not
-    /// measured. Measured: a shown ListPart of the host, linked by SubPageLink, whose own page declares OnAfterGetRecord
+    /// The row triggers of the parts below `host` other than `part`: `None` when one is not in a measured shape.
+    /// Measured: a shown ListPart of the host, linked by a SubPageLink of `field()` and `const()` entries, whose own page declares OnAfterGetRecord
     /// or OnAfterGetCurrRecord and not both (Sib_Sub_AGCR_UpdFalse_GoTo, Sib_Box_AGCR_UpdFalse_GoTo). No find trigger,
     /// subscriber or triggered part further down is.
-    fn other_parts(&mut self, part: &St, host: &St) -> Option<bool> {
+    fn other_parts(&mut self, part: &St, host: &St) -> Option<OtherTriggers> {
         let engine = self.engine();
         let (shown, hidden) = {
             let h = host.borrow();
             (h.parts.clone(), h.hidden_parts.clone())
         };
-        let mut triggered = false;
+        let mut triggered = OtherTriggers::default();
         let mut below = Vec::new();
         for (at, (idx, p)) in shown.iter().chain(&hidden).enumerate() {
             if Rc::ptr_eq(p, part) {
@@ -685,7 +709,7 @@ impl Session {
                         && page_of(&engine, host).controls[*idx]
                             .part_link
                             .as_ref()
-                            .is_some_and(|link| !link.entries.is_empty())
+                            .is_some_and(measured_link)
                         && !page_of(&engine, p).ext_triggers.iter().any(|(n, _, _)| n == t)
                 }
                 _ => false,
@@ -693,7 +717,8 @@ impl Session {
             if !measured {
                 return None;
             }
-            triggered = true;
+            triggered.after_get_record |= declared[0] == "onaftergetrecord";
+            triggered.after_get_curr_record |= declared[0] == "onaftergetcurrrecord";
         }
         while let Some(p) = below.pop() {
             if engine.events.any_subscriber_of(p.borrow().object as usize)

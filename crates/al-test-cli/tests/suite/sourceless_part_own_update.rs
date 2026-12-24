@@ -349,6 +349,51 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
     }
 }
 
+/// Routes and trigger sets the Sib_* cells do not have: a trapped Page.Run, a Card after OpenView, and outside a
+/// Document after OpenEdit fewer than all three triggers; a filter() link; a host page's own OnAfterGetCurrRecord.
+#[test]
+fn unmeasured_row_trigger_routes_and_sets_are_refused() {
+    let card = changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;");
+    let view = changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();");
+    let host_agr = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension";
+    let box_agcr = "    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79942";
+    for (label, source) in [
+        (
+            "trapped",
+            changed_in(
+                SIBLINGS,
+                "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
+                "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
+            ),
+        ),
+        ("card view", changed_in(&card, "Doc.OpenEdit();", "Doc.OpenView();")),
+        (
+            "card without the host's",
+            changed_in(&card, host_agr, "}\n\npageextension"),
+        ),
+        ("view without the box's", changed_in(&view, box_agcr, "}\n\npage 79942")),
+        (
+            "filter link",
+            changed_in(
+                SIBLINGS,
+                "SubPageLink = \"No.\" = field(\"No.\");",
+                "SubPageLink = \"No.\" = filter('R*');",
+            ),
+        ),
+        (
+            "host's own OnAfterGetCurrRecord",
+            changed_in(
+                SIBLINGS,
+                host_agr,
+                "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npageextension",
+            ),
+        ),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &source, SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+}
+
 /// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.
 #[test]
 fn an_update_asked_in_the_hosts_after_get_record_is_refused() {
