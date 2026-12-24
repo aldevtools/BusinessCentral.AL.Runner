@@ -23,7 +23,7 @@ report 50971 "PSA Word"
     UsageCategory = None;
     DefaultRenderingLayout = WordOne;
     dataset { dataitem(T; "PSA Other") { column(Id; Id) { } } }
-    rendering { layout(WordOne) { Type = Word; LayoutFile = 'PsaWord.docx'; } }
+    rendering { layout(WordOne) { Type = Word; LayoutFile = './src/PsaWord.docx'; } }
 }
 
 codeunit 50972 "PSA Size"
