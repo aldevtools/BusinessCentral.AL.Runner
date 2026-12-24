@@ -1,6 +1,7 @@
 //! `ReadFrom(InStream)` of the four JSON types: the text the stream holds, and what each type does with a stream whose
 //! first token is a string.
 
+use super::parse::STREAM_NUL;
 use super::{JsonNode, ReadInto, Reader, Scalar, error, parse_at, with_node};
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
@@ -27,6 +28,7 @@ pub(super) fn stream_text(c: &mut dyn Ctx, stream: &mut Value, want: Option<&str
     }
     let into = ReadInto::of(want);
     match (into, c.ret_used()) {
+        (ReadInto::Object, false) if text.contains('\0') => unsupported(STREAM_NUL),
         (ReadInto::Object, false) => Err(error(
             "JSON tokens of type 'String' are not supported by this implementation.",
             "InvalidJsonType",
