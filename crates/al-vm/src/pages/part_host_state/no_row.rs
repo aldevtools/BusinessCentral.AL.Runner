@@ -14,6 +14,9 @@
 //!   differs from BC: issue 11459;
 //! - a typed line below a typed row that cannot be saved raises at `Close()`. At the end of a test method its error
 //!   takes the place of the test's own; a test without an error passes (`holds_typed_line_below_without_link`);
+//!   after a step that could not save it `Close()` ends without an error (`drop_refused_line_without_link`), and an action of
+//!   the host leaves it typed (`line_stays_before_host_action`);
+//! - only part pages whose every cell is BC's are served (`page_with_cells`), the others keep their link: issue 11459;
 //! - a CardPart shows no row either; First() and Last() answer No (First() reads the blank record again, Last() does
 //!   nothing), Next() and GoToKey read any line of the table;
 //! - CurrPage.Update saves what was typed and opens the part again;
