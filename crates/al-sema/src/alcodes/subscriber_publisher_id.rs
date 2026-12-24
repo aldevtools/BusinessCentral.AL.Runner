@@ -4,6 +4,8 @@
 //!
 //! Three pairs of object type and publisher are pinned, and only they are refused: `ObjectType::Codeunit` with `Codeunit::`,
 //! `ObjectType::Table` with `Database::` and `ObjectType::Page` with `Page::` (must-not-compile 3216, 3217 and 3218).
+//! The id is not looked up: the pinned cases name ids that exist, and the syntax error does not depend on the object. That
+//! an id no object has is refused too rests on a local run of Microsoft's compiler (AL 16.2 and 17.0), not on a case.
 //! `<kind>::<id>` in other places is not judged (al-runner issue 10318).
 
 use super::{offset_of, push, scoped};

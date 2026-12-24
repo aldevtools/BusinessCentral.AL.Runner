@@ -426,7 +426,8 @@ impl Registry {
         event: &str,
     ) -> ById {
         let heads = program.objects.heads();
-        // Only the bare id is measured; `Codeunit::<id>` does not compile in BC (must-not-compile 3216): it refuses as on main.
+        // Only the bare id is measured. `Codeunit::<id>` does not compile in BC (must-not-compile 3216): al-sema refuses it in a
+        // workspace app (alcodes/subscriber_publisher_id.rs); in a dependency app, which is not judged, it refuses here.
         if let Some(p) = bare.and_then(|id| by_id_as_name(&program.apps, o, (ObjKind::Codeunit, id), event)) {
             return ById::AsName(p.codeunit.1);
         }

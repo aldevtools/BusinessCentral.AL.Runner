@@ -1,6 +1,6 @@
 // The shapes next to the one al-runner issue 8771 refuses (`Codeunit::<id>`, `Database::<id>`, `Page::<id>` as the publisher
 // of an event subscriber, beside the object type of the same kind). Each shape here keeps main's answer: the publisher by
-// bare id and by name, the same scoped-id form for the object types no case measures, a mismatched pair and `::<id>` outside
+// bare id and by name, the same scoped-id form for the object types no case measures, a mismatched pair, a quoted word on either side and `::<id>` outside
 // an attribute.
 
 codeunit 78620 "NPI Publisher"
@@ -12,6 +12,11 @@ codeunit 78620 "NPI Publisher"
 
     [IntegrationEvent(false, false)]
     procedure OnByName(var Hits: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnQuotedWord(var Hits: Text)
     begin
     end;
 
@@ -101,6 +106,18 @@ codeunit 78625 "NPI Subscribers"
         Hits += 'name';
     end;
 
+    [EventSubscriber(ObjectType::Codeunit, "Codeunit"::78620, 'OnQuotedWord', '', false, false)]
+    local procedure QuotedPublisherWord(var Hits: Text)
+    begin
+        Hits += 'publisher';
+    end;
+
+    [EventSubscriber(ObjectType::"Codeunit", Codeunit::78620, 'OnQuotedWord', '', false, false)]
+    local procedure QuotedObjectType(var Hits: Text)
+    begin
+        Hits += 'type';
+    end;
+
     [EventSubscriber(ObjectType::Codeunit, Page::78620, 'OnMismatch', '', false, false)]
     local procedure Mismatch(var Hits: Text)
     begin
@@ -181,6 +198,17 @@ codeunit 78626 "NPI Tests"
     begin
         Publisher.OnMismatch(Hits);
         Expect('mismatch', Hits);
+    end;
+
+    [Test]
+    procedure CodeunitQuotedWords()
+    var
+        Publisher: Codeunit "NPI Publisher";
+        Hits: Text;
+    begin
+        Publisher.OnQuotedWord(Hits);
+        if (Hits <> 'publishertype') and (Hits <> 'typepublisher') then
+            Error('got %1', Hits);
     end;
 
     [Test]
