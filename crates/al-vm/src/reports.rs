@@ -1589,21 +1589,23 @@ impl Session {
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
                 // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
-                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). After Print a report with a layout runs its
-                // triggers as after OK, CurrReport.Preview false
-                // (corpus:"W3 ObjId Probe"/QV_Preview_Run_PrintAction): `report_after_page` runs them without output.
-                // Preview with a layout runs them with CurrReport.Preview true (QV_Preview_Run_PreviewAction): refused. Print
-                // without a layout, and either action on a report with neither a layout nor columns, are not pinned.
+                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
+                // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
+                // and either action on a report with neither a layout nor columns, are not pinned.
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
                     match (self.no_valid_layout(schema)?, closed) {
                         (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
-                        (None, RequestClosed::Print) if !schema.report().output.is_empty() => {}
-                        // The runtime renders no output, and what Preview shows is not pinned.
+                        // The runtime renders no output, and what these actions print or show is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
                             return unsupported(format!(
-                                "report \"{}\" renders output after the Preview action of its request page, which the \
+                                "report \"{}\" renders output after the {} action of its request page, which the \
                                  runtime does not produce",
-                                schema.name()
+                                schema.name(),
+                                if closed == RequestClosed::Preview {
+                                    "Preview"
+                                } else {
+                                    "Print"
+                                }
                             ));
                         }
                         _ => {
