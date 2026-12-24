@@ -309,8 +309,7 @@ fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
 const SIBLINGS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/SiblingTriggers.al");
 const SIB: &str = "NSP Sib Triggers";
 
-/// The measured shape (the Sib_* cells: Posted Sales Shipment with such a FactBox), after OpenEdit and OpenView, with a
-/// `const()` beside the FactBox link's `field()`.
+/// The measured shape (the Sib_All_* cells), after OpenEdit and OpenView.
 #[test]
 fn a_host_and_parts_with_row_triggers_are_served() {
     assert_served(PAGES, SIBLINGS, SIB);
@@ -326,7 +325,7 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 21] = [
+    let changes: [(&str, &str, String); 24] = [
         ("card", "PageType = Document;", "PageType = Card;".into()),
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
@@ -361,8 +360,11 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
         ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),
         ("temporary subform", "PageType = ListPart;", "PageType = ListPart;\n    SourceTableTemporary = true;".into()),
         ("UpdatePropagation on the subform", LINES_LINK, format!("{LINES_LINK};\n                UpdatePropagation = Both")),
-        ("UpdatePropagation without const()", BOX_LINK, format!("{BOX_LINK};\n                UpdatePropagation = Both")),
-        ("const() without UpdatePropagation", BOX_LINK, format!("{BOX_LINK}, Message = const('x')")),
+        ("UpdatePropagation on the FactBox", BOX_LINK, format!("{BOX_LINK};\n                UpdatePropagation = Both")),
+        ("const() on the FactBox", BOX_LINK, format!("{BOX_LINK}, Message = const('x')")),
+        ("editable subform", "    Editable = false;\n", "".into()),
+        ("subform without a row", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "field(Message)")),
+        ("host's InsertAllowed", "PageType = Document;", "PageType = Document;\n    InsertAllowed = false;".into()),
         ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
     ];
     for (label, from, to) in changes {

@@ -1,10 +1,13 @@
-//! The one shape in which a sourceless part's own `CurrPage.Update(false)` is served beside row triggers: Posted Sales
-//! Shipment with a FactBox a page extension adds (al-runner issue 10372). `no_source_part_pins.rs` refuses every row trigger
-//! outside its measured cells and asks here; assumption `sourceless-part-own-update`.
+//! The one shape in which a sourceless part's own `CurrPage.Update(false)` is served beside row triggers: a Document whose
+//! subform, FactBox and itself have row triggers, with a part a page extension adds (al-runner issue 10372).
+//! `no_source_part_pins.rs` refuses every row trigger outside its measured cells and asks here; assumption
+//! `sourceless-part-own-update`.
 //!
-//! The cells are `Sib_All_*` and `Sib_P130_*` of corpus PR 2658 (testpage/parts/NoSrcPartOwnUpdate.al, pages in
-//! NoSrcPartOwnUpdateSiblingsPages.al): the part's Update adds nothing to any trigger's log. Each condition below is a fact
-//! those cells share; a shape without it is refused.
+//! The cells are the `Sib_All_*` ones of corpus PR 2658 (testpage/parts/NoSrcPartOwnUpdate.al:4532, :5204, :5452 and
+//! :5702, pages 69196 and 69197 in NoSrcPartOwnUpdateSiblingsPages.al): the part's Update adds nothing to any trigger's
+//! log. Each condition below is a fact those cells share; a shape without it is refused. The `Sib_P130_*` cells (empty
+//! FactBox, two subform rows, `const()`, UpdatePropagation) stay refused while this runner logs other triggers than BC on
+//! their pages (al-runner issue 11649).
 
 use al_ir::{self as ir, LinkEntry, PartLink};
 
@@ -16,16 +19,14 @@ impl Session {
     /// Whether the ask of `part` on `host`, opened on `route`, is in the measured shape:
     /// - a Document opened with OpenEdit or OpenView, over a table, its own OnAfterGetRecord, no OnAfterGetCurrRecord of
     ///   its own, one page extension's OnAfterGetCurrRecord, no find trigger, no OnAfterGetRecord from an extension, no
-    ///   subscriber, the ask not coming from within its OnAfterGetRecord;
-    /// - the part a CardPart without parts, row triggers or subscriber, added by a page extension, hidden when the host
-    ///   opened and visible now, without UpdatePropagation;
-    /// - beside it exactly two parts, the host page's own ListParts, shown: one outside the FactBoxes with only
-    ///   OnAfterGetRecord, linked by one `field()`, and one in the FactBoxes with only OnAfterGetCurrRecord, linked by one
-    ///   `field()`; a `const()` beside it goes with `UpdatePropagation = Both`, and neither part otherwise declares one;
-    /// - the host on a stored row, no unsaved edit; the first of those parts with a row, the second with at most one;
-    /// - neither the host nor those two asked for an Update themselves, none reads a temporary table or declares a
-    ///   SourceTableView or RefreshOnActivate, and the host declares no DelayedInsert, ModifyAllowed, DeleteAllowed,
-    ///   Editable, AutoSplitKey or MultipleNewLines.
+    ///   subscriber, the ask not coming from within its OnAfterGetRecord, on a stored row without an unsaved edit;
+    /// - the part a CardPart without parts, row triggers or subscriber, added by a page extension, without
+    ///   UpdatePropagation, hidden when the host opened and visible now;
+    /// - beside it exactly two parts, the host page's own ListParts, shown, `Editable = false`, one row each, linked by
+    ///   one `field()` alone, without UpdatePropagation: one outside the FactBoxes with only OnAfterGetRecord, and one in
+    ///   the FactBoxes with only OnAfterGetCurrRecord;
+    /// - neither the host nor those two asked for an Update themselves or declares a property that changes which rows a
+    ///   page reads, when it reads them or what it may write (`HOST_PROPERTIES`, `SIBLING_PROPERTIES`).
     pub(in crate::pages) fn row_trigger_shape(&mut self, part: &St, host: &St, route: Route) -> bool {
         let engine = self.engine();
         let object = |st: &St| st.borrow().object as usize;
@@ -96,11 +97,12 @@ impl Session {
                 .collect();
             if control.factbox != in_fact_box
                 || control.owner.is_some()
-                || !control.part_link.as_ref().is_some_and(|link| {
-                    let both = update_propagation(control).is_some_and(|v| v.eq_ignore_ascii_case("both"));
-                    measured_link(link, in_fact_box) && link.consts.is_empty() != both
-                })
-                || !in_fact_box && update_propagation(control).is_some()
+                || !control.part_link.as_ref().is_some_and(measured_link)
+                || update_propagation(control).is_some()
+                || !engine.program.objects[object(sibling)]
+                    .properties
+                    .iter()
+                    .any(|(n, v)| n.eq_ignore_ascii_case("editable") && v.trim().eq_ignore_ascii_case("false"))
                 || page_type(sibling) != "listpart"
                 || declared != [trigger]
                 || !self.declares(sibling, trigger)
@@ -111,34 +113,53 @@ impl Session {
             }
         }
         let declares_property = |st: &St, names: &[&str]| {
-            engine.program.objects[object(st)].properties.iter().any(|(n, v)| {
-                names.iter().any(|name| n.eq_ignore_ascii_case(name))
-                    && !(n.eq_ignore_ascii_case("sourcetabletemporary") && !v.trim().eq_ignore_ascii_case("true"))
-            })
+            engine.program.objects[object(st)]
+                .properties
+                .iter()
+                .any(|(n, _)| names.iter().any(|name| n.eq_ignore_ascii_case(name)))
         };
         if declares_property(host, &HOST_PROPERTIES)
+            || [&content.1, &fact_box.1]
+                .into_iter()
+                .any(|st| declares_property(st, &SIBLING_PROPERTIES))
             || [host, &content.1, &fact_box.1]
                 .into_iter()
-                .any(|st| st.borrow().updates_asked != 0 || declares_property(st, &VIEW_PROPERTIES))
+                .any(|st| st.borrow().updates_asked != 0)
         {
             return false;
         }
         let (content, fact_box) = (content.1.clone(), fact_box.1.clone());
         drop(engine);
-        matches!(self.view_row_count(&content), Ok(rows) if rows >= 1)
-            && matches!(self.view_row_count(&fact_box), Ok(rows) if rows <= 1)
+        [content, fact_box]
+            .iter()
+            .all(|st| matches!(self.view_row_count(st), Ok(1)))
     }
 }
 
-/// Page properties that change which rows a page reads or when it reads them again.
-const VIEW_PROPERTIES: [&str; 3] = ["sourcetabletemporary", "sourcetableview", "refreshonactivate"];
-
 /// Page properties of the host that no cell varies from their default.
-const HOST_PROPERTIES: [&str; 6] = [
+const HOST_PROPERTIES: [&str; 11] = [
+    "sourcetabletemporary",
+    "sourcetableview",
+    "refreshonactivate",
+    "insertallowed",
     "delayedinsert",
     "modifyallowed",
     "deleteallowed",
     "editable",
+    "autosplitkey",
+    "multiplenewlines",
+    "linksallowed",
+];
+
+/// The same for the two parts beside the asking one, whose `Editable = false` every cell has.
+const SIBLING_PROPERTIES: [&str; 9] = [
+    "sourcetabletemporary",
+    "sourcetableview",
+    "refreshonactivate",
+    "insertallowed",
+    "delayedinsert",
+    "modifyallowed",
+    "deleteallowed",
     "autosplitkey",
     "multiplenewlines",
 ];
@@ -151,21 +172,7 @@ fn update_propagation(control: &ir::Control) -> Option<&str> {
     })
 }
 
-/// A SubPageLink with exactly one `field()` entry and, on a FactBox (`in_fact_box`), at most one `const()` entry, without
-/// SubPageView or Provider.
-fn measured_link(link: &PartLink, in_fact_box: bool) -> bool {
-    let fields = link
-        .entries
-        .iter()
-        .filter(|e| matches!(e, LinkEntry::Field(..)))
-        .count();
-    fields == 1
-        && link.consts.len() <= 1
-        && link.view.is_none()
-        && link.provider.is_none()
-        && link.entries.iter().enumerate().all(|(at, entry)| match entry {
-            LinkEntry::Field(..) => true,
-            LinkEntry::Filter(..) => in_fact_box && link.consts.contains(&at),
-            LinkEntry::FieldFilter(..) => false,
-        })
+/// A SubPageLink of one `field()` entry alone, without SubPageView or Provider.
+fn measured_link(link: &PartLink) -> bool {
+    matches!(link.entries[..], [LinkEntry::Field(..)]) && link.view.is_none() && link.provider.is_none()
 }
