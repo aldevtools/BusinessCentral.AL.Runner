@@ -342,6 +342,7 @@ fn raise_error_text(
         exception,
         text_read_hit,
         global_text: !matches!(hit, GlobalTextHit::No),
+        bare_literal: matches!(form, ErrorTextForm::Literal) && args.len() == 1,
         ..Default::default()
     })))
 }
