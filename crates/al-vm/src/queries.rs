@@ -192,6 +192,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         // The global the call goes through, when `run_native` saw one (`query_reopen`).
         let receiver = self.query_receiver.take();
+        self.note_other_tx_call();
         if method == "SaveAsCsvStatic" {
             return self.query_save_csv_static(args);
         }

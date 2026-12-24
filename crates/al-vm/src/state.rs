@@ -173,6 +173,8 @@ pub(crate) struct OpenTx {
     /// description of corpus pull request 1520), so such a set is refused. A Commit and the rollback of an asserterror in the
     /// code of the test end it (`transaction_type.rs`); every other rollback keeps it.
     pub(crate) runner_tx: bool,
+    /// Which database calls ran in it, for a CurrentTransactionType set after them (`transaction_type.rs`).
+    pub(crate) calls: crate::transaction_type::TxCalls,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -1411,6 +1413,7 @@ impl OpenTx {
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
             runner_tx: _,
+            calls: _,
             read_started,
         } = self;
         !read_started
