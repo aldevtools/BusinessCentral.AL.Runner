@@ -764,8 +764,9 @@ pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: 
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
 /// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
 /// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
-/// procedures' objects and every object their declarations name (`one_object_per_name`). With `trace` (`callees_with_calls_or_trace_are`) the shared trace's Add needs no line here:
-/// `trace_log_routine` compares its declarations itself.
+/// procedures' objects and every object their declarations name (`one_object_per_name`). With `trace`
+/// (`callees_with_calls_or_trace_are`) the shared trace's Add needs no line here: `trace_log_routine` compares its
+/// declarations itself.
 pub(super) fn callee_declarations_are(
     engine: &crate::Engine,
     caller: usize,
