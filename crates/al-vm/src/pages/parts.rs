@@ -2635,7 +2635,7 @@ impl Session {
             if child.borrow().open {
                 self.close_denied_modify(&child)?;
                 self.reread_part_at_close(&child)?;
-                self.drop_refused_line_without_link(&child);
+                self.drop_refused_line_without_link(&child)?;
                 self.save_row(&child)?;
             }
         }

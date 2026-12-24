@@ -204,7 +204,9 @@ impl Session {
             };
             return self.step_without_link(st, step).map(Some);
         }
-        self.drop_key_typed_on_stored_line(st)?;
+        if how != PageMethod::Last || !self.shows_whole_key(st)? {
+            self.drop_key_typed_on_stored_line(st)?;
+        }
         if how == PageMethod::Last {
             // No, and the CardPart stays where it is: no trigger runs and nothing typed is saved (`S_KC_*_Last`).
             return Ok(Some(false));
@@ -219,6 +221,10 @@ impl Session {
         }
         if let Left::Stay = self.leave_row(st, how)? {
             return Ok(Some(false));
+        }
+        // Previous() from the line just stored reads the row before it (`Va_C_N_HK_P`).
+        if how == PageMethod::Previous && draft && st.borrow().cursor == Cursor::Row {
+            return Ok(None);
         }
         if !step {
             self.land_card_part_without_link(st)?;
@@ -302,6 +308,12 @@ impl Session {
             return Ok(());
         };
         let rec = self.page_rec(st);
+        if self.shows_whole_key(st)? {
+            // The row stays as it is stored, without the other values typed on it.
+            rec.borrow_mut().fields = read.into();
+            st.borrow_mut().dirty = false;
+            return Ok(());
+        }
         let key_fields = self.table(&rec)?.keys[0].clone();
         let mut fields = rec.borrow().fields.to_vec();
         for at in key_fields {
@@ -311,12 +323,35 @@ impl Session {
         Ok(())
     }
 
+    /// Whether part `st` shows every field of the key (`Va`, `Vc` cells); false when one is not shown (`V0`, `Vb`, `Vd`). More than
+    /// one is not measured.
+    fn shows_whole_key(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let key = self.table(&rec)?.keys[0].clone();
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let shown = |at: &usize| {
+            controls
+                .iter()
+                .any(|c| matches!(c.binding, ir::Binding::Field(p) if p == *at))
+        };
+        match key.iter().filter(|at| !shown(at)).count() {
+            0 => Ok(true),
+            1 => Ok(false),
+            _ => unsupported(CHANGED_ROW_GONE),
+        }
+    }
+
     /// First() or Previous() on the first line of the ListPart `st`: whether it goes on showing a key typed on the stored line.
-    /// It does where nothing else was typed since the save (`V6_SetLastKyFirst`), not with another value (`L_O_QK_F`, `L_O_QK_P`).
+    /// It does where nothing else was typed since the save (`V6_SetLastKyFirst`), not with another value (`L_O_QK_F`, `L_O_QK_P`),
+    /// unless the part shows the whole key (`Va_L_O_QK_F`).
     fn shows_typed_key(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(read) = self.stored_line_with_typed_key(st)? else {
             return Ok(false);
         };
+        if self.shows_whole_key(st)? {
+            return Ok(true);
+        }
         let rec = self.page_rec(st);
         let key_fields = self.table(&rec)?.keys[0].clone();
         let r = rec.borrow();
@@ -338,10 +373,26 @@ impl Session {
     }
 
     /// Whether a value typed after the key on part `st` leaves the line unsaved: the line `New()` started on a ListPart whose
-    /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control.
-    pub(in crate::pages) fn new_line_without_link_waits(&self, st: &St) -> bool {
-        let s = st.borrow();
-        s.draft && s.held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step) && self.link_not_applied(st)
+    /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control. A
+    /// CardPart's waits too while its key is blank and control `idx`, just typed, stands before the key (`Vd_C_N_Q_*`).
+    pub(in crate::pages) fn new_line_without_link_waits(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        if !st.borrow().draft {
+            return Ok(false);
+        }
+        let Some(pc) = self.part_without_link(st) else {
+            return Ok(false);
+        };
+        if pc.list_part {
+            return Ok(st.borrow().held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step));
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let blank = table.primary_key(&self.initial_fields(table.object as usize));
+        let engine = self.engine();
+        let key_first = page_of(&engine, st).controls[..idx]
+            .iter()
+            .any(|c| matches!(c.binding, ir::Binding::Field(p) if table.keys[0].contains(&p)));
+        Ok(!key_first && Self::same_key(&blank, &self.row_key(&rec)?))
     }
 
     /// Whether the open page `host` has a ListPart whose link is not applied, on a line typed below a typed row and not saved:
@@ -374,10 +425,13 @@ impl Session {
 
     /// Drops the line of part `st` that a step could not save, as its host closes: `Close()` ends without an error
     /// (`T_KL_SetNextSetFirstClose`, `V6_SetNextSetFirstClose`).
-    pub(in crate::pages) fn drop_refused_line_without_link(&self, st: &St) {
+    /// So is a key typed on a stored line (`V*_QK_X`).
+    pub(in crate::pages) fn drop_refused_line_without_link(&mut self, st: &St) -> Result<(), Signal> {
         if self.link_not_applied(st) {
             st.borrow_mut().drop_refused_line();
+            self.drop_key_typed_on_stored_line(st)?;
         }
+        Ok(())
     }
 
     /// Whether the client reads a typed line of part `st` again: OnAfterGetCurrRecord runs on the page, its own (also an empty
@@ -403,6 +457,7 @@ impl Session {
     pub(in crate::pages) fn save_lines_without_link(&mut self, host: &St) -> Result<(), Signal> {
         for (_, child) in Self::open_parts_with_hidden(host) {
             if self.link_not_applied(&child) && !child.borrow().refused {
+                self.drop_key_typed_on_stored_line(&child)?;
                 self.leave_row(&child, PageMethod::Last)?;
             }
         }
@@ -435,6 +490,9 @@ impl Session {
 
     /// GoToKey `want` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
     fn go_to_key_on_held_lines(&mut self, st: &St, want: &[Value]) -> Result<bool, Signal> {
+        if self.stored_line_with_typed_key(st)?.is_some() && self.shows_whole_key(st)? {
+            return Ok(Self::same_key(&self.row_key(&self.page_rec(st))?, want));
+        }
         self.note_saved_line(st)?;
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
