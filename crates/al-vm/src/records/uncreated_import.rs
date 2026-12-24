@@ -12,6 +12,7 @@ use super::*;
 use crate::Frame;
 use crate::exec::BuiltinSite;
 use crate::globaltriggers::GlobalOp;
+use crate::hostvalues::SYSTEM_ID;
 use crate::state::WriteOfAl;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::stream_cleared::{ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
@@ -102,16 +103,18 @@ impl Session {
         if !crate::assigned_audit::default_variable(&r) || r.position.is_some() || r.unpinned_buffer.is_some() {
             return Ok(None);
         }
-        // Only the key is assigned: every other field holds its initial value (the SystemId too, which an Insert under way
-        // has given its record).
+        // Only the key is assigned: every other field holds its initial value. An Insert, also one under way, writes the system
+        // fields.
         let key = &t.keys[0];
-        let only_key = (0..r.fields.len()).all(|i| key.contains(&i) || r.fields[i].identical(&initial[i]));
-        let never_stored = !r.inserted && r.row_origin.is_none() && only_key;
+        let initial_but =
+            |skip: &dyn Fn(usize) -> bool| (0..r.fields.len()).all(|i| skip(i) || r.fields[i].identical(&initial[i]));
+        let never_stored = !r.inserted && r.row_origin.is_none() && initial_but(&|i| key.contains(&i));
         // Nothing but the variable's own `Insert()`, which ran no AL code: no other record method, field write, Commit or write
         // to the store after it.
         let own_insert = r.inserted
             && !insert_ran_code
             && matches!(r.is_dirty_base, DirtyBase::Synced)
+            && initial_but(&|i| key.contains(&i) || t.fields[i].id >= SYSTEM_ID)
             && r.own_read
                 .0
                 .as_ref()

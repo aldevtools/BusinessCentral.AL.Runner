@@ -240,6 +240,14 @@ fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse()
             "R.Id := 1; R.Insert(); R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
             "",
         ),
+        (
+            "R.Id := 1; R.Name := 'x'; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.Id := 2; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
         ("T.Name := 'x'; G := T.Pic.ImportStream(InS, 'icon');", ""),
         (
             "R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",

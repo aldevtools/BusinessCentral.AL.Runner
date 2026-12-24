@@ -558,6 +558,34 @@ codeunit 50111 "NB Uncreated Refused"
     end;
 
     [Test]
+    procedure Import_InsertedKeyWritten()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        R.Id := 2;
+        G := R.Pic.ImportStream(InS, 'icon');
+    end;
+
+    [Test]
+    procedure Import_InsertedRowWithName()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Name := 'x';
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+    end;
+
+    [Test]
     procedure Import_InsertedOtherMediaFilled()
     var
         R: Record "NB Media Row";
