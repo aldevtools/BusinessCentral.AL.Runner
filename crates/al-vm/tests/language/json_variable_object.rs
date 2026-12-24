@@ -132,7 +132,7 @@ fn the_pinned_writes_stay_clean() {
 }
 
 /// The result only the model measures is what the token left behind reads (corpus:"LT JsT Value Setters"/ValueAsToken writes
-/// with such a token, corpus:"W4 Xml Options Tests"/ForeachJsonArray_ReassignTheLoopVariable through a `foreach`).
+/// with such a token, corpus:"W4 Json Foreach Tests"/ForeachJsonArray_ReassignTheLoopVariable through a `foreach`).
 #[test]
 fn a_write_whose_result_nothing_left_behind_reads_stays_clean() {
     let clean = |out: &str| (out.to_string(), false);
