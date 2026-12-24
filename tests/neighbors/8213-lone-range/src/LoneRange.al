@@ -27,6 +27,7 @@ table 50100 "NB Dots Row"
         field(23; Pics; MediaSet) { }
         field(24; Classed; Code[20]) { CaptionClass = '3,Shown Class'; }
         field(25; Changed; Code[20]) { Caption = 'Shown Before'; }
+        field(26; Twice; Code[20]) { Caption = 'Shown Before Twice'; }
     }
 
     keys
@@ -46,6 +47,15 @@ tableextension 50100 "NB Dots Row Ext" extends "NB Dots Row"
     {
         field(50100; Ext; Code[20]) { }
         modify(Changed) { Caption = 'Shown After'; }
+        modify(Twice) { Caption = 'Shown First'; }
+    }
+}
+
+tableextension 50101 "NB Dots Row Ext Two" extends "NB Dots Row"
+{
+    fields
+    {
+        modify(Twice) { Caption = 'Shown Second'; }
     }
 }
 
@@ -621,6 +631,24 @@ codeunit 50102 "NB Dots Kept Tests"
     begin
         asserterror Row.SetFilter(Classed, '..');
         ExpectBothSides('Shown Class', '..');
+    end;
+
+    [Test]
+    procedure Kept_CaptionOfTwoExtensions()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(Twice, '..');
+        if GetLastErrorCode() <> 'Filter:CSide' then Error('code [%1]', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Kept_UserNameField()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(SystemCreatedByUserName, ' ..');
+        if GetLastErrorCode() <> 'Filter:CSide' then Error('code [%1]', GetLastErrorCode());
     end;
 
     [Test]

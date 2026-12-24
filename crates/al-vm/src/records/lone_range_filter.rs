@@ -53,8 +53,6 @@ impl Session {
     /// Record.SetFilter or FieldRef.SetFilter in AL code; `args`: its arguments, the filter text second.
     /// `group`: the filter group of the record. In group 6 BC raises no error and sets no filter
     /// (corpus-pr2754:"Filter Dots Only Types"/SetFilter_FilterGroupSix_NoFilterNoError), which the runtime does not do yet.
-    /// A field with a `CaptionClass` keeps the parser's answer: BC names its class caption in the error
-    /// (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_CaptionClass), `filter_error` its Caption or name.
     pub(super) fn lone_range_error(
         &self,
         from_al: bool,
@@ -73,7 +71,7 @@ impl Session {
             && self.global_language() == 1033
             && measured_type(ty)
             && !date_alone
-            && self.field_property(t, pos, "CaptionClass").is_none()
+            && self.measured_field_name(t, pos)
             && starts_with_lone_range(text))
         {
             return None;
@@ -82,6 +80,26 @@ impl Session {
         assume(Assumption::SetFilterLoneRange);
         // The SystemRowVersion field is `timestamp` here too (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_SystemFields).
         Some(self.filter_error_naming(t, &self.error_field_name(t, pos), text, BOTH_SIDES_EMPTY))
+    }
+
+    /// Whether `error_field_name` gives the name BC shows for field `pos`. Not for a field with a `CaptionClass`: BC names its
+    /// class caption (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_CaptionClass). Not measured: a user name system
+    /// field (SystemCreatedByUserName and the others) and a caption that more than one table extension changes.
+    fn measured_field_name(&self, t: &TableDef, pos: usize) -> bool {
+        let program = &self.engine.program;
+        let field = &t.fields[pos];
+        let changes_caption = |ext: &&usize| {
+            (program.objects[**ext].modified_fields.iter())
+                .filter(|(name, _)| name.eq_ignore_ascii_case(&field.name))
+                .flat_map(|(_, props)| props)
+                .any(|p| p.eq_ignore_ascii_case("Caption") || p.eq_ignore_ascii_case("CaptionML"))
+        };
+        self.field_property(t, pos, "CaptionClass").is_none()
+            && al_ir::user_name_field_no(field.id).is_none()
+            && (crate::table_facts::extensions_of(program, t.object as usize).iter())
+                .filter(changes_caption)
+                .count()
+                < 2
     }
 }
 
