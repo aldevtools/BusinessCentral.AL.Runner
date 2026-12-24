@@ -1045,6 +1045,7 @@ fn walk_query<V: RefVisitor>(q: &mut Query, v: &mut V) {
             table,
             parent: _,
             left_outer: _,
+            inner_by_column_filter: _,
             right_outer: _,
             link,
             link_items,
