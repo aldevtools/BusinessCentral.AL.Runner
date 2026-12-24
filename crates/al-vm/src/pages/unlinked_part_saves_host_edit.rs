@@ -179,6 +179,7 @@ impl Session {
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);
+        child.borrow_mut().served_unsaved = true;
         Ok(true)
     }
 
@@ -254,6 +255,14 @@ impl Session {
                 .iter()
                 .chain(callees.iter().map(|(o, _)| o))
                 .any(|&o| engine.events.any_subscriber_of(o))
+    }
+
+    pub(super) fn any_part_served_unsaved(host: &St) -> bool {
+        let h = host.borrow();
+        h.parts
+            .iter()
+            .chain(h.hidden_parts.iter())
+            .any(|(_, c)| c.try_borrow().is_ok_and(|c| c.served_unsaved))
     }
 
     /// Whether `host`'s edit is the cells': its table has an Integer primary key and either no trigger, extension or event

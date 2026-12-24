@@ -288,6 +288,7 @@ closed_check! {
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
     part_accessed: !*part_accessed,
+    served_unsaved: !*served_unsaved,
     host_write_served: !*host_write_served,
     part_pass: untouched(part_pass),
     new_host_part_rows: !*new_host_part_rows,

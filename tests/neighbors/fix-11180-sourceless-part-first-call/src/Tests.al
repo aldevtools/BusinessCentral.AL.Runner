@@ -386,4 +386,16 @@ codeunit 79910 "NSF Tests"
         Check('call', Host.Sub.PartNote.Value(), 'note');
         Check('log call', Log.Take(), '');
     end;
+
+    [Test]
+    procedure Refused_SecondPartVisible()
+    var
+        Host: TestPage "NSF Two Parts";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('second', Format(Host.Other.Visible()), 'Yes');
+    end;
 }
