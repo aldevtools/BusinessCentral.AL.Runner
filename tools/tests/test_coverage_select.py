@@ -98,8 +98,31 @@ class Selection(unittest.TestCase):
         self.assertEqual(sorted(self.map.count.items()), [(("al-test-cli", "suite"), 11), (("al-vm", "lib"), 2)])
 
 
+class CrateProgramRule(unittest.TestCase):
+    """The test programs of al-vm and al-testrun are built and ranked when the diff touches their crate."""
+
+    def test_the_programs_of_a_touched_crate_are_built(self):
+        self.assertEqual(cs.programs({"al-builtins"}), cs.OWN)
+        vm, run = cs.programs({"al-vm"}), cs.programs({"al-testrun"})
+        self.assertIn(("al-vm", "language"), vm)
+        self.assertIn(("al-testrun", "suite"), vm)  # a change of the VM turns the runner's suite red too
+        self.assertIn(("al-testrun", "suite"), run)
+        self.assertNotIn(("al-vm", "language"), run)
+        want = {p: ({"a::one"}, set()) for p in vm}
+        cmd = cs.build_command(want, {"al-vm"})
+        self.assertEqual([cmd[i + 1] for i, a in enumerate(cmd) if a == "-p"], ["al-test-cli", "al-testrun", "al-vm"])
+        self.assertIn("language", cmd)
+        self.assertEqual(cmd.count("suite"), 1)
+
+    def test_every_test_program_of_al_vm_is_listed(self):
+        tests = os.path.join(HERE, "..", "..", "crates", "al-vm", "tests")
+        found = {os.path.splitext(n)[0] for n in os.listdir(tests)
+                 if n.endswith(".rs") or os.path.exists(os.path.join(tests, n, "main.rs"))}
+        self.assertEqual({t for p, t in cs.programs({"al-vm"}) if p == "al-vm"}, found | {"lib"})
+
+
 class Programs(unittest.TestCase):
-    """A selection builds only what today's step 4 builds; any other test program runs only when it is already built."""
+    """Which programs of a selection are built, which run only when already built, and which tests of one run."""
 
     def test_only_the_three_programs_of_step_4_are_built(self):
         want = {("al-test-cli", "lib"): ({"a::one"}, set()), ("al-test-cli", "suite"): (set(), {"citations::"}),
@@ -440,6 +463,103 @@ class MapBuild(unittest.TestCase):
             self.assertNotEqual(p.returncode, 0)
             with open(path, "rb") as f:
                 self.assertEqual(f.read(), old)
+
+
+class RefusalTexts(Repo):
+    """A test that names a text which the diff changes, or whose condition it changes, runs outside the budget."""
+
+    SRC = 'fn gate(x: u8) -> R {\n    if x > 1 {\n        return no("a shape that no probe has measured yet: {x}");\n    }\n    ok()\n}\n' \
+        'fn other() -> R {\n    no("another refusal that the diff does not touch")\n}\n'
+    TESTS = 'const WHY: &str = "no probe has measured yet";\n\nfn refused(why: &str) {}\n\n' \
+        '#[test]\nfn by_const() {\n    refused(WHY);\n}\n\n' \
+        '#[test]\nfn by_text() {\n    refused("a shape that no probe has measured yet: 2");\n}\n\n' \
+        '#[test]\nfn another() {\n    refused("another refusal that the diff does not touch");\n}\n'
+
+    def named(self, new_src):
+        self.commit({"crates/al-vm/src/gate.rs": self.SRC, "crates/al-vm/tests/language/shapes.rs": self.TESTS})
+        return self.named_after("crates/al-vm/src/gate.rs", new_src)
+
+    def named_after(self, name, new_src):
+        self.commit({name: new_src})
+        return {n for p, t, n in cs.changed(self.repo, "HEAD~1", "HEAD")["named"] if (p, t) == ("al-vm", "language")}
+
+    def test_a_changed_condition_selects_the_tests_that_name_its_refusal(self):
+        self.assertEqual(self.named(self.SRC.replace("x > 1", "x > 2")), {"shapes::by_const", "shapes::by_text"})
+
+    def test_a_removed_refusal_selects_the_tests_that_name_it(self):
+        gone = 'fn gate(x: u8) -> R {\n    ok()\n}\n' + self.SRC[self.SRC.index("fn other"):]
+        self.assertEqual(self.named(gone), {"shapes::by_const", "shapes::by_text"})
+
+    def test_a_string_far_from_the_changed_line_is_not_a_changed_text(self):
+        src = "fn f() {\n    a(\"a refusal text far from the change\");\n" + "    step();\n" * 30 + "    last(1);\n}\n"
+        fns, last = cs.rust_fns(src), len(src.splitlines()) - 1
+        self.assertEqual(cs.changed_texts(src, fns, {last}), set())
+        self.assertEqual(cs.changed_texts(src, fns, {3}), {"a refusal text far from the change"})
+
+    def test_a_text_that_goes_on_over_lines_is_one_text(self):
+        src = 'fn gate() -> R {\n    no("a refusal text that goes \\\n        over two source lines")\n}\n'
+        test = '#[test]\nfn wrapped() {\n    refused("that goes over \\\n              two source lines");\n}\n' \
+            '#[test]\nfn whole() {\n    refused("a refusal text that goes over two source lines");\n}\n'
+        self.commit({"crates/al-vm/src/gate.rs": src, "crates/al-vm/tests/language/shapes.rs": test})
+        self.assertEqual(self.named_after("crates/al-vm/src/gate.rs", src.replace("-> R", "-> Q")),
+                         {"shapes::wrapped", "shapes::whole"})
+
+    def test_an_escaped_backslash_at_a_line_end_is_no_continuation(self):
+        code = cs.part(cs.literal_lines('a("twenty characters and more \\\\\n second line");'))
+        self.assertEqual(cs.named_in(code), {"twenty characters and more \\\\"})
+
+    def test_a_changed_line_of_a_constant_takes_the_whole_item(self):
+        src = 'const WHY: &str =\n    "a constant refusal text \\\n     that wraps to line three";\n'
+        self.assertEqual(cs.changed_texts(src, [], {3}), {"a constant refusal text that wraps to line three"})
+        src = 'static LIST: &[&str] = &[\n    "the first entry of this list",\n' + "    //\n" * 30 + '    "the last",\n];\n'
+        self.assertEqual(cs.changed_texts(src, [], {33}), {"the first entry of this list"})
+
+    def test_the_unit_tests_under_src_are_searched(self):
+        lib = 'const WHY: &str = "no probe has measured yet";\n' + self.SRC + \
+            '#[cfg(test)]\nmod tests {\n    fn helper() {\n        refused(super::WHY);\n    }\n' \
+            '    #[test]\n    fn through_a_helper() {\n        helper();\n    }\n' \
+            '    #[test]\n    fn calls_the_code_only() {\n        super::gate(2);\n    }\n}\n' \
+            '#[cfg(test)]\n#[path = "gate_more.rs"]\nmod more_tests;\n'
+        more = '#[test]\nfn by_path() {\n    refused("no probe has measured yet");\n}\n'
+        self.commit({"crates/al-vm/src/exec/gate.rs": lib, "crates/al-vm/src/exec/gate_more.rs": more})
+        self.commit({"crates/al-vm/src/exec/gate.rs": lib.replace("x > 1", "x > 2")})
+        named = cs.changed(self.repo, "HEAD~1", "HEAD")["named"]
+        self.assertEqual(named, {("al-vm", "lib", "exec::gate::tests::through_a_helper"),
+                                 ("al-vm", "lib", "exec::gate::more_tests::by_path")})
+
+    def test_a_test_of_an_inline_module_of_a_test_file_has_the_module_in_its_name(self):
+        test = 'mod inner {\n    mod deeper {\n        #[test]\n        fn nested() {\n' \
+            '            refused("no probe has measured yet");\n        }\n    }\n}\n'
+        self.commit({"crates/al-vm/src/gate.rs": self.SRC, "crates/al-vm/tests/language/shapes.rs": test})
+        self.assertEqual(self.named_after("crates/al-vm/src/gate.rs", self.SRC.replace("x > 1", "x > 2")),
+                         {"shapes::inner::deeper::nested"})
+
+    def test_a_picked_name_that_no_program_lists_is_named(self):
+        exe = os.path.join(self.repo, "fake")
+        write(exe, '#!/bin/sh\nif [ "$1" = --list ]; then echo "a::one: test"; fi\n')
+        os.chmod(exe, 0o755)
+        os.makedirs(os.path.join(self.repo, "crates/al-test-cli"), exist_ok=True)
+        line = ('{"reason":"compiler-artifact","package_id":"path+file:///r/crates/al-test-cli#0.1.0","executable":"%s",'
+                '"target":{"kind":["test"],"name":"suite"},"profile":{"test":true}}' % exe)
+        with mock.patch.object(cs, "build_command", lambda want: ["printf", "%s\\n", line]):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                cs.run_selection(self.repo, {("al-test-cli", "suite"): ({"a::one", "b::gone"}, set())})
+        self.assertIn("left to CI: al-test-cli suite b::gone (lists no test)", out.getvalue())
+
+    def test_a_program_of_a_touched_crate_is_ranked_with_its_own_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = cm.open_db(os.path.join(d, "m.sqlite"))
+            index = {"rare": ("crates/al-vm/src/x.rs", "rare"), "c": ("crates/al-vm/src/x.rs", "common")}
+            for pkg, target in (("al-test-cli", "suite"), ("al-vm", "language")):
+                res = [("hit", 5.0, {"rare"}, 0, 0)] + [(f"t{i}", 1.0, {"c"}, 0, 0) for i in range(4)]
+                cm.store(db, pkg, target, res, index, {"jobs_rust": 1})
+            db.close()
+            mp = cs.Map(os.path.join(d, "m.sqlite"))
+            ch = {"fns": {("crates/al-vm/src/x.rs", "rare")}, "files": set(), "tests": set()}
+            chosen = lambda crates: sorted(mp.tests[t][0] for _s, t in cs.select(mp, dict(ch, crates=crates), 5)[0])
+            self.assertEqual(chosen(set()), ["al-test-cli"])
+            self.assertEqual(chosen({"al-vm"}), ["al-test-cli", "al-vm"])
+            mp.db.close()
 
 
 if __name__ == "__main__":
