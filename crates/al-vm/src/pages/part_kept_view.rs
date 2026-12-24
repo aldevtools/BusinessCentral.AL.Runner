@@ -51,7 +51,7 @@
 //!   (`kept_view_at_host_move`), before it follows the link (by `parts.rs` `sync_parts_with`). The kept view comes back
 //!   only for an untouched part, on the probe's pages and tables line for line
 //!   (`part_kept_view_pins.rs`), on a measured route and move. A GoToRecord onto the row the host stands on, in such a cell,
-//!   is served in the history the probe made (`goto_again_reads_parts`) and refused otherwise: BC shows no row there. The opened view comes back on the logging card's pages only: at the open on either measured route, at a move by
+//!   is served in the history the probe made (`goto_walk_reads_parts`) and refused otherwise: BC shows no row there. The opened view comes back on the logging card's pages only: at the open on either measured route, at a move by
 //!   GoToRecord on the trapped route with the part untouched since the open. On the logging card the kept view comes back
 //!   only at a GoToRecord on the trapped route. Every other such part keeps main's path. What runs after the move runs as on main.
 //!
@@ -64,7 +64,9 @@ use super::part_kept_view_pins::PartCells;
 use super::parts::LINK_GROUP;
 use super::pinned_shape::{PartStep, TestCall};
 use super::state::KeptPartView;
+use super::walk_parts::WalkParts;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
 
@@ -342,18 +344,20 @@ impl Session {
         }
     }
 
-    /// Whether the walk of a GoToRecord of `host` to the row `want`, where it stands already, is one the probe measured: the
-    /// second of the two rows of the host's view, on the trapped route, over the card or the logging card with OnAfterGetCurrRecord and
-    /// its temporary part, line for line, after the part kept a view. BC then reads the first row's OnAfterGetRecord once
-    /// more, and the part follows each row (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`
+    /// The walk of a GoToRecord of `host` from the row `stood_on` to `want` in which the part follows each passed row, on
+    /// the trapped route, over the card or the logging card with OnAfterGetCurrRecord and its temporary part, line for line,
+    /// after the part kept a view, the host's field and no other call: the first GoToRecord from the first row to a later
+    /// one, and a second one onto that row, at which BC reads the first row's OnAfterGetRecord once more
+    /// (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`
     /// `again:AGR(I1);RF(I1)[g4=I2,...];AGR(I1);AGCR(I1);AGR(I2);RF(I2)[g4=I1,g0=I1];...`,
-    /// `GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). Every other stayed move keeps main's path.
-    pub(super) fn goto_again_reads_parts(
+    /// `GoToRecord_CurrRecCard_RefillOnI1_ThenGoToRecordAgain_PartFindsNoRow`). A view of other than two rows is assumed
+    /// (`part-view-kept-at-host-move`). Every other move keeps main's path.
+    pub(super) fn goto_walk_reads_parts(
         &mut self,
         host: &St,
         stood_on: &[Value],
         want: &[Value],
-    ) -> Result<bool, Signal> {
+    ) -> Result<Option<WalkParts>, Signal> {
         let child = {
             let h = host.borrow();
             match h.parts.as_slice() {
@@ -362,35 +366,54 @@ impl Session {
             }
         };
         let Some((idx, child)) = child else {
-            return Ok(false);
+            return Ok(None);
         };
         if !(Self::trapped_route(host) && self.declares(host, "onaftergetcurrrecord")) {
-            return Ok(false);
+            return Ok(None);
         }
-        // Both cells made these calls and no other: the host's field, a GoToRecord onto the second row, and this one.
+        // Both cells made these calls and no other: the host's field, a GoToRecord onto a later row, and this one.
         let goto = PartStep::Host(TestCall::Page(PageMethod::GoToRecord));
         let mut steps = Self::part_steps(&child).unwrap_or_default();
         steps.retain(|s| *s != PartStep::Host(TestCall::Read));
-        let history = matches!(steps.as_slice(),
-            [PartStep::Host(TestCall::Write(_)), a, b] if *a == goto && *b == goto);
-        let cell = history && {
+        let walk = match steps.as_slice() {
+            [PartStep::Host(TestCall::Write(_)), a] if *a == goto && !Self::same_key(stood_on, want) => {
+                WalkParts::GoToRecordForward
+            }
+            [PartStep::Host(TestCall::Write(_)), a, b]
+                if *a == goto && *b == goto && Self::same_key(stood_on, want) =>
+            {
+                WalkParts::GoToRecordAgain
+            }
+            _ => return Ok(None),
+        };
+        let cell = {
             let kept = &child.borrow().part_kept_view;
-            kept.arrived_by_goto()
+            (walk == WalkParts::GoToRecordForward || kept.arrived_by_goto())
                 && kept.kept().is_some()
                 && ((kept.untouched() && self.part_cell_pages(host, idx, &child, PartCells::CurrRecCard))
                     || (kept.untouched_since_open_but_early_writes()
                         && self.part_cell_pages(host, idx, &child, PartCells::LogCard)))
         };
         if !cell {
-            return Ok(false);
+            return Ok(None);
         }
         let rec = self.page_rec(host);
         let table = self.table(&rec)?;
         let used = self.ret_used;
         let rows = self.view_rows(&rec, 3);
         self.ret_used = used;
-        Ok(Self::same_key(stood_on, want)
-            && matches!(rows?.as_slice(), [_, second] if Self::same_key(&table.primary_key(second), want)))
+        let rows = rows?;
+        let is = |row: &[Value], key: &[Value]| Self::same_key(&table.primary_key(row), key);
+        let Some(first) = rows.first() else {
+            return Ok(None);
+        };
+        if is(first, want) || (walk == WalkParts::GoToRecordForward && !is(first, stood_on)) {
+            return Ok(None);
+        }
+        if !matches!(rows.as_slice(), [_, second] if is(second, want)) {
+            assume(Assumption::PartViewKeptAtHostMove);
+        }
+        Ok(Some(walk))
     }
 
     /// Whether the move of a host whose part kept no view, only the one it opened with, is one the logging cells measure:

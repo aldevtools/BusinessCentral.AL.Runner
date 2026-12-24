@@ -21,9 +21,11 @@ pub(super) enum WalkParts {
     /// A top-level List host whose ListPart showed no row and landed in a cell of a host with the page triggers of probe 1378, at
     /// a GoToRecord that is the test's first call since the open (`Session::passed_row_cell`).
     TriggerCellList,
-    /// The logging cells' cards at a GoToRecord onto the second host row, where the host stands already
-    /// (`part_kept_view.rs` `goto_again_reads_parts`): their part follows each row the walk passes.
+    /// The logging cells' cards at a GoToRecord onto a later host row, where the host stands already
+    /// (`part_kept_view.rs` `goto_walk_reads_parts`): their part follows each row the walk passes.
     GoToRecordAgain,
+    /// The same cards at the GoToRecord that first walks from the first row to that row.
+    GoToRecordForward,
 }
 
 impl Session {
@@ -46,9 +48,7 @@ impl Session {
         if self.trigger_cell_walk(st) {
             return Ok(Some(WalkParts::TriggerCellList));
         }
-        Ok(self
-            .goto_again_reads_parts(st, stood_on, want)?
-            .then_some(WalkParts::GoToRecordAgain))
+        self.goto_walk_reads_parts(st, stood_on, want)
     }
 
     /// The walk of `st` passes a row whose lines its parts do not show: in the shape `walk`, they read their rows there. On the
@@ -56,7 +56,13 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost | WalkParts::GoToRecordAgain) => self.sync_parts(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost) => self.sync_parts(st).map(|()| true)?,
+            // The kept view comes back at each passed row, as at the row found
+            // (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`, corpus:"PG PRC Tests").
+            Some(WalkParts::GoToRecordAgain | WalkParts::GoToRecordForward) => self
+                .during_host_move(HostMove::moved(PageMethod::GoToRecord), |s| {
+                    s.sync_parts(st).map(|()| true)
+                })?,
             Some(WalkParts::TriggerCellList) => {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;

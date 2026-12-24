@@ -151,7 +151,9 @@ option-caption-filter
 option-enum-number-format
 page-control-rec-method-source
 page-handler-caught-error-close
+part-left-view-test-filter
 part-update-first-row-find-forward
+part-view-kept-at-host-move
 partner-login-azure-ad-subscribers
 partner-login-enum-list-cache
 partner-login-env-info-pair

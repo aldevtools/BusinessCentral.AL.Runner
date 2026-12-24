@@ -28,12 +28,15 @@ fn outcome_of<'a>(
         .unwrap_or_else(|| panic!("no test {name} in {list:#?}"))
 }
 
-fn assert_pass(list: &[(String, Outcome, Vec<Assumption>)], name: &str) {
+fn assert_flagged_pass(list: &[(String, Outcome, Vec<Assumption>)], name: &str) {
     let (_, o, marks) = outcome_of(list, name);
-    assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
+    assert!(
+        *o == Outcome::Pass && marks.as_slice() == [Assumption::PartLeftViewTestFilter],
+        "{name}: {o:?} {marks:?}"
+    );
 }
 
-/// The probe's eight refill tests that meet the refusal pass. Two never meet it and pass as on
+/// The probe's eight refill tests that meet the refusal pass through the assumption. Two never meet it and pass unmarked, as on
 /// main: the host's Next reads the part's rows again before the test's filter, and without a new filter the rows differ from
 /// the held ones.
 #[test]
@@ -51,7 +54,7 @@ fn issue_8537_the_tests_filter_reads_the_refilled_rows() {
         // Corpus PR 1534 (al-runner issue 8704): the plain part with StyleExpr set in its OnAfterGetRecord.
         "PartRefill_StyledPartActionThenFilterFirst_FindsRefilledRow",
     ] {
-        assert_pass(&list, name);
+        assert_flagged_pass(&list, name);
     }
     for name in [
         "PartRefill_WorksheetHostNextThenFilterFirst_FindsRowOfNextResource",
@@ -63,9 +66,9 @@ fn issue_8537_the_tests_filter_reads_the_refilled_rows() {
 }
 
 #[test]
-fn issue_8537_reporters_repro_passes() {
+fn issue_8537_reporters_repro_passes_flagged() {
     let list = outcomes(REPRO, "Repro Part Refill Tests");
-    assert_pass(&list, "RefreshRefillsPartThenFirstFindsFilteredRow");
+    assert_flagged_pass(&list, "RefreshRefillsPartThenFirstFindsFilteredRow");
 }
 
 /// The repro of al-runner issue 8704 (green on Business Central 29.1): the repro of issue 8537 with `StyleExpr = LoadStyle` on
@@ -93,9 +96,9 @@ fn repro_8704() -> String {
 }
 
 #[test]
-fn issue_8704_reporters_repro_passes() {
+fn issue_8704_reporters_repro_passes_flagged() {
     let list = outcomes(&repro_8704(), "Repro Part Refill Tests");
-    assert_pass(&list, "RefreshRefillsStyledPartThenFirstFindsFilteredRow");
+    assert_flagged_pass(&list, "RefreshRefillsStyledPartThenFirstFindsFilteredRow");
 }
 
 /// The styled part of corpus PR 1534 with its style computed with another threshold, or with the StyleExpr on Period Start
@@ -267,7 +270,7 @@ fn issue_10256_reporters_repro_passes() {
         include_str!("../fixtures/outside-fb/LibraryAssert.al")
     );
     let list = al_testkit::outcomes_and_marks_alone_in(&src, "Repro Part Filter Update Test");
-    assert_pass(
+    assert_flagged_pass(
         &list,
         "FirstFindsTheFilteredRowAfterTheActionWhenThePartWasFilteredBefore",
     );
@@ -278,9 +281,9 @@ fn issue_10256_reporters_repro_passes() {
     assert!(*o == Outcome::Pass && marks.is_empty(), "{o:?} {marks:?}");
 }
 
-/// The probe's tests that filter the part before the action meet the refusal and pass (the held row
+/// The probe's tests that filter the part before the action meet the refusal and pass through the assumption (the held row
 /// first in the view, and a write to the held row before the action too, on the Card and on the Select Card); the controls without that filter, or with another filter or none
-/// after the action (in the copy's codeunit "LT PFU Controls"), never meet it and pass, as on main.
+/// after the action (in the copy's codeunit "LT PFU Controls"), never meet it and pass unmarked, as on main.
 #[test]
 fn issue_10256_the_card_cells_find_the_filtered_row() {
     let list = outcomes(CARD_PROBE, "LT PFU Tests");
@@ -296,7 +299,7 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
         "CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow",
         "CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow",
     ] {
-        assert_pass(&list, name);
+        assert_flagged_pass(&list, name);
     }
     let controls = outcomes(CARD_PROBE, "LT PFU Controls");
     for name in [
@@ -312,11 +315,10 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
     }
     // The probe reads the Round Card's fields at each step, also right after Invoke
     // (corpus:"LT PFU Tests"/CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst).
-    let (_, o, marks) = outcome_of(
+    assert_flagged_pass(
         &controls,
         "CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst",
     );
-    assert!(*o == Outcome::Pass && marks.is_empty(), "{o:?} {marks:?}");
 }
 
 /// A call or a fact no Card cell measured keeps the refusal: a move or read the cells did not make after the filter, another

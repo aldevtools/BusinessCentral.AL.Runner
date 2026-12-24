@@ -39,6 +39,18 @@ codeunit 79850 "PSR Read Neighbors"
     end;
 
     [Test]
+    procedure OpenView_AssertEqualsFirstAfterAction()
+    var
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Card.OpenView();
+        Filtered(Card);
+        Card.UpdateLines.Invoke();
+        Card.Lines."Component No.".AssertEquals('SADDLE');
+    end;
+
+    [Test]
     procedure FirstAfterAction_ThenRead()
     var
         Card: TestPage "LT PFU Round Card";
@@ -80,7 +92,6 @@ codeunit 79851 "PSR Move Neighbors"
         Add('I1');
         Add('I2');
         Add('I3');
-        // GoToRecord onto the second row of two is the measured cell; a third row keeps main's refusal.
     end;
 
     local procedure Add(No: Code[20])
@@ -91,11 +102,12 @@ codeunit 79851 "PSR Move Neighbors"
         Host.Insert();
     end;
 
-    local procedure Again(No: Code[20])
+    local procedure Again(No: Code[20]; Times: Integer)
     var
         Card: TestPage "NKV Card";
         HostPage: Page "NKV Card";
         Host: Record "NKV Host";
+        Step: Integer;
     begin
         Initialize();
         Host.Get('I1');
@@ -106,8 +118,8 @@ codeunit 79851 "PSR Move Neighbors"
         HostPage.Run();
         Card.RequiredQty.SetValue(5);
         Host.Get(No);
-        Card.GoToRecord(Host);
-        Card.GoToRecord(Host);
+        for Step := 1 to Times do
+            Card.GoToRecord(Host);
         if Card.Lines.First() then
             Error(Card.Lines."Item No.".Value());
         Error('no row');
@@ -116,12 +128,19 @@ codeunit 79851 "PSR Move Neighbors"
     [Test]
     procedure GoToRecordAgain_SecondOfThree()
     begin
-        Again('I2');
+        Again('I2', 2);
     end;
 
     [Test]
     procedure GoToRecordAgain_ThirdOfThree()
     begin
-        Again('I3');
+        Again('I3', 2);
+    end;
+
+    // A third GoToRecord has other calls before it than the probe made: refused, as on main.
+    [Test]
+    procedure GoToRecordAgain_ThirdTime()
+    begin
+        Again('I3', 3);
     end;
 }

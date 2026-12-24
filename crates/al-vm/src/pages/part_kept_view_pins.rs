@@ -160,7 +160,7 @@ pub(super) enum PartCells {
     /// The same without OnAfterGetCurrRecord (page 91164 over 91162).
     QuietLogPlainCard,
     /// The plain card over the temporary part (page 91144 over 91143): the GoToRecord onto the row it stands on
-    /// (`goto_again_reads_parts`).
+    /// (`goto_walk_reads_parts`).
     CurrRecCard,
 }
 
