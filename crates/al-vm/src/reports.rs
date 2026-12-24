@@ -488,7 +488,7 @@ impl Session {
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                self.request_ext_triggers_call(schema.object, window && !quit && id == ids::REPORT_RUN_1)?;
+                self.request_ext_triggers_call(schema.object, window && !quit && id == ids::REPORT_RUN_1);
                 let result = if quit {
                     Ok(())
                 } else {
@@ -1589,23 +1589,21 @@ impl Session {
                 // SaveAsXml_RunsTheReportOnce_AndClosesTheRequestPage): it does not run a second time.
                 RequestClosed::SavedAsXml => return Ok(true),
                 // After the Preview action a report without a valid layout fails as after OK (W3ReportObjectIdPreviewLanguage.al:
-                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). With a layout the report runs its triggers
-                // (:717-752), which is refused here: the runtime renders no output. Print without a layout,
-                // and either action on a report with neither a layout nor columns, are not pinned.
+                // 484-511 Preview_RequestPagePreviewAction, `ReportNoLayout`). After Print a report with a layout runs its
+                // triggers as after OK, CurrReport.Preview false
+                // (corpus:"W3 ObjId Probe"/QV_Preview_Run_PrintAction): `report_after_page` runs them without output.
+                // Preview with a layout runs them with CurrReport.Preview true (QV_Preview_Run_PreviewAction): refused. Print
+                // without a layout, and either action on a report with neither a layout nor columns, are not pinned.
                 closed @ (RequestClosed::Preview | RequestClosed::Print) => {
                     match (self.no_valid_layout(schema)?, closed) {
                         (Some(e), RequestClosed::Preview) => return Err(Signal::Error(Box::new(e))),
-                        // The runtime renders no output, and what these actions print or show is not pinned.
+                        (None, RequestClosed::Print) if !schema.report().output.is_empty() => {}
+                        // The runtime renders no output, and what Preview shows is not pinned.
                         (None, _) if !schema.report().output.is_empty() => {
                             return unsupported(format!(
-                                "report \"{}\" renders output after the {} action of its request page, which the \
+                                "report \"{}\" renders output after the Preview action of its request page, which the \
                                  runtime does not produce",
-                                schema.name(),
-                                if closed == RequestClosed::Preview {
-                                    "Preview"
-                                } else {
-                                    "Print"
-                                }
+                                schema.name()
                             ));
                         }
                         _ => {

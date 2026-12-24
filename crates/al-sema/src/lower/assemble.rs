@@ -633,7 +633,7 @@ pub(crate) fn build_shared<'a>(
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
         // Triggers on the run-changing extensions' request pages run as ordinary code (`ext_request_page`, issue 10580).
         let ext_triggers = super::ext_request_page::request_page_triggers_run(&exts, &changing_here, pinned.is_some())
-            .then(|| super::ext_request_page::request_trigger_assumes(ws, oi, &exts));
+            .then(|| super::ext_request_page::request_trigger_assumes(ws, (oi, request_section.as_ref()), &exts));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),

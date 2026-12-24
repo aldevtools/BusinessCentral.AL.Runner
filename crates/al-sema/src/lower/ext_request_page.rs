@@ -321,19 +321,29 @@ pub(crate) fn request_page_triggers_run(exts: &[(usize, ast::Object)], changing:
 }
 
 /// The assumptions the triggers on the request pages of `exts` rest on, marked when the page opens: the order of the
-/// extensions (`ext_order::order_assumption`) and, when they are of another app than the report, the base (corpus PR 1960
-/// cell 19, `RpextRequestPageSteps`).
+/// extensions (`ext_order::order_assumption`), and `RpextRequestPageSteps` when an extension is of another app than the
+/// report (corpus PR 1960 cell 19, corpus PR 2391 `XApp_*`) or the report's page `rp` and an extension's both declare
+/// OnQueryClosePage (corpus PR 2391 `N1_Query_*`, `N2_Query_*`).
 pub(crate) fn request_trigger_assumes(
     ws: &Workspace,
-    oi: usize,
+    (oi, rp): (usize, Option<&ast::Section>),
     exts: &[(usize, ast::Object)],
 ) -> Vec<al_builtins::assumptions::Assumption> {
     use al_builtins::assumptions::Assumption;
+    let query_close = |s: &ast::Section| {
+        s.triggers()
+            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case("OnQueryClosePage"))
+    };
+    let both_query_close = rp.is_some_and(query_close)
+        && exts
+            .iter()
+            .flat_map(|(_, x)| x.sections())
+            .any(|s| s.name().eq_ignore_ascii_case("requestpage") && query_close(&s));
     let other_app = exts.iter().any(|(e, _)| ws.objects[*e].app != ws.objects[oi].app);
     Vec::from_iter(
         super::ext_order::order_assumption(ws, exts)
             .into_iter()
-            .chain(other_app.then_some(Assumption::RpextRequestPageSteps)),
+            .chain((other_app || both_query_close).then_some(Assumption::RpextRequestPageSteps)),
     )
 }
 
@@ -356,7 +366,6 @@ fn request_page_triggers(ext: &ast::Object) -> bool {
 /// the page is refused, else `None`:
 /// - the report declares no request page, or an extension of the request page does not change the run (state before the run
 ///   is measured only for run-changing extensions);
-/// - the report's page and an extension both declare OnQueryClosePage (their answers combined: not measured);
 /// - any other trigger kind on the extension's request page (OnInit, OnAfterGetCurrRecord, OnLookup, OnAssistEdit,
 ///   OnDrillDown, OnAction, ...: not measured).
 fn unmeasured_trigger_step(
@@ -371,15 +380,8 @@ fn unmeasured_trigger_step(
     if !exts.iter().all(|(e, _)| changing.contains(e)) {
         return Some("an extension of the request page does not change the run".to_string());
     }
-    let query_close = |s: &ast::Section| {
-        s.triggers()
-            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case("OnQueryClosePage"))
-    };
     let base_fields = base_field_names(rp);
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
-        if query_close(&page) && query_close(rp) {
-            return Some("OnQueryClosePage on the report's and the extension's request page".to_string());
-        }
         if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
             return Some(format!("trigger {t} on the extension's request page"));
         }
