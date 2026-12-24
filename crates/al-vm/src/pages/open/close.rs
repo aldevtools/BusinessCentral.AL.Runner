@@ -590,6 +590,9 @@ impl Session {
         // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
         // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
+        if self.worksheet_no_row_has_no_ok(st)? {
+            return Ok(true);
+        }
         if !self.is_list_page(st) && page_type != "card" {
             return Err(Signal::unsupported(format!(
                 "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"

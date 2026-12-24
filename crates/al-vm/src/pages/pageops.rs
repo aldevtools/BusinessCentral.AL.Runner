@@ -1162,7 +1162,9 @@ impl Session {
                         let s = st.borrow();
                         s.set_record.is_none() && !s.set_view
                     };
-                    let held = blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st));
+                    let closed_var = blank_rec && plain_dst && self.selection_after_close_on_no_row(st)?;
+                    let held = closed_var
+                        || blank_rec && (st.borrow().host.is_some() || unopened_var || self.on_open_new_row(st));
                     empty_modal_worksheet =
                         plain_dst && self.empty_modal_worksheet_selection(st, &src, dst, &initial)?;
                     if empty_modal_worksheet {

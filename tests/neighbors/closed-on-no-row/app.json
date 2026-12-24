@@ -1,0 +1,20 @@
+{
+ "id": "7a1b2c3d-0001-4000-8000-000000011480",
+ "name": "NoRow 11480",
+ "publisher": "probe",
+ "version": "1.0.0.0",
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "dependencies": [],
+ "idRanges": [
+  {
+   "from": 50100,
+   "to": 50149
+  }
+ ],
+ "runtime": "15.0",
+ "target": "OnPrem",
+ "features": [
+  "NoImplicitWith"
+ ]
+}
