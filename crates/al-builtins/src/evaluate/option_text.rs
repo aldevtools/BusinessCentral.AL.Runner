@@ -25,7 +25,7 @@ pub(super) fn variable(c: &mut dyn Ctx, members: &Arc<[String]>, text: &crate::t
         // A subscriber's parameter that shows a field's captions reads the member names as well.
         named(members).or_else(|| named(behind.as_deref()?))
     };
-    // There a caption comes before the number it spells (`2,Third,Cap` reads `2` as the first member; corpus PR NUMBER).
+    // There a caption comes before the number it spells (`2,Third,Cap` reads `2` as the first member; corpus PR 2748).
     let number = ordinal(t).filter(|_| behind.is_none() || by_name.is_none());
     Ok(match (number, by_name) {
         (Some(n), _) => match i32::try_from(n) {
