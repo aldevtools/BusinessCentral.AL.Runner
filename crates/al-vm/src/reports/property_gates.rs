@@ -1,8 +1,7 @@
 //! What a `Report.SaveAs` refuses in the report's declaration before it runs: [`save_as_declaration_refusals`].
 //!
-//! what a `Report.SaveAs` refuses in the report's declaration before it runs (a dataset this runtime
-//! cannot write, a TransactionType). Entry points: `save_as_declaration_refusals` (from
-//! `report_save_core`).
+//! The refusals are for a dataset this runtime cannot write, a TransactionType, and the language and region of the run. Entry points:
+//! `save_as_declaration_refusals` and `Session::save_culture_refusals` (both from `report_save_core`).
 
 use al_builtins::native::Signal;
 
@@ -22,4 +21,79 @@ pub(crate) fn save_as_declaration_refusals(schema: &super::Schema) -> Result<(),
         )));
     }
     Ok(())
+}
+
+impl crate::Session {
+    /// Marks a use of `inst` under each assumption its report's properties run under, so that also a use that never
+    /// reaches the data items is flagged.
+    pub(super) fn report_property_uses_assumed(&self, inst: &super::Inst) {
+        self.dataset_limit_assumed(inst);
+        self.excel_sheets_assumed(inst);
+    }
+
+    /// The languages and regions of a SaveAs that are pinned (`report_save_core` says where each is measured); `language`
+    /// and region are those the variable set.
+    pub(crate) fn save_culture_refusals(
+        &self,
+        schema: &super::Schema,
+        format: &str,
+        variable_language: Option<i32>,
+        variable_region: Option<&str>,
+    ) -> Result<(), Signal> {
+        let language = variable_language.unwrap_or(self.global_language());
+        let pinned = matches!(
+            (self.global_language(), variable_language, variable_region),
+            (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
+        );
+        if !pinned {
+            return Err(Signal::unsupported(format!(
+                "Report.SaveAs with the session language {}, the report variable's Language {} and FormatRegion {} (only en-US, \
+                 GlobalLanguage 1031, Language := 1031 and FormatRegion := 'de-DE' on the variable are pinned)",
+                self.global_language(),
+                variable_language.map_or("not set".to_string(), |l| l.to_string()),
+                variable_region.unwrap_or("not set")
+            )));
+        }
+        if (language != 1033 || variable_region.is_some())
+            && (format != "Xml" || schema.report().format_region.is_some())
+        {
+            return Err(Signal::unsupported(format!(
+                "Report.SaveAs as {format} in language {language} or with the variable's FormatRegion of a report{} (only the Xml \
+                 dataset of a report without the FormatRegion property is pinned)",
+                if schema.report().format_region.is_some() {
+                    " with the FormatRegion property"
+                } else {
+                    ""
+                }
+            )));
+        }
+        if language != 1033 {
+            // What the dataset writes in German beyond the values: labels and captions (the Labels block, and on BC 29 the report
+            // caption and the company captions of the header) are not pinned.
+            let labels = !schema.report().labels.is_empty()
+                || schema
+                    .report()
+                    .items
+                    .iter()
+                    .any(|i| i.columns.iter().any(|c| c.include_caption))
+                || schema.report().extensions.iter().any(|&e| {
+                    self.engine.program.objects[e]
+                        .report_ext
+                        .as_ref()
+                        .is_some_and(|x| !x.labels.is_empty())
+                });
+            if labels {
+                return Err(Signal::unsupported(format!(
+                    "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
+                )));
+            }
+            if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some() {
+                return Err(Signal::unsupported(format!(
+                    "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
+                     header in that language are not pinned)"
+                )));
+            }
+        }
+        Ok(())
+    }
 }

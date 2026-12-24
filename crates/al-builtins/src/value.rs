@@ -701,6 +701,9 @@ pub struct RecordState {
     /// at `None`), or on a record `Copy` took this one from. No method clears it. It only marks state the corpus does not
     /// measure: al-vm `modify_all_audit_field` refuses on it.
     pub change_company_called: bool,
+    /// A by-value parameter copy that moved into the session company, or a copy of one: a method that uses its company or
+    /// view records the assumption `by-value-session-company` (al-vm `by_value.rs`). Field reads do not.
+    pub moved_to_session_company: bool,
     /// The table is `TableType = CRM`: any use needs a registered table connection
     /// (corpus:"Probe Crm No Connection").
     pub crm: bool,
