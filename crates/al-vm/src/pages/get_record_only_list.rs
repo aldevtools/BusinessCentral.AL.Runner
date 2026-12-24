@@ -62,7 +62,7 @@ impl Session {
         let Value::Integer(rows) = self.record_op(RecordOp::Count, &all, &mut [])? else {
             return Ok(false);
         };
-        Ok(!usize::try_from(i64::from(rows)).map_or(true, crate::pages::state::row_block::exceeds_a_load))
+        Ok(usize::try_from(i64::from(rows)).is_ok_and(|n| !crate::pages::state::row_block::exceeds_a_load(n)))
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
