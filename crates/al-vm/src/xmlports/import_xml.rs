@@ -156,10 +156,7 @@ impl Session {
         inst.borrow_mut().xp_text.push((XP_IMPORTED, String::new()));
         // corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws
         if text.is_empty() {
-            return Err(xerr(
-                "Cannot import the specified XML document because the file is empty.",
-                "XmlPortData",
-            ));
+            return Err(empty_source_error());
         }
         let tops: Vec<usize> = (0..xp.nodes.len()).filter(|&i| xp.nodes[i].parent.is_none()).collect();
         let [top] = tops[..] else {
@@ -257,7 +254,7 @@ impl Session {
                 if prefixed_import::empty_prefix_port(xp, top) {
                     return Err(prefixed_import::empty_prefix_error());
                 }
-                if let Some(e) = prefixed_import::fields_only_root(xp, top, &local, &ns) {
+                if let Some(e) = prefixed_import::fields_only_root(xp, top, &prefix, &local, &ns) {
                     return Err(e);
                 }
                 // Named prefixes on field elements do not change it (corpus:"LT Y83 Namespace Tests"/Ns_DnNsprefix,
@@ -806,6 +803,7 @@ impl Session {
                 _ => return unsupported("XmlPort import of a field element outside a table element"),
             }
         }
+        broken_document::broken_end(elem)?;
         seq.finish(schema)
     }
 
@@ -1485,6 +1483,14 @@ pub(super) fn element_not_found(name: &str) -> Signal {
     xerr(
         format!("The element <{name}> cannot be found in the object description."),
         "XmlPortElementNotFound",
+    )
+}
+
+/// The error of an import whose source holds nothing (corpus:"Probe XmlPort Contracts"/XmlPortImport_MalformedXml_Throws).
+pub(super) fn empty_source_error() -> Signal {
+    xerr(
+        "Cannot import the specified XML document because the file is empty.",
+        "XmlPortData",
     )
 }
 

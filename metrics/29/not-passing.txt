@@ -1996,11 +1996,6 @@
 74134 P134_TestFilter_Date_RegionAndIsoSpellings
 74141 PYB_OpenNew_NoThenType_Steps
 74141 PYB_OpenNew_TypeA_ThenNo_Steps
-74153 Document_WrongChild_And_Incomplete
-74153 Error_After_GoodRecords
-74153 Error_Forms_Asserterror_And_Variable
-74153 FieldsOnly_ChildNaming_Positions
-74153 RowErrors_AfterGoodRow_SubscriberCount
 74200 ReadWriteSizes
 74200 WriteReadTypes
 74201 PositionPerEncoding
