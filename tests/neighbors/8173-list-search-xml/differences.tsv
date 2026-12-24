@@ -1,0 +1,23 @@
+# key	entry
+NB XL Tests::Pinned_NodeOfElement	PINNED corpus:"COL List Search Xml"/XmlNodeList_Search_SameVariable
+NB XL Tests::Pinned_RootElementReadAgain	PINNED corpus:"COL List Search Xml"/XmlElementList_Search_RefetchedHandle
+NB XL Tests::Pinned_OtherAttributeSameContent	PINNED corpus:"COL List Search Xml"/XmlAttributeList_Search_SameContentOtherAttribute
+NB XL Tests::Element_AddIfMissing	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_EmptyList)
+NB XL Tests::Element_ReadBySelect	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_BelowRoot)
+NB XL Tests::Element_ChangedAfterAdd	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_AfterEdit)
+NB XL Tests::Element_AddedToTwoParents	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_AfterEdit)
+NB XL Tests::Element_UnassignedAgainstAssigned	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_UnassignedAndAssigned)
+NB XL Tests::Node_UnassignedAgainstAssigned	ASSUMED list-search-xml (corpus PR 2744 XmlNodeList_Search_UnassignedAndAssigned)
+NB XL Tests::Node_Text	ASSUMED list-search-xml (corpus PR 2744 XmlNodeList_Search_NodeOfText)
+NB XL Tests::Comment_Copy	ASSUMED list-search-xml (corpus PR 2744 XmlCommentList_Search)
+NB XL Tests::Document_WithoutRoot	ASSUMED list-search-xml (corpus PR 2744 XmlDocumentList_Search_WithoutRoot)
+NB XL Tests::Document_ReadIntoAgain	PINNED corpus:"COL List Search Xml"/XmlDocumentList_Search_SameContentOtherDocument
+NB XL Tests::Attribute_WrittenAfterAdd	PINNED corpus:"COL List Search Xml"/XmlAttributeList_Search_RefetchedHandle
+NB XL Tests::Remove_Statement	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Remove_Statement)
+NB XL Tests::Caller_TryFunction	ASSUMED list-search-xml (corpus PR 2744 every search runs in a TryFunction)
+NB XL Tests::Caller_TableProcedure	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
+NB XL Tests::Caller_Subscriber	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
+NB XL Tests::Carrier_ByValueList	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
+NB XL Tests::Carrier_ListInDictionary	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
+NB XL Tests::Carrier_GetRange	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)
+NB XL Tests::Carrier_Variant	ASSUMED list-search-xml (corpus PR 2744 XmlElementList_Search_Detached)

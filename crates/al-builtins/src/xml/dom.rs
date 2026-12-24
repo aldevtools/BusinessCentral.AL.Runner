@@ -16,6 +16,9 @@ pub struct XmlCell {
     /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made (`attrs::set_attribute_ns`); a copy does not
     /// keep it.
     pub set_with_namespace: bool,
+    /// A document that a member call put into a variable nobody assigned ([`node_of`]). BC keeps one such document for all
+    /// elements of an array, the runner one for each: `search_eq` does not tell two of them apart.
+    pub filled_unassigned: bool,
 }
 
 #[derive(Debug)]
@@ -171,6 +174,7 @@ pub(super) fn new_node(data: XData) -> Handle {
         parent: None,
         had_parent: false,
         set_with_namespace: false,
+        filled_unassigned: false,
     })));
     adopt_children(&h);
     h
@@ -202,6 +206,7 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                         parent: None,
                         had_parent: false,
                         set_with_namespace: false,
+                        filled_unassigned: true,
                     });
                     Ok(h.clone())
                 } else {

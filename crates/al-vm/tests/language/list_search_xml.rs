@@ -1,150 +1,185 @@
-//! al-runner issue 8165: `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a list of XML values are not measured:
-//! they refuse when the searched value or an element is an XML value. Lists of other types keep their answers.
+//! `Contains`, `IndexOf`, `LastIndexOf` and `Remove` on a List of XML values (al-runner issues 8165, 8173). The corpus cases of
+//! "COL List Search Xml" test the served answers. Here: which answers are clean and which run through the assumption
+//! `list-search-xml`, and the shapes that refuse. Lists of other types keep their answers.
 
+use al_builtins::assumptions::{Assumption, take_hits};
+use al_builtins::native::Signal;
+use al_builtins::value::Value;
 use al_testkit::{run_in, text};
 
-const SRC: &str = r#"
-codeunit 50332 T
-{
-    procedure Node(Member: Integer): Text
-    var
-        L: List of [XmlNode];
-        D: XmlDocument;
-        E: XmlElement;
-        N: XmlNode;
-    begin
-        E := XmlElement.Create('a');
-        D := XmlDocument.Create();
-        D.Add(E);
-        N := E.AsXmlNode();
-        L.Add(N);
-        exit(Search(L, N, Member));
-    end;
+const MEMBERS: [&str; 4] = ["Contains", "IndexOf", "LastIndexOf", "Remove"];
 
-    procedure UnassignedNode(Member: Integer): Text
-    var
-        L: List of [XmlNode];
-        N: XmlNode;
-    begin
-        L.Add(N);
-        exit(Search(L, N, Member));
-    end;
-
-    procedure EmptyList(Member: Integer): Text
-    var
-        L: List of [XmlNode];
-        N: XmlNode;
-    begin
-        N := XmlElement.Create('a').AsXmlNode();
-        exit(Search(L, N, Member));
-    end;
-
-    procedure Element(Member: Integer): Text
-    var
-        L: List of [XmlElement];
-        E: XmlElement;
-    begin
-        E := XmlElement.Create('a');
-        L.Add(E);
-        case Member of
-            1: exit(Format(L.Contains(E)));
-            2: exit(Format(L.IndexOf(E)));
-            3: exit(Format(L.LastIndexOf(E)));
-            4: exit(Format(L.Remove(E)));
-        end;
-    end;
-
-    procedure Document(Member: Integer): Text
-    var
-        L: List of [XmlDocument];
-        D: XmlDocument;
-    begin
-        D := XmlDocument.Create();
-        L.Add(D);
-        case Member of
-            1: exit(Format(L.Contains(D)));
-            2: exit(Format(L.IndexOf(D)));
-            3: exit(Format(L.LastIndexOf(D)));
-            4: exit(Format(L.Remove(D)));
-        end;
-    end;
-
-    procedure Attribute(Member: Integer): Text
-    var
-        L: List of [XmlAttribute];
-        A: XmlAttribute;
-    begin
-        A := XmlAttribute.Create('x', 'y');
-        L.Add(A);
-        case Member of
-            1: exit(Format(L.Contains(A)));
-            2: exit(Format(L.IndexOf(A)));
-            3: exit(Format(L.LastIndexOf(A)));
-            4: exit(Format(L.Remove(A)));
-        end;
-    end;
-
-    local procedure Search(var L: List of [XmlNode]; N: XmlNode; Member: Integer): Text
-    begin
-        case Member of
-            1: exit(Format(L.Contains(N)));
-            2: exit(Format(L.IndexOf(N)));
-            3: exit(Format(L.LastIndexOf(N)));
-            4: exit(Format(L.Remove(N)));
-        end;
-    end;
-
-    procedure Texts(): Text
-    var
-        L: List of [Text];
-    begin
-        L.Add('a');
-        L.Add('b');
-        L.Add('a');
-        exit(Format(L.Contains('a')) + '|' + Format(L.IndexOf('b')) + '|' + Format(L.LastIndexOf('a')) + '|' + Format(L.Remove('a')) + '|' + Format(L.Contains('c')) + '|' + Format(L.Count()));
-    end;
-
-    procedure Integers(): Text
-    var
-        L: List of [Integer];
-    begin
-        L.Add(1);
-        L.Add(2);
-        exit(Format(L.Contains(2)) + '|' + Format(L.IndexOf(2)) + '|' + Format(L.LastIndexOf(3)) + '|' + Format(L.Remove(1)) + '|' + Format(L.Count()));
-    end;
-}
-"#;
-
-fn refused(routine: &str, member: i32) -> String {
-    match al_testkit::run_with(SRC, "T", routine, vec![al_builtins::value::Value::Integer(member)]) {
-        Err(al_builtins::native::Signal::Unsupported(why)) => why.to_string(),
-        other => panic!("{routine} {member}: {other:?}"),
-    }
+/// Runs `body` with `L: List of [ty]` and the variables `vars`; it exits with a Text.
+fn search(ty: &str, vars: &str, body: &str) -> Result<Value, Signal> {
+    let src = format!(
+        "codeunit 50332 T {{ procedure F(): Text var L: List of [{ty}]; Ok: Boolean; {vars} begin {body} end; }}"
+    );
+    run_in(&src, "T", "F")
 }
 
-#[test]
-fn a_search_of_a_list_of_xml_values_refuses() {
-    // An empty list too (main answered No / 0 there): every shape is refused until corpus PR 1422 is pinned.
-    for routine in [
-        "Node",
-        "UnassignedNode",
-        "EmptyList",
-        "Element",
-        "Document",
-        "Attribute",
-    ] {
-        for (member, name) in [(1, "Contains"), (2, "IndexOf"), (3, "LastIndexOf"), (4, "Remove")] {
-            let why = refused(routine, member);
-            assert!(
-                why.contains(&format!("List.{name}")) && why.contains("XML"),
-                "{routine}: {why}"
-            );
+/// Every member refuses to search `needle`, and names itself and `why`.
+fn refuses(ty: &str, vars: &str, setup: &str, needle: &str, why: &str) {
+    for member in MEMBERS {
+        match search(ty, vars, &format!("{setup} exit(Format(L.{member}({needle})));")) {
+            Err(Signal::Unsupported(text)) => {
+                let text = text.to_string();
+                assert!(
+                    text.contains(&format!("List.{member} on a list of XML handles")) && text.contains(why),
+                    "{ty} {setup}: {text}"
+                );
+            }
+            other => panic!("{ty} {setup} {member}: {other:?}"),
         }
     }
 }
 
+const NOT_MEASURED: &str = "not measured";
+const ONE_ARRAY: &str = "elements of one array";
+
+#[test]
+fn a_pinned_search_is_clean_and_its_neighbors_are_flagged() {
+    let flagged = vec![Assumption::ListSearchXml];
+    let root = "D := XmlDocument.Create(); V := XmlElement.Create('a'); D.Add(V);";
+    for (ty, vars, body, answer, hits) in [
+        // corpus:"COL List Search Xml"/XmlNodeList_Search_SameVariable
+        (
+            "XmlNode",
+            "V: XmlNode;",
+            "V := XmlElement.Create('a').AsXmlNode(); L.Add(V); exit(Format(L.IndexOf(V)));".to_string(),
+            "1",
+            vec![],
+        ),
+        // corpus:"COL List Search Xml"/XmlElementList_Search_SameVariable: the root of a document.
+        (
+            "XmlElement",
+            "D: XmlDocument; V: XmlElement;",
+            format!("{root} L.Add(V); exit(Format(L.Remove(V)));"),
+            "Yes",
+            vec![],
+        ),
+        // The same as a statement.
+        (
+            "XmlElement",
+            "D: XmlDocument; V: XmlElement;",
+            format!("{root} L.Add(V); L.Remove(V); exit(Format(L.Count()));"),
+            "0",
+            flagged.clone(),
+        ),
+        // An element that never had a parent, and one below the root.
+        (
+            "XmlElement",
+            "V: XmlElement;",
+            "V := XmlElement.Create('a'); L.Add(V); exit(Format(L.IndexOf(V)));".to_string(),
+            "1",
+            flagged.clone(),
+        ),
+        (
+            "XmlElement",
+            "D: XmlDocument; V: XmlElement; C: XmlElement;",
+            format!("{root} C := XmlElement.Create('c'); V.Add(C); L.Add(C); exit(Format(L.IndexOf(C)));"),
+            "1",
+            flagged.clone(),
+        ),
+        // A document filled in a variable nobody assigned.
+        (
+            "XmlDocument",
+            "D: XmlDocument;",
+            "D.Add(XmlElement.Create('a')); L.Add(D); exit(Format(L.IndexOf(D)));".to_string(),
+            "1",
+            flagged.clone(),
+        ),
+        // A copy of an unassigned variable cannot be told from the variable the corpus pins.
+        (
+            "XmlNode",
+            "V: XmlNode; S: XmlNode;",
+            "S := V; L.Add(V); exit(Format(L.IndexOf(S)));".to_string(),
+            "1",
+            flagged.clone(),
+        ),
+        // An empty list: never filled and emptied are the same here.
+        (
+            "XmlNode",
+            "V: XmlNode;",
+            "V := XmlElement.Create('a').AsXmlNode(); exit(Format(L.IndexOf(V)));".to_string(),
+            "0",
+            flagged.clone(),
+        ),
+    ] {
+        take_hits();
+        assert_eq!(text(search(ty, vars, &body)), answer, "{ty}: {body}");
+        assert_eq!(take_hits(), hits, "{ty}: {body}");
+    }
+}
+
+#[test]
+fn two_variables_without_an_assigned_value_refuse() {
+    for ty in [
+        "XmlNode",
+        "XmlElement",
+        "XmlDocument",
+        "XmlAttribute",
+        "XmlText",
+        "XmlCData",
+        "XmlComment",
+        "XmlProcessingInstruction",
+        "XmlDeclaration",
+        "XmlDocumentType",
+    ] {
+        refuses(ty, &format!("U: {ty}; U2: {ty};"), "L.Add(U);", "U2", ONE_ARRAY);
+        refuses(ty, &format!("B: array[2] of {ty};"), "L.Add(B[1]);", "B[2]", ONE_ARRAY);
+    }
+    let docs = "B: array[2] of XmlDocument;";
+    let fill = "B[1].Add(XmlElement.Create('a'));";
+    refuses("XmlDocument", docs, &format!("{fill} L.Add(B[1]);"), "B[2]", ONE_ARRAY);
+    refuses("XmlDocument", docs, &format!("{fill} L.Add(B[2]);"), "B[1]", ONE_ARRAY);
+    let both = format!("{fill} B[2].Add(XmlElement.Create('a')); L.Add(B[1]);");
+    refuses("XmlDocument", docs, &both, "B[2]", ONE_ARRAY);
+}
+
+#[test]
+fn the_node_of_an_unassigned_element_refuses_against_another_value() {
+    let vars = "E: XmlElement; N: XmlNode; U: XmlNode; A: XmlNode;";
+    let node = "N := E.AsXmlNode(); A := XmlElement.Create('a').AsXmlNode();";
+    refuses("XmlNode", vars, node, "N", NOT_MEASURED);
+    for other in ["U", "A", "E.AsXmlNode()"] {
+        refuses("XmlNode", vars, &format!("{node} L.Add(N);"), other, NOT_MEASURED);
+    }
+    refuses("XmlNode", vars, &format!("{node} L.Add(A);"), "N", NOT_MEASURED);
+}
+
+#[test]
+fn a_list_of_xml_views_and_managers_refuses() {
+    for ty in [
+        "XmlNodeList",
+        "XmlAttributeCollection",
+        "XmlNamespaceManager",
+        "XmlNameTable",
+    ] {
+        refuses(ty, &format!("V: {ty};"), "L.Add(V);", "V", NOT_MEASURED);
+        refuses(ty, &format!("V: {ty};"), "", "V", NOT_MEASURED);
+    }
+}
+
+/// The refusal comes only when the search reaches the pair, and Remove has changed nothing then.
+#[test]
+fn a_pair_that_refuses_counts_only_before_the_hit() {
+    let vars = "V: XmlDocument; W: XmlDocument;";
+    let setup = "V.Add(XmlElement.Create('a')); W.Add(XmlElement.Create('a'));";
+    let found = format!("{setup} L.Add(V); L.Add(W); exit(Format(L.IndexOf(V)));");
+    assert_eq!(text(search("XmlDocument", vars, &found)), "1");
+    let from_the_end = format!("{setup} L.Add(V); L.Add(W); exit(Format(L.LastIndexOf(V)));");
+    assert!(matches!(
+        search("XmlDocument", vars, &from_the_end),
+        Err(Signal::Unsupported(_))
+    ));
+}
+
 #[test]
 fn a_search_of_a_list_of_other_values_keeps_its_answer() {
-    assert_eq!(text(run_in(SRC, "T", "Texts")), "Yes|2|3|Yes|No|2");
-    assert_eq!(text(run_in(SRC, "T", "Integers")), "Yes|2|0|Yes|1");
+    let texts = "L.Add('a'); L.Add('b'); L.Add('a'); exit(Format(L.Contains('a')) + '|' + Format(L.IndexOf('b')) + '|' + \
+                 Format(L.LastIndexOf('a')) + '|' + Format(L.Remove('a')) + '|' + Format(L.Contains('c')) + '|' + Format(L.Count()));";
+    assert_eq!(text(search("Text", "", texts)), "Yes|2|3|Yes|No|2");
+    let integers = "L.Add(1); L.Add(2); exit(Format(L.Contains(2)) + '|' + Format(L.IndexOf(2)) + '|' + \
+                    Format(L.LastIndexOf(3)) + '|' + Format(L.Remove(1)) + '|' + Format(L.Count()));";
+    assert_eq!(text(search("Integer", "", integers)), "Yes|2|0|Yes|1");
 }
