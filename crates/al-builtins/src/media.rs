@@ -450,20 +450,48 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Guid(id_of(&r)?))
 }
 
-/// Whether an import's source is an InStream with nothing left to read.
-fn empty_stream(a: &[Value]) -> Result<bool, Signal> {
-    if pending_of(a.first()).is_some() {
-        return Ok(false);
+/// The InStream an import reads; `None` for a source with a pending mark, or one that is no InStream.
+fn import_source(a: &[Value]) -> Option<&std::cell::RefCell<LibraryValue>> {
+    match a.first() {
+        Some(Value::Library(_, h)) if pending_of(a.first()).is_none() => Some(h),
+        _ => None,
     }
-    let Some(Value::Library(_, h)) = a.first() else {
+}
+
+/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `drain`.
+fn source_is(a: &[Value], of: fn(&crate::stream::InState) -> bool) -> Result<bool, Signal> {
+    let Some(h) = import_source(a) else {
         return Ok(false);
     };
     let LibraryValue::InStream(s) = &mut *h.borrow_mut() else {
         return Ok(false);
     };
-    // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
     crate::stream_live_view::follow_for_read(s)?;
-    Ok(s.rest().is_empty())
+    Ok(of(s))
+}
+
+const EMPTY_IMPORT: &str = "Media object cannot be imported because the InStream object is empty.";
+
+/// The answer of an `ImportStream` from a stream that holds no bytes, for a Media and a MediaSet field, empty or filled, with any
+/// argument count: a call whose result is used answers the null Guid, a statement raises, and the field stays as it is
+/// (assumption `media-import-empty-stream`). `None` for a stream with bytes, also one read to its end (BC imports that one).
+fn empty_import(c: &mut dyn Ctx, a: &[Value], into_empty_media: bool) -> Result<Option<Value>, Signal> {
+    if !source_is(a, |s| s.is_empty())? {
+        return Ok(None);
+    }
+    // corpus:"LT StT Media"/MediaImportEmptyStream pins the call into an empty Media with its result used: no error, no value.
+    if !(into_empty_media && c.ret_used()) {
+        crate::assumptions::assume(crate::assumptions::Assumption::MediaImportEmptyStream);
+    }
+    if c.ret_used() {
+        return Ok(Some(Value::Guid([0; 16])));
+    }
+    Err(Signal::Error(Box::new(crate::native::AlError {
+        message: EMPTY_IMPORT.into(),
+        code: "EmptyMediaStream".into(),
+        origin: crate::native::ErrorOrigin::SameText,
+        ..Default::default()
+    })))
 }
 
 /// `Media.ImportStream` gives the field a new media. `MediaSet.ImportStream` fills an empty set only;
@@ -473,9 +501,12 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // ImportStream_DescriptionOnly_AndEmptyDescription imports into the same field twice); what becomes
     // of the old media object is not pinned, it stays.
     let empty = id_of(&r)? == [0; 16];
-    // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
-    // What the call answers is not pinned; the null Guid is assumed.
-    if empty_stream(a)? {
+    if let Some(answer) = empty_import(c, a, empty)? {
+        return Ok(answer);
+    }
+    // A stream with bytes and nothing left to read imports nothing here, unlike on BC, which imports it; what it imports there
+    // is not measured.
+    if source_is(a, |s| s.rest().is_empty())? {
         if let Some(slot) = r {
             *slot = Value::Guid([0; 16]);
         }
@@ -493,12 +524,15 @@ const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media"
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
+    if current != [0; 16] && !store(c)?.sets.borrow().contains_key(&current) {
+        return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
+    }
+    if let Some(answer) = empty_import(c, a, false)? {
+        return Ok(answer);
+    }
     if current != [0; 16] {
         // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
-        if !store(c)?.sets.borrow().contains_key(&current) {
-            return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
-        }
         let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
         store(c)?
             .sets
@@ -507,13 +541,6 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
             .expect("checked")
             .push(member);
         return Ok(Value::Guid(current));
-    }
-    // An empty stream makes no set: the field keeps the null Guid and `Count` is 0 (assumption `load-fields-written`; corpus
-    // PR 2606, AreFieldsLoadedForms.al "AFM Loaded Forms Tests" MSetEmptyValue). The cells pass a stream and a description;
-    // with a MIME type the call keeps the import below.
-    if a.len() == 2 && empty_stream(a)? {
-        crate::assumptions::assume(crate::assumptions::Assumption::LoadFieldsWritten);
-        return Ok(Value::Guid([0; 16]));
     }
     // The set's own id is what the call returns and what MediaId answers; the member has another
     // (corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_MediaId_EqualsReturnedId, corpus:"Test MediaSet Persistence"/MediaSet_ImportStream_Item_DiffersFromMediaId).
