@@ -6,10 +6,25 @@ use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
 impl Session {
+    /// [`RecordState::copy_as_new_variable`] of a record of this session.
+    pub(crate) fn new_variable_copy(&self, rec: &RecordState) -> RecordState {
+        rec.copy_as_new_variable(self.blob_positions(rec.table as usize))
+    }
+
+    /// [`RecordState::copy_as_unmeasured_variable`] of a record of this session.
+    pub(crate) fn unmeasured_variable_copy(&self, rec: &RecordState) -> RecordState {
+        rec.copy_as_unmeasured_variable(self.blob_positions(rec.table as usize))
+    }
+
+    /// The positions of the Blob fields of table object `table`.
+    fn blob_positions(&self, table: usize) -> impl Iterator<Item = usize> + '_ {
+        self.engine.table_facts[table].blob_fields.iter().map(|(pos, _)| *pos)
+    }
+
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
     /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.new_variable_copy(&rc.borrow());
         records::primary_view(&mut st);
         records::default_read_isolation(&mut st);
         st.temporary = true;
@@ -22,7 +37,7 @@ impl Session {
     /// record/TestTempTableContracts.al:TempVar_PassedByValue_CallerNotAffected).
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         self.pull_xrec_view(rc);
-        let mut st = rc.borrow().copy_as_new_variable();
+        let mut st = self.new_variable_copy(&rc.borrow());
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
         if st.temporary {

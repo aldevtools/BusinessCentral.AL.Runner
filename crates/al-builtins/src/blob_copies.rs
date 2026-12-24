@@ -89,22 +89,23 @@ fn second_holder(b: &BlobRef, linked: bool) -> BlobRef {
 
 /// [`own_content`] for every Blob of `fields`, which a record variable just took over from another one as they are.
 pub fn own_contents(fields: &mut Fields) {
-    replace_blobs(fields, own_content);
-}
-
-/// [`proven_own_content`] for every Blob of `fields`.
-pub fn proven_own_contents(fields: &mut Fields) {
-    replace_blobs(fields, proven_own_content);
-}
-
-fn replace_blobs(fields: &mut Fields, copy: fn(&BlobRef) -> BlobRef) {
     // A shared buffer holds no Blob (`Fields`); walking it mutably would only copy it.
     if fields.is_shared() {
         return;
     }
     for v in fields {
         if let Value::Blob(b) = v {
-            *b = copy(b);
+            *b = own_content(b);
+        }
+    }
+}
+
+/// [`proven_own_content`] for the Blobs of `fields`, at the positions `blobs` of the table's Blob fields: a call hands records
+/// over all the time, and a table without a Blob pays nothing.
+pub fn proven_own_contents(fields: &mut Fields, blobs: impl IntoIterator<Item = usize>) {
+    for pos in blobs {
+        if let Some(Value::Blob(b)) = fields.get_mut(pos) {
+            *b = proven_own_content(b);
         }
     }
 }

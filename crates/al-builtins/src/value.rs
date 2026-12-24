@@ -1460,9 +1460,10 @@ impl RecordState {
     /// declared value that came with an unmeasured copy stays unpinned here too.
     ///
     /// Its Blobs have their own content (`blob_copies::proven_own_content`, which names the pins), whatever routine or object the parameter is of.
-    pub fn copy_as_new_variable(&self) -> RecordState {
+    /// `blobs`: the positions of the table's Blob fields.
+    pub fn copy_as_new_variable(&self, blobs: impl IntoIterator<Item = usize>) -> RecordState {
         let mut st = self.clone();
-        crate::blob_copies::proven_own_contents(&mut st.fields);
+        crate::blob_copies::proven_own_contents(&mut st.fields, blobs);
         st.crm_opened.into_new_record();
         st.security_filtering_clear();
         st.security_filtering_array = false;
@@ -1496,8 +1497,8 @@ impl RecordState {
 
     /// [`RecordState::copy_as_new_variable`] for a copy the corpus does not measure
     /// ([`RecordState::security_filtering_unmeasured_copy`]).
-    pub fn copy_as_unmeasured_variable(&self) -> RecordState {
-        let mut st = self.copy_as_new_variable();
+    pub fn copy_as_unmeasured_variable(&self, blobs: impl IntoIterator<Item = usize>) -> RecordState {
+        let mut st = self.copy_as_new_variable(blobs);
         st.security_filtering_unmeasured_copy(self);
         st
     }
