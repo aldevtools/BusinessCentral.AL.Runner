@@ -487,7 +487,7 @@ impl Session {
 
     /// The failed session's imports since its last Commit leave Tenant Media and their MediaSet, whatever the import
     /// method and whether the record they went into was written, never written or temporary (cells MS?? and MF??, PS??
-    /// and PF?? of BgSessionMedia.al, corpus PR MEDIAPR). Not in a cell: an import it committed, an import into a Media
+    /// and PF?? of BgSessionMedia.al, corpus PR 2734). Not in a cell: an import it committed, an import into a Media
     /// Resources row, and a set that changed by anything but the imports (`MediaSet.Insert`, `Remove`).
     fn bg_drop_uncommitted_media(&mut self, before: &std::collections::HashSet<[u8; 16]>) {
         let notes = &mut self.background_notes;
