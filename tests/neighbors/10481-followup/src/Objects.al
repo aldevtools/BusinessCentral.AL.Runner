@@ -2424,6 +2424,53 @@ page 79772 "NB FOA Key Count Host"
     end;
 }
 
+page 79773 "NB FOA Key Control"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+                field(LinesCtl; Rec.KeyLines) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No." + '=' + Format(Rec.KeyLines));
+    end;
+}
+
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -3035,6 +3082,20 @@ codeunit 79790 "NB FOA Tests"
         CountFirstRow();
         P.OpenView();
         CheckFirst('=><;', 'R1', P.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyCountControl_True_ServedKeepsCount()
+    var
+        P: TestPage "NB FOA Key Control";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.NoCtl.Value());
+        if StrPos(Log.Dump(), 'R:R1=0') <> 0 then
+            Error('log %1', Log.Dump());
         P.Close();
     end;
 }

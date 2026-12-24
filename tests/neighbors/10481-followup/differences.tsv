@@ -18,3 +18,4 @@ NB FOA Tests::FindSetPart_LaterPart_Served	ASSUMED onopenpage-first-row-find-for
 NB FOA Tests::SystemIdSecondAskFindLast_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2630)
 NB FOA Tests::SystemIdLonePartGet_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2630)
 NB FOA Tests::KeyCountPart_Plain_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2630)
+NB FOA Tests::KeyCountControl_True_ServedKeepsCount	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2630)

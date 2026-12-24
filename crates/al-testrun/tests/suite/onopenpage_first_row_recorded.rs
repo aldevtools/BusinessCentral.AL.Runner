@@ -285,6 +285,87 @@ codeunit 72907 "FR Tests"
         P.Close();
     end;
 }
+
+codeunit 72908 "FR Log"
+{
+    SingleInstance = true;
+    var
+        Entries: Text;
+
+    procedure Clear() begin Entries := ''; end;
+    procedure Add(Entry: Text) begin Entries += Entry + ';'; end;
+    procedure Dump(): Text begin exit(Entries); end;
+}
+
+page 72909 "FR Count Control"
+{
+    PageType = List;
+    SourceTable = "FR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(LinesCtl; Rec.Lines) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'R1';
+        Rec.Insert();
+        Rec."No." := 'R2';
+        Rec.Insert();
+        Rec.FindFirst();
+        Rec.CalcFields(Lines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(true);
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "FR Log";
+    begin
+        Log.Add(Rec."No." + '=' + Format(Rec.Lines));
+    end;
+}
+
+codeunit 72910 "FR Control Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ControlShowsTheCount()
+    var
+        Other: Record "FR Other";
+        Log: Codeunit "FR Log";
+        P: TestPage "FR Count Control";
+    begin
+        Other.DeleteAll();
+        Other."Row No." := 'R1';
+        Other."Line No." := 1;
+        Other.Insert();
+        Log.Clear();
+        P.OpenView();
+        P.Close();
+        if StrPos(Log.Dump(), 'R1=0') <> 0 then
+            Error('log %1', Log.Dump());
+    end;
+}
 "#;
 
 /// Whether each test of `SOURCE` passed, and recorded the first-row rule's and the other answers' assumption.
@@ -339,4 +420,10 @@ fn a_changed_count_records_what_measured_it() {
             (true, true, false),
         ]
     );
+}
+
+/// No cell of 2630 binds a control to the changed count, so the first row is read again there as on `=><`: with its value.
+#[test]
+fn a_count_a_control_shows_is_not_blanked_on_the_read_again() {
+    assert_eq!(recorded(&["ControlShowsTheCount"]), [(true, true, true)]);
 }

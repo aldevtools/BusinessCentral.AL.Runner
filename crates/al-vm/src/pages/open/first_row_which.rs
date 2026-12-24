@@ -28,7 +28,7 @@ pub(crate) struct FirstRowLanding {
     /// The answer that showed the row may have left Rec off the first row (`FindLast`, `Find('+')`, `Get`).
     pub(crate) off_first: bool,
     /// The count FlowField Rec held calculated or assigned as the page opened: the client's read of the first row again
-    /// shows it blank (corpus PR 2630 OpenFirstRowSecondAsk.al List_CalcKey_True_OneAskShowsFirstRow,
+    /// shows it blank (corpus PR 2630 OpenFirstRowSecondAsk.al:2110 List_CalcKey_True_OneAskShowsFirstRow, :2398
     /// List_SetAlt_FalseThenGetNone_AsksAgainShowsFirstRow; SystemId and the Date Filter stay).
     pub(crate) blank_on_read_again: Option<usize>,
 }
@@ -264,8 +264,9 @@ impl Session {
             return Ok(None);
         };
         // On a part, a changed field other than the count over the key is measured only for a body that can answer false to
-        // `=>` and move Rec off the first row then (2630 `Part_SysId_*`, `Part_SetAlt_*`, `Part_CalcAlt_*`,
-        // `Part_DateFilter_*`); a count over the key also for the other answers (`Part_CalcKey_*`).
+        // `=>` and move Rec off the first row then (2630 :2446-:2530 and :2578-:2614, `Part_SysId_*`, `Part_SetAlt_*`,
+        // `Part_CalcAlt_*`, `Part_DateFilter_*`); a count over the key also for the other answers (:2170-:2242,
+        // `Part_CalcKey_*`).
         if lone_part && matches!(held, Held::Field(_, kind) if kind != Changed::CountOverKey) && !second_moves {
             return Ok(None);
         }
@@ -284,10 +285,17 @@ impl Session {
             // Not pinned yet: corpus PRs 2249, 2505, 2567 and 2630 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
+        // No cell binds a control to the changed count: there the read-again shows what it shows on `=><`.
         let changed_count = match held {
             Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
             _ => None,
-        };
+        }
+        .filter(|&i| {
+            !page_of(&self.engine(), st)
+                .controls
+                .iter()
+                .any(|c| c.binding == al_ir::Binding::Field(i))
+        });
         Ok(Some(Forward::OnTheFirstRow {
             lands_last,
             second_moves,
@@ -569,18 +577,21 @@ impl Session {
         };
         drop((stored, buffer));
         Ok(match held {
-            Some(Held::Field(i, Changed::CountOverKey)) if self.count_is_assigned(rec, i)? => {
+            Some(Held::Field(i, Changed::CountOverKey)) if self.count_is_assigned(rec, i) => {
                 Some(Held::Field(i, Changed::AssignedCountOverKey))
             }
             other => other,
         })
     }
 
-    /// Whether the count Rec holds in `field` is not what a recount gives.
-    fn count_is_assigned(&mut self, rec: &Rec, field: usize) -> Result<bool, Signal> {
+    /// Whether the count Rec holds in `field` is not shown to be what a recount gives. It runs before the page is known to
+    /// be served, so a recount that fails raises nothing: the count then keeps to the assigned one's answers.
+    fn count_is_assigned(&mut self, rec: &Rec, field: usize) -> bool {
         let probe = crate::permissions::calc_probe(rec);
-        let counted = self.page_calc_value(&probe, field)?;
-        Ok(!Self::same_values(&[counted], &rec.borrow().fields[field..=field]))
+        let Ok(counted) = self.page_calc_value(&probe, field) else {
+            return true;
+        };
+        !Self::same_values(&[counted], &rec.borrow().fields[field..=field])
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
