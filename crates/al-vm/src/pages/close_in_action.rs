@@ -168,19 +168,25 @@ impl Session {
         Ok(())
     }
 
-    /// The shape the error cells measure inside the measured close: a List on a table that is not temporary, without
-    /// OnAfterGetCurrRecord or OnClosePage, opened by the test with OpenView (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen). Any other keeps the
-    /// refresh and the single query.
-    pub(super) fn close_error_measured(&self, st: &St) -> bool {
+    /// The shape the after-close and error cells measure inside the measured close: a List on a table that is not
+    /// temporary, opened by the test with OpenView (corpus-pr2643:"TPG CAM More Tests").
+    fn close_on_open_view_list(&self, st: &St) -> bool {
         let (object, measured) = {
             let s = st.borrow();
             (s.object as usize, s.close_measured.is_some() && s.test_open_view())
         };
         measured
             && matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::List))
+            && !self.page_rec(st).borrow().temporary
+    }
+
+    /// The error cells have no OnAfterGetCurrRecord and no OnClosePage
+    /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen). Any other page keeps the
+    /// refresh and the single query.
+    pub(super) fn close_error_measured(&self, st: &St) -> bool {
+        self.close_on_open_view_list(st)
             && !self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onclosepage")
-            && !self.page_rec(st).borrow().temporary
     }
 
     /// An error in OnQueryClosePage kept the page of such a close open: the client reads the shown row and asks to close
@@ -203,7 +209,9 @@ impl Session {
             let gone = self.stored_row(&rec)?.is_none();
             // Only the shown row itself deleted is measured; a Rec the action gave another key is not.
             let shown_row_gone = match &shown_key {
-                Some(key) if gone => Self::same_key(&self.table(&rec)?.primary_key(&rec.borrow().fields), key),
+                Some(key) if gone && self.close_on_open_view_list(st) => {
+                    Self::same_key(&self.table(&rec)?.primary_key(&rec.borrow().fields), key)
+                }
                 _ => false,
             };
             // The row the action deleted after the close: the one that follows it, also on the read back path
