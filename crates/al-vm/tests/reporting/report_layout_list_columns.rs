@@ -121,8 +121,8 @@ fn report_name_is_the_caption_of_a_report_that_declares_one() {
 fn the_columns_no_pin_covers_stay_refused() {
     let mut b = built();
     refused(call(&mut b, "Ml4"), "CaptionML");
-    // A report's own layout part reads Layout Status Approved: corpus:"LT RLE Layout List Tests"/
-    // ReportLayoutList_ReportLayoutParts_AllColumns (codeunit 97788, ReportExtLayoutListColumns.al:533).
+    // A report's own layout part reads Layout Status Approved (codeunit 97788):
+    // corpus:"LT RLE Layout List Tests"/ReportLayoutList_ReportLayoutParts_AllColumns
     assert_eq!(text(call(&mut b, "Part18")), "Approved");
     refused(call(&mut b, "CaptionedMl12"), "Report Name");
 }
