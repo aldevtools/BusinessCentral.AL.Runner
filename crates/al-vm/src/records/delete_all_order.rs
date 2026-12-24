@@ -48,9 +48,6 @@ impl Session {
     /// - a table of the normal type (no `TableType`, :28-111), on a record that never called `ChangeCompany` (the probe's
     ///   records call it nowhere; `ChangeCompany(CompanyName())` and `ChangeCompany('')` leave `company` empty).
     pub(super) fn scan_order_measured(&self, t: &TableDef, rec: &Rec) -> bool {
-        let table_of_an_app = self.engine.program.objects[t.object as usize]
-            .id
-            .is_some_and(|id| id < 2_000_000_000);
         let r = rec.borrow();
         let one_field_keys = r.adhoc.is_none() && t.keys.get(r.key).map(Vec::len) == Some(1) && t.keys[0].len() == 1;
         let direction =
@@ -60,12 +57,8 @@ impl Session {
             .iter()
             .flat_map(|n| self.ext_triggers(t, n))
             .all(|(e, _)| self.engine.program.objects[e].app == app);
-        let normal_table = matches!(
-            self.engine.object_facts[t.object as usize].table_type,
-            None | Some(al_ir::TableType::Normal)
-        );
         let own_company = r.company.is_none() && !r.change_company_called;
-        table_of_an_app && one_field_keys && direction && own_app_extensions && normal_table && own_company
+        self.normal_table_of_an_app(t) && one_field_keys && direction && own_app_extensions && own_company
     }
 
     /// `DeleteAll(run)` of `rec` on `t` with row code (delete events, the OnDatabaseDelete global trigger, or OnDelete with
@@ -126,7 +119,7 @@ impl Session {
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         self.row_code_unmeasured.borrow_mut().push(RunningRow::default());
-        let deleted = self.delete_row(t, row, run, delete_all, set_rule);
+        let deleted = self.delete_row(RecordOp::DeleteAll, t, row, run, delete_all, set_rule);
         let ran = self.row_code_unmeasured.borrow_mut().pop().unwrap_or_default();
         match deleted {
             Err(Signal::Error(_)) => return unsupported(UNMEASURED),

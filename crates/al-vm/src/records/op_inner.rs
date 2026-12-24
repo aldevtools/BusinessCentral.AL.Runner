@@ -142,6 +142,7 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
+        self.refuse_write_under_delete_mask(method, &t, rec, args)?;
         let done = self.record_op_checked(t, method, rec, args);
         if !temporary {
             self.note_company_open_read(method, args, &done);

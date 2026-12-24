@@ -26,6 +26,8 @@ table 50101 "DN Mask Row"
     var
         Mode: Codeunit "DN Mode";
     begin
+        if Mode.Get() = 'error in trigger' then
+            Error('stopped');
         Mode.Add('T' + Format(Id));
     end;
 }
@@ -105,6 +107,9 @@ codeunit 50107 "DN Subs"
     local procedure OnGetMask(TableId: Integer; var TableTriggerMask: Integer)
     begin
         case TableId of
+            Database::"API Webhook Subscription":
+                if Mode.Get() = 'platform' then
+                    TableTriggerMask := 4;
             Database::"DN Mask Row", Database::"DN Mask Alone Row", Database::"DN Mask Insert Row":
                 TableTriggerMask := 4;
             Database::"DN Mask 20 Row":
@@ -116,6 +121,8 @@ codeunit 50107 "DN Subs"
     local procedure OnGetSetup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
         if TableId in [Database::"DN Db Row", Database::"DN Mask Row", Database::"DN Mask Insert Row", Database::"DN Mask 20 Row"] then
+            OnDatabaseDelete := true;
+        if (TableId = Database::"API Webhook Subscription") and (Mode.Get() = 'platform') then
             OnDatabaseDelete := true;
         if TableId = Database::"DN Mask Insert Row" then
             OnDatabaseInsert := true;
@@ -135,6 +142,8 @@ codeunit 50107 "DN Subs"
         WebhookRef: RecordRef;
     begin
         case Mode.Get() of
+            'error':
+                Error('stopped');
             'webhook':
                 Mode.ReadWebhook();
             'filtered':

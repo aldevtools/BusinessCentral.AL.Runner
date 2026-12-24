@@ -203,7 +203,6 @@ impl Session {
             return Err(Signal::Error(Box::new(e)));
         }
         self.gate_truncate_try_function()?;
-        self.refuse_under_delete_mask(t, rec)?;
         // A subscriber that was not compiled is a subscriber to BC all the same.
         let undeclared_delete_subscriber = ["onbeforedeleteevent", "onafterdeleteevent"]
             .iter()

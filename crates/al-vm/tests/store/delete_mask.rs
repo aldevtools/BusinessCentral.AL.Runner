@@ -11,6 +11,11 @@ table 69800 "DM Row"
 {
     fields { field(1; Id; Integer) { } field(2; Info; Text[20]) { } }
     keys { key(PK; Id) { Clustered = true; } }
+    trigger OnInsert() begin Stop('insert'); end;
+    trigger OnModify() begin Stop('modify'); end;
+    trigger OnDelete() begin Stop('delete'); end;
+    trigger OnRename() begin Stop('rename'); end;
+    local procedure Stop(At: Text) var Ctl: Codeunit "DM Ctl"; begin if Ctl.Mode() = At then Error('stopped'); end;
 }
 table 69801 "DM Alone" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 69802 "DM Insert Too" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
@@ -42,17 +47,21 @@ codeunit 69807 "DM Subs"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetGlobalTableTriggerMask', '', false, false)]
     local procedure Mask(TableId: Integer; var TableTriggerMask: Integer)
+    var Ctl: Codeunit "DM Ctl";
     begin
         case TableId of
             Database::"DM Row", Database::"DM Alone", Database::"DM Insert Too": TableTriggerMask := 4;
+            Database::"API Webhook Subscription": if Ctl.Mode() = 'platform' then TableTriggerMask := 4;
             Database::"DM Mask 20": TableTriggerMask := 20;
         end;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var Ctl: Codeunit "DM Ctl";
     begin
         OnDatabaseDelete := TableId in [Database::"DM Row", Database::"DM Insert Too", Database::"DM Mask 20", Database::"DM No Mask"];
+        if (TableId = Database::"API Webhook Subscription") and (Ctl.Mode() = 'platform') then OnDatabaseDelete := true;
         OnDatabaseInsert := TableId = Database::"DM Insert Too";
     end;
 
@@ -64,6 +73,7 @@ codeunit 69807 "DM Subs"
     var Ctl: Codeunit "DM Ctl"; W: Record "API Webhook Subscription"; O: Record "DM Other"; RR: RecordRef;
     begin
         case Ctl.Mode() of
+            'database delete': Error('stopped');
             'webhook': Ctl.AskWebhook();
             'filtered': begin W.SetRange("Subscription Id", 'a'); if W.IsEmpty() then; end;
             'count': if W.Count() = 0 then;
@@ -109,6 +119,19 @@ codeunit 69808 C
     procedure ModifyAll() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.ModifyAll(Info, 'x'); end;
     procedure Rename() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); R.Rename(2); end;
     procedure RefDelete() var RR: RecordRef; begin Seed(Database::"DM Row", 1); RR.Open(Database::"DM Row"); RR.FindFirst(); RR.Delete(true); end;
+    procedure RefInsertKeepId() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; RR.Insert(false, true); end;
+    procedure Platform() var W: Record "API Webhook Subscription"; begin Ctl.SetMode('platform'); W.DeleteAll(true); end;
+    procedure MovedDelete() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.ChangeCompany(CompanyName()); R.Get(1); R.Delete(true); end;
+    procedure MovedDeleteAll() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.ChangeCompany(CompanyName()); R.DeleteAll(true); end;
+    procedure MovedDeleteAllAsksFirst() var R: Record "DM Row"; begin R.ChangeCompany(CompanyName()); R.DeleteAll(true); end;
+    procedure MovedRefInsert() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.ChangeCompany(CompanyName()); RR.Field(1).Value := 1; RR.Insert(false); end;
+    // An error of the row code before the refusal would hide it from asserterror.
+    procedure StoppedRefDelete() var RR: RecordRef; begin Seed(Database::"DM Row", 1); Ctl.SetMode('database delete'); RR.Open(Database::"DM Row"); RR.FindFirst(); asserterror RR.Delete(true); end;
+    procedure StoppedRefDeleteTrigger() var RR: RecordRef; begin Seed(Database::"DM Row", 1); Ctl.SetMode('delete'); RR.Open(Database::"DM Row"); RR.FindFirst(); asserterror RR.Delete(true); end;
+    procedure StoppedInsert() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('insert'); R.Id := 2; asserterror R.Insert(true); end;
+    procedure StoppedModify() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('modify'); R.Get(1); asserterror R.Modify(true); end;
+    procedure StoppedModifyAll() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('modify'); asserterror R.ModifyAll(Info, 'x', true); end;
+    procedure StoppedRename() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('rename'); R.Get(1); asserterror R.Rename(2); end;
     procedure Truncate() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Truncate(); end;
     procedure Alone() var R: Record "DM Alone"; begin R.DeleteAll(true); end;
     procedure InsertToo() var R: Record "DM Insert Too"; begin R.DeleteAll(true); end;
@@ -170,6 +193,18 @@ fn other_writes_and_setups_under_the_mask_4_are_refused() {
         "Truncate",
         "Alone",
         "InsertToo",
+        "RefInsertKeepId",
+        "Platform",
+        "MovedDelete",
+        "MovedDeleteAll",
+        "MovedDeleteAllAsksFirst",
+        "MovedRefInsert",
+        "StoppedRefDelete",
+        "StoppedRefDeleteTrigger",
+        "StoppedInsert",
+        "StoppedModify",
+        "StoppedModifyAll",
+        "StoppedRename",
     ];
     let wrong = not_refused(&writes, "Global Triggers: table trigger mask 4 for ");
     assert!(wrong.is_empty(), "{wrong:#?}");

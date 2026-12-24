@@ -1051,8 +1051,10 @@ impl Session {
     /// `Record.Delete(run)` of the row `rec` holds: Before event, OnDelete, the delete, After event.
     /// `delete_all`: when `rec` is a row of a `DeleteAll` statement of AL code (`delete_all.rs`), how it runs and its caller.
     /// `set_rule`: the rule of the `DeleteAll` statement for the items of the sets (`delete_all_media.rs`); none: this row's own.
+    /// `method`: `Delete`, or `DeleteAll` for one of its rows.
     fn delete_row(
         &mut self,
+        method: RecordOp,
         t: &TableDef,
         rec: &Rec,
         run: bool,
@@ -1148,7 +1150,7 @@ impl Session {
             self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
-        self.global_trigger(t, GlobalOp::Delete, rec, None)?;
+        self.global_delete_trigger(method, t, rec)?;
         self.before_row_write(t, rec, Some((&entry.0, entry.1.as_ref(), entry.2)))?;
         let user_row = self.is_user_row(t, rec.borrow().temporary);
         if user_row {

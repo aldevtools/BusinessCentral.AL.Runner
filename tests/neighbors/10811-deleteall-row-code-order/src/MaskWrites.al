@@ -108,4 +108,68 @@ codeunit 50112 "DN Mask Writes"
     begin
         Row.DeleteAll(true);
     end;
+
+    [Test]
+    procedure Mask4_RecordRefInsertKeepsSystemId()
+    var
+        RecRef: RecordRef;
+    begin
+        RecRef.Open(Database::"DN Mask Row");
+        RecRef.Field(1).Value := 1;
+        RecRef.Insert(false, true);
+    end;
+
+    // A refused write runs none of its row code, so an asserterror cannot take that code's error for the write's own.
+    [Test]
+    procedure Mask4_RecordRefDelete_SubscriberRaises()
+    begin
+        RefDeleteRaising('error');
+    end;
+
+    [Test]
+    procedure Mask4_RecordRefDelete_OnDeleteRaises()
+    begin
+        RefDeleteRaising('error in trigger');
+    end;
+
+    [Test]
+    procedure Mask4_ChangeCompany_Delete()
+    var
+        Row: Record "DN Mask Row";
+    begin
+        Lib.Seed(Database::"DN Mask Row", 1);
+        Row.ChangeCompany(CompanyName());
+        Row.Get(1);
+        Row.Delete(true);
+    end;
+
+    [Test]
+    procedure Mask4_ChangeCompany_DeleteAll()
+    var
+        Row: Record "DN Mask Row";
+    begin
+        Lib.Seed(Database::"DN Mask Row", 2);
+        Row.ChangeCompany(CompanyName());
+        Row.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure Mask4_PlatformTable()
+    var
+        Webhook: Record "API Webhook Subscription";
+    begin
+        Mode.Set('platform');
+        Webhook.DeleteAll(true);
+    end;
+
+    local procedure RefDeleteRaising(NewMode: Text)
+    var
+        RecRef: RecordRef;
+    begin
+        Lib.Seed(Database::"DN Mask Row", 1);
+        Mode.Set(NewMode);
+        RecRef.Open(Database::"DN Mask Row");
+        RecRef.FindFirst();
+        asserterror RecRef.Delete(true);
+    end;
 }
