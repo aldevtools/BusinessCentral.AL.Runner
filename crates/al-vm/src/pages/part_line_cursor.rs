@@ -71,9 +71,10 @@ pub(super) struct KeyLinkedPart {
 }
 
 impl KeyLinkedPart {
-    /// The part stands on no line, and New() is denied there (rule points 2 and 3).
-    fn without_line(&self) -> bool {
-        self.header == Header::TypedTaken || (self.header == Header::Absent && self.open == HostOpen::View)
+    /// Part `st` stands on no line, and New() is denied there (rule points 2 and 3): under a taken key, and under OpenView when it
+    /// shows no stored line, with or without a stored header.
+    fn without_line(&self, st: &St) -> bool {
+        self.header == Header::TypedTaken || (self.open == HostOpen::View && st.borrow().cursor == Cursor::None)
     }
 }
 
@@ -203,30 +204,33 @@ impl Session {
         Ok((one, lines))
     }
 
-    /// Whether the host of part `st` stands on no stored record: the cheap question before `key_linked_part`.
-    fn host_without_record(st: &St) -> bool {
+    /// Whether the host of part `st` stands on no stored record, or the part on no line: the cheap question before
+    /// `key_linked_part`.
+    fn may_lack_line(st: &St) -> bool {
         let (host, idx) = Self::tree_root(st);
         let h = host.borrow();
-        idx.is_some() && (h.draft || h.cursor == Cursor::None)
+        idx.is_some() && (h.draft || h.cursor == Cursor::None || st.borrow().cursor == Cursor::None)
     }
 
-    /// The first step on the part of a header whose key the test typed under OpenNew stores the header (rule point 1). New() and
-    /// a write store it on their own path (`save_unsaved_host_first`); here a move or the read of a part field
-    /// (`field_read`) does. Previous as the first step was not measured. One header without lines is what
-    /// corpus:"EBN Enum Blank OpenNew Tests" pins, whatever the store holds beyond that is the assumption's.
-    pub(super) fn store_typed_header(&mut self, st: &St, m: PageMethod, field_read: bool) -> Result<(), Signal> {
-        let step = field_read || matches!(m, PageMethod::First | PageMethod::Last | PageMethod::Next);
-        if !step || !Self::host_without_record(st) {
+    /// The first step on the part of a header whose key the test typed under OpenNew stores the header (rule point 1): a move, New(),
+    /// a write, or the read of a part field. New() and a write store it on their own path (`save_unsaved_host_first`), but not
+    /// beside a stored header with the blank key a new header starts with (`draft_stored`). Previous as the first step was
+    /// not measured. One header without lines is what corpus:"EBN Enum Blank OpenNew Tests" pins, whatever the store holds beyond that is
+    /// the assumption's.
+    pub(super) fn store_typed_header(&mut self, st: &St, m: PageMethod) -> Result<(), Signal> {
+        use PageMethod::{First, Last, New, Next, SetValue, Value as ReadOrWrite};
+        if !matches!(m, First | Last | Next | New | SetValue | ReadOrWrite) || !Self::may_lack_line(st) {
             return Ok(());
         }
         let Some(part) = self.key_linked_part(st)? else {
             return Ok(());
         };
-        if part.header != Header::TypedFree {
+        let stores_itself = matches!(m, New | SetValue) && !part.host.borrow().draft_stored;
+        if part.header != Header::TypedFree || stores_itself {
             return Ok(());
         }
         let used = self.ret_used;
-        let saved = self.save_unsaved_host_first(st);
+        let saved = self.save_row(&part.host);
         self.ret_used = used;
         saved?;
         if self.header_and_lines(st, &part)? != (true, 0) {
@@ -243,13 +247,13 @@ impl Session {
             how,
             PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
         );
-        if !moves || st.borrow().dirty || !Self::host_without_record(st) {
+        if !moves || st.borrow().dirty || !Self::may_lack_line(st) {
             return Ok(None);
         }
         let Some(part) = self.key_linked_part(st)? else {
             return Ok(None);
         };
-        let hides = part.without_line() || (part.header == Header::Absent && how != PageMethod::Next);
+        let hides = part.without_line(st) || (part.header == Header::Absent && how != PageMethod::Next);
         if !hides || self.header_and_lines(st, &part)?.1 == 0 {
             return Ok(None);
         }
@@ -261,13 +265,13 @@ impl Session {
     /// (rule point 2).
     pub(super) fn new_denied_by_header(&mut self, st: &St) -> Result<(), Signal> {
         let (host, idx) = Self::tree_root(st);
-        if idx.is_none() || !(host.borrow().test_open_view() || Self::host_without_record(st)) {
+        if idx.is_none() || !(host.borrow().test_open_view() || Self::may_lack_line(st)) {
             return Ok(());
         }
         let Some(part) = self.key_linked_part(st)? else {
             return Ok(());
         };
-        if part.open != HostOpen::View && !part.without_line() {
+        if part.open != HostOpen::View && !part.without_line(st) {
             return Ok(());
         }
         assume(Assumption::BlankEnumNewLineEmptyValues);
@@ -277,13 +281,13 @@ impl Session {
     /// A write (`write`) or a read of a control's value on a part that stands on no line (rule point 3). `None`: the part stands
     /// on a line, or is no part of the shape.
     pub(super) fn control_without_line(&mut self, st: &St, write: bool) -> Result<Option<Value>, Signal> {
-        if !Self::host_without_record(st) {
+        if !Self::may_lack_line(st) {
             return Ok(None);
         }
         let Some(part) = self.key_linked_part(st)? else {
             return Ok(None);
         };
-        if !part.without_line() {
+        if !part.without_line(st) {
             return Ok(None);
         }
         assume(Assumption::BlankEnumNewLineEmptyValues);
