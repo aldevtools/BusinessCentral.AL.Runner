@@ -126,7 +126,11 @@ impl Session {
     pub(in crate::pages) fn blank_field_editable(&self, st: &St, idx: usize) -> Option<bool> {
         let no_row = st.borrow().no_row();
         let on_field = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Field(_));
-        (no_row != NoRow::Off && on_field && !(no_row == NoRow::Blank && self.is_list(st))).then_some(false)
+        let blank = no_row != NoRow::Off && on_field && !(no_row == NoRow::Blank && self.is_list(st));
+        if blank && self.is_source_dialog(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDialogFirstRow);
+        }
+        blank.then_some(false)
     }
 
     /// A call of the test on a page whose OnNewRecord error was held (`NoRow::Held`); `call` is the test's call

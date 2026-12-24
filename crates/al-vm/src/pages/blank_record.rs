@@ -127,13 +127,13 @@ impl Session {
         let runs = served.unwrap_or(main);
         // BC's count differs from main's and a body would run: a flagged pass, also when BC runs none (a page not editable).
         let differs = served.is_some_and(|bc| bc != main);
-        if f.kind == Kind::Dialog {
-            // Its fields read No on the blank record, whatever the landing runs (assumption open-new-dialog-first-row).
-            if differs {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenNewDialogFirstRow);
-            }
-        } else if differs && self.landing_dispatches_a_body(st) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlankRecordLanding);
+        // A dialog's parts read the blank host, and its fields read No (marked where read: `blank_field_editable`).
+        let dialog = f.kind == Kind::Dialog;
+        if differs && (self.landing_dispatches_a_body(st) || dialog && self.has_part(st)) {
+            al_builtins::assumptions::assume(match dialog {
+                true => al_builtins::assumptions::Assumption::OpenNewDialogFirstRow,
+                false => al_builtins::assumptions::Assumption::BlankRecordLanding,
+            });
         }
         if runs == 0 {
             return Ok(served.is_some());
@@ -355,5 +355,10 @@ impl Session {
             .any(|t| page.triggers.iter().any(|(n, _)| n == t) || page.ext_triggers.iter().any(|(n, ..)| n == t))
             || engine.events.is_subscribed(object, "onnewrecordevent")
             || engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    fn has_part(&self, st: &St) -> bool {
+        let engine = self.engine();
+        page_of(&engine, st).controls.iter().any(|c| c.part_page.is_some())
     }
 }
