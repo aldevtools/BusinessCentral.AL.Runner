@@ -2,6 +2,7 @@
 //! rows an open page has and in what order. It writes the page's user filter, filter group 0
 //! (corpus:"Test TestFilter", corpus:"Test TestFilter Filter Groups").
 
+use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
 use super::*;
 use al_builtins::describe::Describe;
@@ -204,6 +205,15 @@ impl Session {
                 // filter on the field as it was (corpus:"TP TmpFilter Tests"/TempList_Fill_FieldWithoutControl_BooleanTexts, corpus:"TP TmpFilter Tests"/TempList_FillOne_FirstThenTwoFiltersThenFirst; corpus PR 1392
                 // corpus:"WEQ Tests"/TempWorksheet_BareFilterThenEqFilter). Where the page stands right after it is not measured (each measured case moves with
                 // First() next); the page reads its view again, as after the empty text.
+                // On an Enum field of a page the test opened, each atom of the text is its own (`filter_enum_text.rs`).
+                let text = match self.enum_text_rule(st, &rec, &table, pos, &text) {
+                    EnumText::Unchanged => text,
+                    EnumText::Replace(kept) => kept.into(),
+                    EnumText::Dropped => {
+                        self.filter_changed(st, true)?;
+                        return Ok(Value::Null);
+                    }
+                };
                 if self.eq_text_sets_no_filter(st, &rec, &table, pos, &text)? {
                     self.filter_changed(st, true)?;
                     return Ok(Value::Null);
