@@ -1,7 +1,7 @@
 //! Where the caption page code put in force with `CurrPage.Caption := x` was set (`CaptionSet`, field
 //! `PageState::caption_set`): in the page's own OnOpenPage, or anywhere else. Written only through `PageState::assign_caption`
 //! (the assignment in `pageops.rs`), `PageState::caption_at_open` (`open/page_open.rs`) and `on_open_page`; read by
-//! `pages/part_caption.rs`, where only a caption set in the part's OnOpenPage is measured.
+//! `pages/part_caption.rs` and `pages/listpart_own_caption.rs`, where only a caption set in the page's OnOpenPage is measured.
 
 /// Where the caption in force (`PageState::caption`) was set.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

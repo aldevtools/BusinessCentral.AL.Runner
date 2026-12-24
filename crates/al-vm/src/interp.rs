@@ -126,7 +126,13 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = false;
         }
-        let ret = ret?;
+        let ret = match ret {
+            Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
+                self.builtin_write_back(id, class, None, args, &mut values, drain_pending, f)?;
+                return Err(e);
+            }
+            r => r?,
+        };
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
@@ -892,6 +898,7 @@ impl Session {
                 Value::TestPage(st) => {
                     let st = crate::pages::into_st(st);
                     let i = self.construct_page(&st)?;
+                    self.note_cleared_call(&st, object, routine);
                     self.note_outside_page_call(&st, &f.instance);
                     lagged = self.enter_server_row(&st);
                     // A procedure a page extension declares runs on the extension's instance.
@@ -1925,6 +1932,14 @@ impl Session {
                 "storing the formatted value in a record field",
             ));
         }
+        if let Value::PlaceholderSize(n) = v
+            && n.computed
+        {
+            return Err(al_builtins::placeholder_output::size_refusal(
+                &n.mark,
+                "storing in a record field a number computed",
+            ));
+        }
         if al_builtins::placeholder_output::is_size_text(v) {
             return Err(al_builtins::placeholder_output::size_text_refusal(
                 "storing in a record field",
@@ -2057,6 +2072,7 @@ impl Session {
                                             written: b.written,
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
+                                            saved_output: b.saved_output.clone(),
                                             call_stack_text: b.call_stack_text,
                                             inserted: b.inserted,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
@@ -2132,7 +2148,7 @@ impl Session {
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         let v = match &v {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_by_value_unmeasured(rc);
+                let copy = self.record_into_variant(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);

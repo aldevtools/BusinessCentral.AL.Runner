@@ -1,0 +1,19 @@
+# key	entry
+NB Unopened Measured::Fresh_RowMembers	PINNED corpus:"LT RUO Not Open Tests"/State_Fresh
+NB Unopened Measured::OpenZero_RowMembers	PINNED corpus:"LT RUO Not Open Tests"/State_OpenZero
+NB Unopened Measured::BlankGet_RowMembers	PINNED corpus:"LT RUO Not Open Tests"/State_GetEmpty
+NB Unopened Measured::MissedGet_RowMembers	PINNED corpus:"LT RUO Not Open Tests"/State_GetMissing
+NB Unopened Measured::Closed_RowMembers	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::FailedOpen_AfterMembers	ASSUMED missing-object-emit-version-from-artifact (the text of the failed Open); the members: corpus:"LT UH RecordRef After Calls"/AfterFailedOpen_Members
+NB Unopened Measured::MissedGet_AfterMembers	PINNED corpus:"LT UH RecordRef After Calls"/AfterMissedGet_Members
+NB Unopened Measured::Closed_KeyIndex	PINNED corpus:"LT RUO Closed KeyIndex Tests"/RecordRef_KeyIndex_AfterClose_AssertError_NotOpen
+NB Unopened Measured::ClosedNew_KeyIndex	PINNED corpus:"LT RUO Closed KeyIndex Tests"/RecordRef_KeyIndex_CloseNeverOpened_AssertError_NotOpen
+NB Unopened Measured::ClosedNewOpenZero_KeyIndex	PINNED corpus:"LT RUO Closed KeyIndex Tests"/RecordRef_KeyIndex_CloseNeverOpened_OpenZero_AssertError_NotOpen
+NB Unopened Measured::Closed_InATryFunctionWhoseResultIsUsed	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InAVarParameter	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InAByValueParameter	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InTheCallee	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InAnArrayElement	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InAGlobal	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_InASubscriber	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
+NB Unopened Measured::Closed_AfterAFoundRow	PINNED corpus:"LT RUO Not Open Tests"/State_Closed
