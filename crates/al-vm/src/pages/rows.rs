@@ -1302,11 +1302,14 @@ impl Session {
             }
             (left, _) => left?,
         };
-        if saves_row {
-            self.caption_expressions_after_save(st, how == PageMethod::Next)?;
-        }
-        if let Left::Stay = left {
+        let Left::Go(dropped) = left else {
+            if saves_row {
+                self.caption_expressions_after_save(st, how == PageMethod::Next)?;
+            }
             return Ok(Value::Boolean(false));
+        };
+        if saves_row && dropped.is_none() {
+            self.caption_expressions_after_save(st, how == PageMethod::Next)?;
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1353,7 +1356,11 @@ impl Session {
             self.mark_closed(st);
             return Err(raised?);
         }
-        self.torn_down_on_error(st, r).map(Value::Boolean)
+        let moved = self.torn_down_on_error(st, r)?;
+        if let (Some(edit), false) = (dropped, moved) {
+            self.keep_dropped_edit(st, edit);
+        }
+        Ok(Value::Boolean(moved))
     }
 
     /// An AL error of OnNextRecord on `Next()` of a card opened for editing: "Page <caption> has to close.", the caption with
@@ -2101,7 +2108,7 @@ impl Session {
             }
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
-        self.save_row(st)?;
+        self.save_left_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
         let rec = self.page_rec(st);

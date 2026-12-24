@@ -31,8 +31,9 @@ const NOT_OPEN: &str = "The TestPage is not open.";
 /// corpus testpage/lifecycle/TestPageClosingActions.al:339
 const ALREADY_OPEN: &str = "The TestPage is already open.";
 
+/// What the save of the row a step leaves says: the step goes on, with the edit a ConfirmationDialog dropped, or stays.
 enum Left {
-    Go,
+    Go(Option<dialog_step::DroppedEdit>),
     Stay,
 }
 
@@ -248,6 +249,7 @@ mod grow_block;
 mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
+mod dialog_step;
 mod overlong_entry;
 mod param_read;
 mod part_tree_typed;

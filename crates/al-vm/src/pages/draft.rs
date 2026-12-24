@@ -103,7 +103,7 @@ impl Session {
         }
         match left? {
             Left::Stay => Ok(Value::Null),
-            Left::Go => {
+            Left::Go(_) => {
                 let writes = self.write_mark();
                 let (r, origin) = self.traced(st, |s| s.start_draft(st, true));
                 match (r, origin.as_deref()) {
@@ -375,7 +375,7 @@ impl Session {
     /// and First() move on and the insert fails again at Close()
     /// (corpus:"IPF Tests").
     pub(super) fn leave_row(&mut self, st: &St, how: PageMethod) -> Result<Left, Signal> {
-        let r = self.save_row(st);
+        let r = self.save_left_row(st);
         match r {
             Err(Signal::Error(e)) if st.borrow().draft && st.borrow().dirty => match how {
                 PageMethod::New | PageMethod::Next | PageMethod::Last => {
@@ -394,12 +394,12 @@ impl Session {
                     s.pending = Some(fields.into_vec());
                     s.draft = false;
                     s.dirty = false;
-                    Ok(Left::Go)
+                    Ok(Left::Go(None))
                 }
                 _ => Err(Signal::Error(e)),
             },
             Err(e) => Err(e),
-            Ok(()) => Ok(Left::Go),
+            Ok(dropped) => Ok(Left::Go(dropped)),
         }
     }
 

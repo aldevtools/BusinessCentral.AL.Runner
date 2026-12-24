@@ -618,9 +618,7 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
-        // The errors about an entry longer than its field: a row that is not stored yet has nothing to refresh
-        // (corpus-pr2633:"LT OVH Row Tests"/A_Delay_ValidLong_Trig, corpus-pr2633:"LT OVH Shape Tests"/E_NumKey_New_Letters).
-        let held_suffix = if st.borrow().draft { "" } else { suffix };
+        let held_suffix = if self.held_error_without_hint(st) { "" } else { suffix };
         let refuse_held = |msg: String| -> Signal {
             super::validation_text::validation_signal(&engine, st, idx, msg, held_suffix, "TestValidation", frame)
         };

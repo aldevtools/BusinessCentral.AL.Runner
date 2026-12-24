@@ -203,10 +203,6 @@ impl Session {
         held.into_iter().any(|i| Some(i) != idx && self.key_field_control(st, i))
     }
 
-    fn is_confirmation_dialog(&self, st: &St) -> bool {
-        self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "confirmationdialog"
-    }
-
     /// Closes ConfirmationDialog `st`, whose entry its close raises (corpus-pr2633:"LT OVH Shape Tests"/E_Conf_Close).
     fn closed_with_entry(&mut self, st: &St, message: &str) -> Signal {
         self.mark_closed(st);
@@ -245,6 +241,13 @@ impl Session {
             assume(Assumption::OverlongEntryHeldForSave);
             st.borrow_mut().result = Some("None".into());
         }
+    }
+
+    /// Whether the errors about an entry longer than its field leave out the hint to refresh the page: on a row that is not stored
+    /// yet (corpus-pr2633:"LT OVH Row Tests"/A_Delay_ValidLong_Trig, corpus-pr2633:"LT OVH Shape Tests"/E_NumKey_New_Letters) and
+    /// on a ConfirmationDialog that holds one (K_Trig).
+    pub(super) fn held_error_without_hint(&self, st: &St) -> bool {
+        st.borrow().draft || (Self::holds_unsaved(st) && self.is_confirmation_dialog(st))
     }
 
     /// Whether page `st` holds an entry its next save fails with.
@@ -328,14 +331,14 @@ impl Session {
         }
         let answer = self.failed_page_answer(st, name)?;
         if failed.is_none() && self.is_confirmation_dialog(st) {
-            if name != PageMethod::Next {
-                return Some(unsupported(format!(
-                    "{name} on a ConfirmationDialog that holds an entry longer than its field (not pinned)"
-                )));
+            if name == PageMethod::New {
+                // New() raises the entry and closes the dialog (K_New).
+                assume(Assumption::OverlongEntryHeldForSave);
+                let message = st.borrow().held_entries.unsaved()?;
+                self.mark_closed(st);
+                return Some(Err(error_code(message, "StringLengthExceeded")));
             }
-            // The dialog saves nothing: it moves and the entry is gone (E_Conf_Next).
-            assume(Assumption::OverlongEntryHeldForSave);
-            st.borrow_mut().held_entries = HeldEntries::default();
+            // Every other step goes on and drops the entry with the edit (`save_left_row`).
             return None;
         }
         Some(self.fail_at_step(st).map(|()| answer))
@@ -402,6 +405,7 @@ impl Session {
                 }
                 self.fail_tree_of_part(st).err().map(Err)
             }
+            PageMethod::SetFilter if unsaved && self.is_confirmation_dialog(st) => None,
             PageMethod::SetFilter | PageMethod::SetCurrentKey if unsaved || failed.is_some() => nothing(self),
             PageMethod::Ascending if args > 0 && (unsaved || failed.is_some()) => nothing(self),
             PageMethod::Lookup | PageMethod::DrillDown | PageMethod::AssistEdit => match failed {
@@ -532,6 +536,12 @@ impl Session {
     ) -> Option<Result<Value, Signal>> {
         let validated = self.entry_is_validated(st, idx);
         if validated {
+            // A ConfirmationDialog raises the entry each time and goes on holding it (K_Trig, K_TrigTrig).
+            let held = st.borrow().held_entries.unsaved();
+            if let Some(message) = held.filter(|_| self.is_confirmation_dialog(st)) {
+                assume(Assumption::OverlongEntryHeldForSave);
+                return Some(Err(refuse_held(message)));
+            }
             let mut s = st.borrow_mut();
             if let Some(message) = s.held_entries.first_message().map(str::to_string) {
                 assume(Assumption::OverlongEntryHeldForSave);
