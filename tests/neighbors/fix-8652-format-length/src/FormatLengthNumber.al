@@ -105,4 +105,89 @@ codeunit 78650 "Neighbors FmtLen Number Tests"
         I := 1234567;
         Expect('123', Format(I, 3, '<Standard Format,2>'));
     end;
+
+    [Test]
+    procedure Decimal_CommaPoint_CutsToLength()
+    var
+        D: Decimal;
+    begin
+        D := 1234.5;
+        Expect('123', Format(D, 3, '<Sign><Integer><Decimals><Comma,.>'));
+    end;
+
+    [Test]
+    procedure Decimal_CommaComma_CutsToLength()
+    var
+        D: Decimal;
+    begin
+        D := 1234.5;
+        Expect('123', Format(D, 3, '<Sign><Integer><Decimals><Comma,,>'));
+    end;
+
+    [Test]
+    procedure Integer_Separator1000_FitsLength()
+    var
+        I: Integer;
+    begin
+        I := 1234567;
+        Expect('1.234', Format(I, 5, '<Integer><1000Character,.>'));
+        Expect('   1.234.567', Format(I, 12, '<Integer><1000Character,.>'));
+    end;
+
+    [Test]
+    procedure Integer_LoneStandardFormat_Cuts()
+    var
+        I: Integer;
+    begin
+        I := 333;
+        Expect('33', Format(I, 2, '<Standard Format,0>'));
+    end;
+
+    [Test]
+    procedure Decimal_LoneStandardFormat_Cuts()
+    var
+        D: Decimal;
+    begin
+        D := 1234.5;
+        Expect('1234', Format(D, 4, '<Standard Format,1>'));
+    end;
+
+    [Test]
+    procedure BigInteger_RegionDeDE_Fitted()
+    var
+        Rep: Report "Neighbors FmtLen Region";
+    begin
+        Rep.SetRegion('de-DE');
+        Rep.RunModal();
+        Expect('1.234', Rep.Got());
+    end;
+}
+
+report 78651 "Neighbors FmtLen Region"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    var
+        B: BigInteger;
+    begin
+        CurrReport.FormatRegion := Region;
+        B := 1234567;
+        Result := Format(B, 5, '<Integer Thousand>');
+    end;
+
+    var
+        Region: Text;
+        Result: Text;
+
+    procedure SetRegion(NewRegion: Text)
+    begin
+        Region := NewRegion;
+    end;
+
+    procedure Got(): Text
+    begin
+        exit(Result);
+    end;
 }
