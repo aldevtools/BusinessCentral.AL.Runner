@@ -246,7 +246,8 @@ impl Session {
     /// Part `child` reads its rows from the row its Rec stands on: OnFindRecord(`which`), the row found and the rows after it,
     /// the row found again, the rows before it (and the row found once more), OnFindRecord(`=`), the row found, then
     /// OnAfterGetCurrRecord; one load down and one load up (Full_25RowsHidden_V, _L_V). Nothing found: the part shows no row,
-    /// and OnAfterGetCurrRecord runs on the blank one, twice in a host that runs modal.
+    /// and OnAfterGetCurrRecord runs on the blank one, twice in a host that runs modal; an editable part starts its new line as
+    /// at the open (Editable_0RowsHidden_V, Editable_1RowsShown_X).
     pub(super) fn read_part_from_its_row(&mut self, child: &St, which: &str) -> Result<(), Signal> {
         {
             let mut c = child.borrow_mut();
@@ -257,12 +258,19 @@ impl Session {
             c.stale = false;
         }
         let rec = self.page_rec(child);
-        // A view with no row from the standing one on is asked a second time (Full_1RowsShown_X).
-        let found = self.nav_find(child, which)? || (which == "=>" && self.nav_find(child, "=><")?);
+        let mut found = self.nav_find(child, which)?;
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        if !found && which == "=>" {
+            // A view with no row from the standing one on is asked a second time, on a blank record (Full_1RowsShown_X).
+            rec.borrow_mut().fields = blank.clone();
+            found = self.nav_find(child, "=><")?;
+        }
         if !found {
-            let blank = self.initial_fields(rec.borrow().table as usize);
             rec.borrow_mut().fields = blank;
             child.borrow_mut().cursor = Cursor::None;
+            if child.borrow().new_line {
+                return self.land_on_part_open_line_runs(child, 3);
+            }
             let modal = Self::tree_root(child).0.borrow().modal;
             for _ in 0..if modal { 2 } else { 1 } {
                 self.part_current_record_triggers(child)?;

@@ -679,7 +679,7 @@ impl Session {
         };
         let part_ok = {
             let c = part.borrow();
-            c.open && !c.draft && !c.dirty && c.parts.is_empty()
+            c.open && !c.draft && !c.dirty && c.parts.is_empty() && !(c.new_line && host.borrow().modal)
         };
         let link = page_of(&engine, host).controls[control].part_link.as_ref();
         Ok(host_ok
