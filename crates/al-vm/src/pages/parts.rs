@@ -535,7 +535,7 @@ impl Session {
         // The call says whose parts read: the session's `host_move_running` also holds while a page opened inside the move
         // reads its own.
         // A filter that leaves the host without a row is no such move: the part runs its OnAfterGetCurrRecord there
-        // (corpus PR 2698 "LT SLH Tests", the FilterNone cells).
+        // (corpus PR 2698 "LT SLH Matrix Tests", the FilterNone cells).
         let host_moves = st.borrow().cursor == Cursor::Row
             && (matches!(how, Sync::HostRows | Sync::GoToKeyMoved) || (how == Sync::Stayed && !document_host));
         if host_moves {
