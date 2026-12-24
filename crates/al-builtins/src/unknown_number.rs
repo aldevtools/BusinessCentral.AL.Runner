@@ -131,14 +131,15 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
     }
 }
 
-/// `v` held in a slot of type `t`: a number type keeps it with the slot's type, a Variant as it is (`Value::is_kind` answers the
-/// type); any other type would read it.
+/// `v` held in a slot of type `t`: a number type keeps it with the slot's type. A Variant keeps the size itself (`Value::is_kind`
+/// answers its type) and no computed number; any other type would read it.
 pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     let Value::PlaceholderSize(n) = &v else {
         return Ok(v);
     };
     match t {
-        RtType::Variant => return Ok(v),
+        RtType::Variant if !n.computed => return Ok(v),
+        RtType::Variant => return Err(size_refusal(&n.mark, "storing in a Variant a number computed from")),
         RtType::Integer | RtType::BigInteger | RtType::Decimal => {}
         _ => return Err(size_refusal(&n.mark, "a conversion to another type")),
     }

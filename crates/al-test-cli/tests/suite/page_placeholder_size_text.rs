@@ -282,6 +282,23 @@ codeunit 50976 "PSA Served"
     end;
 
     [Test]
+    procedure OneArmAndSafeDivisors()
+    var A: Text; N: Integer; D: Decimal; I: Integer;
+    begin
+        I := S.Size();
+        if S.Size() > 1000 then A := 'x';
+        case S.Size() of
+            1: N := 7 div 1;
+            2: N := 7 div -2;
+        end;
+        if S.Size() > 1000 then D := I / 1 else D := I / -2;
+        if N < 0 then N := 0;
+        N := Round(S.Size() / 1024, 1);
+        N := Abs(Round(S.Size() / 1024, 10, '<'));
+        N := I div 2;
+    end;
+
+    [Test]
     procedure TextsMade()
     var A: Text; B: Text;
     begin
@@ -334,6 +351,16 @@ page 50980 "PSA Captioned"
     end;
 }
 
+codeunit 50981 "PSA Single"
+{
+    SingleInstance = true;
+    var Held: Integer;
+    procedure Run(Bytes: Integer)
+    begin
+        if Bytes > 1000 then Held := 1 else Held := 2;
+    end;
+}
+
 codeunit 50977 "PSA Refused"
 {
     Subtype = Test;
@@ -383,6 +410,29 @@ codeunit 50977 "PSA Refused"
     [Test] procedure DifferenceAgainstZero() begin if S.Size() - 1 = 0 then Error('one byte'); end;
     [Test] procedure RoundToZero() begin if Round(S.Size() / 1024, 1) = 0 then Error('zero'); end;
     [Test] procedure RoundPrecisionUnknown() var D: Decimal; begin D := Round(10, S.Size()); end;
+
+    [Test] procedure BranchMessages() begin if S.Size() > 1000 then Message('large'); end;
+    [Test] procedure TernaryOnTheSize() var A: Text; begin A := S.Size() > 1000 ? 'x' : 'y'; end;
+    [Test] procedure BranchSingleInstanceGlobal() var Single: Codeunit "PSA Single"; begin Single.Run(S.Size()); end;
+    [Test] procedure ElseCouldOverflow() var N: Integer; M: Integer; begin N := 2147483647; if S.Size() > 1000 then M := 1 else M := N + 1; end;
+    [Test] procedure ElseCouldDivideByZero() var N: Decimal; Z: Decimal; begin if S.Size() > 1000 then N := 1 else N := 1 / Z; end;
+    [Test] procedure BranchDividesByZeroConstant() var N: Integer; begin if S.Size() > 1000 then N := 1 div 0; end;
+    [Test] procedure BranchDividesByMinusOne() var N: Integer; M: Integer; begin M := 5; if S.Size() > 1000 then N := M div -1; end;
+    [Test] procedure BranchTakesModOfMinusOne() var N: Integer; M: Integer; begin M := 5; if S.Size() > 1000 then N := M mod -1; end;
+    [Test] procedure BranchDividesByVariable() var N: Decimal; D: Decimal; begin D := 2; if S.Size() > 1000 then N := 10 / D; end;
+    [Test] procedure BranchRoundsByVariable() var N: Decimal; P: Decimal; begin P := 1; if S.Size() > 1000 then N := Round(2.5, P); end;
+    [Test] procedure BranchRaisesPower() var N: Decimal; K: Integer; begin K := 2; if S.Size() > 1000 then N := Power(2, K); end;
+    [Test] procedure BranchHasTernary() var A: Text; F: Boolean; begin if S.Size() > 1000 then A := F ? 'x' : 'y'; end;
+    [Test] procedure BranchAssignsShortText() var A: Text[3]; begin if S.Size() > 1000 then A := 'x' else A := 'y'; end;
+    [Test] procedure HalfIntoInteger() var N: Integer; begin N := (S.Size() - 1) * 0.5; end;
+    [Test] procedure ThirdOfRemainderIntoInteger() var N: Integer; begin N := (S.Size() mod 3) / 3; end;
+    [Test] procedure HullWithAHalfIntoInteger() var D: Decimal; N: Integer; begin if S.Size() > 1000 then D := 0.5 else D := 1; N := D; end;
+    [Test] procedure FineRoundIntoBigInteger() var B: BigInteger; begin B := Round(S.Size() / 1024, 0.01); end;
+    [Test] procedure StoreInBlob() var F: Record "PSA File" temporary; O: OutStream; begin F.Data.CreateOutStream(O); O.WriteText(Format(S.Size())); end;
+    [Test] procedure StoreInFileStream() var Fl: File; O: OutStream; begin Fl.Create('out/psa.bin'); Fl.CreateOutStream(O); O.Write(S.Size() / 1024); end;
+    [Test] procedure StoreInIsolatedStorage() begin IsolatedStorage.Set('k', Format(S.Size())); end;
+    [Test] procedure StoreInVariant() var V: Variant; begin V := S.Size() / 1024; end;
+    [Test] procedure StoreTextInVariant() var V: Variant; begin V := Format(S.Size()); end;
 }
 "#;
 
@@ -434,7 +484,7 @@ fn a_look_at_an_unknown_number_refuses() {
         })
         .collect();
     assert!(
-        all.len() == 41 && wrong.is_empty(),
+        all.len() == 63 && wrong.is_empty(),
         "{} tests, not refused: {wrong:#?}",
         all.len()
     );

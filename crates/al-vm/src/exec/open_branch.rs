@@ -1,7 +1,7 @@
 //! An `if` or `case` whose comparison has no answer, because it looks at a number this runtime does not know
 //! (`al_builtins::unknown_number`, al-runner issue 11423). Which branch Business Central takes is not known. The statement runs only
 //! when no test can see which one it was: every branch just assigns variables of the routine or its object with expressions that
-//! have no effect ([`plain_body`], decided once when the routine is compiled). Both branches are then evaluated from the same
+//! have no effect and cannot raise ([`plain_body`], decided once when the routine is compiled). Both branches are then evaluated from the same
 //! values, and each variable one of them assigns is unknown afterwards. A branch that raises refuses, because Business Central could
 //! raise there. Every other statement keeps the refusal of the comparison.
 //!
@@ -14,6 +14,7 @@ use al_builtins::value::{RtType, Value};
 use al_builtins::{placeholder_output, unknown_number};
 use al_ir as ir;
 use al_ir::types::ExprTy;
+use rust_decimal::Decimal;
 
 use super::Chunk;
 use super::compile::Compiler;
@@ -32,27 +33,63 @@ pub(crate) struct OpenBranch {
     end: u32,
 }
 
-/// Whether evaluating `e` has no effect. It may still raise.
+/// The positive list of the expression forms a branch may hold: no effect, and no error for any value in the known range. Every
+/// other form disqualifies the statement. The list leaves to the run only an overflow or a failed conversion: both branches are
+/// evaluated on both ends of each unknown range (`unknown_number`), and an end that raises refuses.
 fn plain(e: &ir::Expr) -> bool {
+    use ir::BinOp as B;
     use ir::Expr as E;
     match e {
         E::Const(_) | E::Load(ir::Place::Local(_) | ir::Place::Global(_)) => true,
-        E::Unary(_, a) | E::Convert(_, a) => plain(a),
-        E::Binary(_, l, r) => plain(l) && plain(r),
-        E::Ternary(c, a, b) => plain(c) && plain(a) && plain(b),
+        E::Unary(_, a) => plain(a),
+        E::Convert(
+            RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Boolean | RtType::Text(None),
+            a,
+        ) => plain(a),
+        E::Binary(B::Div | B::IntDiv | B::Mod, l, r) => plain(l) && safe_divisor(r),
+        E::Binary(
+            B::Add | B::Sub | B::Mul | B::And | B::Or | B::Xor | B::Eq | B::Ne | B::Lt | B::Le | B::Gt | B::Ge,
+            l,
+            r,
+        ) => plain(l) && plain(r),
         E::Builtin {
             id,
             receiver: None,
             args,
             ..
         } => {
-            let served = matches!(
-                id.name(),
-                "System.Round#1" | "System.Abs#1" | "System.Power#1" | "System.Format#1" | "System.Format#2"
-            ) || id.name() == placeholder_output::STR_SUBST_NO;
-            served && args.iter().all(|a| matches!(a, ir::Arg::Value(v) if plain(v)))
+            // The arguments that say how to round or format are constants: a variable one can be one the builtin raises on.
+            let constant_from = match id.name() {
+                "System.Round#1" | "System.Format#1" | "System.Format#2" => 1,
+                "System.Abs#1" => args.len(),
+                name if name == placeholder_output::STR_SUBST_NO => args.len(),
+                _ => return false,
+            };
+            args.iter().enumerate().all(|(i, a)| {
+                matches!(a, ir::Arg::Value(v) if if i < constant_from { plain(v) } else { matches!(v, E::Const(_)) })
+            })
         }
         _ => false,
+    }
+}
+
+/// Whether a division by `e` cannot fail: a constant 1, or one with an absolute value of 2 or more. 0 raises, and -1 overflows on
+/// the least Integer.
+fn safe_divisor(e: &ir::Expr) -> bool {
+    constant_number(e).is_some_and(|v| v == Decimal::ONE || v.abs() >= Decimal::TWO)
+}
+
+/// The number a constant expression writes, its sign and conversions included.
+fn constant_number(e: &ir::Expr) -> Option<Decimal> {
+    use ir::Const as C;
+    use ir::Expr as E;
+    match e {
+        E::Const(C::Integer(n)) => Some(Decimal::from(*n)),
+        E::Const(C::BigInteger(n)) => Some(Decimal::from(*n)),
+        E::Const(C::Decimal(n)) => n.parse::<Decimal>().ok(),
+        E::Unary(ir::UnOp::Neg, a) => constant_number(a).map(|n| -n),
+        E::Convert(RtType::Integer | RtType::BigInteger | RtType::Decimal, a) => constant_number(a),
+        _ => None,
     }
 }
 
@@ -185,15 +222,16 @@ impl Session {
         let Some(site) = chunk.open_branches.iter().find(holds) else {
             return Err(why);
         };
-        // A variable of a type without an unknown form, a global of a SingleInstance codeunit (its writes are noted for later
-        // tests, `single_track`) and a parameter that shares a global keep the refusal.
+        // A variable of a type without an unknown form (a `Text[n]` among them: a text of unknown length is not stored there), a
+        // global of a SingleInstance codeunit (later tests see it) and a parameter that shares a global keep the refusal.
         let joins = f.aliases.is_empty()
             && site.assigned.iter().all(|p| {
                 let known = matches!(
                     self.place_type(p, f),
-                    RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Text(_)
+                    RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Text(None)
                 );
-                known && !(matches!(p, ir::Place::Global(_)) && f.instance.borrow().single)
+                let single = || self.engine.object_facts[f.instance.borrow().object as usize].single_instance;
+                known && !(matches!(p, ir::Place::Global(_)) && single())
             });
         if !joins {
             return Err(why);
