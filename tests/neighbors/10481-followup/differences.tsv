@@ -24,3 +24,6 @@ NB FOA Tests::KeyPartFieldControl_Plain_Served	ASSUMED onopenpage-first-row-find
 NB FOA Tests::KeyPartFormatControl_Plain_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2666)
 NB FOA Tests::SysIdPart_FindSet_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2666)
 NB FOA Tests::SystemIdPart_False_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2666)
+NB FOA Tests::SysIdPart_TrueNoFind_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2666)
+NB FOA Tests::SysIdPart_FindThenFalse_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers (corpus PR 2666)
+NB FOA Tests::SysIdPart_MixedPaths_Served	ASSUMED onopenpage-first-row-find-forward,onopenpage-first-row-other-answers,ran-after-refused-step (corpus PR 2666)
