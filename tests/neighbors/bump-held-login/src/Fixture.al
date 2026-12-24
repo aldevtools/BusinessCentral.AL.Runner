@@ -24,6 +24,50 @@ table 52801 "NB Once Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
+// The login adds two rows on every run: a codeunit deletes one of them.
+table 52802 "NB Pair Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
+// The login adds a row on every run: a codeunit inserts one more.
+table 52803 "NB Added Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
+// The setup subscriber answers from its rows.
+table 52804 "NB Switch"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+// No login writes it: only the codeunits ask for its setup.
+table 52805 "NB Other Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
 codeunit 52803 "NB Assert"
 {
     procedure Equal(Expected: Text; Actual: Text; What: Text)
@@ -75,6 +119,50 @@ codeunit 52805 "NB Ask Counter"
     end;
 }
 
+// A setup subscriber whose answer depends on data, and the insert event it switches on.
+codeunit 52809 "NB Switched Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var
+        Switch: Record "NB Switch";
+    begin
+        if TableId = Database::"NB Login Row" then
+            if Switch.Get('ON') then
+                OnDatabaseInsert := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseInsert', '', false, false)]
+    local procedure Inserted(RecRef: RecordRef)
+    var
+        Note: Record "NB Once Row";
+    begin
+        if RecRef.Number <> Database::"NB Login Row" then
+            exit;
+        Note."No." := 99;
+        Note.Insert();
+    end;
+}
+
+// What one test hands to the next one through the session.
+codeunit 52802 "NB Handed On"
+{
+    SingleInstance = true;
+
+    var
+        Value: Integer;
+
+    procedure Set(NewValue: Integer)
+    begin
+        Value := NewValue;
+    end;
+
+    procedure Get(): Integer
+    begin
+        exit(Value);
+    end;
+}
+
 codeunit 52806 "NB Publisher"
 {
     procedure Ask() Answer: Integer
@@ -108,6 +196,8 @@ codeunit 52808 "NB Login Subs"
     var
         Row: Record "NB Login Row";
         Once: Record "NB Once Row";
+        Pair: Record "NB Pair Row";
+        Added: Record "NB Added Row";
         Memo: Codeunit "NB Login Memo";
         Bound: Codeunit "NB Bound";
     begin
@@ -120,6 +210,10 @@ codeunit 52808 "NB Login Subs"
             Once."No." := 1;
             Once.Insert();
         end;
+        Pair.Insert();
+        Pair."Entry No." := 0;
+        Pair.Insert();
+        Added.Insert();
         Memo.Set(7);
         if BindSubscription(Bound) then;
     end;

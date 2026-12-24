@@ -147,6 +147,25 @@ codeunit 52813 "NB D Modifies"
         Once.Modify();
         Commit();
     end;
+
+    [Test]
+    procedure Modifies_InsertsARow()
+    var
+        Added: Record "NB Added Row";
+    begin
+        Added.Insert();
+        Commit();
+    end;
+
+    [Test]
+    procedure Modifies_DeletesOneOfTwoRows()
+    var
+        Pair: Record "NB Pair Row";
+    begin
+        Pair.FindLast();
+        Pair.Delete();
+        Commit();
+    end;
 }
 
 codeunit 52814 "NB E Codeunit After Modify"
@@ -182,6 +201,24 @@ codeunit 52814 "NB E Codeunit After Modify"
     begin
         Assert.Equal('1', Format(1), 'one');
     end;
+
+    [Test]
+    procedure Changed_InsertedRow()
+    var
+        Added: Record "NB Added Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Added.Count()), 'added rows');
+    end;
+
+    [Test]
+    procedure Changed_OneOfTwoRowsDeleted()
+    var
+        Pair: Record "NB Pair Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Pair.Count()), 'pair rows');
+    end;
 }
 
 codeunit 52815 "NB F Disabled After Modify"
@@ -198,6 +235,24 @@ codeunit 52815 "NB F Disabled After Modify"
     begin
         Row.FindFirst();
         Assert.Equal('changed', Row.Note, 'note');
+    end;
+
+    [Test]
+    procedure DisabledChanged_InsertedRow()
+    var
+        Added: Record "NB Added Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Added.Count()), 'added rows');
+    end;
+
+    [Test]
+    procedure DisabledChanged_OneOfTwoRowsDeleted()
+    var
+        Pair: Record "NB Pair Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Pair.Count()), 'pair rows');
     end;
 }
 
@@ -278,5 +333,216 @@ codeunit 52820 "NB K No Login State"
         Assert: Codeunit "NB Assert";
     begin
         Assert.Equal('1', Format(1), 'one');
+    end;
+}
+
+// The first test keeps what it read of a changed login table, the second one reads only what was kept.
+codeunit 52821 "NB L Global"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    var
+        Rows: Integer;
+
+    [Test]
+    procedure Global_T1_Keeps()
+    var
+        Added: Record "NB Added Row";
+    begin
+        Rows := Added.Count();
+    end;
+
+    [Test]
+    procedure Global_T2_Reads()
+    var
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Rows), 'rows the first test counted');
+    end;
+}
+
+codeunit 52822 "NB M Single"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Single_T1_Keeps()
+    var
+        Added: Record "NB Added Row";
+        Handed: Codeunit "NB Handed On";
+    begin
+        Handed.Set(Added.Count());
+    end;
+
+    [Test]
+    procedure Single_T2_Reads()
+    var
+        Handed: Codeunit "NB Handed On";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Handed.Get()), 'rows the first test counted');
+    end;
+}
+
+codeunit 52823 "NB N Second Table"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Table_T1_Keeps()
+    var
+        Added: Record "NB Added Row";
+        Other: Record "NB Other Row";
+    begin
+        Other."No." := Added.Count();
+        Other.Insert();
+    end;
+
+    [Test]
+    procedure Table_T2_Reads()
+    var
+        Other: Record "NB Other Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Other.FindFirst();
+        Assert.Equal('2', Format(Other."No."), 'rows the first test counted');
+    end;
+}
+
+// The first test keeps nothing: no value can reach the second one.
+codeunit 52824 "NB O Nothing Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Nothing_T1_ReadsAChangedTable()
+    var
+        Added: Record "NB Added Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('2', Format(Added.Count()), 'added rows');
+    end;
+
+    [Test]
+    procedure Nothing_T2_ReadsNoLoginState()
+    var
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(1), 'one');
+    end;
+}
+
+// Changes the data a setup answer depends on, and asks for the setup of a table the login did not ask for.
+codeunit 52825 "NB P Setup Data"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure SetupData_SwitchesOn()
+    var
+        Switch: Record "NB Switch";
+    begin
+        Switch.Code := 'ON';
+        Switch.Insert();
+        Commit();
+    end;
+
+    [Test]
+    procedure SetupData_AsksForAnotherTable()
+    var
+        Other: Record "NB Other Row";
+    begin
+        Other."No." := 1;
+        Other.Insert(true);
+        Other.Delete();
+        Commit();
+    end;
+}
+
+codeunit 52826 "NB Q Setup Codeunit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Setup_AnswerDependsOnChangedData()
+    var
+        Row: Record "NB Login Row";
+        Note: Record "NB Once Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Row.Insert(true);
+        Assert.Equal('No', Format(Note.Get(99)), 'OnDatabaseInsert ran');
+    end;
+
+    [Test]
+    procedure Setup_CountOfAnEarlierAsk()
+    var
+        Asks: Codeunit "NB Ask Counter";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+    end;
+
+    [Test]
+    procedure Setup_AskedAgainInALaterCodeunit()
+    var
+        Other: Record "NB Other Row";
+        Asks: Codeunit "NB Ask Counter";
+        Assert: Codeunit "NB Assert";
+    begin
+        Other."No." := 2;
+        Other.Insert(true);
+        Assert.Equal('2', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+    end;
+}
+
+codeunit 52827 "NB R Setup Disabled"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure SetupDisabled_AnswerDependsOnChangedData()
+    var
+        Row: Record "NB Login Row";
+        Note: Record "NB Once Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Row.Insert(true);
+        Assert.Equal('No', Format(Note.Get(99)), 'OnDatabaseInsert ran');
+    end;
+
+    [Test]
+    procedure SetupDisabled_CountOfAnEarlierAsk()
+    var
+        Asks: Codeunit "NB Ask Counter";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+    end;
+
+    [Test]
+    procedure SetupDisabled_AskedAgainInALaterCodeunit()
+    var
+        Other: Record "NB Other Row";
+        Asks: Codeunit "NB Ask Counter";
+        Assert: Codeunit "NB Assert";
+    begin
+        Other."No." := 2;
+        Other.Insert(true);
+        Assert.Equal('2', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
     end;
 }

@@ -1494,6 +1494,7 @@ fn run_codeunit_inner(
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
             let marks = al_builtins::assumptions::take_hits();
+            on_run_marks = on_run_marks | held_login::handed_on(&company_open, &marks, lowered, engine, (object, r));
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }

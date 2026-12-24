@@ -103,18 +103,16 @@ fn written(w: &crate::install::CompanyOpenWrites) -> std::collections::BTreeSet<
     out
 }
 
-/// The tables of the run's one login (`held`) whose committed rows are not as it left them, as a codeunit under Codeunit or
-/// Function isolation on the hub meets them after an earlier Disabled codeunit changed them. It reads the current rows
-/// (corpus PR 2432, LgnLoginSecondTable.al:445, :476, :525, :556, :606, :637, :693, :727), which the pinned corpus holds only
-/// for the deletion of every login row (LgnDisabledLoginWrites.al:636): where a login of the codeunit's own leaves other rows,
-/// their readers carry an entry ([`against_fresh`]).
-/// None under Disabled isolation (LgnDisabledLoginWrites.al:471, :612). Rows with no byte form: every table the login wrote.
-fn login_changed_tables(
-    held: &al_vm::HeldLogin,
-    isolation: TestIsolation,
-    session: &mut Session,
-) -> std::collections::BTreeSet<u32> {
-    let Some(opened) = held_opened(held).filter(|_| isolation != TestIsolation::Disabled) else {
+/// The tables of the run's one login (`held`) that an earlier Disabled codeunit changed and that still hold rows, as a
+/// later hub codeunit under Disabled or Codeunit isolation meets them: it reads the current rows. Where a login of the
+/// codeunit's own leaves other rows, their readers carry an entry ([`against_fresh`]). Not among them, as the pinned corpus
+/// measures it: a table whose login rows were all deleted, which stays empty (LgnDisabledLoginWrites.al:636 a later
+/// codeunit under Disabled, :663 under Codeunit, :694 and :720 under Function isolation). Of a row modified, a row inserted
+/// and one of several rows deleted no pinned test measures a later codeunit; corpus commit ae228e042 does the first two
+/// under Codeunit and Function isolation (LgnLoginSecondTable.al:525, :556, :606, :637, :693, :727).
+/// Rows with no byte form: every table the login wrote.
+fn login_changed_tables(held: &al_vm::HeldLogin, session: &mut Session) -> std::collections::BTreeSet<u32> {
+    let Some(opened) = held_opened(held) else {
         return Default::default();
     };
     let tables = written(&opened.wrote);
@@ -122,7 +120,11 @@ fn login_changed_tables(
     let (Ok(now), Some(left)) = (now, &opened.rows) else {
         return tables;
     };
-    tables_apart(left, &now)
+    // A table without rows has no digest.
+    (crate::login_replay::differing(left, &now).into_iter())
+        .filter(|table| now.contains_key(*table))
+        .map(|(_, t)| *t)
+        .collect()
 }
 
 /// The tables whose rows `a` and `b` hold differently, in any company.
@@ -278,6 +280,38 @@ pub(super) fn held_marks(
     hits.without(marks)
 }
 
+/// The held login's marks among `marks`, those a test (`object`, `routine`) ended with, that every later test of its codeunit
+/// carries too: a value the test read of the held login may be what a later test reads, without a read of the login's state
+/// of its own. Nothing where the test can hand on no value: by its static reach, known to its end, it writes no table, no
+/// session state, and no global of its own codeunit or of a SingleInstance codeunit.
+pub(super) fn handed_on(
+    wrote: &crate::install::CompanyOpenWrites,
+    marks: &[al_builtins::assumptions::Assumption],
+    lowered: &super::Lowered,
+    engine: &al_vm::Engine,
+    (object, routine): (usize, usize),
+) -> al_builtins::assumptions::HitBits {
+    use al_builtins::assumptions::HitBits;
+    let held = wrote.held_marks.as_ref().map_or(HitBits::EMPTY, |m| m.marks);
+    let carried = (marks.iter().copied())
+        .filter(|a| held.has(*a))
+        .fold(HitBits::EMPTY, HitBits::with);
+    if carried == HitBits::EMPTY {
+        return carried;
+    }
+    let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
+    let facts = super::written::test_reach_facts(&engine.events, lowered, &index, object, routine);
+    let lasts = |o: usize| {
+        o == object || al_ir::ObjectFacts::of_properties(&lowered.program.objects[o].properties).single_instance
+    };
+    let hands_on = facts.unknown.is_some()
+        || facts.writes_any
+        || !facts.writes.is_empty()
+        || facts.state_writes != 0
+        || facts.globals_written.iter().any(|(o, _)| lasts(*o));
+    if hands_on { carried } else { HitBits::EMPTY }
+}
+
 /// What the held login left in a session that took it in place of a second login ([`thaw_held`]), against what a login
 /// of its own on the same data would leave (run.rs `fresh_login`; runner issue 10078). Only where the two differ can a
 /// test see whether BC ran the login again: where they agree, a test reads what either gives.
@@ -304,15 +338,6 @@ pub(super) enum AgainstFresh {
 }
 
 impl AgainstFresh {
-    /// Only the rows of `tables` differ.
-    fn only(tables: std::collections::BTreeSet<u32>) -> AgainstFresh {
-        AgainstFresh::Differs {
-            tables,
-            singles: Default::default(),
-            setups: Default::default(),
-        }
-    }
-
     /// Whether a test can see a difference, or it is not known that none can.
     fn marks_a_test(&self) -> bool {
         match self {
@@ -332,11 +357,12 @@ impl AgainstFresh {
 /// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
 ///
 /// On the hub under Disabled or Codeunit isolation (not a [`later_runner`]) only that rest is compared, as no test measured
-/// it across a held login, and the rows of the tables an earlier codeunit changed ([`login_changed_tables`]). What else the
+/// it across a held login, the setups' answers and the rows of the tables an earlier codeunit changed ([`login_changed_tables`]). What else the
 /// held login left is pinned: no second login, and its rows as the codeunits before left them (LgnDisabledLoginWrites.al:377, :404, :471, :546, :612, :636), the AutoIncrement counters
-/// (AutoIncrementAfterLogin.al:493), the SingleInstance globals it set (LgnHeldLoginRunners.al:452) and those its asks of a
-/// Global Triggers setup changed (LmLoginAskCacheTests.al:289), and the setups it asked, which the session does not ask again
-/// (TableTriggerSetupCalls.al:106, :133).
+/// (AutoIncrementAfterLogin.al:493), the SingleInstance globals it set (LgnHeldLoginRunners.al:452), and those its asks of a
+/// Global Triggers setup changed (LmLoginAskCacheTests.al:289). The setups it asked are compared: whether a later codeunit
+/// takes the login's answer where one of its own differs is not measured (TableTriggerSetupCalls.al:106 and :133 stay within
+/// one codeunit).
 pub(super) fn against_fresh(
     session: &mut Session,
     held: &al_vm::HeldLogin,
@@ -354,9 +380,13 @@ pub(super) fn against_fresh(
         return AgainstFresh::Whole;
     }
     if !later_runner(hub_leg, isolation) {
-        let changed = login_changed_tables(held, isolation, session);
-        // Rows with no byte form: every changed table.
-        return AgainstFresh::only(differing_rows(session, &mut fresh, &changed).unwrap_or(changed));
+        let changed = login_changed_tables(held, session);
+        return AgainstFresh::Differs {
+            // Rows with no byte form: every changed table.
+            tables: differing_rows(session, &mut fresh, &changed).unwrap_or(changed),
+            singles: Default::default(),
+            setups: session.setups_differing_from(&fresh),
+        };
     }
     let mut tables = written(&opened.wrote);
     tables.extend(written(wrote));
