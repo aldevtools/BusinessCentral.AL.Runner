@@ -2070,6 +2070,7 @@ impl Session {
                     }
                     assume(Assumption::LastErrorFlagRuntimeErrors);
                 }
+                self.field_ref_calc_with_no_company(&rec, &t, pos)?;
                 // A page background task's repeated FieldRef.CalcField answers from the query cache as Record.CalcFields does.
                 let read = self.mark_al_record_read(RecordOp::CalcFields, true);
                 let r = self.flow_op_asked(

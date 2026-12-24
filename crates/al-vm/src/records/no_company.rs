@@ -20,13 +20,31 @@ impl Session {
         args: &[Value],
     ) -> Result<(), Signal> {
         let touches_rows = method.writes() || (Self::is_read_call(method) && method != RecordOp::GetBySystemId);
-        if !self.cx.company.is_empty() || !t.per_company || rec.borrow().temporary || !touches_rows {
+        if !self.stored_rows_without_a_company(t, rec) || !touches_rows {
             return Ok(());
         }
         match record_company.is_empty() {
             true => self.read_with_no_company(t, method, args),
             false => self.read_of_a_named_company(t, method, rec, args),
         }
+    }
+
+    /// Whether `rec` is a stored record of a per-company table in a session with no company.
+    fn stored_rows_without_a_company(&self, t: &TableDef, rec: &Rec) -> bool {
+        self.cx.company.is_empty() && t.per_company && !rec.borrow().temporary
+    }
+
+    /// `FieldRef.CalcField` does not pass the gate. On a record that names no company it raises the error `CalcFields` raises
+    /// (assumption `install-named-company-reads`); every other shape keeps its answer.
+    pub(crate) fn field_ref_calc_with_no_company(&self, rec: &Rec, t: &TableDef, field: usize) -> Result<(), Signal> {
+        if self.stored_rows_without_a_company(t, rec)
+            && self.cx_for(rec, t)?.company.is_empty()
+            && let [source] = self.per_company_flowfield_sources(t, vec![field])[..]
+        {
+            assume(Assumption::InstallNamedCompanyReads);
+            return Err(must_choose_a_company(&self.table_caption(source)));
+        }
+        Ok(())
     }
 
     /// A record that names no company: a read fails with
