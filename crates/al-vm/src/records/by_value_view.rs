@@ -71,7 +71,7 @@
 use crate::Session;
 use crate::events::{EventKind, Subscriber};
 use crate::records::{FLOWFIELD_KEY, Rec};
-use crate::reports::item_view::ITEM_VIEW_APART_GROUP;
+use crate::reports::item_view::{ITEM_VIEW_APART_GROUP, item_view_apart};
 use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
@@ -900,7 +900,7 @@ impl Session {
     pub(crate) fn item_row_handed(&self, rec: &Rec) -> bool {
         let by_run = self.report.report_running.last().is_some_and(|run| run.by_run);
         let held = rec.borrow();
-        let apart = self.item_view_apart(rec);
+        let apart = item_view_apart(&held);
         let s = apart.as_ref().unwrap_or(&held);
         let table = self
             .engine
@@ -1502,7 +1502,7 @@ impl Session {
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
         let held = source.borrow();
-        let apart = self.item_view_apart(source);
+        let apart = item_view_apart(&held);
         let s = apart.as_ref().unwrap_or(&held);
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())

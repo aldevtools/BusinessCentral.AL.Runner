@@ -1264,6 +1264,7 @@ impl Session {
             .collect::<Result<_, Signal>>()?;
         self.report.set_view_filters_of(&target, origin);
         t.filters = v.filters.clone();
+        t.item_view = v.item_view.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;
         t.adhoc = v.adhoc.clone();

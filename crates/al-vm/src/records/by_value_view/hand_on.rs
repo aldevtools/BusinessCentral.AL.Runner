@@ -115,7 +115,7 @@ impl Session {
         }
         let view = |origin| {
             let held = source.borrow();
-            let apart = self.item_view_apart(source);
+            let apart = item_view_apart(&held);
             self.hand_on_view(apart.as_ref().unwrap_or(&held), HandOn::OwnRec(origin))
                 .then_some(origin)
         };

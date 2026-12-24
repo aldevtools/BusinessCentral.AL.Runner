@@ -1162,6 +1162,7 @@ impl Session {
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
         d.filters = s.filters;
+        d.item_view = s.item_view;
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
         d.page_view = match by_record {

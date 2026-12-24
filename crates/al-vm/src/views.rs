@@ -421,9 +421,10 @@ impl Session {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
         if !Rc::ptr_eq(src, rec) {
-            let filters = src.borrow().filters.clone();
+            let (filters, item_view) = (src.borrow().filters.clone(), src.borrow().item_view.clone());
             let mut r = rec.borrow_mut();
             r.filters = filters;
+            r.item_view = item_view;
             r.position = None;
         }
         Ok(Value::Null)

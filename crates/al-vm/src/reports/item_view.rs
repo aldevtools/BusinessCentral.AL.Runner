@@ -6,7 +6,8 @@
 //! item that also holds its DataItemLink, and to another instance of the report (corpus PR 1544,
 //! record/filters/ByValueDataItemView.al:220-261 and :476-517, al-runner issue 8838). A filter
 //! that a SetTableView or code sets in that group and a copy of the record are not that shape, so the question needs this
-//! record of what the run set, not the group number.
+//! record of what the run set, not the group number. A copy keeps the note of the filters it took over
+//! (`RecordState::item_view`), because no cell measures whether BC treats them as filters that code set.
 //!
 //! Entry points: `apply_item_view` (by `report_prepare`), `own_item_view_handed` (by
 //! `records/by_value_view.rs` `by_value_view` and `item_row_handed`), `item_view_key` (by `item_row_handed`),
@@ -31,7 +32,7 @@ const ITEM_VIEW_GROUP: i32 = 2;
 ///   of the report set it). Whether BC keeps one of the two or both is not measured: the view stands in this group, both
 ///   count, and only the item's own filter shows in group 2.
 /// - The gates that name filter group 2 and read a data item's record see the view in this group
-///   ([`Session::item_view_apart`]), so that a cell measured for a filter that code or a page set in group 2 does not serve
+///   ([`item_view_apart`]), so that a cell measured for a filter that code or a page set in group 2 does not serve
 ///   the view.
 pub(crate) const ITEM_VIEW_APART_GROUP: i32 = 5;
 
@@ -54,6 +55,27 @@ fn is_one_of(f: &FieldFilter, filters: &[FieldFilter]) -> bool {
     filters
         .iter()
         .any(|g| f.field == g.field && f.group == g.group && f.expr.identical(&g.expr))
+}
+
+/// Whether `f`, a filter of `r`, is one a `DataItemTableView` gave it or the record it took its filters from
+/// ([`RecordState::item_view`]).
+pub(crate) fn item_view_gave(r: &RecordState, f: &FieldFilter) -> bool {
+    // Group 5 is the view's here whoever set the filter, as before al-runner issue 9960.
+    f.group == ITEM_VIEW_APART_GROUP || r.item_view.as_ref().is_some_and(|v| is_one_of(f, v))
+}
+
+/// The state `r` with the filters a `DataItemTableView` gave it moved to [`ITEM_VIEW_APART_GROUP`]; `None` for a record that
+/// holds none of them.
+pub(crate) fn item_view_apart(r: &RecordState) -> Option<RecordState> {
+    let view = r.item_view.as_ref()?;
+    if !r.filters.iter().any(|f| is_one_of(f, view)) {
+        return None;
+    }
+    let mut s = r.clone();
+    for f in s.filters.iter_mut().filter(|f| is_one_of(f, view)) {
+        f.group = ITEM_VIEW_APART_GROUP;
+    }
+    Some(s)
 }
 
 impl Session {
@@ -120,7 +142,19 @@ impl Session {
             }
         }
         filters.extend(view_filters.iter().cloned());
-        rec.borrow_mut().filters = filters.into();
+        {
+            // The view of another data item that a SetTableView handed over stays noted beside the item's own.
+            let mut r = rec.borrow_mut();
+            let handed = r.item_view.iter().flat_map(|v| v.iter());
+            let mut held: Vec<FieldFilter> = handed.filter(|f| is_one_of(f, &filters)).cloned().collect();
+            for f in &view_filters {
+                if !is_one_of(f, &held) {
+                    held.push(f.clone());
+                }
+            }
+            r.item_view = (!held.is_empty()).then(|| Rc::new(held));
+            r.filters = filters.into();
+        }
         let on_after_get = match r {
             ItemRef::Base(i) => run.report().items[i].on_after_get,
             _ => None,
@@ -146,26 +180,6 @@ impl Session {
             .find(|v| std::ptr::eq(v.rec.as_ptr(), Rc::as_ptr(rec)))
     }
 
-    /// Whether `f`, a filter of `rec`, is one the item's `DataItemTableView` gave it.
-    pub(crate) fn item_view_gave(&self, rec: &Rec, f: &FieldFilter) -> bool {
-        // Group 5 is the view's here whoever set the filter, as before al-runner issue 9960.
-        f.group == ITEM_VIEW_APART_GROUP || self.item_view_of(rec).is_some_and(|v| is_one_of(f, &v.filters))
-    }
-
-    /// The state of `rec` with the filters its `DataItemTableView` gave it moved to [`ITEM_VIEW_APART_GROUP`]; `None` for a
-    /// record that holds none of them.
-    pub(crate) fn item_view_apart(&self, rec: &Rec) -> Option<RecordState> {
-        let view = &self.item_view_of(rec)?.filters;
-        if !rec.borrow().filters.iter().any(|f| is_one_of(f, view)) {
-            return None;
-        }
-        let mut s = rec.borrow().clone();
-        for f in s.filters.iter_mut().filter(|f| is_one_of(f, view)) {
-            f.group = ITEM_VIEW_APART_GROUP;
-        }
-        Some(s)
-    }
-
     /// Whether `rec`, handed by value now, is the record of a data item of the innermost running report, handed from that
     /// item's own `OnAfterGetRecord`, and holds exactly the filters the run's
     /// `DataItemTableView` gave it. The cells hand it from there (record/filters/ByValueRecordView.al:1675 and :1690 of corpus
@@ -185,7 +199,7 @@ impl Session {
         let r = rec.borrow();
         let holds_all = v.filters.iter().all(|f| is_one_of(f, &r.filters));
         let holds_only = (r.filters.iter())
-            .filter(|f| f.group == ITEM_VIEW_APART_GROUP)
+            .filter(|f| item_view_gave(&r, f))
             .all(|f| is_one_of(f, &v.filters));
         innermost && from_trigger && holds_all && holds_only
     }

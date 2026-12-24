@@ -382,7 +382,11 @@ impl Session {
         t.filters = v.filters.clone();
         // The filters a data item's DataItemTableView gave the record stand in the group of an element's own view, as before
         // al-runner issue 9960: how an XmlPort treats them is not measured.
-        for f in t.filters.iter_mut().filter(|f| self.item_view_gave(view, f)) {
+        for f in t
+            .filters
+            .iter_mut()
+            .filter(|f| crate::reports::item_view::item_view_gave(&v, f))
+        {
             f.group = XP_VIEW_GROUP;
         }
         t.filter_group = v.filter_group;

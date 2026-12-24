@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::records::ValidateSite;
+use crate::reports::item_view::item_view_apart;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, RaisedBy, RelationShape, Signal, unsupported};
 use al_builtins::ops;
@@ -539,7 +540,8 @@ impl Session {
     ) -> Result<Option<Option<Value>>, Signal> {
         let default = Value::default_for(&table.fields[field].ty);
         // The group 2 cells below hold a filter that code or a page set, not one of a DataItemTableView.
-        let (held, apart) = (rec.borrow(), self.item_view_apart(rec));
+        let held = rec.borrow();
+        let apart = item_view_apart(&held);
         let source = apart.as_ref().unwrap_or(&held);
         let default_buffer = ops::compare(&source.fields[field], &default)?.is_eq();
         let mut filters = source.filters.iter().filter(|filter| filter.field == field);

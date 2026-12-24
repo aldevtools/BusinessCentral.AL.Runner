@@ -41,7 +41,5 @@ NFG By Value Tests::OtherValue	ASSUMED by-value-report-procedure (corpus PR 1450
 NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
 NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is replaced by one that code set in group 2
 NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
-NFG By Value Tests::CopyValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter a record variable with a filter in group 2
-NFG By Value Tests::NestedCopy	REFUSED XmlPort export of table element Row (no LinkTable, below another table element): filters at the start of a pass
+NFG By Value Tests::NestedCopy	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows
 NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are main's
-NFG Gate Tests::RequestParametersOfHandedView	REFUSED a data item filter in a filter group other than 0 in the request page parameters (not pinned)

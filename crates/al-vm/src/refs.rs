@@ -1773,6 +1773,7 @@ impl Session {
             }
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();
+            d.item_view = s.item_view.clone();
             d.key = s.key;
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;

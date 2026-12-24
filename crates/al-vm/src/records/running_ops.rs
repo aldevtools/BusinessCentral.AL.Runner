@@ -15,6 +15,7 @@ use crate::Session;
 use crate::records::Rec;
 use crate::records::insert_delete_xrec::CallKind;
 use crate::records::write_call_xrec::outer_record_miss;
+use crate::reports::item_view::item_view_apart;
 use crate::state::WriteOfAl;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -154,7 +155,7 @@ impl Session {
             // `statement` of `outer_record_miss` means `Insert(true)` or `Delete(true)`: with RunTrigger false the copy and
             // load facts of the record keep main's answer (review of PR 11106 r2, MED 1).
             let statement = run_trigger && matches!(kind, CallKind::Insert | CallKind::Delete);
-            let apart = self.item_view_apart(rec);
+            let apart = item_view_apart(&rec.borrow());
             let facts = OpFacts {
                 method,
                 run_trigger,

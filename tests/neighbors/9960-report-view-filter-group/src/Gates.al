@@ -252,8 +252,9 @@ codeunit 70986 "NFG Gate Tests"
     begin
         Log.Take();
         Report.Run(Report::"NFG Hands To Request");
-        // Refused: which filters the parameters name is not measured for a filter in group 2.
-        Verify('');
+        // The parameters leave out the view that the first report handed over.
+        Verify('request status=Released; <?xml version="1.0" standalone="yes"?><ReportParameters name="NFG Request" id="70968">' +
+            '<DataItems><DataItem name="Row">VERSION(1) SORTING(Field1)</DataItem></DataItems></ReportParameters>; ');
     end;
 
     [Test]

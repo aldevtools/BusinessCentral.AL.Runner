@@ -45,6 +45,7 @@ mod page_view;
 mod posting_entry;
 mod preview_args;
 mod set_site;
+use crate::reports::item_view::item_view_apart;
 use arg_facts::{ArgFacts, ArgMarks, ArgTable};
 pub(crate) use nested_drop::DropCells;
 pub(crate) use page_view::{
@@ -135,24 +136,21 @@ pub(crate) enum RunArg {
 
 impl RunArg {
     /// The argument of a run whose record argument is `v`; `field_facts` are the facts of each table's fields, `tables` the
-    /// schema of each table. `view_apart` is `Session::item_view_apart`: the cells hold filters that code or a page set, not
-    /// those of a DataItemTableView.
+    /// schema of each table.
     pub(crate) fn of(
         v: Option<&Value>,
-        view_apart: impl Fn(&Rec) -> Option<RecordState>,
         field_facts: &[Vec<FieldFacts>],
         tables: &[Option<std::sync::Arc<al_data::TableDef>>],
     ) -> RunArg {
         match v {
             None => RunArg::None,
-            Some(Value::Record(rec)) => {
-                let (held, apart) = (rec.borrow(), view_apart(rec));
-                let r = apart.as_ref().unwrap_or(&held);
+            Some(Value::Record(r)) => {
+                let r = r.borrow();
                 let fields = page_args::ArgFields::of(r.table, field_facts, tables);
                 RunArg::Record {
                     table: r.table,
                     temporary: r.temporary,
-                    filter: ArgFilter::of(r, &fields),
+                    filter: ArgFilter::of(&r, &fields),
                 }
             }
             Some(_) => RunArg::Other,
@@ -182,6 +180,9 @@ impl ArgFilter {
     /// The filters of `r`, whose table has the field facts `fields`.
     fn of(r: &RecordState, fields: &page_args::ArgFields) -> ArgFilter {
         use al_builtins::filter::FilterExpr::{Eq, Like, Or};
+        // The cells hold a filter that code or a page set in group 2, not one of a DataItemTableView.
+        let apart = item_view_apart(r);
+        let r = apart.as_ref().unwrap_or(r);
         let one_filter = match r.filters.as_slice() {
             [f] if f.group == 0 && !r.marked_only && r.marks.is_empty() && fields.normal(f) => Some(f),
             _ => None,

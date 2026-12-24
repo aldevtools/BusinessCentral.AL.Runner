@@ -58,6 +58,7 @@ use super::ext_trigger_xrec::ExtXrecMiss;
 use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
 use crate::records::initial::declared_view;
 use crate::records::{Rec, same_filters, same_key};
+use crate::reports::item_view::item_view_apart;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -1287,7 +1288,7 @@ impl Session {
             self.call_site_miss(kind, table)?;
         }
         // The cells of `caller_group_2_measured` hold a filter that code set, not one of a DataItemTableView.
-        let apart = self.item_view_apart(caller);
+        let apart = item_view_apart(&caller.borrow());
         outer_record_miss(kind, apart.as_ref().unwrap_or(&caller.borrow()), delete_all, statement)
     }
 

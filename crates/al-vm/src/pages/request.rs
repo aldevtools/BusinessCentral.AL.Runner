@@ -1357,7 +1357,7 @@ impl Session {
                 "a data item view with a direction per key field in the request page parameters (not pinned)",
             );
         }
-        filters.retain(|f| !self.item_view_gave(rec, f));
+        filters.retain(|f| !crate::reports::item_view::item_view_gave(&rec.borrow(), f));
         if filters.iter().any(|f| f.group != 0) {
             return unsupported(
                 "a data item filter in a filter group other than 0 in the request page parameters (not pinned)",

@@ -267,6 +267,7 @@ impl Walker<'_> {
             buffer_assumption,
             failed_insert_id,
             run_page_link,
+            item_view,
             page_view,
             rolled_read,
             auto_calc_dropped,
@@ -289,6 +290,9 @@ impl Walker<'_> {
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
+        }
+        if item_view.is_some() {
+            return Err(refuse("Record with the filters of a report's DataItemTableView"));
         }
         if page_view.0.is_some() {
             return Err(refuse("Record with a page's view mark"));
@@ -659,6 +663,7 @@ impl Maker<'_> {
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: *buffer_assumption,
             run_page_link: None,
+            item_view: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: *row_source,
