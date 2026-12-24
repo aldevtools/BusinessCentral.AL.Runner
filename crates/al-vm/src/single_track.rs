@@ -357,6 +357,7 @@ impl Session {
     /// (`Log += x`), a `var` argument, `List.Add`, `Dictionary.Set` (ADR-066 amendment 3, R1). Call [`Session::single_written`] when the write is done.
     #[inline]
     pub(crate) fn single_wrote(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
+        self.note_ext_write(inst, g);
         if self.si_track.is_none() || !inst.borrow().single {
             return;
         }
@@ -368,6 +369,7 @@ impl Session {
     /// written, it is the refill (R1b).
     #[inline]
     pub(crate) fn single_replaced(&mut self, inst: &Rc<RefCell<Instance>>, g: usize) {
+        self.note_ext_write(inst, g);
         if self.si_track.is_none() || !inst.borrow().single {
             return;
         }
@@ -402,6 +404,7 @@ impl Session {
     /// [`Session::single_written`].
     #[inline]
     pub(crate) fn single_wrote_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) -> bool {
+        self.note_ext_write_back(inst, g, v);
         if self.si_track.is_none() || !inst.borrow().single {
             return false;
         }
