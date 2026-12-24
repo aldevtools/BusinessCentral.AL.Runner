@@ -2643,10 +2643,8 @@ impl Session {
                 (a @ Value::Library(..), true) if matches!(&a, Value::Library(n, _) if n == "HttpContent") => a,
                 // An HttpRequestMessage passed by reference is not handed on (`ops::convert`, `http::request_handed_on`).
                 (a @ Value::Library(..), true) if matches!(&a, Value::Library(n, _) if n == "HttpRequestMessage") => a,
-                // A BigText passed by reference too; a by-value one is a copy (`ops::convert`, al-runner issue 5940).
-                (a @ Value::Library(al_builtins::library_kind::LibraryKind::BigText, _), true) => a,
-                // A query variable passed by reference stays one variable (`ops::convert`).
-                (a @ Value::Query(_), true) => a,
+                // A BigText passed by reference too; a by-value one is a copy (`ops::convert`, al-runner issue 5940). A query stays one variable.
+                (a @ (Value::Library(al_builtins::library_kind::LibraryKind::BigText, _) | Value::Query(_)), true) => a,
                 // A Variant holding an Integer handed to a `var` Text parameter is passed as it is: no conversion, the callee's
                 // assignment replaces it and the Variant then holds that text (types/variant/
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another

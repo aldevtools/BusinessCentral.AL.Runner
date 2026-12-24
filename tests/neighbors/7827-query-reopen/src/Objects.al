@@ -26,7 +26,7 @@ table 50101 "NRO Other"
 
 table 50102 "NRO Extended"
 {
-    fields { field(1; Id; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Grp; Code[10]) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
 
@@ -76,6 +76,7 @@ query 50108 "NRO Caption" { QueryType = Normal; Caption = 'Rows'; elements { dat
 query 50109 "NRO Date" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } column(Day; Day) { } } } }
 query 50110 "NRO Count" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } column(Cnt) { Method = Count; } } } }
 query 50111 "NRO Column Filter" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { ColumnFilter = Id = filter(> 0); } } } }
+query 50113 "NRO Extended Pair" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } column(Grp; Grp) { } } } }
 query 50112 "NRO Extended Rows" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } } } }
 
 codeunit 50101 "NRO Holder"

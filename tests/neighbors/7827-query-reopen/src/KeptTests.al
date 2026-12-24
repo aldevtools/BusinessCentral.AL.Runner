@@ -1,5 +1,7 @@
 // Neighbors of a second Query.Open while rows are left (al-runner issue 7827). Served_: a chain of steps the corpus pins
 // (codeunit "QRY Reopen Rows Left Tests"). Kept_: one fact the corpus does not measure; head refuses the second Open as main does.
+// Refused_: main runs it, but only in the call order of corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange,
+// whose table no app extends.
 codeunit 50103 "NRO Kept Tests"
 {
     Subtype = Test;
@@ -8,6 +10,7 @@ codeunit 50103 "NRO Kept Tests"
     var
         [SecurityFiltering(SecurityFilter::Filtered)]
         D: Query "NRO Rows";
+        Pair: Query "NRO Extended Pair";
 
     local procedure Seed()
     var
@@ -33,6 +36,7 @@ codeunit 50103 "NRO Kept Tests"
             O.RowId := I;
             O.Insert();
             E.Id := I;
+            E.Grp := R.Grp;
             E.Insert();
         end;
     end;
@@ -421,5 +425,23 @@ codeunit 50103 "NRO Kept Tests"
         X.Open();
         X.Read();
         Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Refused_PinnedOrderOverAnExtendedTable()
+    var
+        Got: Integer;
+    begin
+        Seed();
+        Clear(Pair);
+        Pair.Open();
+        if Pair.Read() then
+            Got := Pair.Id;
+        Pair.Open();
+        Pair.SetRange(Grp, 'B');
+        Pair.Open();
+        if Pair.Read() then
+            Got := Got * 10 + Pair.Id;
+        Expect(Got, 13);
     end;
 }

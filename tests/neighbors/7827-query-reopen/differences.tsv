@@ -22,3 +22,4 @@ NRO Tests::Served_ReportedQuery	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQu
 NRO Tests::Served_SumWithoutFilter	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead
 NRO Tests::Served_ColumnTypes	PINNED corpus:"LT XpT Query Basic"/Open_TwiceAfterRead
 NRO Tests::Served_OnBeforeOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen
+NRO Kept Tests::Refused_PinnedOrderOverAnExtendedTable	REFUSED Open on a query that is already open and was read from
