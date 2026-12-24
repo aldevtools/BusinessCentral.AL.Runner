@@ -94,10 +94,9 @@ impl Lowerer<'_> {
             Err(e) => {
                 lw.reasons.push(format!("`{name}`: {e}"));
                 lw.locals.insert(name.to_lowercase(), locals.len());
-                locals.push(ir::Slot {
-                    declared_type: ir::DeclaredType::NotLowered,
-                    ..ir::Slot::new(name, RtType::Variant)
-                });
+                let mut slot = ir::Slot::new(name, RtType::Variant);
+                slot.declared_type = ir::DeclaredType::NotLowered;
+                locals.push(slot);
             }
         };
         for p in r.params() {
@@ -106,12 +105,8 @@ impl Lowerer<'_> {
             mock_value.push(mock);
             by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
-            // `Ty` keeps only the members of some platform types (`PromptMode`, `TextEncoding`), so the name is read here.
-            if let (Some(slot), Some(name)) = (locals.last_mut(), p.type_ref().map(|t| t.type_name()))
-                && matches!(slot.ty, RtType::Option(_))
-                && !name.eq_ignore_ascii_case("Option")
-            {
-                slot.declared_type = ir::DeclaredType::PlatformOption(name.to_string());
+            if let Some(slot) = locals.last_mut() {
+                note_platform_option(&p, slot);
             }
         }
         let params = locals.len();
@@ -2291,6 +2286,17 @@ impl Lowerer<'_> {
         };
         let base = self.place(&n.children().next().ok_or("member base")?)?;
         Ok(ir::Place::RecGlobal(Box::new(base), object, slot))
+    }
+}
+
+/// Keeps the name of the platform option type the parameter `p` declares: `Ty` only has the members of some (`PromptMode`,
+/// `TextEncoding`), so the source is read.
+fn note_platform_option(p: &ast::Param, slot: &mut ir::Slot) {
+    if let Some(name) = p.type_ref().map(|t| t.type_name())
+        && matches!(slot.ty, RtType::Option(_))
+        && !name.eq_ignore_ascii_case("Option")
+    {
+        slot.declared_type = ir::DeclaredType::PlatformOption(name.to_string());
     }
 }
 
