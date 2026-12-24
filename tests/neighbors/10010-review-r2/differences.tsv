@@ -1,0 +1,13 @@
+# key	entry
+ERC Tests 0::Doc_tab_Flag_none_Stored_Edit	ASSUMED table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::Doc_tab_Flag_ins_Stored_Edit	ASSUMED ran-after-refused-step,table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::Doc_tab_Flag_oth_Stored_Edit	ASSUMED ran-after-refused-step,table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::Doc_tab_Flag_ren_Stored_Edit	REFUSED a page saves a changed row that is no longer stored
+ERC Tests 0::Doc_tab_Flag_del_Stored_Edit	REFUSED a page saves a changed row that is no longer stored
+ERC Tests 0::Doc_tab_Flag_mod_Stored_Edit	REFUSED a page saves a row that code changed after the page read it
+ERC Tests 0::DLP_tab_Flag_none_Stored_Edit	ASSUMED table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::DLP_tab_Flag_ins_Stored_Edit	ASSUMED ran-after-refused-step,table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::DLP_tab_Flag_oth_Stored_Edit	ASSUMED ran-after-refused-step,table-validate-empty-error (corpus PR 2605)
+ERC Tests 0::DLP_tab_Flag_ren_Stored_Edit	REFUSED a page saves a changed row that is no longer stored
+ERC Tests 0::DLP_tab_Flag_del_Stored_Edit	REFUSED a page saves a changed row that is no longer stored
+ERC Tests 0::DLP_tab_Flag_mod_Stored_Edit	REFUSED a page saves a row that code changed after the page read it
