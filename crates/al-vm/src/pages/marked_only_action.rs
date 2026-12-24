@@ -50,6 +50,7 @@ impl Session {
             && self.is_list(st)
             && !self.declares_or_ext_declares(st, "onfindrecord")
             && !self.declares_or_ext_declares(st, "onnextrecord")
+            && self.declares(st, "onaftergetrecord") == self.declares_or_ext_declares(st, "onaftergetrecord")
             && self.parts_hidden_unlinked(st)
             && !self.has_tree_repeater(st)
     }
@@ -132,7 +133,6 @@ impl Session {
         if !self.marked_only_action_refresh(st) {
             return Ok(false);
         }
-        assume(Assumption::MarkedOnlyActionRows);
         let rec = self.page_rec(st);
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;
@@ -146,6 +146,7 @@ impl Session {
             }
             _ => {}
         }
+        assume(Assumption::MarkedOnlyActionRows);
         {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
@@ -200,6 +201,7 @@ impl Session {
         if rec.borrow().key != 0 || (rec.borrow().temporary && !st.borrow().lookup && self.page_editable(st)) {
             return Ok(false);
         }
+        assume(Assumption::MarkedOnlyActionRows);
         self.show_no_row(st, rec);
         {
             let mut s = st.borrow_mut();

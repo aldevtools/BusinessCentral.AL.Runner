@@ -310,6 +310,16 @@ codeunit 64710 "NB Rows"
     Subtype = Test;
 
     [Test]
+    procedure Ext_only_trigger_keeps_main()
+    var
+        P: TestPage "NB Ext Only";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
     procedure Own_list_reads_marked_row()
     var
         P: TestPage "NB Own";
@@ -343,16 +353,6 @@ codeunit 64710 "NB Rows"
     procedure Tree_keeps_main()
     var
         P: TestPage "NB Tree";
-    begin
-        P.OpenEdit();
-        P.Show.Invoke();
-        Expect('2', P.Number.Value());
-    end;
-
-    [Test]
-    procedure Ext_only_trigger_keeps_main()
-    var
-        P: TestPage "NB Ext Only";
     begin
         P.OpenEdit();
         P.Show.Invoke();
