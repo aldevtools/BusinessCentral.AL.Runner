@@ -258,7 +258,7 @@ codeunit 79910 "NSF Tests"
     end;
 
     [Test]
-    procedure Refused_TwoParts()
+    procedure Served_TwoParts()
     var
         Host: TestPage "NSF Two Parts";
     begin
@@ -306,7 +306,7 @@ codeunit 79910 "NSF Tests"
     end;
 
     [Test]
-    procedure Refused_TwoRows()
+    procedure Served_TwoRows()
     var
         Host: TestPage "NSF Card Content";
     begin
@@ -352,6 +352,36 @@ codeunit 79910 "NSF Tests"
         Initialize();
         Host.OpenNew();
         Host.No.SetValue(5);
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Served_ManyRowsMoved()
+    var
+        Row: Record "NSF Row";
+        Host: TestPage "NSF Card Content";
+    begin
+        Initialize();
+        AddRow(2);
+        AddRow(3);
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check('before', Host.Note.Value(), 'stored');
+        Host.Note.SetValue('typed');
+        Check('call', Host.Sub.PartNote.Value(), 'note');
+        Check('log call', Log.Take(), '');
+    end;
+
+    [Test]
+    procedure Served_TwoFields()
+    var
+        Host: TestPage "NSF Two Fields";
+    begin
+        Initialize();
+        Host.OpenEdit();
         Host.Note.SetValue('typed');
         Check('call', Host.Sub.PartNote.Value(), 'note');
         Check('log call', Log.Take(), '');

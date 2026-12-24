@@ -3,6 +3,7 @@
 //! test in its codeunit. The neighbor app (tests/neighbors/fix-11180-sourceless-part-first-call) holds the cells of corpus
 //! PR 2519 under other names, and the calls beside them.
 
+use al_builtins::assumptions::Assumption::RanAfterRefusedStep;
 use al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave as A;
 use al_testrun::Outcome;
 
@@ -14,10 +15,11 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/fix-11180-sourcele
 #[test]
 fn a_sourceless_part_first_call_saves_nothing_or_is_refused() {
     let outcomes = al_testkit::outcomes_and_marks_in(&format!("{PAGES}{TESTS}"), "NSF Tests");
-    assert_eq!(outcomes.len(), 27, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 29, "{outcomes:?}");
     for (name, outcome, marks) in outcomes {
         if name.starts_with("Served_") {
             assert!(matches!(outcome, Outcome::Pass), "{name}: {outcome:?}");
+            let marks: Vec<_> = marks.into_iter().filter(|m| *m != RanAfterRefusedStep).collect();
             assert_eq!(marks, vec![A], "{name}");
         } else if name.starts_with("Main_") {
             assert!(

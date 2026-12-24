@@ -31,7 +31,8 @@
 //! Insert's error waiting is refused. Entry point: `save_host_edit_at_unlinked_part_call`, called by `first_part_access`
 //! (`parts.rs`). The insert of a host nothing was typed into, at a part's first call, is another rule
 //! (`new_host_on_part_access`). A part without a source table has its own rule, `sourceless_part_first_call`: its
-//! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PR 2519).
+//! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and
+//! 2646, which measures 2 and 7 stored rows, host fields and parts).
 
 use super::part_call_save_pins::CallSave;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
@@ -115,7 +116,7 @@ impl Session {
     /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PR 2519,
     /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
     /// `sourceless-part-first-call-no-save`: Value() of the part's field or Visible() of the part, the next call after one
-    /// SetValue, on a host opened with OpenEdit; the pages, the trace procedure and the edited row as the cells' (see
+    /// SetValue, on a host opened with OpenEdit, after a GoToRecord or none and reads of the host; the pages, the trace procedure and the edited row as the cells' (see
     /// [`Session::sourceless_cell_pages`] and [`Session::sourceless_cell_edit`]). Any other call that
     /// [`Session::unlinked_part_call_saves`] would read is refused; the rest goes on as for a host that saves nothing here.
     fn sourceless_part_first_call(
@@ -138,7 +139,18 @@ impl Session {
         };
         // A read of the part's own control is no step.
         let steps = Self::part_steps(child);
-        let typed = match (m, target, steps.as_deref()) {
+        // A GoToRecord and then reads of the host before the SetValue are measured (PR 2646, `before`, Rows<n>To<k>).
+        let steps = steps.as_deref().map(|s| match s {
+            [PartStep::Host(TestCall::Page(PageMethod::GoToRecord)), rest @ ..] => rest,
+            s => s,
+        });
+        let steps = steps.map(|mut s| {
+            while let [PartStep::Host(TestCall::Read), rest @ ..] = s {
+                s = rest;
+            }
+            s
+        });
+        let typed = match (m, target, steps) {
             (PageMethod::Value, Some(ControlTarget::Control(_)), Some(&[PartStep::Host(TestCall::Write(typed))])) => {
                 Some(typed)
             }
@@ -163,15 +175,15 @@ impl Session {
         if !measured {
             return unsupported(
                 "this first call on a part without a source table while its host holds a typed, unsaved edit (whether the \
-                 host saves is measured only for the pages, the edit and the steps of corpus PR 2519)",
+                 host saves is measured only for the pages, the edit and the steps of corpus PRs 2519 and 2646)",
             );
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);
         Ok(true)
     }
 
-    /// Whether the host page, the part page and the trace procedure read line for line as a cell of PR 2519: a Card,
-    /// ListPlus or Document over one field and one part, in the content area or the FactBoxes, whose one trigger logs; a
+    /// Whether the host page, the part page and the trace procedure read line for line as a cell of PR 2519 or 2646: a
+    /// Card, ListPlus or Document over record fields and parts, in the content area or the FactBoxes, whose one trigger logs; a
     /// CardPart over one Text variable its OnOpenPage sets; no extension and no event subscriber.
     fn sourceless_cell_pages(&self, host: &St, child: &St) -> bool {
         let engine = self.engine();
@@ -184,21 +196,53 @@ impl Session {
         ) else {
             return false;
         };
+        // Any number of record fields after the first, and any number of parts of the same page in the same area (PR 2646:
+        // 2 and 7 of each).
+        let field_lines: Vec<&str> = host_lines
+            .iter()
+            .map(String::as_str)
+            .filter(|l| {
+                l.starts_with("field ")
+                    && l.ends_with(" {applicationarea=All}")
+                    && l.contains(" in General = ")
+                    && !l.contains(" = var ")
+            })
+            .collect();
         let read = |page_type: &str, factbox: &str| {
             let names = &mut Names::default();
             let page_type = format!("PageType = {page_type}");
-            let part = format!("{factbox}part Sub in - page «P» {{applicationarea=All}}");
-            let want = [
+            let parts: Vec<String> = host_lines
+                .iter()
+                .filter_map(|l| {
+                    l.strip_prefix(factbox)?
+                        .strip_prefix("part ")?
+                        .split_once(" in - page ")
+                })
+                .map(|(name, _)| format!("{factbox}part {name} in - page «P» {{applicationarea=All}}"))
+                .collect();
+            let mut want = vec![
                 page_type.as_str(),
                 "SourceTable = \"«T»\"",
                 "ApplicationArea = All",
                 "UsageCategory = None",
                 "group General in - {}",
                 "field Note in General = «F» {applicationarea=All}",
-                part.as_str(),
-                "trigger onmodifyrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('OnModify:' + Rec.\"«F»\")); end",
             ];
-            names.lines_are(&host_lines, &want)
+            want.extend(field_lines.iter().skip(1).copied());
+            want.extend(parts.iter().map(String::as_str));
+            // The pinned pages log one field or two (PR 2646).
+            let logs_two = "trigger onmodifyrecord: var Log: Codeunit \"«L»\"; begin Log.Add(((('OnModify:' + Rec.\"«F»\") + '|') + Rec.\"«G»\")); end";
+            want.push(if host_lines.iter().any(|l| l.contains("+ '|')")) {
+                logs_two
+            } else {
+                "trigger onmodifyrecord: var Log: Codeunit \"«L»\"; begin Log.Add(('OnModify:' + Rec.\"«F»\")); end"
+            });
+            !parts.is_empty()
+                && page_of(&engine, host)
+                    .controls
+                    .iter()
+                    .all(|c| c.part_page.is_some() || matches!(c.binding, ir::Binding::Field(_) | ir::Binding::None))
+                && names.lines_are(&host_lines, &want)
                 && names.lines_are(&part_lines, SOURCELESS_PART)
                 && names.bound('P') == Some(program.objects[c].name.as_str())
                 && callees_deep_are(&engine, &callees, TRACE_ADD, names)
@@ -213,8 +257,8 @@ impl Session {
     }
 
     /// Whether `host`'s edit is the cells': its table has an Integer primary key and either no trigger, extension or event
-    /// subscriber or only the code of the probe's fixture table ([`Session::universal_fixture_code`]), it holds one row,
-    /// and the row shown differs from it in the typed Text field alone, which is not blank.
+    /// subscriber or only the code of the probe's fixture table ([`Session::universal_fixture_code`]), and the row
+    /// shown differs from it in the typed Text field alone, which is not blank.
     fn sourceless_cell_edit(&mut self, host: &St, typed: usize) -> Result<bool, Signal> {
         let Some(t) = page_table(&self.engine().program, host.borrow().object as usize) else {
             return Ok(false);
@@ -247,7 +291,7 @@ impl Session {
                 && !object.routines.iter().any(|r| r.is_trigger)
                 && !engine.events.any_subscriber_of(t)
         };
-        if !(plain || self.universal_fixture_code(t)) || !self.source_table_holds(host, 1) {
+        if !(plain || self.universal_fixture_code(t)) {
             return Ok(false);
         }
         let hrec = self.page_rec(host);

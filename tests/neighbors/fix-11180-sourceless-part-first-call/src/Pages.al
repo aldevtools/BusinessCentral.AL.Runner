@@ -347,3 +347,20 @@ page 79916 "NSF Two Parts"
         Log.Add('OnModify:' + Rec.Note);
     end;
 }
+
+page 79925 "NSF Two Fields"
+{
+    PageType = Card;
+    SourceTable = "NSF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout { area(Content) { group(General) { field(Note; Rec.Note) { ApplicationArea = All; } field(Number; Rec."No.") { ApplicationArea = All; } } part(Sub; "NSF Part") { ApplicationArea = All; } } }
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NSF Trace";
+    begin
+        Log.Add('OnModify:' + Rec.Note);
+    end;
+}

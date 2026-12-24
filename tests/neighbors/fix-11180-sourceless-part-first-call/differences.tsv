@@ -12,3 +12,7 @@ NSF Tests::Served_DocumentContent_Value	ASSUMED sourceless-part-first-call-no-sa
 NSF Tests::Served_DocumentContent_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
 NSF Tests::Served_DocumentFactBox_Value	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
 NSF Tests::Served_DocumentFactBox_Visible	ASSUMED sourceless-part-first-call-no-save (corpus PR 2519)
+NSF Tests::Served_ManyRowsMoved	ASSUMED sourceless-part-first-call-no-save (corpus PR 2646)
+NSF Tests::Served_TwoFields	ASSUMED sourceless-part-first-call-no-save (corpus PR 2646)
+NSF Tests::Served_TwoParts	ASSUMED sourceless-part-first-call-no-save (corpus PR 2646)
+NSF Tests::Served_TwoRows	ASSUMED sourceless-part-first-call-no-save (corpus PR 2646)
