@@ -1187,6 +1187,16 @@ pub struct PageState {
     pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// What the test did on this page before `New()` (`new_row_focus.rs`).
+    pub before_new: super::new_row_focus::BeforeNew,
+    /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
+    pub new_row_focus_was: Option<Option<usize>>,
+    /// The row the SetValue after such a New() inserted (`new_row_focus.rs`).
+    pub typed_new_row: super::new_row_focus::TypedRow,
+    /// The control the SetValue that inserted that row typed into.
+    pub typed_new_control: Option<usize>,
+    /// The focus has since moved to another control outside the key, where main inserts that row too.
+    pub typed_row_inserted_on_main: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
     /// the host keeps the mark.
     pub served_unsaved: bool,
