@@ -1,0 +1,5 @@
+# key	entry
+NB OVE Tests::Main_Filtered_Integer_Text	PINNED corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames (BC 28.5 raises the same for this shape)
+NB OVE Tests::Main_Filtered_Integer_Code	PINNED corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames (BC 28.5 raises the same for this shape)
+NB OVE Tests::Main_EmptyTable_Integer_Text	PINNED corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames (BC 28.5 raises the same for this shape)
+NB OVE Tests::Main_EmptyTable_Integer_Code	PINNED corpus:"W2 Value Tests"/Enum_RecordFieldControl_CaptionAndNames (BC 28.5 raises the same for this shape)
