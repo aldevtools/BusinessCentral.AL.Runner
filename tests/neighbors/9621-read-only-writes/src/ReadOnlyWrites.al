@@ -1157,6 +1157,23 @@ codeunit 77215 "NB RO Tests"
         Done();
     end;
 
+    // The FindSet(true) before the Commit leaves the variable at ReadIsolation UpdLock.
+    [Test]
+    procedure SetSameAfterReportFindFirstAfterFindSetForUpdate()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::UpdateNoLocks);
+        Row.FindSet(true);
+        Commit();
+        CurrentTransactionType(TransactionType::Report);
+        Row.FindFirst();
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Report then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
     [Test]
     procedure SetSameAfterReportFindFirstOfVirtualTable()
     var

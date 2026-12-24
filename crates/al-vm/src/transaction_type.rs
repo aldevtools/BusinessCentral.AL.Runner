@@ -119,6 +119,7 @@ impl Session {
             && self.tx.phase == TxPhase::Fresh
             && crate::records::plain_view(&rec.borrow())
             && rec.borrow().filters.is_empty()
+            && !rec.borrow().read_isolation.found_for_update()
             && self.variable_of_application_table(t, rec);
         self.tx.open.calls = match self.tx.open.calls {
             TxCalls::Started(_) if cell => TxCalls::InCell(t.object),
