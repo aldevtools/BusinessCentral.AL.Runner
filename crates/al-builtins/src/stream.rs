@@ -1451,6 +1451,7 @@ fn blob_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     let mut buf = b.borrow_mut();
     buf.call_stack_text = false;
     buf.bytes = bytes;
+    crate::stream_copy_cut::loaded(&mut buf);
     buf.content_edits = buf.content_edits.wrapping_add(1);
     buf.write_pos = 0;
     buf.dotnet_view = 0;

@@ -6,6 +6,7 @@ table 50100 "NB CC Row"
         field(1; Id; Integer) { }
         field(2; Data; Blob) { }
         field(3; Data2; Blob) { }
+        field(4; Picture; Media) { }
     }
     keys
     {
@@ -29,6 +30,42 @@ query 50100 "NB CC Rows"
         {
             column(Id; Id) { }
         }
+    }
+}
+
+report 50100 "NB CC Report"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+            column(Number; Number) { }
+        }
+    }
+}
+
+xmlport 50100 "NB CC Export"
+{
+    Direction = Export;
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Root)
+        {
+            textelement(Item) { trigger OnBeforePassVariable() begin Item := 'x'; end; }
+        }
+    }
+}
+
+dotnet
+{
+    assembly(mscorlib)
+    {
+        type(System.IO.MemoryStream; "NB CC MemoryStream") { }
     }
 }
 
@@ -417,6 +454,127 @@ codeunit 50100 "NB CC Tests"
         Read.Read(Found);
         if not Found.EndsWith('!bcdef') then
             Error('found %1', Found);
+    end;
+
+    local procedure PrepareLong(var Target: Record "NB CC Row"; var Source: Record "NB CC Row"; var Older: OutStream; var Newer: OutStream; var Ins: InStream)
+    begin
+        Prepare(Target, Source, Older, Ins);
+        Older.WriteText(PadStr('', 5000, '#'));
+        Target.Data.CreateOutStream(Older);
+        Target.Data.CreateOutStream(Newer);
+    end;
+
+    local procedure ExpectRestKept(var Target: Record "NB CC Row")
+    begin
+        if Target.Data.Length() <> 5000 then
+            Error('found %1 bytes', Target.Data.Length());
+    end;
+
+    [Test]
+    procedure Kept_XmlPortWroteThroughOlderOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+        Export: XmlPort "NB CC Export";
+    begin
+        PrepareLong(Target, Source, Out, Newer, Ins);
+        Export.SetDestination(Out);
+        Export.Export();
+        CopyStream(Newer, Ins);
+        ExpectRestKept(Target);
+    end;
+
+    [Test]
+    procedure Kept_MediaWroteThroughOlderOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+        MediaSource: InStream;
+        MediaOut: OutStream;
+    begin
+        PrepareLong(Target, Source, Out, Newer, Ins);
+        Source.Data2.CreateOutStream(MediaOut);
+        MediaOut.WriteText('a text');
+        Source.Data2.CreateInStream(MediaSource);
+        Source.Picture.ImportStream(MediaSource, 'a.txt', 'text/plain');
+        Source.Picture.ExportStream(Out);
+        CopyStream(Newer, Ins);
+        ExpectRestKept(Target);
+    end;
+
+    [Test]
+    procedure Kept_ReportWroteThroughOlderOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+    begin
+        PrepareLong(Target, Source, Out, Newer, Ins);
+        Report.SaveAs(Report::"NB CC Report", '', ReportFormat::Xml, Out);
+        CopyStream(Newer, Ins);
+        ExpectRestKept(Target);
+    end;
+
+    [Test]
+    procedure Kept_DotNetWroteThroughOlderOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+        Memory: DotNet "NB CC MemoryStream";
+        MemoryIns: InStream;
+    begin
+        PrepareLong(Target, Source, Out, Newer, Ins);
+        Memory := Memory.MemoryStream();
+        Source.Data.CreateInStream(MemoryIns);
+        CopyStream(Memory, MemoryIns);
+        Memory.Position := 0;
+        CopyStream(Out, Memory);
+        CopyStream(Newer, Ins);
+        ExpectRestKept(Target);
+    end;
+
+    // Kept: `Blob.Import` gave the Blob its content after the OutStream was opened.
+    local procedure ImportLonger(var Target: Record "NB CC Row")
+    var
+        F: File;
+        Name: Text;
+    begin
+        Name := TemporaryPath() + 'nbccimport.txt';
+        F.TextMode(true);
+        F.Create(Name);
+        F.Write('ABCDEFGHIJKLMNOP');
+        F.Close();
+        Target.Data.Import(Name);
+    end;
+
+    [Test]
+    procedure Kept_ImportAfterOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Out: OutStream;
+        Ins: InStream;
+    begin
+        Prepare(Target, Source, Out, Ins);
+        ImportLonger(Target);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZDEFGHIJKLMNOP');
+    end;
+
+    [Test]
+    procedure Kept_ImportBetweenWriteTextAndCopy()
+    var
+        Target, Source : Record "NB CC Row";
+        Out: OutStream;
+        Ins: InStream;
+    begin
+        Prepare(Target, Source, Out, Ins);
+        Out.WriteText('12');
+        ImportLonger(Target);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZDEFGHIJKLMNOP');
     end;
 
     // Refused as on main: a normal record that got the unloaded Blob of a temporary one.

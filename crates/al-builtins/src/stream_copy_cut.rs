@@ -5,7 +5,7 @@
 //!
 //! BC gives each OutStream of a Blob its own position; the runner keeps one per Blob ([`BlobBuf::write_pos`]). So the cut is made only
 //! where the two are the same: the copy goes through the Blob's newest OutStream, and no older one was used since that one was
-//! opened ([`Outs`]). A `CalcFields` in between ends it, as no probe measures that. Any other copy keeps the bytes it kept before.
+//! opened ([`Outs`]). A `CalcFields` or `Blob.Import` in between ends it ([`loaded`]). Any other copy keeps the bytes it kept before.
 //!
 //! Entry point: [`cut`].
 
@@ -31,10 +31,10 @@ pub(crate) fn opened(buf: &mut BlobBuf) {
     };
 }
 
-/// `CalcFields` of the Blob, whether it loads the content or keeps it: no probe measures a whole copy through an OutStream opened
-/// before.
-pub fn calc_fields(b: &BlobRef) {
-    b.borrow_mut().live_view.outs = Outs::default();
+/// `CalcFields` (whether it loads the content or keeps it) or `Blob.Import` gave `buf` its content: no probe measures a whole copy
+/// through an OutStream opened before.
+pub fn loaded(buf: &mut BlobBuf) {
+    buf.live_view.outs = Outs::default();
 }
 
 /// AL or .NET uses an OutStream on `b`. `stamp` is its stamp, `None` for a stream that is not known to be the newest: a copy, or
@@ -71,7 +71,8 @@ fn only_newest_used(stream: &LibraryValue) -> bool {
 }
 
 /// Whether the content of `buf`, which `stream` writes, is in a state the probe measured: a Blob AL alone wrote, no `File`, no
-/// .NET stream on it and no mark but the one of a temporary record's row read without `CalcFields` (CopyOverContent_TempRowGet_*).
+/// .NET stream on it and no mark but the one of a temporary record's row read without `CalcFields` (CopyOverContent_TempRowGet_* and TempRow_*,
+/// "LT PFR Tests" *_CopyStreamOver_Cuts).
 fn measured_state(buf: &BlobBuf, stream: &LibraryValue) -> bool {
     let mark_measured = match buf.render_pending.as_deref() {
         None => true,
