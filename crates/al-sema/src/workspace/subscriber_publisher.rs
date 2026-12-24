@@ -102,7 +102,7 @@ impl Workspace {
             .copied()
             .filter(|&i| self.sees(app, self.objects[i].app))
             .collect();
-        self.without_moved_stubs(None, visible)
+        self.without_moved_stubs(None, false, visible)
     }
 
     /// The one of `twins` picked when the twins `file`'s app cannot access are no candidates: alc leaves out an
