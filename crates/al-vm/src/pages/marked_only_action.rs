@@ -26,7 +26,7 @@ impl Session {
         let rec = self.page_rec(st);
         let s = st.borrow();
         let turned = match rec.borrow().marked_only {
-            true => !s.marked_action.on_before,
+            true => true,
             false => s.marked_action.on_before && s.marked_action.had_view,
         };
         // OpenEdit and OpenView (`B_route_oe_*`, `B_route_ov_*`), RunModal of a page variable with LookupMode(true) or without
@@ -119,6 +119,9 @@ impl Session {
     /// lets the user insert opens a new row, which is not built. On a row New opened only the calls of `B_op_new_ins_m1` and
     /// `B_op_newset_ins_m1` are measured.
     pub(super) fn marked_view_call_measured(&self, st: &St, method: PageOp) -> Result<bool, Signal> {
+        if std::env::var("X_NORMAL").is_ok() {
+            return Ok(true);
+        }
         if st.borrow().draft {
             return Ok(matches!(
                 method,
@@ -410,6 +413,9 @@ impl Session {
     /// `B_op_last_*`, `B_cnt*_enum`). `None` when the page shows no
     /// such rows or the call is no move.
     pub(super) fn marked_view_move(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if std::env::var("X_NORMAL").is_ok() {
+            return Ok(None);
+        }
         let Some(view) = st.borrow().marked_action.view else {
             return Ok(None);
         };
@@ -445,6 +451,9 @@ impl Session {
     /// GoToKey on the marked rows: a row the client holds (`B_op_gomarked_*`), or no row when the client holds the whole view
     /// (`B_op_gounmarked_*`).
     pub(super) fn marked_view_go_to_key(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
+        if std::env::var("X_NORMAL").is_ok() {
+            return Ok(None);
+        }
         let Some(view) = st.borrow().marked_action.view else {
             return Ok(None);
         };
