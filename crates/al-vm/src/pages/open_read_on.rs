@@ -79,7 +79,7 @@ use super::pinned_shape::TestCall;
 use super::state::OpenReadOn;
 use super::state::row_block::{is_a_load, load_size};
 use super::*;
-use crate::effects::{Writes, root, touches_rec};
+use crate::effects::{Writes, root};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
@@ -285,8 +285,8 @@ impl Session {
     /// by `var`, runs ClearAll or raises an event of its own someone subscribes to is `Unmeasured`, and so is anything reachable
     /// from those triggers that the walk cannot follow (`effects/table_write.rs`). The measured writes (corpus PR 2509 of
     /// another table, PR 2580 of the source table) are the page's own OnAfterGetRecord's: from OnAfterGetCurrRecord, an
-    /// extension or a subscriber they are `Unmeasured` too. A write behind a switch that is off now is none (the trace the
-    /// pinned trees log to, corpus PR 2147).
+    /// extension or a subscriber they are `Unmeasured` too. A write behind a switch nothing in the program sets is none (the
+    /// trace the pinned trees log to, corpus PR 2147; `trace_boolean.rs`).
     fn row_triggers(&self, st: &St) -> RowTriggers {
         let code = self.row_code(st, &["onaftergetrecord", "onaftergetcurrrecord"]);
         let engine = self.engine();
@@ -300,12 +300,12 @@ impl Session {
                     ir::Place::BaseGlobal(g) => Some(*g) == base_rec,
                     _ => false,
                 };
-                touches_rec(engine.program.objects[o].routines[r].body.stmts(), &is_rec, true)
+                engine.touches_rec(engine.program.objects[o].routines[r].body.stmts(), &is_rec, true)
             })
             || code.subscribers.iter().any(|&(o, r)| {
                 let routine = &engine.program.objects[o].routines[r];
                 let params = routine.params;
-                touches_rec(
+                engine.touches_rec(
                     routine.body.stmts(),
                     &|p| matches!(p, ir::Place::Local(n) if *n < params),
                     false,
@@ -321,8 +321,7 @@ impl Session {
             .filter(|(n, _)| n.as_str() == "onaftergetrecord")
             .map(|(_, r)| (object, *r))
             .collect();
-        let off = |o: usize, g: usize| matches!(self.single_global(o, g), None | Some(Value::Boolean(false)));
-        let writes = |o: usize, r: usize| engine.row_code_writes(o, r, source, &off);
+        let writes = |o: usize, r: usize| engine.row_code_writes(o, r, source);
         let mut found = RowTriggers::Reads;
         for &(o, r) in code.page_side.iter().chain(&code.subscribers) {
             match writes(o, r) {

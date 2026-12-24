@@ -1,5 +1,5 @@
 //! What running a row trigger can do to the rows of one table (the read on of `pages/open_read_on.rs`, al-runner issue 5808).
-//! Entry points: `Engine::row_code_writes`, `touches_rec`.
+//! Entry points: `Engine::row_code_writes`, `Engine::touches_rec`.
 //!
 //! The walk is [`Walk`] with `watch` set, over every routine a call, an event, `Codeunit.Run` or `Validate` reaches. It is an
 //! allowlist: a builtin is let through only when it runs no AL code and writes no database row, or is a write the cells
@@ -11,18 +11,16 @@
 use super::open_risk::RECORD_CAPTION_READ;
 use super::{Inst, Walk, collection_read, plain_builtin, stmts_keep_local};
 use crate::Engine;
+use crate::pages::trace_boolean::never_on;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
+use std::collections::HashSet;
 
 /// The table a walk watches, and what it met.
-pub(crate) struct Watch<'a> {
+pub(crate) struct Watch {
     source: u32,
     writes: Writes,
-    /// Whether global `g` of SingleInstance codeunit `o` is a switch that is off now: `if <it> then` runs nothing.
-    off: &'a dyn Fn(usize, usize) -> bool,
-    /// The switches the walk left a branch out for, as (object, global).
-    skipped: Vec<(usize, usize)>,
 }
 
 /// The measured writes a run may make: of rows of the watched table, and of rows of another table.
@@ -35,50 +33,23 @@ pub(crate) struct Writes {
 impl Engine {
     /// The rows a run of routine `routine` of object `object` writes, by the measured writes only, table `source` apart from
     /// every other; `None` when it may do anything else to them or runs code this walk cannot follow. Writes to variables are
-    /// not rows and count for nothing here. A branch behind a switch `off` reports is left out (the trace of the pinned trees,
-    /// corpus PR 2147, inserts its row only when switched on), unless the run itself may set that switch.
-    pub(crate) fn row_code_writes(
-        &self,
-        object: usize,
-        routine: usize,
-        source: u32,
-        off: &dyn Fn(usize, usize) -> bool,
-    ) -> Option<Writes> {
+    /// not rows and count for nothing here.
+    pub(crate) fn row_code_writes(&self, object: usize, routine: usize, source: u32) -> Option<Writes> {
         let mut w = Walk::new(self, false, (object, routine));
         w.watch = Some(Watch {
             source,
             writes: Writes::default(),
-            off,
-            skipped: Vec::new(),
         });
         w.routine(object, routine, Inst::Transient).ok()?;
-        let watch = w.watch?;
-        let sets_a_switch = watch.skipped.iter().any(|&(object, global)| {
-            let is_switch = |p: &Place| matches!(root(p), Place::Global(g) if *g == global);
-            w.seen.iter().filter(|(o, _, _)| *o == object).any(|&(o, r, _)| {
-                let body = self.program.objects[o].routines[r].body.stmts();
-                !stmts_keep_local(body, &is_switch) || super::call_may_write_global(body, &is_switch)
-            })
-        });
-        (!sets_a_switch).then_some(watch.writes)
+        w.watch.map(|watch| watch.writes)
     }
 }
 
 impl Walk<'_> {
-    /// Whether the watching walk leaves out the `then` branch of `if <global>`: a switch of a SingleInstance codeunit that is
-    /// off now.
-    pub(super) fn switched_off(&mut self, object: usize, global: usize) -> bool {
-        if !self.single_instance(object) {
-            return false;
-        }
-        let Some(watch) = self.watch.as_mut() else {
-            return false;
-        };
-        let off = (watch.off)(object, global);
-        if off {
-            watch.skipped.push((object, global));
-        }
-        off
+    /// Whether the watching walk leaves out the `then` branch of `if <global>`: a switch of a SingleInstance codeunit that
+    /// nothing in the program sets (`pages/trace_boolean.rs`), as the trace the pinned trees log to has (corpus PR 2147).
+    pub(super) fn switched_off(&self, object: usize, global: usize) -> bool {
+        self.watch.is_some() && self.single_instance(object) && never_on(self.engine, object, global)
     }
 
     /// A builtin of the watching walk: let through, noted as a write of the watched table, or `Err`.
@@ -240,38 +211,85 @@ impl Walk<'_> {
             _ => {}
         });
         let own_rec = |p: &Place| matches!(p, Place::Global(g) if Some(*g) == o.rec_slot);
-        if calls || !modifies || touches_rec(body, &own_rec, false) {
+        if calls || !modifies || self.engine.touches_rec(body, &own_rec, false) {
             return None;
         }
         self.routine(object, routine, Inst::Transient).ok()
     }
 }
 
-/// Whether `body` may move or change the record `is_rec` names: it calls a method of it, assigns it or a field of it, loops over
-/// it, hands it or a field of it on by `var`, or runs ClearAll. `but_validate`: `Validate` on it is left to the watching walk.
-pub(crate) fn touches_rec(body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool, but_validate: bool) -> bool {
-    let rooted = |p: &Place| is_rec(root(p));
-    if !stmts_keep_local(body, &rooted) {
-        return true;
+impl Engine {
+    /// Whether `body` may move, filter or change the record `is_rec` names: it calls a builtin method of it, assigns it or a
+    /// field of it, loops over it, hands it or a field of it on by `var`, runs ClearAll, or calls a procedure on it that is
+    /// not shown to leave its implicit Rec as it is. `but_validate`: `Validate` on it is left to the watching walk.
+    pub(crate) fn touches_rec(&self, body: &[Stmt], is_rec: &dyn Fn(&Place) -> bool, but_validate: bool) -> bool {
+        self.touches(body, is_rec, but_validate, false, &mut HashSet::new())
     }
-    let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if rooted(p));
-    let mut touched = false;
-    al_ir::types::for_each_expr_post(body, &mut |e| match e {
-        Expr::Builtin { id, receiver, args, .. } => {
-            let validate = but_validate && id.name() == "Record.Validate#1";
-            touched |= *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1
-                || args.iter().any(by_var)
-                || (!validate
-                    && receiver.as_deref().is_some_and(
-                        |r| matches!(r, Arg::Ref(p) | Arg::Value(Expr::Load(p)) if is_rec(p) || rooted(p)),
-                    ));
+
+    /// `touches_rec`. `table_code`: `body` runs on the record as its implicit Rec, so a call without an instance and a
+    /// Record method without a receiver run on it too.
+    fn touches(
+        &self,
+        body: &[Stmt],
+        is_rec: &dyn Fn(&Place) -> bool,
+        but_validate: bool,
+        table_code: bool,
+        seen: &mut HashSet<(usize, usize)>,
+    ) -> bool {
+        let rooted = |p: &Place| is_rec(root(p));
+        if !stmts_keep_local(body, &rooted) {
+            return true;
         }
-        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => {
-            touched |= args.iter().any(by_var);
+        let by_var = |a: &Arg| matches!(a, Arg::Ref(p) if rooted(p));
+        let mut touched = false;
+        let mut on_rec = Vec::new();
+        al_ir::types::for_each_expr_post(body, &mut |e| match e {
+            Expr::Builtin { id, receiver, args, .. } => {
+                let validate = but_validate && id.name() == "Record.Validate#1";
+                let on_it = match receiver.as_deref() {
+                    Some(r) => matches!(r, Arg::Ref(p) | Arg::Value(Expr::Load(p)) if is_rec(p) || rooted(p)),
+                    None => table_code && id.name().starts_with("Record."),
+                };
+                touched |= *id == al_builtins::builtin_id::ids::SYSTEM_CLEARALL_1
+                    || args.iter().any(by_var)
+                    || (!validate && on_it);
+            }
+            Expr::Call {
+                object,
+                routine,
+                instance,
+                args,
+                ..
+            } => {
+                touched |= args.iter().any(by_var);
+                let on_it = match instance.as_deref() {
+                    Some(Expr::Load(p)) => rooted(p),
+                    Some(_) => false,
+                    None => table_code,
+                };
+                if on_it {
+                    on_rec.push((*object, *routine));
+                }
+            }
+            Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => {
+                touched |= args.iter().any(by_var);
+            }
+            _ => {}
+        });
+        touched || on_rec.into_iter().any(|(o, r)| !self.keeps_its_rec(o, r, seen))
+    }
+
+    /// Whether procedure `routine` of `object`, called on a record, leaves that record, its implicit Rec, as it is.
+    fn keeps_its_rec(&self, object: usize, routine: usize, seen: &mut HashSet<(usize, usize)>) -> bool {
+        if !seen.insert((object, routine)) {
+            return true;
         }
-        _ => {}
-    });
-    touched
+        let o = &self.program.objects[object];
+        let own = |p: &Place| matches!(p, Place::Global(g) if Some(*g) == o.rec_slot);
+        o.routines
+            .get(routine)
+            .is_some_and(|r| !self.touches(r.body.stmts(), &own, false, true, seen))
+    }
 }
 
 /// The variable place `p` is part of: the record of a field, the array of an element.

@@ -31,6 +31,37 @@ table 58160 "NB5808 R2 Row"
         key(PK; "Line No.") { Clustered = true; }
     }
 
+    procedure CalcStatus()
+    begin
+        "Empty Check" := 1;
+    end;
+
+    procedure StepOn()
+    begin
+        if Next() = 0 then;
+    end;
+
+    procedure Narrow()
+    begin
+        SetRange(Kind);
+    end;
+
+    procedure Bump()
+    begin
+        Quantity += 1;
+        Modify();
+    end;
+
+    procedure CalcStatusDeeper()
+    begin
+        CalcStatus();
+    end;
+
+    procedure IsPositive(): Boolean
+    begin
+        exit(Quantity > 0);
+    end;
+
     procedure InsertNumbered(I: Integer)
     begin
         Init();
@@ -61,6 +92,45 @@ table 58161 "NB5808 R2 Mark"
 }
 
 codeunit 58160 "NB5808 R2 Trace"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+        AlsoToTable: Boolean;
+
+    procedure WriteTable(On: Boolean)
+    begin
+        AlsoToTable := On;
+    end;
+
+    procedure Add(Line: Text)
+    var
+        Mark: Record "NB5808 R2 Mark";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then
+            Mark.Insert();
+    end;
+
+    procedure Reset()
+    begin
+        Clear(Lines);
+        AlsoToTable := false;
+    end;
+
+    procedure Runs() Found: Integer
+    var
+        Line: Text;
+    begin
+        foreach Line in Lines do
+            if Line = 'R' then
+                Found += 1;
+    end;
+}
+
+// The same trace, which the program switches on (a page trigger and a test).
+codeunit 58163 "NB5808 R2 Trace On"
 {
     SingleInstance = true;
 
@@ -287,7 +357,7 @@ page 58163 "NB5808 R2 Tree Trace"
         IsOrderRow: Boolean;
 }
 
-// The same, the trigger setting the switch itself.
+// The same, OnAfterGetCurrRecord switching on the trace OnAfterGetRecord adds to.
 page 58164 "NB5808 R2 Tree Switch"
 {
     PageType = Worksheet;
@@ -326,17 +396,16 @@ page 58164 "NB5808 R2 Tree Switch"
     trigger OnAfterGetRecord()
     begin
         IsOrderRow := Rec.Kind = Rec.Kind::Order;
-        Trace.WriteTable(false);
         Trace.Add('R');
     end;
 
     trigger OnAfterGetCurrRecord()
     begin
-        Trace.Add('C');
+        Trace.WriteTable(true);
     end;
 
     var
-        Trace: Codeunit "NB5808 R2 Trace";
+        Trace: Codeunit "NB5808 R2 Trace On";
         IsOrderRow: Boolean;
 }
 
@@ -525,4 +594,284 @@ page 58168 "NB5808 R2 Grow Style"
     var
         Trace: Codeunit "NB5808 R2 Trace";
         RowStyle: Text;
+}
+
+// The tree behind the trace the test switches on.
+page 58169 "NB5808 R2 Tree Trace On"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                IndentationColumn = Rec.Indentation;
+                IndentationControls = LineCtl;
+                ShowAsTree = true;
+                TreeInitialState = ExpandAll;
+
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        I: Integer;
+    begin
+        for I := 1 to 60 do
+            Rec.InsertNumbered(I);
+        if Rec.FindFirst() then;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace On";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: a field assignment.
+page 58170 "NB5808 R2 Proc Assigns"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Rec.CalcStatus();
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: Next.
+page 58171 "NB5808 R2 Proc Steps"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Rec.StepOn();
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: SetRange.
+page 58172 "NB5808 R2 Proc Filters"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Rec.Narrow();
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: a write of the row itself.
+page 58173 "NB5808 R2 Proc Modifies"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Rec.Bump();
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: a procedure calling one that assigns.
+page 58174 "NB5808 R2 Proc Nested"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        Rec.CalcStatusDeeper();
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
+}
+
+// A table procedure called on Rec: reads only.
+page 58175 "NB5808 R2 Proc Reads"
+{
+    PageType = Worksheet;
+    SourceTable = "NB5808 R2 Row";
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(LineCtl; Rec."Line No.") { ApplicationArea = All; }
+                field(QtyCtl; Rec.Quantity) { ApplicationArea = All; Editable = IsOrderRow; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        IsOrderRow := Rec.Kind = Rec.Kind::Order;
+        if Rec.IsPositive() then;
+        Trace.Add('R');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Trace.Add('C');
+    end;
+
+    var
+        Trace: Codeunit "NB5808 R2 Trace";
+        IsOrderRow: Boolean;
 }

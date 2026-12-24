@@ -6,6 +6,7 @@ codeunit 58161 "NB5808 R2 Tests"
 
     var
         Trace: Codeunit "NB5808 R2 Trace";
+        TraceOn: Codeunit "NB5808 R2 Trace On";
 
     local procedure Check(Cell: Text; Expected: Text; Actual: Text)
     begin
@@ -24,6 +25,7 @@ codeunit 58161 "NB5808 R2 Tests"
             Row.InsertNumbered(I);
         Mark.DeleteAll();
         Trace.Reset();
+        TraceOn.Reset();
     end;
 
     [Test]
@@ -78,12 +80,12 @@ codeunit 58161 "NB5808 R2 Tests"
     procedure TreeTraceOn60_Open()
     var
         Mark: Record "NB5808 R2 Mark";
-        P: TestPage "NB5808 R2 Tree Trace";
+        P: TestPage "NB5808 R2 Tree Trace On";
     begin
         Fresh();
-        Trace.WriteTable(true);
+        TraceOn.WriteTable(true);
         P.OpenEdit();
-        Check('open', '22 23', Format(Trace.Runs()) + ' ' + Format(Mark.Count()));
+        Check('open', '22 23', Format(TraceOn.Runs()) + ' ' + Format(Mark.Count()));
         P.Close();
     end;
 
@@ -95,7 +97,7 @@ codeunit 58161 "NB5808 R2 Tests"
     begin
         Fresh();
         P.OpenEdit();
-        Check('open', '22 0', Format(Trace.Runs()) + ' ' + Format(Mark.Count()));
+        Check('open', '22 0', Format(TraceOn.Runs()) + ' ' + Format(Mark.Count()));
         P.Close();
     end;
 
@@ -157,6 +159,72 @@ codeunit 58161 "NB5808 R2 Tests"
         Trace.Reset();
         P.Last();
         Check('open, last', '44, 60 23', Format(Opened) + ', ' + P.LineCtl.Value() + ' ' + Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcAssigns60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Assigns";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '22', Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcSteps60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Steps";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '22', Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcFilters60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Filters";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '22', Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcModifies60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Modifies";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '22', Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcNested60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Nested";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '22', Format(Trace.Runs()));
+        P.Close();
+    end;
+
+    [Test]
+    procedure ProcReads60_Open()
+    var
+        P: TestPage "NB5808 R2 Proc Reads";
+    begin
+        Fresh();
+        P.OpenEdit();
+        Check('open', '44', Format(Trace.Runs()));
         P.Close();
     end;
 }

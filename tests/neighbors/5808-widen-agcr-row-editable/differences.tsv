@@ -78,7 +78,8 @@ NB5808 Unchanged Tests::NoAgcrRecExpr30_Editable	ASSUMED list-open-reads-on-edit
 NB5808 Unchanged Tests::NoAgcrBothKinds30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
 NB5808 Unchanged Tests::AgcrRecExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
 NB5808 Unchanged Tests::AgcrVarExpr30_Editable	ASSUMED list-open-reads-on-editable-expression (the open's read on, probe PR 2509 OtherTable_Insert_Direct30; the same answer as main)
-NB5808 R2 Tests::TreeTrace60_Open	ASSUMED list-open-reads-on-editable-expression (a tree behind a trace that is switched off reads on, probe PR 2147 AgcrTreeTemp_WalkLog)
+NB5808 R2 Tests::TreeTrace60_Open	ASSUMED list-open-reads-on-editable-expression (a tree behind a trace nothing switches on reads on, probe PR 2147 AgcrTreeTemp_WalkLog)
 NB5808 R2 Tests::RefreshWrite60_Flip	ASSUMED list-open-reads-on-editable-expression (the open reads on, probe PR 2509 OtherTable_Insert_Direct60; the refresh keeps the rows of main, the same runs)
 NB5808 R2 Tests::GrowStyle60_Last	ASSUMED list-open-reads-on-editable-expression (the StyleExpr read on, probe PR 2180 StyleExpr30_OpenLastFirst; main grows no block on this version)	27
 NB5808 R2 Tests::GrowStyle60_Last	ASSUMED list-open-reads-on-editable-expression (the StyleExpr read on, probe PR 2180 StyleExpr30_OpenLastFirst; main grows no block on this version)	29
+NB5808 R2 Tests::ProcReads60_Open	ASSUMED list-open-reads-on-editable-expression (a table procedure on Rec that only reads, the read on of the open, probe PR 2180 RecExpr30_OpenLastFirst)
