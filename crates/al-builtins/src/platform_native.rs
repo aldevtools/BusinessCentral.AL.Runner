@@ -558,14 +558,9 @@ fn to_base64_text_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: 
     Ok(Value::Null)
 }
 
-/// The bytes `ToBase64(InStream, true[, OutStream])` converts on BC 28 and 29, in the shapes corpus:"B64 LineBreaks InStream" measured: a
-/// stream `Blob.CreateInStream` made on a Temp Blob (corpus:"B64 LineBreaks InStream"/FillStream), every byte of it (10 bytes read before: the whole stream,
-/// corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall BC28PLUS). The second InStream-form call of corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall is not reached: "Base64 Convert Impl." asks the stream's
-/// Length and EOS before the call, and every use of the stream after a first call refuses (`stream::with_in_core`), so that
-/// case stays listed. The OutStream form is measured only at position 0 (corpus:"B64 LineBreaks InStream"/ObserveOutStream, corpus:"B64 LineBreaks InStream"/ToBase64_OutStream_ReadBackEmptyAndAppend). Where the stream stands after the call is not measured: `stream::line_break_source` marks
-/// it, and refuses every other stream.
-fn line_broken_source(c: &dyn crate::native::Ctx, stream: &mut Value, out_form: bool) -> Result<Vec<u8>, Signal> {
-    match crate::stream_line_breaks::line_break_source(c, stream, out_form)? {
+/// The bytes `ToBase64(InStream, true[, OutStream])` converts (`stream_line_breaks::line_break_source`), or its refusal.
+fn line_broken_source(stream: &mut Value, out_form: bool) -> Result<Vec<u8>, Signal> {
+    match crate::stream_line_breaks::line_break_source(stream, out_form)? {
         Some(bytes) => Ok(bytes),
         None => unsupported(
             "Base64Convert.ToBase64 with line breaks of a stream that is not on a Blob buffer, or is on a file (not measured)",
@@ -581,7 +576,7 @@ fn to_base64_stream(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a: &m
     }
     // CR LF after each 76 characters, none after the last line (corpus:"B64 LineBreaks InStream"/ToBase64_InStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream114Bytes_TwoFullLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream120Bytes_ThreeLines).
     let bytes = if line_breaks {
-        read_by_base64(c, &mut a[0], |v| line_broken_source(c, v, false))?
+        read_by_base64(c, &mut a[0], |v| line_broken_source(v, false))?
     } else {
         // The bytes from the read position on; the stream moves to its end (corpus:"PV Base64 Probe"/Base64_Streams, from position 0).
         read_by_base64(c, &mut a[0], drain_in)?
@@ -595,7 +590,7 @@ fn to_base64_stream_out(c: &mut dyn crate::native::Ctx, _: Option<&mut Value>, a
     let bytes = if line_breaks {
         let (source, rest) = a.split_at_mut(1);
         crate::stream_line_breaks::refuse_unmeasured_line_break_target(c, &mut rest[1], &source[0])?;
-        read_by_base64(c, &mut a[0], |v| line_broken_source(c, v, true))?
+        read_by_base64(c, &mut a[0], |v| line_broken_source(v, true))?
     } else {
         read_by_base64(c, &mut a[0], drain_in)?
     };
@@ -856,12 +851,20 @@ mod tests {
         b
     }
 
-    /// The InStream `Blob.CreateInStream` makes on `b`, after the three uses "Base64 Convert Impl." makes of it (Length, EOS,
-    /// Length, Base64ConvertImpl.Codeunit.al:75-78) before it calls the native.
+    /// The InStream `Blob.CreateInStream` makes on `b`, the Blob field of a live record.
     fn in_stream_on(b: BlobRef) -> Value {
-        b.borrow_mut().line_breaks.in_creates += 1;
-        let mut s = InState::of_blob_field(b, Encoding::default());
-        s.uses = 3;
+        in_stream_of(b, Encoding::default())
+    }
+
+    fn in_stream_of(b: BlobRef, enc: Encoding) -> Value {
+        let Value::Record(record) = crate::describe::tests::record(0, true) else {
+            unreachable!()
+        };
+        record.borrow_mut().fields = vec![Value::Blob(b.clone())].into();
+        let mut s = InState::of_blob_field(b, enc);
+        s.view.set_holder(&record, 0);
+        // The stream holds its record weakly; the record outlives the test.
+        std::mem::forget(record);
         Value::Library(LibraryKind::InStream, Rc::new(RefCell::new(LibraryValue::InStream(s))))
     }
 
@@ -872,8 +875,6 @@ mod tests {
         {
             s.pos += n;
             s.text_len_pos = s.pos;
-            s.text_len_reads += 1;
-            s.uses += 1;
         }
     }
 
@@ -932,77 +933,6 @@ mod tests {
         assert_eq!(r.len(), 138);
     }
 
-    /// `ToBase64(InStream, true[, OutStream])` with a context whose buffers a temporary table's local record of a `[Test]`
-    /// method holds, on BC `major`.
-    fn run_temporary_table(major: u16, id: &str, args: &mut [Value]) -> Out {
-        let f = TABLE.iter().find(|e| e.id == id).expect("entry").run;
-        let mut ctx = crate::native::tests::TestCtx::default();
-        ctx.temporary_table_local = true;
-        ctx.target = Some(al_version::Target::for_bc(al_version::BcVersion::new(major, 5)));
-        let _ = take_hits();
-        f(&mut ctx, None, args)
-    }
-
-    // al-runner issue 9322, the reporter's repro on BC 28.4: a temporary table's own Blob, 100 'A' bytes, unread, gives a CR LF
-    // at position 77 and 138 characters, through assumption base-convert-line-breaks-temporary-table-blob.
-    #[test]
-    fn issue_9322_temporary_table_blob_on_28_runs_flagged() {
-        let mut args = [in_stream(&[b'A'; 100]), Value::Boolean(true)];
-        let r = run_temporary_table(28, "Base64Convert.ToBase64#stream", &mut args);
-        let Ok(Value::Text(t)) = r else { panic!("{r:?}") };
-        assert_eq!((t.find("\r\n").map(|i| i + 1), t.len()), (Some(77), 138));
-        assert_eq!(
-            take_hits(),
-            [crate::assumptions::Assumption::BaseConvertLineBreaksTemporaryTableBlob]
-        );
-    }
-
-    // The neighbors of the 9322 shape the evidence does not measure keep main's refusal: another major, other content than
-    // the repro's 100 ASCII bytes, a stream read before the call, the OutStream form.
-    #[test]
-    fn issue_9322_neighbors_refuse() {
-        let e_acute = [0xC3, 0xA9].repeat(50);
-        for bytes in [vec![b'A'; 57], vec![b'A'; 120], e_acute] {
-            let mut args = [in_stream(&bytes), Value::Boolean(true)];
-            let r = run_temporary_table(28, "Base64Convert.ToBase64#stream", &mut args);
-            assert!(matches!(r, Err(Signal::Unsupported(_))), "{} bytes: {r:?}", bytes.len());
-        }
-        // 27 and 29 are measured like 28; a later major inherits the 29 answer (owner 2026-12-01, ADR-015 amendment), flagged
-        // twice. Another content still refuses on each, and no answer was read, so nothing is marked.
-        for major in [27, 29, 30] {
-            let mut args = [in_stream(&[b'A'; 100]), Value::Boolean(true)];
-            let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
-            let Ok(Value::Text(t)) = r else {
-                panic!("BC {major}: {r:?}")
-            };
-            assert_eq!((t.find("\r\n").map(|i| i + 1), t.len()), (Some(77), 138), "BC {major}");
-            use crate::assumptions::Assumption::{
-                BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured,
-            };
-            let mut hits = take_hits();
-            hits.sort_by_key(|a| format!("{a:?}"));
-            let expected: &[_] = if major == 30 {
-                &[BaseConvertLineBreaksTemporaryTableBlob, VersionInheritsNearestMeasured]
-            } else {
-                &[BaseConvertLineBreaksTemporaryTableBlob]
-            };
-            assert_eq!(hits, expected, "BC {major}");
-            let mut args = [in_stream(&[b'A'; 57]), Value::Boolean(true)];
-            let r = run_temporary_table(major, "Base64Convert.ToBase64#stream", &mut args);
-            assert!(matches!(r, Err(Signal::Unsupported(_))), "BC {major}: {r:?}");
-            assert_eq!(take_hits(), [], "BC {major}");
-        }
-        let s = in_stream(&digits(100));
-        read_text_len(&s, 10);
-        let r = run_temporary_table(28, "Base64Convert.ToBase64#stream", &mut [s, Value::Boolean(true)]);
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "read before: {r:?}");
-        let target = blob_with(&[]);
-        let mut args = [in_stream(&digits(100)), Value::Boolean(true), out_stream_on(&target)];
-        let r = run_temporary_table(28, "Base64Convert.ToBase64#stream-out", &mut args);
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "OutStream form: {r:?}");
-        assert!(take_hits().is_empty());
-    }
-
     // corpus:"B64 LineBreaks InStream"/ToBase64_InStream57Bytes_OneFullLine, corpus:"B64 LineBreaks InStream"/ToBase64_InStream100Bytes_TwoLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream114Bytes_TwoFullLines, corpus:"B64 LineBreaks InStream"/ToBase64_InStream120Bytes_ThreeLines: lengths and the codes at 76-78 and 153-157 with and without line breaks.
     #[test]
     fn instream_line_breaks_as_the_probe_measured() {
@@ -1023,29 +953,29 @@ mod tests {
         assert!(take_hits().is_empty());
     }
 
-    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall (BC28PLUS): 10 bytes read before the call, the whole stream is converted. The second call of
-    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall is not reached ("Base64 Convert Impl." uses the stream before it), so a second call refuses.
+    // corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall (BC28PLUS): 10 bytes read before the call, the
+    // whole stream is converted, and a second call gives the same text.
     #[test]
-    fn instream_with_line_breaks_converts_the_whole_stream_and_a_second_call_refuses() {
-        let s = in_stream(&digits(100));
-        read_text_len(&s, 10);
-        let r = stream_text(s.clone(), true);
-        assert_eq!(r, b64_encode(&digits(100), true));
-        assert_eq!(&r[..8], "MDEyMzQ1");
-        let s = in_stream(&digits(100));
-        stream_text(s.clone(), true);
-        assert!(refused(run(
-            "Base64Convert.ToBase64#stream",
-            &mut [s, Value::Boolean(true)]
-        )));
+    fn instream_with_line_breaks_converts_the_whole_stream_twice() {
+        for read in [0, 10] {
+            let s = in_stream(&digits(100));
+            read_text_len(&s, read);
+            for _ in 0..2 {
+                assert_eq!(
+                    stream_text(s.clone(), true),
+                    b64_encode(&digits(100), true),
+                    "{read} read"
+                );
+            }
+        }
     }
 
     fn refused(r: Out) -> bool {
         matches!(&r, Err(Signal::Unsupported(w)) if w.contains("not measured"))
     }
 
-    // After ToBase64(InStream, true) where the stream stands is not measured (corpus:"B64 LineBreaks InStream" uses no stream after the
-    // call): the false form, the OutStream form, a read and the InStream form again are refused.
+    // After ToBase64(InStream, true) only EOS, Length and the InStream form again are measured: the false form, the OutStream form
+    // and a read are refused.
     #[test]
     fn stream_after_a_line_break_call_refuses_every_other_use() {
         let call = |s: &Value| stream_text(s.clone(), true);
@@ -1066,7 +996,31 @@ mod tests {
             crate::stream::refuse_pending_in(&mut s.clone()),
             Err(Signal::Unsupported(_))
         ));
-        assert!(line_breaks_refused(s));
+        assert_eq!(stream_text(s, true).len(), 138);
+    }
+
+    fn look(method: &str, s: &Value) -> Out {
+        let mut ctx = crate::native::tests::TestCtx::default();
+        in_stream_native(method, 0)(&mut ctx, Some(&mut s.clone()), &mut [])
+    }
+
+    // corpus:"STR B64 Blob Stream History"/ToBase64_SecondCallSameStream_LineBreaks: EOS is No after the call. After the OutStream
+    // form, and on a Blob written after the call, EOS and Length are not measured and refuse.
+    #[test]
+    fn eos_and_length_after_a_line_break_call() {
+        let b = blob_with(&digits(100));
+        let s = in_stream_on(b.clone());
+        stream_text(s.clone(), true);
+        assert!(matches!(look("EOS", &s), Ok(Value::Boolean(false))));
+        assert!(matches!(look("Length", &s), Ok(Value::BigInteger(100))));
+        write_bytes(&b, b"x");
+        assert!(refused(look("EOS", &s)));
+        assert!(refused(look("Length", &s)));
+        let s = in_stream(&digits(100));
+        let mut args = [s.clone(), Value::Boolean(true), out_stream_on(&blob_with(b""))];
+        run("Base64Convert.ToBase64#stream-out", &mut args).ok().unwrap();
+        assert!(refused(look("EOS", &s)));
+        assert!(refused(look("Length", &s)));
     }
 
     // MED-1: the OutStream form, called twice on one stream (the second time the position is unknown), is refused.
@@ -1181,23 +1135,28 @@ mod tests {
         refused(run("Base64Convert.ToBase64#stream", &mut [s, Value::Boolean(true)]))
     }
 
-    // corpus:"B64 LineBreaks InStream"/FillStream, corpus:"B64 LineBreaks InStream"/ToBase64_InStream_EmptyPartReadAndSecondCall measured a Temp Blob stream of the default encoding, written before CreateInStream
-    // and moved only by ReadText. A stored row's Blob, a UTF16 stream, a stream moved by Position := and a buffer written
-    // after the stream was created are refused.
+    // A UTF-16 stream, a UTF-8 one read before, a stream moved by Position :=, one whose record holds another Blob now and a
+    // buffer written after the stream was created are refused; the flags of a stored row change nothing
+    // (corpus:"STR B64 Blob Holders"/ToBase64_NormalRecordInsertedGetCalcFields_LineBreaks).
     #[test]
     fn line_breaks_of_an_unmeasured_stream_are_refused() {
         let stored = blob_with(&digits(100));
         stored.borrow_mut().db_row = true;
-        assert!(line_breaks_refused(in_stream_on(stored)));
-        let inserted = blob_with(&digits(100));
-        inserted.borrow_mut().inserted = true;
-        assert!(line_breaks_refused(in_stream_on(inserted)));
-        let utf16 = InState::of_blob_field(blob_with(&digits(100)), Encoding::Utf16);
-        let utf16 = Value::Library(
+        stored.borrow_mut().inserted = true;
+        assert_eq!(stream_text(in_stream_on(stored), true).len(), 138);
+        assert!(line_breaks_refused(in_stream_of(
+            blob_with(&digits(100)),
+            Encoding::Utf16
+        )));
+        let utf8 = in_stream_of(blob_with(&digits(100)), Encoding::Utf8);
+        read_text_len(&utf8, 10);
+        assert!(line_breaks_refused(utf8));
+        let no_holder = InState::of_blob_field(blob_with(&digits(100)), Encoding::default());
+        let no_holder = Value::Library(
             LibraryKind::InStream,
-            Rc::new(RefCell::new(LibraryValue::InStream(utf16))),
+            Rc::new(RefCell::new(LibraryValue::InStream(no_holder))),
         );
-        assert!(line_breaks_refused(utf16));
+        assert!(line_breaks_refused(no_holder));
         let moved = in_stream(&digits(100));
         let mut ctx = crate::native::tests::TestCtx::default();
         in_stream_native("Position", 1)(&mut ctx, Some(&mut moved.clone()), &mut [Value::Integer(11)])
