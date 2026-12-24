@@ -2495,7 +2495,6 @@ impl Session {
         let handed = record.clone();
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
-        self.refuse_modal_run_after_refused_line(modal)?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {
             // Pinned for `Page.Run(Id)` and `Page.RunModal(Id)` alone (corpus:"LT RL Install Ui Subs"/TryPageRun, corpus:"LT CM Install"/TryPageRunModal).
             if (record.is_some() || field) && matches!(refused, Signal::Error(_)) {
@@ -2807,15 +2806,15 @@ impl Session {
         let (hobject, hroutine, hinst) = handler;
         let st = st.clone();
         st.borrow_mut().close.handler_started();
-        let caught_before = self.caught_errors();
+        let start = self.handler_moment();
         self.ui_state.page_handler_depth += 1;
         let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
         self.ui_state.page_handler_depth -= 1;
-        if let Err(e) = self.end_after_refused_line(&st, handled, caught_before) {
+        if let Err(e) = self.end_after_refused_line(&st, handled, start) {
             let mut raised = e;
             if matches!(raised, Signal::Error(_)) && st.borrow().open {
                 // The close the platform refused may raise its own error in place of the handler's (`modal_close_outside_lookup`).
-                if let Some(close_error) = self.close_page_after_handler_error(&st, &raised, modal, caught_before)? {
+                if let Some(close_error) = self.close_page_after_handler_error(&st, &raised, modal, start.caught)? {
                     raised = Signal::Error(Box::new(close_error));
                 }
             }

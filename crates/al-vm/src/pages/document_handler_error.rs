@@ -18,7 +18,7 @@ use super::pinned_shape::{PinnedEnd, TestCall, TreeCall};
 use super::relation_lookup_close::closing_error;
 use super::*;
 use crate::state::UnpinnedLock;
-use crate::transactions::TxPhase;
+use crate::transactions::{TxModel, TxPhase};
 use al_builtins::native::AlError;
 use al_builtins::page_op::PageMethod;
 
@@ -32,11 +32,12 @@ const REFUSED_LINE_SAVE: UnpinnedLock =
 /// The write mark and the count of commits: equal at two points when nothing was written or committed between them.
 type StoreMoment = ((i64, u64), u64);
 
-/// The session where OK closed the pinned page over a refused line (`PageState::refused_line_at_ok`).
+/// The session at one point of a handler's run: at its start, and where OK closed the pinned page over a refused line
+/// (`PageState::refused_line_at_ok`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RefusedLineAtOk {
+pub struct HandlerMoment {
     store: StoreMoment,
-    caught: u64,
+    pub(super) caught: u64,
 }
 
 /// The kinds of a part of CEM Doc (corpus:page:"CEM Doc"/OnModifyRecord), in its order: the content ListPart linked to the row, the
@@ -420,6 +421,10 @@ impl Session {
             && asserted
                 .checked_sub(1)
                 .is_some_and(|i| self.is_test_method(self.frames[i], self.call_stack[i].routine));
+        // The cells' tests declare no TransactionModel.
+        if self.tx_model != TxModel::AutoCommit {
+            return Ok(false);
+        }
         if !run || !own_statement || !error_with_text(e) || self.store.has_uncommitted() {
             return Ok(false);
         }
@@ -470,10 +475,7 @@ impl Session {
         // whatever asks refuses (`in_write_transaction`) until a write or the end of the transaction settles it.
         self.tx.phase = TxPhase::Read;
         self.tx.open.locks.note_unpinned(REFUSED_LINE_SAVE);
-        let at_ok = RefusedLineAtOk {
-            store: self.store_moment(),
-            caught: self.caught_errors(),
-        };
+        let at_ok = self.handler_moment();
         let mut s = st.borrow_mut();
         s.result = Some("None".into());
         s.refused_line_at_ok = Some(at_ok);
@@ -488,19 +490,15 @@ impl Session {
         (self.write_mark(), self.commits)
     }
 
-    /// A page run modally fails in a write transaction on BC, and whether the save `close_at_ok_with_refused_line` ended left
-    /// one open is not measured: such a run is refused until a write or the end of the transaction settles it.
-    pub(super) fn refuse_modal_run_after_refused_line(&self, modal: bool) -> Result<(), Signal> {
-        if modal && self.tx.phase != TxPhase::Write && self.tx.open.locks.lock_unpinned == Some(REFUSED_LINE_SAVE) {
-            return unsupported(
-                "a page run modally after OK closed a Document over a line its table refused (whether a write transaction is open is not pinned)",
-            );
+    pub(super) fn handler_moment(&self) -> HandlerMoment {
+        HandlerMoment {
+            store: self.store_moment(),
+            caught: self.caught_errors(),
         }
-        Ok(())
     }
 
-    /// The handler of `st` ended with `handled`. After an OK that closed the page over a refused line the cells' handler does
-    /// nothing more: an error it raised, a write, a commit or a caught error since is refused. A handler that caught an error before it
+    /// The handler of `st`, started at `start`, ended with `handled`. After an OK that closed the page over a refused line the cells' handler does
+    /// nothing more: an error it raised, a write, a commit or a caught error since is refused, and so is a write or a commit before it. A handler that caught an error before it
     /// handled the page closes it the same way (corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_NoError,
     /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_QueryCloseError,
     /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_ClosePageError, with `asserterror`);
@@ -509,7 +507,7 @@ impl Session {
         &mut self,
         st: &St,
         handled: Result<(Value, Vec<Value>), Signal>,
-        caught_before: u64,
+        start: HandlerMoment,
     ) -> Result<(Value, Vec<Value>), Signal> {
         let Some(at_ok) = st.borrow_mut().refused_line_at_ok.take() else {
             return handled;
@@ -520,7 +518,12 @@ impl Session {
         if handled.is_err() || self.store_moment() != at_ok.store || self.caught_errors() != at_ok.caught {
             return unsupported(AFTER_REFUSED_LINE);
         }
-        if at_ok.caught != caught_before {
+        if at_ok.store != start.store {
+            return unsupported(
+                "OK of a Document over a line its table refused, in a ModalPageHandler that wrote or committed before it (not pinned)",
+            );
+        }
+        if at_ok.caught != start.caught {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageHandlerCaughtErrorClose);
         }
         handled

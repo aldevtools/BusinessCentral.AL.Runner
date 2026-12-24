@@ -71,8 +71,9 @@ const PAGES: [(&str, &str, &str, &str, &str, &str); 8] = [
 
 /// Handler modes of "D Doc" that type into a line: 12 as mode 12 of `CemDocModal`, the others differ from it in one fact.
 const DOC_LINE_MODES: &str = "
-        12, 60, 61, 62, 63, 64, 65, 66, 67: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        12, 60, 61, 62, 63, 64, 65, 66, 67, 69: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         50: begin asserterror Error('unrelated'); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        68: begin Insert(); Commit(); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
         51: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.Cancel().Invoke(); end;
         52: begin P.Lines.First(); P.Lines.Pieces.SetValue(-1); P.OK().Invoke(); end;
         53: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); PressOk(P); end;
@@ -154,19 +155,24 @@ fn run(name: &str, fail: &str, mode: i32) -> Outcome {
         handlers += "[ModalPageHandler]";
         handlers += handler;
     }
+    let model = if mode == 69 {
+        "[TransactionModel(TransactionModel::None)]"
+    } else {
+        ""
+    };
     let src = format!(
         r#"{HEAD}{pages}
 codeunit 50590 "D Tests"
 {{
     Subtype = Test;
     var Log: Codeunit "D Log"; Mode: Integer;
-    [Test] [HandlerFunctions('H{name}')]
+    [Test] procedure Before() begin Seed(); end;
+    [Test] {model} [HandlerFunctions('H{name}')]
     procedure T()
-    var Row: Record "D Row"; C: Record "D Code"; Line: Record "D Line"; Res: Action;
+    var Row: Record "D Row"; Res: Action;
     begin
-        Row.DeleteAll(); C.DeleteAll(); Line.DeleteAll();
-        Row."Code" := 'R1'; Row.Name := 'start'; Row.Insert(); C."Code" := 'C1'; C.Insert();
-        Line.DocCode := 'R1'; Line.LineNo := 1; Line.Qty := 1; Line.Insert(); Commit();
+        if {mode} <> 69 then Seed();
+        Row.Get('R1');
         Log.Set('{fail}'); Mode := {mode}; ClearLastError();
         if Mode = 39 then asserterror Error('earlier');
         if Mode = 62 then Res := Page.RunModal(Page::"D {name}", Row);
@@ -181,6 +187,13 @@ codeunit 50590 "D Tests"
         end;
         Error('OBS %1 | %2 | %3', GetLastErrorText(), GetLastErrorCode(), Log.Take());
     end;
+    local procedure Seed()
+    var Row: Record "D Row"; C: Record "D Code"; Line: Record "D Line";
+    begin
+        Row.DeleteAll(); C.DeleteAll(); Line.DeleteAll();
+        Row."Code" := 'R1'; Row.Name := 'start'; Row.Insert(); C."Code" := 'C1'; C.Insert();
+        Line.DocCode := 'R1'; Line.LineNo := 1; Line.Qty := 1; Line.Insert(); Commit();
+    end;
     [TryFunction] local procedure TryFail() begin Error('unrelated'); end;
     local procedure RunBelow(var Row: Record "D Row"): Action begin exit(Page.RunModal(Page::"D {name}", Row)); end;
     local procedure AssertedBelow(var Row: Record "D Row") var Res: Action; begin asserterror begin Res := Page.RunModal(Page::"D {name}", Row); Error('below'); end; end;
@@ -193,7 +206,7 @@ codeunit 50590 "D Tests"
 "#
     );
     let o = al_testkit::outcomes_in(&src, "D Tests");
-    o.into_iter().next().expect("one test").1
+    o.into_iter().last().expect("two tests").1
 }
 
 fn assert_refused(name: &str, fail: &str, mode: i32, reason: &str) {
@@ -314,12 +327,14 @@ fn ok_over_a_refused_line_answers_none() {
 /// What differs from those cells in one fact keeps main's refusal (document_handler_error.rs `line_refused_at_ok_pinned`):
 /// Cancel (51), a value of another type (52), OK in a procedure (53), a TryFunction (54) or an asserterror (55) of the
 /// handler, RunModal outside the asserterror (62) or a frame below it (63), an asserterror of a procedure the test calls (65),
+/// a write and a Commit before the first page call (68), TransactionModel None (69, whose test cannot write, so the rows come from the test before),
 /// an error without a text or of an ErrorInfo, a trigger that wrote or committed.
 #[test]
 fn ok_over_a_refused_line_outside_the_cells_keeps_mains_refusal() {
-    for mode in [51, 52, 53, 54, 55, 62, 63, 65] {
+    for mode in [51, 52, 53, 54, 55, 62, 63, 65, 69] {
         assert_refused("Doc", "none", mode, "inside the handler");
     }
+    assert_refused("Doc", "none", 68, "that wrote or committed before it");
     for fail in ["empty", "info", "write", "commit"] {
         assert_refused("Doc", fail, 12, "inside the handler");
     }
@@ -327,22 +342,26 @@ fn ok_over_a_refused_line_outside_the_cells_keeps_mains_refusal() {
 
 /// What the cells do not show after that OK is refused: what the handler does next (an error 56, a caught error 57, a write
 /// 58, a read of the page 59), whether a write transaction is open (60), the last error (61) and
-/// the next modal run (64) or a report run with its request page (66), which BC stops in a write transaction
+/// a report run with its request page (66), which BC stops in a write transaction
 /// (corpus:"Test TxModel Report Run"/TxReportRun_Test05_RequestPageReportRunModalWithPendingWriteIsRefused). A report without
 /// one runs whether or not a write is pending (67,
-/// corpus:"Test TxModel Report Run"/TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit).
+/// corpus:"Test TxModel Report Run"/TxReportRun_Test03_PlainReportWithPendingWriteRunsAndIsNotACommit), and so does the next modal run (64,
+/// corpus:"Test TxModel RunModal"/Test03_AsserterrorAfterAModalRunStillRollsBackTheWriteMadeBeforeIt).
 #[test]
 fn what_follows_ok_over_a_refused_line_is_refused() {
     for mode in [56, 57, 58, 59] {
         assert_refused("Doc", "none", mode, "does after OK closed a Document");
     }
-    assert_refused("Doc", "none", 64, "a page run modally after OK closed a Document");
     for mode in [60, 66] {
         assert_refused("Doc", "none", mode, "starts a write transaction");
     }
     assert_eq!(
         run("Doc", "none", 67),
         Outcome::Fail("OBS RunModal None | Dialog | L-mod; plain; ".into())
+    );
+    assert_eq!(
+        run("Doc", "none", 64),
+        Outcome::Fail("OBS RunModal None | Dialog | L-mod; L-mod; ".into())
     );
     assert_refused(
         "Doc",

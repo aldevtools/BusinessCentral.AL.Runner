@@ -32,6 +32,32 @@ codeunit 50120 "RL Tests"
         P.OK().Invoke();
     end;
 
+    // A second RunModal after the first.
+    [Test]
+    [HandlerFunctions('ModalRunAfterRunHandler')]
+    procedure ModalRunAfterRun()
+    var
+        Row: Record "RL Row";
+        Res: Action;
+    begin
+        Setup(Row, '');
+        asserterror begin
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Res := Page.RunModal(Page::"RL Doc", Row);
+            Error('END %1 %2', Res, Log.Peek());
+        end;
+        if GetLastErrorText() <> 'END None L-mod; L-mod; ' then
+            Error(GetLastErrorText());
+    end;
+
+    [ModalPageHandler]
+    procedure ModalRunAfterRunHandler(var P: TestPage "RL Doc")
+    begin
+        P.Lines.First();
+        P.Lines.Qty.SetValue(-1);
+        P.OK().Invoke();
+    end;
+
     // The pinned cell after an error the handler caught.
     [Test]
     [HandlerFunctions('CaughtFirstHandler')]
@@ -670,10 +696,10 @@ codeunit 50120 "RL Tests"
         P.OK().Invoke();
     end;
 
-    // A second RunModal after the first.
+    // The handler writes and commits before its first page call.
     [Test]
-    [HandlerFunctions('ModalRunAfterRunHandler')]
-    procedure ModalRunAfterRun()
+    [HandlerFunctions('CommitFirstHandler')]
+    procedure CommitFirst()
     var
         Row: Record "RL Row";
         Res: Action;
@@ -681,14 +707,19 @@ codeunit 50120 "RL Tests"
         Setup(Row, '');
         asserterror begin
             Res := Page.RunModal(Page::"RL Doc", Row);
-            Res := Page.RunModal(Page::"RL Info", Row);
+            Error('END %1 %2', Res, Log.Peek());
         end;
-        Error(GetLastErrorText());
+        ExpectNone();
     end;
 
     [ModalPageHandler]
-    procedure ModalRunAfterRunHandler(var P: TestPage "RL Doc")
+    procedure CommitFirstHandler(var P: TestPage "RL Doc")
+    var
+        Other: Record "RL Row";
     begin
+        Other."Code" := 'W';
+        Other.Insert();
+        Commit();
         P.Lines.First();
         P.Lines.Qty.SetValue(-1);
         P.OK().Invoke();
