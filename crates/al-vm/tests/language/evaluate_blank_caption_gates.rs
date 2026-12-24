@@ -178,12 +178,17 @@ fn measured_mixes_of_blank_members_read_the_blank_text() {
     assert_eq!(text(run("TwoField", vec![])), "Yes");
 }
 
-// Another mix, an Enum field whose two blank members have descending ordinals, and one whose member an enumextension adds
+// A mix the pinned corpus does not hold rejects the blank text too, on the assumption `option-blank-text-blank-captions`.
+#[test]
+fn a_mix_of_blank_members_that_is_not_pinned_reads_the_blank_text() {
+    assert_eq!(text(run("MixNoNames", vec![])), "No");
+}
+
+// An Enum field whose two blank members have descending ordinals, and one whose member an enumextension adds
 // with the Caption `' '` refuse. Into a variable the member an enumextension adds is named, on the assumption
 // `enum-blank-text-named-blank-caption`.
 #[test]
-fn unmeasured_mixes_of_blank_members_are_refused() {
-    assert!(refused("MixNoNames", vec![]).contains("mix of blank member names and captions"));
+fn unmeasured_enum_fields_with_blank_captions_are_refused() {
     assert!(refused("RevField", vec![]).contains("blank caption"));
     assert!(refused("ExtField", vec![]).contains("blank caption"));
     assert_eq!(text(run("ExtVariable", vec![])), "Yes|10");

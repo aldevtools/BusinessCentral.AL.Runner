@@ -126,6 +126,10 @@ table 77400 "NB EBO Row"
         field(25; ELast; Enum "NB EBO Last") { }
         field(26; EExt; Enum "NB EBO Ext") { }
         field(27; EExtSpace; Enum "NB EBO Ext Space") { }
+        field(28; NamedEmptyCapMid; Option) { OptionMembers = A,None,B; OptionCaption = 'A cap,,B cap'; }
+        field(29; TwoNamedEmptyCaps; Option) { OptionMembers = None,Nil,B; OptionCaption = ',,B cap'; }
+        field(30; NamedSpaceCapLast; Option) { OptionMembers = A,B,None; OptionCaption = 'A cap,B cap, '; }
+        field(31; TwoBlanksCap; Option) { OptionMembers = A,None,B; OptionCaption = 'A cap,  ,B cap'; }
         field(40; NoneFirst; Option) { OptionMembers = None,A,B; OptionCaption = ' ,A cap,B cap'; }
     }
 

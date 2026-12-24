@@ -27,58 +27,6 @@ codeunit 77421 "NB EBO Refused Tests"
     end;
 
     [Test]
-    procedure Refused_MixEmptyNone_OtherOrder()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.MixEmptyNoneRev := 2;
-        Ok := Evaluate(Row.MixEmptyNoneRev, '');
-        Ord := Row.MixEmptyNoneRev;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_MixNoNames()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.MixNoNames := 2;
-        Ok := Evaluate(Row.MixNoNames, '');
-        Ord := Row.MixNoNames;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_MixThreeKinds()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.MixThree := 2;
-        Ok := Evaluate(Row.MixThree, '');
-        Ord := Row.MixThree;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
-    procedure Refused_MixWithANamedMember()
-    var
-        Row: Record "NB EBO Row" temporary;
-        Ok: Boolean;
-        Ord: Integer;
-    begin
-        Row.MixNamed := 2;
-        Ok := Evaluate(Row.MixNamed, '');
-        Ord := Row.MixNamed;
-        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
-    end;
-
-    [Test]
     procedure Refused_Reporter_Format9()
     var
         Row: Record "NB EBO Row" temporary;
@@ -354,5 +302,18 @@ codeunit 77421 "NB EBO Refused Tests"
         Ok: Boolean;
     begin
         Ok := Evaluate(E, ' ', 9);
+    end;
+
+    [Test]
+    procedure Refused_CaptionOfTwoBlanks()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.TwoBlanksCap := 2;
+        Ok := Evaluate(Row.TwoBlanksCap, '');
+        Ord := Row.TwoBlanksCap;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
     end;
 }

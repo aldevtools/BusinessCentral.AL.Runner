@@ -1,6 +1,7 @@
 //! `Evaluate` of a blank text into an Option field that declares an OptionCaption or OptionCaptionML: which member it names.
 
 use super::unsupported;
+use crate::assumptions::{Assumption, assume};
 use crate::native::Signal;
 
 /// How the call names the field, and where its captions come from.
@@ -27,17 +28,6 @@ pub(super) struct BlankCall<'a> {
     pub number: i32,
 }
 
-/// A member that a blank text does not name although its name or its caption is blank.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum BlankPart {
-    /// Named `""`, with the caption `''`.
-    Both,
-    /// Named `""`, with a caption that is not blank.
-    Name,
-    /// With a name that is not blank and the caption `''`.
-    Caption,
-}
-
 /// A blank text (its trimmed form is empty) into an Option field with captions `captions` and members `names`: the position of
 /// the member it names, `None` when it names none (the text is rejected).
 /// The members with a blank name or a blank caption decide:
@@ -45,12 +35,12 @@ enum BlankPart {
 /// - the first of them named `" "` with the caption `' '`: that member (corpus:"LT P131 Eval Opt"/P131_EvaluateOption_FieldWithCaptions, `''` and `' '`;
 ///   OptionEvaluateCaptions.al:192 BlanksAndPrefixes, a TAB alone);
 /// - under GlobalLanguage 1033, with format number 0, for the texts `''`, `' '`, `'  '` and a TAB with the result used and `''` as a
-///   statement, into a field named directly with a plain OptionCaption: one such member, which [`names_it`] says is named, is named; members
-///   that are not named, alone or together as [`rejection_measured`] lists, reject the text, as a statement with the error that
-///   lists [`error_options`];
+///   statement, into a field named directly with a plain OptionCaption: the member [`named_member`] gives; when it gives none, the
+///   text is rejected, as a statement with the error that lists [`listed_captions`]. The members [`pinned_members`] lists are
+///   pinned, all others run on the assumption `option-blank-text-blank-captions`;
 /// - a first member with a name that is not blank and the caption `' '`, the only such member, under GlobalLanguage 1033, 1034 and
 ///   2067 with the result used, into a field named directly with a plain OptionCaption ([`first_member_measured`]): that member;
-/// - the same rejection for members of the kind [`BlankPart::Both`] of a field with an OptionCaptionML
+/// - the same rejection for the members of the reporter's field with an OptionCaptionML
 ///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML), and through a FieldRef with the result used
 ///   (corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef).
 ///
@@ -76,28 +66,113 @@ pub(super) fn blank_text(names: &[String], captions: &[&str], call: &BlankCall) 
         && call.number == 0
         && matches!(call.text, "" | " " | "  " | "\t")
         && (call.ret_used || statement_measured);
-    if measured_call {
-        if call.source == CaptionSource::Plain && blank.len() == 1 && names_it(&names[first], captions[first]) {
-            return Ok(Some(first));
+    let kinds: Option<Vec<(Place, Content, Content)>> = blank
+        .iter()
+        .map(|&i| {
+            Some((
+                Place::of(i, names.len()),
+                Content::of(&names[i])?,
+                Content::of(captions[i])?,
+            ))
+        })
+        .collect();
+    let Some(kinds) = kinds.filter(|_| measured_call) else {
+        return not_pinned();
+    };
+    if call.source != CaptionSource::Plain {
+        if kinds != REPORTER {
+            return not_pinned();
         }
-        let unnamed: Option<Vec<BlankPart>> = blank.iter().map(|&i| unnamed(&names[i], captions[i])).collect();
-        if unnamed.is_some_and(|kinds| rejection_measured(kinds, call.source)) {
-            if call.ret_used {
-                return Ok(None);
-            }
-            return crate::native::raise(
-                format!(
-                    "'{}' is not an option. The existing options are: {}",
-                    call.text,
-                    error_options(names, captions)
-                ),
-                "InvalidOptionString",
-            );
-        }
+    } else if !pinned_members(&kinds) {
+        assume(Assumption::OptionBlankTextBlankCaptions);
     }
+    let named = named_member(names, captions);
+    if named.is_some() || call.ret_used {
+        return Ok(named);
+    }
+    crate::native::raise(
+        format!(
+            "'{}' is not an option. The existing options are: {}",
+            call.text,
+            error_options(names, captions)
+        ),
+        "InvalidOptionString",
+    )
+}
+
+fn not_pinned() -> Result<Option<usize>, Signal> {
     unsupported(
         "Evaluate of a blank text into an Option field with this mix of blank member names and captions (not pinned)",
     )
+}
+
+/// The member a blank text names: the first whose listed caption ([`listed_captions`]) is `' '`, or else the first named `" "`
+/// (the assumption `option-blank-text-blank-captions`: every kind of blank member at every position, and every pair of kinds).
+fn named_member(names: &[String], captions: &[&str]) -> Option<usize> {
+    listed_captions(names, captions)
+        .position(|caption| caption == " ")
+        .or_else(|| names.iter().position(|name| name == " "))
+}
+
+/// Where a member stands in its field.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    First,
+    Middle,
+    Last,
+}
+
+impl Place {
+    fn of(position: usize, members: usize) -> Place {
+        match position {
+            0 => Place::First,
+            p if p + 1 == members => Place::Last,
+            _ => Place::Middle,
+        }
+    }
+}
+
+/// The name or the caption of a member.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Content {
+    Empty,
+    Blank,
+    Filled,
+}
+
+impl Content {
+    /// `None` for a text of blanks other than one space, which no test measures.
+    fn of(text: &str) -> Option<Content> {
+        match text {
+            "" => Some(Content::Empty),
+            " " => Some(Content::Blank),
+            _ if text.trim().is_empty() => None,
+            _ => Some(Content::Filled),
+        }
+    }
+}
+
+/// The blank members of the field of al-runner issue 8354, `First,Second,Third,,,Skip` (corpus:"LT OBC Evaluate"/OBC_Option_Reporter).
+const REPORTER: [(Place, Content, Content); 2] = [(Place::Middle, Content::Empty, Content::Empty); 2];
+
+/// Whether the pinned corpus holds a field with these blank members (place, name, caption).
+fn pinned_members(blank: &[(Place, Content, Content)]) -> bool {
+    use Content::{Blank, Empty, Filled};
+    use Place::{First, Middle};
+    blank == REPORTER
+        || matches!(
+            blank,
+            // corpus:"LT OBC Evaluate"/OBC_Option_FirstEmpty, corpus:"LT OBC Evaluate"/OBC_Option_EmptyNamedCap
+            [(First, Empty, Empty | Filled)]
+                // corpus:"LT OBC Evaluate"/OBC_Option_SpaceEmptyCap, corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap
+                | [(First, Blank | Filled, Empty)]
+                // corpus:"LT OBC Evaluate"/OBC_Option_EmptySpaceCapMid, corpus:"LT OBC Evaluate"/OBC_Option_NamedSpaceCapMid
+                | [(Middle, Empty | Filled, Blank)]
+                // corpus:"LT OBC Evaluate More"/OBC_More_MixNoneEmpty
+                | [(First, Filled, Empty), (Middle, Empty, Filled)]
+                // corpus:"LT OBC Evaluate More"/OBC_More_MixEmptyNone
+                | [(First, Empty, Empty), (Middle, Filled, Empty)]
+        )
 }
 
 /// The calls measured for a field whose first member, named `None` with the caption `' '`, is the only one with a blank caption: the
@@ -110,54 +185,18 @@ fn first_member_measured(call: &BlankCall) -> bool {
         && matches!((call.number, call.text), (0, "" | " " | "  ") | (9, " "))
 }
 
-/// Whether a blank text is measured as rejected by a field whose blank members are `kinds`, in member order. Into a field named
-/// directly with a plain OptionCaption, members of one kind (corpus:"LT OBC Evaluate"/OBC_Option_Reporter and
-/// corpus:"LT OBC Evaluate"/OBC_Option_FirstEmpty, corpus:"LT OBC Evaluate"/OBC_Option_EmptyNamedCap,
-/// corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap) and two mixes, each in the order measured
-/// (corpus:"LT OBC Evaluate More"/OBC_More_MixNoneEmpty, corpus:"LT OBC Evaluate More"/OBC_More_MixEmptyNone). With an
-/// OptionCaptionML or through a FieldRef, only the members of the reporter's field.
-fn rejection_measured(mut kinds: Vec<BlankPart>, source: CaptionSource) -> bool {
-    use BlankPart::{Both, Caption, Name};
-    kinds.dedup();
-    match source {
-        CaptionSource::Plain => {
-            matches!(kinds[..], [_] | [Caption, Name] | [Both, Caption])
-        }
-        CaptionSource::Ml | CaptionSource::FieldRef => kinds == [Both],
-    }
-}
-
 /// The options the error of a rejected blank text lists: each member's caption, and its name where the caption is `''`
 /// (corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap: `None,A cap,B cap` for `None,A,B` with `',A cap,B cap'`); a member named `""` lists `""`, as
 /// the OptionCaption does. [`blank_text`] reaches it only when no caption is blank without being empty; the error of a text that
 /// is not blank (`option_field`) lists the same (corpus:"LT OBC Evaluate More"/OBC_More_TextStatements, with a caption `' '` kept).
 pub(super) fn error_options(names: &[String], captions: &[&str]) -> String {
-    let options: Vec<&str> = names
+    listed_captions(names, captions).collect::<Vec<_>>().join(",")
+}
+
+/// The caption of each member, its name where the caption is `''`.
+fn listed_captions<'a>(names: &'a [String], captions: &'a [&'a str]) -> impl Iterator<Item = &'a str> {
+    names
         .iter()
         .zip(captions)
         .map(|(name, &caption)| if caption.is_empty() { name.as_str() } else { caption })
-        .collect();
-    options.join(",")
-}
-
-/// Whether a blank text names the member with this name and caption, when no other member has a blank name or caption: named
-/// `""` with the caption `' '` (corpus:"LT OBC Evaluate"/OBC_Option_EmptySpaceCapMid), named `" "` with the caption `''`
-/// (corpus:"LT OBC Evaluate"/OBC_Option_SpaceEmptyCap), or with a name that is not blank and the caption `' '`
-/// (corpus:"LT OBC Evaluate"/OBC_Option_NamedSpaceCapMid).
-fn names_it(name: &str, caption: &str) -> bool {
-    match caption {
-        " " => name.is_empty() || !name.trim().is_empty(),
-        "" => name == " ",
-        _ => false,
-    }
-}
-
-/// The kind of a member with a blank name or caption that a blank text does not name; `None` for every other pair.
-fn unnamed(name: &str, caption: &str) -> Option<BlankPart> {
-    match (name, caption) {
-        ("", "") => Some(BlankPart::Both),
-        ("", _) if !caption.trim().is_empty() => Some(BlankPart::Name),
-        (_, "") if !name.trim().is_empty() => Some(BlankPart::Caption),
-        _ => None,
-    }
 }

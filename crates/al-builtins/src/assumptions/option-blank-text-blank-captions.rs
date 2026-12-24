@@ -1,0 +1,25 @@
+OptionBlankTextBlankCaptions => {
+    id: "option-blank-text-blank-captions",
+    assumed: "`Evaluate` without a format number of the text `''`, `' '`, `'  '` or a TAB, with the result used, or of `''` as a statement, into an Option record field named directly, whose plain OptionCaption has as many entries as the field has members, under GlobalLanguage 1033, where members have the name `\"\"` or `\" \"` or the caption `''` or `' '`, beyond the pinned fields (al-builtins `evaluate/option_blank.rs`, `pinned_members`): the text names the first member whose caption is `' '`, where a member with the caption `''` counts with its name; without one, the first member named `\" \"`; without either, the text is rejected: false with the result used, and as a statement the error `'' is not an option. The existing options are: ` and the OptionCaption with the member name for each empty caption (InvalidOptionString). It holds for any number of such members at any position; the probe measures one, two and three. Any other text or language, a format number other than 0, the statement form of another text, a FieldRef, OptionCaptionML, and a name or caption of two or more blanks refuse.",
+    tests: "No Microsoft test. Corpus PR 2649, LTOBCEvaluate.Codeunit.al OBC_BlankMember_*: 90 fields (each kind of blank member first, in the middle and last, every pair of kinds that compiles, three such members, two apart), measured on a local BC (one major); the corpus CI measures all three majors.",
+    probe: "Corpus PR 2649 (open), LTOBCEvaluate.Codeunit.al OBC_BlankMember_*: blank texts into Option fields with blank member names and captions, every kind and position.",
+    awaiting: Awaiting {
+        issues: &[9468],
+        cases: &[
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_OnlyFirst"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_OnlyMiddle"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_OnlyLast"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_EmptyNameEmptyCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_EmptyNameBlankCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_EmptyNameTextCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_BlankNameEmptyCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_BlankNameBlankCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_BlankNameTextCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_NamedEmptyCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_NamedBlankCaption_ThenAnother"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_ThreeInARow"#,
+            r#"corpus-pr2649:"LT OBC Evaluate More"/OBC_BlankMember_TwoApart"#,
+        ],
+        since: "2026-12-24",
+    },
+}

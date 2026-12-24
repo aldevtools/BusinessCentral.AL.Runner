@@ -27,6 +27,45 @@ codeunit 77420 "NB EBO Tests"
     end;
 
     [Test]
+    procedure Kept_NamedEmptyCap_Middle()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.NamedEmptyCapMid := 2;
+        Ok := Evaluate(Row.NamedEmptyCapMid, '');
+        Ord := Row.NamedEmptyCapMid;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure Kept_TwoNamedEmptyCaps()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.TwoNamedEmptyCaps := 2;
+        Ok := Evaluate(Row.TwoNamedEmptyCaps, '');
+        Ord := Row.TwoNamedEmptyCaps;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure Kept_NamedSpaceCap_Last()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.NamedSpaceCapLast := 0;
+        Ok := Evaluate(Row.NamedSpaceCapLast, '');
+        Ord := Row.NamedSpaceCapLast;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|2');
+    end;
+
+    [Test]
     procedure Kept_PinnedBlankMember_PlainCaption()
     var
         Row: Record "NB EBO Row" temporary;
@@ -594,5 +633,57 @@ codeunit 77420 "NB EBO Tests"
         E := E::First;
         Ok := Evaluate(E, ' ', 9);
         Check(Format(Ok, 0, 9) + '|' + Format(E.AsInteger()), 'true|0');
+    end;
+
+    [Test]
+    procedure Mix_EmptyNone_OtherOrder()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.MixEmptyNoneRev := 2;
+        Ok := Evaluate(Row.MixEmptyNoneRev, '');
+        Ord := Row.MixEmptyNoneRev;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure Mix_NoNames()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.MixNoNames := 2;
+        Ok := Evaluate(Row.MixNoNames, '');
+        Ord := Row.MixNoNames;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure Mix_ThreeKinds()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.MixThree := 2;
+        Ok := Evaluate(Row.MixThree, '');
+        Ord := Row.MixThree;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'false|2');
+    end;
+
+    [Test]
+    procedure Mix_WithANamedMember()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.MixNamed := 2;
+        Ok := Evaluate(Row.MixNamed, '');
+        Ord := Row.MixNamed;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'true|1');
     end;
 }

@@ -16,3 +16,7 @@ NB EBO Tests::EnumVariable_FirstMember_1034	PINNED corpus:"LT NB Evaluate"/NB_Sp
 NB EBO Tests::Option_FirstMember_1034	PINNED corpus:"LT NB Evaluate"/NB_Option_ES_1034
 NB EBO Tests::Option_FirstMember_Format9	PINNED corpus:"LT NB Evaluate"/NB_Option_ENU_1033
 NB EBO Tests::EnumVariable_FirstMember_Format9	PINNED corpus:"LT NB Evaluate"/NB_Space_ENU_1033
+NB EBO Tests::Mix_EmptyNone_OtherOrder	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_NoNames	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_ThreeKinds	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_WithANamedMember	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
