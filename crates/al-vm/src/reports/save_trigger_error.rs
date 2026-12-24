@@ -80,7 +80,7 @@ pub(super) struct SaveRunEnd {
 #[derive(Default)]
 pub(super) struct WriteMark {
     store: u64,
-    crm: Vec<(String, u64)>,
+    crm: Vec<(u32, u64)>,
     reports: u64,
     /// The errors AL code caught so far (`Session::caught_errors`): the cells catch none inside the run.
     caught: u64,
@@ -555,15 +555,9 @@ impl Session {
     }
 
     fn save_write_mark(&self) -> WriteMark {
-        let mut crm: Vec<(String, u64)> = self
-            .crm_stores
-            .iter()
-            .map(|(name, s)| (name.clone(), s.store.writes()))
-            .collect();
-        crm.sort();
         WriteMark {
             store: self.store.writes(),
-            crm,
+            crm: self.crm_stores.writes(),
             reports: self.report.reports_started,
             caught: self.caught_errors(),
             log: Some(self.tx.write_log_mark()),
@@ -660,6 +654,14 @@ impl Session {
         schema: &Schema,
         call: FailedSave<'_>,
     ) -> Result<Value, Signal> {
+        // The cancel of `MaximumDatasetSize` is answered as the cells measured it (`dataset_limit.rs`).
+        if super::dataset_limit::is_cancel(&e.code) {
+            if !call.result_used {
+                return Err(Signal::Error(e));
+            }
+            self.hold_error(*e)?;
+            return Ok(Value::Boolean(false));
+        }
         // Read, not taken: a statement form re-raises the error, and the origin stays for the triggers of an outer report it
         // unwinds through; the Boolean form clears it right after the cover is computed (below).
         let site = self.report.failed_trigger;

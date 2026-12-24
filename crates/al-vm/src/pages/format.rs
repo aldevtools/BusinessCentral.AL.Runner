@@ -147,6 +147,30 @@ impl Session {
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
+            // On a page with no row AsDateTime raises what no AL code catches, a Date or Time field included: the note on
+            // AsDateTime in corpus-pr2624:"LT ASC More Tests" (and in corpus-pr2502:"LT ASC Shape Tests" for Text and Integer).
+            // A DateTime, Char or Byte field is not measured and reads blank.
+            let measured = self.control_field(st, idx).is_some_and(|f| {
+                matches!(
+                    f.ty,
+                    RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::Duration
+                        | RtType::Guid
+                        | RtType::DateFormula
+                )
+            });
+            if matches!(to, RtType::DateTime) && measured {
+                return Err(super::control_as::uncatchable("AsDateTime"));
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
@@ -157,22 +181,12 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
-        // AsDecimal of a Text control that holds no number: '', ' ' and a word raise AL:Format naming the text
-        // (corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_BlankZeroControlAndEmptyText, corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber). A text with digits that does not convert is not pinned.
-        if let (RtType::Decimal, Value::Text(t)) = (to, &v) {
-            let t = t.to_string();
-            return match ops::convert(v, to) {
-                Ok(d) => Ok(d),
-                Err(_) if !t.chars().any(|c| c.is_ascii_digit()) => Err(error_code(
-                    format!("The input string '{t}' was not in a correct format."),
-                    "AL:Format",
-                )),
-                Err(_) => {
-                    unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)")
-                }
-            };
+        // No label control is measured: its caption converts as any Text does.
+        let engine = self.engine();
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
+            return super::control_as::unmeasured_as(v, to);
         }
-        ops::convert(v, to)
+        super::control_as::control_value_as(v, to)
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its

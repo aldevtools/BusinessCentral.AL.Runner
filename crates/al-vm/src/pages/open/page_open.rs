@@ -217,6 +217,9 @@ impl Session {
                 let mut s = st.borrow_mut();
                 (s.editable_preset.take(), s.variable_preset.take())
             };
+            if self.declares_or_ext_declares(st, "oninit") {
+                self.note_cleared_read(st);
+            }
             let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
@@ -679,7 +682,7 @@ impl Session {
                 self.apply_request_parameters(&inst, &exts, object, &xml, crate::pages::ParamsCall::RunRequestPage)?;
             }
             self.restore_page_values(st)?;
-            self.check_page_events(st)?;
+            self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let before_open = if has_source { self.temp_rec_position(st)? } else { None };
             if let (Some(why), true) = (rec_unpinned, has_source) {
