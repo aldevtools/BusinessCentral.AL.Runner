@@ -423,7 +423,10 @@ fn the_budget_run_sets_the_variables_of_the_normal_run_of_ci() {
     let caps = ["ALRUNNER_LOGIN_REPLAY_MAX_IMAGES", "ALRUNNER_LOGIN_REPLAY_MAX_MB"];
     assert_eq!(names, ["ALRUNNER_LOGIN_REPLAY", caps[0], caps[1]]);
     let run = corpus_run(&[]);
-    let set: Vec<_> = run.get_envs().filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?))).collect();
+    let set: Vec<_> = run
+        .get_envs()
+        .filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?)))
+        .collect();
     for variable in normal_run_variables() {
         assert!(set.contains(&variable), "{variable:?} is not in {set:?}");
     }

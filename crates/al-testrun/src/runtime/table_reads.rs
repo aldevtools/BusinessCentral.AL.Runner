@@ -1,7 +1,7 @@
 //! Whether the routines of a static reach only read the records of a table, in a shape corpus PR 1431 measured (al-runner
 //! issue 8238; probe tests/al-language/record/table-events-reads/TiReadEventTests.al and TiCompanyReadEventTests.al, open):
 //! such reads raise none of the table's ten table events (On(Before|After)(Insert|Modify|Delete|Rename|Validate)Event).
-//! The static reach of an install routine that could not run (`blocked.rs` `subscribers_reached_with`, asked by
+//! The static reach of an install routine that could not run (`blocked.rs` `SubscriberWalk`, asked by
 //! `install.rs` `touched`) leaves out their subscribers for such a table ([`ReadOnlyTables`]), on assumption
 //! `table-reads-raise-no-table-event`.
 //!
@@ -237,7 +237,9 @@ fn kept(engine: &al_vm::Engine, lowered: &Lowered, o: usize, r: usize) -> Kept {
     let Some(writes) = index.own_writes(&engine.events, lowered, o, r) else {
         return Kept::All;
     };
-    let Some(opens) = crate::write_reach::recordref_opens(lowered, o, r) else {
+    let Some(opens) =
+        crate::write_reach::recordref_opens(&engine.derived(crate::write_reach::Bodies::default), lowered, o, r)
+    else {
         return Kept::All;
     };
     let obj = &lowered.program.objects[o];
@@ -288,7 +290,7 @@ fn record_call_on_no_variable(body: &[al_ir::Stmt]) -> bool {
     found
 }
 
-/// What the walk of `blocked.rs` `subscribers_reached_with` (`reading`) has seen of the routines it visited, per table:
+/// What the walk of `blocked.rs` `SubscriberWalk` (`reading`) has seen of the routines it visited, per table:
 /// the subscribers of a table's ten table events stay out of the reach only while every routine visited only reads the
 /// table ([`Kept`]). A routine that keeps a table, met before or after, brings them back.
 #[derive(Default)]

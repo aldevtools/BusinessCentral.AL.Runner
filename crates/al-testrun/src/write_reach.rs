@@ -5,9 +5,41 @@
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
 use al_sema::lower::Lowered;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
 
-/// What a reach does through a `RecordRef` ([`tables_written_or_loaded`]).
+#[cfg(test)]
+pub(crate) mod tests;
+
+/// A routine: (object, routine).
+type Routine = (usize, usize);
+
+/// Which changes of a table's rows a question counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Counted {
+    /// [`tables_written`].
+    Written,
+    /// [`tables_written_or_loaded`].
+    WrittenOrLoaded,
+    /// [`tables_changed_or_loaded`].
+    ChangedOrLoaded,
+}
+
+/// What the body of one routine does to the rows of tables, apart from what it calls.
+#[derive(Default)]
+struct BodyWrites {
+    /// The tables of a record variable's writes (`is_record_write`, without the deletes).
+    written: BTreeSet<u32>,
+    /// The tables of a record variable's `Delete`, `DeleteAll` and `Truncate`.
+    deleted: BTreeSet<u32>,
+    /// The tables of a `NavApp.LoadPackageData` with a constant table id.
+    loaded: BTreeSet<u32>,
+    /// The tables of a record variable's `Validate` (not a write; it runs the OnValidate triggers of the table).
+    validated: BTreeSet<u32>,
+    recref: RecRefWrites,
+}
+
+/// What a body does through a `RecordRef` ([`tables_written_or_loaded`]).
 #[derive(Default)]
 struct RecRefWrites {
     /// The tables a `RecordRef.Open` with a constant id or a `RecordRef.GetTable` of a stored record opens.
@@ -15,8 +47,11 @@ struct RecRefWrites {
     /// A RecordRef whose table `opens` may not hold: every source other than those two (an `Open` with a table id known
     /// only at run time, `GetTable` of a Variant or of a place that is not a stored record variable, `Get(RecordId)`, an
     /// assignment to a RecordRef variable such as `R := RecId.GetRecord()` or `R := FieldRef.Record()`), and every write
-    /// whose RecordRef is not a local variable of the reach (a parameter of the root, a global, a returned value).
+    /// whose RecordRef is neither a local variable nor a parameter (a global, a returned value).
     any_table: bool,
+    /// A write through a parameter of the routine: its RecordRef comes from outside the reach when the routine is a
+    /// root of it, so it counts as `any_table` there and nowhere else.
+    parameter: bool,
     /// An Insert, Modify, Rename, ModifyAll, Delete, DeleteAll or Truncate on a RecordRef.
     writes: bool,
 }
@@ -26,7 +61,7 @@ struct RecRefWrites {
 /// bodies of everything it calls (not of event subscribers). Temporary
 /// records are left out. Writes through a `RecordRef` are counted only by [`tables_written_or_loaded`].
 pub(crate) fn tables_written(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (false, false))
+    tables_of_one(lowered, object, routine, Counted::Written)
 }
 
 /// [`tables_written`] and the tables a `NavApp.LoadPackageData` with a constant table id fills (al-runner issue 7359): what
@@ -39,38 +74,29 @@ pub(crate) fn tables_written(lowered: &Lowered, object: usize, routine: usize) -
 /// did not write what came after the stop, and the static reach is all that shows it (review of al-runner PR 8119, probes
 /// n19d, n23).
 pub(crate) fn tables_written_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (true, false))
+    tables_of_one(lowered, object, routine, Counted::WrittenOrLoaded)
 }
 
-/// [`tables_written_or_loaded`] and the tables a record variable's `Delete` or `DeleteAll` in the reach deletes from: every
-/// table whose rows the reach can change. For the mark of assumption `subscriber-publisher-by-id` on a bare-id install
-/// subscriber (`install::assume_by_id_install_tables`).
-pub(crate) fn tables_changed_or_loaded(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    tables_written_in(lowered, object, routine, (true, true))
+/// [`tables_written_or_loaded`] of the routines `roots` together, and the tables a record variable's `Delete` or
+/// `DeleteAll` in their reach deletes from: every table whose rows the reach can change. For the mark of assumption
+/// `subscriber-publisher-by-id` on a bare-id install subscriber (`install::assume_by_id_install_tables`).
+pub(crate) fn tables_changed_or_loaded(
+    lowered: &Lowered,
+    bodies: &Bodies,
+    roots: impl IntoIterator<Item = Routine>,
+) -> BTreeSet<u32> {
+    let mut reach = WriteReach::new(lowered, bodies);
+    reach.grow(roots);
+    reach.tables(Counted::ChangedOrLoaded)
 }
 
 /// The tables the `RecordRef`s of routine `r` of `o` can open, by its own body ([`RecRefWrites::opens`]), whether or not
 /// they write; `None` when one can open a table `opens` may not hold ([`RecRefWrites::any_table`]; a write through a
 /// parameter counts as one from outside, as for a root). For `runtime/table_reads.rs`.
-pub(crate) fn recordref_opens(lowered: &Lowered, o: usize, r: usize) -> Option<BTreeSet<u32>> {
-    let obj = &lowered.program.objects[o];
-    let rt = &obj.routines[r];
-    let (mut out, mut validated, mut recref) = (BTreeSet::new(), BTreeSet::new(), RecRefWrites::default());
-    WriteWalk {
-        locals: &rt.locals,
-        root_params: rt.params,
-        globals: &obj.globals,
-        heads: lowered.program.objects.heads(),
-        loads: true,
-        deletes: false,
-        out: &mut out,
-        validated: &mut validated,
-        recref: &mut recref,
-    }
-    .stmts(&rt.body);
-    if recref.any_table { None } else { Some(recref.opens) }
+pub(crate) fn recordref_opens(bodies: &Bodies, lowered: &Lowered, o: usize, r: usize) -> Option<BTreeSet<u32>> {
+    let recref = &bodies.of(lowered, (o, r)).recref;
+    (!recref.any_table && !recref.parameter).then(|| recref.opens.clone())
 }
-
 
 /// The variable place `p` is or indexes into (`Local` or `Global`); `None` for a field and for the variable of another
 /// object's instance (ADR-023: page and report extension code, which no install routine runs).
@@ -106,20 +132,14 @@ pub(crate) fn is_record_write(method: &str, deletes: bool) -> bool {
         || (deletes && matches!(method, "Delete" | "DeleteAll" | "Truncate"))
 }
 
-/// The walk of [`tables_written_in`] over one routine body.
+/// The walk of one routine body for its [`BodyWrites`].
 struct WriteWalk<'a> {
     locals: &'a [al_ir::Slot],
-    /// The parameters of the routine when it is the root of the walk (they come from outside the reach), else 0.
-    root_params: usize,
+    /// How many of `locals` are the parameters.
+    params: usize,
     globals: &'a [al_ir::Slot],
     heads: &'a [al_ir::ObjectHead],
-    loads: bool,
-    /// A record variable's `Delete` and `DeleteAll` count too ([`tables_changed_or_loaded`]).
-    deletes: bool,
-    out: &'a mut BTreeSet<u32>,
-    /// The tables of a record variable's `Validate` (not a write; it runs the OnValidate triggers of the table).
-    validated: &'a mut BTreeSet<u32>,
-    recref: &'a mut RecRefWrites,
+    own: BodyWrites,
 }
 impl WriteWalk<'_> {
     /// `NavApp.LoadPackageData(Database::X)` with a constant table id writes the rows of table X (al-runner issue 7359:
@@ -133,7 +153,7 @@ impl WriteWalk<'_> {
             .iter()
             .position(|o| o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n)));
         if let Some(t) = found {
-            self.out.insert(t as u32);
+            self.own.loaded.insert(t as u32);
         }
     }
     /// `RecordRef.Open`, `RecordRef.GetTable`, `RecordRef.Get` and the RecordRef writes on `receiver`, for
@@ -145,9 +165,9 @@ impl WriteWalk<'_> {
                     let found = self.heads.iter().position(|o| {
                         o.kind == al_ir::ObjKind::Table && o.id.is_some_and(|id| i64::from(id) == i64::from(*n))
                     });
-                    self.recref.opens.extend(found.map(|t| t as u32));
+                    self.own.recref.opens.extend(found.map(|t| t as u32));
                 }
-                _ => self.recref.any_table = true,
+                _ => self.own.recref.any_table = true,
             },
             "GetTable" => {
                 let place = match args.first() {
@@ -156,20 +176,19 @@ impl WriteWalk<'_> {
                 };
                 match place.and_then(|p| self.record_of(p)) {
                     Some(t) => {
-                        self.recref.opens.insert(t);
+                        self.own.recref.opens.insert(t);
                     }
-                    None => self.recref.any_table = true,
+                    None => self.own.recref.any_table = true,
                 }
             }
-            "Get" | "GetTableVariant" => self.recref.any_table = true,
+            "Get" | "GetTableVariant" => self.own.recref.any_table = true,
             "Insert" | "Modify" | "Rename" | "ModifyAll" | "Delete" | "DeleteAll" | "Truncate" => {
-                self.recref.writes = true;
-                let local = match receiver {
-                    Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => *i >= self.root_params,
-                    _ => false,
-                };
-                if !local {
-                    self.recref.any_table = true;
+                self.own.recref.writes = true;
+                match receiver {
+                    Arg::Ref(Place::Local(i)) | Arg::Value(Expr::Load(Place::Local(i))) => {
+                        self.own.recref.parameter |= *i < self.params;
+                    }
+                    _ => self.own.recref.any_table = true,
                 }
             }
             _ => {}
@@ -260,10 +279,10 @@ impl WriteWalk<'_> {
                 args.iter().for_each(|a| self.arg(a));
             }
             Expr::Builtin { id, receiver, args, .. } => {
-                if self.loads && id.name() == "NavApp.LoadPackageData#1" {
+                if id.name() == "NavApp.LoadPackageData#1" {
                     self.package_data_table(args);
                 }
-                if let (true, Some(r), Some(rest)) = (self.loads, receiver, id.name().strip_prefix("RecordRef.")) {
+                if let (Some(r), Some(rest)) = (receiver, id.name().strip_prefix("RecordRef.")) {
                     self.recordref(rest.split('#').next().unwrap_or(""), r, args);
                 }
                 if let Some(r) = receiver {
@@ -275,8 +294,10 @@ impl WriteWalk<'_> {
                             Arg::Value(_) => None,
                         };
                         if let Some(t) = place.and_then(|p| self.record_of(p)) {
-                            if is_record_write(method, self.deletes) {
-                                self.out.insert(t);
+                            if is_record_write(method, false) {
+                                self.own.written.insert(t);
+                            } else if is_record_write(method, true) {
+                                self.own.deleted.insert(t);
                             }
                         }
                         // A temporary record's Validate runs the triggers too, and they write real tables.
@@ -286,7 +307,7 @@ impl WriteWalk<'_> {
                                 .and_then(|p| record_variable(self.locals, self.globals, p))
                                 .map(|v| v.0),
                         ) {
-                            self.validated.insert(t);
+                            self.own.validated.insert(t);
                         }
                     }
                     self.arg(r);
@@ -299,8 +320,8 @@ impl WriteWalk<'_> {
         for s in body {
             match s {
                 Stmt::Assign(p, e) => {
-                    if self.loads && self.is_recordref(p) {
-                        self.recref.any_table = true;
+                    if self.is_recordref(p) {
+                        self.own.recref.any_table = true;
                     }
                     self.place(p);
                     self.expr(e);
@@ -355,44 +376,133 @@ impl WriteWalk<'_> {
     }
 }
 
-/// The tables the reach writes ([`tables_written`], [`tables_written_or_loaded`], [`tables_changed_or_loaded`] by
-/// `(loads, deletes)`) and the tables of a record variable's `Validate` in it (run their OnValidate triggers; no row
-/// changes).
-fn write_reach(
-    lowered: &Lowered,
-    object: usize,
-    routine: usize,
-    (loads, deletes): (bool, bool),
-) -> (BTreeSet<u32>, BTreeSet<u32>) {
-    let mut out = BTreeSet::new();
-    let mut validated = BTreeSet::new();
-    let mut recref = RecRefWrites::default();
-    let mut seen = BTreeSet::new();
-    let mut stack = vec![(object, routine)];
-    while let Some((o, r)) = stack.pop() {
-        if !seen.insert((o, r)) {
-            continue;
-        }
-        let obj = &lowered.program.objects[o];
-        let rt = &obj.routines[r];
-        WriteWalk {
-            locals: &rt.locals,
-            root_params: if (o, r) == (object, routine) { rt.params } else { 0 },
-            globals: &obj.globals,
-            heads: lowered.program.objects.heads(),
-            loads,
-            deletes,
-            out: &mut out,
-            validated: &mut validated,
-            recref: &mut recref,
-        }
-        .stmts(&rt.body);
-        lowered.calls_into(o, r, &mut stack);
+/// The [`BodyWrites`] of the routines asked for, each body walked once. One for all questions of an engine
+/// (`Engine::derived`), where the install code that could not run shares most of its reach.
+#[derive(Default)]
+pub(crate) struct Bodies(Mutex<HashMap<Routine, Arc<BodyWrites>>>);
+
+impl Bodies {
+    fn of(&self, lowered: &Lowered, at: Routine) -> Arc<BodyWrites> {
+        let mut bodies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let body = bodies.entry(at).or_insert_with(|| {
+            let obj = &lowered.program.objects[at.0];
+            let rt = &obj.routines[at.1];
+            #[cfg(test)]
+            tests::BODY_WALKS.with(|n| n.set(n.get() + 1));
+            let mut walk = WriteWalk {
+                locals: &rt.locals,
+                params: rt.params,
+                globals: &obj.globals,
+                heads: lowered.program.objects.heads(),
+                own: BodyWrites::default(),
+            };
+            walk.stmts(&rt.body);
+            Arc::new(walk.own)
+        });
+        body.clone()
     }
-    if recref.writes {
-        out.extend(recref.opens);
-        if recref.any_table {
-            let heads = lowered.program.objects.heads();
+}
+
+/// What the reaches of several roots write together: the union of the answers for each root, from one walk that visits
+/// each routine once. A record variable names its table wherever it is, so its writes are those of the routines
+/// visited. A `RecordRef` write goes to the tables the reach of the same root opens (`RecRefWrites`), so
+/// [`through_recordrefs`](Self::through_recordrefs) answers it per root.
+pub(crate) struct WriteReach<'a> {
+    lowered: &'a Lowered,
+    bodies: &'a Bodies,
+    roots: BTreeSet<Routine>,
+    /// Each routine visited, with the routines it calls.
+    calls: BTreeMap<Routine, Vec<Routine>>,
+    /// The writes through a record variable and the package data loads; its `recref` stays empty.
+    own: BodyWrites,
+    /// The routines visited that write through a `RecordRef`.
+    recref_writers: Vec<Routine>,
+}
+
+impl<'a> WriteReach<'a> {
+    pub(crate) fn new(lowered: &'a Lowered, bodies: &'a Bodies) -> Self {
+        WriteReach {
+            lowered,
+            bodies,
+            roots: BTreeSet::new(),
+            calls: BTreeMap::new(),
+            own: BodyWrites::default(),
+            recref_writers: Vec::new(),
+        }
+    }
+
+    /// Adds the reach of each of `roots`.
+    pub(crate) fn grow(&mut self, roots: impl IntoIterator<Item = Routine>) {
+        let mut stack: Vec<Routine> = roots.into_iter().filter(|&r| self.roots.insert(r)).collect();
+        while let Some(at) = stack.pop() {
+            if self.calls.contains_key(&at) {
+                continue;
+            }
+            let body = self.bodies.of(self.lowered, at);
+            self.own.written.extend(&body.written);
+            self.own.deleted.extend(&body.deleted);
+            self.own.loaded.extend(&body.loaded);
+            self.own.validated.extend(&body.validated);
+            if body.recref.writes {
+                self.recref_writers.push(at);
+            }
+            let mut calls = Vec::new();
+            self.lowered.calls_into(at.0, at.1, &mut calls);
+            stack.extend(&calls);
+            self.calls.insert(at, calls);
+        }
+    }
+
+    /// The tables the reach changes, as far as `counted` counts them.
+    ///
+    /// Rows that event subscribers of those writes add are not counted: which of them run depends on
+    /// data (a subscriber that writes a table when something else is configured), and counting every
+    /// subscriber the tables could reach marks tables BC does not fill (measured: Dimension
+    /// Correction). A table only a subscriber fills stays unmarked (docs/probes-needed.md).
+    pub(crate) fn tables(&self, counted: Counted) -> BTreeSet<u32> {
+        let mut out = self.own.written.clone();
+        if counted == Counted::Written {
+            return out;
+        }
+        out.extend(&self.own.loaded);
+        if counted == Counted::ChangedOrLoaded {
+            out.extend(&self.own.deleted);
+        }
+        self.through_recordrefs(&mut out);
+        out
+    }
+
+    /// The tables whose fields the reach `Validate`s through a record variable: the OnValidate triggers of those tables
+    /// and their extensions run, whether or not the reach writes the table (ADR-083 amendment of 2026-12-13,
+    /// `install::written_over`).
+    pub(crate) fn validated(&self) -> &BTreeSet<u32> {
+        &self.own.validated
+    }
+
+    /// Adds to `out` what the reach writes through a `RecordRef`: for each root whose own reach has such a write, the
+    /// tables that reach opens, and every table when one is not known. The roots without such a write are left out, so
+    /// the rest are walked together.
+    fn through_recordrefs(&self, out: &mut BTreeSet<u32>) {
+        if self.recref_writers.is_empty() {
+            return;
+        }
+        let mut callers: HashMap<Routine, Vec<Routine>> = HashMap::new();
+        for (&caller, calls) in &self.calls {
+            for &callee in calls {
+                callers.entry(callee).or_default().push(caller);
+            }
+        }
+        let reaches_a_write = closure(self.recref_writers.clone(), |at| callers.get(at));
+        let roots: Vec<Routine> = self.roots.intersection(&reaches_a_write).copied().collect();
+        let recref = |at: Routine| self.bodies.of(self.lowered, at);
+        let mut any_table = roots.iter().any(|&root| recref(root).recref.parameter);
+        for at in closure(roots, |at| self.calls.get(at)) {
+            let body = recref(at);
+            any_table |= body.recref.any_table;
+            out.extend(&body.recref.opens);
+        }
+        if any_table {
+            let heads = self.lowered.program.objects.heads();
             out.extend(
                 (0..heads.len())
                     .filter(|&t| heads[t].kind == al_ir::ObjKind::Table)
@@ -400,20 +510,23 @@ fn write_reach(
             );
         }
     }
-    // Rows that event subscribers of those writes add are not counted: which of them run depends on
-    // data (a subscriber that writes a table when something else is configured), and counting every
-    // subscriber the tables could reach marks tables BC does not fill (measured: Dimension
-    // Correction). A table only a subscriber fills stays unmarked (docs/probes-needed.md).
-    (out, validated)
 }
 
-fn tables_written_in(lowered: &Lowered, object: usize, routine: usize, mode: (bool, bool)) -> BTreeSet<u32> {
-    write_reach(lowered, object, routine, mode).0
+/// `starts` and everything `next` leads to from them.
+fn closure<'n>(starts: Vec<Routine>, next: impl Fn(&Routine) -> Option<&'n Vec<Routine>>) -> BTreeSet<Routine> {
+    let mut seen = BTreeSet::new();
+    let mut stack = starts;
+    while let Some(at) = stack.pop() {
+        if seen.insert(at) {
+            stack.extend(next(&at).into_iter().flatten());
+        }
+    }
+    seen
 }
 
-/// The tables whose fields the reach `Validate`s through a record variable (not declared temporary): the OnValidate
-/// triggers of those tables and their extensions run, whether or not the reach writes the table (ADR-083 amendment of
-/// 2026-12-13, `install::written_over`).
-pub(crate) fn tables_validated(lowered: &Lowered, object: usize, routine: usize) -> BTreeSet<u32> {
-    write_reach(lowered, object, routine, (false, false)).1
+fn tables_of_one(lowered: &Lowered, object: usize, routine: usize, counted: Counted) -> BTreeSet<u32> {
+    let bodies = Bodies::default();
+    let mut reach = WriteReach::new(lowered, &bodies);
+    reach.grow([(object, routine)]);
+    reach.tables(counted)
 }

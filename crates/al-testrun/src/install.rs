@@ -30,6 +30,7 @@
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
 use crate::stability::MethodOrder;
+use crate::write_reach::{Bodies, Counted, WriteReach};
 use al_builtins::assumptions::Assumption;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
@@ -521,9 +522,7 @@ fn refuse_company_open_elsewhere(
         .into_iter()
         .chain(crate::login::dependency_login_subscribers(lowered, events))
         .collect();
-    let written: BTreeSet<u32> = (missing.iter())
-        .flat_map(|&(o, r)| crate::write_reach::tables_changed_or_loaded(lowered, o, r))
-        .collect();
+    let written = crate::write_reach::tables_changed_or_loaded(lowered, &Bodies::default(), missing.iter().copied());
     let singles: BTreeSet<usize> = (missing.iter())
         .flat_map(|&(o, r)| closure(lowered, o, r).singles)
         .collect();
@@ -935,10 +934,15 @@ fn refuse(
 
 /// What [`refuse`] records in the session company or the per-database part for install code `(oi, ri)` that could not
 /// run (`why`): the tables it can write ([`written_over`]), apart. Those it writes when its reach leaves out the subscribers of
-/// the ten table events of a table it only reads in a measured shape (`runtime::subscribers_reached_reading`) are
+/// the ten table events of a table it only reads in a measured shape (`runtime::SubscriberWalk`) are
 /// `tables`; those only the full reach adds are `assumed` (assumption `table-reads-raise-no-table-event`, corpus PR
 /// 1431, open; its readers: `runtime::Assumed`).
-pub(crate) fn skipped_at_home(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), why: String) -> al_vm::SkippedInstall {
+pub(crate) fn skipped_at_home(
+    engine: &Engine,
+    lowered: &Lowered,
+    (oi, ri): (usize, usize),
+    why: String,
+) -> al_vm::SkippedInstall {
     let all = written_over(engine, lowered, (oi, ri), false);
     let tables = written_over(engine, lowered, (oi, ri), true);
     let assumed = all.difference(&tables).copied().collect();
@@ -953,21 +957,16 @@ fn refused_tables(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), 
     if at_home {
         return written_over(engine, lowered, (oi, ri), false);
     }
-    with_subscribers(engine, lowered, (oi, ri), crate::write_reach::tables_written_or_loaded)
+    with_subscribers(engine, lowered, (oi, ri), Counted::WrittenOrLoaded)
 }
 
-/// The tables `of` finds for install code `(oi, ri)` and for each subscriber it reaches.
-fn with_subscribers(
-    engine: &Engine,
-    lowered: &Lowered,
-    (oi, ri): (usize, usize),
-    of: fn(&Lowered, usize, usize) -> BTreeSet<u32>,
-) -> BTreeSet<u32> {
-    let mut tables = of(lowered, oi, ri);
-    for (so, sr) in crate::runtime::subscribers_reached(engine, lowered, oi, ri) {
-        tables.extend(of(lowered, so, sr));
-    }
-    tables
+/// The tables install code `(oi, ri)` and the subscribers it reaches write, as far as `counted` counts them.
+fn with_subscribers(engine: &Engine, lowered: &Lowered, (oi, ri): (usize, usize), counted: Counted) -> BTreeSet<u32> {
+    let bodies = engine.derived(Bodies::default);
+    let mut reach = WriteReach::new(lowered, &bodies);
+    reach.grow([(oi, ri)]);
+    reach.grow(crate::runtime::subscribers_reached(engine, lowered, oi, ri));
+    reach.tables(counted)
 }
 
 /// Assumption `application-floor-implies-dependencies` for the install (al-runner issue 10087): the apps whose install
@@ -989,7 +988,7 @@ fn assume_implied_install_order(engine: &Engine, lowered: &Lowered, order: Metho
         .flat_map(|dependency| plan(lowered, &engine.events, dependency, &view));
     for app in plans.filter(|p| apps.contains(&(p.app as u32))) {
         for &(o, r) in app.company.iter().chain(&app.database) {
-            for t in with_subscribers(engine, lowered, (o, r), crate::write_reach::tables_changed_or_loaded) {
+            for t in with_subscribers(engine, lowered, (o, r), Counted::ChangedOrLoaded) {
                 out.assumed.entry(t as usize).or_default().insert(id);
             }
         }
@@ -1063,7 +1062,7 @@ fn assume_by_id_install_tables(engine: &Engine, lowered: &Lowered, order: Method
             .map(|r| (Assumption::SubscriberPublisherById, r))
             .chain(reached.map(|r| (Assumption::ByIdCodeunitFromInstall, r)))
         {
-            for t in with_subscribers(engine, lowered, routine, crate::write_reach::tables_changed_or_loaded) {
+            for t in with_subscribers(engine, lowered, routine, Counted::ChangedOrLoaded) {
                 out.assumed.entry(t as usize).or_default().insert(entry);
             }
         }
@@ -2632,7 +2631,7 @@ fn guarded(
 /// only reads or declares cannot differ from BC's, so it is not here. The set is transitive: the writes of every procedure and
 /// codeunit its static calls reach, of the table triggers of the tables it writes (to a fixpoint) and of the event
 /// subscribers it would have set off (`reading`: without those of the tables it only reads in a measured shape,
-/// `runtime::subscribers_reached_reading`; else all of them). A reach with a write whose target it does not name (a
+/// `runtime::SubscriberWalk`; else all of them). A reach with a write whose target it does not name (a
 /// run by an id known only at run time, a RecordRef on a table known only at run time, an object that is not
 /// compiled: `runtime::writes_unresolved_in`) writes a table it does not name; the declared tables of the reach are here as
 /// well (`runtime::tables_touched_not_temporary`, main's answer for it, kept until a probe measures what such a write
@@ -2641,41 +2640,37 @@ fn guarded(
 /// names is its reach, as on main.
 fn written_over(engine: &Engine, lowered: &Lowered, root: (usize, usize), reading: bool) -> BTreeSet<u32> {
     let index = engine.derived(|| crate::runtime::written::ReachIndex::new(&engine.events, lowered));
-    let mut roots = vec![root];
+    let bodies = engine.derived(Bodies::default);
+    let mut subscribers = crate::runtime::SubscriberWalk::new(engine, lowered, reading);
+    let mut writes = WriteReach::new(lowered, &bodies);
+    let mut roots = BTreeSet::from([root]);
+    let mut routines: Vec<(usize, usize)> = Vec::new();
+    let mut added = vec![root];
     let mut written = loop {
-        let subscribers = match reading {
-            true => crate::runtime::subscribers_reached_reading(engine, lowered, &roots),
-            false => crate::runtime::subscribers_reached_from(engine, lowered, &roots),
-        };
-        let routines: Vec<(usize, usize)> = roots.iter().copied().chain(subscribers).collect();
+        let subscribed = subscribers.grow(&added);
+        added.extend(subscribed);
+        writes.grow(added.iter().copied());
+        routines.append(&mut added);
         // A record declared temporary adds no row to its table (review of al-runner PR 8119, probe n3_temp_only). The
         // tables it writes include those of a `NavApp.LoadPackageData` with a constant table id, which names no record
         // variable (al-runner issue 7359: a test that reads the rows the refused load would have put there), those it
         // writes through a RecordRef (probe n19d of the review of al-runner PR 8119) and those a Delete or DeleteAll
         // changes.
-        let mut t: BTreeSet<u32> = (routines.iter())
-            .flat_map(|&(o, r)| crate::write_reach::tables_changed_or_loaded(lowered, o, r))
-            .collect();
-        // A write runs every trigger of its table, not those of its operation: `write_reach::tables_changed_or_loaded`
-        // carries no operation, so all of them is an upper bound. A `Validate` runs the OnValidate triggers of its table
-        // whether or not the routine writes it (`write_reach::tables_validated`).
-        let validated: BTreeSet<u32> = (routines.iter())
-            .flat_map(|&(o, r)| crate::write_reach::tables_validated(lowered, o, r))
-            .collect();
-        let triggers: Vec<(usize, usize)> = (t.iter().map(|&t| (t, None)))
-            .chain(validated.iter().map(|&t| (t, Some("Validate"))))
+        let mut t = writes.tables(Counted::ChangedOrLoaded);
+        // A write runs every trigger of its table, not those of its operation: `WriteReach::tables` carries no operation,
+        // so all of them is an upper bound. A `Validate` runs the OnValidate triggers of its table whether or not the
+        // routine writes it (`WriteReach::validated`).
+        added = (t.iter().map(|&t| (t, None)))
+            .chain(writes.validated().iter().map(|&t| (t, Some("Validate"))))
             .flat_map(|(t, word)| index.table_triggers(lowered, t as usize, word))
-            .filter(|trigger| !roots.contains(trigger))
+            .filter(|&trigger| roots.insert(trigger))
             .collect();
-        if triggers.is_empty() {
+        if added.is_empty() {
             if crate::runtime::writes_unresolved_in(engine, lowered, &routines) {
-                t.extend(
-                    (routines.iter()).flat_map(|&(o, r)| crate::runtime::tables_touched_not_temporary(lowered, o, r)),
-                );
+                t.extend(crate::runtime::tables_touched_not_temporary(lowered, &routines));
             }
             break t;
         }
-        roots.extend(triggers);
     };
     // AllObj and AllObjWithCaption are listed from the compiled objects alone and cannot be written: nothing an install
     // routine does shows in them, so a test that reads them is not held back.
