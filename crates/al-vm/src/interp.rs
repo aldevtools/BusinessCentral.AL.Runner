@@ -126,7 +126,13 @@ impl Session {
         if keyref_call {
             self.keyref_receiver_local = false;
         }
-        let ret = ret?;
+        let ret = match ret {
+            Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
+                self.builtin_write_back(id, class, None, args, &mut values, drain_pending, f)?;
+                return Err(e);
+            }
+            r => r?,
+        };
         let back = match (receiver, recv) {
             (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
             _ => None,
@@ -892,6 +898,7 @@ impl Session {
                 Value::TestPage(st) => {
                     let st = crate::pages::into_st(st);
                     let i = self.construct_page(&st)?;
+                    self.note_cleared_call(&st, object, routine);
                     self.note_outside_page_call(&st, &f.instance);
                     lagged = self.enter_server_row(&st);
                     // A procedure a page extension declares runs on the extension's instance.
@@ -1700,7 +1707,7 @@ impl Session {
         let pos = &pos;
         match record {
             Value::Record(rc) => {
-                self.connection_check(&rc)?;
+                self.buffer_connection_check(&rc)?;
                 if let Some(why) = crate::records::buffer_read_refused(&rc) {
                     if why == crate::records::RUN_PAGE_LINK_OPEN {
                         return Err(Signal::unsupported(format!("a read of a field of Rec {why}")));
@@ -1789,7 +1796,7 @@ impl Session {
         how: Store,
     ) -> Result<(), Signal> {
         let assign = how.assigns();
-        self.connection_check(rc)?;
+        self.buffer_connection_check(rc)?;
         let write = match how {
             Store::Assign => crate::consistent_marks::BufferWrite::FieldAssign,
             _ => crate::consistent_marks::BufferWrite::Other,
@@ -1933,6 +1940,23 @@ impl Session {
         Ok(())
     }
 
+    /// The checks of `:=` into the record variable `dst`. It takes no record of another table; that only happens through a Variant
+    /// (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack), and that error comes before the one of a CRM record without a connection (T1, T3
+    /// and T7 of corpus PR 2581). A stored CRM record is used by the value it takes (W24 of corpus PR 2562).
+    fn record_variable_takes(&self, dst: &records::Rec, src: &records::Rec, how: Store) -> Result<(), Signal> {
+        if dst.borrow().table != src.borrow().table {
+            return Err(crate::transactions::al_error_code(
+                "The requested operation is not supported.",
+                "NotSupportedOperation",
+            ));
+        }
+        if how == Store::Assign {
+            self.open_crm_record(src)?;
+            self.open_crm_record(dst)?;
+        }
+        Ok(())
+    }
+
     /// [`Self::write_as`] of any value into any place.
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
@@ -1976,7 +2000,11 @@ impl Session {
             // corpus:"LT Y23 Variant Record View"/Y23_SecondRecordTemporary). A Variant given the very record it holds keeps it, and with it the table a Variant parameter was bound
             // to (a temporary record's rows): replacing that gave the callee an empty table (Find Record
             // Management.GetLastEntryIntFieldValue, called from "Price Asset".OnInsert; Tests-ERM Price Calculation - V16).
-            let replaces_variant = matches!(self.place_type(p, f), RtType::Variant)
+            let into_variant = matches!(self.place_type(p, f), RtType::Variant);
+            if into_variant && how == Store::Assign {
+                self.copied_crm_record_check(src)?;
+            }
+            let replaces_variant = into_variant
                 && match self.read(p, f) {
                     Ok(Value::Record(d)) => !Rc::ptr_eq(&d, src),
                     _ => false,
@@ -1992,15 +2020,8 @@ impl Session {
                     _ => self.read(p, f),
                 };
                 if let Ok(Value::Record(dst)) = dst {
-                    // A record variable takes no record of another table; that only happens through a Variant
-                    // (corpus:"LT VRR Tests"/Variant_Reassign_ReadBack).
-                    if dst.borrow().table != src.borrow().table && !matches!(self.place_type(p, f), RtType::Variant) {
-                        return Err(Signal::Error(Box::new(AlError {
-                            message: "The requested operation is not supported.".into(),
-                            code: "NotSupportedOperation".into(),
-                            call_stack: String::new(),
-                            ..Default::default()
-                        })));
+                    if !into_variant {
+                        self.record_variable_takes(&dst, src, how)?;
                     }
                     if !Rc::ptr_eq(src, &dst) {
                         if let ir::Place::Global(i) = p {
@@ -2043,6 +2064,7 @@ impl Session {
                                             written: b.written,
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
+                                            call_stack_text: b.call_stack_text,
                                             inserted: b.inserted,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,
@@ -2117,7 +2139,7 @@ impl Session {
         // (corpus:"PW Record Misc Probe"/TempRecord_AssignedToVariantVariable, corpus:"PW Record Misc Probe"/TempRecord_VariantModifiedAfterAssign).
         let v = match &v {
             Value::Record(rc) if matches!(self.place_type(p, f), RtType::Variant) => {
-                let copy = self.record_by_value_unmeasured(rc);
+                let copy = self.record_into_variant(rc);
                 crate::variant_copy::keep_rows_mark(&rc.borrow(), &copy);
                 if assign {
                     self.variant_assign_step(&rc.borrow(), &copy);

@@ -7,7 +7,7 @@
 //! A must-not-compile difference is the exception: its cases carry `@from`/`@until`, not `#if` guards, so no gate can
 //! hold it and its function stays here after the bump, citing the pinned cases (`section_order_al0926`).
 //!
-//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
+//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `runner_function_storage_measured`.
 
 use crate::Target;
 use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
@@ -50,6 +50,15 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
 /// refusal. Any other major, and no target, serve it.
 pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether the pinned cases of what an `[HttpClientHandler]` leaves on the response assert their values on the target's major:
+/// the Content-Type of a content it did not touch, `HttpHeaders.Contains('')` on its headers and content
+/// (corpus:"LT HtT Handler Response Shapes", under `#if BC29PLUS`). On 27 and 28 the cases discard what they observe, because
+/// the Linux images of those majors never call the handler, so they keep the default Content-Type and the refusals the
+/// runner had before the cases were pinned. No target runs as the newest major.
+pub fn http_handler_response_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major >= 29)
 }
 
 /// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
@@ -207,21 +216,6 @@ pub fn runner_function_storage_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ())], target)
 }
 
-/// Whether `target` is a minor the HTTP probe of corpus PR 1424 measured: `HttpHeaders.Contains('')`
-/// (tests/al-language/http/HttpHeaders.al:531, :558, :579) and `HttpContent.WriteFrom(InStream)` after the Content-Type
-/// changed (tests/al-language/http/content/HttpContent.al:717-793). The writer ran it on local 27.5, 28.5 and 29.1 hosts
-/// and corpus CI on 29.0; the PR is merged, not yet pinned (runner PR 7870). Another minor inherits the nearest measured one
-/// ([`measured_on`]); no target is `None`.
-pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    const MEASURED: &[(Span, ())] = &[
-        (Span::minor(27, 5), ()),
-        (Span::minor(28, 5), ()),
-        (Span::minor(29, 0), ()),
-        (Span::minor(29, 1), ()),
-    ];
-    measured_on(MEASURED, target)
-}
-
 /// Whether `target` is a major on which open corpus PR 1594 (tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al,
 /// al-runner issue 9111) measured the Published Application logo of a JPEG of another size than 8 x 8 on Windows BC: 27
 /// (27.5) and 29 (29.0), and no target (the newest major, 29): `true`. BC 28 ran it only on Linux in corpus CI, whose Mime Type
@@ -333,6 +327,18 @@ pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resol
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
 }
 
+/// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
+/// "Allow Once" at the outbound-request prompt (al-runner issue 10323, 29.0.54011.56057). `false` on 27 and 28, where no run
+/// measured it and the runner keeps its earlier answer without asking the prompt (assumption `http-outbound-prompt`).
+pub fn prompt_allow_connection_error(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -416,18 +422,6 @@ mod tests {
     /// is older than all); no target is `None` where main refused it.
     fn is(r: Option<Resolved<()>>) -> Option<bool> {
         r.map(|r| r.source.is_inherited())
-    }
-
-    #[test]
-    fn the_http_probe_1424_minors_are_measured_and_others_inherit() {
-        let at = |v: &str| is(http_probe_1424_measured(Some(&target(v))));
-        for v in ["27.5", "28.5", "29.0", "29.1"] {
-            assert_eq!(at(v), Some(false), "{v}");
-        }
-        for v in ["27.4", "28.0", "28.6", "29.2", "30.0"] {
-            assert_eq!(at(v), Some(true), "{v}");
-        }
-        assert_eq!(is(http_probe_1424_measured(None)), None);
     }
 
     #[test]

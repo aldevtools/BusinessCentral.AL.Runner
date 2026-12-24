@@ -41,7 +41,7 @@ pub(crate) struct TestCtx {
     pub(crate) temp_blob_impl: bool,
     /// What `held_by_temporary_table_test_local` answers for every buffer.
     pub(crate) temporary_table_local: bool,
-    /// The run's target: `gate` and `http_probe_1424_measured` read it.
+    /// The run's target: `gate` and `temporary_table_blob_line_breaks_measured` read it.
     pub(crate) target: Option<al_version::Target>,
     /// What `format_composite` answers for a Record or a RecordRef: `None` as without a table schema.
     pub(crate) composite: Option<String>,
@@ -64,13 +64,6 @@ impl FormatCtx for TestCtx {
 impl Ctx for TestCtx {
     fn gate(&self, gate: al_version::Gate) -> bool {
         al_version::gate_on(self.target.as_ref(), gate)
-    }
-
-    fn http_probe_1424_measured(&self) -> bool {
-        crate::assumptions::measured_in(
-            self.target.as_ref(),
-            al_version::http_probe_1424_measured(self.target.as_ref()),
-        )
     }
 
     fn format_composite(&mut self, _v: &Value) -> Option<Result<String, Signal>> {
