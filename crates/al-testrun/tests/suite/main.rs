@@ -68,6 +68,7 @@ mod modify_without_change;
 mod moved_stub_runtime;
 mod no_client_geturl;
 mod no_client_session;
+mod no_company_reads;
 mod observer_cells;
 mod order_default;
 mod page_insert_by_code;

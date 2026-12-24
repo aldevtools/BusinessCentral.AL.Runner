@@ -9,13 +9,19 @@
   "idRanges": [
     {
       "from": 50100,
-      "to": 50199
+      "to": 50399
     }
   ],
   "dependencies": [
     {
       "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
       "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "27.0.0.0"
+    },
+    {
+      "id": "437dbf0e-84ff-417a-965d-ed2bb9650972",
+      "name": "Base Application",
       "publisher": "Microsoft",
       "version": "27.0.0.0"
     }

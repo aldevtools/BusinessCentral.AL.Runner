@@ -1,122 +1,530 @@
-codeunit 50150 "LT NC Tests"
+codeunit 50300 "LT NC Tests"
 {
     Subtype = Test;
 
-    local procedure Check(Shape: Code[50])
+    local procedure Check(Shape: Code[50]; Expected: Text)
     var
         R: Record "LT NC Result";
     begin
         if not R.Get(Shape) then
             Error('no row');
-        if R.Answer <> 'ok' then
+        if R.Answer <> Expected then
             Error('%1', R.Answer);
     end;
 
     [Test]
-    procedure BlankCountUserLogin()
+    procedure CompanyCount()
     begin
-        Check('BLANKCOUNTUSERLOGIN');
+        Check('COMPANYCOUNT', 'Yes');
     end;
 
     [Test]
-    procedure BlankCountRecordRefUserLogin()
+    procedure BlankAppIsEmpty()
     begin
-        Check('BLANKCOUNTRECORDREFUSERLOGIN');
+        Check('BLANKAPPISEMPTY', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
     end;
 
     [Test]
-    procedure BlankCountAppTable()
+    procedure NamedAppIsEmpty()
     begin
-        Check('BLANKCOUNTAPPTABLE');
+        Check('NAMEDAPPISEMPTY', 'No|No|No|No');
     end;
 
     [Test]
-    procedure BlankIsEmptyUserLogin()
+    procedure BlankCaptionIsEmpty()
     begin
-        Check('BLANKISEMPTYUSERLOGIN');
+        Check('BLANKCAPTIONISEMPTY', 'error: You must choose a company before you can access the "Other Words" table.');
     end;
 
     [Test]
-    procedure BlankGetUserLogin()
+    procedure NamedCaptionIsEmpty()
     begin
-        Check('BLANKGETUSERLOGIN');
+        Check('NAMEDCAPTIONISEMPTY', 'No|No|No|No');
     end;
 
     [Test]
-    procedure BlankTemporaryCount()
+    procedure NamedRecordIsEmpty()
     begin
-        Check('BLANKTEMPORARYCOUNT');
+        Check('NAMEDRECORDISEMPTY', 'No|No');
     end;
 
     [Test]
-    procedure NamedIsEmpty()
+    procedure BlankAppCount()
     begin
-        Check('NAMEDISEMPTY');
+        Check('BLANKAPPCOUNT', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
     end;
 
     [Test]
-    procedure NamedCount()
+    procedure NamedAppCount()
     begin
-        Check('NAMEDCOUNT');
+        Check('NAMEDAPPCOUNT', '2|2|1|1');
     end;
 
     [Test]
-    procedure NamedCountFiltered()
+    procedure BlankCaptionCount()
     begin
-        Check('NAMEDCOUNTFILTERED');
+        Check('BLANKCAPTIONCOUNT', 'error: You must choose a company before you can access the "Other Words" table.');
     end;
 
     [Test]
-    procedure NamedFindFirst()
+    procedure NamedCaptionCount()
     begin
-        Check('NAMEDFINDFIRST');
+        Check('NAMEDCAPTIONCOUNT', '2|2|1|1');
     end;
 
     [Test]
-    procedure NamedFindEquals()
+    procedure NamedRecordCount()
     begin
-        Check('NAMEDFINDEQUALS');
+        Check('NAMEDRECORDCOUNT', '2|1');
     end;
 
     [Test]
-    procedure NamedOpenRecordRefCount()
+    procedure BlankAppCountFiltered()
     begin
-        Check('NAMEDOPENRECORDREFCOUNT');
+        Check('BLANKAPPCOUNTFILTERED', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
     end;
 
     [Test]
-    procedure NamedGet()
+    procedure NamedAppCountFiltered()
     begin
-        Check('NAMEDGET');
+        Check('NAMEDAPPCOUNTFILTERED', '1|1|1|1');
     end;
 
     [Test]
-    procedure NamedFindSet()
+    procedure BlankCaptionCountFiltered()
     begin
-        Check('NAMEDFINDSET');
+        Check('BLANKCAPTIONCOUNTFILTERED', 'error: You must choose a company before you can access the "Other Words" table.');
     end;
 
     [Test]
-    procedure NamedFindFirstChar()
+    procedure NamedCaptionCountFiltered()
     begin
-        Check('NAMEDFINDFIRSTCHAR');
+        Check('NAMEDCAPTIONCOUNTFILTERED', '1|1|1|1');
     end;
 
     [Test]
-    procedure NamedAppTableIsEmpty()
+    procedure NamedRecordCountFiltered()
     begin
-        Check('NAMEDAPPTABLEISEMPTY');
+        Check('NAMEDRECORDCOUNTFILTERED', '1|1');
     end;
 
     [Test]
-    procedure NamedCaptionTableCount()
+    procedure BlankAppFindFirst()
     begin
-        Check('NAMEDCAPTIONTABLECOUNT');
+        Check('BLANKAPPFINDFIRST', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
     end;
 
     [Test]
-    procedure PerCompanyInstallCount()
+    procedure NamedAppFindFirst()
     begin
-        Check('COMPANYCOUNT');
+        Check('NAMEDAPPFINDFIRST', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindFirst()
+    begin
+        Check('BLANKCAPTIONFINDFIRST', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindFirst()
+    begin
+        Check('NAMEDCAPTIONFINDFIRST', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure NamedRecordFindFirst()
+    begin
+        Check('NAMEDRECORDFINDFIRST', 'Yes A/10|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankAppFindLast()
+    begin
+        Check('BLANKAPPFINDLAST', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppFindLast()
+    begin
+        Check('NAMEDAPPFINDLAST', 'Yes B/20|Yes B/20|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindLast()
+    begin
+        Check('BLANKCAPTIONFINDLAST', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindLast()
+    begin
+        Check('NAMEDCAPTIONFINDLAST', 'Yes B/20|Yes B/20|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure NamedRecordFindLast()
+    begin
+        Check('NAMEDRECORDFINDLAST', 'Yes B/20|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankAppFindFirstChar()
+    begin
+        Check('BLANKAPPFINDFIRSTCHAR', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppFindFirstChar()
+    begin
+        Check('NAMEDAPPFINDFIRSTCHAR', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindFirstChar()
+    begin
+        Check('BLANKCAPTIONFINDFIRSTCHAR', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindFirstChar()
+    begin
+        Check('NAMEDCAPTIONFINDFIRSTCHAR', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure NamedRecordFindFirstChar()
+    begin
+        Check('NAMEDRECORDFINDFIRSTCHAR', 'Yes A/10|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankAppFindEquals()
+    begin
+        Check('BLANKAPPFINDEQUALS', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppFindEquals()
+    begin
+        Check('NAMEDAPPFINDEQUALS', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindEquals()
+    begin
+        Check('BLANKCAPTIONFINDEQUALS', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindEquals()
+    begin
+        Check('NAMEDCAPTIONFINDEQUALS', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure NamedRecordFindEquals()
+    begin
+        Check('NAMEDRECORDFINDEQUALS', 'Yes A/10|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankAppFindEqualsNone()
+    begin
+        Check('BLANKAPPFINDEQUALSNONE', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppFindEqualsNone()
+    begin
+        Check('NAMEDAPPFINDEQUALSNONE', 'No Z/0|No Z/0|No Z/0|No Z/0');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindEqualsNone()
+    begin
+        Check('BLANKCAPTIONFINDEQUALSNONE', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindEqualsNone()
+    begin
+        Check('NAMEDCAPTIONFINDEQUALSNONE', 'No Z/0|No Z/0|No Z/0|No Z/0');
+    end;
+
+    [Test]
+    procedure NamedRecordFindEqualsNone()
+    begin
+        Check('NAMEDRECORDFINDEQUALSNONE', 'No Z/0|No Z/0');
+    end;
+
+    [Test]
+    procedure BlankAppGet()
+    begin
+        Check('BLANKAPPGET', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppGet()
+    begin
+        Check('NAMEDAPPGET', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankCaptionGet()
+    begin
+        Check('BLANKCAPTIONGET', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionGet()
+    begin
+        Check('NAMEDCAPTIONGET', 'Yes A/10|Yes A/10|Yes C/30|Yes C/30');
+    end;
+
+    [Test]
+    procedure NamedRecordGet()
+    begin
+        Check('NAMEDRECORDGET', 'Yes A/10|Yes C/30');
+    end;
+
+    [Test]
+    procedure BlankAppGetNone()
+    begin
+        Check('BLANKAPPGETNONE', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppGetNone()
+    begin
+        Check('NAMEDAPPGETNONE', 'No /0|No /0|No /0|No /0');
+    end;
+
+    [Test]
+    procedure BlankCaptionGetNone()
+    begin
+        Check('BLANKCAPTIONGETNONE', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionGetNone()
+    begin
+        Check('NAMEDCAPTIONGETNONE', 'No /0|No /0|No /0|No /0');
+    end;
+
+    [Test]
+    procedure NamedRecordGetNone()
+    begin
+        Check('NAMEDRECORDGETNONE', 'No /0|No /0');
+    end;
+
+    [Test]
+    procedure BlankAppFindSet()
+    begin
+        Check('BLANKAPPFINDSET', 'error: You must choose a company before you can access the "LT NC Per Company" table.');
+    end;
+
+    [Test]
+    procedure NamedAppFindSet()
+    begin
+        Check('NAMEDAPPFINDSET', 'Yes A/10 next=1 B/20 next=0|Yes A/10 next=1 B/20 next=0|Yes C/30 next=0|Yes C/30 next=0');
+    end;
+
+    [Test]
+    procedure BlankCaptionFindSet()
+    begin
+        Check('BLANKCAPTIONFINDSET', 'error: You must choose a company before you can access the "Other Words" table.');
+    end;
+
+    [Test]
+    procedure NamedCaptionFindSet()
+    begin
+        Check('NAMEDCAPTIONFINDSET', 'Yes A/10 next=1 B/20 next=0|Yes A/10 next=1 B/20 next=0|Yes C/30 next=0|Yes C/30 next=0');
+    end;
+
+    [Test]
+    procedure NamedRecordFindSet()
+    begin
+        Check('NAMEDRECORDFINDSET', 'Yes A/10 next=1 B/20 next=0|Yes C/30 next=0');
+    end;
+
+    [Test]
+    procedure BlankUserLoginIsEmpty()
+    begin
+        Check('BLANKUSERLOGINISEMPTY', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginIsEmpty()
+    begin
+        Check('NAMEDUSERLOGINISEMPTY', 'Yes|Yes|Yes|Yes');
+    end;
+
+    [Test]
+    procedure BlankUserLoginCount()
+    begin
+        Check('BLANKUSERLOGINCOUNT', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginCount()
+    begin
+        Check('NAMEDUSERLOGINCOUNT', '0|0|0|0');
+    end;
+
+    [Test]
+    procedure BlankUserLoginCountOtherGuid()
+    begin
+        Check('BLANKUSERLOGINCOUNTOTHERGUID', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginCountOtherGuid()
+    begin
+        Check('NAMEDUSERLOGINCOUNTOTHERGUID', '0|0|0|0');
+    end;
+
+    [Test]
+    procedure BlankUserLoginFindFirst()
+    begin
+        Check('BLANKUSERLOGINFINDFIRST', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginFindFirst()
+    begin
+        Check('NAMEDUSERLOGINFINDFIRST', 'No|No|No|No');
+    end;
+
+    [Test]
+    procedure BlankUserLoginFindEqualsSame()
+    begin
+        Check('BLANKUSERLOGINFINDEQUALSSAME', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginFindEqualsSame()
+    begin
+        Check('NAMEDUSERLOGINFINDEQUALSSAME', 'No|No|No|No');
+    end;
+
+    [Test]
+    procedure BlankUserLoginFindFirstChar()
+    begin
+        Check('BLANKUSERLOGINFINDFIRSTCHAR', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginFindFirstChar()
+    begin
+        Check('NAMEDUSERLOGINFINDFIRSTCHAR', 'No|No|No|No');
+    end;
+
+    [Test]
+    procedure BlankUserLoginGetSame()
+    begin
+        Check('BLANKUSERLOGINGETSAME', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginGetSame()
+    begin
+        Check('NAMEDUSERLOGINGETSAME', 'No|No|No|No');
+    end;
+
+    [Test]
+    procedure BlankUserLoginFindSetFound()
+    begin
+        Check('BLANKUSERLOGINFINDSETFOUND', 'error: You must choose a company before you can access the "User Login" table.');
+    end;
+
+    [Test]
+    procedure NamedUserLoginFindSetFound()
+    begin
+        Check('NAMEDUSERLOGINFINDSETFOUND', 'No|No|No|No');
+    end;
+
+    [Test]
+    procedure NamedAccountingPeriodIsEmpty()
+    begin
+        Check('NAMEDACCOUNTINGPERIODISEMPTY', 'No');
+    end;
+
+    [Test]
+    procedure NamedAccountingPeriodCount()
+    begin
+        Check('NAMEDACCOUNTINGPERIODCOUNT', '36');
+    end;
+
+    [Test]
+    procedure NamedAccountingPeriodFindFirst()
+    begin
+        Check('NAMEDACCOUNTINGPERIODFINDFIRST', 'Yes');
+    end;
+
+    [Test]
+    procedure NamedNoSeriesIsEmpty()
+    begin
+        Check('NAMEDNOSERIESISEMPTY', 'No');
+    end;
+
+    [Test]
+    procedure NamedNoSeriesCount()
+    begin
+        Check('NAMEDNOSERIESCOUNT', '119');
+    end;
+
+    [Test]
+    procedure NamedNoSeriesFindFirst()
+    begin
+        Check('NAMEDNOSERIESFINDFIRST', 'Yes');
+    end;
+
+    [Test]
+    procedure UnmeasuredFindLastChar()
+    begin
+        Check('UNMEASUREDFINDLASTCHAR', 'Yes B/20');
+    end;
+
+    [Test]
+    procedure UnmeasuredFindSetTrue()
+    begin
+        Check('UNMEASUREDFINDSETTRUE', 'Yes');
+    end;
+
+    [Test]
+    procedure UnmeasuredNextTwo()
+    begin
+        Check('UNMEASUREDNEXTTWO', 'Yes 1');
+    end;
+
+    [Test]
+    procedure UnmeasuredCalcSums()
+    begin
+        Check('UNMEASUREDCALCSUMS', '30');
+    end;
+
+    [Test]
+    procedure UnmeasuredInsert()
+    begin
+        Check('UNMEASUREDINSERT', 'ok');
+    end;
+
+    [Test]
+    procedure UnmeasuredModify()
+    begin
+        Check('UNMEASUREDMODIFY', 'ok');
+    end;
+
+    [Test]
+    procedure UnmeasuredDeleteAll()
+    begin
+        Check('UNMEASUREDDELETEALL', 'ok');
+    end;
+
+    [Test]
+    procedure TemporaryCount()
+    begin
+        Check('TEMPORARYCOUNT', '0');
     end;
 }
