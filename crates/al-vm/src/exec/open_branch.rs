@@ -233,10 +233,13 @@ impl Session {
                 let single = || self.engine.object_facts[f.instance.borrow().object as usize].single_instance;
                 known && !(matches!(p, ir::Place::Global(_)) && single())
             });
-        if !joins {
+        // A comparison of numbers was refused by `size_order`, one of size texts was not.
+        let numbers = [a, b]
+            .iter()
+            .any(|r| matches!(f.locals[*r as usize], Value::PlaceholderSize(_)));
+        if !joins || !placeholder_output::answer_not_needed(numbers) {
             return Err(why);
         }
-        placeholder_output::answer_not_needed();
         let before: Vec<Value> = site.assigned.iter().map(|p| held(p, f)).collect();
         let mut after: Vec<Vec<Value>> = vec![Vec::new(); before.len()];
         for branch in &site.branches {

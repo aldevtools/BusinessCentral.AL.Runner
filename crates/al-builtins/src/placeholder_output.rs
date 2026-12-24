@@ -181,9 +181,8 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): BC's rendering is not empty (reports/layouts-saveas/
 /// corpus:"LT AM Report Output Tests"/Probe and corpus:"LT CI Report Run Leads"/TrySaveAsId `TempBlob.Length() > 0` is Yes), and nothing else about its size
 /// is pinned. The placeholder's own byte count would be a wrong answer: `Length > 1000` is true on BC (ADR-040 amendment
-/// 2026-11-12, A4). So the size is a value that answers only a comparison with 0 ([`size_order`]); it may be held in a number
-/// variable or a Variant, passed and returned (System Application's Temp Blob.Length() returns Blob.Length), and every other use
-/// is refused with [`size_refusal`].
+/// 2026-11-12, A4). So the size is carried on as unknown (ADR-040, accepted 2026-12-24): passed, returned, held, calculated with
+/// and formatted (`unknown_number`), and refused with [`size_refusal`] wherever a test or a trigger would see it.
 pub fn size(mark: &Arc<str>) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
     crate::unknown_number::size(mark)
@@ -205,12 +204,12 @@ std::thread_local! {
     /// [`refuse_unanswered`] takes it. A caller that turns that refusal into an answer made the answer up: a page counts a
     /// value it cannot compare with xRec or the stored row as changed (al-vm `pages/draft.rs`, `same_values`). So the next
     /// builtin call, or the end of the running procedure, refuses in its place.
-    static UNANSWERED: std::cell::RefCell<Option<Arc<str>>> = const { std::cell::RefCell::new(None) };
+    static UNANSWERED: std::cell::RefCell<Vec<Arc<str>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// The refusal of the comparison [`UNANSWERED`] holds, taken.
 fn take_unanswered() -> Option<Signal> {
-    let m = UNANSWERED.with(|u| u.borrow_mut().take())?;
+    let m = UNANSWERED.with(|u| u.borrow_mut().drain(..).next())?;
     Some(size_refusal(&m, "a comparison other than with 0"))
 }
 
@@ -294,9 +293,10 @@ pub fn size_text_convert(v: &Value, t: &crate::value::RtType) -> Result<(), Sign
     Ok(())
 }
 
-/// The text `StrSubstNo` fills in for a size: a marked text ([`crate::native::SIZE_TEXT_MARK`], the digits are no one's
-/// to read). It goes into an unbounded Text and to `Session.LogMessage` ([`size_guard`], `ops::convert`, al-vm
-/// `write_as_general`, `ops::compare` and the text `+` of `ops::arith` refuse every other use, a comparison, a join, a `Message`, `Error` or `Confirm` value, a record field and a `Text[n]` too).
+/// The text `Format` and `StrSubstNo` give for a size: a marked text ([`crate::native::SIZE_TEXT_MARK`], the digits are no one's
+/// to read). It goes into an unbounded Text and to `Session.LogMessage`, and a `+` join of it is such a text again. Every use
+/// that would see it refuses ([`size_guard`], `ops::convert`, al-vm `write_as_general`, `ops::compare`): a comparison, a
+/// `Message`, `Error` or `Confirm` value, a record field and a `Text[n]`.
 /// BC's `Format` of an Integer raises no error (corpus:"LT ScT Fmt Integer"/Integer_Extremes) and the size is greater than 0
 /// (see [`size`]), so the text is not empty. A `#n` field of the template would count the digits against a width and is refused.
 pub fn size_text(mark: &str, template: &str) -> Result<Value, Signal> {
@@ -385,13 +385,28 @@ pub fn size_order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     }
     let mark = crate::unknown_number::undecided(l, r).expect("size_order is called with a placeholder size");
     let refusal = size_refusal(&mark, "a comparison other than with 0");
-    UNANSWERED.with(|u| *u.borrow_mut() = Some(mark));
+    UNANSWERED.with(|u| {
+        let mut u = u.borrow_mut();
+        // Two marks are enough to know that one came before the latest.
+        if u.len() < 2 {
+            u.push(mark);
+        }
+    });
     Err(refusal)
 }
 
-/// Forgets the comparison [`size_order`] just refused: its caller found that no answer is needed (al-vm `exec/open_branch.rs`).
-pub fn answer_not_needed() {
-    UNANSWERED.with(|u| u.borrow_mut().take());
+/// Forgets the comparison that just failed: its caller found that no answer is needed (al-vm `exec/open_branch.rs`).
+/// `noted`: [`size_order`] refused it, so it put a mark into [`UNANSWERED`]. False, and nothing forgotten, when the slot holds an
+/// earlier comparison that was turned into an answer: that one still has to be refused, so the caller refuses.
+pub fn answer_not_needed(noted: bool) -> bool {
+    UNANSWERED.with(|u| {
+        let mut u = u.borrow_mut();
+        let only_this = u.len() == usize::from(noted);
+        if only_this {
+            u.clear();
+        }
+        only_this
+    })
 }
 
 /// `InStream.EOS`, `Read` into a Byte or a Char, and `ReadText(Text, Length)` (`length`) of the PDF placeholder, as AL values:
@@ -418,4 +433,25 @@ pub fn pdf_in(r: Option<&Value>, a: &mut [Value], what: PdfRead) -> Option<Resul
             Value::Integer(n)
         }
     }))
+}
+
+#[cfg(test)]
+mod unanswered_tests {
+    use super::*;
+
+    // An open branch forgets only its own comparison: one that a caller turned into an answer before it still refuses the run
+    // (bot review of pull request 11453, MED 1). No corpus case reaches the slot.
+    #[test]
+    fn an_earlier_unanswered_comparison_is_not_forgotten_with_a_later_one() {
+        let size = size(&Arc::from("a placeholder Html"));
+        let ask = || assert!(size_order(&size, &Value::Integer(1000)).is_err());
+        ask();
+        assert!(answer_not_needed(true));
+        assert!(refuse_unanswered(Ok(())).is_ok());
+        ask();
+        assert!(!answer_not_needed(false), "a comparison of texts forgets no number's");
+        ask();
+        assert!(!answer_not_needed(true));
+        assert!(refuse_unanswered(Ok(())).is_err());
+    }
 }

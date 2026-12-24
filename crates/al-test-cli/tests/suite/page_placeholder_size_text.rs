@@ -426,7 +426,7 @@ codeunit 50977 "PSA Refused"
     [Test] procedure BranchAssignsShortText() var A: Text[3]; begin if S.Size() > 1000 then A := 'x' else A := 'y'; end;
     [Test] procedure HalfIntoInteger() var N: Integer; begin N := (S.Size() - 1) * 0.5; end;
     [Test] procedure ThirdOfRemainderIntoInteger() var N: Integer; begin N := (S.Size() mod 3) / 3; end;
-    [Test] procedure HullWithAHalfIntoInteger() var D: Decimal; N: Integer; begin if S.Size() > 1000 then D := 0.5 else D := 1; N := D; end;
+    [Test] procedure HullWithAHalfIntoInteger() var D: Decimal; N: Integer; begin case S.Size() of 1: D := 0; 2: D := 1; else D := 0.5; end; N := D; end;
     [Test] procedure FineRoundIntoBigInteger() var B: BigInteger; begin B := Round(S.Size() / 1024, 0.01); end;
     [Test] procedure StoreInBlob() var F: Record "PSA File" temporary; O: OutStream; begin F.Data.CreateOutStream(O); O.WriteText(Format(S.Size())); end;
     [Test] procedure StoreInFileStream() var Fl: File; O: OutStream; begin Fl.Create('out/psa.bin'); Fl.CreateOutStream(O); O.Write(S.Size() / 1024); end;

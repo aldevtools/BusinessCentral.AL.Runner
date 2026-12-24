@@ -1321,3 +1321,16 @@ hash cell covers (Part A applies), and every save the save table does not answer
   four-column dataset is measured with two rows as well. A field column over a field that states any property keeps Part A
   (it rendered before this widening; no cell measured such a field); BlankZero_IntegerZero (:664) binds another namespace
   than its report's, so it measures no render of a `BlankZero` field and that field keeps Part A as well.
+
+## Amendment 2026-12-24: the size of a placeholder output is carried on as unknown (Accepted 2026-12-24)
+
+Al-runner issue 11423. This replaces "answers only a comparison with 0" wherever this ADR says it of the size.
+
+"The size is carried on as unknown: assigned, passed, returned, held in a variable, calculated with, formatted. A test or a trigger never sees a value the runner made up: every place where it would see one refuses. A comparison that the known range does not decide refuses, with one exception: an `if` or `case` in which EVERY branch does nothing but assign plain variables, with expressions that have no effect and cannot raise an error for any value in the known range. Then all branches run and each variable that one of them assigns is unknown afterwards. Nested `if` and `case` qualify only if every inner branch meets the same rule. A table field keeps the size as the amendment of 2026-11 says, and every read of it that can be seen refuses. Every other store (Blob, stream, isolated storage, Text[n], Variant) refuses at the store."
+
+How the code reads it:
+
+- "Cannot raise": the positive list in al-vm `exec/open_branch.rs`. A division, `div` or `mod` qualifies only by a constant 1 or a constant with an absolute value of 2 or more.
+- A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
+- A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size.
+
