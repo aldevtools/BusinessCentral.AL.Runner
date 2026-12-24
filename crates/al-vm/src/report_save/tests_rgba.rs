@@ -113,3 +113,60 @@ fn report_save_a_tree_takes_the_rgba_replace_in_the_two_measured_forms() {
     };
     assert!(!takes_rgba(&temp));
 }
+
+/// The trees that state measured properties only (`fact_report::stated_tree`, corpus pull request 2653) take the replace in the two
+/// measured forms, and the replace marks their assumption. A tree main already served keeps its row, without the assumption.
+#[test]
+fn report_save_a_stated_tree_takes_the_rgba_replace_and_awaits_its_probe() {
+    use al_builtins::assumptions::Assumption;
+    let stated = |data_items, on_init: bool, answer, call| Facts {
+        triggers: if on_init {
+            Triggers::WithoutOnPost
+        } else {
+            Triggers::None
+        },
+        init_triggers: on_init,
+        stated_tree: true,
+        ..tree(Decl::Legacy, data_items, answer, call)
+    };
+    let awaits = |f: &Facts| {
+        assert!(takes_rgba(f), "{f:?}");
+        row(f).ok().and_then(|c| c.rgba_awaits)
+    };
+    let forms = [
+        (AnswerForm::Used, Call::StaticPlain),
+        (AnswerForm::Statement, Call::StaticRecordRef),
+    ];
+    for (answer, call) in forms {
+        for (data_items, on_init) in [
+            (DataItems::Other, false),
+            (DataItems::Other, true),
+            (DataItems::OneTopTree, true),
+            (DataItems::ParentAndChild, true),
+        ] {
+            let f = stated(data_items, on_init, answer, call);
+            assert_eq!(awaits(&f), Some(Assumption::EmailBodyRgbaStatedProperties), "{f:?}");
+            let unstated = Facts {
+                stated_tree: false,
+                ..f
+            };
+            assert!(!takes_rgba(&unstated), "{unstated:?}");
+            let rendering = Facts {
+                decl: Decl::Rendering,
+                ..f
+            };
+            // One inside one with `DefaultRenderingLayout` is a row of `cells::rgba_rows`, which reads no property.
+            assert_eq!(takes_rgba(&rendering), data_items == DataItems::ParentAndChild, "{rendering:?}");
+        }
+        for data_items in [DataItems::OneTopTree, DataItems::ParentAndChild] {
+            assert_eq!(awaits(&stated(data_items, false, answer, call)), None, "{data_items:?}");
+        }
+    }
+    for (answer, call) in [
+        (AnswerForm::Used, Call::StaticRecordRef),
+        (AnswerForm::Statement, Call::StaticPlain),
+    ] {
+        let f = stated(DataItems::Other, false, answer, call);
+        assert!(!takes_rgba(&f), "{f:?}");
+    }
+}

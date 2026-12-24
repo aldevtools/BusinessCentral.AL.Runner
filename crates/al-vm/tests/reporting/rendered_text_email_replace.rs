@@ -134,6 +134,24 @@ report 50996 "RE Legacy Nested"
     }
 }
 
+// A tree that states a property (`fact_report::stated_tree`): main refused its replace.
+report 50997 "RE Stated"
+{
+    UsageCategory = None;
+    DefaultLayout = Word;
+    WordLayout = 'ReStated.docx';
+    dataset
+    {
+        dataitem(T; "RT Row")
+        {
+            DataItemTableView = sorting(Id);
+            column(Id; Id) { }
+            dataitem(U; "RT Row") { DataItemLink = Id = field(Id); column(Id2; Id) { } }
+            dataitem(V; Integer) { DataItemTableView = where(Number = const(1)); column(N; Number) { } }
+        }
+    }
+}
+
 codeunit 50984 "RE Tests"
 {
     var
@@ -169,6 +187,19 @@ codeunit 50984 "RE Tests"
     procedure NestedAppTableBody(): Text begin exit(Body(Report::"RE Nested App Table", '')); end;
     procedure ExtTriggerBody(): Text begin exit(Body(Report::"RE Ext Trigger Base", 'plain')); end;
     procedure LegacyNestedBody(): Text begin exit(Body(Report::"RE Legacy Nested", '')); end;
+    // The answer used: one of the two measured forms of a tree (`Body` saves as a statement without a RecordRef).
+    procedure StatedBody(): Text
+    var R: Record "RT Row"; Tmp: Record "RT Row" temporary; O: OutStream; I: InStream; T: Text; Ok: Boolean;
+    begin
+        R.DeleteAll();
+        R.Id := 1; R.Insert();
+        Tmp.Data.CreateOutStream(O);
+        Ok := Report.SaveAs(Report::"RE Stated", '', ReportFormat::Html, O);
+        Tmp.Data.CreateInStream(I);
+        I.Read(T);
+        exit(T);
+    end;
+    procedure ReplaceStated(): Text var T: Text; begin T := StatedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceNested(): Text var T: Text; begin T := NestedBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceNestedAppTable(): Text var T: Text; begin T := NestedAppTableBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
     procedure ReplaceExtTrigger(): Text var T: Text; begin T := ExtTriggerBody(); ReplaceRgba(T); exit(Format(T <> '')); end;
@@ -364,5 +395,22 @@ fn rendered_text_email_replace_another_pattern_and_the_sanitizer_stay_refused() 
     assert!(
         why.contains(USE) && why.contains("SanitizeEmail given the value"),
         "{why}"
+    );
+}
+
+/// A tree that states a measured property takes the replace under both assumptions; the save alone marks neither of the new one's
+/// (corpus pull request 2653): an Html save of such a report that passes clean today stays clean.
+#[test]
+fn rendered_text_email_replace_a_stated_tree_marks_its_probe_at_the_replace_only() {
+    let stated = Assumption::EmailBodyRgbaStatedProperties;
+    assumptions::clear_hits();
+    run("StatedBody").expect("the save");
+    assert!(!assumptions::take_hits().contains(&stated));
+    let why = refusal("ReplaceStated");
+    assert!(!why.contains(USE), "{why}");
+    let hits = assumptions::take_hits();
+    assert!(
+        hits.contains(&stated) && hits.contains(&Assumption::EmailBodyRgbaReplaceKeepsContent),
+        "{hits:?}"
     );
 }
