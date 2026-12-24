@@ -20,10 +20,10 @@ codeunit 50100 "NB Json Doubles"
         D := V.AsDecimal();
     end;
 
-    // --- served: pinned
+    // --- served: numbers the corpus reads from a Text
 
     [Test]
-    procedure PositiveClearOfATie()
+    procedure NumbersTheCorpusReads()
     begin
         Same('0.3', Format(Read('0.30000000000000004').AsDecimal()));
         Same('0.123456789011111', Format(Read('0.12345678901111111').AsDecimal()));
@@ -39,7 +39,7 @@ codeunit 50100 "NB Json Doubles"
         Same('Conversion', GetLastErrorCode());
     end;
 
-    // --- served: assumed
+    // --- served: every other number and route
 
     [Test]
     procedure CloseToATie()
@@ -47,6 +47,30 @@ codeunit 50100 "NB Json Doubles"
         Same('753.942706106654', Format(Read('753.9427061066546').AsDecimal()));
         Same('731.987386484239', Format(Read('731.9873864842385').AsDecimal()));
         Same('902794.765586599', Format(Read('902794.7655865985').AsDecimal(), 0, 9));
+    end;
+
+    [Test]
+    procedure RoundedUpBelowOne()
+    begin
+        Same('0.123456789012346', Format(Read('0.1234567890123459').AsDecimal()));
+        Same('0.678901234567891', Format(Read('0.6789012345678909').AsDecimal()));
+        Same('1', Format(Read('0.9999999999999999').AsDecimal()));
+    end;
+
+    [Test]
+    procedure NumbersTheCorpusReadsByOtherRoutes()
+    var
+        A: JsonArray;
+        O: JsonObject;
+        Stream: InStream;
+    begin
+        A.ReadFrom('[0.30000000000000004,0.12345678901111111]');
+        Same('0.3', Format(A.GetDecimal(0)));
+        Same('0.123456789011111', Format(A.GetDecimal(1)));
+        NavApp.GetResource('number.json', Stream);
+        O.ReadFrom(Stream);
+        Same('0.3', Format(O.GetDecimal('corpus')));
+        Same('0.3', Format(NavApp.GetResourceAsJson('number.json').GetDecimal('corpus')));
     end;
 
     [Test]

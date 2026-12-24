@@ -21,35 +21,28 @@ pub(super) fn held(s: &Scalar) -> Option<f64> {
 
 /// The Decimal of `number`; `None` when it is beyond the range of a .NET decimal, which is the conversion error.
 ///
-/// Pinned: 0.30000000000000004 reads 0.3 (corpus:"LT JsT Value Getters"/NumberRanges#'float_noise_asdecimal'),
-/// 0.12345678901111111 reads 0.123456789011111 (corpus:"LT DB Json Leads"/DecimalManyDigits_RoundTrip), 4611686018427387905.5 rounds
-/// up to 4611686018427390000 (corpus:"LT Y8 BigInt Fraction Compare"/Y8_Json_19Digits_Fraction), 1e40 is the error
-/// (corpus:"LT DB Json Leads"/DecimalRange_ReadFrom_Beyond). The rest is the assumption `json-double-as-decimal`.
+/// The corpus reads four numbers it changes, each from a Text: 0.30000000000000004 is 0.3
+/// (corpus:"LT JsT Value Getters"/NumberRanges#'float_noise_asdecimal'), 0.12345678901111111 is 0.123456789011111
+/// (corpus:"LT DB Json Leads"/DecimalManyDigits_RoundTrip), 4611686018427387905.5 is 4611686018427390000
+/// (corpus:"LT Y8 BigInt Fraction Compare"/Y8_Json_19Digits_Fraction), 1e40 is the error
+/// (corpus:"LT DB Json Leads"/DecimalRange_ReadFrom_Beyond). They do not measure the rule for other numbers or routes, so every
+/// changed answer and every error runs through the assumption `json-double-as-decimal`.
 pub(super) fn as_decimal(number: f64) -> Option<Decimal> {
     let (scaled, power) = scaled_to_fifteen_digits(number.abs());
     let digits = scaled.round_ties_even().copysign(number) as i128;
     let answer = Decimal::from_scientific(&format!("{digits}e{}", -power))
         .ok()
         .map(|d| d.normalize());
-    if !pinned(number, scaled, answer) {
+    if !unchanged(number, answer) {
         assume(Assumption::JsonDoubleAsDecimal);
     }
     answer
 }
 
-/// Whether the corpus pins `answer` for `number`: main's answer, the number itself (at most 15 digits, not in an exponent
-/// form); a positive number below 1 that is rounded clear of a tie; and the two numbers above 1 the corpus reads.
-fn pinned(number: f64, scaled: f64, answer: Option<Decimal>) -> bool {
-    let Some(answer) = answer else {
-        return number == 1e40;
-    };
-    // The scaled double is up to 1/16 away from the digits as they are written. A number from 0.5 is scaled in two steps, the
-    // two the corpus reads below 1 in one: at this distance from a tie both round to the same digits.
-    let clear_of_a_tie = (scaled.fract() - 0.5).abs() > 0.2;
-    ((1e-4..1e17).contains(&number.abs()) && answer.to_string().parse() == Ok(number))
-        || ((0.1..1.0).contains(&number) && clear_of_a_tie)
-        || number == 4611686018427387905.5
-        || number.to_bits() == 0
+/// Whether `answer` is `number` itself, in no exponent form: the answer of every number of at most 15 digits, by every route.
+fn unchanged(number: f64, answer: Option<Decimal>) -> bool {
+    number.to_bits() == 0
+        || ((1e-4..1e17).contains(&number.abs()) && answer.is_some_and(|d| d.to_string().parse() == Ok(number)))
 }
 
 /// The largest number of decimal places of a .NET decimal.
