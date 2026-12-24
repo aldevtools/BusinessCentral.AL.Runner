@@ -136,9 +136,7 @@ impl Session {
             let served = match c.binding {
                 ir::Binding::None => c.kind != ir::ControlKind::Field,
                 ir::Binding::Caption | ir::Binding::Expr(_) => true,
-                ir::Binding::Var(slot) => {
-                    one_app && self.ext_close_served(st, changing, (ext, slot), close == "OK")
-                }
+                ir::Binding::Var(slot) => one_app && self.ext_close_served(st, changing, (ext, slot), close == "OK"),
                 ir::Binding::BaseVar(_) => {
                     close == "OK"
                         && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
@@ -171,7 +169,13 @@ impl Session {
         let of = Rc::as_ptr(inst);
         let failed = matches!(ran, Err(Signal::Error(_)));
         self.report.ext_closes.retain(|c| failed || c.inst.as_ptr() != of);
-        if failed && self.report.ext_closes.iter().any(|c| c.inst.as_ptr() == of && c.raised_modal) {
+        if failed
+            && self
+                .report
+                .ext_closes
+                .iter()
+                .any(|c| c.inst.as_ptr() == of && c.raised_modal)
+        {
             assume(Assumption::ReportExtSaveValues);
             self.report_clear(inst)?;
         }
@@ -364,7 +368,9 @@ impl Session {
                             assume(Assumption::ReportExtSaveValues);
                             continue;
                         }
-                        ExtWrite::Unsure if !Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(&v)) => {
+                        ExtWrite::Unsure
+                            if !Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(&v)) =>
+                        {
                             return unsupported(
                                 "a reportextension's request page variable that a var argument or a builtin gave the value it held, before a run with another stored value (not pinned)",
                             );
