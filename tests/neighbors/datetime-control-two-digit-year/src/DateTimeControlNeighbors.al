@@ -1,6 +1,6 @@
 // Shapes next to the texts a DateTime or Date control reads (assumption `testpage-typed-date-text`, corpus PR 2681). Each test
-// expects what BC 28.5 answers there, except three that expect main's answer because the change must not
-// reach them although BC does something else: Unchanged_Word, Unchanged_FirstDayWithATime and VariantHoldingText_Time_Unchanged.
+// expects what BC 28.5 answers there, except two that expect main's answer because the change must not
+// reach them although BC does something else: Unchanged_FirstDayWithATime and VariantHoldingText_Time_Unchanged.
 table 70340 "NB DT Row"
 {
     fields
@@ -269,12 +269,6 @@ codeunit 70345 "NB DT Tests"
     procedure Unchanged_TimeWithoutDate()
     begin
         CardRefuses('05:06 PM', 'The date is not valid.');
-    end;
-
-    [Test]
-    procedure Unchanged_Word()
-    begin
-        CardRefuses('noon', 'The date is not valid.');
     end;
 
     [Test]
@@ -899,6 +893,47 @@ codeunit 70345 "NB DT Tests"
         GlobalLanguage(1031);
         asserterror Card.DtVarCtl.SetValue('workdate');
         Contains(GetLastErrorText(), 'kann nicht in Typ DateTime ausgewertet werden.');
+    end;
+
+    [Test]
+    procedure NotModelled_Word()
+    begin
+        CardRefuses('noon', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure NotModelled_WordAfterDate()
+    begin
+        CardRefuses('02/04/27 noon', 'can''t be evaluated into type DateTime.');
+    end;
+
+    [Test]
+    procedure NotModelled_SixDigits_FourDigitsTime()
+    begin
+        CardReads('020427 1706', '2/4/2027 5:06 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_HourAlone_Workdate()
+    begin
+        CardReads('workdate 5 PM', Format(WorkDate(), 0, '<Month>/<Day>/<Year4>') + ' 5:00 PM');
+    end;
+
+    [Test]
+    procedure NotModelled_NoYear_FourDigitsTime()
+    begin
+        CardReads('02/04 1706', '2/4/' + Format(Date2DMY(Today(), 3)) + ' 5:06 PM');
+    end;
+
+    [Test]
+    procedure Language1031_TimeWithoutDate()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1031);
+        asserterror Card.DtVarCtl.SetValue('05:06 PM');
+        Contains(GetLastErrorText(), 'Das Datum ist ungültig.');
     end;
 
     [RequestPageHandler]

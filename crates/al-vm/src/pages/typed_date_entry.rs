@@ -9,8 +9,8 @@ use al_builtins::pagefmt::{AssumedDateText, ControlFormat, assumed_date_text};
 const MEASURED_LANGUAGES: [i32; 2] = [1033, 1031];
 
 impl Session {
-    /// A Variant that holds a Text or a Code is no typed text: BC refuses every one tried with `Evaluate:Conversion`, also one it reads
-    /// when it is typed (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueOfVariantHoldingText_Refused and
+    /// A Variant that holds a Text or a Code is no typed text: BC refuses every one tried (`Evaluate:Conversion`, on BC 27
+    /// `Conversion`), also one it reads when it is typed (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueOfVariantHoldingText_Refused and
     /// corpus-pr2681:"TP DateTime Text More Tests"/DateControl_SetValueOfVariantHoldingText_Refused).
     /// GlobalLanguage 1031 reads the assumed texts as 1033 does, except the date words, and words the refusal in German
     /// (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_MonthFirst,

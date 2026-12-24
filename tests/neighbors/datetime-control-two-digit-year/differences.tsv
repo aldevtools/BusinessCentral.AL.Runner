@@ -73,3 +73,9 @@ NB DT Tests::Language1031_Word_t	REFUSED a refused text or a date word on a Date
 NB DT Tests::Language1031_Word_today	REFUSED a refused text or a date word on a DateTime control under another language than 1033
 NB DT Tests::Language1031_Word_w	REFUSED a refused text or a date word on a DateTime control under another language than 1033
 NB DT Tests::Language1031_Word_workdate	REFUSED a refused text or a date word on a DateTime control under another language than 1033
+NB DT Tests::NotModelled_Word	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_WordAfterDate	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_SixDigits_FourDigitsTime	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_HourAlone_Workdate	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_NoYear_FourDigitsTime	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Language1031_TimeWithoutDate	REFUSED a refused text or a date word on a DateTime control under another language than 1033
