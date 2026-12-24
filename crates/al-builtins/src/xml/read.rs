@@ -3,7 +3,11 @@
 use super::*;
 
 pub(super) fn read_from_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    read_text_into(c, r, a, 1, Statement::Raises, true)
+    let read = read_text_into(c, r, a, 1, Statement::Raises, true)?;
+    if let (Value::Boolean(true), Value::Library(_, doc)) = (&read, &a[1]) {
+        format_node::mark_read_bare(doc);
+    }
+    Ok(read)
 }
 
 /// `XmlDocument.ReadFrom(Text, XmlReadOptions, var XmlDocument)`: the document reads as the form without options
@@ -59,6 +63,8 @@ pub(super) fn read_text_into(
     statement: Statement,
     raw_chars: bool,
 ) -> NResult {
+    // An empty variable the call leaves empty is no never-assigned one for Format (`emptied::untouched`).
+    emptied::mark_not_found(&a[out], false);
     let text = arg_text(a, 0)?;
     match parse_document_detail(&text, true, raw_chars)? {
         Ok(doc) => {

@@ -263,7 +263,7 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         ns,
         value,
     });
-    set_attr_origin(&attr, AttrOrigin::Create);
+    set_origin(&attr, Origin::Create);
     Ok(tagged("XmlAttribute", attr))
 }
 

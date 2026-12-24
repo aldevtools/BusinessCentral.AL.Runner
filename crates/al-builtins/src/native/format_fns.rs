@@ -273,7 +273,7 @@ pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &
 /// `System.FormatXmlNode#1`, `Format(X)` of an argument typed as an XML node (al-sema `lower/call.rs`): the measured states
 /// ([`crate::xml::format_typed`]), else [`format_1`], which refuses.
 pub(super) fn format_xml_node(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-    let measured = args.first_mut().and_then(crate::xml::format_typed);
+    let measured = args.first().and_then(crate::xml::format_typed);
     match measured.filter(|_| crate::format::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()) {
         Some(text) => text.map(|t| Value::Text(t.into())),
         None => format_1(ctx, r, args),

@@ -92,6 +92,38 @@ codeunit 50100 "XNT Kept"
     end;
 
     [Test]
+    procedure Name_ClearedElement_KeepsMain()
+    // keeps main's answer
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        Clear(E);
+        asserterror Got := E.Name();
+        Got := GetLastErrorCode();
+        if Got <> 'NotInitialized' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Add_ClearedDocument_KeepsMain()
+    // keeps main's answer
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Clear(Doc);
+        Doc.Add(XmlElement.Create('b'));
+        Doc.WriteTo(Txt);
+        Got := Format(Txt.EndsWith('<b />'));
+        if Got <> 'Yes' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
     procedure Name_AttachedUndeclaredInTree_KeepsMain()
     // keeps main's answer
     var
@@ -643,6 +675,165 @@ codeunit 50102 "XNT Refused"
         Clear(N);
         asserterror Got := Format(N);
         Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ClearedElement()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        Clear(E);
+        asserterror Got := Format(E);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ClearedDocument()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Clear(Doc);
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_NeverAssignedElementCleared()
+    var
+        E: XmlElement;
+        Got: Text;
+    begin
+        Clear(E);
+        asserterror Got := Format(E);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ElementAfterGetRootFoundNothing()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        if Doc.GetRoot(E) then;
+        asserterror Got := Format(E);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_ElementAfterGetParentFoundNothing()
+    var
+        E: XmlElement;
+        P: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        if E.GetParent(P) then;
+        asserterror Got := Format(P);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentAfterGetDocumentFoundNothing()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        if E.GetDocument(Doc) then;
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentAfterFailedRead()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        if XmlDocument.ReadFrom('<a', Doc) then;
+        asserterror Got := Format(Doc);
+        Got := GetLastErrorCode();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_CreatedDocument()
+    var
+        Doc: XmlDocument;
+        Got: Text;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlElement.Create('a'));
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_RootOfCreatedDocument()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        Doc := XmlDocument.Create();
+        E := XmlElement.Create('a');
+        Doc.Add(E);
+        Got := Format(E);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentEditedDownToOneElement()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a x="1"/>', Doc);
+        Doc.GetRoot(E);
+        E.RemoveAllAttributes();
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Format_DocumentChangedAndChangedBack()
+    var
+        Doc: XmlDocument;
+        E: XmlElement;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Doc.GetRoot(E);
+        E.SetAttribute('x', '1');
+        E.RemoveAllAttributes();
+        Got := Format(Doc);
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_OfCreatedDocument()
+    var
+        Doc: XmlDocument;
+        Txt: Text;
+        Got: Text;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlElement.Create('a'));
+        Got := Format(Doc.NameTable().Get('urn:x', Txt)) + '|' + Txt;
         Error('no measured answer, got [%1]', Got);
     end;
 

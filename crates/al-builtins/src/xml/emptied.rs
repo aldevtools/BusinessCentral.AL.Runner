@@ -62,10 +62,18 @@ pub fn emptied_of(cell: &Handle) -> Option<Emptied> {
 
 /// The cell of `v` when it is an empty XmlNode or XmlAttribute.
 fn empty_node(v: &Value) -> Option<&Handle> {
+    empty_of(v, &["XmlNode", "XmlAttribute"])
+}
+
+/// The cell of `v` when it is empty and of a kind that carries a mark. An XmlElement and an XmlDocument carry one for
+/// `Format` alone (`format_node.rs`), measured on a never-assigned one (corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized).
+fn markable(v: &Value) -> Option<&Handle> {
+    empty_of(v, &["XmlNode", "XmlAttribute", "XmlElement", "XmlDocument"])
+}
+
+fn empty_of<'a>(v: &'a Value, kinds: &[&str]) -> Option<&'a Handle> {
     match v {
-        Value::Library(name, h)
-            if matches!(name.as_str(), "XmlNode" | "XmlAttribute") && matches!(&*h.borrow(), LibraryValue::Empty) =>
-        {
+        Value::Library(name, h) if kinds.contains(&name.as_str()) && matches!(&*h.borrow(), LibraryValue::Empty) => {
             Some(h)
         }
         _ => None,
@@ -77,7 +85,7 @@ pub fn mark_cleared(v: &Value) {
     match v {
         Value::Array(a) => a.borrow().iter().for_each(mark_cleared),
         _ => {
-            if let Some(h) = empty_node(v) {
+            if let Some(h) = markable(v) {
                 mark(h, Emptied::Cleared);
             }
         }
@@ -86,9 +94,15 @@ pub fn mark_cleared(v: &Value) {
 
 /// Marks `v`, the XmlNode variable a SelectSingleNode that found nothing wrote no node to, when it was never assigned.
 pub(super) fn mark_not_found(v: &Value, measured: bool) {
-    if let Some(h) = empty_node(v).filter(|h| emptied_of(h).is_none()) {
+    if let Some(h) = markable(v).filter(|h| emptied_of(h).is_none()) {
         mark(h, Emptied::NotFound { measured });
     }
+}
+
+/// `v` is an XmlDocument, XmlElement, XmlNode or XmlAttribute that was never assigned and never an output of a call that
+/// found nothing.
+pub(super) fn untouched(v: &Value) -> bool {
+    markable(v).is_some_and(|h| emptied_of(h).is_none())
 }
 
 /// The receiver is an XmlNode that was never assigned: empty and not marked.

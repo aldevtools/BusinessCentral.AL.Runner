@@ -137,7 +137,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                     | "JsonToken"
             ) =>
         {
-            Value::Library(name.clone(), Default::default())
+            let cleared = Value::Library(name.clone(), Default::default());
+            crate::xml::mark_cleared(&cleared);
+            cleared
         }
         // Clear empties the controls and leaves an assigned page caption alone
         // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption).

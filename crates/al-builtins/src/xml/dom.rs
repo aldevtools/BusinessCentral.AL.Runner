@@ -13,24 +13,27 @@ pub struct XmlCell {
     /// Set the first time the node gets a parent and never cleared: a node taken off its parent is not a new one
     /// (`never_attached`).
     pub had_parent: bool,
-    /// What made the attribute, where a measured rule asks for it; a copy does not keep it.
-    pub attr_origin: AttrOrigin,
+    /// The call that made the node, where a measured rule asks for it; a copy does not keep it.
+    pub origin: Origin,
 }
 
-/// The call that made an attribute with a namespace.
+/// The call that made a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttrOrigin {
-    /// Read from text, copied, or made by any call the other values do not name.
+pub enum Origin {
+    /// Copied, or made by any call the other values do not name.
     Other,
     /// `XmlAttribute.Create(Name, NamespaceUri, Value)` (`prefixes::attached_prefix`).
     Create,
     /// `XmlElement.SetAttribute(Name, NamespaceUri, Value)` (`attrs::set_by_set_attribute`).
     SetAttribute,
+    /// `XmlDocument.ReadFrom(Text, var Document)` of a document that is one bare element, and that element, until a node is
+    /// added to it (`format_node::lone_root`).
+    ReadBare,
 }
 
-pub(super) fn set_attr_origin(h: &Handle, origin: AttrOrigin) {
+pub(super) fn set_origin(h: &Handle, origin: Origin) {
     if let LibraryValue::Xml(c) = &mut *h.borrow_mut() {
-        c.attr_origin = origin;
+        c.origin = origin;
     }
 }
 
@@ -186,7 +189,7 @@ pub(super) fn new_node(data: XData) -> Handle {
         data,
         parent: None,
         had_parent: false,
-        attr_origin: AttrOrigin::Other,
+        origin: Origin::Other,
     })));
     adopt_children(&h);
     h
@@ -217,7 +220,7 @@ pub(super) fn node_of(v: &Value) -> Result<Handle, Signal> {
                         },
                         parent: None,
                         had_parent: false,
-                        attr_origin: AttrOrigin::Other,
+                        origin: Origin::Other,
                     });
                     Ok(h.clone())
                 } else {
@@ -260,7 +263,12 @@ pub(super) fn set_parent(child: &Handle, parent: Option<&Handle>) {
         c.parent = parent.cloned();
         c.had_parent |= parent.is_some();
     }
-    if parent.is_some() {
+    if let Some(parent) = parent {
+        if let LibraryValue::Xml(c) = &mut *parent.borrow_mut() {
+            if c.origin == Origin::ReadBare {
+                c.origin = Origin::Other;
+            }
+        }
         super::cycles::note(child);
     }
 }

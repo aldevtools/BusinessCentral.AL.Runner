@@ -18,23 +18,22 @@ pub fn format_node(h: &Handle) -> Result<String, Signal> {
 /// `System.FormatXmlNode#1` for it, so a Variant that holds one does not come here). `None` for every state the corpus does not
 /// measure; the caller then refuses as for any value without a pinned format.
 /// - A variable nobody assigned raises: a document InvalidOperation, an element and a node NotInitialized naming `XmlNode`
-///   (corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized).
+///   (corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized). One that Clear emptied, or that a call left empty, is not measured.
 /// - An assigned one gives its markup (corpus:"LT XmT Entities Misc"/Format_Of_XmlTypes) for the four nodes [`measured`] names.
-pub fn format_typed(v: &mut Value) -> Option<Result<String, Signal>> {
-    let Value::Library(name, h) = &*v else { return None };
-    let (name, h) = (name.clone(), h.clone());
+pub fn format_typed(v: &Value) -> Option<Result<String, Signal>> {
+    let Value::Library(name, h) = v else { return None };
     if matches!(&*h.borrow(), LibraryValue::Empty) {
         return match name.as_str() {
+            _ if !emptied::untouched(v) => None,
             "XmlDocument" => Some(serialize(&new_node(XData::Document {
                 decl: None,
                 children: Vec::new(),
             }))),
-            "XmlElement" => Some(Err(uninitialized("XmlNode"))),
-            "XmlNode" if emptied::never_assigned(&Some(v)) => Some(Err(uninitialized("XmlNode"))),
+            "XmlElement" | "XmlNode" => Some(Err(uninitialized("XmlNode"))),
             _ => None,
         };
     }
-    (is_xml(&h) && kind(&h) == name.as_str() && measured(&h)).then(|| serialize(&h))
+    (is_xml(h) && kind(h) == name.as_str() && measured(h)).then(|| serialize(h))
 }
 
 /// The nodes Format_Of_XmlTypes formats: `<a/>` read as a document ([`lone_root`]), its root element, and an attribute without a
@@ -65,9 +64,24 @@ fn measured(h: &Handle) -> bool {
     }
 }
 
-/// The root of a document that is `<a/>`: no declaration, and one child, an element without a prefix, a namespace, attributes,
-/// child nodes or an end tag of its own. `None` for every other document and for what is no document.
+/// Marks a document `XmlDocument.ReadFrom(Text, var Document)` read, and its root, when it is one bare element.
+pub(super) fn mark_read_bare(doc: &Handle) {
+    if let Some(root) = bare_root(doc) {
+        set_origin(doc, Origin::ReadBare);
+        set_origin(&root, Origin::ReadBare);
+    }
+}
+
+/// The root of a document that was read from text as `<a/>` and that nothing was added to. `None` for every other document, one
+/// built by Create and Add among them, and for what is no document.
 pub(super) fn lone_root(doc: &Handle) -> Option<Handle> {
+    let read = |h: &Handle| matches!(&*h.borrow(), LibraryValue::Xml(c) if c.origin == Origin::ReadBare);
+    bare_root(doc).filter(|root| read(doc) && read(root))
+}
+
+/// The root of a document without a declaration whose one child is an element without a prefix, a namespace, attributes, child
+/// nodes or an end tag of its own.
+fn bare_root(doc: &Handle) -> Option<Handle> {
     let LibraryValue::Xml(XmlCell {
         data: XData::Document { decl: None, children },
         ..

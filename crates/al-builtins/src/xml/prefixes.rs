@@ -69,7 +69,7 @@ pub(super) fn unprefixed_name(h: &Handle, local: &str, ns: &str, is_attribute: b
 ///
 /// `None` for every other shape.
 pub(super) fn attached_prefix(h: &Handle) -> Option<String> {
-    if !matches!(&*h.borrow(), LibraryValue::Xml(c) if c.attr_origin == AttrOrigin::Create) {
+    if !matches!(&*h.borrow(), LibraryValue::Xml(c) if c.origin == Origin::Create) {
         return None;
     }
     let owner = parent_of(h).filter(|e| parent_of(e).is_none())?;

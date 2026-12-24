@@ -260,7 +260,7 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         value,
     });
     if by_set_attribute {
-        set_attr_origin(&attr, AttrOrigin::SetAttribute);
+        set_origin(&attr, Origin::SetAttribute);
     }
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)
@@ -365,7 +365,7 @@ fn namespaced_local(owner: &Handle, name: &str) -> bool {
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
-            c.attr_origin == AttrOrigin::SetAttribute
+            c.origin == Origin::SetAttribute
                 && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI)
         }
         _ => false,
