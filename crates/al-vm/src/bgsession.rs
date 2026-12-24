@@ -318,7 +318,8 @@ impl Session {
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below (with no Record, for an `uncatchable` one only). A number NumberSequence.Next took stays taken
+    /// error of the kinds below (with no Record, for an `uncatchable` one and an `Error` with a non-empty literal as its only
+    /// argument). A number NumberSequence.Next took stays taken
     /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
     /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
     /// its own, which depends on the writes before it) keeps main's answer.
@@ -344,7 +345,10 @@ impl Session {
                 K::Unknown => e.code == "DB:RecordExists",
                 _ => false,
             };
-        let measured_record = plain_record || (no_record && uncatchable);
+        // With no Record, BC measured the `ModuleInfo` read's error and `Error('plain x')` (corpus PR 2618
+        // ModuleInfoUncatchable.al E1, E2; ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`). A literal with arguments,
+        // an empty one and every other kind are measured with a Record handed over only.
+        let measured_record = plain_record || (no_record && (uncatchable || e.bare_literal));
         let notes = std::mem::take(&mut self.background_notes);
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
@@ -352,8 +356,13 @@ impl Session {
         let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
-        let served = shape
-            && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
+        // Without a Record, the `Error` cells were read on fewer majors than the rest.
+        let majors = if no_record && !uncatchable {
+            al_version::failed_session_no_record_error_measured(target)
+        } else {
+            al_version::failed_session_rollback_measured(target)
+        };
+        let served = shape && al_builtins::assumptions::measured_in(target, majors);
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
             for key in &notes.taken {

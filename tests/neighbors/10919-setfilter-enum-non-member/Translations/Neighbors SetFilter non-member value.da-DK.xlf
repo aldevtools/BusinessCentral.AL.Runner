@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="da-DK" original="Neighbors SetFilter non-member value">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 2504468059 - Field 561952656 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>UnitField</source>
+          <target>Enhedsfelt</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field UnitField - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 971345645 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>NM Unit Table</source>
+          <target>NM Enhedstabel</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Unit Table - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 1153734391 - EnumValue 3750225965 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Red</source>
+          <target>Roed</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NM Unit - EnumValue Red - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2504468059 - Field 1312474343 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Alpha,Beta,Gamma</source>
+          <target>Alfa,Beta,Gamma</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field UnitOpt - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="Table 2504468059 - Field 4283621038 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Alpha,Beta,Gamma</source>
+          <target>Alfa,Beta,Gamma</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field BothOpt - Property OptionCaption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

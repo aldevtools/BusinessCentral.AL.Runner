@@ -13,7 +13,9 @@
 //! al-runner issue 8944), a control of another page
 //! or of the part's page (:468 :484 :545 :611 :705; testpage/TestPageRuntimeContracts.al:274-275 the code).
 //! On the other page kinds the cells measure an id no control has, a Worksheet's action ids and a field's Value by its own id
-//! (al-runner issue 8887, :1631-:2702); the ids of page extension controls refuse (:3015-:3051; `get_field_id_owner`).
+//! (al-runner issue 8887, :1631-:2702). The ids of page extension controls and of actionrefs on a Worksheet, a Card's CardPart
+//! and a RoleCenter, a RoleCenter's cue field and the Caption and Visible of a part's id: `get_field_cells.rs`, the pinned
+//! shapes only (al-runner issue 10807); next to them they refuse (`get_field_id_owner`).
 //! `get_field_kind`, `get_field_missing`.
 //!
 //! `TestPage.GetField(Id)` / `TestPart.GetField(Id)` by the compiler's control id
@@ -23,6 +25,7 @@
 //! the cells measure it (`get_field_missing`). Entries: `get_field_by_id`, `by_id_call` (the calls on
 //! what it found, by `pageops.rs`).
 
+use super::get_field_cells::OwnerCell;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -88,7 +91,7 @@ fn get_field_kind_of(kind: &Option<al_ir::PageType>, host: &Option<Option<al_ir:
 }
 
 /// The error GetField raises for an id it does not find (GetFieldByControlId.al:468).
-fn not_found<T>(id: i32) -> Result<T, Signal> {
+pub(super) fn not_found<T>(id: impl std::fmt::Display) -> Result<T, Signal> {
     Err(error_code(
         format!("The field with ID = {id} is not found on the page."),
         "TestFieldNotFound",
@@ -113,6 +116,11 @@ impl Session {
         }
         // The page kind matters only for a control that has the id (`get_field_missing`).
         let Some(idx) = self.own_control_by_id(st, id)? else {
+            match self.owner_cell(st, id)? {
+                Some(OwnerCell::NotFound) => return not_found(id),
+                Some(OwnerCell::ActionRef(idx)) => return Ok(test_control_by_id(st.clone(), idx, ById::ActionRef)),
+                None => {}
+            }
             return self.get_extension_field_by_id(st, id);
         };
         let kind = self.get_field_kind(st);
@@ -130,6 +138,10 @@ impl Session {
                 drop(engine);
                 assume(Assumption::TestPageGetFieldControlId);
                 return not_found(id);
+            }
+            // A RoleCenter's cue field: its Value raises (`cue_value.rs`), as by its name.
+            (GetFieldKind::Missing, ir::ControlKind::Field) if self.role_center_cue_cell(st, idx)? => {
+                return Ok(test_control_by_id(st.clone(), idx, ById::RoleCenterCue));
             }
             _ => return unsupported("TestPage.GetField by a control id on a page kind no cell opens (not measured)"),
         };
@@ -180,7 +192,7 @@ impl Session {
     /// - On a CardPart a Card shows, the id of a host control (:2591).
     ///
     /// The id of a control a page extension adds, by the extension's id, on the page (an actionref), the host or a part's page,
-    /// and a control the host's extension adds by the host's id, refuse (:3015, :3035, :3051 measure some).
+    /// and a control the host's extension adds by the host's id, refuse; `owner_cell` answers the pinned ones before.
     fn get_field_missing(&self, st: &St, id: i32) -> Result<(), Signal> {
         use al_ir::PageType as T;
         let (page_type, host) = self.get_field_page_types(st);
@@ -374,21 +386,34 @@ impl Session {
             .any(|(k, v)| k.eq_ignore_ascii_case("ApplicationArea") && v.trim().eq_ignore_ascii_case("All"))
     }
 
-    /// A call `m` on what GetField found (`ControlRef::by_id`): `Some` answers it, `None` lets it run as on the control by its
-    /// name. The empty field of a part, a cuegroup, a fixed or a grid answers Value only (GetFieldByControlId.al:545 :630; its
-    /// Caption, the part page's, and its Visible are measured at :692 and refused here); so does a page extension's field on
-    /// BC 27 (:589), a page extension's field with ApplicationArea = All (:2804, :2576) and a field control on a Worksheet, a
-    /// ListPlus or a CardPart a TestPart shows (:2676-:2702).
-    pub(super) fn by_id_call(c: &ControlRef, m: PageMethod) -> Result<Option<Value>, Signal> {
+    /// A call `m` with `args` on what GetField found (`ControlRef::by_id`): `Some` answers it, `None` lets it run as on the
+    /// control by its name. The empty field of a part, a cuegroup, a fixed or a grid answers Value (GetFieldByControlId.al:545
+    /// :630), and a part's in the pinned shape Caption and Visible (`part_id_read`); an actionref's reads Value only. A page
+    /// extension's field on BC 27 (:589), a page extension's field with ApplicationArea = All (:2804, :2576) and a field control
+    /// on a Worksheet, a ListPlus or a CardPart a TestPart shows (:2676-:2702) answer Value only.
+    pub(super) fn by_id_call(&self, c: &ControlRef, m: PageMethod, args: &[Value]) -> Result<Option<Value>, Signal> {
+        let read = args.is_empty();
         match (c.by_id, m) {
-            (None, _) => Ok(None),
-            (Some(ById::Empty), PageMethod::Value) => Ok(Some(Value::Text("".into()))),
-            (Some(ById::ValueOnly), PageMethod::Value) => Ok(None),
-            (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => Ok(None),
-            (Some(_), m) => unsupported(format!(
-                "TestField.{} on what TestPage.GetField found by a control id (not measured)",
-                m.name()
-            )),
+            (None, _) => return Ok(None),
+            (Some(ById::Empty), PageMethod::Value) => return Ok(Some(Value::Text("".into()))),
+            (Some(ById::ActionRef), PageMethod::Value) if read => return Ok(Some(Value::Text("".into()))),
+            (Some(ById::Empty), PageMethod::Caption | PageMethod::Visible) if read => {
+                if let ControlTarget::Control(idx) = c.target
+                    && let Some(v) = self.part_id_read(&c.page, idx, m)
+                {
+                    return Ok(Some(v));
+                }
+            }
+            (Some(ById::ValueOnly), PageMethod::Value) => return Ok(None),
+            // The cell reads the text: whether GetField or Value raises, which a call whose result is thrown away would show,
+            // is not measured.
+            (Some(ById::RoleCenterCue), PageMethod::Value) if read && self.ret_used => return Ok(None),
+            (Some(ById::Field), m) if BY_ID_CALLS.contains(&m) => return Ok(None),
+            _ => {}
         }
+        unsupported(format!(
+            "TestField.{} on what TestPage.GetField found by a control id (not measured)",
+            m.name()
+        ))
     }
 }
