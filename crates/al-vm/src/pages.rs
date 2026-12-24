@@ -237,6 +237,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
 pub(crate) use page_run_close::PageRunCall;
@@ -316,6 +317,7 @@ mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
 mod factbox_part_editable;
@@ -375,6 +377,7 @@ mod empty_part_rec_list_triggers;
 mod go_to_key_read_up;
 mod hidden_part_journal;
 mod hidden_part_journal_code;
+mod host_moved_part_rec;
 mod list_card_action;
 mod new_host_part_access;
 mod new_host_part_bodies;
@@ -1187,7 +1190,7 @@ impl Session {
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
-    fn check_page_events(&self, st: &St) -> Result<(), Signal> {
+    fn check_page_events(&self, st: &St, handled: bool) -> Result<(), Signal> {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         // Subscribers that are compiled and subscribers that are declared and not (both would run
@@ -1204,7 +1207,7 @@ impl Session {
         let mut declared: Vec<_> = declared.collect();
         declared.sort();
         for (o, ev) in &declared {
-            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev) {
+            if let Some(why) = self.no_source_event_refusal(&engine, st, **o, ev, handled) {
                 return unsupported(why);
             }
         }

@@ -270,6 +270,8 @@ impl TxLocks {
 pub(crate) enum WriteOfAl {
     Insert,
     Modify,
+    /// The Modify statement of AL code on a RecordRef: the one statement of this list that is not on a Record variable.
+    RecordRefModify,
     ModifyAll,
     /// Taken by `Session::delete_row` (records.rs) for `records/insert_delete_xrec.rs`.
     Delete,
@@ -747,6 +749,10 @@ pub(crate) struct PageClients {
     pub(crate) page_events_running: u32,
     /// The close that starts next is a TestPage's own Close() (taken by `close_with`).
     pub(crate) test_close: bool,
+    /// The close that starts next is the walk after a handler's error (taken by `close_with`;
+    /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
+    pub(crate) measured_close_walk: bool,
+    pub(crate) walk_raised: Option<al_builtins::native::AlError>,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,
@@ -993,6 +999,8 @@ pub(crate) struct ReportState {
     /// The run failed on a DataItemTableView `const(0D)` (`report_prepare`): a SaveAs whose answer is used keeps that error
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
+    /// A request page save raised the `MaximumDatasetSize` cancel; taken when its handler ends (`reports/dataset_limit.rs`).
+    pub(crate) page_save_cancel: bool,
     /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
     /// SaveAs whose run set it.
     pub(crate) column_error: ColumnError,

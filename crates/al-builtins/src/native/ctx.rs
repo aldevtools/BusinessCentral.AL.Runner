@@ -233,10 +233,9 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
-    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
-    /// the answer marks this read). Without a target nothing is measured.
-    fn http_probe_1424_measured(&self) -> bool {
-        false
+    /// `al_version::http_handler_response_measured` for the run's target.
+    fn http_handler_response_measured(&self) -> bool {
+        true
     }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
@@ -718,11 +717,6 @@ pub trait Ctx: FormatCtx {
     /// return false instead of raising when it is).
     fn ret_used(&self) -> bool {
         true
-    }
-    /// The value an array's element `v` becomes in a copy of the array (`CopyArray`, an array passed by value). The runtime
-    /// that owns records overrides it; without one every element is the value itself.
-    fn array_element_copy(&mut self, v: &Value) -> Value {
-        v.clone()
     }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context

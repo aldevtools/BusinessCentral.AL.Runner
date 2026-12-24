@@ -190,6 +190,8 @@ macro_rules! session_fields {
                 held_logins,
                 // The session's data is what a test codeunit left (`Baseline::codeunit_left`): set by the baseline.
                 codeunit_left,
+                // The sequences a later codeunit gets from the number sequence rule (`Baseline::later_codeunit_sequences`).
+                later_codeunit_sequences,
             }
             counter {
                 // Read only as a difference around one call, never by AL code: `page_run_close.rs`,
@@ -231,8 +233,8 @@ macro_rules! session_fields {
             fresh {
                 spare_vecs,
                 // Reset at each StartSession and read only by the end of that call (`bgsession.rs`).
-                background_unmeasured,
                 background_measured_at,
+                background_notes,
                 // Read only by table procedure calls on a record variable a Rename left its xRec on (kept by a weak handle),
                 // and by RecordRef.GetTable of a served xRec (`records/xrec_operation.rs`).
                 xrec_operation,
@@ -272,7 +274,7 @@ macro_rules! session_fields {
                     stop => |_| Stop::Value(|s| s.tasks.stop_form()),
                 sessions_started => |s: &Session| s.sessions_started == 0;
                     stop => |_| Stop::Value(|s| crate::state_render::content(&s.sessions_started)),
-                crm_stores => |s: &Session| s.crm_stores.is_empty();
+                crm_stores => |s: &Session| s.crm_stores.as_new();
                     stop => |_| Stop::Value(|s| s.crm_stop_form()),
                 // Set by al-testrun after install code ran (`start_singles`), not held of it.
                 si_track [image_only] => |s: &Session| s.si_track.is_none(),
@@ -301,8 +303,6 @@ macro_rules! session_fields {
                 appended_key_marked => |s: &Session| !s.appended_key_marked,
                 // Install code is held to `as_new` (`install_left`); a list of gone handles answers as an empty one.
                 variant_refs [image_only] => |s: &Session| s.variant_refs.holds_no_live_handle(),
-                // As `variant_refs`: marks of arrays that are gone answer as none (`param_arrays.rs`).
-                param_arrays [image_only] => |s: &Session| s.param_arrays.holds_no_live_array(),
                 // The .NET host process is the session's own.
                 dotnet => |s: &Session| s.dotnet.as_new();
                     // What a later call can still reach; a stop that made a host call differs.

@@ -313,10 +313,6 @@ pub(crate) enum Op {
         r: u16,
         read: crate::blob_transfer::FieldRead,
     },
-    /// Local `i`, a record variable of a CRM table, is about to be assigned to a Variant (`Session::handover_connection_check`).
-    CrmIntoVariant {
-        i: u16,
-    },
     /// `S += x`: `old` holds the value `S` had before `x` was evaluated, `a` holds `x`.
     AppendText {
         s: u32,
@@ -365,11 +361,11 @@ pub(crate) enum Op {
         d: u16,
     },
     /// `asserterror`: the body is the code up to `end`; a caught error rolls back, anything else leaves as it would.
-    /// `lone`: the body is one `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    /// `lone`: what the body is when it is one statement ([`LoneBody`]).
     Assert {
         end: u32,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     },
     /// `foreach`: evaluates the collection in `a` once into the items held in the site's register.
     ForeachInit {
@@ -475,6 +471,29 @@ impl Op {
     }
 }
 
+/// What an `asserterror` body is when it is one statement and nothing else (`Op::Assert`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum LoneBody {
+    /// More than one statement, or one of another kind.
+    No,
+    /// One `FieldRef.Value` write (`fieldref_value_into::lone_write`).
+    FieldRefWrite,
+    /// One `Insert(true)` on a Record variable in its statement form (`records::insert_buffer::lone_insert`).
+    Insert,
+}
+
+impl LoneBody {
+    pub(crate) fn of(body: &[ir::Stmt]) -> Self {
+        if crate::fieldref_value_into::lone_write(body) {
+            LoneBody::FieldRefWrite
+        } else if crate::records::lone_insert(body) {
+            LoneBody::Insert
+        } else {
+            LoneBody::No
+        }
+    }
+}
+
 /// Where the value of an `Op::ConvertFieldValue` goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FieldValueSite {
@@ -503,9 +522,6 @@ pub(crate) struct CallSite {
     /// The by-value arguments that are a plain local Record variable of the calling routine (not a parameter), by
     /// argument index (`records::Session::by_value_arg_origins`). Empty for almost every call.
     pub local_values: Box<[u16]>,
-    /// The by-value arguments that hand such a variable of a CRM table to a Variant parameter, in a call of a local
-    /// procedure of the same object, by argument index (`Session::handover_connection_check`). Empty for almost every call.
-    pub crm_into_variant: Box<[u16]>,
 }
 
 /// How `Op::SingleWrite` writes its global.

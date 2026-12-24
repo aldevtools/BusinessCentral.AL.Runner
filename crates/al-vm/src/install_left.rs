@@ -82,8 +82,8 @@ impl Session {
             // Spare allocations, no AL value.
             spare_vecs: _,
             // Scratch of one StartSession call.
-            background_unmeasured: _,
             background_measured_at: _,
+            background_notes: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,
@@ -128,6 +128,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Carried: `Baseline::later_codeunit_sequences`.
+            later_codeunit_sequences: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -284,7 +286,6 @@ impl Session {
             media_removed: _,
             bulk_modify: _,
             variant_refs: _,
-            param_arrays: _,
             set_value_from_variant: _,
             written_arg: _,
             lone_assert: _,

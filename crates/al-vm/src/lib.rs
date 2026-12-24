@@ -33,7 +33,6 @@ mod get_key_value;
 mod lock_table_wait;
 mod module_dependencies;
 mod package_data;
-mod param_arrays;
 mod partial_gone;
 mod placeholder_files;
 mod run_restore;
@@ -85,6 +84,7 @@ pub use profile::{
     DbStat, PosStat, ProfFrame, ProfNode, ProfileMode, ProfileTree, reaches_database,
     routine_label as profile_routine_label,
 };
+pub use profile_ops::{FieldName, OpFilter, OpStat};
 pub use state_stamp::{LeftChange, LeftStamp, NotComparable, StateLines, StateStamp};
 pub use tasks::SCHEDULED_TASK;
 pub use test_runner_host::TestCodeunitHost;
@@ -119,6 +119,7 @@ mod faultsite;
 mod field_error_flag;
 mod fieldref_length;
 mod fieldref_media_filter;
+mod fieldref_media_text;
 mod fieldref_option_text;
 mod fieldref_validate;
 mod fieldref_value_into;
@@ -131,6 +132,7 @@ mod globaltriggers;
 pub mod group1_sessions;
 mod hostvalues;
 mod http;
+mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
@@ -160,6 +162,7 @@ mod permission_triggers;
 mod permissions;
 mod platform;
 mod profile;
+mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
@@ -197,6 +200,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod returned_array;
 mod row_writes;
 mod run_page_link_open;
 mod session_fields;
@@ -991,10 +995,10 @@ pub struct Session {
     no_client: bool,
     /// The code runs in a session `StartSession` started (`bgsession.rs`).
     pub(crate) background_session: bool,
-    /// The session `StartSession` started called something whose end in a failed session no cell measured (`bgsession.rs`).
-    pub(crate) background_unmeasured: bool,
     /// The store's `mutations()` after the last write of a kind a cell measures in the session `StartSession` started (`bgsession.rs`).
     pub(crate) background_measured_at: u64,
+    /// What decides the end of that session when it fails (`bgsession.rs`).
+    pub(crate) background_notes: bgsession::BgNotes,
     /// How many sessions `StartSession` started in this session (`bgsession.rs`).
     pub(crate) sessions_started: i32,
     /// An install routine runs in BC's install session, which has no client (`set_install_without_client`).
@@ -1006,6 +1010,9 @@ pub struct Session {
     pub(crate) held_logins: HeldLogins,
     /// The session's data is what a test codeunit left (`Baseline::codeunit_left`).
     pub(crate) codeunit_left: bool,
+    /// The sequences whose calls in a later codeunit pass through the assumption beside them: those of the baseline the
+    /// session started from and those a rollback's rule answered (`Baseline::later_codeunit_sequences`).
+    pub(crate) later_codeunit_sequences: baseline::LaterCodeunitMarks,
     /// The demo tables the running test's own code wrote, while the write stands (`records/demo_written.rs`).
     demo_written: crate::records::demo_written::DemoWritten,
     /// The running test's own code (not install code) wrote General Ledger Setup (table 98), before any caption of areas 1 or 101
@@ -1017,8 +1024,8 @@ pub struct Session {
     /// Registered table connections by (type member, lower-case name), and the default name per type.
     pub(crate) table_connections: std::collections::HashSet<(i32, String)>,
     pub(crate) default_table_connection: std::collections::HashMap<i32, String>,
-    /// The rows of each registered CRM table connection, by lower-case name (`crm.rs`).
-    pub(crate) crm_stores: std::collections::HashMap<String, crm::CrmStore>,
+    /// The CRM table connections and their rows (`crm.rs`).
+    pub(crate) crm_stores: crm::CrmConnections,
     /// Number sequences by (company, name); a global sequence has an empty company.
     pub(crate) sequences: std::collections::HashMap<(String, String), sessionops::Sequence>,
     /// Each sequence this session restarted or deleted, as it was just before the first of those (`numbers_taken.rs` in
@@ -1314,8 +1321,6 @@ pub struct Session {
     /// The RecordRefs that Variants hold, and whether the `RecordRef.GetTable` that runs was given a Variant
     /// (`recordref_variant.rs`).
     pub(crate) variant_refs: recordref_variant::VariantRefs,
-    /// Arrays that hold the elements of a by-value array parameter (param_arrays.rs).
-    param_arrays: param_arrays::ParamArrays,
     /// Set while a `TestField.SetValue` written with a Variant argument runs (`TestField.SetValueVariant#1`).
     pub(crate) set_value_from_variant: bool,
     /// Set while a call lowering picked by the written type of its argument runs (`Ctx::set_written_arg`).
@@ -1512,6 +1517,13 @@ fn declared_companies(engine: &Engine, host: &al_host::Host, company: &str) -> a
     }
 }
 
+/// The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
+fn too_many_registers(routine: &str) -> Signal {
+    Signal::unsupported(format!(
+        "routine `{routine}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them"
+    ))
+}
+
 impl Session {
     /// How many `SetTableView` views the session still holds (tests only: an entry must not outlive its record).
     #[doc(hidden)]
@@ -1683,13 +1695,14 @@ impl Session {
             company_build: false,
             no_client: false,
             background_session: false,
-            background_unmeasured: false,
             background_measured_at: 0,
+            background_notes: Default::default(),
             sessions_started: 0,
             install_without_client: false,
             company_built: false,
             held_logins: Default::default(),
             codeunit_left: false,
+            later_codeunit_sequences: Default::default(),
             demo_written: Default::default(),
             gl_setup_written: false,
             setup_caption_read_early: false,
@@ -1754,7 +1767,6 @@ impl Session {
             bulk_modify: false,
             appended_key_marked: false,
             variant_refs: Default::default(),
-            param_arrays: Default::default(),
             set_value_from_variant: false,
             written_arg: None,
             lone_assert: None,
@@ -1873,9 +1885,9 @@ impl Session {
         al_data::Store::rollback(&mut self.store);
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
+        self.crm_rolled_back();
         self.sequence_tx_rollback();
         self.note_tx_end(false);
-        self.crm_rolled_back();
         self.sql.rolled_back();
         let runner_tx = self.tx.open.runner_tx;
         self.end_open_transaction();
@@ -2538,6 +2550,7 @@ impl Session {
         // The call whose by-value arguments `blob_transfer::Argument` measures.
         let measured_call =
             blob_transfer::Argument::measured_call(engine.program.objects[object].kind, r, measured_event);
+        let mut entry = Ok(());
         for (i, a) in args.drain(..).enumerate().take(r.params) {
             // No arm below is for these pairs, and the last one hands them back unchanged.
             if passed_unchanged(&a, &r.locals[i].ty) {
@@ -2545,6 +2558,7 @@ impl Session {
                 continue;
             }
             let by_var = r.by_var.get(i).copied().unwrap_or(false);
+            entry = entry.and_then(|()| self.argument_connection_check(&a, &r.locals[i].ty, by_var));
             let argument =
                 blob_transfer::Argument::of(&a, measured_call.filter(|_| !by_var), &r.locals[i].ty, self.commits);
             let bound = match (a, by_var) {
@@ -2619,7 +2633,7 @@ impl Session {
                     self.record_ref_into_record_param(&h, *table)?
                 }
                 // An array passed by value is a copy (`array_by_value`).
-                (Value::Array(a), false) => self.array_by_value(&a),
+                (Value::Array(a), false) => self.array_by_value(&a, &r.locals[i].ty)?,
                 // A Notification passed by value is the caller's own notification: the callee's SetData and Message reach the caller
                 // (corpus:"LT NBV Tests"/ByValue_CalleeSetsDataAndMessage, ByValue_CalleeSetsData_CallerHadData,
                 // ByValue_CalleeReads; an event argument: Event_ByValueArgument_SubscriberChanges). An assignment copies
@@ -2669,6 +2683,7 @@ impl Session {
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
                 (a, _) => ops::convert_plain(a, &r.locals[i].ty)?,
             };
+            self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
             locals[i] = self.bind_blobs(argument, bound)?;
         }
         self.return_vec(args);
@@ -2727,7 +2742,9 @@ impl Session {
             Form::Captured => engine.exec.captured_chunk(&engine.program, object, routine),
             Form::Debug => engine.exec.debug_chunk(&engine.program, object, routine),
         };
-        let mut outcome = if let Some(chunk) = chunk {
+        let mut outcome = if entry.is_err() {
+            entry
+        } else if let Some(chunk) = chunk {
             if exec::counting() {
                 exec::STATS
                     .bytecode_calls
@@ -2738,23 +2755,20 @@ impl Session {
                 .resize_with(r.locals.len() + usize::from(chunk.temps), || Value::Null);
             self.run_chunk(chunk, &mut frame)
         } else {
-            // The bytecode names a register with 16 bits; a routine that needs more is refused, never run in part.
-            Err(Signal::unsupported(format!(
-                "routine `{}` needs more than 65,535 registers (locals and temporaries); the executable form cannot name them",
-                r.name
-            )))
+            Err(too_many_registers(&r.name))
         };
+        outcome = self.exit_connection_check(r, outcome);
         if self.capture.is_some() {
             self.cap_leave_frame(&outcome);
         }
         // A refusal is noted with tracing off too: it ends the test, and `run.rs` reads where (al-runner issue 5961).
         if matches!(outcome, Err(Signal::Unsupported(_)))
-            || self.fault_trace && matches!(outcome, Err(Signal::Error(_)))
+            || self.fault_trace && outcome.as_ref().is_err_and(|e| e.raised().is_some())
         {
             self.note_fault();
         }
         // An error that leaves the routine takes the routine's frame into its call stack.
-        if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
+        if let (Err(Signal::Error(e) | Signal::Uncatchable(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
                 self.raised_before = self.error_raised_in.replace(object);
             }
@@ -2807,9 +2821,10 @@ impl Session {
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };
+        let value = Self::returned_record(&r.ret, value);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
-        self.note_returned_param_array(&value, &frame.locals, r);
+        let value = Self::returned_array(value, &frame.locals, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
     }
