@@ -1555,7 +1555,6 @@ impl CompanyOpenWrites {
     /// `own_login`, and those of `partner_login`.
     pub fn watched(&self) -> BTreeSet<u32> {
         let mut out = self.tables.clone();
-        out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
         out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
         out.extend(self.own_login.iter().copied());
         out.extend(self.held_sources().flat_map(|m| m.tables.iter().copied()));
@@ -1591,11 +1590,7 @@ impl CompanyOpenWrites {
         self.held_hit(hits, again);
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
-            .find(|t| {
-                self.tables.contains(t)
-                    || self.held.as_ref().is_some_and(|held| held.tables.contains(t))
-                    || self.watched_login.as_ref().is_some_and(|(w, _)| w.contains(t))
-            })
+            .find(|t| self.tables.contains(t) || self.watched_login.as_ref().is_some_and(|(w, _)| w.contains(t)))
             .copied()
             .or(partner)
     }
@@ -1635,12 +1630,6 @@ impl CompanyOpenWrites {
         if self.tables.contains(&t) {
             return Some(self.reason(&format!("this test read or wrote table {name} while it ran")));
         }
-        if let Some(held) = self.held.as_ref().filter(|held| held.tables.contains(&t)) {
-            return Some(format!(
-                "{}: this test read or wrote table {name} while it ran",
-                held.tables_why
-            ));
-        }
         let Some((_, why)) = self.watched_login.as_ref().filter(|(tables, _)| tables.contains(&t)) else {
             return self.partner_login.touched(t, lowered);
         };
@@ -1651,13 +1640,10 @@ impl CompanyOpenWrites {
 }
 
 /// What a test of a session that starts from the run's one login a Disabled codeunit on the hub held may not touch, and
-/// why (al-testrun runtime/held_login.rs `held_reads`): a test whose static reach touches one of `tables` or reads a global of one of
-/// `singles` is not run; one whose reach is not known runs with `tables` watched, and is not run when it touched one.
+/// why (al-testrun runtime/held_login.rs `held_reads`): a test whose static reach reads a global of one of `singles`, or is
+/// not known, is not run.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct HeldReads {
-    pub tables: BTreeSet<u32>,
-    /// Why a reader of `tables` is not run.
-    pub tables_why: &'static str,
     /// SingleInstance codeunits (object index).
     pub singles: BTreeSet<usize>,
     /// Why a reader of `singles` is not run.
@@ -1674,22 +1660,13 @@ impl HeldReads {
                 .map(|(o, _)| o)
                 .find(|o| self.singles.contains(o)),
         };
-        if let Some(o) = single {
+        single.map(|o| {
             let name = CompanyOpenWrites::table_name(lowered, *o as u32);
-            return Some(format!(
+            format!(
                 "{}: this test can read the SingleInstance codeunit {name}",
                 self.singles_why
-            ));
-        }
-        if facts.unknown.is_some() {
-            return None;
-        }
-        let t = self.tables.intersection(&facts.touched).next()?;
-        Some(format!(
-            "{}: this test can read table {}",
-            self.tables_why,
-            CompanyOpenWrites::table_name(lowered, *t)
-        ))
+            )
+        })
     }
 }
 

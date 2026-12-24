@@ -5,8 +5,8 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables,
-    login_once_on_hub, own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
+    own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
@@ -286,11 +286,7 @@ fn open_company(
                     )
                 }
             };
-            let changed = match runner {
-                true => Default::default(),
-                false => login_changed_tables(&shared, isolation, session),
-            };
-            wrote.held = held_reads(&shared, runner, thaws, &changed);
+            wrote.held = held_reads(&shared, runner, thaws);
             (wrote, hits)
         }
         plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
@@ -302,7 +298,10 @@ fn open_company(
             }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
                 let image = session.held_login_image(&base);
-                let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
+                let opened = Box::new(held_login::HeldOpened {
+                    wrote: wrote.clone(),
+                    hits,
+                });
                 match runner {
                     true => session.hold_runner_login(image, opened, &base),
                     false => session.hold_login(image, opened),
