@@ -7,6 +7,8 @@
 //! between them does, because the operations served here are monotone in each operand and rounding a result keeps the order. One
 //! end that raises (an overflow, a zero divisor) means that Business Central could raise too, and the operation refuses.
 //!
+//! The length of a stream is the one size that is not carried on ([`only_against_zero`]): every operation here refuses it.
+//!
 //! What sees the number refuses: a comparison other than a certain one with 0 ([`order`]), a computed number in a record field, a
 //! control, a file, a message (`placeholder_output::size_guard`, `size_read`). A comparison without an answer decides a branch only
 //! when each branch just assigns variables (al-vm `exec/open_branch.rs`); [`either`] is the value such a variable has afterwards.
@@ -38,6 +40,8 @@ pub struct UnknownNumber {
     whole: bool,
     /// Whether it was computed from a size: a record field takes the size itself and no computed number.
     pub computed: bool,
+    /// Whether only a comparison with 0 answers it ([`only_against_zero`]).
+    only_against_zero: bool,
 }
 
 impl UnknownNumber {
@@ -53,21 +57,37 @@ impl UnknownNumber {
 
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): at least 1, because BC's rendering is not empty
 /// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. The upper end is
-/// used only to know that a computation on the size cannot overflow.
-pub fn size(mark: &Arc<str>) -> Value {
-    let ends = (Decimal::ONE, Decimal::from(i32::MAX));
-    unknown(mark, SqlType::Integer, ends, true, false)
+/// used only to know that a computation on the size cannot overflow. `ty` is the type of the method that asks: the length of a
+/// stream on the same content is a BigInteger, and [`only_against_zero`].
+pub fn size(mark: &Arc<str>, ty: SqlType, only_against_zero: bool) -> Value {
+    Value::PlaceholderSize(Rc::new(UnknownNumber {
+        mark: mark.clone(),
+        ty,
+        low: Decimal::ONE,
+        high: Decimal::from(i32::MAX),
+        whole: true,
+        computed: false,
+        only_against_zero,
+    }))
 }
 
-fn unknown(mark: &Arc<str>, ty: SqlType, (low, high): (Decimal, Decimal), whole: bool, computed: bool) -> Value {
+/// A number computed from a size of `mark`.
+fn computed(mark: &Arc<str>, ty: SqlType, (low, high): (Decimal, Decimal), whole: bool) -> Value {
     Value::PlaceholderSize(Rc::new(UnknownNumber {
         mark: mark.clone(),
         ty,
         low,
         high,
         whole,
-        computed,
+        computed: true,
+        only_against_zero: false,
     }))
+}
+
+/// Whether `v` is the length of a stream (`InStream.Length`), which is not carried on as unknown: a slot holds it, a comparison
+/// with 0 answers, and every computation and undecided branch refuses (ADR-040 amendment 2026-12-23).
+pub fn only_against_zero(v: &Value) -> bool {
+    matches!(v, Value::PlaceholderSize(n) if n.only_against_zero)
 }
 
 fn mark_of(v: &Value) -> Option<&Arc<str>> {
@@ -113,7 +133,7 @@ fn between(mark: &Arc<str>, whole: bool, results: impl IntoIterator<Item = Resul
     }
     let low = numbers.iter().map(|(_, n)| *n).min()?;
     let high = numbers.iter().map(|(_, n)| *n).max()?;
-    Some(unknown(mark, ty, (low, high), whole, true))
+    Some(computed(mark, ty, (low, high), whole))
 }
 
 /// `l op r` where either is unknown.
@@ -122,6 +142,9 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         .or(mark_of(r))
         .expect("arith is called with an unknown number");
     let refused = || size_refusal(mark, "arithmetic");
+    if only_against_zero(l) || only_against_zero(r) {
+        return Err(refused());
+    }
     // A quotient by an unknown number is not monotone where the divisor can be 0, and `mod` never is.
     if matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) && mark_of(r).is_some() {
         return Err(refused());
@@ -144,7 +167,7 @@ pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             let most = divisor.min(n.low.abs().max(n.high.abs()));
             let low = if n.low < Decimal::ZERO { -most } else { Decimal::ZERO };
             let high = if n.high > Decimal::ZERO { most } else { Decimal::ZERO };
-            Ok(unknown(mark, ends.ty, (low, high), ends.whole, true))
+            Ok(computed(mark, ends.ty, (low, high), ends.whole))
         }
         _ => Ok(result),
     }
@@ -171,13 +194,12 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         ));
     }
     match between(&n.mark, n.whole, n.ends().into_iter().map(|e| ops::convert(e, t))) {
-        Some(Value::PlaceholderSize(kept)) => {
-            let computed = n.computed;
-            Ok(Value::PlaceholderSize(Rc::new(UnknownNumber {
-                computed,
-                ..(*kept).clone()
-            })))
-        }
+        Some(Value::PlaceholderSize(held)) => Ok(Value::PlaceholderSize(Rc::new(UnknownNumber {
+            ty: held.ty,
+            low: held.low,
+            high: held.high,
+            ..(**n).clone()
+        }))),
         _ => Err(size_refusal(&n.mark, "a conversion to another number type")),
     }
 }
@@ -204,8 +226,11 @@ pub fn undecided(l: &Value, r: &Value) -> Option<Arc<str>> {
 }
 
 /// The value a variable has after a branch nobody can decide: `values` are the ones it can have. Numbers give an unknown number
-/// between them, texts the unknown text; `None` for any other value, which has no unknown form.
+/// between them, texts the unknown text; `None` for any other value, which has no unknown form, and for the length of a stream.
 pub fn either(mark: &Arc<str>, values: &[Value]) -> Option<Value> {
+    if values.iter().any(only_against_zero) {
+        return None;
+    }
     if values.iter().all(|v| matches!(v, Value::Text(_))) {
         return size_text(mark, "").ok();
     }
@@ -222,7 +247,7 @@ pub fn builtin(ctx: &mut dyn Ctx, name: &str, args: &[Value]) -> Option<Value> {
     let Value::PlaceholderSize(n) = first else {
         return None;
     };
-    if args[1..].iter().any(|a| undecided(a, a).is_some()) {
+    if n.only_against_zero || args[1..].iter().any(|a| undecided(a, a).is_some()) {
         return None;
     }
     let native = crate::native::lookup(name)?;

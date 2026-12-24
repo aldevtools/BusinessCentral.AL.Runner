@@ -5,12 +5,12 @@
 //! session's pending files). Unlike the other marks of section 4 the bytes are there, and three things are not a look at
 //! the content, because they answer as on BC whatever BC rendered:
 //!
-//! - presence and size: `Blob.HasValue`, `File.Exists` (F2, S2: it exists), and `Blob.Length` and `File.Len` as a size known only
-//!   to be greater than 0 (F5; [`Value::PlaceholderSize`], below);
+//! - presence and size: `Blob.HasValue`, `File.Exists` (F2, S2: it exists), and `Blob.Length`, `InStream.Length` and `File.Len` as a size
+//!   known only to be greater than 0 (F5; [`Value::PlaceholderSize`], below);
 //! - a stream on it: `Blob.CreateInStream`, `File.Open` and `File.CreateInStream` (only a read from the stream looks);
 //! - a byte copy: `CopyStream` into another blob or a file, a record copy and a stored Blob (the mark goes along).
 //!
-//! Every read of the bytes is refused with [`refusal`]: `Read`, `ReadText`, `EOS`, `InStream.Length`, hashes, Base64,
+//! Every read of the bytes is refused with [`refusal`]: `Read`, `ReadText`, `EOS`, hashes, Base64,
 //! `XmlDocument.ReadFrom`, Excel Buffer, Data Compression. A test that reads the content tests the renderer, which this
 //! runtime does not have; it is reported as not run, never as a wrong answer.
 //!
@@ -18,14 +18,14 @@
 //! BC's PDF answers ([`pdf_read`], [`PDF_PREFIX`]).
 //!
 //! the mark of a placeholder report output (ADR-040 amendment 2026-11-11): presence and byte copies
-//! answer, every read of the content is refused; the size is `Value::PlaceholderSize`, which answers
-//! only a comparison with 0; a record field may hold it, with the number type of its slot, and
+//! answer, every read of the content is refused; the size is `Value::PlaceholderSize`, an
+//! unknown number (`unknown_number`); a record field may hold it, with the number type of its slot, and
 //! `size_read` refuses a platform read of such a field (amendment 2026-11-12b; the store refuses a
 //! filter or sort on it in al-data `MemStore::unknown_read`); a comparison `size_order` refused that
 //! a caller turned into an answer (a page's row compare) is refused at the next builtin call or the
 //! end of the procedure (`UNANSWERED`). A file of such bytes that the reading session holds no mark
 //! for gets `outside_mark` when it is opened (al-vm `outside_output_mark`). Entry points: `mark`, `outside_mark`, `is_outside`, `is_placeholder`, `refusal`, `size`,
-//! `size_order`, `size_read`, `size_guard`, `refuse_unanswered`.
+//! `size_order`, `size_read`, `size_guard`, `refuse_unanswered`, `stream_length`.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -64,6 +64,43 @@ pub fn is_placeholder(mark: &str) -> bool {
 /// The placeholder mark of a buffer, if it holds a placeholder output.
 pub fn of(buf: &crate::stream::BlobBuf) -> Option<&Arc<str>> {
     buf.render_pending.as_ref().filter(|m| is_placeholder(m))
+}
+
+/// `InStream.Length` of a stream on the content a report save wrote (assumption `report-output-stream-length`, corpus PR 2600,
+/// RPTStreamLength.Codeunit.al): [`stream_size`]. Asked of the buffer the stream reads now
+/// (`in_state` follows a replaced Blob where `instream-live-view` measures it), and only while that buffer holds what the save
+/// wrote ([`crate::stream::BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), only for a stream made on that content
+/// ([`crate::stream_live_view::View::made_on`]) that no write reached since (`created_edits`; also a write through the save's
+/// own `OutStream`) and that did not move to another buffer, while the buffer shows bytes (an unloaded Blob shows none)
+/// and is still its field's (BC's stream of a replaced Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner
+/// does not follow from a placeholder). `None` otherwise: the general path answers, which refuses every placeholder.
+pub(crate) fn stream_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
+    let mut g = crate::stream::in_state(r)?;
+    let crate::value::LibraryValue::InStream(s) = &mut *g else {
+        return Ok(None);
+    };
+    let Some(blob) = s.live_blob().cloned() else {
+        return Ok(None);
+    };
+    let mark = {
+        let mut buf = blob.borrow_mut();
+        let asked = buf.saved_mark().filter(|mark| {
+            s.view.made_on(mark)
+                && s.created_edits == buf.content_edits
+                && !s.view.moved()
+                && !buf.visible().is_empty()
+                && s.view.still_holds(&blob)
+        });
+        let Some(mark) = asked.cloned() else {
+            return Ok(None);
+        };
+        crate::stream::count_buffer_use(&mut buf)?;
+        mark
+    };
+    s.uses += 1;
+    crate::stream::refuse_use(s, true, false, true)?;
+    crate::assumptions::assume(crate::assumptions::Assumption::ReportOutputStreamLength);
+    Ok(Some(stream_size(&mark)))
 }
 
 /// The placeholder mark of the buffer an InStream value reads, if it reads one.
@@ -184,8 +221,20 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
 /// 2026-11-12, A4). So the size is carried on as unknown (ADR-040, accepted 2026-12-24): passed, returned, held, calculated with
 /// and formatted (`unknown_number`), and refused with [`size_refusal`] wherever a test or a trigger would see it.
 pub fn size(mark: &Arc<str>) -> Value {
+    size_as(mark, crate::value::SqlType::Integer, false)
+}
+
+/// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the whole content the stream
+/// reads, wherever the stream stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State `whole-length`), so the same
+/// range as [`size`]. It is not carried on as unknown: only a comparison with 0 answers (`unknown_number::only_against_zero`). Which
+/// streams get it: [`stream_length`] (assumption `report-output-stream-length`).
+pub fn stream_size(mark: &Arc<str>) -> Value {
+    size_as(mark, crate::value::SqlType::BigInteger, true)
+}
+
+fn size_as(mark: &Arc<str>, ty: crate::value::SqlType, only_against_zero: bool) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
-    crate::unknown_number::size(mark)
+    crate::unknown_number::size(mark, ty, only_against_zero)
 }
 
 /// Set by [`size`] and never cleared: whether a placeholder's size may exist in this process. A size can be held in a

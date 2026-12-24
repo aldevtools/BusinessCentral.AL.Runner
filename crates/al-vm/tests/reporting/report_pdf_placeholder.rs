@@ -320,11 +320,57 @@ codeunit 50960 "RPP Read Tests"
         exit(InS.EOS());
     end;
 
-    procedure StreamLength(): BigInteger
+    procedure StreamSizeAgainstZero(): Text
+    var R: Record "RPP Row" temporary; InS: InStream; T: Text; N: BigInteger;
+    begin
+        Open(R, InS);
+        N := InS.Length();
+        InS.ReadText(T, 5);
+        exit(Format(InS.Length() > 0) + '|' + Format(InS.Length = 0) + '|' + Format(N <> 0));
+    end;
+
+    procedure StreamLengthOverAThousand(): Boolean
     var R: Record "RPP Row" temporary; InS: InStream;
     begin
         Open(R, InS);
-        exit(InS.Length());
+        exit(InS.Length() > 1000);
+    end;
+
+    procedure StreamLengthAsANumber(): Text
+    var R: Record "RPP Row" temporary; InS: InStream;
+    begin
+        Open(R, InS);
+        exit(Format(InS.Length()));
+    end;
+
+    procedure StreamLengthPlusOne()
+    var R: Record "RPP Row" temporary; InS: InStream; N: BigInteger;
+    begin
+        Open(R, InS);
+        N := InS.Length();
+        N := N + 1;
+    end;
+
+    procedure StreamLengthRounded()
+    var R: Record "RPP Row" temporary; InS: InStream; N: Decimal;
+    begin
+        Open(R, InS);
+        N := Round(InS.Length(), 10);
+    end;
+
+    procedure StreamLengthDecidesABranch()
+    var R: Record "RPP Row" temporary; InS: InStream; N: Integer;
+    begin
+        Open(R, InS);
+        if InS.Length() > 1000 then N := 1 else N := 2;
+    end;
+
+    procedure StreamLengthSetInABranch()
+    var R: Record "RPP Row" temporary; InS: InStream; N: BigInteger;
+    begin
+        Open(R, InS);
+        N := InS.Length();
+        if R.Data.Length() > 1000 then N := 1;
     end;
 
     procedure Base64(): Text
@@ -377,6 +423,7 @@ fn report_pdf_placeholder_a_read_inside_the_pinned_prefix_answers() {
     assert_eq!(al_testkit::text(reads("ReadTextFive")), "%PDF-|5");
     assert_eq!(al_testkit::text(reads("BytesAndEos")), "37,80,68,70,");
     assert_eq!(al_testkit::text(reads("SizeAgainstZero")), "Yes|No");
+    assert_eq!(al_testkit::text(reads("StreamSizeAgainstZero")), "Yes|No|Yes");
     assert_eq!(al_testkit::text(reads("PrefixOfTheCopy")), "%PDF-");
     assert_eq!(al_testkit::text(reads("PrefixOfTheFile")), "%PDF-");
 }
@@ -391,7 +438,6 @@ fn report_pdf_placeholder_every_other_read_is_refused() {
         "ReadTextUtf8",
         "SixthByte",
         "EosAfterThePrefix",
-        "StreamLength",
         "Base64",
         "CopyStartingPastTheStart",
         "WrittenOver",
@@ -409,6 +455,24 @@ fn report_pdf_placeholder_the_format_of_the_size_is_the_size_text() {
     match reads("LengthAsANumber") {
         Ok(Value::Text(t)) => assert_eq!(t.as_str(), "\u{fdd5}"),
         other => panic!("expected the size text, got {other:?}"),
+    }
+}
+
+// The length of a stream answers only a comparison with 0 (ADR-040 amendment 2026-12-23).
+#[test]
+fn report_pdf_placeholder_the_size_as_a_number_is_refused() {
+    for p in [
+        "StreamLengthAsANumber",
+        "StreamLengthOverAThousand",
+        "StreamLengthPlusOne",
+        "StreamLengthRounded",
+        "StreamLengthDecidesABranch",
+        "StreamLengthSetInABranch",
+    ] {
+        match reads(p) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains("the byte size of a placeholder Pdf"), "{p}: {why}"),
+            other => panic!("{p}: expected the size to be refused, got {other:?}"),
+        }
     }
 }
 

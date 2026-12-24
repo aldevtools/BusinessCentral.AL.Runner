@@ -218,6 +218,12 @@ impl Session {
         let Some(mark) = unknown_number::undecided(&f.locals[a as usize], &f.locals[b as usize]) else {
             return Err(why);
         };
+        if [a, b]
+            .iter()
+            .any(|r| unknown_number::only_against_zero(&f.locals[*r as usize]))
+        {
+            return Err(why);
+        }
         let holds = |s: &&OpenBranch| s.tests.iter().any(|r| r.contains(&(at as u32)));
         let Some(site) = chunk.open_branches.iter().find(holds) else {
             return Err(why);

@@ -37,6 +37,16 @@ codeunit 50972 "PSA Size"
         exit(Tmp.Data.Length());
     end;
 
+    procedure StreamSize(): BigInteger
+    var Tmp: Record "PSA File" temporary; Out: OutStream; InS: InStream; Row: Record "PSA Other";
+    begin
+        if Row.IsEmpty() then Row.Insert();
+        Tmp.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"PSA Word", '', ReportFormat::Html, Out);
+        Tmp.Data.CreateInStream(InS);
+        exit(InS.Length());
+    end;
+
     procedure Shown(Bytes: Integer): Text
     var Amount: Decimal; UnitName: Text; ShownLbl: Label '%1 %2';
     begin
@@ -403,4 +413,12 @@ codeunit 50977 "PSA Refused"
     [Test] procedure ThirdOfRemainderIntoInteger() var N: Integer; begin N := (S.Size() mod 3) / 3; end;
     [Test] procedure StoreInVariant() var V: Variant; begin V := S.Size() / 1024; end;
     [Test] procedure StoreTextInVariant() var V: Variant; begin V := Format(S.Size()); end;
+    [Test] procedure StreamPlusOne() var N: BigInteger; begin N := S.StreamSize() + 1; end;
+    [Test] procedure StreamPlusTheBlobSize() var N: Decimal; begin N := S.Size(); N := N + S.StreamSize(); end;
+    [Test] procedure StreamRounded() var N: Decimal; begin N := Round(S.StreamSize(), 10); end;
+    [Test] procedure StreamFormatted() var A: Text; begin A := Format(S.StreamSize()); end;
+    [Test] procedure StreamHeldInAnIntegerFormatted() var A: Text; N: Integer; begin N := S.StreamSize(); A := Format(N); end;
+    [Test] procedure StreamDecidesABranch() var A: Text; begin if S.StreamSize() > 1000 then A := 'x' else A := 'y'; end;
+    [Test] procedure StreamDecidesACase() var A: Text; begin case S.StreamSize() of 1: A := 'x'; 2: A := 'y'; end; end;
+    [Test] procedure StreamSetInABranch() var N: BigInteger; begin N := S.StreamSize(); if S.Size() > 1000 then N := 1; end;
 }

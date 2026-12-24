@@ -670,12 +670,13 @@ pub const RECORD_REF_NOT_OPEN: &str = "Unable to convert from Microsoft.Dynamics
 /// `count` 4, `next` from the ref's row in the primary key; corpus:"LT AR Record Probes"/VariantRecordRef_PassedToRecordParameter `3|r3||4`; and the
 /// SG_VariantRecordRef_KeyViewAndUnsavedValue `view` = `VERSION(1) SORTING(Field1)`, `ascending` Yes, `row` 3|unsaved, and
 /// SG_VariantRecordRef_Temporary_Assign `istemp` No, `count` 4, `db_has_77` No, corpus bump PR 738). A ref of another company is
-/// not pinned.
+/// not pinned. The Record does not answer UpdLock after the ref's `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation Tests").
 pub fn record_ref_into_record(rec: &crate::value::RecordState) -> Result<Value, Signal> {
     if rec.company.is_some() {
         return unsupported("a RecordRef of another company into a Record (not pinned)".to_string());
     }
     let mut st = rec.clone();
+    st.read_isolation.forget_find_for_update();
     st.crm_opened.into_new_record();
     st.key = 0;
     st.adhoc = None;
