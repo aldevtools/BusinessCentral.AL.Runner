@@ -523,17 +523,6 @@ impl Session {
         Ok(true)
     }
 
-    /// The rows of table element `node` in export order.
-    pub(super) fn xp_rows(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        node: usize,
-        rows: &mut Vec<Vec<Value>>,
-    ) -> Result<(), Signal> {
-        self.xp_rows_upto(inst, schema, node, rows, usize::MAX)
-    }
-
     /// Whether the record of table element `n` is the Integer table (2000000026).
     fn xp_integer_table(&mut self, inst: &Inst, n: &ir::XmlNode) -> Result<bool, Signal> {
         let rec = self.xp_record(inst, n)?;
@@ -557,7 +546,7 @@ impl Session {
         self.scan(&rec, &t, asc, Some(after))
     }
 
-    /// As `xp_rows`, reading at most `cap` rows.
+    /// The rows of table element `node` in export order, at most `cap` of them.
     pub(super) fn xp_rows_upto(
         &mut self,
         inst: &Inst,
@@ -704,29 +693,67 @@ pub(super) enum FieldPass {
     Stop,
 }
 
+/// How `for_each_row` left a table element.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RowsRead {
+    /// A Break, of OnPreXmlItem or OnAfterGetRecord.
+    Broken,
+    /// No record was found.
+    NoRecord,
+    /// The one record of a `MaxOccurs = Once` element was skipped.
+    OnceSkipped,
+    Read,
+}
+
+/// Runs `body` on each row of a text-format export's table element `node`.
+///
+/// `MaxOccurs = Once` takes the first record only, a skipped one too, and a table element that is not nested then holds the
+/// second record, which a table element linked to it reads; after a Break it holds the first (assumption
+/// `xmlport-text-once-element`, corpus:"LT XTM Once Tests").
 pub(super) fn for_each_row(
     me: &mut Session,
     inst: &Inst,
     schema: &Schema,
     node: usize,
     mut body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
-) -> Result<(), Signal> {
+) -> Result<RowsRead, Signal> {
     let mut rows = Vec::new();
     if me.xp_site(inst, schema, node, "onprexmlitem")? == Some(Flow::Break) {
-        return Ok(());
+        return Ok(RowsRead::Broken);
     }
-    me.xp_rows(inst, schema, node, &mut rows)?;
+    let once = schema.node(node).max_unbounded == Some(false);
+    // A second record tells what a Once element holds afterwards; an Integer root over `Number = filter(1 ..)` ends there too.
+    me.xp_rows_upto(inst, schema, node, &mut rows, if once { 2 } else { usize::MAX })?;
     let rec = me.xp_record(inst, schema.node(node))?;
+    let second = if once && rows.len() > 1 {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextOnceElement);
+        rows.pop()
+    } else {
+        None
+    };
+    let mut read = if rows.is_empty() {
+        RowsRead::NoRecord
+    } else {
+        RowsRead::Read
+    };
     for row in rows {
         me.load(&rec, row)?;
         match me.xp_site(inst, schema, node, "onaftergetrecord")? {
-            Some(Flow::Break) => break,
-            Some(Flow::Skip) => continue,
+            Some(Flow::Break) => return Ok(RowsRead::Broken),
+            Some(Flow::Skip) => {
+                if once {
+                    read = RowsRead::OnceSkipped;
+                }
+                continue;
+            }
             _ => {}
         }
         body(me, inst, schema)?;
     }
-    Ok(())
+    if let Some(row) = second.filter(|_| !nested_table(schema, node)) {
+        me.load(&rec, row)?;
+    }
+    Ok(read)
 }
 
 /// Whether node `node` or a node below it has a trigger an export runs.

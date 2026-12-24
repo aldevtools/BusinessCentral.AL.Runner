@@ -4,7 +4,8 @@
 //! staged probe corpus:"LT Y83 Misc Tests"/VariableText_Nested `export nested`): the first child record follows
 //! the parent's values on the parent's line, the other child records follow on lines of their own, the table separator ends the
 //! children of a parent, and the record separator joins the parents (so the last parent has no record separator after it).
-//! A parent without a child record is not pinned.
+//! A parent without a child record is not pinned, but in the shape of the assumption
+//! `xmlport-text-columns-beside-tables`.
 
 use super::*;
 
@@ -26,7 +27,12 @@ impl Session {
         child: usize,
     ) -> Result<String, Signal> {
         let xp = schema.xp();
-        let child_fields = self.xp_text_columns(schema, child, false)?;
+        let child_fields = self.xp_text_columns(schema, child, true)?;
+        let text_only = fields
+            .iter()
+            .chain(&child_fields)
+            .all(|&f| schema.node(f).kind == ir::XmlNodeKind::Text);
+        let childless_pinned = text_only && schema.node(child).min_zero && schema.node(child).link_node == Some(table);
         let mut parents: Vec<String> = Vec::new();
         let mut seps: Option<(String, String)> = None;
         for_each_row(self, inst, schema, table, |me, inst, schema| {
@@ -44,8 +50,9 @@ impl Session {
             }
             let line = |me: &mut Session, inst: &Inst, schema: &Schema, cols: &[usize]| -> Result<String, Signal> {
                 let mut cells = Vec::new();
-                for &f in cols {
-                    match me.xp_field_pass(inst, schema, f)? {
+                for (i, &f) in cols.iter().enumerate() {
+                    let after_field = i > 0 && schema.node(cols[i - 1]).kind == ir::XmlNodeKind::Field;
+                    match me.xp_column_pass(inst, schema, f, (&fdelim, after_field))? {
                         FieldPass::Value(v) => cells.push(format!("{fdelim}{v}{fdelim}")),
                         _ => {
                             return unsupported(
@@ -58,19 +65,16 @@ impl Session {
             };
             let head = line(me, inst, schema, fields)?;
             let mut children: Vec<String> = Vec::new();
-            for_each_row(me, inst, schema, child, |me, inst, schema| {
+            let found = for_each_row(me, inst, schema, child, |me, inst, schema| {
                 children.push(line(me, inst, schema, &child_fields)?);
                 Ok(())
             })?;
-            if children.is_empty() {
+            // A parent without a child record writes its line and the field separator, then the table separator
+            // (assumption `xmlport-text-columns-beside-tables`).
+            if children.is_empty() && !(childless_pinned && found == RowsRead::NoRecord) {
                 return unsupported("a nested VariableText export of a record without a child record (not pinned)");
             }
-            let mut text = format!("{head}{fsep}{}", children[0]);
-            for c in &children[1..] {
-                text.push_str(&rsep);
-                text.push_str(c);
-            }
-            text.push_str(&tsep);
+            let text = format!("{head}{fsep}{}{tsep}", children.join(&rsep));
             parents.push(text);
             Ok(())
         })?;

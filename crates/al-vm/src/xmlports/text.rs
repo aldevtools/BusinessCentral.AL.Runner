@@ -320,14 +320,13 @@ impl Session {
             [(table, _)] if variable => text_nested::child_table(schema, *table),
             _ => None,
         };
-        // A leaf text element is a column of a VariableText export of one table element with no nested one
-        // (XpTextTableMixedChildrenAndMinOnce.al:206 XTM_VariableText_TextElementInTableElement `1,x1\r\n2,x2`). Two table
-        // elements or a nested one with a text column are not pinned.
+        // Text element columns beside a second table element, or in a nested pair, are `xmlport-text-columns-beside-tables`.
         let text_column = |f: &usize| schema.node(*f).kind == ir::XmlNodeKind::Text;
-        if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) && (tables.len() != 1 || nested.is_some()) {
-            return unsupported(
-                "a VariableText export of a text element column beside a second or nested table element (not pinned)",
-            );
+        let several = tables.len() > 1 || nested.is_some();
+        if several && tables.iter().any(|(_, fields)| fields.iter().any(text_column))
+            || nested.is_some_and(|c| schema.children(c).iter().any(text_column))
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnsBesideTables);
         }
         let text = if let Some(child) = nested {
             let (table, fields) = &tables[0];
@@ -335,6 +334,7 @@ impl Session {
         } else {
             let mut record_sep: Option<String> = None;
             let mut parts = Vec::new();
+            let mut reads = Vec::new();
             for &(table, ref fields) in &tables {
                 let mut lines = Vec::new();
                 let rows = self.xp_text_rows(inst, schema, (table, fields), &mut lines, &mut record_sep);
@@ -346,7 +346,7 @@ impl Session {
                 // A Quit ends the export with what was written so far; the request stays set for `xp_run`.
                 match rows {
                     Err(Signal::Exit(None)) if Self::xp_flow(inst) == Some(Flow::Quit) => break,
-                    other => other?,
+                    other => reads.push(other?),
                 }
             }
             if let [(only, _)] = &parts[..] {
@@ -354,12 +354,26 @@ impl Session {
             } else {
                 // The table separator takes the place of the record separator between two tables (corpus:"LT DG XmlPort Leads":
                 // Item106_TwoTablesDefaultSeparator `export`: `"2","Beta"\r\n\r\n"7"`, _TwoTablesNewLineSeparator); the last record has
-                // none. A table without a record is not pinned.
+                // none. A table without a record is not pinned, but for the two cases below.
                 // Pinned for the pair a LinkTable ties together when the first has no record, so the second has none either:
                 // the text is the table separator alone (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader `||`, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader).
                 let no_header =
                     parts.iter().all(|(_, empty)| *empty) && linked_pair(schema, &[tables[0].0, tables[1].0]);
-                if !no_header && parts.iter().any(|(_, empty)| *empty) {
+                // Two tables of text element columns that a LinkTable ties together, when the second has no record: the text ends
+                // with the first one's last record, without a table separator (assumption `xmlport-text-columns-beside-tables`).
+                let no_lines = reads.get(1) == Some(&RowsRead::NoRecord)
+                    && !parts[0].1
+                    && linked_pair(schema, &[tables[0].0, tables[1].0])
+                    && tables.iter().all(|(_, fields)| fields.iter().all(text_column));
+                // The one record of a Once header skipped: its part is empty and the table separator stays (assumption
+                // `xmlport-text-once-element`).
+                let header_skipped = variable
+                    && reads.first() == Some(&RowsRead::OnceSkipped)
+                    && !parts[1].1
+                    && linked_pair(schema, &[tables[0].0, tables[1].0]);
+                if no_lines {
+                    parts.pop();
+                } else if !no_header && !header_skipped && parts.iter().any(|(_, empty)| *empty) {
                     return unsupported(
                         "a VariableText export of two table elements where one has no record (not pinned)",
                     );
@@ -425,7 +439,7 @@ impl Session {
     /// OnBeforePassVariable, the column after a field element). Every other state of the text element is the assumption
     /// `xmlport-text-column-states` (corpus PR 2016, XpTextTableDelimiterAndStates.al:449-569). Skip, Break and Quit in that trigger
     /// and a delimiter of two or more characters are not measured.
-    fn xp_column_pass(
+    pub(super) fn xp_column_pass(
         &mut self,
         inst: &Inst,
         schema: &Schema,
@@ -474,7 +488,7 @@ impl Session {
         (table, fields): (usize, &[usize]),
         lines: &mut Vec<String>,
         record_sep: &mut Option<String>,
-    ) -> Result<(), Signal> {
+    ) -> Result<RowsRead, Signal> {
         let xp = schema.xp();
         let variable = xp.format == ir::XmlFormat::VariableText;
         for_each_row(self, inst, schema, table, |me, inst, schema| {
