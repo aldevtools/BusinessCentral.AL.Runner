@@ -328,10 +328,7 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
             "DisabledField",
             "GuidToUserWithWhere",
             "TemporarySource",
-            "FilterWhere",
-            "FieldWhere",
             "TextSourceField",
-            "FlowFieldSource",
             "ShorterCodeField",
             "LongerCodeField",
             "TestTableRelationFalse",
@@ -342,6 +339,9 @@ fn issue_8249_relation_without_field_reads_field_no_zero() {
     assert_assumed(
         &o,
         &[
+            "FlowFieldSource",
+            "FieldWhere",
+            "FilterWhere",
             "OptionTargetKey",
             "EnumTargetKey",
             "GuidOntoOtherTable",

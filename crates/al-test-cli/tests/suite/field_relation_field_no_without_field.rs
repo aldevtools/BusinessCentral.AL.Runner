@@ -243,6 +243,16 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
     assert_assumed(
         &o,
         &[
+            "InternalRelatedOfTheExtensionsApp",
+            "ModifyWithWhere",
+            "ModifyAddsToRelation",
+            // A conditional modify() on a base relation keeps the base table and field 0, measured on BC 28.5
+            // (FieldRelationFieldNoCellsTests.al:296-297 and :330-331 `adds_*_if`, `adds_*_ifconst`, corpus commit acb64a55a492).
+            "ModifyAddsACondition",
+            "ModifyAddsAConditionTableNo",
+            "ModifyGivesRelation",
+            "ObsoleteRelatedOfOtherApp",
+            "DependentModifyGivesRelation",
             "ExtensionFieldOntoTheHostApp",
             "OneAppObsoleteRelatedMeasuredKeys",
             "TwoWheres",
@@ -322,29 +332,20 @@ fn issue_10396_relation_without_field_reads_field_no_zero() {
             "OneAppTwoWheresOneUnread",
             "OneAppModifyGivesRelation",
             "OneAppModifyWithWhere",
-            "DependentModifyGivesRelation",
-            "ObsoleteRelatedOfOtherApp",
             "UnreadWhereOntoOtherApp",
             "OwnTable",
             "ObsoleteSourceOfOtherApp",
-            "ModifyGivesRelation",
-            "ModifyAddsToRelation",
             "ModifyAddsToAWhere",
             "MovedRelatedOfOtherApp",
             "ExternalRelated",
-            "ModifyWithWhere",
             "TwoExtensionsModify",
             "TwoExtensionsModifyAFieldWithoutARelation",
             "InternalRelatedOfOtherApp",
-            // The source and related tables are in different apps; the extension's own app holds the related table.
-            "InternalRelatedOfTheExtensionsApp",
         ],
     );
     // A conditional modify() whose read no family holds serves neither relation column, so RelationFieldNo and
     // RelationTableNo are refused alike (`columns_unknown` in crates/al-vm/src/platform/field_relation.rs).
     for n in [
-        "ModifyAddsACondition",
-        "ModifyAddsAConditionTableNo",
         "PendingMoveFieldModifyAddsAConditionTableNo",
         "CrmTargetModifyAddsAConditionTableNo",
     ] {
@@ -428,7 +429,6 @@ fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
     for n in [
         "TemporaryRelatedWithWhere",
         "InternalRelatedWithFieldWhere",
-        "DisabledFieldWithWhereOntoOtherApp",
         "ExtensionFlowFilterWithWhereOntoOtherApp",
     ] {
         let r = &outcome(&o, n).1;
@@ -438,7 +438,14 @@ fn issue_10396_relation_without_field_unmeasured_pair_keeps_mains_answer() {
             "{n}: {r:?}"
         );
     }
-    assert_assumed(&o, &["FlowFilterWithWhereOntoOtherApp", "ExtensionFieldOntoOtherApp"]);
+    assert_assumed(
+        &o,
+        &[
+            "DisabledFieldWithWhereOntoOtherApp",
+            "FlowFilterWithWhereOntoOtherApp",
+            "ExtensionFieldOntoOtherApp",
+        ],
+    );
 }
 
 const PAGE_ROWS_ID: &str = "10396d00-0000-4000-8000-000000010396";

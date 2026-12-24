@@ -145,7 +145,7 @@ pub(super) fn relation_columns(
             r[pos(t, 22)] = Value::Integer(0);
             return None;
         }
-        if relation.measured_family(table_too) {
+        if relation.measured_family() {
             r[pos(t, 22)] = Value::Integer(0);
             return Some(rest);
         }
@@ -229,8 +229,8 @@ struct WithoutField<'a> {
 
 impl WithoutField<'_> {
     /// Whether one measured family holds every fact of the read (`families`; owner's decision on PR 10861, 2026-12-18).
-    fn measured_family(&self, table_too: bool) -> bool {
-        families::facts(self, table_too).is_some_and(|read| families::measured_family(&read).is_some())
+    fn measured_family(&self) -> bool {
+        families::facts(self).is_some_and(|read| families::measured_family(&read).is_some())
     }
 
     /// Whether the relation is one of main's flagged shapes (`main_shapes`), which main read only with one arm and no relation

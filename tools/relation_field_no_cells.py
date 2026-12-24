@@ -23,14 +23,19 @@ import re
 import subprocess
 import sys
 
-# (corpus PR, git ref of the file the CI measured, path). The PRs merged are read at origin/master: their files have not changed since
-# the merge commit (239edfcf for 2287, 300c9ef3 for 2274, 1fb99dba for 1999).
+# (corpus PR, git ref of the file the CI measured, path). The PRs are all merged and are read at origin/master: their files have not
+# changed since the merge commit (239edfcf for 2287, 300c9ef3 for 2274, 1fb99dba for 1999, 04418cda for 2291, 2dcdc955 for 2324,
+# 9db9355d for 2396, 3c2760d2 for 2456).
 SOURCES = [
     (1999, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoKeyShapes.al"),
     (2274, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoOtherApp.al"),
     (2287, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoMoreShapes.al"),
-    (2291, "refs/remotes/openpr/2291", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoAppCombinations.al"),
-    (2324, "refs/remotes/openpr/2324", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoTypePairs.al"),
+    (2291, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoAppCombinations.al"),
+    (2324, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoTypePairs.al"),
+    (2396, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFamilies.al"),
+    (2456, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFlowFields.al"),
+    # Not in a corpus pull request yet (pr 0): branch al-runtime-rs-staging-11296-cells, measured on BC 28.5.
+    (0, "acb64a55a492", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoCellsTests.al"),
 ]
 
 # The apps whose objects a probe names, by the folder of the corpus that builds them. The probe's own file is in `al-language`.
@@ -235,6 +240,7 @@ class Catalog:
         self.corpus = corpus
         self.files = {}
         self.objects = []
+        self.matched = set()
 
     def load(self, ref, path):
         key = (ref, path)
@@ -247,7 +253,17 @@ class Catalog:
 
     def load_named(self, ref, name):
         """Loads the files of `ref` in APP_DIRS that declare a table named `name`."""
-        pat = r'^\s*table\s+[0-9]+\s+"?' + re.escape(name) + r'"?\s*$'
+        self.load_matching(ref, r'^\s*table\s+[0-9]+\s+"?' + re.escape(name) + r'"?\s*$')
+
+    def load_extensions(self, ref, name):
+        """Loads the files of `ref` in APP_DIRS that extend the table named `name`: a probe's reader names the table, and the
+        field it reads may be one that another app's table extension adds."""
+        self.load_matching(ref, r'^\s*tableextension\s+[0-9]+\s.*\sextends\s+"?' + re.escape(name) + r'"?\s*$')
+
+    def load_matching(self, ref, pat):
+        if (ref, pat) in self.matched:
+            return
+        self.matched.add((ref, pat))
         try:
             hits = git(self.corpus, "grep", "-l", "-i", "-E", pat, ref, "--", *APP_DIRS)
         except subprocess.CalledProcessError:
@@ -346,6 +362,7 @@ def key_types(cat, ref, obj):
 
 
 def all_fields(cat, ref, table):
+    cat.load_extensions(ref, table["name"])
     exts = [o for o in cat.objects if o["kind"] == "tableextension" and o["ref"] == ref
             and (o["extends"] or "").lower() == table["name"].lower()]
     return table["fields"] + [f for e in exts for f in e["fields"]]
@@ -404,9 +421,7 @@ def cell_facts(cat, ref, table_ref, field_ref):
     elif not own:
         setby = "gives"
     else:
-        ext = added[0]
-        cond = re.match(r"\s*if\b", ext, re.I) is not None and not ends_unconditional(ext)
-        setby = ("adds-cond" if cond else "adds") + ("-where" if "where" in ext.lower() else "")
+        setby = "adds"
     rel, _ = cat.table(ref, parts[0], src["app"])
     rtype, robs, racc, rapp = table_facts(rel)
     stype, sobs, _, sapp = table_facts(src)
@@ -427,7 +442,7 @@ def cell_facts(cat, ref, table_ref, field_ref):
     own_table = rel is not None and rel["name"].lower() == src["name"].lower() and rel["app"] == src["app"]
     facts = {
         "src": type_token(f["type"]), "class": fclass, "place": place,
-        "props": field_props_token(props), "where": where_token(parts[2]), "rkey": ",".join(rkey) if rkey else "?",
+        "props": field_props_token(props), "where": "0" if setby == "gives" else where_token(parts[2]), "rkey": ",".join(rkey) if rkey else "?",
         "stype": stype, "rtype": rtype, "sobs": sobs, "robs": robs, "raccess": racc,
         "apps": pattern([sapp, rapp, declaring["app"]])
         + (pattern_more(sapp, rapp, declaring["app"], mods[0][0]["app"]) if mods else "-"),
@@ -435,13 +450,6 @@ def cell_facts(cat, ref, table_ref, field_ref):
         "decl": "ext" if declaring["kind"] == "tableextension" else "table",
     }
     return facts, (rel["id"] if rel is not None else None)
-
-
-def ends_unconditional(text):
-    words = re.findall(r"'[^']*'|\"[^\"]*\"|\w+", text.lower())
-    words = ["\0" if w[0] in "'\"" else w for w in words]
-    idx = max((i for i, w in enumerate(words) if w == "else"), default=None)
-    return idx is not None and idx + 1 < len(words) and words[idx + 1] != "if"
 
 
 CALL = re.compile(
@@ -478,7 +486,7 @@ RUST_FACT = {"src": "Src", "class": "Class", "place": "Place", "props": "Props",
              "stype": "SType", "rtype": "RType", "sobs": "SObs", "robs": "RObs", "raccess": "RAccess", "apps": "Apps", "own": "Own",
              "setby": "SetBy", "decl": "Decl"}
 FILES = {pr: path.rsplit("/", 1)[1] for pr, _, path in SOURCES}
-# The green CI run a family comment cites, for a pull request still open.
+# The green CI run a family comment cites, where the run is the evidence of the whole file.
 RUNS = {2324: "Corpus PR 2324 (run 50482001671, green on 27.5/28.5/29.0), "}
 
 
