@@ -1,67 +1,39 @@
 # key	entry
 # 812 cells, expected values read on BC 28.5. Causes of the cells left wrong or refused: issue 11242.
-TM A::BFCPCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCPCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCPCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCPCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCPCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCPCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCPCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCPCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCPRO_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCPRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCPRO_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCPRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCPRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCPRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCPRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCPRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCWCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCWCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCWRO_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCWRO_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFCWRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFCWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFCWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFCWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFROCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFROCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFROCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFROCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFROCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFROCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFROCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFROCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRORO_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFRORO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRORO_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFRORO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRORW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::BFRORW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::BFRORW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::BFRORW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWCP_z0E	main's answer, differs from BC, issue 11242
-TM A::BFRWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
+TM A::BFRWCP_z0E	ASSUMED ran-after-refused-step (main's value, differs from BC, issue 11242)
 TM A::BFRWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWCW_z0E	main's answer, differs from BC, issue 11242
-TM A::BFRWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
+TM A::BFRWCW_z0E	ASSUMED ran-after-refused-step (main's value, differs from BC, issue 11242)
 TM A::BFRWCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWRO_z0E	main's answer, differs from BC, issue 11242
-TM A::BFRWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
+TM A::BFRWRO_z0E	ASSUMED ran-after-refused-step (main's value, differs from BC, issue 11242)
 TM A::BFRWRO_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::BFRWRW_z0E	main's answer, differs from BC, issue 11242
-TM A::BFRWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
+TM A::BFRWRW_z0E	ASSUMED ran-after-refused-step (main's value, differs from BC, issue 11242)
 TM A::BFRWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::BFRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTCPCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
@@ -92,22 +64,22 @@ TM A::CTRWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM A::CTRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWRO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::FBCWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM A::FBCWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::FBCWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
+TM A::FBCWCP_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWCP_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWCP_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWCP_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWCW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWCW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWCW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWCW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWRO_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWRO_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWRO_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWRW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWRW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::FBCWRW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::FBCWRW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM A::FBROCP_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
 TM A::FBROCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::FBROCP_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
@@ -140,70 +112,63 @@ TM A::FBRWRW_z0E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on 
 TM A::FBRWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
 TM A::FBRWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM A::FBRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPRO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCCPRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCPRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCPRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWCP_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWCW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWRO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCCWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCCWRW_z1E	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCCWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCROCP_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCROCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCROCP_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCROCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCROCW_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCROCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCROCW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::XCROCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::XCRORO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCRORO_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRORO_z1E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCRORO_z1V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRORW_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCRORW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRORW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::XCRORW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM A::XCRWCP_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCP_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCP_z1E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCP_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCRWCW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCW_z1E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWCW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
+TM A::XCCPCP_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPCP_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPCP_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPCP_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPCW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPCW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPCW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPCW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPRO_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPRO_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPRO_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPRW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPRW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCPRW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCPRW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWCP_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWCP_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWCP_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWCP_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWCW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWCW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWCW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWCW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWRO_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWRO_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWRO_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWRO_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWRW_z0E	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWRW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCCWRW_z1E	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCCWRW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCROCP_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCROCP_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCROCP_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCROCP_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCROCW_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCROCW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCROCW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM A::XCROCW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM A::XCRORO_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCRORO_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRORO_z1E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCRORO_z1V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRORW_z0E	ASSUMED provider-chain-read-only-part-new-record,ran-after-refused-step (corpus PR 2546)
+TM A::XCRORW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRORW_z1E	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM A::XCRORW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM A::XCRWCP_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRWCP_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCRWCW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRWCW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM A::XCRWRO_z0E	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
-TM A::XCRWRO_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWRO_z1E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWRO_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM A::XCRWRW_z0E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWRW_z0V	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWRW_z1E	PINNED corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey
-TM A::XCRWRW_z1V	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
+TM A::XCRWRO_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRWRO_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM A::XCRWRW_z0V	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/ExtContent_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM A::XCRWRW_z1V	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::BFRO_B_Find	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::BFRO_B_First	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM B::BFRO_B_GoKey	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
@@ -452,14 +417,14 @@ TM E::CTROCW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wro
 TM E::CTROCW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
 TM E::CTRORW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
 TM E::CTRORW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546); wrong on main and on head (BC 28.5 value differs), issue 11242
-TM E::FBCWCW_z0_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCWCW_z0_Set	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM E::FBCWCW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM E::FBCWCW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM E::FBCWRW_z0_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
-TM E::FBCWRW_z0_Set	PINNED corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey
-TM E::FBCWRW_z1_NewSet	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
-TM E::FBCWRW_z1_Set	ASSUMED provider-empty-shows-no-row (corpus PR 2546)
+TM E::FBCWCW_z0_NewSet	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM E::FBCWCW_z0_Set	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM E::FBCWCW_z1_NewSet	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM E::FBCWCW_z1_Set	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM E::FBCWRW_z0_NewSet	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2515, corpus PR 2546)
+TM E::FBCWRW_z0_Set	ASSUMED ran-after-refused-step (equals BC, pinned by corpus:"LT PX Provider Outside FB"/BaseFactBoxes_OpenEditGoToKey and flagged by an earlier refused test of the app)
+TM E::FBCWRW_z1_NewSet	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
+TM E::FBCWRW_z1_Set	ASSUMED provider-empty-shows-no-row,ran-after-refused-step (corpus PR 2546)
 TM E::FBROCW_z0_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
 TM E::FBROCW_z0_Set	ASSUMED provider-chain-read-only-part-new-record (corpus PR 2546)
 TM E::FBROCW_z1_NewSet	ASSUMED provider-chain-read-only-part-new-record,provider-empty-shows-no-row (corpus PR 2515, corpus PR 2546)
