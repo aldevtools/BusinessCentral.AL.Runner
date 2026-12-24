@@ -1642,7 +1642,7 @@ fn a_row_with_no_byte_form_gives_no_key_and_the_session_runs_its_login() {
         ty: SqlType::BigInteger,
         assumed: Default::default(),
     });
-    let size = Value::PlaceholderSize("mark".into(), SqlType::Integer);
+    let size = al_builtins::placeholder_output::size(&"mark".into());
     for (what, v) in [("SqlCount", count), ("PlaceholderSize", size)] {
         let (engine, l) = compiled();
         let baseline = baseline_with_value(&engine, 99, v);

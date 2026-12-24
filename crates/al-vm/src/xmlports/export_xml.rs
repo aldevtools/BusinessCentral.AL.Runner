@@ -828,6 +828,7 @@ impl Session {
                 "a text variable an XmlPort exports",
             ));
         }
+        al_builtins::placeholder_output::size_text_seen(&text, "a text variable an XmlPort exports")?;
         Ok(text)
     }
 

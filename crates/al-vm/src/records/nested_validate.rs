@@ -626,6 +626,11 @@ impl Session {
         if let Some(x) = self.page_xrec(rc, f) {
             return ProcXrec::Shared(x);
         }
+        // No xRec of a CRM table's write trigger is measured (`crm/triggers.rs`), whatever the call.
+        let table = rc.borrow().table as usize;
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rc) {
+            return ProcXrec::PlainUnpinned(mark);
+        }
         let pinned = self.pinned_step(rc);
         // The copy of a running write call has the values of the rule plus the view of the call (`write_call_xrec.rs`), and
         // it is the only answer in a row of a `DeleteAll`. After a write to xRec in a procedure it no longer holds them.
@@ -639,7 +644,7 @@ impl Session {
             return x;
         }
         // The insert or delete trigger of a table extension runs in a row no write call serves.
-        if let Some(mark) = self.ext_trigger_xrec_running(rc.borrow().table as usize, rc) {
+        if let Some(mark) = self.ext_trigger_xrec_running(table, rc) {
             return ProcXrec::PlainUnpinned(mark);
         }
         self.rename_rest_xrec(object, rc)
@@ -697,6 +702,7 @@ impl Session {
     /// (corpus:"XNV Tests"/Validate_OneProcOuterAssigns_OneXRec, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec,
     /// corpus:"XNV Tests"/Validate_FromMessageHandler_OneXRec), each fact of `nest_shape_measured` by equality. `None`, the
     /// caller's own copy of the outer before-image (`validate_before_image`), for every other nest: no cell measures them.
+    /// While a write trigger of a CRM table runs on `rec`, an xRec whose reads refuse: no cell reads one there (`crm/triggers.rs`).
     pub(crate) fn nested_validate_xrec(
         &self,
         handle: usize,
@@ -704,6 +710,11 @@ impl Session {
         with_value: bool,
         rec: &Rec,
     ) -> Option<Rec> {
+        let table = rec.borrow().table as usize;
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rec) {
+            let image = (rec.borrow().fields.to_vec(), Some(mark));
+            return Some(Self::validate_xrec_handle(rec, &image));
+        }
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value || self.stamp_validating.contains(&handle) {
             return None;
