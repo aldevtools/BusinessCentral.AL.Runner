@@ -1,19 +1,19 @@
 //! Members of a RecordRef that is not open and of a KeyRef never assigned, where
 //! corpus:"LT UH Unopened RecordRef" (codeunit 66991) measures them (al-runner issues 7760,
-//! 7764, 8084, 8001), and some of them after `Open(0)` and after `Open` then `Clear`, where
-//! corpus:"LT UH RecordRef After Calls"/AfterOpenZero_Members, corpus:"LT UH RecordRef After Calls"/AfterOpenClear_Members, corpus:"LT UH RecordRef After Calls"/KeyRef_AfterClear_Members (codeunit 66996) measure them.
+//! 7764, 8084, 8001), and by the call that left it not open, where corpus:"LT UH RecordRef After Calls" (codeunit 66996),
+//! corpus:"LT RUO Not Open Tests" (73481) and corpus:"LT RUO Closed KeyIndex Tests" (73484) measure them (issue 10647).
 //! Every other shape keeps the answer of its owner in `refs.rs` (which refuses it).
 //!
 //! members of a RecordRef that is not open and of a KeyRef never assigned, and `RecordRef.GetTable`
 //! of a Variant that holds no record, where the corpus measures them (corpus:"LT UH Unopened RecordRef",
-//! UhUntouchedStreamsAfter.al); a RecordRef never opened whose Open raised or whose Get left it not
-//! open counts as closed (`after_open_attempt`); called from `refs.rs` (`ref_op`, `recordref_op`).
+//! UhUntouchedStreamsAfter.al); a RecordRef keeps what left it not open
+//! (`after_open_attempt`, `close`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
 //! `get_table_variant_not_record`, `keyref_unassigned_measured`.
 
 use crate::Session;
 use al_builtins::native::{AlError, Signal, unsupported};
-use al_builtins::recordref_closed::not_open;
+use al_builtins::recordref_closed::{ClosedBy, not_open};
 use al_builtins::value::{EmptiedRef, LibraryValue, RecordState, Value};
 
 /// "The record is not open." (code RecordNotOpened), the error of a RecordRef that is not open.
@@ -26,39 +26,68 @@ pub(crate) fn record_not_open() -> Signal {
     }))
 }
 
-/// Which states of a RecordRef that is not open the probe measured a member in.
-#[derive(PartialEq)]
-enum Measured {
-    /// Never opened (`Empty`) and opened then closed (`ClosedRecordRef`).
-    NeverOpenedAndClosed,
-    /// Never opened only (`Empty`).
-    NeverOpened,
-}
-
-/// The members of a RecordRef that is not open that corpus:"LT UH Unopened RecordRef" measured raising "The record is not open.", with the
-/// call form and the arguments of the probe. `id` is the overload the call site picked, `used` whether the result is used. Each
-/// line cites its step and its tests.
-fn measured_member(id: &str, method: &str, args: &[Value], used: bool) -> Option<Measured> {
-    use Measured::*;
+/// Whether the corpus measured `method` raising "The record is not open." on the RecordRef `lib`, which is not open: the state it
+/// is in, the call form and the arguments. `id` is the overload the call site picked, `used` whether the result is used.
+///
+/// The states, by the probe that built them:
+/// - `row`: corpus:"LT RUO Probe"/MakeState, asserted by corpus:"LT RUO Not Open Tests" (State_Fresh, State_OpenZero,
+///   State_GetEmpty, State_GetMissing, State_Closed), its members in corpus:"LT RUO Probe"/TryMember.
+/// - `after`: corpus:"LT UH RecordRef After Calls"/Try (AfterFailedOpen_Members, AfterMissedGet_Members, AfterOpenZero_Members,
+///   AfterOpenClear_Members), and never opened in corpus:"LT UH Unopened RecordRef"/Try (`u_` steps).
+/// - `closed`: never opened and closed in corpus:"LT UH Unopened RecordRef"/Try (`u_` and `c_` steps). A RecordRef an `Open` or a
+///   `Get` left not open counts as closed there.
+///
+/// The probes used `Open(0)` with no other argument. Another form (`EmptiedRef::ZeroOpenedOtherForm`) runs only the members it
+/// ran before that state had a name: those of `after`, and FieldCount.
+fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], used: bool) -> bool {
+    use LibraryValue::{ClosedRecordRef, EmptiedRef as Emptied, Empty};
+    let row = matches!(
+        lib,
+        Empty
+            | Emptied(EmptiedRef::ZeroOpenedRecordRef)
+            | ClosedRecordRef(ClosedBy::Close | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow)
+    );
+    let after = matches!(
+        lib,
+        Empty
+            | Emptied(
+                EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::ZeroOpenedOtherForm | EmptiedRef::ClearedOpenRecordRef
+            )
+            | ClosedRecordRef(ClosedBy::OpenOfMissingTable | ClosedBy::GetOfMissingRow)
+    );
+    let closed = matches!(lib, Empty | ClosedRecordRef(_));
+    let other_zero = matches!(lib, Emptied(EmptiedRef::ZeroOpenedOtherForm));
     let none = args.is_empty();
     let one = matches!(args, [Value::Integer(1)]);
     match method {
-        // :48-51 `u_copylinks`, :168-172 `c_copylinks` (an open RecordRef as the source), :213-224 `u_copylinksrec`,
-        // `c_copylinksrec` (a Record variable); tests :277, :577, :667, :677. A statement.
-        "CopyLinks" if !used && copy_links_source_measured(id, args) => Some(NeverOpenedAndClosed),
-        // :52-71 and :173-197 (`u_`/`c_` findset, readpermission, writepermission, fieldcount, findfirst); tests :287-335,
-        // :587-635. The result is used.
-        "FindSet" | "ReadPermission" | "WritePermission" | "FieldCount" | "FindFirst" if used && none => {
-            Some(NeverOpenedAndClosed)
+        // An open RecordRef or a Record variable as the source. A statement.
+        "CopyLinks" => closed && !used && copy_links_source_measured(id, args),
+        "FindSet" | "WritePermission" => closed && used && none,
+        // FieldCount is also pinned by corpus:"LT RfT Open"/Closed_Errors (`fieldcount`) and, after `Open(0)`,
+        // corpus:"LT RfT Open"/Open_Zero_Members#'fieldcount'.
+        "FieldCount" => (closed || row || other_zero) && used && none,
+        "FindFirst" | "ReadPermission" => (closed || row) && used && none,
+        "FindLast" | "GetFilters" | "Next" => after && used && none,
+        // After `Close`, and after `Close` of one never opened with and without an `Open(0)` after it:
+        // corpus:"LT RUO Closed KeyIndex Tests" (RecordRef_KeyIndex_AfterClose_AssertError_NotOpen, RecordRef_KeyIndex_AfterClose_Plain_EndsRun,
+        // RecordRef_KeyIndex_CloseNeverOpened_AssertError_NotOpen, RecordRef_KeyIndex_CloseNeverOpened_OpenZero_AssertError_NotOpen).
+        "KeyIndex" => {
+            let by_close = matches!(
+                lib,
+                ClosedRecordRef(
+                    ClosedBy::Close | ClosedBy::CloseOfNeverOpened | ClosedBy::CloseOfNeverOpenedThenOpenZero
+                )
+            );
+            (after || by_close) && used && one
         }
-        // :72-75 `u_findlast`, :84-87 `u_getfilters`, :156-159 `u_next`; tests :337, :367, :547. The result is used.
-        "FindLast" | "GetFilters" | "Next" if used && none => Some(NeverOpened),
-        // :88-91 `u_keyindex` (KR := RR.KeyIndex(1)); test :377.
-        "KeyIndex" if used && one => Some(NeverOpened),
-        // :80-83 `u_setrecfilter`, :92-95 `u_setloadfields` (SetLoadFields(1)); tests :357, :387. Statements.
-        "SetRecFilter" if !used && none => Some(NeverOpened),
-        "SetLoadFields" if !used && one => Some(NeverOpened),
-        _ => None,
+        "SetRecFilter" => (after || row) && !used && none,
+        "SetLoadFields" => (after || row) && !used && one,
+        "Duplicate" | "MarkedOnly" | "Mark" | "HasFilter" => row && used && none,
+        "ClearMarks" => row && !used && none,
+        "AddLoadFields" => row && !used && one,
+        // The getter, and the setter of group 2.
+        "FilterGroup" => row && (used && none || !used && matches!(args, [Value::Integer(2)])),
+        _ => false,
     }
 }
 
@@ -90,7 +119,7 @@ fn fresh_source(r: &RecordState) -> bool {
 
 impl Session {
     /// `Some` with "The record is not open." when `method` (by the overload `id`) on the RecordRef `lib`, which is not open, is a
-    /// measured cell ([`measured_member`]) in the state the probe measured it in; `None` to go on to `refs.rs` `recordref_op`.
+    /// measured cell ([`measured_member`]); `None` to go on to `refs.rs` `recordref_op`.
     pub(crate) fn recordref_not_open_measured(
         &self,
         id: &str,
@@ -98,28 +127,7 @@ impl Session {
         lib: &LibraryValue,
         args: &[Value],
     ) -> Option<Signal> {
-        if !not_open(lib) {
-            return None;
-        }
-        let measured = measured_member(id, method, args, self.ret_used)?;
-        let state_measured = match lib {
-            LibraryValue::Empty => true,
-            LibraryValue::ClosedRecordRef => measured == Measured::NeverOpenedAndClosed,
-            // corpus:"LT UH RecordRef After Calls"/AfterOpenZero_Members, corpus:"LT UH RecordRef After Calls"/AfterOpenClear_Members AfterOpenZero_Members and AfterOpenClear_Members (setups corpus:"LT UH RecordRef After Calls"/Try, members
-            // corpus:"LT UH RecordRef After Calls"/Try): exactly the never-opened-only members raise there.
-            LibraryValue::EmptiedRef(EmptiedRef::ClearedOpenRecordRef) => measured == Measured::NeverOpened,
-            // And FieldCount after Open(0), pinned below.
-            LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef) => {
-                measured == Measured::NeverOpened || method == "FieldCount"
-            }
-            _ => false,
-        };
-        if !state_measured {
-            return None;
-        }
-        // FieldCount of a RecordRef never opened, with the result used, is also pinned by
-        // corpus:"LT RfT Open"/Closed_Errors (Closed_Errors `fieldcount`) and, after `Open(0)`, corpus:"LT RfT Open"/Open_Zero_Members#'fieldcount' Open_Zero_Members.
-        Some(record_not_open())
+        measured_member(id, method, lib, args, self.ret_used).then(record_not_open)
     }
 
     /// `Some` with the error of the statement `RecordRef.GetTable(V)` when the Variant `V` holds no record and the shape is
@@ -269,32 +277,72 @@ impl Session {
     }
 }
 
-/// Whether `method` on the RecordRef `lib` is an `Open` or a `Get` on a RecordRef never opened or emptied ([`after_open_attempt`]).
-pub(crate) fn open_attempt_on_new_ref(method: &str, lib: &LibraryValue) -> bool {
-    matches!(method, "Open" | "Get") && matches!(lib, LibraryValue::Empty | LibraryValue::EmptiedRef(_))
+/// Whether `method` on the RecordRef `lib` is an `Open` or a `Get` on a RecordRef that is not open ([`after_open_attempt`]).
+pub(crate) fn open_attempt_on_unopened_ref(method: &str, lib: &LibraryValue) -> bool {
+    matches!(method, "Open" | "Get") && not_open(lib)
 }
 
-/// After an `Open` that raised, or a `Get` that left the ref not open (a miss, a blank RecordId, an error), on a RecordRef never
-/// opened: the ref counts as closed. Both answer alike everywhere except the members the probe measured only on a new variable
-/// ([`measured_member`], `Measured::NeverOpened`), which then keep their answer before the probe (a refusal). An `Open(0)` that
-/// raised nothing on a RecordRef never opened leaves `EmptiedRef::ZeroOpenedRecordRef`: it answers as one never opened
-/// ([`al_builtins::recordref_closed::not_open`]; Open_Zero_Members, recordref-fieldref/recordref/RfTOpen.al:584-641, Number, Name,
-/// FieldCount, KeyCount, IsEmpty, IsTemporary and Count), and [`measured_member`] runs there what UhUntouchedStreamsAfter.al
-/// measured. An `Open` or a `Get` that leaves an emptied RecordRef not open leaves `EmptiedRef::OtherRecordRef`, which no probe
-/// measured.
-pub(crate) fn after_open_attempt(method: &str, lib: &std::cell::RefCell<LibraryValue>, r: &Result<Value, Signal>) {
+/// After an `Open` or a `Get` (`method`, with `args`, answering `r`) on a RecordRef that was not open: when it still is not, what
+/// left it so. A RecordRef never opened counts as closed after an `Open` that raised or a `Get` that did not find its row, and
+/// is `EmptiedRef::ZeroOpenedRecordRef` after an `Open(0)` that raised nothing (corpus:"LT RfT Open"/Open_Zero_Members), or
+/// `EmptiedRef::ZeroOpenedOtherForm` after another form of it. A state no
+/// probe built is `ClosedBy::Other` (from a closed one) or `EmptiedRef::OtherRecordRef` (from an emptied one).
+pub(crate) fn after_open_attempt(
+    method: &str,
+    lib: &std::cell::RefCell<LibraryValue>,
+    args: &[Value],
+    r: &Result<Value, Signal>,
+) {
+    let zero_opened = method == "Open" && r.is_ok();
+    let measured_form = matches!(args, [Value::Integer(0)]);
     let next = match &*lib.borrow() {
-        LibraryValue::Empty if method == "Get" || r.is_err() => LibraryValue::ClosedRecordRef,
-        LibraryValue::Empty => LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef),
+        LibraryValue::Empty if zero_opened => LibraryValue::EmptiedRef(if measured_form {
+            EmptiedRef::ZeroOpenedRecordRef
+        } else {
+            EmptiedRef::ZeroOpenedOtherForm
+        }),
+        LibraryValue::Empty => LibraryValue::ClosedRecordRef(attempt_on_new_ref(method, args, r)),
+        LibraryValue::ClosedRecordRef(ClosedBy::CloseOfNeverOpened) if zero_opened && measured_form => {
+            LibraryValue::ClosedRecordRef(ClosedBy::CloseOfNeverOpenedThenOpenZero)
+        }
+        LibraryValue::ClosedRecordRef(_) => LibraryValue::ClosedRecordRef(ClosedBy::Other),
         LibraryValue::EmptiedRef(_) => LibraryValue::EmptiedRef(EmptiedRef::OtherRecordRef),
         _ => return,
     };
     *lib.borrow_mut() = next;
 }
 
+/// The state an `Open` that raised or a `Get` that found no row leaves a RecordRef never opened in: `Open(99999999)` in a
+/// TryFunction (corpus:"LT UH RecordRef After Calls"/TryOpen), `Get` of a blank RecordId and of one whose row does not exist, each
+/// with its result used (corpus:"LT RUO Probe"/MakeState).
+fn attempt_on_new_ref(method: &str, args: &[Value], r: &Result<Value, Signal>) -> ClosedBy {
+    match (method, args, r) {
+        ("Open", [Value::Integer(_)], Err(Signal::Error(e))) if e.code == "AL:MetadataNotFound" => {
+            ClosedBy::OpenOfMissingTable
+        }
+        ("Get", [Value::Library(_, id)], Ok(Value::Boolean(false))) => match &*id.borrow() {
+            LibraryValue::Empty => ClosedBy::GetOfBlankRecordId,
+            LibraryValue::RecordId { .. } => ClosedBy::GetOfMissingRow,
+            _ => ClosedBy::Other,
+        },
+        _ => ClosedBy::Other,
+    }
+}
+
+/// `RecordRef.Close`: the ref is not open, and [`ClosedBy`] says what it was before. The probe closed one that `Open(table)`
+/// opened (corpus:"LT RUO Probe"/MakeState `Closed`); one that was temporary or named a company is `ClosedBy::Other`.
+pub(crate) fn close(lib: &std::cell::RefCell<LibraryValue>) {
+    let by = match &*lib.borrow() {
+        LibraryValue::RecordRef(r) if !r.borrow().temporary && r.borrow().company.is_none() => ClosedBy::Close,
+        LibraryValue::Empty => ClosedBy::CloseOfNeverOpened,
+        _ => ClosedBy::Other,
+    };
+    *lib.borrow_mut() = LibraryValue::ClosedRecordRef(by);
+}
+
 impl Session {
     /// `Get(RecordId)` on a RecordRef not open: opens the table, asks `Get`, and a miss (or an open that fails) leaves the ref as
-    /// it was, not open ([`after_open_attempt`] then counts a ref never opened as closed).
+    /// it was, not open ([`after_open_attempt`] then notes what left it so).
     pub(crate) fn get_on_unopened_ref(
         &mut self,
         lib: &std::rc::Rc<std::cell::RefCell<LibraryValue>>,

@@ -36,7 +36,7 @@ impl Describe for Value {
             Value::Null => "an unassigned Variant".into(),
             Value::Unknown(why) => format!("an unknown value ({why})"),
             Value::SqlCount(_) => "a SQL counter value".into(),
-            Value::PlaceholderSize(m, _) => format!("the byte size of {}", crate::rendered_text::shown(m)),
+            Value::PlaceholderSize(n) => format!("the byte size of {}", crate::rendered_text::shown(&n.mark)),
             Value::Boolean(b) => format!("Boolean {b}"),
             Value::Integer(i) => format!("Integer {i}"),
             Value::BigInteger(i) => format!("BigInteger {i}"),
@@ -150,12 +150,14 @@ impl Describe for LibraryValue {
     fn describe(&self) -> String {
         match self {
             LibraryValue::ClearedStream => "a cleared stream".into(),
-            LibraryValue::ClosedRecordRef => "a closed RecordRef".into(),
+            LibraryValue::ClosedRecordRef(_) => "a closed RecordRef".into(),
             LibraryValue::EmptiedRef(e) => match e {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
-                crate::value::EmptiedRef::ZeroOpenedRecordRef => "a RecordRef after Open(0)".into(),
+                crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
+                    "a RecordRef after Open(0)".into()
+                }
                 crate::value::EmptiedRef::ClearedOpenRecordRef => "a cleared RecordRef".into(),
                 crate::value::EmptiedRef::OtherRecordRef => {
                     "a RecordRef emptied by Clear or Open(0) and not opened again".into()
