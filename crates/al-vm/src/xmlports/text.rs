@@ -338,13 +338,15 @@ impl Session {
                 break;
             }
         }
+        // A Quit in the first element ends the export as in a port of one table element.
         if let [first, ..] = &ends[..]
             && tables.len() > 1
+            && first.0 != RowsRead::Quit
         {
-            // Pinned for the pair a LinkTable ties together when neither has a record: the text is the table separator alone
+            // Pinned for the pair a LinkTable ties together when neither writes a record: the text is the table separator alone
             // (corpus:"LT R6924e Link Text Tests"/VT_Export_NoHeader, corpus:"LT R6924e Link Text Tests"/FT_Export_NoHeader), with
             // separators of two texts.
-            let no_header = ends.iter().all(|e| e.0 == RowsRead::NoRecord)
+            let no_header = ends.iter().all(|(_, wrote)| !wrote)
                 && linked_pair(schema, &[tables[0].node, tables[1].node])
                 && out.text() == table_separator(inst, xp)?;
             if !no_header && (first.0 == RowsRead::Broken || ends.iter().any(|(_, wrote)| !wrote)) {
