@@ -1583,17 +1583,8 @@ impl CorpusRuntime {
             let thread_baseline = |snapshot: Option<&super::install_snapshot::InstallSnapshot>| {
                 let reset_started = std::time::Instant::now();
                 let own = baseline_engine.as_ref().and_then(|e| {
-                    snapshot.and_then(|s| s.thread_copy(e, first_origin)).or_else(|| {
-                        crate::baseline::run_traced(
-                            e,
-                            lowered,
-                            false,
-                            opts.company_data.as_ref(),
-                            &opts.perturb,
-                            install_clock,
-                        )
-                        .map(|b| b.baseline)
-                    })
+                    let run_again = || crate::baseline::run_again(e, lowered, opts, install_clock);
+                    snapshot.and_then(|s| s.thread_copy(e, first_origin)).or_else(run_again)
                 });
                 let took = reset_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
                 reset_ns.fetch_max(took, std::sync::atomic::Ordering::Relaxed);

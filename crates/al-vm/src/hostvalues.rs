@@ -26,6 +26,16 @@ const MS_PER_DAY: i64 = 86_400_000;
 /// start of the corpus runs on Business Central (08:03).
 pub const INSTALL_LEAD_MS: i64 = 60 * 60_000;
 
+/// The event statistics of a new session, its login time starting at the instant of `host`'s clock.
+pub(crate) fn new_event_stats(host: &al_host::Host) -> std::rc::Rc<crate::platform::EventStats> {
+    let stats = std::rc::Rc::new(crate::platform::EventStats::default());
+    stats.login.set(LoginTime {
+        start: host.clock.now_utc_millis(),
+        ..Default::default()
+    });
+    stats
+}
+
 /// When a session logged in, its one owner ([`Session::set_login_offset`]): the Session, Active Session and Server Instance
 /// rows show it (`platform/identity.rs`).
 #[derive(Default, Clone, Copy)]

@@ -263,6 +263,17 @@ pub fn run_traced(
     run_traced_halting(engine, lowered, trace, company, perturb, clock, None)
 }
 
+/// The install code of a run run again, for a thread that has no snapshot of the first run's baseline to copy.
+pub(crate) fn run_again(
+    engine: &Arc<Engine>,
+    lowered: &Lowered,
+    opts: &crate::runtime::RunOptions,
+    clock: crate::host::RunClock,
+) -> Option<al_vm::Baseline> {
+    let company = opts.company_data.as_ref();
+    run_traced(engine, lowered, false, company, &opts.perturb, clock).map(|b| b.baseline)
+}
+
 /// [`run_traced`] that stops its install code once `halt` is set: the run stopped at its hard memory limit (ADR-066
 /// amendment 10, decision 6).
 pub fn run_traced_halting(
