@@ -6,7 +6,6 @@ at-sign-alone-database-blank
 autorollback-commit-error-code
 autorollback-end-drops-deferred-duplicate
 background-task-query-cache
-base-convert-line-breaks-temporary-table-blob
 bg-task-insert-queue
 bg-task-readisolation-lock
 bg-task-worker-filter-group-one
@@ -89,14 +88,11 @@ guarded-run-consistent-preview-posting
 guarded-run-consistent-preview-purchase
 guarded-run-consistent-two-key
 gzip-decompress-shapes
-http-contains-empty-name
-http-stream-write-keeps-removed-content-type
 hub-disabled-login-once
 hub-login-later-runners
 install-company-triggers-all-apps
 install-platform-tables-as-session
 isolation-level-format-xml-names
-json-readfrom-raw-control
 keyword-field-names
 keyword-member-names
 keyword-property-members

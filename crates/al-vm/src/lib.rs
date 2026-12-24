@@ -138,6 +138,7 @@ mod install_left;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
+pub mod setup_ask_left;
 pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
@@ -2632,7 +2633,7 @@ impl Session {
                     self.record_ref_into_record_param(&h, *table)?
                 }
                 // An array passed by value is a copy (`array_by_value`).
-                (Value::Array(a), false) => self.array_by_value(&a),
+                (Value::Array(a), false) => self.array_by_value(&a, &r.locals[i].ty),
                 // A Notification passed by value is the caller's own notification: the callee's SetData and Message reach the caller
                 // (corpus:"LT NBV Tests"/ByValue_CalleeSetsDataAndMessage, ByValue_CalleeSetsData_CallerHadData,
                 // ByValue_CalleeReads; an event argument: Event_ByValueArgument_SubscriberChanges). An assignment copies
@@ -2682,6 +2683,7 @@ impl Session {
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
                 (a, _) => ops::convert_plain(a, &r.locals[i].ty)?,
             };
+            self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
             locals[i] = self.bind_blobs(argument, bound)?;
         }
         self.return_vec(args);
@@ -2761,12 +2763,12 @@ impl Session {
         }
         // A refusal is noted with tracing off too: it ends the test, and `run.rs` reads where (al-runner issue 5961).
         if matches!(outcome, Err(Signal::Unsupported(_)))
-            || self.fault_trace && matches!(outcome, Err(Signal::Error(_)))
+            || self.fault_trace && outcome.as_ref().is_err_and(|e| e.raised().is_some())
         {
             self.note_fault();
         }
         // An error that leaves the routine takes the routine's frame into its call stack.
-        if let (Err(Signal::Error(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
+        if let (Err(Signal::Error(e) | Signal::Uncatchable(e)), Some(&top)) = (&mut outcome, self.call_stack.last()) {
             if e.call_stack.is_empty() {
                 self.raised_before = self.error_raised_in.replace(object);
             }
@@ -2819,6 +2821,7 @@ impl Session {
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };
+        let value = Self::returned_record(&r.ret, value);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
         frame.locals.truncate(r.params);

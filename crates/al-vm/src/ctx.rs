@@ -177,9 +177,8 @@ impl al_builtins::native::Ctx for Session {
     fn supported_major(&self) -> bool {
         Session::supported_major(self)
     }
-    fn http_probe_1424_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
+    fn http_handler_response_measured(&self) -> bool {
+        al_version::http_handler_response_measured(self.engine.target.as_ref())
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
@@ -426,6 +425,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.test_local_blob_fields.holds(b)
+    }
+    fn is_temporary_table(&self, table: u32) -> bool {
+        self.engine.object_facts[table as usize].table_type == Some(ir::TableType::Temporary)
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.engine.target.as_ref();

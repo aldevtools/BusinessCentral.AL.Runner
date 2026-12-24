@@ -163,6 +163,20 @@ impl crate::Session {
     /// read after a rollback or deferred error (al-testrun `suite_rows.rs`). Every field is named: a new one does not
     /// compile here until it is decided.
     pub fn open_tx_line_but_reads(&self) -> String {
+        self.open_tx_line(self.tx.open.moment)
+    }
+
+    /// [`Session::open_tx_line_but_reads`], also without whether a read ran since the transaction's moment began.
+    pub(crate) fn open_tx_line_but_any_read(&self) -> String {
+        self.open_tx_line(
+            self.tx
+                .open
+                .moment
+                .map(crate::reports::transaction_world::Moment::but_read),
+        )
+    }
+
+    fn open_tx_line(&self, moment: Option<crate::reports::transaction_world::Moment>) -> String {
         let crate::state::OpenTx {
             rows_touched,
             tables_inserted,
@@ -188,7 +202,7 @@ impl crate::Session {
                     locking_read_tx_unpinned,
                     recordref_locks,
                 },
-            moment,
+            moment: _,
             runner_tx,
             // Set by a database read only, as the count of reads is.
             read_started: _,
