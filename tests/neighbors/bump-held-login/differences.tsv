@@ -1,0 +1,12 @@
+# key	entry
+NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1
+NB B Disabled::Disabled_UnchangedLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA
+NB B Disabled::Disabled_SingleTheSetupAsksChanged	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit
+NB D Modifies::Modifies_TheLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA
+NB E Codeunit After Modify::Changed_LoginWouldAddARow	ASSUMED hub-disabled-login-once
+NB E Codeunit After Modify::Changed_LoginWouldLeaveTheRows	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows
+NB E Codeunit After Modify::Changed_ATestThatReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused
+NB F Disabled After Modify::DisabledChanged_LoginWouldAddARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA
+NB G Deletes::Deletes_AllLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA
+NB H Codeunit After Delete::Deleted_CodeunitIsolation	ASSUMED hub-disabled-login-once
+NB I Disabled After Delete::Deleted_DisabledIsolation	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete
