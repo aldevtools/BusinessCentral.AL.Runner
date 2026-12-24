@@ -794,6 +794,19 @@ Measured so far: corpus pull request 1371, `corpus:"RX Tenant Layout Body Tests"
 | A save with no dataset row: to a file; two data items with a parent row and no child row; a report extension; report triggers of a `DefaultLayout = Word` report and of an RDLC report; Word of a `DefaultLayout = Word` report; Excel of an RDLC report; behind a stored layout selection row of the report (Report Layout Selection or Tenant Report Layout Selection, of any company). | REFUSED for a Word layout report; an RDLC report writes its placeholder as with rows | `corpus:"RX Layout Selection Tests"` NoRowFacts on reports with those declarations, with the trigger log. |
 | `TestPage` `Value()` of a MultiLine or RichContent control over rendered content (the `Email Editor` page's BodyField). Measured on corpus pull request 1362, `HtRenderedTextTests.al`:646-708: the text comes back unchanged except from a plain control with a long text with line breaks; a hidden MultiLine control raises `TestFieldNotFound`. | REFUSED (measured, not built yet; `pages/rendered_field.rs`) | None; build from the measured cells. |
 
+## Base64Convert.ToBase64(InStream, true) (al-runner 10596)
+
+BC 28 and 29 only: the System Application of BC 27 converts in .NET. Pinned: corpus:"STR B64 Blob Holders", corpus:"STR B64 Blob Stream History",
+corpus:"B64 LineBreaks InStream". Code: `crates/al-builtins/src/stream_line_breaks.rs`.
+
+| What is not measured | Today | Probe wanted |
+|---|---|---|
+| The stream moved before the call by something other than `ReadText` or `Read` of a Text with a length: a `ReadText` that stops at a line feed, a `Read` of a Byte, `ResetPosition` | REFUSED | One call per move with bytes left: the length and line breaks of the result |
+| An InStream opened with TextEncoding UTF16 or Windows, and a UTF-8 InStream read before the call | REFUSED | The 100 byte Blob of corpus:"STR B64 Blob Stream History"/ToBase64_Utf8InStream_LineBreaks per encoding, unread and after `ReadText(T, 10)` |
+| The record cleared, or the Blob opened for writing or written, after the InStream was made; an InStream on an `HttpContent` | REFUSED | One call per state |
+| The stream after the call: `Position`, a read, `ResetPosition`, a use by another method (the image size after `ToBase64` in al-runner 10596). `EOS` and a second call are pinned, `Length` through that second call | REFUSED | `Position` and `ReadText` after a call on an unread, a partly read and a fully read stream |
+| The OutStream form: a source read or converted before the call, the source used again after it; a target Blob in a temporary variable of a normal table or in an inserted record | REFUSED | corpus:"STR B64 Blob Stream History"/ToBase64_OutStreamFormToTempBlob_LineBreaks with each source state and each target |
+
 ## Codeunits with TableNo: the implicit Rec only in OnRun (al-runner 7962, 7974, 7803; 2026-11-13)
 
 Compile results come from corpus must-not-compile 3140 to 3163 (corpus PR 1386, merged, not pinned yet). The rows below are not in it.
