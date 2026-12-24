@@ -1123,9 +1123,10 @@ codeunit 50782 "Sequence Reader"
     );
 }
 
-// The two refusals a failed session keeps, each one step away from a served shape. The stopped transaction's error is
-// measured from a guarded Codeunit.Run only (cells N01 to N03 and N05), also when an earlier one was trapped; a media is
-// measured in a Media field only (cells Q01, Q02), so a MediaSet import and a committed import stay refused.
+// The refusals a failed session keeps, each one step away from a served shape. The stopped transaction's error is
+// measured from a guarded Codeunit.Run only (cells N01 to N03 and N05), also when an earlier one was trapped. A Media and
+// a MediaSet import are measured as the session left them (BgSessionMedia.al, corpus PR 2734, cell PSNE here), so a set
+// changed otherwise and a committed import stay refused.
 const FAILED_SESSION_STOPS_AND_MEDIA: &str = r#"
 table 50770 "Pics Row"
 {
@@ -1181,16 +1182,18 @@ codeunit 50780 "Failed Refusals"
 "#;
 
 #[test]
-fn a_failed_session_keeps_the_refusal_for_an_unmeasured_stop_and_for_a_set_or_committed_media() {
+fn a_failed_session_serves_a_set_import_and_refuses_an_unmeasured_stop_changed_set_or_committed_media() {
     let target = al_version::Target::for_bc(al_version::BcVersion::new(29, 0));
     let o = results_on(FAILED_SESSION_STOPS_AND_MEDIA, TestIsolation::Disabled, Some(&target));
     for name in [
         "ImportStopAfterTrappedStop",
         "MediaSetImportRemoved",
-        "MediaSetImport",
         "CommittedMediaImport",
     ] {
         let t = o.iter().find(|(_, t, _, _)| t == name).unwrap();
         assert!(not_run(&t.2, "an error in the new session"), "{name}: {o:?}");
     }
+    let set = o.iter().find(|(_, t, _, _)| t == "MediaSetImport").unwrap();
+    assert_eq!(set.2, Outcome::Pass, "{o:?}");
+    assert!(set.3.contains(&"failed-session-rolls-back"), "{o:?}");
 }

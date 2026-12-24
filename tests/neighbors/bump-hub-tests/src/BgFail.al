@@ -1,6 +1,6 @@
 // Failed sessions of StartSession under Disabled test isolation, cells N01, K05, K05c, Q01 and Q02 of the corpus matrix
 // BgSessionMatrix.al (corpus pull request 2471).
-// SETREM and STOP keep main's refusal: no cell of the matrix imports into a MediaSet or ends a session with an XmlPort stop.
+// SETREM and STOP keep main's refusal: no cell removes a MediaSet item or ends a session with an XmlPort stop.
 table 50100 "BHT Row"
 {
     fields
