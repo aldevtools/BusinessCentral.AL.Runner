@@ -142,6 +142,11 @@ impl Session {
                     | PageOp::TestPageClose
             ));
         }
+        // The new line of a view without rows: BC inserts what the test types there when the line is left, without OnModifyRecord
+        // (`h1_db_m0_*`), which is not built.
+        if method == PageOp::TestFieldSetValue && st.borrow().draft {
+            return Ok(false);
+        }
         if method == PageOp::TestPageNew && st.borrow().cursor != Cursor::Row {
             return flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed");
         }
@@ -408,11 +413,7 @@ impl Session {
         let doubt = {
             let s = st.borrow();
             let mut left = s.after_goto.clone();
-            if !(left.active() || s.marked_action.view)
-                || s.host.is_some()
-                || s.draft
-                || s.cursor != Cursor::Row
-            {
+            if !(left.active() || s.marked_action.view) || s.host.is_some() || s.draft || s.cursor != Cursor::Row {
                 return Ok(());
             }
             left.take().is_some_and(|l| l.doubt())
@@ -440,8 +441,17 @@ impl Session {
     /// First on the first row of the view, and Previous there: the test client stays on the row, so nothing is saved or read
     /// (`h1_db_m3_first_first`, `h1_db_m3_first_prev`). `None` for every other call: the list moves over the rows it holds as any list.
     pub(super) fn marked_view_stays(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        // First on the untouched new line of a view without rows answers No (`h3_ClearAfter_s5` `>first:0`).
+        let on_empty_view = st.borrow().draft && !st.borrow().draft_from_new && st.borrow().window.is_empty();
+        if Self::shows_marked_view(st) && on_empty_view && how == PageMethod::First {
+            return Ok(Some(false));
+        }
         let first_known = st.borrow().window.from_start;
-        if !Self::shows_marked_view(st) || !first_known || !matches!(how, PageMethod::First | PageMethod::Previous) || !Self::on_view_row(st) {
+        if !Self::shows_marked_view(st)
+            || !first_known
+            || !matches!(how, PageMethod::First | PageMethod::Previous)
+            || !Self::on_view_row(st)
+        {
             return Ok(None);
         }
         let key = self.row_key(&self.page_rec(st))?;
@@ -471,7 +481,9 @@ impl Session {
         let over_new_line = matches!((how, answer), (PageMethod::Last, true) | (PageMethod::GoToKey, false))
             || how == PageMethod::Next && st.borrow().draft;
         if Self::shows_marked_view(st) && over_new_line && self.new_line_below_rows(st)? {
-            if !st.borrow().window.from_start {
+            // `h4_n60_last_last` `agr20..1`. Next onto the new line loads them too, after the client got the line's page variables
+            // (`h4_n60_last_next` `o=0/0/No`), which is not built.
+            if how == PageMethod::Last && !st.borrow().window.from_start {
                 self.load_marked_rows(st, Side::Above, LoadRows::ToEnd, None)?;
             }
             st.borrow_mut().marked_action.read_last = None;
@@ -553,7 +565,11 @@ impl Session {
         st.borrow_mut().window[edge] = again;
         match side {
             Side::Below => {
-                self.load_past_last_held(st, rows)?;
+                // A load without a new row leaves the server behind the last row: the next call reads the row shown again
+                // (`B_cnt60_first_enum` `r3=61/Yes agr61 qc:LookupOK`).
+                if self.load_past_last_held(st, rows)? == 0 {
+                    st.borrow_mut().marked_action.read_last = None;
+                }
             }
             Side::Above => {
                 let stored = st.borrow().window[edge].stored.clone();

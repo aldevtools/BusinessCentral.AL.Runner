@@ -2101,7 +2101,7 @@ impl Session {
                 ));
             }
         }
-        if self.marked_view_go_to_shown(st, &key)? {
+        if self.marked_view_go_to_shown(st, key)? {
             return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
