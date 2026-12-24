@@ -1540,6 +1540,11 @@ impl PageState {
             && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
     }
 
+    /// The page is the static `Page.Run(Id, Rec)` that no `TestPage.Trap` caught: a PageHandler answers it.
+    pub(crate) fn handled_static_run_with_record(&self) -> bool {
+        !self.caught_by_trap && !self.modal && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record())
+    }
+
     /// Whether this page was opened on one of the routes the page-event and page-procedure probes measure (corpus PRs
     /// 1798 and 1799) and is still as it opened: the test's own OpenView or OpenEdit; the static `Page.Run(Id, Rec)` caught
     /// by `TestPage.Trap` (`PageRunCall::StaticWithRecord`) or answered by a PageHandler; the static
@@ -1561,7 +1566,7 @@ impl PageState {
         } else if self.caught_by_trap && self.trapped_run == Some(super::page_run_close::PageRunCall::StaticWithRecord)
         {
             Some(CellRoute::TrappedStaticRun)
-        } else if !self.caught_by_trap && self.page_run.as_ref().is_some_and(|r| r.is_static_with_record()) {
+        } else if self.handled_static_run_with_record() {
             Some(CellRoute::PageHandlerStaticRun)
         } else if self.static_run_modal_with_record() {
             Some(CellRoute::StaticRunModal)
