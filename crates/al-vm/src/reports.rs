@@ -488,7 +488,7 @@ impl Session {
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                self.request_ext_triggers_call(schema.object, window && !quit)?;
+                self.request_ext_triggers_call(schema.object, window && !quit && id == ids::REPORT_RUN_1)?;
                 let result = if quit {
                     Ok(())
                 } else {
@@ -1563,7 +1563,7 @@ impl Session {
             let opens = record_ref.is_some();
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::SaveAs, record_ref)?;
             if opens {
-                self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs)?;
+                self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs, &[])?;
             }
         } else if let Some(xml) = &execute_parameters {
             // An Execute skips a field name no control has (WdReportExecuteParams.al:69-77 WD_ReportExecute_UnknownField).
@@ -1574,7 +1574,7 @@ impl Session {
             // neither (corpus:"LT Y12 Execute OnInit"/Y12_Execute_EmptyParameters_OnInitValues): `execute_parameters` holds no empty string. A page without OnInit runs its
             // OnOpenPage too, also for the parameters of another report (corpus:"LT Y14 Rep Tests"/Run_Swap_HandlerB
             // `B-rp-open`, `A-rp-open`, corpus master).
-            self.request_page_open_close_unshown(inst, schema, ParamsCall::Execute)?;
+            self.request_page_open_close_unshown(inst, schema, ParamsCall::Execute, &run.exts)?;
             crate::report_no_layout_file::execute_check(self, schema)?;
         }
         // The request page opens once the items' views are in force; what the handler filters is

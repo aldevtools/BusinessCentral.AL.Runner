@@ -2,8 +2,8 @@
 //! one shape with OnOpenPage and OnClosePage on the base's and the extensions' request pages that the corpus pins for two
 //! independent apps (`pinned_request_page`, al-runner issue 7358; its order reaches the linked page through
 //! `DrivenCtx::request_page_order`, and it marks the report `ir::Report::request_page_ok_only` for the VM's call gate, al-vm
-//! `pages/request_ok_only.rs`), and the triggers of extensions of the report's own app (`ext_request_triggers::admitted`).
-//! Every other shape with triggers on the extensions' request pages stays refused.
+//! `pages/request_ok_only.rs`), and the triggers of the other run-changing extensions, which run as ordinary code on each
+//! extension's instance (`unmeasured_trigger_step` refuses the steps no corpus case measures, al-runner issue 10580).
 //!
 //! A field of such an extension bound to its own variable reaches the run (corpus:"LT WD Report Ext Request Page"/WD_ReportExt_RequestPageFieldsReachTheRun
 //! WD_ReportExt_RequestPageFieldsReachTheRun, al-runner issue 6302), as does one bound to a field of a data item or of its own
@@ -13,7 +13,7 @@
 //! field bound to anything else. SaveValues: the SaveAsXml and Cancel closes are pinned (al-language-onprem/reports/
 //! corpus:"LT Y60 OP Ext SaveAsXml"); the VM refuses the other closes (`refuse_ext_save_values_close`).
 //!
-//! Entry points: `pinned_request_page`, `reasons`.
+//! Entry points: `pinned_request_page`, `reasons`, `request_page_triggers_run`, `request_trigger_assumes`.
 
 use crate::workspace::{ObjKind, Resolution, Workspace};
 use al_ir as ir;
@@ -45,10 +45,7 @@ pub(crate) fn pinned_request_page(
     changing: &[usize],
 ) -> Option<Vec<usize>> {
     let base_anchor = base_anchor(ws, oi)?;
-    let (mut a, mut b) = (request_exts.to_vec(), changing.to_vec());
-    a.sort_unstable();
-    b.sort_unstable();
-    if a != b || a.len() < 2 {
+    if !same_extensions(request_exts, changing) || request_exts.len() < 2 {
         return None;
     }
     let order = super::ext_order::report_extension_order(ws, oi, changing).ok()?;
@@ -241,8 +238,9 @@ pub(super) fn save_values(section: Option<&ast::Section>) -> bool {
 }
 
 /// Why the test client cannot drive the request page of `base` (its `request` layout and `request_section`) for each
-/// extension of `exts` that is one of the run-changing extensions `changing`. `pinned`: `pinned_request_page` or
-/// `ext_request_triggers::admitted` admitted it, and the triggers on the extensions' request pages are no reason.
+/// extension of `exts` that is one of the run-changing extensions `changing`. `pinned`: `pinned_request_page` admitted it, and
+/// the triggers on the extensions' request pages are no reason. Otherwise the triggers are served as ordinary code and only
+/// `unmeasured_trigger_step` refuses (al-runner issue 10580).
 pub(crate) fn reasons(
     ws: &Workspace,
     (request, request_section): (&crate::pages::Layout, Option<&ast::Section>),
@@ -260,18 +258,11 @@ pub(crate) fn reasons(
             .map(|n| n.to_lowercase())
             .collect();
         let foreign = foreign_request_control(request, *e, &own, base, items);
-        fn has_trigger(s: &ast::Section) -> bool {
-            s.triggers().next().is_some() || s.sections().any(|c| has_trigger(&c))
-        }
-        let triggers = !pinned
-            && ext
-                .sections()
-                .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
-                .any(|s| has_trigger(&s));
+        let triggers = !pinned && request_page_triggers(ext);
         let why = match (save_values, foreign, triggers) {
             (true, Some(_), _) | (true, None, true) => Some("a request page with SaveValues".to_string()),
             (false, Some(c), _) => Some(format!("field {} not bound to a variable of the extension", c.name)),
-            (false, None, true) => Some("a trigger on the extension's request page".to_string()),
+            (false, None, true) => unmeasured_trigger_step(request_section, exts, changing, ext),
             (_, None, false) => None,
         };
         if let Some(why) = why {
@@ -281,6 +272,156 @@ pub(crate) fn reasons(
             ));
         }
     }
+    out
+}
+
+/// The request page extensions `request_exts` are the run-changing extensions `changing`.
+fn same_extensions(request_exts: &[usize], changing: &[usize]) -> bool {
+    let sorted = |v: &[usize]| {
+        let mut v = v.to_vec();
+        v.sort_unstable();
+        v
+    };
+    sorted(request_exts) == sorted(changing)
+}
+
+/// The order the request page extensions of report `oi` apply in when some of them are of another app than the others and an
+/// extension declares a trigger on its request page: the run order of the extensions (`ext_order::report_extension_order`;
+/// dependency order pinned by corpus:"LT Y64 Xapp Run Order"/Y64_XappReportExtensions_RequestPageOk
+/// (Y64XappRunOrder.al:130-146: `A-base:rp open;A-ext:rp open;B-ext:rp open;C-ext:rp open;M-ext:rp open`, queryclose and
+/// close in the same order), the order of apps no path orders by `report_extension_order` itself). `None`: one app
+/// (`page_extensions` keeps its order), no trigger, or an order the corpus does not pin (the report refuses its run).
+pub(crate) fn cross_app_request_order(
+    ws: &Workspace,
+    oi: usize,
+    request_exts: &[usize],
+    changing: &[usize],
+) -> Option<Vec<usize>> {
+    let one_app = request_exts
+        .windows(2)
+        .all(|w| ws.objects[w[0]].app == ws.objects[w[1]].app);
+    if !same_extensions(request_exts, changing)
+        || one_app
+        || !request_exts.iter().any(|&e| request_page_triggers(&ws.object_ast(e)))
+    {
+        return None;
+    }
+    super::ext_order::report_extension_order(ws, oi, changing)
+        .ok()
+        .map(|o| o.exts)
+}
+
+/// Whether a run-changing extension of report `oi` that `pinned_request_page` does not take declares a trigger on its request
+/// page: its triggers then run on the extension's own instance (`ir::Report::request_page_ext_triggers`).
+pub(crate) fn request_page_triggers_run(exts: &[(usize, ast::Object)], changing: &[usize], pinned: bool) -> bool {
+    !pinned
+        && exts
+            .iter()
+            .any(|(e, ext)| changing.contains(e) && request_page_triggers(ext))
+}
+
+/// The assumptions the triggers on the request pages of `exts` rest on, marked when the page opens: the order of the
+/// extensions (`ext_order::order_assumption`) and, when they are of another app than the report, the base (corpus PR 1960
+/// cell 19, `RpextRequestPageSteps`).
+pub(crate) fn request_trigger_assumes(
+    ws: &Workspace,
+    oi: usize,
+    exts: &[(usize, ast::Object)],
+) -> Vec<al_builtins::assumptions::Assumption> {
+    use al_builtins::assumptions::Assumption;
+    let other_app = exts.iter().any(|(e, _)| ws.objects[*e].app != ws.objects[oi].app);
+    Vec::from_iter(
+        super::ext_order::order_assumption(ws, exts)
+            .into_iter()
+            .chain(other_app.then_some(Assumption::RpextRequestPageSteps)),
+    )
+}
+
+/// Whether the extension `ext` declares a trigger in a `requestpage` section.
+fn request_page_triggers(ext: &ast::Object) -> bool {
+    fn has_trigger(s: &ast::Section) -> bool {
+        s.triggers().next().is_some() || s.sections().any(|c| has_trigger(&c))
+    }
+    ext.sections()
+        .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
+        .any(|s| has_trigger(&s))
+}
+
+/// The request page triggers of run-changing extensions are ordinary code on the extension's run instance; no body is read.
+/// What is decided here are the boundary steps, each served by its pin or refused (al-runner issue 10580). Served: the
+/// extension triggers run on the extension's instance, base OnOpenPage first, then the extensions' by object id
+/// (corpus:"LT OR RpExt Own Record"/Run_ExtRequestPageTriggers_OK_OrderAndGlobals; one extension: corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals);
+/// OnOpenPage, OnClosePage and OnQueryClosePage of the page, OnBeforeValidate and OnAfterValidate of a `modify` of a field of
+/// the report's request page, OnValidate of a field the extension adds. The first step that is not measured, as the reason
+/// the page is refused, else `None`:
+/// - the report declares no request page, or an extension of the request page does not change the run (state before the run
+///   is measured only for run-changing extensions);
+/// - the report's page and an extension both declare OnQueryClosePage (their answers combined: not measured);
+/// - any other trigger kind on the extension's request page (OnInit, OnAfterGetCurrRecord, OnLookup, OnAssistEdit,
+///   OnDrillDown, OnAction, ...: not measured).
+fn unmeasured_trigger_step(
+    rp: Option<&ast::Section>,
+    exts: &[(usize, ast::Object)],
+    changing: &[usize],
+    ext: &ast::Object,
+) -> Option<String> {
+    let Some(rp) = rp else {
+        return Some("the report declares no request page".to_string());
+    };
+    if !exts.iter().all(|(e, _)| changing.contains(e)) {
+        return Some("an extension of the request page does not change the run".to_string());
+    }
+    let query_close = |s: &ast::Section| {
+        s.triggers()
+            .any(|t| t.is_trigger() && t.name().eq_ignore_ascii_case("OnQueryClosePage"))
+    };
+    let base_fields = base_field_names(rp);
+    for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
+        if query_close(&page) && query_close(rp) {
+            return Some("OnQueryClosePage on the report's and the extension's request page".to_string());
+        }
+        if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
+            return Some(format!("trigger {t} on the extension's request page"));
+        }
+    }
+    None
+}
+
+/// The first trigger below section `s` (named `kind`) whose kind the corpus does not measure on a request page extension
+/// (`unmeasured_trigger_step`), as `Name of section`.
+fn unmeasured_kind(s: &ast::Section, kind: &str, base_fields: &HashSet<String>) -> Option<String> {
+    let measured: &[&str] = match kind {
+        "requestpage" => &["onopenpage", "onclosepage", "onqueryclosepage"],
+        "modify" => &["onbeforevalidate", "onaftervalidate"],
+        "field" => &["onvalidate"],
+        _ => &[],
+    };
+    // A `modify` of anything but a field of the report's request page has no measured trigger.
+    let measured = match s.args().first() {
+        Some(target) if kind == "modify" && !base_fields.contains(&target.to_lowercase()) => &[][..],
+        _ => measured,
+    };
+    for t in s.triggers().filter(|r| r.is_trigger()) {
+        if !measured.contains(&t.name().to_lowercase().as_str()) {
+            return Some(format!("{} of {kind}", t.name()));
+        }
+    }
+    s.sections()
+        .find_map(|c| unmeasured_kind(&c, &c.name().to_lowercase(), base_fields))
+}
+
+/// The names (lower case) of the field controls of the report's request page `rp`.
+fn base_field_names(rp: &ast::Section) -> HashSet<String> {
+    fn walk(s: &ast::Section, out: &mut HashSet<String>) {
+        if s.name().eq_ignore_ascii_case("field") {
+            if let Some(n) = s.args().first() {
+                out.insert(n.to_lowercase());
+            }
+        }
+        s.sections().for_each(|c| walk(&c, out));
+    }
+    let mut out = HashSet::new();
+    rp.sections().for_each(|s| walk(&s, &mut out));
     out
 }
 

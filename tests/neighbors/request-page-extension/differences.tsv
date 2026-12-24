@@ -1,0 +1,10 @@
+# key	entry
+N10580 Neighbors::CrossApp_VariableRunModal_ExtProcedureFirst	ASSUMED rpext-request-page-steps (corpus PR 1960 cell 19 RunModal_CrossAppBase_ExtProcedureBeforeRun_ReachesTriggers, the measured shape itself); the order of the page's close triggers: corpus:"LT OR RpExt Own Record"/RunModal_ExtProcedureBeforeRun_ReachesTriggers
+N10580 Neighbors::CrossApp_StaticRunModal	ASSUMED rpext-request-page-steps the static RunModal is pinned for a base in the extension's app (corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals), the boundary "base in another app" is cell 19
+N10580 Neighbors::CrossApp_RunRequestPage	ASSUMED rpext-request-page-steps the static RunRequestPage is pinned for a base in the extension's app (corpus:"W3 RpExt Probe"/RunRequestPage_ParametersText_ListsExtensionControls), the boundary is cell 19
+N10580 Neighbors::CrossApp_Execute_NoPage	ASSUMED rpext-request-page-steps Execute without a page is pinned for a base in the extension's app (corpus:"LT OR RpExt Own Record"/Execute_NoPage_RequestPageTriggersStillRun), the boundary is cell 19
+N10580 Neighbors::Partner_SubscriberSetsExtensionVariable_TestRequestPage	ASSUMED ext-request-trigger-order,rpext-request-page-steps (OnBeforeValidate of the extension's modify); the report variable passed by var to a subscriber is not a measured step (probe cell 29 not in a corpus PR yet)
+N10580 Neighbors::SameApp_BodyWritesVariable_StaticRunModal	PINNED corpus:"LT Y64 LP Tests"/Y64_ReportExt_RequestPageAndExtensionLocals (one extension, order of open and close)
+N10580 Neighbors::SameApp_VariableRunModal_ExtProcedureFirst	PINNED corpus:"LT OR RpExt Own Record"/RunModal_ExtProcedureBeforeRun_ReachesTriggers
+N10580 Neighbors::SameApp_Execute_NoPage	PINNED corpus:"LT OR RpExt Own Record"/Execute_NoPage_RequestPageTriggersStillRun
+N10580 Neighbors::TwoExtensionApps_StaticRunModal_IdsRiseAlongThePath	ASSUMED rpext-request-page-steps (the order of the apps' extensions is pinned: corpus:"LT Y64 Xapp Run Order"/Y64_XappReportExtensions_RequestPageOk, Y64XappRunOrder.al:130-146)

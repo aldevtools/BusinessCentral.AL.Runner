@@ -782,9 +782,9 @@ pub struct Report {
     /// everything else on it (al-vm `pages/request_ok_only.rs`).
     #[serde(default)]
     pub request_page_ok_only: bool,
-    /// The request page has triggers on the request pages of run-changing reportextensions that al-sema
-    /// `lower/ext_request_triggers.rs` admits: the VM refuses it after a call that gave an extension state and on an error
-    /// raised while it is open (al-vm `pages/request_ext_triggers.rs`).
+    /// A run-changing reportextension of this request page (not the independent pair above) declares triggers on its request
+    /// page, which run as ordinary code (al-sema `lower/ext_request_page.rs`): the VM refuses Run and RunRequestPage on a
+    /// report variable and an error raised while it is open (al-vm `pages/request_ext_triggers.rs`).
     #[serde(default)]
     pub request_page_ext_triggers: bool,
     /// The tables (object indices) that the shared trace's `Add`, which those triggers call, writes when its `AlsoToTable` is true
@@ -792,7 +792,7 @@ pub struct Report {
     #[serde(default)]
     pub request_page_trace_tables: Vec<u32>,
     /// The unprobed assumptions the triggers of that request page rest on (their order across extensions: al-sema
-    /// `ext_request_triggers::order_assumption`); the VM marks them when the page opens.
+    /// `ext_order::order_assumption`; a base of another app than the extensions); the VM marks them when the page opens.
     #[serde(default)]
     pub request_page_assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The source is, member for member, `ProcessingOnly = true;`, a `dataset` of one `dataitem` with nothing in it, and

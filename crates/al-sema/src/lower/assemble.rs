@@ -608,7 +608,10 @@ pub(crate) fn build_shared<'a>(
         let changing_here = changing.get(&oi).cloned().unwrap_or_default();
         let request_exts = page_extensions.get(&oi).cloned().unwrap_or_default();
         let pinned = super::ext_request_page::pinned_request_page(ws, oi, &request_exts, &changing_here);
-        if let Some(order) = &pinned {
+        let order = pinned
+            .clone()
+            .or_else(|| super::ext_request_page::cross_app_request_order(ws, oi, &request_exts, &changing_here));
+        if let Some(order) = &order {
             page_extensions.insert(oi, order.clone());
             request_page_order.insert(oi, order.clone());
         }
@@ -628,20 +631,16 @@ pub(crate) fn build_shared<'a>(
             &mut page_reasons[oi],
         );
         page_temporary[oi] = request_section.as_ref().is_some_and(source_table_temporary);
-        // Triggers on the run-changing extensions' request pages in a shape pinned for one app (`ext_request_triggers`).
-        let ext_triggers = super::ext_request_triggers::admitted(
-            ws,
-            (oi, &obj, request_section.as_ref()),
-            (&exts, &changing_here),
-            pinned.is_none(),
-        );
+        // Triggers on the run-changing extensions' request pages run as ordinary code (`ext_request_page`, issue 10580).
+        let ext_triggers = super::ext_request_page::request_page_triggers_run(&exts, &changing_here, pinned.is_some())
+            .then(|| super::ext_request_page::request_trigger_assumes(ws, oi, &exts));
         page_reasons[oi].extend(super::ext_request_page::reasons(
             ws,
             (&request, request_section.as_ref()),
             (&obj, &l.items),
             &exts,
             &changing_here,
-            pinned.is_some() || ext_triggers.is_some(),
+            pinned.is_some(),
         ));
         layouts[oi] = Some(request);
         let (order, extension_reasons) =

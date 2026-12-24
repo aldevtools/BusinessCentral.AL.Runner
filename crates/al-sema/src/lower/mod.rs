@@ -658,7 +658,6 @@ mod expr;
 mod ext_mirror;
 mod ext_order;
 mod ext_request_page;
-pub(crate) mod ext_request_triggers;
 mod extend;
 mod isolation_level;
 mod moved_stub;

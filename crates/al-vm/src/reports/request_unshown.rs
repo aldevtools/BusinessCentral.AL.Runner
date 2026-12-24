@@ -91,12 +91,15 @@ impl Session {
     /// The request page's OnOpenPage, then its OnClosePage, for the parameters of an Execute whose page's OnInit ran without
     /// the page (`report_body`). A SaveAs with parameters runs OnOpenPage too (corpus:"RPT ExecRef Tests":
     /// 556-617 `request page opened;pre opt=8;..`, static and variable SaveAs, BC 27, 28 and 29); its OnClosePage there is not
-    /// pinned and refused. Refused as well: the triggers a reportextension adds to the page (not pinned).
+    /// pinned and refused. An Execute runs the triggers of the page's run-changing reportextensions after the report's own
+    /// (corpus:"LT OR RpExt Own Record"/Execute_NoPage_RequestPageTriggersStillRun: base open, ext open, base close, ext close,
+    /// then OnPreReport; `run_exts`: the instances the run uses); a SaveAs refuses them (not pinned).
     pub(super) fn request_page_open_close_unshown(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         call: ParamsCall,
+        run_exts: &[(Inst, usize)],
     ) -> Result<(), Signal> {
         let engine = self.engine.clone();
         let Some(page) = engine.program.objects[schema.object].page.as_ref() else {
@@ -107,8 +110,9 @@ impl Session {
         } else {
             "an Execute"
         };
+        let ext_served = call == ParamsCall::Execute && self.request_ext_triggers(schema.object);
         for name in ["onopenpage", "onclosepage"] {
-            if page.ext_triggers.iter().any(|(n, _, _)| n == name) {
+            if !ext_served && page.ext_triggers.iter().any(|(n, _, _)| n == name) {
                 return unsupported(format!(
                     "the {name} trigger a reportextension adds to the request page of report \"{}\", for {what} with parameters (not pinned)",
                     schema.name()
@@ -121,8 +125,23 @@ impl Session {
                 schema.name()
             ));
         }
+        if ext_served {
+            self.request_ext_triggers_reached(schema.object);
+        }
+        let ext_run: Vec<(usize, Inst)> = run_exts.iter().map(|(i, e)| (*e, i.clone())).collect();
+        let exts = self.request_page_extension_instances(&page.extensions, &ext_run);
         for name in ["onopenpage", "onclosepage"] {
-            if let Some(r) = page.triggers.iter().find(|(n, _)| n == name).map(|(_, r)| *r) {
+            let own = page
+                .triggers
+                .iter()
+                .filter(|(n, _)| n == name)
+                .map(|(_, r)| (schema.object, *r, inst.clone()));
+            let extended = page
+                .ext_triggers
+                .iter()
+                .filter(|(n, _, _)| n == name)
+                .filter_map(|(_, e, r)| exts.iter().find(|(x, _)| x == e).map(|(_, i)| (*e, *r, i.clone())));
+            for (object, r, on) in own.chain(extended) {
                 let kind = match name {
                     "onopenpage" => crate::pages::TriggerKind::OpenPage,
                     _ => crate::pages::TriggerKind::Other,
@@ -136,7 +155,7 @@ impl Session {
                     frame,
                 };
                 self.pages.trigger_kinds.push(trigger);
-                let called = self.call(schema.object, r, inst.clone(), Vec::new());
+                let called = self.call(object, r, on, Vec::new());
                 self.pages.trigger_kinds.pop();
                 called?;
             }

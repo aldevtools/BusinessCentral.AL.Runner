@@ -1959,8 +1959,8 @@ pub(super) fn note_refusal(st: &St, idx: usize, text: String) -> Result<(), Sign
 impl Session {
     /// Whether the `modify` triggers `before` (OnBeforeValidate) and `after` (OnAfterValidate) of a control bound to a variable
     /// on the TestPage `st` are a shape nothing pins: OnBeforeValidate outside the request page
-    /// `ir::Report::request_page_ext_triggers` marks (its trigger order is assumption `ext-request-trigger-order`, marked when
-    /// the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
+    /// `ir::Report::request_page_ext_triggers` marks (a request page with run-changing extension triggers; their order is
+    /// assumption `ext-request-trigger-order`, marked when the page opens), and OnAfterValidate outside a request page (al-runner issue 6651; corpus branch
     /// al-runtime-rs-staging-y64 85d86e7b, reports/extensions/Y64LocalProcNames.al:445 `ext rp MyProc<-ext aftervalidate`
     /// after `base MyProc<-base validate`).
     fn unpinned_ext_validate(&self, st: &St, before: &[(usize, usize)], after: &[(usize, usize)]) -> bool {

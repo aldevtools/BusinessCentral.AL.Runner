@@ -305,6 +305,22 @@ impl Session {
         })
     }
 
+    /// The instance each reportextension `extensions` of a request page runs its triggers on: the one the run uses when the
+    /// extension changes the run (`run_ext`), else a fresh one.
+    pub(crate) fn request_page_extension_instances(
+        &mut self,
+        extensions: &[usize],
+        run_ext: &[(usize, Inst)],
+    ) -> Vec<(usize, Inst)> {
+        extensions
+            .iter()
+            .map(|&e| match run_ext.iter().find(|(re, _)| *re == e) {
+                Some((_, i)) => (e, i.clone()),
+                None => (e, self.instance(e)),
+            })
+            .collect()
+    }
+
     fn open_request_page(
         &mut self,
         inst: &Inst,
@@ -358,14 +374,7 @@ impl Session {
         // Each reportextension that extends the request page runs on an instance of its own: the
         // one the run uses when it is the extension that changes the run, so that what a handler
         // writes into the extension's variables is what its triggers read.
-        let mut exts = Vec::new();
-        for &e in &page.extensions {
-            let ext = match run_ext.iter().find(|(re, _)| *re == e) {
-                Some((_, i)) => i.clone(),
-                None => self.instance(e),
-            };
-            exts.push((e, ext));
-        }
+        let exts = self.request_page_extension_instances(&page.extensions, &run_ext);
         // A parameters string is loaded after the page's OnInit and before its OnOpenPage: OnInit sets a variable,
         // OnOpenPage and the handler read the seeded value (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads,
         // Seeded_OnInitSetsControl_HandlerReads: `OnInit int=5 opt=Alpha;OnOpenPage int=9 opt=Gamma;`).
