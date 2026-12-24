@@ -41,9 +41,14 @@ impl OpenView {
         self.marked.is_some() || group == 0
     }
 
+    /// Whether `rec` still has this view's filters.
+    fn filters_on(&self, rec: &al_builtins::value::RecordState) -> bool {
+        let filters: Vec<_> = rec.filters.iter().filter(|f| self.covers(f.group)).cloned().collect();
+        crate::records::same_filters(&filters, &self.filters)
+    }
+
     /// Whether `rec` still has this view.
     fn is_on(&self, rec: &al_builtins::value::RecordState) -> bool {
-        let filters: Vec<_> = rec.filters.iter().filter(|f| self.covers(f.group)).cloned().collect();
         rec.key == self.key
             && rec.adhoc == self.adhoc
             && rec.ascending == self.ascending
@@ -56,14 +61,18 @@ impl OpenView {
                         .zip(marks)
                         .all(|(a, b)| crate::pages::state::same_key(a, b))
             })
-            && crate::records::same_filters(&filters, &self.filters)
+            && self.filters_on(rec)
     }
 
-    /// Puts this view back on `rec`.
-    fn put_back(self, rec: &mut al_builtins::value::RecordState) {
+    /// Puts this view back on `rec`; whether the filters differed. Only then does it count as a filter write: marks,
+    /// MarkedOnly, key and direction do not move the counter.
+    fn put_back(self, rec: &mut al_builtins::value::RecordState) -> bool {
+        let filters_differed = !self.filters_on(rec);
+        if filters_differed {
+            rec.filter_generation.bump();
+        }
         rec.filters.retain(|f| !self.covers(f.group));
         rec.decimal_cut_filters.retain(|f| !self.covers(f.group));
-        rec.filter_generation.bump();
         rec.filters.extend(self.filters);
         rec.decimal_cut_filters.extend(self.decimal_cut);
         rec.key = self.key;
@@ -73,6 +82,7 @@ impl OpenView {
             rec.marks = marks;
             rec.marked_only = only;
         }
+        filters_differed
     }
 }
 
@@ -105,18 +115,21 @@ impl Session {
     }
 
     /// Runs the OnInit of the page or part `st`, and takes what it wrote to Rec's view off again where the open brings it.
-    pub(super) fn page_oninit(&mut self, st: &St) -> Result<Option<Value>, Signal> {
+    /// `true` when that replaced OnInit's filters with a handed record's, all groups: none of its filter writes is left, so
+    /// the open reads the handed filters as after an OnInit without one (corpus pull request 2568).
+    pub(super) fn page_oninit(&mut self, st: &St) -> Result<bool, Signal> {
         let before = Self::open_brings(st)
             .filter(|_| self.has_source(st))
             .map(|brings| (brings, OpenView::of(&self.page_rec(st).borrow(), brings)));
         let r = self.page_trigger(st, "oninit", vec![]);
+        let mut handed_filters_back = false;
         if let Some((brings, view)) = before {
             let rec = self.page_rec(st);
             let mut r = rec.borrow_mut();
             let group_back = matches!(brings, Brings::HandedRecord) && r.filter_group != 0;
             let view_back = !view.is_on(&r);
             if view_back {
-                view.put_back(&mut r);
+                handed_filters_back = view.put_back(&mut r) && matches!(brings, Brings::HandedRecord);
             }
             if group_back {
                 r.filter_group = 0;
@@ -125,6 +138,6 @@ impl Session {
                 assume(Assumption::PageOpenDropsOninitView);
             }
         }
-        r
+        r.map(|_| handed_filters_back)
     }
 }
