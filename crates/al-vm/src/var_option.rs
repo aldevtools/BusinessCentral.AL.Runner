@@ -389,10 +389,11 @@ impl crate::Session {
     /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): whether the caller
     /// hands its `var` Option parameter declared with members a variable the probes measure handing on to an event publisher
     /// with a memberless subscriber (`var_option_subscriber_refusal`). Each measured cell has the caller's members equal to the
-    /// parameter's and a variable of the caller's `var` section (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber), a global (OVMC:249), a
-    /// parameter passed by value (OVMC:196) or a field without OptionCaption and OptionCaptionML of a record of the caller's
-    /// `var` section (OVMC:311). A field whose captions differ shows its caption in the subscriber (OVMC:290), which the value
-    /// does not carry.
+    /// parameter's, or is a variable of the `var` section without members (tests/al-language/types/enum-option/
+    /// OptionVarMemberlessDirectCallers.al (OVMD):611), and a variable of the caller's `var` section (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber), a global (OVMC:249), a
+    /// parameter passed by value (OVMC:196) or a field that shows its member names of a global record or a record of the
+    /// caller's `var` section (OVMC:311; OVMD:548, :590). A field whose captions differ shows its caption in the subscriber
+    /// (OVMC:290), which the value does not carry.
     pub(crate) fn option_hops_of(
         &mut self,
         object: usize,
@@ -412,7 +413,9 @@ impl crate::Session {
             else {
                 continue;
             };
-            if memberless(d) || has != d {
+            let handed_memberless_local =
+                memberless(has) && matches!(&args[i], al_ir::Arg::Ref(al_ir::Place::Local(s)) if declared(*s));
+            if memberless(d) || (has != d && !handed_memberless_local) {
                 continue;
             }
             *hop = match &args[i] {
@@ -421,7 +424,8 @@ impl crate::Session {
                 }
                 al_ir::Arg::Ref(al_ir::Place::Global(_)) => true,
                 al_ir::Arg::Ref(al_ir::Place::Field(base, pos)) => match base.as_ref() {
-                    al_ir::Place::Local(s) if declared(*s) => self.field_without_captions(base, *pos, f),
+                    al_ir::Place::Local(s) if declared(*s) => self.field_shows_member_names(base, *pos, f),
+                    al_ir::Place::Global(_) => self.field_shows_member_names(base, *pos, f),
                     _ => false,
                 },
                 _ => false,
@@ -523,6 +527,11 @@ impl crate::Session {
             return None;
         };
         let declared = declared.clone();
+        // A `var` parameter of the running routine may hold a field with captions: `option_hops_of` names the measured ones.
+        let running = &self.engine.program.objects[f.object].routines[f.routine];
+        if matches!(p, al_ir::Place::Local(s) if *s < running.params && running.by_var.get(*s) == Some(&true)) {
+            return None;
+        }
         let Some(Value::Option(o, has)) = value else {
             return None;
         };
@@ -543,13 +552,30 @@ impl crate::Session {
 
     /// Whether field `pos` of the record at `base` has neither OptionCaption nor OptionCaptionML.
     fn field_without_captions(&self, base: &al_ir::Place, pos: usize, f: &crate::Frame) -> bool {
+        self.option_field_is(base, pos, f, Self::option_without_captions)
+    }
+
+    /// Whether field `pos` of the record at `base` shows its member names (`option_shows_member_names`). A subscriber
+    /// without members shows a field's captions on BC, which the value does not carry (OVMD:345, :569, :632).
+    fn field_shows_member_names(&self, base: &al_ir::Place, pos: usize, f: &crate::Frame) -> bool {
+        self.option_field_is(base, pos, f, Self::option_shows_member_names)
+    }
+
+    /// Whether `pos` of the record at `base` is an Option field of its table for which `check` holds.
+    fn option_field_is(
+        &self,
+        base: &al_ir::Place,
+        pos: usize,
+        f: &crate::Frame,
+        check: fn(&Self, &al_data::TableDef, usize) -> bool,
+    ) -> bool {
         let RtType::Record(id, _) = self.place_type(base, f) else {
             return false;
         };
         let Some(Some(t)) = self.engine.tables.get(id as usize) else {
             return false;
         };
-        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && self.option_without_captions(t, pos)
+        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && check(self, t, pos)
     }
 
     /// Whether place `p`, holding `value` and handed directly to `var` parameter `param` of event publisher `object` with
@@ -884,7 +910,7 @@ impl crate::Session {
         }
         match p {
             Local(_) | Global(_) => Some(true),
-            Field(base, pos) => {
+            Field(base, pos) if self.field_shows_member_names(base, *pos, f) => {
                 let any_number =
                     matches!(base.as_ref(), Local(s) if declared(*s)) && self.field_without_captions(base, *pos, f);
                 matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary).then_some(any_number)
