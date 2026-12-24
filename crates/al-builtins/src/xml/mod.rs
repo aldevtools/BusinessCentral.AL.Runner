@@ -28,6 +28,7 @@ use std::rc::{Rc, Weak};
 mod attr_context;
 mod attr_replace;
 mod attrs;
+mod char_refs;
 mod create_names;
 mod cycles;
 mod dom;
@@ -54,6 +55,7 @@ mod xpath;
 
 use attr_context::*;
 use attrs::*;
+use char_refs::*;
 pub use cycles::sweep as sweep_cycles;
 use dom::*;
 use edit::*;

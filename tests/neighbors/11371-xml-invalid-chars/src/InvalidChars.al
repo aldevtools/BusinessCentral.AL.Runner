@@ -266,6 +266,85 @@ codeunit 78622 "NB XI Pinned"
     end;
 }
 
+// InnerXml beside other nodes and in child elements, measured by corpus PR 2644 (assumption xml-innerxml-char-refs).
+codeunit 78625 "NB XI Inside"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        L: Codeunit "NB XI Lib";
+
+    [Test]
+    procedure TextBesideComment()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', L.Bad(1));
+        E.Add(XmlComment.Create('c'));
+        L.Same('x&#x1;y<!--c-->', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure TextBesideCommentWithIt()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a', '', L.Bad(31));
+        E.Add(XmlComment.Create(L.Bad(1)));
+        L.Same('x&#x1F;y<!--x#1;y-->', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure TextOfChildElement()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        E.Add(XmlElement.Create('b', '', L.Bad(1)));
+        L.Same('<b>x&#x1;y</b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure TextOfGrandchildInNamespace()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b', 'urn:n');
+        B.Add(XmlElement.Create('c', 'urn:n', L.Bad(65534)));
+        E.Add(B);
+        L.Same('<b xmlns="urn:n"><c>x&#xFFFE;y</c></b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure AttributeOfChildElement()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(1));
+        E.Add(B);
+        L.Same('<b c="x&#x1;y" />', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure TabInAttributeOfChildElement()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(9) + '&#x9;');
+        E.Add(B);
+        L.Same('<b c="x#9;y&amp;#x9;" />', L.Show(E.InnerXml()));
+    end;
+}
+
 // Shapes no corpus case measures: main's answer stays.
 codeunit 78623 "NB XI Kept"
 {
@@ -321,14 +400,84 @@ codeunit 78623 "NB XI Kept"
         L.Same('ok ' + Head8 + '#13;#10;<a xmlns="x#1;y" />', L.Answer(Ok, Row));
     end;
 
+    // Beside other nodes and in child elements only U+0001, U+001F and U+FFFE are measured.
     [Test]
-    procedure InnerXml_TextBesideComment()
+    procedure InnerXml_Code8BesideComment()
     var
         E: XmlElement;
     begin
-        E := XmlElement.Create('a', '', L.Bad(1));
+        E := XmlElement.Create('a', '', L.Bad(8));
         E.Add(XmlComment.Create('c'));
-        L.Same('x#1;y<!--c-->', L.Show(E.InnerXml()));
+        L.Same('x#8;y<!--c-->', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_TextBelowElementWithAttribute()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b', '', L.Bad(1));
+        B.SetAttribute('c', '1');
+        E.Add(B);
+        L.Same('<b c="1">x#1;y</b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_SecondAttributeOfChildElement()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(9));
+        B.SetAttribute('d', L.Bad(1));
+        E.Add(B);
+        L.Same('<b c="x&#x9;y" d="x#1;y" />', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_AttributeOfChildElementWithText()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b', '', 't');
+        B.SetAttribute('c', L.Bad(1));
+        E.Add(B);
+        L.Same('<b c="x#1;y">t</b>', L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure InnerXml_AttributeOfChildElement_TabAndCode2()
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(9) + L.Bad(2));
+        E.Add(B);
+        L.Same('<b c="x&#x9;yx#2;y" />', L.Show(E.InnerXml()));
+    end;
+
+    // WriteTo writes the tab of an attribute as a reference (corpus:"LT PnA Xml WriteTo"), InnerXml does not.
+    [Test]
+    procedure WriteTo_TabInAttributeOfChildElement()
+    var
+        E: XmlElement;
+        B: XmlElement;
+        Result: Text;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('c', L.Bad(9));
+        E.Add(B);
+        E.WriteTo(Result);
+        L.Same('<b c="x&#x9;y" />', L.Show(Result).Replace('#13;#10;', '').Replace('<a>  ', '').Replace('</a>', ''));
     end;
 
     [Test]
@@ -375,29 +524,6 @@ codeunit 78623 "NB XI Kept"
         Row.Body.CreateOutStream(OutS);
         Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1), 't')), OutS);
         L.Same('ok ' + Head8 + '#13;#10;<a xmlns="x#1;y">t</a>', L.Answer(Ok, Row));
-    end;
-
-    [Test]
-    procedure InnerXml_TextOfChildElement()
-    var
-        E: XmlElement;
-    begin
-        E := XmlElement.Create('a');
-        E.Add(XmlElement.Create('b', '', L.Bad(1)));
-        L.Same('<b>x#1;y</b>', L.Show(E.InnerXml()));
-    end;
-
-    [Test]
-    procedure InnerXml_AttributeOfChildElement()
-    var
-        E: XmlElement;
-        B: XmlElement;
-    begin
-        E := XmlElement.Create('a');
-        B := XmlElement.Create('b');
-        B.SetAttribute('c', L.Bad(1));
-        E.Add(B);
-        L.Same('<b c="x#1;y" />', L.Show(E.InnerXml()));
     end;
 
     [Test]

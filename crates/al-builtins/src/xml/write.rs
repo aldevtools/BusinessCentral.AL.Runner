@@ -29,10 +29,6 @@ pub(super) fn escape_dom_text(s: &str, out: &mut String) {
     }
 }
 
-/// The characters XML 1.0 does not allow that the corpus wrote as the text of an element on every path
-/// (corpus:"Xml Invalid Chars Elem Paths"). Half of a surrogate pair is refused when the element is made.
-pub(super) const MEASURED_IN_TEXT: &[char] = &['\u{1}', '\u{8}', '\u{B}', '\u{C}', '\u{1F}', '\u{FFFE}', '\u{FFFF}'];
-
 /// Whether `el` is an element as corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" wrote it: without a
 /// prefix, and with one thing only, a namespace, an attribute or a child.
 pub(super) fn holds_one_thing(el: &Handle) -> bool {
@@ -46,26 +42,6 @@ pub(super) fn holds_one_thing(el: &Handle) -> bool {
         } => prefix.is_empty() && usize::from(!ns.is_empty()) + attrs.len() + children.len() == 1,
         _ => false,
     })
-}
-
-/// `s` with each character of [`MEASURED_IN_TEXT`] as a character reference in capital hex digits, `&#x1;`, `&#x1F;`
-/// (corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed). A text that also holds another character XML 1.0 does
-/// not allow is not measured and stays as it is.
-fn with_char_refs(s: &str) -> String {
-    if s.chars()
-        .any(|c| parse::is_invalid_xml_char(c) && !MEASURED_IN_TEXT.contains(&c))
-    {
-        return s.to_string();
-    }
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if MEASURED_IN_TEXT.contains(&c) {
-            out.push_str(&format!("&#x{:X};", u32::from(c)));
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 pub(crate) fn escape_attr(s: &str, out: &mut String) {
@@ -108,9 +84,8 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
-    /// A text that is not inside an element written here has its characters XML 1.0 does not allow as character references
-    /// ([`with_char_refs`], only in `InnerXml`).
-    char_refs: bool,
+    /// How a character XML 1.0 does not allow is written here (only `InnerXml` writes one).
+    char_refs: CharRefs,
     /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
     check: bool,
     /// Where the check stopped.
@@ -210,7 +185,7 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
-            char_refs: false,
+            char_refs: CharRefs::No,
             check: false,
             bad: None,
         }
@@ -383,12 +358,7 @@ impl Writer {
             XData::Text(t) => {
                 let mut s = String::new();
                 escape_dom_text(t, &mut s);
-                // The text of an element inside the one read is not measured: it stays as it is.
-                Plan::Text(if self.char_refs && self.level == 0 {
-                    with_char_refs(&s)
-                } else {
-                    s
-                })
+                Plan::Text(self.char_refs.text(s))
             }
             // An end marker inside the text splits the section (corpus:"LT XmT Nodes"/CData_Create `contains_end`: `a]]>b` is written
             // `<![CDATA[a]]]]><![CDATA[>b]]>`).
@@ -546,8 +516,7 @@ impl Writer {
         let mut generated: Vec<(String, String)> = Vec::new();
         let mut attr_text = String::new();
         for (ap, al, ans, av) in &items {
-            let mut s = String::new();
-            escape_attr(av, &mut s);
+            let s = self.char_refs.attribute(av, (prefix, ns), attrs, children);
             if ans == XMLNS_URI {
                 let declared = if ap == "xmlns" { al.clone() } else { String::new() };
                 if !bound.contains(&declared) {
@@ -625,9 +594,12 @@ impl Writer {
         } else {
             self.out.push('>');
             let content_start = self.out.len();
+            let outside = self.char_refs;
+            self.char_refs = outside.inside(prefix, attrs);
             for c in children {
                 self.node(c)?;
             }
+            self.char_refs = outside;
             self.level -= 1;
             if self.out.len() != content_start {
                 // The end tag goes on its own line, unless the element has text.
@@ -812,11 +784,7 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
-    // An only child that is a text writes a character XML 1.0 does not allow as a character reference; a comment, CDATA or processing
-    // instruction keeps it (corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths, /TextNode_u0001_AllPaths,
-    // /Comment_u0001_AllPaths, /CData_u0001_AllPaths, /PIData_u0001_AllPaths, observation `InnerXml`).
-    // Other shapes are not measured and keep the character raw.
-    w.char_refs = holds_one_thing(h);
+    w.char_refs = CharRefs::of_inner(h);
     for c in children_of(h) {
         w.node(&c)?;
     }
