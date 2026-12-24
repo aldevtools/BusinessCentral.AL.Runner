@@ -536,6 +536,77 @@ pageextension 50729 "NB Extended Card Ext" extends "NB Extended Card"
     ModifyAllowed = false;
 }
 
+page 50730 "NB Lookup Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+}
+
+page 50731 "NB Dialog Page"
+{
+    PageType = StandardDialog;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+table 50732 "NB Validated"
+{
+    fields
+    {
+        field(1; Id; Code[10])
+        {
+            trigger OnValidate()
+            begin
+            end;
+        }
+        field(2; Name; Text[30]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+page 50733 "NB Validated Card"
+{
+    PageType = Card;
+    SourceTable = "NB Validated";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -978,6 +1049,51 @@ codeunit 50715 "NB Tests"
     var
         R: Record "NB Code";
         P: TestPage "NB Extended Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure LookupPageKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Lookup Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure DialogPageKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Dialog Page";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ValidatedKey()
+    var
+        R: Record "NB Validated";
+        P: TestPage "NB Validated Card";
     begin
         R.DeleteAll();
         R.Id := 'H';
