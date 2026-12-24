@@ -193,7 +193,7 @@ impl Session {
         // A record field of a part in view mode reads No without a rule (`view_reads_no_already`): no assumption there,
         // a clean answer stays clean.
         let in_view = editable && record_field && st.borrow().mode == PageMode::View;
-        if editable && self.sourceless_says_editable_false(st) {
+        if editable && self.sourceless_says_editable_false(st, read) {
             if in_view
                 && let Some(pc) = self.measured_host_part(st, true)
                 && self.blocked_view_no_stands(&pc)?
@@ -254,9 +254,8 @@ impl Session {
 
     /// Past the first group arm: the links, part types and row states measured under a group that says false (no host
     /// record, no part row, the blank new line), so those rows are not read here (PartUnderGroupNeighbours.al `Lnk_*`,
-    /// `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588), each under one group with a literal. Which part
-    /// control each host and link takes
-    /// is `group_cell`. Never a host `CurrPage.Editable(false)` locked, a part an extension adds, or another link.
+    /// `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588), each under one group with a literal; a `filter(..)`
+    /// view also under a group expression or nested groups. Which part control each host and link takes is `group_cell`. Never a host `CurrPage.Editable(false)` locked, a part an extension adds, or another link.
     fn group_over_other_link_measured(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
         let h = pc.host.borrow();
         let locked = h.editable_off;
@@ -307,7 +306,7 @@ impl Session {
             };
         let plain = pc.props == Props::None;
         let expression = match pc.props {
-            Props::EnabledExpression => true,
+            Props::EnabledExpression => self.prop_bool_now(&pc.host, pc.idx, "enabled", true)?,
             Props::Other => pc.editable_expression && self.prop_bool_now(&pc.host, pc.idx, "editable", true)?,
             _ => false,
         };
@@ -363,7 +362,11 @@ impl Session {
     /// ListPart without a property that an extension adds (PartUnderGroupRowState.al `EdF_*`, corpus PR 2588); on a
     /// Document or ListPlus, on a row, an unlinked part without a property, or a ListPart behind `Editable = true`
     /// (PartUnderGroupNeighbours.al `EdFD_*`, `EdFP_*`, corpus PR 2513).
-    fn sourceless_says_editable_false(&self, st: &St) -> bool {
+    fn sourceless_says_editable_false(&self, st: &St, read: usize) -> bool {
+        let record_field = matches!(
+            page_of(&self.engine(), st).controls[read].binding,
+            ir::Binding::Field(_)
+        );
         self.measured_host_part(st, true).is_some_and(|pc| {
             let h = pc.host.borrow();
             let locked = h.editable_off;
@@ -375,7 +378,10 @@ impl Session {
                 && match (pc.link, pc.props) {
                     (Link::None, Props::None) => pc.list_part || !pc.extension,
                     (Link::Const, Props::None) => !pc.extension,
-                    (Link::None, Props::EditableTrue) => !pc.extension,
+                    // A ListPart on no row: its record fields only (PartEditableFlips.al).
+                    (Link::None, Props::EditableTrue) => {
+                        !pc.extension && (!pc.list_part || record_field || st.borrow().cursor == Cursor::Row)
+                    }
                     (Link::None, Props::EnabledTrue) => pc.list_part && !pc.extension,
                     _ => false,
                 };

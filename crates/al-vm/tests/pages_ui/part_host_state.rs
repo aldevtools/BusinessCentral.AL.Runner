@@ -82,6 +82,18 @@ page 51768 "PH Off Plus"
     Editable = false;
     layout { area(Content) { part(Lines; "PH Lines") { } } }
 }
+page 51767 "PH Off Lines"
+{
+    PageType = Card;
+    Editable = false;
+    layout { area(Content) { part(LinesTrue; "PH Lines") { Editable = true; } } }
+}
+page 51766 "PH NoSrc EnOff"
+{
+    PageType = Card;
+    layout { area(Content) { group(G) { Enabled = false; part(L; "PH Lines") { Enabled = Flag; } } } }
+    var Flag: Boolean;
+}
 page 51756 "PH NoSrc"
 {
     PageType = Card;
@@ -324,6 +336,26 @@ codeunit 51759 T
         exit(P.Lines.NoteField.Editable());
     end;
 
+    procedure OffLinesNoRowVar(): Boolean
+    var
+        Line: Record "PH Line";
+        P: TestPage "PH Off Lines";
+    begin
+        Seed();
+        Line.DeleteAll();
+        P.OpenEdit();
+        exit(P.LinesTrue.NoteField.Editable());
+    end;
+
+    procedure GroupFalseExpression(): Boolean
+    var
+        P: TestPage "PH NoSrc EnOff";
+    begin
+        Seed();
+        P.OpenEdit();
+        exit(P.L.Quantity.Enabled());
+    end;
+
     procedure EmptyCardPartGroupSubPageView(): Boolean
     var
         P: TestPage "PH Card";
@@ -447,4 +479,16 @@ fn a_part_control_no_cell_has_on_a_read_only_page_takes_no_assumption() {
 #[test]
 fn a_list_plus_part_on_no_row_under_a_read_only_page_takes_no_assumption() {
     answers("OffPlusNoRow", "Y", false);
+}
+
+// Nor a page variable of a ListPart behind Editable = true on no row (PartEditableFlips.al has its record fields there),
+// nor a part under a false group whose Enabled expression is false now (the cells have it true): no flag, and the second
+// is refused by the control-property gate.
+#[test]
+fn a_no_row_page_variable_and_a_false_part_expression_take_no_assumption() {
+    assert!(!run("OffLinesNoRowVar").1);
+    take_hits();
+    let refused = format!("{:?}", run_in(SRC, "T", "GroupFalseExpression"));
+    assert!(!take_hits().contains(&Assumption::PartFieldUnderHostState), "{refused}");
+    assert!(refused.contains("Enabled expression that is false"), "{refused}");
 }
