@@ -26,6 +26,12 @@ codeunit 77206 "NB RP Outer Plan"
                 Error('plain');
             'TestField':
                 Row.TestField(Id);
+            'Insert':
+                begin
+                    Row.Id := 9;
+                    Row.Insert();
+                    Error('plain');
+                end;
         end;
     end;
 }
@@ -419,6 +425,66 @@ codeunit 77207 "NB RP Outer Tests"
         Plan.Set('Post', 'TestField');
         Must(Save(Report::"NB RP Outer Word", ReportFormat::Xml, 'Used', Ids), 'false');
         Must(Ids, '');
+    end;
+
+    [Test]
+    procedure Init_InsertPending_Used()
+    begin
+        CheckRows('Init', 'Used', 'false', true);
+    end;
+
+    [Test]
+    procedure Init_InsertPending_Statement()
+    begin
+        CheckRows('Init', 'Statement', 'raised', false);
+    end;
+
+    [Test]
+    procedure Post_InsertPending_Used()
+    begin
+        CheckRows('Post', 'Used', 'false', true);
+    end;
+
+    [Test]
+    procedure Init_Insert_InTryFunction()
+    begin
+        Seed();
+        Plan.Set('Init', 'Insert');
+        asserterror
+            if TrySaveStatement() then;
+        if not GetLastErrorText().Contains('INSERT') then
+            Error('<%1> does not name INSERT', GetLastErrorText());
+    end;
+
+    [TryFunction]
+    local procedure TrySaveStatement()
+    var
+        Side: Record "NB RP Side" temporary;
+        OutStr: OutStream;
+    begin
+        Side.Data.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"NB RP Outer", '', ReportFormat::Xml, OutStr);
+    end;
+
+    /// The caller has row 8 pending, the trigger inserts row 9 and raises: `Kept` is whether both rows and the write
+    /// transaction are still there after the call.
+    local procedure CheckRows(At: Text; Form: Text; Answer: Text; Kept: Boolean)
+    var
+        Row: Record "NB RP Row";
+    begin
+        Seed();
+        Row.Id := 8;
+        Row.Insert();
+        Plan.Set(At, 'Insert');
+        ClearLastError();
+        Must(Save(Report::"NB RP Outer", ReportFormat::Xml, Form, Ids), Answer);
+        Must(GetLastErrorText(), 'plain');
+        Must(Format(Row.Get(8), 0, 9), Format(Kept, 0, 9));
+        Must(Format(Row.Get(9), 0, 9), Format(Kept, 0, 9));
+        Must(Format(Database.IsInWriteTransaction(), 0, 9), Format(Kept, 0, 9));
+        asserterror Error('after');
+        Must(Format(Row.Get(8), 0, 9), 'false');
+        Must(Format(Row.Get(9), 0, 9), 'false');
     end;
 
     /// `Full`: the output is there. As Xml its three rows count (the Id columns), in the other formats that it is not empty.
