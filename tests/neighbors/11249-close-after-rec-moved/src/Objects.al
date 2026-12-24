@@ -784,6 +784,25 @@ page 77191 "NB CIA Gone"
     {
         area(Processing)
         {
+            action(DropMarked)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                    No: Code[10];
+                begin
+                    No := Rec."No.";
+                    Rec.FindLast();
+                    Rec.Mark(true);
+                    Rec.Get(No);
+                    CurrPage.Close();
+                    Rec.MarkedOnly(true);
+                    Rec.Delete();
+                    Log.Add('F ' + Rec."No.");
+                end;
+            }
             action(Drop)
             {
                 ApplicationArea = All;
@@ -805,5 +824,53 @@ page 77191 "NB CIA Gone"
         Log: Codeunit "NB CIA Log";
     begin
         Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+}
+
+page 77195 "NB CIA ErrorNoRead"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('Q ' + Rec."No.");
+        if Log.FirstTime() then
+            Error('query close');
+        exit(true);
     end;
 }

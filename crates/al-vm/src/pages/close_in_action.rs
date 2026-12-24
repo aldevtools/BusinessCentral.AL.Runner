@@ -189,7 +189,7 @@ impl Session {
     }
 
     /// The second query's `true` and `false` are measured on fewer pages than its error: a List on a table that is not
-    /// temporary, without OnAfterGetCurrRecord or OnClosePage, opened with OpenView
+    /// temporary, with OnAfterGetRecord and without OnAfterGetCurrRecord or OnClosePage, opened with OpenView
     /// (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
     pub(super) fn second_answer_measured(&mut self, st: &St) -> bool {
         let (object, opened) = {
@@ -199,6 +199,7 @@ impl Session {
         opened
             && matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::List))
             && !self.page_rec(st).borrow().temporary
+            && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onclosepage")
     }
@@ -235,10 +236,16 @@ impl Session {
         self.populate_current(st)
     }
 
-    /// The view every gone-Rec cell stands in: no filter, the primary key, ascending.
+    /// The view every gone-Rec cell stands in: no filter, not MarkedOnly, the primary key, ascending.
     fn unfiltered_in_key_order(rec: &Rec) -> bool {
         let r = rec.borrow();
-        r.filters.is_empty() && r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+        r.filters.is_empty()
+            && r.decimal_cut_filters.is_empty()
+            && !r.marked_only
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
     }
 
     /// Rec is in no row after the action: deleted, cleared or given another key after the close. A temporary source and a

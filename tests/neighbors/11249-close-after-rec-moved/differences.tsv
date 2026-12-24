@@ -10,3 +10,5 @@ NB CIA ErrorThenAllow::ErrorThenAllow	ASSUMED close-in-action-restores-row (corp
 NB CIA PageRunError::PageRunError	REFUSED CurrPage.Close() in an action that left another row in Rec
 NB CIA PageRunDrop::PageRunDrop	ASSUMED close-in-action-restores-row (corpus PR 2643, Page.Run restore; the row deleted after it reads nothing more)
 NB CIA ErrorThenAllowEdit::ErrorThenAllowEdit	REFUSED a second OnQueryClosePage that raises no error after the first one did, on this page
+NB CIA ErrorNoRead::ErrorNoRead	REFUSED a second OnQueryClosePage that raises no error after the first one did, on this page
+NB CIA MarkedDrop::MarkedDrop	ASSUMED close-in-action-restores-row (corpus PR 2589 restore; MarkedOnly and the row deleted after it read nothing more)
