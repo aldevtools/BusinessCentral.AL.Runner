@@ -192,6 +192,24 @@ codeunit 52825 C
         P.Code2.SetValue('C1');
         P.Lines.Note.SetValue('x');
     end;
+    procedure PartReadAfterCodeAssignedBlank()
+    var P: TestPage "NRF Card Lines"; t: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Code2.SetValue('C1');
+        P.Code2.Value := '';
+        t := P.Lines.Note.Value();
+    end;
+    procedure PartNoteAfterServedPartRead()
+    var P: TestPage "NRF Card Lines"; t: Text;
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        t := P.Lines.Note.Value();
+        P.Lines.Note.SetValue('x');
+    end;
     procedure PartTypedGetterAfterEnabled(): Integer
     var P: TestPage "NRF Card Lines"; b: Boolean;
     begin
@@ -768,7 +786,11 @@ fn a_call_between_the_typed_new_row_and_the_part_read_keeps_the_save() {
 /// No cell reads a part with a typed getter or restores a Code field to blank: nothing is refused.
 #[test]
 fn an_unmeasured_typed_getter_or_restore_is_not_refused() {
-    for routine in ["PartTypedGetterAfterEnabled", "PartReadAfterCodeBlankedAgain"] {
+    for routine in [
+        "PartTypedGetterAfterEnabled",
+        "PartReadAfterCodeBlankedAgain",
+        "PartReadAfterCodeAssignedBlank",
+    ] {
         if let Err(e) = al_testkit::run_in(SRC, "C", routine) {
             assert!(!format!("{e:?}").contains("Unsupported"), "{routine}: {e:?}");
         }
@@ -784,7 +806,11 @@ fn a_part_write_after_a_second_field_is_not_refused() {
 /// A part write keeps main's answer for a new row with a field typed before its key.
 #[test]
 fn a_part_write_after_the_typed_new_row_is_refused_as_before() {
-    for routine in ["TooLongPartNoteAfterTyped", "PartNoteAssignedAfterTyped"] {
+    for routine in [
+        "TooLongPartNoteAfterTyped",
+        "PartNoteAssignedAfterTyped",
+        "PartNoteAfterServedPartRead",
+    ] {
         let e = al_testkit::run_in(SRC, "C", routine).unwrap_err();
         assert!(format!("{e:?}").contains("typed before its key"), "{routine}: {e:?}");
     }

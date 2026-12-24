@@ -2334,7 +2334,8 @@ impl Session {
         let r = self.save_row(&host);
         self.ret_used = used;
         if typed != TypedRow::None {
-            host.borrow_mut().typed_new_row = TypedRow::None;
+            // Main has saved nothing here, so a later part write still keeps its answer for the unsaved row.
+            host.borrow_mut().typed_new_row = TypedRow::AsMain;
         }
         r
     }

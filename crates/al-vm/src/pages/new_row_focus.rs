@@ -141,7 +141,9 @@ impl Session {
                 _ => false,
             });
             let restores = control.is_some_and(|(i, args)| {
-                m == PageMethod::SetValue && typed == Some(i) && self.restores_blank(&host, i, args)
+                (m == PageMethod::SetValue || m == PageMethod::Value)
+                    && typed == Some(i)
+                    && self.restores_blank(&host, i, args)
             });
             host.borrow_mut().typed_new_row = if measured {
                 TypedRow::Measured
@@ -228,6 +230,7 @@ impl Session {
         self.table(&rec).is_ok_and(|t| match (&t.fields[f].ty, args) {
             (RtType::Code(_), [Value::Text(s) | Value::Code(s)]) => s.is_empty(),
             (RtType::Integer, [Value::Integer(n)]) => *n == 0,
+            (RtType::Integer, [Value::Text(s)]) => s.trim().parse() == Ok(0),
             _ => false,
         })
     }
