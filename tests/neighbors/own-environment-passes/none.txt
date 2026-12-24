@@ -1,1 +1,0 @@
-Corpus driver only: how al-test-cli groups and names the passes of the corpus suites. No AL code sees it.
