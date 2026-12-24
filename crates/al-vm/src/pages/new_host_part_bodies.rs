@@ -54,7 +54,8 @@ const PART_BODIES: &[(&str, &str)] = &[
 ];
 
 /// The log codeunit's Add, the one procedure the bodies call ("LT NX Log", "LT NHR Log"); corpus PR 2062's cells and
-/// their successors call the shared trace's Add instead (`callees_are_or_trace`, NewHostUnlinkedPartRead.al).
+/// their successors call the shared trace's Add instead (`callees_are_or_trace`; tests/al-language/pages/parts/
+/// NewHostUnlinkedPartRead.al:38 at corpus ae228e042).
 const LOG_ADD: [&str; 1] = ["\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
 
 /// Whether every trigger of host page `host` and of part page `part` (object indexes) runs one of the measured bodies of its

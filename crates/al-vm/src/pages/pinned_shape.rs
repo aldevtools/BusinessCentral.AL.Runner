@@ -1199,7 +1199,8 @@ pub(super) fn log_call(
 }
 
 /// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the next corpus pin's trigger
-/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (PGSRLog.Codeunit.al).
+/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (tests/al-language/objects/page/properties/autosplitkey/
+/// PGSRLog.Codeunit.al:42 at corpus ae228e042).
 pub(super) fn log_or_trace_call(
     engine: &crate::Engine,
     page_tables: &[usize],
@@ -1256,8 +1257,9 @@ const TRACE_ENTRY_TABLE: &[&str] = &[
 
 /// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
 /// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
-/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
-/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// codeunit with a compiled Add of one Text value parameter with no bound, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global, elements with no bound>.Add(<parameter>)` (a bounded one raises on a
+/// longer line, which the trace never does; the trace's declarations at :13 and :48 at corpus ae228e042), then
 /// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
 /// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
 /// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
@@ -1283,7 +1285,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
         && r.params == 1
         && r.by_var == [false]
         && r.locals.len() == 2
-        && matches!(r.locals[0].ty, RtType::Text(_));
+        && matches!(r.locals[0].ty, RtType::Text(None));
     let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
         return false;
     };
@@ -1324,7 +1326,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     };
     plain
         && *add == ids::LIST_ADD_1
-        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(None)))))
         && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
         && global(*on, |t| matches!(t, RtType::Boolean))
         && otherwise.is_empty()
