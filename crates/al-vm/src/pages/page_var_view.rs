@@ -109,6 +109,7 @@ impl Session {
         let mut fresh = PageState::closed(st.borrow().object);
         fresh.cleared_by_error = true;
         fresh.cleared_rec_pinned = st.borrow().cleared_rec_pinned;
+        fresh.variable_runs = st.borrow().variable_runs.after_error();
         *st.borrow_mut() = fresh;
     }
 

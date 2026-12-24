@@ -1353,6 +1353,7 @@ impl Session {
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
+        self.caption_setting_read(st)?;
         let base = self.page_caption(st);
         let engine = self.engine();
         let object = st.borrow().object as usize;

@@ -626,6 +626,9 @@ impl Session {
             // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
             // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
             st.borrow_mut().editable_after_init();
+            if st.borrow().editable_off {
+                self.shows_setting(st)?;
+            }
             // The parts' OnInit runs between the host's OnInit and its OnOpenPage (corpus
             // corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage).
             self.init_parts(st)?;

@@ -39,6 +39,26 @@ pub enum VariableForm {
     Released { dropped: bool },
 }
 
+/// The runs of a Page variable so far (`PageState::variable_runs`; it outlives the form, `release_page_variable`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VariableRuns {
+    /// RunModal, not Run.
+    last_modal: Option<bool>,
+    /// The run now is a later one: of the other kind than the last, or non-modal again on a page with variables of its own.
+    later: bool,
+    /// `TestPage.Close()` in a modal handler ended a run that only the rule of this file serves: so is every run after it.
+    closed_in_handler: bool,
+    /// A run showed a page setting the runner does not show as Business Central does (`shows_setting`).
+    setting: bool,
+}
+
+impl VariableRuns {
+    /// A RunModal that ended in an error leaves a variable without an earlier run, except after `closed_in_handler`.
+    pub(super) fn after_error(self) -> Self {
+        if self.closed_in_handler { self } else { Self::default() }
+    }
+}
+
 /// A run of a page that ended: every fact the rule (`leaves`), its evidence (`measured`) and the pins read.
 struct EndedRun {
     page: Option<PageType>,
@@ -122,6 +142,7 @@ impl Session {
         let dropped = given || self.holds_state(st);
         let mut fresh = PageState::closed(st.borrow().object);
         fresh.variable_form = VariableForm::Released { dropped };
+        fresh.variable_runs = st.borrow().variable_runs;
         *st.borrow_mut() = fresh;
     }
 
@@ -177,10 +198,11 @@ impl Session {
     }
 
     /// First line of `run_page_var` (Run and RunModal alike): a registered form raises before any trigger and is released.
-    pub(crate) fn raise_registered_form(&mut self, st: &St) -> Result<(), Signal> {
+    pub(crate) fn raise_registered_form(&mut self, st: &St, modal: bool) -> Result<(), Signal> {
         if st.borrow().variable_form != VariableForm::Registered {
             return Ok(());
         }
+        self.begin_variable_run(st, modal, false)?;
         self.release_page_variable(st);
         assume(Assumption::DialogCloseRefused);
         Err(error_code(
@@ -226,6 +248,69 @@ impl Session {
             al_builtins::value::RecordState::copy_buffer(&given, &rec);
         }
         true
+    }
+
+    /// A run of the variable starts. `trapped`: a TestPage's Trap() takes it, which no earlier run changes.
+    pub(super) fn begin_variable_run(&self, st: &St, modal: bool, trapped: bool) -> Result<(), Signal> {
+        let last = st.borrow_mut().variable_runs.last_modal.replace(modal);
+        let later = !trapped && last.is_some_and(|last| last != modal || (!modal && self.has_own_globals(st)));
+        let mut s = st.borrow_mut();
+        s.variable_runs.later = later || s.variable_runs.closed_in_handler;
+        drop(s);
+        self.refuse_later_setting(st)
+    }
+
+    /// The page declares variables of its own.
+    pub(super) fn has_own_globals(&self, st: &St) -> bool {
+        self.engine.program.objects[st.borrow().object as usize]
+            .globals
+            .iter()
+            .any(|g| {
+                !["Rec", "xRec", "CurrPage"]
+                    .iter()
+                    .any(|n| g.name.eq_ignore_ascii_case(n))
+            })
+    }
+
+    /// The run shows a page setting that differs from Business Central on a variable's first run already (al-runner issue 11481),
+    /// so no later run is served with it: `Editable` = false, set by the page or through the variable (R3_set_{D,F,DI,CI}_*), and
+    /// the two reads below.
+    pub(super) fn shows_setting(&self, st: &St) -> Result<(), Signal> {
+        st.borrow_mut().variable_runs.setting = true;
+        self.refuse_later_setting(st)
+    }
+
+    fn refuse_later_setting(&self, st: &St) -> Result<(), Signal> {
+        let runs = st.borrow().variable_runs;
+        if runs.later && runs.setting {
+            return unsupported(
+                "a later run of a Page variable whose Caption, Editable or LookupMode the runner does not show as measured (al-runner issue 11481)",
+            );
+        }
+        Ok(())
+    }
+
+    /// `TestPage.Caption()` of a Card or List that Run shows in lookup mode (`Select - ` stands in front,
+    /// R3_set_{C,L}_*_setlookup_getprop_vr), and of a List without a repeater (R3_set_LR_*).
+    pub(super) fn caption_setting_read(&self, st: &St) -> Result<(), Signal> {
+        let lookup_run = {
+            let s = st.borrow();
+            s.lookup && !s.modal
+        };
+        let hit = match self.page_type(st) {
+            Some(Card) => lookup_run,
+            Some(List) => lookup_run || (self.has_source(st) && !self.is_list(st)),
+            _ => false,
+        };
+        if hit { self.shows_setting(st) } else { Ok(()) }
+    }
+
+    /// `Editable()` of a List without a repeater in lookup mode (R3_set_L_*_setlookup_getprop_*).
+    pub(super) fn editable_setting_read(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().lookup && self.page_type(st) == Some(&List) && !self.is_list(st) {
+            return self.shows_setting(st);
+        }
+        Ok(())
     }
 
     /// Whether the row a RunModal of `st` closed on is measured as the next run's: not over a temporary source.
@@ -400,6 +485,12 @@ impl Session {
                 );
             }
             assume(Assumption::DialogCloseRefused);
+            {
+                let mut s = st.borrow_mut();
+                s.variable_runs.closed_in_handler = true;
+                s.variable_runs.later = true;
+            }
+            self.refuse_later_setting(st)?;
         }
         st.borrow_mut().modal = false;
         // RunModal raises, so the form goes with `clear_failed_page_var`.

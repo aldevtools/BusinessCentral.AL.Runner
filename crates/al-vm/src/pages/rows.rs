@@ -2646,6 +2646,7 @@ impl Session {
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
         let last = st.borrow_mut().last_run_modal.replace(modal);
         let row_handed = std::mem::take(&mut st.borrow_mut().row_handed);
+        self.begin_variable_run(&st, modal, trapped)?;
         if let (false, Some(last)) = (trapped, last) {
             let kept_form = last && self.reopen_kept_form(&st, row_handed);
             if last != modal {
@@ -2656,12 +2657,7 @@ impl Session {
                 }
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
             } else if !modal {
-                let own_globals = self.engine.program.objects[object as usize].globals.iter().any(|g| {
-                    !["Rec", "xRec", "CurrPage"]
-                        .iter()
-                        .any(|n| g.name.eq_ignore_ascii_case(n))
-                });
-                if own_globals {
+                if self.has_own_globals(&st) {
                     return unsupported(
                         "a second non-modal Run of a Page variable whose page has variables of its own (whether they keep their values is not pinned)",
                     );
