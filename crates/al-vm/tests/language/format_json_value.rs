@@ -46,3 +46,18 @@ fn an_unpinned_standard_format_of_a_json_value_is_refused() {
     let r = al_testkit::run_in(src, "C", "F");
     assert!(format!("{r:?}").contains("not pinned"), "{r:?}");
 }
+
+/// Standard format 9 of a JsonValue or a JsonToken nobody touched raises, as it does for a value set to null (assumption
+/// `format-json-standard-formats`); before and after a read gave the variable its null.
+#[test]
+fn standard_format_9_of_a_never_used_value_or_token_raises() {
+    let src = r#"codeunit 50600 C { procedure F(): Text var V: JsonValue; T: JsonToken; R: Text; W: Text; begin
+        asserterror Format(V, 0, 9); R := GetLastErrorText(); asserterror Format(T, 0, 9); R += '|' + GetLastErrorText();
+        T.WriteTo(W); asserterror Format(T, 0, 9); R += '|' + GetLastErrorCode();
+        exit(R + '|' + Format(V) + Format(T)); end; }"#;
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(src, "C", "F")),
+        "Standard format number 9 does not exist for the type 'JsonValue'.|Standard format number 9 does not exist for \
+         the type 'JsonToken'.|InvalidStandardFormat|nullnull"
+    );
+}

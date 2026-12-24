@@ -545,6 +545,9 @@ pub(crate) struct BuiltinSite {
     pub native: Option<al_builtins::native::NativeFn>,
     pub class: al_builtins::builtin_id::Class,
     pub receiver: Option<u16>,
+    /// The receiver (without one, the `var` argument) is read from a place (a variable, an element, a
+    /// field), not the return value of a call.
+    pub receiver_place: bool,
     pub receiver_arg: Option<ir::Arg>,
     /// The global the builtin writes in place (see `Op::SingleWrite`): its refill is noted after the call.
     pub single_write: Option<u32>,

@@ -1,6 +1,7 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
 //! StartSession or a Variant, becomes, and the record copies of `:=` and CopyArray. Entry: `Session::record_by_value`.
 
+use al_builtins::assumptions::{Assumption, assume};
 use crate::{Session, records};
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
@@ -124,6 +125,9 @@ impl Session {
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
     pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Result<Value, Signal> {
+        // An element of an array of a Json type is a new object on the same node; an array of Variant keeps the object
+        // (al-builtins `json/var.rs`).
+        let json = crate::json_array::is_json_array(ty);
         let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
         let items = a
             .borrow()
@@ -141,6 +145,9 @@ impl Session {
                     Ok(copy)
                 }
                 // The array a call returned may hold dead elements (`returned_array.rs`).
+                other if json => {
+                    crate::returned_array::alive(other.clone()).map(|v| al_builtins::json::array_element_copy(&v))
+                }
                 other => crate::returned_array::alive(other.clone()),
             })
             .collect::<Result<Vec<Value>, Signal>>()?;
@@ -244,6 +251,9 @@ impl Session {
         for (i, own) in own.into_iter().enumerate() {
             let copied = into.borrow()[i].clone();
             let Value::Record(src) = &copied else { continue };
+            if matches!(element, RtType::Record(..)) {
+                assume(Assumption::CopyArrayRecordElement);
+            }
             let cell = match (&own, element) {
                 (Value::Record(dst), RtType::Record(..)) => {
                     self.assign_record_fields(dst, src)?;

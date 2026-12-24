@@ -1691,6 +1691,11 @@ fn kinds_written(v: &Value, fresh: &Value, engine: &crate::Engine) -> bool {
     use al_builtins::library_kind::LibraryKind as L;
     use al_builtins::value::LibraryValue as V;
     if let Value::Library(k, l) = v {
+        // A Json variable over a shared node is judged by that node.
+        let l = match l.try_borrow() {
+            Ok(_) => al_builtins::json::node_handle(l),
+            Err(_) => return false,
+        };
         let Ok(l) = l.try_borrow() else { return false };
         return match (k, &*l) {
             (L::RecordRef, V::RecordRef(_))

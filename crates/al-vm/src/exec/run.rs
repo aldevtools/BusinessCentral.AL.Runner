@@ -753,7 +753,9 @@ impl Session {
             }
         }
         let item = match &f.locals[site.items as usize] {
-            Value::Array(items) => items.borrow().get(i as usize).cloned(),
+            // The snapshot gives its item away, so that a Json loop variable is not counted as a second name of the object
+            // (al-builtins `json/var.rs`).
+            Value::Array(items) => (items.borrow_mut().get_mut(i as usize)).map(|v| std::mem::replace(v, Value::Null)),
             _ => None,
         };
         let Some(item) = item else { return Ok(false) };
@@ -1239,6 +1241,7 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        self.receiver_place = site.receiver_place;
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
@@ -1554,7 +1557,7 @@ impl Session {
                 f,
             );
         }
-        let Some(native) = site.native else {
+        let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
         };
         let dotnet_stream = self.dotnet_stream_into_instream(site.id, &mut values)?;
@@ -1579,7 +1582,15 @@ impl Session {
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
-                    if let al_builtins::value::RtType::Array(d, el) = self.place_type(base, f) {
+                    let base_type = self.place_type(base, f);
+                    // `Clear` of an element of an array of a Json type changes nothing (`json_array.rs`).
+                    if idx.len() == 1 && crate::json_array::is_json_array(&base_type) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
+                        );
+                        return Ok(Value::Null);
+                    }
+                    if let al_builtins::value::RtType::Array(d, el) = base_type {
                         if idx.len() < d.len() {
                             // The cells of that row become the default of their type and the other rows stay (misc/lt-probes-needed-6/
                             // corpus:"LT PnF Array Row Clear"/Array_ClearRow, an Integer array[3, 4]; corpus:"LT Clear Array Row":
@@ -1644,6 +1655,11 @@ impl Session {
                 Some(ir::Arg::Ref(p)) => multi(self, p, f),
                 _ => false,
             };
+            // The source decides; a source that is the array a procedure returns has no place, there the destination does.
+            let json = |s: &Self, i: usize| matches!(site.args.get(i), Some(ir::Arg::Ref(p)) if crate::json_array::is_json_array(&s.place_type(p, f)));
+            if json(self, 1) || json(self, 0) {
+                native = al_builtins::array_builtins::copy_json_array;
+            }
             if src_multi {
                 return al_builtins::native::raise(
                     "CopyArray: The source array must be one dimensional.",

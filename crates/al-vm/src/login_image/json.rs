@@ -1,9 +1,10 @@
 //! A JSON tree (al-builtins `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue are handles onto one node tree) in
 //! the arena: each node of the tree is a library node, its children by node, its parent (a `Weak`) by node when it is
 //! alive. A login that leaves a JsonObject in a SingleInstance global (corpus PR 1869, LoginA.al:139 `Json.Add('k', 1)`
-//! in the holder its login fills) is imaged. One cell reached under two kinds, or both as a child of a tree and as a
-//! value of its own (a token taken out of a tree that is held too), is deferred: the arena gives a node one kind.
-//! Entry points: `Walker::json`, `Walker::json_kind`, `Maker::json`.
+//! in the holder its login fills) is imaged. A variable is an object of its own over a node (al-builtins `json/var.rs`), so
+//! two variables on one node, or one on a member of a held tree, keep that in the image. One object reached under two
+//! kinds is deferred: the arena gives a node one kind.
+//! Entry points: `Walker::json`, `Walker::json_var`, `Walker::json_kind`, `Maker::json`.
 
 use super::NotImaged;
 use super::arena::{Frozen, Node, NodeId};
@@ -16,13 +17,15 @@ use std::collections::HashMap;
 use std::mem::size_of;
 use std::rc::Rc;
 
-/// A JSON cell's content: its node with the children by node, its live parent by node, and its two marks.
+/// A JSON cell's content: its node with the children by node, its live parent by node, and its three marks.
 #[derive(Debug)]
 pub(crate) struct JsonFrozen {
     shape: Shape,
     parent: Option<NodeId>,
     unpinned: Option<&'static str>,
     unassigned_null: bool,
+    added_scalar: bool,
+    left_behind: bool,
 }
 
 impl JsonFrozen {
@@ -39,6 +42,8 @@ impl JsonFrozen {
             parent,
             unpinned: None,
             unassigned_null: false,
+            added_scalar: false,
+            left_behind: false,
         }
     }
 }
@@ -85,6 +90,16 @@ impl Walker<'_> {
         }
     }
 
+    /// The node a Json variable object is on.
+    pub(crate) fn json_var(&mut self, node: &Handle, path: &str) -> Result<NodeId, NotImaged> {
+        self.json_kind(None, node, path)?;
+        Ok(self.handle(
+            Holder::Library(LibraryKind::JsonToken, node.clone()),
+            1,
+            path.to_string(),
+        ))
+    }
+
     /// The content of a JSON cell; its children and its live parent are nodes.
     pub(crate) fn json(&mut self, c: &JsonCell, path: &str) -> Result<JsonFrozen, NotImaged> {
         let child = |w: &mut Self, h: &Handle, at: String| -> Result<NodeId, NotImaged> {
@@ -120,6 +135,8 @@ impl Walker<'_> {
             parent,
             unpinned: c.unpinned,
             unassigned_null: c.unassigned_null,
+            added_scalar: c.added_scalar,
+            left_behind: c.left_behind,
         })
     }
 
@@ -237,6 +254,8 @@ impl Maker<'_> {
             parent: j.parent.map(|id| Rc::downgrade(&self.json_handle(id))),
             unpinned: j.unpinned,
             unassigned_null: j.unassigned_null,
+            added_scalar: j.added_scalar,
+            left_behind: j.left_behind,
         })
     }
 }
@@ -272,6 +291,7 @@ codeunit 50120 JKeeper
     end;
     procedure AddViaJ2() begin J2.Add('b', true); end;
     procedure Keys(): Text begin exit(Format(J.Keys().Count())); end;
+    procedure AddViaToken(): Text var O: JsonObject; begin O := T.AsObject(); O.Add('z', 1); exit(T.Path() + Format(J)); end;
 }
 "#;
 
@@ -333,13 +353,16 @@ codeunit 50120 JKeeper
     }
 
     #[test]
-    fn a_token_held_beside_the_tree_it_is_in_is_deferred() {
+    fn a_token_held_beside_the_tree_it_is_in_thaws_on_the_node_of_the_tree() {
         let (mut s, at) = session();
         call(&mut s, at, "Fill");
         call(&mut s, at, "TakeToken");
-        match image(&mut s) {
-            Err(NotImaged::Value { what, .. }) => assert!(what.contains("(deferred)"), "{what}"),
-            other => panic!("{:?}", other.map(|_| ()).map_err(|w| w.reason())),
-        }
+        let image = image(&mut s).unwrap_or_else(|why| panic!("no image: {}", why.reason()));
+        let lines = s.state_lines();
+        let mut twin = thaw(&s, &image);
+        assert_eq!(lines, twin.state_lines());
+        let ours = call(&mut s, at, "AddViaToken");
+        assert!(ours.contains("o{") && ours.contains("z"), "{ours}");
+        assert_eq!(ours, call(&mut twin, at, "AddViaToken"));
     }
 }

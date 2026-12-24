@@ -864,6 +864,16 @@ impl Backing for TestBacking {
     }
 }
 
+/// The last row version of the restored database, 0 without one. A session's rows sort after the restored rows, as on
+/// BC, where the counter is database wide (`TableProvider::last_row_version`).
+pub(crate) fn restored_row_version(engine: &Engine) -> i64 {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|td| td.provider.last_row_version())
+        .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX))
+}
+
 /// The database a new session works on: virtual tables from the platform providers, backed by the restored test data
 /// when the run has some.
 pub(crate) fn session_store(

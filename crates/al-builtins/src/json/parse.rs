@@ -489,7 +489,7 @@ pub(crate) fn read_object(text: &str) -> Result<ObjectRead, Signal> {
         return Ok(ObjectRead::NotJson);
     };
     if with_node(&h, |n| matches!(n, JsonNode::Object(_))) {
-        Ok(ObjectRead::Object(Value::Library("JsonObject".into(), h)))
+        Ok(ObjectRead::Object(super::object_on("JsonObject", h)))
     } else {
         Ok(ObjectRead::OtherKind)
     }

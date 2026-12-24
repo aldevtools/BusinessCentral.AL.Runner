@@ -243,6 +243,7 @@ macro_rules! session_fields {
                 // Weak handles of this session's own array elements (`returned_array.rs`).
                 cleared_json_elements,
                 ret_used,
+                receiver_place,
                 exited_with_value,
                 constants,
                 initial_cache,
