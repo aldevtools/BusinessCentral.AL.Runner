@@ -490,6 +490,7 @@ impl Session {
         let Some(Value::Library(_, h)) = stream else {
             return unsupported(format!("{method} with {}", stream.describe()));
         };
+        al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
         let blob = match &*h.borrow() {
             al_builtins::value::LibraryValue::OutStream(blob, ..) => blob.clone(),
             _ => return unsupported(format!("{method} to something that is not an OutStream")),
@@ -636,6 +637,7 @@ impl Session {
         let Some(Value::Library(_, h)) = args.first() else {
             return unsupported(format!("Query.SaveAsCsv with {}", args.first().describe()));
         };
+        al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
         let blob = match &*h.borrow() {
             al_builtins::value::LibraryValue::OutStream(blob, ..) => blob.clone(),
             _ => return unsupported("Query.SaveAsCsv to something that is not an OutStream"),

@@ -25,6 +25,7 @@ pub mod stream_borrowed;
 mod stream_call_stack;
 pub mod stream_cleared;
 mod stream_copy;
+pub mod stream_copy_cut;
 pub mod stream_line_breaks;
 pub mod stream_live_view;
 mod stream_read_len;
