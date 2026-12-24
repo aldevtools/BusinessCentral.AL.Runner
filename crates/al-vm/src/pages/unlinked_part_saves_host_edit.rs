@@ -113,7 +113,7 @@ impl Session {
     }
 
     /// [`Session::save_host_edit_at_unlinked_part_call`] on a part without a source table (al-runner issue 11180):
-    /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PR 2519,
+    /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PRs 2519 and 2646,
     /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
     /// `sourceless-part-first-call-no-save`: Value() of the part's field or Visible() of the part, the next call after one
     /// SetValue, on a host opened with OpenEdit, after a GoToRecord or none and reads of the host; the pages, the trace procedure and the edited row as the cells' (see
