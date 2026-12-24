@@ -2700,7 +2700,7 @@ impl Session {
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
         let document = al_builtins::stream::new_blob();
-        document.borrow_mut().render_pending = Some(schema.name().into());
+        document.borrow_mut().put_mark(schema.name().into());
         let output = al_builtins::stream::new_blob();
         let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
             .iter()

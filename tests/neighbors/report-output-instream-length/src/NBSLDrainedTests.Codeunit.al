@@ -5,6 +5,23 @@ codeunit 77208 "NB SL Drained Tests"
     TestPermissions = Disabled;
 
     [Test]
+    procedure Main_CopyAfterMediaImportStream()
+    var
+        Row: Record "NB SL Row" temporary;
+        Target: Record "NB SL Row" temporary;
+        Second: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Row.Data.CreateInStream(InS);
+        Target.Doc.ImportStream(InS, '');
+        Second.Other.CreateOutStream(OutS);
+        CopyStream(OutS, InS);
+        Check('No|Yes', Format(Second.Other.HasValue()) + '|' + Format(Second.Other.Length > 0));
+    end;
+
+    [Test]
     procedure Other_SecondCopy()
     var
         Row: Record "NB SL Row" temporary;

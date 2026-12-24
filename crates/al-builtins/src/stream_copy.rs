@@ -11,8 +11,6 @@ type NResult = Result<Value, Signal>;
 
 /// What the Blob holds from the shared position `p` (`stream_self_copy`), with the write position moved to its end: a same-Blob
 /// copy reads that and writes it after the end.
-use crate::stream::BlobRef;
-
 fn held_from(out: &BlobRef, start: Start) -> Vec<u8> {
     let mut buf = out.borrow_mut();
     if !start.detached {
@@ -85,7 +83,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             // A copy of a text with rendered content is that text only when it was appended (`rendered_text::mark_written`).
             crate::rendered_text::mark_written(&mut buf, mark, appended);
         } else if buf.render_pending.is_none() {
-            buf.render_pending = Some(mark);
+            buf.put_mark(mark);
         }
         return Ok(Value::Boolean(true));
     }

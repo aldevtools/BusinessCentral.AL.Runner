@@ -97,8 +97,8 @@ impl Session {
                     SaveTarget::Stream(blob) => {
                         al_builtins::stream::write_bytes(&blob, &format.bytes());
                         let mut buf = blob.borrow_mut();
-                        buf.saved_output = (!buf.file).then(|| mark.clone());
-                        buf.render_pending = Some(mark);
+                        buf.put_mark(mark.clone());
+                        buf.saved_output = (!buf.file).then_some(mark);
                     }
                     SaveTarget::File(name) => {
                         al_builtins::native::Ctx::fs_write_placeholder(self, &name, &format.bytes(), mark)
@@ -114,7 +114,7 @@ impl Session {
             }
             (SaveOutput::Discard, SaveTarget::Stream(blob)) => {
                 // The dataset is dropped; the buffer is marked and any look at it is refused.
-                blob.borrow_mut().render_pending = Some(schema.name().into());
+                blob.borrow_mut().put_mark(schema.name().into());
                 assume(Assumption::ReportRenderDiscarded);
             }
             (SaveOutput::Discard, SaveTarget::File(name)) => {

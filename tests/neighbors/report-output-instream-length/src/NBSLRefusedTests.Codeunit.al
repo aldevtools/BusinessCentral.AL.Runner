@@ -197,6 +197,119 @@ codeunit 77205 "NB SL Refused Tests"
         Check('x', Signs(InS));
     end;
 
+    [Test]
+    procedure Refused_WrittenTemporary_NewOutStream()
+    var
+        Row: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+        Later: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Row.Data.CreateInStream(InS);
+        Row.Data.CreateOutStream(Later);
+        Later.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_WrittenTemporary_SavesOutStream()
+    var
+        Row: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Row.Data.CreateInStream(InS);
+        OutS.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_WrittenStored_NewOutStream()
+    var
+        Row: Record "NB SL Row";
+        InS: InStream;
+        OutS: OutStream;
+        Later: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Row.Data.CreateInStream(InS);
+        Row.Data.CreateOutStream(Later);
+        Later.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_WrittenStored_SavesOutStream()
+    var
+        Row: Record "NB SL Row";
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        Row.Data.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        Row.Data.CreateInStream(InS);
+        OutS.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_WrittenTempBlob_NewOutStream()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        OutS: OutStream;
+        Later: OutStream;
+    begin
+        Seed();
+        TempBlob.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        TempBlob.CreateInStream(InS);
+        TempBlob.CreateOutStream(Later);
+        Later.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_WrittenTempBlob_SavesOutStream()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Seed();
+        TempBlob.CreateOutStream(OutS);
+        Report.SaveAs(Report::"NB SL Word", '', ReportFormat::Pdf, OutS);
+        TempBlob.CreateInStream(InS);
+        OutS.WriteText('SIG');
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
+    [Test]
+    procedure Refused_ExportStreamIntoTheSavedBlob()
+    var
+        Row: Record "NB SL Row" temporary;
+        Target: Record "NB SL Row" temporary;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Save(Report::"NB SL Word", ReportFormat::Pdf, Row);
+        Row.Data.CreateInStream(InS);
+        Target.Doc.ImportStream(InS, '');
+        Row.Data.CreateOutStream(OutS);
+        Target.Doc.ExportStream(OutS);
+        Row.Data.CreateInStream(InS);
+        Check('No|Yes|Yes', Signs(InS));
+    end;
+
     local procedure Seed()
     var
         Row: Record "NB SL Row";
