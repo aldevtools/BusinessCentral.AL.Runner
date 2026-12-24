@@ -50,11 +50,17 @@ impl Session {
         Ok(measured)
     }
 
-    /// Whether the page is of `kind` with the properties its cells declare.
+    /// Whether the page is of `kind` with the properties its cells declare, and runs no OnAfterGetCurrRecord.
+    ///
+    /// The cells' pages run none. On a worksheet that declares one, BC runs it for the blank record after calls on no row
+    /// that the runner does not run it for (corpus PR 2571, "LT WR Lines C", WR_C_Lookup_OrdNone), so it keeps the refusal.
     fn measured_no_row_page(&mut self, st: &St, kind: ir::PageType) -> Result<bool, Signal> {
         let object = st.borrow().object as usize;
         let worksheet = matches!(kind, ir::PageType::Worksheet);
-        if self.engine.object_facts[object].page_type != Some(kind) {
+        if self.engine.object_facts[object].page_type != Some(kind)
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || self.engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+        {
             return Ok(false);
         }
         Ok(if worksheet {

@@ -1289,28 +1289,6 @@ codeunit 50100 "PN Tests"
     end;
 
     [ModalPageHandler]
-    procedure HListCurrOk(var P: TestPage "PN ListCurr")
-    begin
-        P.Cancel().Invoke();
-    end;
-
-    [Test]
-    [HandlerFunctions('HListCurrOk')]
-    procedure Ref_ListCurr_OK()
-    var
-        Line: Record "PN Line";
-        SelLine: Record "PN Line";
-        Pg: Page "PN ListCurr";
-        Result: Action;
-    begin
-        Line.DeleteAll();
-        Result := Pg.RunModal();
-        Pg.Sel(SelLine);
-        if SelLine.Count() <> 0 then
-            Error('count %1', SelLine.Count());
-    end;
-
-    [ModalPageHandler]
     procedure HListCurrLeave(var P: TestPage "PN ListCurr")
     begin
     end;
