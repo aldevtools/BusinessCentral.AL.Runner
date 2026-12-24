@@ -100,7 +100,6 @@ impl Session {
     /// table has no Rec and keeps nothing; whether BC's answer for it is known is `no_source_part_own_update`'s rule
     /// (al-runner issue 10340).
     pub(super) fn keep_part_view(&mut self, st: &St) -> Result<(), Signal> {
-        self.drop_shown_vars(st);
         if self.host_move_running.is_some() || self.part_open_running {
             return Ok(());
         }
