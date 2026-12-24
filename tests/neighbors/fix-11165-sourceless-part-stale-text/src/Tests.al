@@ -309,4 +309,72 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R3');
     end;
+
+    [Test]
+    procedure Main_Document_HostSaveRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Saves";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_HostUpdateInAfterGetRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Updates";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_HostVisibleFirst()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Check(Format(Host.Note.Visible()), 'Yes');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_WriteWithOnModifyRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Modifies";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('W');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Served_Document_ActionSetsThenMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Sets";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Mark.Invoke();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
 }

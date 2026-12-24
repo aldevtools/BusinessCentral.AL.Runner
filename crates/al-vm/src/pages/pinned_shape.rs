@@ -560,6 +560,10 @@ impl Session {
         if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
         }
+        drop(r);
+        if result.is_ok() {
+            self.shown_vars_refreshed(st, method);
+        }
     }
 
     /// Page `st` holds the rows its Previous on the top row held stepped up to (`held_above.rs` `previous_on_top_row_held`).

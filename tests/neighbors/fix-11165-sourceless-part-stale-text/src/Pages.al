@@ -299,3 +299,117 @@ page 79938 "NSS Document AGR"
         CurrPage.Msg.Page.SetShownAndUpdate(Rec.Note);
     end;
 }
+
+page 79939 "NSS Doc Saves"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.SaveRecord();
+    end;
+}
+
+page 79941 "NSS Doc Updates"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Update(false);
+    end;
+}
+
+page 79942 "NSS Doc Modifies"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(true);
+    end;
+}
+
+page 79943 "NSS Doc Sets"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Mark)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Msg.Page.SetShown('A');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}

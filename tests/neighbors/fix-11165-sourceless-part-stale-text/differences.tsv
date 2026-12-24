@@ -12,3 +12,4 @@ NSS Tests::Served_ListView_Next	ASSUMED sourceless-part-text-kept-at-host-move (
 NSS Tests::Served_List_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
 NSS Tests::Served_Worksheet_GoToRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)
 NSS Tests::Served_Document_UpdateFromAfterGetRecord	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2427)
+NSS Tests::Served_Document_ActionSetsThenMove	ASSUMED sourceless-part-text-kept-at-host-move (corpus PR 2524)

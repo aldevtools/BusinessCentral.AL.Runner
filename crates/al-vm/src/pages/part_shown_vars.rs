@@ -4,12 +4,14 @@
 //! codeunit 64180 "TP NSS Tests", and the NST cells of NoSrcPartOwnUpdate.al, PR 2427). Served under assumption
 //! `sourceless-part-text-kept-at-host-move`.
 //!
-//! The values are noted when a measured host move starts (`note_shown_vars`, from `note_test_call`), and dropped by the
-//! part's own `CurrPage.Update` (`drop_shown_vars`, from `keep_part_view`) and by a host action. Any other call of the
-//! test client on the page or its parts, which no cell measures, drops them too and stops the noting, so those reads show
-//! the variables as they are. Reads: `shown_var` (from `control_value_read`).
+//! The values are noted at each refresh: the end of the test's open and of a host action (`shown_vars_refreshed`, from
+//! `test_call_ended`) and the part's own `CurrPage.Update` (`drop_shown_vars`, from `ask_update_refresh`). A page another
+//! route opened notes them when a measured move starts (`note_shown_vars`, from `note_test_call`). A call of the test
+//! client that no cell measures, a `CurrPage.SaveRecord` and a host's own Update from OnAfterGetRecord drop them and stop
+//! the noting, so those reads show the variables as they are. Reads: `shown_var` (from `control_value_read`).
 
 use super::no_source_part_pins::parts_of;
+use super::pinned_body::page_table;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -57,12 +59,12 @@ impl Session {
                 | PageMethod::AsBoolean
                 | PageMethod::AsDecimal
                 | PageMethod::AssertEquals,
-            ) => {}
+            ) if part.is_some() => {}
             TestCall::Page(PageMethod::Close) => {}
             TestCall::Page(PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::Trap) => {
                 Self::forget_shown_vars(&host, false)
             }
-            TestCall::Page(_) if part.is_none() && self.measured_move(&host, m) => self.keep_shown_vars(&host),
+            TestCall::Page(_) if part.is_none() && self.measured_move(&host, m) => self.keep_shown_vars(&host, false),
             // A host action is a refresh: the parts show their variables as they are again.
             TestCall::Other(PageMethod::Invoke)
                 if part.is_none()
@@ -86,18 +88,44 @@ impl Session {
         h.shown_vars.unmeasured = unmeasured;
     }
 
-    /// Part `st` asked for `CurrPage.Update`: it shows its variables as they are. An `Update(false)` asked from a host's
-    /// OnAfterGetRecord refreshes nothing (`NST_List_AGR_UpdFalse_View_PartLagsRow`, `NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow`).
-    pub(super) fn drop_shown_vars(&self, st: &St, save: bool) {
-        if save || !self.in_after_get_record() {
-            st.borrow_mut().shown_vars.kept.clear();
+    /// The test's `method` ended with no error: an open and a host action are refreshes, so the parts show what their
+    /// variables hold now.
+    pub(super) fn shown_vars_refreshed(&self, st: &St, method: PageOp) {
+        let opened = matches!(method.method(), PageMethod::OpenEdit | PageMethod::OpenView);
+        let acted = method.method() == PageMethod::Invoke && method.recv() == PageRecv::TestAction;
+        if (opened || acted) && st.borrow().host.is_none() {
+            self.keep_shown_vars(st, true);
         }
+    }
+
+    /// Page `st` asked for `CurrPage.Update`. A part shows its variables as they are now; an `Update(false)` asked from a
+    /// host's OnAfterGetRecord refreshes nothing (`NST_List_AGR_UpdFalse_View_PartLagsRow`,
+    /// `NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow`). A host's own Update is measured from OnAfterGetCurrRecord alone.
+    pub(super) fn drop_shown_vars(&self, st: &St, save: bool) {
+        let (host, part) = Self::tree_root(st);
+        if part.is_none() {
+            if self.in_after_get_record() {
+                Self::forget_shown_vars(&host, true);
+            }
+        } else if (save || !self.in_after_get_record()) && !st.borrow().shown_vars.kept.is_empty() {
+            let kept = self.values_shown(st);
+            st.borrow_mut().shown_vars.kept = kept;
+        }
+    }
+
+    /// Page `st` ran `CurrPage.SaveRecord`, which no cell measures.
+    pub(super) fn shown_vars_after_save_record(&self, st: &St) {
+        let mut host = Self::tree_root(st).0;
+        while host.borrow().host.is_some() {
+            host = Self::tree_root(&host).0;
+        }
+        Self::forget_shown_vars(&host, true);
     }
 
     /// A move the cells make on a host of this page type in this mode.
     fn measured_move(&self, host: &St, m: PageMethod) -> bool {
         use PageMethod::{First, GoToKey, GoToRecord, Last, Next, Previous};
-        if !self.has_source(host) || host.borrow().host.is_some() {
+        if !self.measured_host(host) {
             return false;
         }
         let view = match host.borrow().mode {
@@ -122,20 +150,51 @@ impl Session {
         }
     }
 
-    /// A SetValue of a field of the record with no OnValidate on a Document (`Doc_GoTo_HostSetValue_GoTo`).
+    /// A top-level page over a stored table, editable, with no subscriber of its own.
+    fn measured_host(&self, host: &St) -> bool {
+        if !self.has_source(host) || host.borrow().host.is_some() {
+            return false;
+        }
+        let engine = self.engine();
+        let object = host.borrow().object as usize;
+        let set = |name: &str, value: &str| {
+            (engine.program.objects[object].properties.iter())
+                .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.to_string().eq_ignore_ascii_case(value))
+        };
+        !set("editable", "false") && !set("sourcetabletemporary", "true") && !engine.events.any_subscriber_of(object)
+    }
+
+    /// A SetValue of a field of the record on a Document whose save runs no code (`Doc_GoTo_HostSetValue_GoTo`).
     fn plain_document_write(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
         let page = page_of(&engine, host);
+        let Some(c) = page.controls.get(control) else {
+            return false;
+        };
+        let ir::Binding::Field(pos) = c.binding else {
+            return false;
+        };
+        let plain_table = page_table(&engine.program, object).is_some_and(|t| {
+            let table = &engine.program.objects[t];
+            !table.routines.iter().any(|r| r.is_trigger)
+                && !engine.events.any_subscriber_of(t)
+                && (table.table.as_ref())
+                    .and_then(|d| d.fields.get(pos))
+                    .is_some_and(|f| f.on_validate.is_none() && f.ext_before_validate.is_empty())
+        });
         engine.object_facts[object].page_type_lower() == "document"
-            && page.controls.get(control).is_some_and(|c| {
-                matches!(c.binding, ir::Binding::Field(_))
-                    && c.trigger("onvalidate").is_none()
-                    && c.ext_triggers.is_empty()
-            })
+            && c.trigger("onvalidate").is_none()
+            && c.ext_triggers.is_empty()
+            && !self.declares_or_ext_declares(host, "onmodifyrecord")
+            && plain_table
     }
 
-    fn keep_shown_vars(&self, host: &St) {
+    /// Notes what each measured part of `host` shows; `refresh` overwrites what was noted before.
+    fn keep_shown_vars(&self, host: &St, refresh: bool) {
+        if !self.measured_host(host) {
+            return;
+        }
         {
             let h = host.borrow();
             if h.shown_vars.unmeasured || !self.page_rec(host).borrow().filters.is_empty() {
@@ -152,25 +211,30 @@ impl Session {
             host.borrow().parts.iter().map(|(_, p)| p.clone()).collect()
         };
         for part in parts {
-            if !part.borrow().shown_vars.kept.is_empty() || !self.keeps_shown_vars(&part, document) {
-                continue;
+            if (refresh || part.borrow().shown_vars.kept.is_empty()) && self.keeps_shown_vars(&part, document) {
+                let kept = self.values_shown(&part);
+                part.borrow_mut().shown_vars.kept = kept;
             }
-            let page = page_of(&engine, &part);
-            let kept = (0..page.controls.len())
-                .filter(|&i| !self.in_repeater(&part, i))
-                .filter_map(|i| {
-                    let (slot, owner, element) = Self::control_var(page, i)?;
-                    let inst = self.owner_instance(&part, owner);
-                    let v = Self::var_or_element(&inst.borrow().globals[slot], element);
-                    let scalar = matches!(
-                        v,
-                        Value::Text(_) | Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_)
-                    );
-                    (element.is_none() && scalar).then_some((i, v))
-                })
-                .collect();
-            part.borrow_mut().shown_vars.kept = kept;
         }
+    }
+
+    /// The scalar page variables `part`'s controls show, outside a repeater, by control.
+    fn values_shown(&self, part: &St) -> Vec<(usize, Value)> {
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        (0..page.controls.len())
+            .filter(|&i| !self.in_repeater(part, i))
+            .filter_map(|i| {
+                let (slot, owner, element) = Self::control_var(page, i)?;
+                let inst = self.owner_instance(part, owner);
+                let v = Self::var_or_element(&inst.borrow().globals[slot], element);
+                let scalar = matches!(
+                    v,
+                    Value::Text(_) | Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_)
+                );
+                (element.is_none() && scalar).then_some((i, v))
+            })
+            .collect()
     }
 
     /// Whether `part` is a part the cells measure: a CardPart, or on a Document a ListPart without a repeater, over no
