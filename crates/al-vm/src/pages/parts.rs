@@ -628,7 +628,9 @@ impl Session {
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved) && self.chain_part_back_walk(st, *i, child) {
+                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                        && self.chain_part_back_walk(st, *i, child)
+                    {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
