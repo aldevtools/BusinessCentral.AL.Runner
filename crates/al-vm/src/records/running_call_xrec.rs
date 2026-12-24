@@ -207,6 +207,13 @@ impl Session {
             .any(|w| w.handle == handle && w.depth == t && !w.touched && Self::same_values(fields, &w.entered))
     }
 
+    /// Whether no record method and no whole-record write ran on `rc` since its write trigger in frame `t` started; its fields may
+    /// be assigned.
+    pub(super) fn write_trigger_only_assigned(&self, rc: &Rec, t: usize) -> bool {
+        let handle = Rc::as_ptr(rc) as usize;
+        (self.write_trigger_runs.iter()).any(|w| w.handle == handle && w.depth == t && !w.touched)
+    }
+
     /// A procedure of table `object` (or of one of its table extensions) called on `rc` by code that holds no xRec of it (frame
     /// `f`, no case of `frame_xrec`).
     /// - Called from the code of the record's table or of one of its table extensions (a trigger or procedure of any of them): a

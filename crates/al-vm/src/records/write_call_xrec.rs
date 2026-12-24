@@ -1572,6 +1572,9 @@ impl Session {
     /// xRec"). A Validate in other code keeps main's answer, and so does one after code wrote Rec's view in a row of a
     /// `DeleteAll`, outside the act and the views of the TV cells ([`Self::row_view_serves`]).
     pub(crate) fn write_call_validate_xrec(&mut self, rec: &Rec) -> Option<Rec> {
+        if self.in_pinned_write_proc(rec) {
+            return None;
+        }
         let (call, t) = self.call_of_running_trigger(rec)?;
         let handle = Rc::as_ptr(rec) as usize;
         if (self.validate_sites.iter()).any(|v| v.handle == handle && v.depth >= call.depth) {

@@ -300,7 +300,7 @@ impl Session {
     ///   page action's OnAction (:1192), or from a subscriber of the record's table's OnAfterModifyEvent (:1294);
     /// - `FieldRef.Validate` (:1257) and the write of a TestPage control (:1215 SetValue; not on the line a trapped static
     ///   card's `New()` started) from a test codeunit's own procedures.
-    fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
+    pub(super) fn measured_validate_caller(&self, handle: usize, depth: usize, table: usize) -> bool {
         let test_code = || depth > 0 && self.only_test_codeunit_frames(0, self.frames.len() - depth);
         match self.sole_validate_site(handle) {
             Some(ValidateSite::AlRecordValidate) => {
