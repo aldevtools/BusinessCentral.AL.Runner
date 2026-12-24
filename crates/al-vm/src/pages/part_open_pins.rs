@@ -217,13 +217,13 @@ impl Session {
         }
         let asks: Vec<bool> = {
             let h = host.borrow();
-            let only_part = matches!(&h.parts[..], [(i, _)] if *i == idx) && h.hidden_parts.is_empty();
-            match h.open_read_asks.from_host_read() {
-                Some((asks, false)) if only_part && asks.iter().all(|(a, _)| *a == idx) => {
-                    asks.iter().map(|(_, save)| *save).collect()
-                }
-                _ => return Ok(false),
+            let Some((asks, false)) = h.open_read_asks.host_read_asks() else {
+                return Ok(false);
+            };
+            if Self::only_part_asked(&h, asks).is_none_or(|(i, _)| i != idx) {
+                return Ok(false);
             }
+            asks.iter().map(|(_, save)| *save).collect()
         };
         let forward = self
             .cell_opened(&host, part, &asks, false)?

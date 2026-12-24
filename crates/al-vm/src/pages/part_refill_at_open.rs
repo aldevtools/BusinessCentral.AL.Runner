@@ -160,15 +160,9 @@ impl Session {
         let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
             return Ok(());
         };
-        let part_idx = asks[0].0;
         let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
-        // One part, the host's only one (a second part is not measured at the open).
-        let part = {
-            let h = st.borrow();
-            match (&h.parts[..], h.hidden_parts.is_empty()) {
-                ([(i, p)], true) if *i == part_idx && asks.iter().all(|(a, _)| *a == part_idx) => p.clone(),
-                _ => return Ok(()),
-            }
+        let Some((part_idx, part)) = Self::only_part_asked(&st.borrow(), &asks) else {
+            return Ok(());
         };
         if !waiting.is_empty() || !part.borrow().refresh.asked() {
             return Ok(());
@@ -192,6 +186,15 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+        }
+    }
+
+    /// The host's only part, its control index and page, when every ask of `asks` is for it (a second part is not measured
+    /// at the open).
+    pub(super) fn only_part_asked(host: &PageState, asks: &[(usize, bool)]) -> Option<(usize, St)> {
+        match (&host.parts[..], host.hidden_parts.is_empty()) {
+            ([(i, p)], true) if asks.iter().all(|(a, _)| a == i) => Some((*i, p.clone())),
+            _ => None,
         }
     }
 
