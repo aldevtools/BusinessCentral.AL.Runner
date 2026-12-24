@@ -2,7 +2,8 @@
 //! starts (al-runner issue 11270). `Page.Run`/`RunModal` with a record bring the whole view: after OnInit the page has the handed
 //! record's filters of every group, marks, MarkedOnly, key and direction, and filter group 0. A TestPage open, its parts
 //! included, brings group 0 filters, key and direction only: group 2, marks, MarkedOnly and the current filter group stay as
-//! OnInit left them. The position stays on both. A page extension cannot declare OnInit (compiler error AL0162), so the page's
+//! OnInit left them. The position is not touched: BC makes no OnAfterGetCurrRecord call for a row a handed record's OnInit
+//! moved to, the runner still does. A page extension cannot declare OnInit (compiler error AL0162), so the page's
 //! own trigger is the only writer. Assumption `page-open-drops-oninit-view`.
 //! Entry point: `Session::page_oninit`, which every run of a page's OnInit goes through except a Page variable's construction.
 
