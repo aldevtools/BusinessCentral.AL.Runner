@@ -844,7 +844,7 @@ codeunit 50207 "XS Tests"
     [Test] procedure Measured_Sub_RaisedFromProcedure() var L: Record "XS Line"; begin AfterInsert(L); ValidateMode(L, 'sub-fromproc', 'T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Measured_Nested_FourProcedures() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested4', 'I x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Measured_Nested_ThroughCodeunit() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-cu', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
-    [Test] procedure Measured_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
+    [Test] procedure Assumed_Nested_ThroughOtherRecord() var L: Record "XS Line"; begin AfterInsert(L); ValidateItem(L, 'nested-peer', 'I x=0/NEW/I1;T x=0/MID/I2;X x=0/MID/I2;P x=0/MID/I2;'); end;
     [Test] procedure Assumed_Nested_FromExtensionTrigger() var L: Record "XS Line"; begin AfterInsert(L); Log.Set('nested-ext'); L.Validate(ExtTrig, 1); Check('E x=0/NEW/I1;T x=0/NEW/I1;X x=0/NEW/I1;P x=0/NEW/I1;'); end;
     [Test] procedure Measured_Codeunit_ReadByFindFirst() var L: Record "XS Line"; R: Record "XS Line"; begin AfterInsert(L); R.FindFirst(); ValidateViaCodeunit(R, 'cu-ext', 'V x=0/OLD/I1;C x=0/OLD/I1;'); end;
     [Test] procedure Assumed_TableEventSubscriberAboveTrigger() var L: Record "XS Line"; begin AfterInsert(L); ValidateViaCodeunit(L, 'modify-event', 'V x=0/NEW/I1;XT x=0/NEW/I1;'); end;

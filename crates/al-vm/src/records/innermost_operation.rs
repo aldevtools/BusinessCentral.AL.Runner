@@ -130,6 +130,7 @@ impl Session {
     /// - `Record.Validate` from a bare `[Test]`'s own codeunit, alone or nested in others, no record method on Rec since the
     ///   innermost one started (corpus:"XRS Tests"/Subscriber_VarRec_AfterInsert, corpus:"XRS Tests"/Subscriber_VarRec_NestedValidateInTrigger;
     ///   an assigned field is no touch, corpus:"XRR Tests"/AfterEvent_TriggerAssigns_TableProc), or at another site ([`Self::pinned_site`]);
+    ///   no pinned test nests one through a procedure of the table running on another variable;
     ///   the outer one of a nest also from the callers of [`Self::outer_callers_measured`] (corpus:"XNV Tests");
     /// - the field OnValidate of the table, or that or the OnAfterValidate of an extension, of the one `Record.Validate` of Rec calls
     ///   the procedure itself (corpus:"XTP XRec Table Proc Tests"/Stored, /Fresh, record/validate/XRecTableProcCalls.al:186-339) or
@@ -181,6 +182,9 @@ impl Session {
                         .iter()
                         .all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
                     && validates.windows(2).all(|v| hops(v[0].depth, v[1].depth, false))
+                    && (outer.depth + 1..inner.depth).all(|d| {
+                        !self.table_or_its_extension(self.frames[d], table) || self.runs_on_variable(d, rc)
+                    })
                     && hops(inner.depth, top, false)
             }
             ([op], []) => {
