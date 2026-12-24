@@ -69,6 +69,7 @@ report 50860 "Get Demand"
 
     requestpage
     {
+        SaveValues = true; // as report 302 has
         layout
         {
             area(Content)

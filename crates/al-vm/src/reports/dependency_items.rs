@@ -7,9 +7,11 @@
 //! which items a consumer sees.
 use super::*;
 
-/// The refusal of `Run` whose request page closed with OK: no corpus test runs it.
+/// The refusal of `Run` whose request page closed with OK. BC 28.5 runs the triggers as RunModal does, but the report variable
+/// holds nothing of the run afterwards (corpus-pr2727:"RMI Run Added DataItems"/Run_Ok_DemandAll): not implemented.
 const RUN_WITH_OK: &str = "Run of a report variable with dependency report data items, after OK on its request page (not pinned: \
-     corpus codeunit 67569 \"Rpt Multi-Line DataItem View\" has a test for Cancel and one for an error, and the test for OK is missing)";
+     corpus codeunit 68756 \"RMI Run Added DataItems\", tests Run_Ok_DemandAll, Run_Ok_DemandAssemblyComponents and \
+     Run_Ok_RequestPageFieldOfTheExtension)";
 
 const NOT_MEASURED_START: &str = "dependency report data items beside a data item of the report require Report.SaveAs to an XML \
      stream with empty parameters and no RecordRef (of a report variable: for added columns only), or Run or RunModal of a \

@@ -196,12 +196,20 @@ fn run_error_in_the_request_page_handler_reaches_the_test() {
 }
 
 #[test]
-fn run_after_ok_refuses_and_names_the_missing_test() {
+fn run_after_ok_refuses_and_names_the_open_cells() {
+    let run = "Demand.SetParameters('ALL'); Demand.Run();";
     refused(
         "Page.OK().Invoke();",
-        "Demand.SetParameters('ALL'); Demand.Run();",
-        "the test for OK is missing",
+        run,
+        "corpus codeunit 68756 \"RMI Run Added DataItems\"",
     );
+    for cell in [
+        "Run_Ok_DemandAll",
+        "Run_Ok_DemandAssemblyComponents",
+        "Run_Ok_RequestPageFieldOfTheExtension",
+    ] {
+        refused("Page.OK().Invoke();", run, cell);
+    }
 }
 
 const START: &str = "dependency report data items beside a data item of the report require";
