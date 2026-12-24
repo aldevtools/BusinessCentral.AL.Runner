@@ -1,6 +1,6 @@
 # key	entry
 IC Clock Tests::Checked_FollowsRunOrder	ASSUMED install-row-created-at (corpus PR 2614)
-IC Clock Tests::Checked_OlderThanLogin	ASSUMED install-row-created-at (corpus PR 2614)
+IC Clock Tests::Checked_OlderThanLogin	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
 IC Clock Tests::CheckedInsertInDependencyTable_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
 IC Clock Tests::CompanyOpenCopyRowsTable_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)
 IC Clock Tests::CompanyOpenRecordRefRow_CreatedAt	ASSUMED install-row-created-at,ran-after-refused-step (corpus PR 2614)

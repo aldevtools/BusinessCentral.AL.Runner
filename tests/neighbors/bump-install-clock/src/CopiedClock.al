@@ -35,6 +35,7 @@ codeunit 50331 "IC Copied Clock Tests"
         Own: Record "ICD Own";
     begin
         Own.Get(1);
+        Own.Day := Today() - 1;
         Own.Modify();
         if Own.SystemCreatedAt < LoggedIn() then
             Error('created %1, login %2', Own.SystemCreatedAt, LoggedIn());
