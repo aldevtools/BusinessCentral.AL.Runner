@@ -473,7 +473,7 @@ pub(crate) fn measured_subscriber(event: Option<BlobEvent>, manual: bool) -> boo
 ///
 /// The publisher's Record parameter (not a Variant: `into_variant`) keeps the caller's Blobs, and each subscriber's by-value parameter takes its own content when
 /// the subscriber is called: the second subscriber shows what the first one wrote into the caller's record through a `var`
-/// parameter (`blob-compare-record-states`, corpus PR 2574).
+/// parameter. main answered so too (it shared the buffer), so nothing is assumed (measured on BC 28.5).
 pub(crate) fn publisher_copy(measured: bool, into_variant: bool, source: &Rc<RefCell<RecordState>>, copy: &Value) {
     if let Value::Record(c) = copy
         && !into_variant

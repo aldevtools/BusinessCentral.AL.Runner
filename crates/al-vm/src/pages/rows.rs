@@ -2850,8 +2850,8 @@ impl Session {
                     _ => "",
                 };
                 let used = !st.borrow().statement_run;
-                let handed_back = used && matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No");
-                if let (true, Some(r), true) = (handed_back, &record, self.has_source(st)) {
+                let answered = matches!(answer, "OK" | "LookupOK" | "LookupCancel" | "Yes" | "No");
+                if let (true, Some(r), true) = (answered, &record, self.has_source(st)) {
                     let page_rec = self.page_rec(st);
                     if page_rec.borrow().table == r.borrow().table
                         && page_rec.borrow().fields.len() == r.borrow().fields.len()
@@ -2860,12 +2860,16 @@ impl Session {
                         // `identical` misses the state a Modify in the page saved, so the values are always taken.
                         let observable = !Value::all_identical(&fields, &r.borrow().fields)
                             || fields.iter().any(|f| matches!(f, Value::Blob(_)));
-                        if observable && !matches!(answer, "LookupOK") {
+                        // Without the corpus: every used answer but LookupOK, and a LookupOK as a statement, which hands
+                        // nothing back where the pinned rule above did.
+                        if observable && used != (answer == "LookupOK") {
                             al_builtins::assumptions::assume(
                                 al_builtins::assumptions::Assumption::BlobCompareRecordStates,
                             );
                         }
-                        r.borrow_mut().fields = fields;
+                        if used {
+                            r.borrow_mut().fields = fields;
+                        }
                     }
                 }
                 Ok(v.clone())

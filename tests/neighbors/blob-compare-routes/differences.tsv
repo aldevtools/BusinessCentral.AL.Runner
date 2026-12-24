@@ -1,0 +1,41 @@
+# key	entry
+NB Route Temp Events::EventTemp_got_l	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Temp Events::EventTemp_got_w	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventTemp_given_l	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventTemp_given_w	PINNED corpus:"LT BC4 ByValue Temp"/ByValue_TempIntoTemporaryParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventVar_given_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoVariantParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::EventVar_given_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoVariantParam_PerState pins the by-value copy; the subscriber call is measured on BC 28.5 by this app
+NB Route Tests::ModalStatement_page_LookupOK_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::ModalStatement_page_LookupOK_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::ModalStatement_page_OK_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalStatement_page_OK_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalTemp_page_OK_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::ModalTemp_page_OK_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::ModalVariable_page_LookupOK_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_LookupOK_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::ModalVariable_page_OK_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::ModalVariable_page_OK_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_Cancel_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::Modal_page_Cancel_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::Modal_page_LookupCancel_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_LookupCancel_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_No_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_No_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_OK_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_OK_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_Yes_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_page_Yes_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_set_OK_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_set_OK_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_set_Yes_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Modal_set_Yes_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_again_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_again_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_giver_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_giver_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_part_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_part_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_save_l	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Part_save_w	ASSUMED blob-compare-record-states (corpus PR 2574; head equals BC, the 28 series minor 5)
+NB Route Tests::Run_page_l	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
+NB Route Tests::Run_page_w	PINNED corpus:"LT BC4 ByValue Stored"/ByValue_StoredIntoRecordParam_PerState pins the by-value copy; the page taking the record is measured on BC 28.5 by this app
