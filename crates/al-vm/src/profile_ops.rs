@@ -236,7 +236,9 @@ impl Session {
             for_update: op == RecordOp::FindSet && flag(0) == Some(true),
             isolation: r.read_isolation,
             run_trigger: match op {
-                RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll => Some(flag(0).unwrap_or(false)),
+                RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll => {
+                    Some(flag(0).unwrap_or(false))
+                }
                 RecordOp::ModifyAll => Some(flag(2).unwrap_or(false)),
                 _ => None,
             },
