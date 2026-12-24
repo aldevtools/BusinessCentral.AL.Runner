@@ -5,10 +5,16 @@
 //! main's answer, the raised error.
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::AlError;
+use al_builtins::native::{AlError, ErrorOrigin, PERSONAL_DATA_REMOVED};
 
 /// The control index of a page-level validation error whose text no cell reads.
 const UNREAD_TEXT: usize = usize::MAX - 1;
+
+/// `Error(ErrorInfo)` is another error source no cell raises (docs/probes-needed.md): it keeps main's answer. Only
+/// al-builtins `errorinfo.rs` `dialog_error` gives an error this text for `GetLastErrorText(true)`.
+fn from_error_info(e: &AlError) -> bool {
+    matches!(&e.origin, ErrorOrigin::Redacted(t) if t == PERSONAL_DATA_REMOVED)
+}
 
 impl Session {
     /// The part `st` and its host are the shape of the cells: an editable List or Card host opened by the test (OpenEdit or
@@ -54,7 +60,7 @@ impl Session {
             h.draft || h.cursor == Cursor::NewLine
         };
         match e.code.as_str() {
-            "Dialog" if !list_new_line => Ok(Some(e)),
+            "Dialog" if !list_new_line && !from_error_info(&e) => Ok(Some(e)),
             "DB:RecordNotFound" => Ok(Some(e)),
             // FieldError and TestField fail the step, and the part shows a blank line afterwards.
             "TestField" | "NCLCSRTS:TableErrorStr" => {
@@ -110,7 +116,9 @@ impl Session {
 
     /// New() on the part: an `Error` or a failing Get of its OnNewRecord does not fail the step (corpus PR 2595).
     pub(super) fn part_new_swallows(&self, st: &St, e: &AlError) -> bool {
-        matches!(e.code.as_str(), "Dialog" | "DB:RecordNotFound") && self.part_new_record_shape(st).is_some()
+        matches!(e.code.as_str(), "Dialog" | "DB:RecordNotFound")
+            && !from_error_info(e)
+            && self.part_new_record_shape(st).is_some()
     }
 
     /// After an `Error` the part reads its host's rows again; after a failing Get it stays on the blank line.
