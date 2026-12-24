@@ -64,6 +64,7 @@ fn a_measured_assignment_lowers_as_the_call_statement() {
         ("Txt.Split", "','"),
         ("Txt.Split", "Short"),
         ("Txt.Split", "Separators"),
+        ("Cod.Split", "','"),
         ("B.Capacity", "200"),
         ("B.Length", "2"),
         ("Doc.GetRoot", "E"),
@@ -119,6 +120,7 @@ fn a_form_the_corpus_does_not_measure_stays_refused() {
         // Another receiver.
         "Rows[1].Get := 2",
         "RR.FindSet := true",
+        "Why.Split := ','",
         "OwnRow.FindSet := true",
         // Another method.
         "Row.Insert := true",

@@ -14,3 +14,5 @@ NB AC Served::Unbind_NotBound_IsNoError	PINNED corpus:"Probe Property Assign For
 NB AC Served::Update_InControlTrigger	PINNED corpus:"Probe Property Assign Forms"/AssignCall_BarePageMembers_Update CurrPage.Update(true) in OnValidate
 NB AC Served::Update_CurrPageInPageExtension	PINNED corpus:"Probe Property Assign Forms"/AssignCall_BarePageMembers_Update CurrPage.Update(true) in a page extension
 NB AC Call Forms::GetRoot_EmptyDocument_CallForm	PINNED corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm cell getRoot_empty
+NB AC Served::TextBuilderLength_LongerThanTheText	PINNED corpus:"Probe Property Assign Forms"/Y29_TextBuilder_AssignForms compared with the call in the test
+NB AC Served::GetRoot_NodesRemoved	PINNED corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm same state as getRoot_empty: no node, no declaration

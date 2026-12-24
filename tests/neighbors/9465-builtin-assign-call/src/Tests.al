@@ -151,10 +151,41 @@ codeunit 50110 "NB AC Served"
     procedure Bind_Twice_Raises()
     var
         Sub: Codeunit "NB AC Subscriber";
+        Assigned: Text;
     begin
         BindSubscription(Sub);
         asserterror BindSubscription := Sub;
-        Assert.Same('raised', Raised());
+        Assigned := GetLastErrorText();
+        ClearLastError();
+        asserterror BindSubscription(Sub);
+        Assert.Same(GetLastErrorText(), Assigned);
+    end;
+
+    [Test]
+    procedure TextBuilderLength_LongerThanTheText()
+    var
+        Assigned: TextBuilder;
+        Called: TextBuilder;
+    begin
+        Assigned.Append('ab');
+        Called.Append('ab');
+        Assigned.Length := 4;
+        Called.Length(4);
+        Assert.Same(Called.ToText(), Assigned.ToText());
+        Assert.Same('4', Format(Assigned.Length()));
+    end;
+
+    [Test]
+    procedure GetRoot_NodesRemoved()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlElement.Create('r'));
+        Doc.RemoveNodes();
+        asserterror Doc.GetRoot := Root;
+        Assert.Same('The XML node is not set.', GetLastErrorText());
     end;
 
     [Test]
@@ -206,13 +237,6 @@ codeunit 50110 "NB AC Served"
             Row.Insert();
         end;
     end;
-
-    local procedure Raised(): Text
-    begin
-        if GetLastErrorText() = '' then
-            exit('nothing');
-        exit('raised');
-    end;
 }
 
 // The call beside a served form, for the same answer.
@@ -223,16 +247,6 @@ codeunit 50112 "NB AC Call Forms"
 
     var
         Assert: Codeunit "NB AC Assert";
-
-    [Test]
-    procedure Bind_Twice_Raises_CallForm()
-    var
-        Sub: Codeunit "NB AC Subscriber";
-    begin
-        BindSubscription(Sub);
-        asserterror BindSubscription(Sub);
-        Assert.Same('raised', Raised());
-    end;
 
     [Test]
     procedure Get_TextOnIntegerKey_CallForm()
@@ -266,13 +280,6 @@ codeunit 50112 "NB AC Call Forms"
             Row.Txt := 'row' + Format(I);
             Row.Insert();
         end;
-    end;
-
-    local procedure Raised(): Text
-    begin
-        if GetLastErrorText() = '' then
-            exit('nothing');
-        exit('raised');
     end;
 }
 
