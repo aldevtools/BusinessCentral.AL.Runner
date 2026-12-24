@@ -68,9 +68,7 @@ impl Session {
                 assigned.push(own);
             }
         }
-        if let Some(e) = prefixed_import::row_attribute_error(schema, node, elem) {
-            return Err(e);
-        }
+        prefixed_import::check_row_before_init(schema, node, elem)?;
         self.xp_run_trigger(inst, schema, node, "onafterinitrecord")?;
         if self.xp_init_broke(inst, schema, node)? {
             return Ok(Row::InitBroke);
@@ -133,6 +131,7 @@ impl Session {
             };
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
+                    prefixed_import::check_field_content(schema, child, ce)?;
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
                     field_flow = field_flow.then(FieldFlow::of_element(flow));
                     // A field element of a table element further up assigns that record, not this one (corpus:"LT Y60 TT Tests"
@@ -288,6 +287,7 @@ impl Session {
                 _ => return unsupported("XmlPort import of a text element with content inside a table element"),
             }
         }
+        broken_document::broken_end(elem)?;
         seq.finish(schema)?;
         if let Some(c) = &view_const {
             self.xp_save_view_const(inst, schema, node, c, &assigned)?;

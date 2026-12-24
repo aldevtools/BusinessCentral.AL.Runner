@@ -8,11 +8,14 @@ use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
-    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver, and for
-    /// `CopyFilter` its target argument.
+    /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
+    /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
         if method.writes_filters() {
             rec.borrow_mut().filter_generation.bump();
+        }
+        if method.writes_order(args.len()) {
+            rec.borrow_mut().filter_generation.bump_order();
         }
         if let (RecordOp::CopyFilter, Some(Value::Record(target))) = (method, args.get(1)) {
             target.borrow_mut().filter_generation.bump();
@@ -60,7 +63,12 @@ impl Session {
         {
             return false;
         }
-        let r = rec.borrow();
+        Self::unfiltered_in_own_company(&rec.borrow()) && !self.install_scope
+    }
+
+    /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
+    /// MarkedOnly.
+    pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
         !r.temporary
             && r.company.is_none()
             && !r.change_company_called
@@ -69,11 +77,10 @@ impl Session {
             && r.run_page_link.is_none()
             && !r.marked_only
             && r.view_assumptions.is_empty()
-            && !self.install_scope
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
-    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+    pub(super) fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         if matches!(
             method,
             RecordOp::Find
@@ -139,7 +146,9 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
-        let done = self.record_op_checked(t, method, rec, args);
+        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+            s.record_op_checked(t, method, rec, args)
+        });
         if !temporary {
             self.note_company_open_read(method, args, &done);
         }
@@ -174,8 +183,7 @@ impl Session {
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
-        self.note_row_code_record_op(method, rec);
-        self.read_checks(method, rec, &t)?;
+        self.read_checks_noted(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -1401,6 +1409,7 @@ impl Session {
                     n
                 };
                 let n = self.cached_count(rec, &cx, &t, method, flow_field_filters.is_empty(), n)?;
+                self.note_row_code_not_empty(method, n as usize);
                 Ok(if method == RecordOp::Count {
                     Value::Integer(n as i32)
                 } else {

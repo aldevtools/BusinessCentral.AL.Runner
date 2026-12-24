@@ -439,6 +439,7 @@ impl Session {
             s.window.whole = false;
             s.opened_on_moved_rec = false;
             s.onopenpage_kept_rec = false;
+            s.forget_moved_rec_open();
             s.temp_reads_once_more = false;
             s.reads_once_more_in = None;
             s.focus = None;
@@ -498,6 +499,7 @@ impl Session {
             }
             other => other,
         };
+        self.note_part_order_before_view(st, has_source)?;
         // The part control's SubPageView comes first: its filters land in the link group, its
         // sorting and order set the key and direction. The part page's own SourceTableView then
         // sets only the halves it names (corpus the file header of corpus:"SPO Tests").
@@ -657,7 +659,7 @@ impl Session {
             self.restore_page_values(st)?;
             self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
-            let before_open = if has_source { self.temp_rec_position(st)? } else { None };
+            let (before_open, part_mark) = (self.temp_rec_mark(st, has_source)?, self.part_rec_mark(st, has_source)?);
             if let (Some(why), true) = (rec_unpinned, has_source) {
                 self.page_rec(st).borrow_mut().unpinned_buffer = Some(why);
             }
@@ -693,13 +695,9 @@ impl Session {
                 }
             }
             opened?;
-            if let Some(before) = before_open {
-                let kept = self.temp_rec_position(st)?.is_some_and(|now| {
-                    now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
-                });
-                st.borrow_mut().onopenpage_kept_rec = kept;
-            }
+            self.note_temp_rec_kept(st, before_open)?;
             self.page_event(st, "onopenpageevent", None, None)?;
+            self.note_part_rec_moved(st, part_mark)?;
             self.cut_rec_after_onopenpage(st, has_source)?;
             self.note_opened(st, has_source, record.as_ref());
             if unattended {
@@ -1298,6 +1296,9 @@ impl Session {
         } else if self.part_rec_left_by_host(st)? {
             return self.open_part_on_host_row(st);
         }
+        if self.open_part_on_moved_rec(st)? {
+            return Ok(());
+        }
         self.page_first_row(st)
     }
 
@@ -1634,6 +1635,26 @@ impl Session {
         Ok(Some((r.key, r.ascending, format!("{:?}", r.filters), pk)))
     }
 
+    /// `temp_rec_position` of a page with a source table; `None` without one.
+    fn temp_rec_mark(&self, st: &St, has_source: bool) -> Result<Option<TempRecPosition>, Signal> {
+        if has_source {
+            self.temp_rec_position(st)
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// After OnOpenPage: whether it left a temporary Rec as it stood `before` (`onopenpage_kept_rec`).
+    fn note_temp_rec_kept(&self, st: &St, before: Option<TempRecPosition>) -> Result<(), Signal> {
+        if let Some(before) = before {
+            let kept = self.temp_rec_position(st)?.is_some_and(|now| {
+                now.0 == before.0 && now.1 == before.1 && now.2 == before.2 && Self::same_key(&now.3, &before.3)
+            });
+            st.borrow_mut().onopenpage_kept_rec = kept;
+        }
+        Ok(())
+    }
+
     /// A Worksheet page over a temporary source whose OnOpenPage left Rec as it stood before the open.
     pub(in crate::pages) fn temp_worksheet_set_before_open(&self, st: &St) -> bool {
         st.borrow().onopenpage_kept_rec
@@ -1658,9 +1679,10 @@ impl Session {
         // (QrMovedTests.al:2458 QT_TempWs_RunModal_ByName_B `O:B;R:B;R:B;R:A;R:B;R:C;R:D;R:B;R:B;R:B;C:B;`, next `R:A;R:A;R:A;C:A;`,
         // as :345 QR_List_OpenView_SetCurrentKeyGet).
         let mut temp_ws_key = temp_key && self.temp_worksheet_set_before_open(st);
-        // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19).
+        // A temporary List whose OnOpenPage changed the key (`temp_list_key_open`, gap G5-19). A part opened on the row
+        // its OnOpenPage left Rec on reads that row first and goes on below (`part_rec_row.rs` `other_order_measured`).
         let list = self.is_list(st);
-        if temp_key && list && !temp_ws_key {
+        if temp_key && list && !temp_ws_key && !st.borrow().part_on_host_row {
             match self.temp_list_key_open(st)? {
                 super::temp_list_key::TempListKeyOpen::Opened => return Ok(()),
                 super::temp_list_key::TempListKeyOpen::ReadOnceMore
@@ -1768,9 +1790,11 @@ fn reset_row_line_flags(s: &mut crate::pages::PageState) {
 fn reset_host_row_flags(s: &mut crate::pages::PageState) {
     s.draft_from_open = false;
     s.draft_from_new = false;
+    s.left_opened_shape = false;
     s.new_line_entry = crate::pages::array_element_editable::NewLineEntry::None;
     s.draft_start = None;
     s.part_accessed = false;
+    s.served_unsaved = false;
     s.host_write_served = false;
     s.part_pass = Default::default();
     s.new_host_part_rows = false;
