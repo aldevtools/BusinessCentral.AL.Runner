@@ -1259,6 +1259,7 @@ fn walk_report<V: RefVisitor>(r: &mut Report, v: &mut V) {
         caption_attributes: _,
         format_region: _,
         excel_multiple_data_sheets: _,
+        dataset_limit: _,
         declares_globals: _,
         about_title: _,
         about_text: _,

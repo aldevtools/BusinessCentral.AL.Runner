@@ -824,6 +824,8 @@ pub struct Report {
     /// `ExcelLayoutMultipleDataSheets = true`.
     #[serde(default)]
     pub excel_multiple_data_sheets: bool,
+    /// `MaximumDatasetSize`; 0 is no limit (al-vm `reports/dataset_limit.rs`).
+    pub dataset_limit: Option<u32>,
     /// The report declares a global variable (a `var` section of its own).
     #[serde(default)]
     pub declares_globals: bool,
