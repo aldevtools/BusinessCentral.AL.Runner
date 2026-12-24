@@ -25,7 +25,7 @@ pub struct WorkFile {
     /// the same minor changes the counts by far less than the tolerance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bc_build: Option<String>,
-    /// By pass (`main`, `extra apps: ...`, and [`TOTAL`]).
+    /// By pass (`main`, `extra apps: ...`, `suite: ...`, and [`TOTAL`]).
     pub passes: BTreeMap<String, Counts>,
 }
 
@@ -116,6 +116,12 @@ pub fn pass_name(main: bool, extra_apps: &[String], extra_dirs: &[String], serve
         };
     }
     name
+}
+
+/// The name of the pass of one suite with an environment of its own (`SuiteEntry::own_environment`). Suite names are
+/// unique within a version, so two such passes never share a key.
+pub fn suite_pass_name(suite: &str) -> String {
+    format!("suite: {suite}")
 }
 
 /// The counts of a run of one pass.

@@ -50,10 +50,7 @@ impl Session {
     /// nothing to save, and the row it holds becomes that one.
     pub(super) fn row_stored_as_shown(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let fields = rec.borrow().fields.clone();
-        if !self
-            .stored_row(rec)?
-            .is_some_and(|stored| Self::same_values(&stored, &fields))
-        {
+        if !self.row_stored_unchanged(rec)? {
             return Ok(false);
         }
         st.borrow_mut().dirty = false;
