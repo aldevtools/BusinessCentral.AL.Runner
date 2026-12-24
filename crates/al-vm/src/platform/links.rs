@@ -23,9 +23,13 @@ pub const RECORD_LINK: u32 = 2_000_000_068;
 impl Session {
     /// A rename moves the record's links to its new key: the current company's rows of a
     /// per-company table, every row of another table (corpus:"Test Record Link Columns"
-    /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`).
+    /// `Rename_OnAPerCompanyTable_MovesOnlyTheCurrentCompanysRows`). The rename of a temporary record leaves every link where it
+    /// is, also after `ChangeCompany`, by `Record` or `RecordRef`, for every kind of temporary record (assumption
+    /// `temporary-rename-keeps-links`, corpus PR 2687, codeunit "WB6 Rename Company Tests": Rename_HomeTemporary_Links,
+    /// Rename_OtherCompany_Temporary, Rename_Temporary_Kinds, Rename_TemporaryPage; al-runner issue 11525).
     pub(crate) fn move_record_links(&mut self, t: &TableDef, rec: &Rec, old_fields: &[Value]) -> Result<(), Signal> {
-        if rec.borrow().company.is_some() && self.compiled_table(RECORD_LINK).is_some() {
+        let temporary = rec.borrow().temporary;
+        if rec.borrow().company.is_some() && !temporary && self.compiled_table(RECORD_LINK).is_some() {
             return unsupported("Rename of a record in another company moves its record links (not pinned)");
         }
         let Some(link_obj) = self.compiled_table(RECORD_LINK) else {
@@ -52,7 +56,8 @@ impl Session {
             unreachable!("a record type makes a record")
         };
         self.record_op(RecordOp::SetRange, &link, &mut [Value::Integer(pos(2) as i32), old_rid])?;
-        if t.per_company {
+        // Another company's temporary record: a link of any company shows that nothing moves.
+        if t.per_company && rec.borrow().company.is_none() {
             let company = Value::Text(self.cx.company.clone().into());
             self.record_op(
                 RecordOp::SetRange,
@@ -61,7 +66,11 @@ impl Session {
             )?;
         }
         if !al_builtins::ops::truthy(&self.record_op(RecordOp::IsEmpty, &link, &mut [])?)? {
-            if rec.borrow().crm && !rec.borrow().temporary {
+            if temporary {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TemporaryRenameKeepsLinks);
+                return Ok(());
+            }
+            if rec.borrow().crm {
                 return unsupported("Rename of a row of a TableType = CRM table that has record links (not pinned)");
             }
             self.record_op(

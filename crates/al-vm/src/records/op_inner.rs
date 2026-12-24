@@ -1769,7 +1769,7 @@ impl Session {
                                     t.fields[p].name
                                 ));
                             }
-                            if let Some(answer) = self.temporary_lookup_key(rec, &t, &wanted)? {
+                            if let Some(answer) = self.temporary_flowfield_key(rec, &t, &wanted)? {
                                 return Ok(answer);
                             }
                             let index = self.engine.tables[t.object as usize]

@@ -2,7 +2,8 @@
 //! on a temporary record, SetCurrentKey with a Boolean lookup first and its answer used answers false (record/keys-sorting/
 //! corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy), and with a Text lookup first as a statement raises "Sorting cannot be done"
 //! (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ); SetAutoCalcFields under a lookup key (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_FilterOnTheFlowField). Every other
-//! lookup type, sign and use on a temporary record, and SetAutoCalcFields under a sum or count key, keep the refusal.
+//! lookup type, sign and use on a temporary record is not taken either (assumption `temporary-flowfield-key`, corpus PR 2687);
+//! SetAutoCalcFields under a sum or count key keeps the refusal.
 
 use al_testkit::run_in;
 
@@ -150,10 +151,14 @@ fn the_pinned_temporary_lookup_keys_answer_as_bc() {
 }
 
 #[test]
-fn a_temporary_lookup_key_of_another_type_sign_or_use_stays_refused() {
-    for routine in ["CodeUsed", "NegatedUsed", "BooleanStatement", "TextUsed"] {
-        refused(routine);
+fn a_temporary_lookup_key_of_another_type_sign_or_use_is_not_taken() {
+    for routine in ["CodeUsed", "NegatedUsed", "TextUsed"] {
+        assert!(!al_testkit::boolean(run_in(SRC, "C", routine)), "{routine}");
     }
+    assert_eq!(
+        al_testkit::text(run_in(SRC, "C", "BooleanStatement")),
+        "Sorting cannot be done based on the Flag field(s) in the LKT Part table."
+    );
 }
 
 #[test]

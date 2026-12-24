@@ -98,7 +98,7 @@ impl Session {
                 // ...) is not pinned.
                 // Not these: a lookup of a FlowField is no key at all (SetCurrentKey answers false, record/keys-sorting/
                 // corpus:"LT P166 Key Flow Order"/SetCurrentKey_ReturnValue_On_Unsortable_Fields_BQ, corpus:"LT P166 Key Flow Order"/BqTryTempStep `nestedFlowField`), and on a temporary record SetCurrentKey with a
-                // lookup FlowField first does not take the key (`temporary_lookup_key`); both stay refused here.
+                // lookup FlowField first does not take the key (`temporary_flowfield_key`); both stay refused here.
                 let plain_source = !rec.borrow().temporary
                     && c.field.is_some_and(|at| {
                         self.engine.tables[c.table]
@@ -132,12 +132,19 @@ impl Session {
         Ok(Some(first))
     }
 
-    /// `SetCurrentKey` on a temporary record with a Lookup FlowField first: BC cannot sort by it. With the answer used it answers
-    /// false and the key stays (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy, `SetCurrentKey` false, `CurrentKey` Id, the
-    /// rows in primary key order); as a statement it raises "Sorting cannot be done" for the FlowField (corpus:"LT P166 Key Flow Order":
-    /// 319, a lookup and the primary key field). `None` on any other record or key (a second FlowField in the key, another
-    /// FlowField kind first): the scan decides those.
-    pub(super) fn temporary_lookup_key(
+    /// `SetCurrentKey` on a temporary record with a FlowField whose value depends on the row anywhere in `wanted`: BC cannot sort
+    /// by it. With the answer used it answers false and the key stays (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy);
+    /// as a statement it raises "Sorting cannot be done" (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ).
+    /// Those two pins are a Lookup first. Every other shape runs through the assumption `temporary-flowfield-key` (al-runner
+    /// issue 11524), cells of corpus PR 2687, codeunit "WB6 Key FlowField Tests":
+    /// - every calculation method and sign: Temporary_Aggregates_AnswerUsed, Temporary_*_UsedAndStatement, Temporary_OtherMethods;
+    /// - several FlowFields, named in key order joined by `,`, a stored field left out: Temporary_SumDecThenCnt_UsedAndStatement,
+    ///   Temporary_SeveralFlowFields;
+    /// - a `TableType = Temporary` table and a page with `SourceTableTemporary`: Temporary_TableTypeAndPage;
+    /// - a view's SORTING (`SetView`, `RecordRef.SetView`, `SourceTableView`) raises like the statement: Temporary_ViewSorting.
+    ///
+    /// `None` on a stored record.
+    pub(super) fn temporary_flowfield_key(
         &self,
         rec: &Rec,
         t: &TableDef,
@@ -148,35 +155,36 @@ impl Session {
         }
         let schema = self.engine.program.objects[t.object as usize].table.as_ref();
         let calc = |p: usize| schema.and_then(|s| s.fields.get(p)).and_then(|f| f.calc.as_ref());
-        let lookup_first = wanted
-            .first()
-            .and_then(|&p| calc(p))
-            .is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
-        if !lookup_first || wanted[1..].iter().any(|&p| calc(p).is_some()) {
+        let Some(&flow) = wanted.iter().find(|&&p| calc(p).is_some()) else {
             return Ok(None);
-        }
-        // Only these type, sign and use pairs are pinned: a Boolean lookup with the answer used (corpus:"REC LkKey Tests"/SetCurrentKey_BooleanLookupFirst_TemporaryCopy)
-        // and a Text lookup as a statement (corpus:"LT P166 Key Flow Order"/SetCurrentKey_LookupFlowField_TemporaryRecord_BQ), neither negated.
-        let negated = calc(wanted[0]).is_some_and(|c| c.negate);
-        let pinned = !negated
-            && match t.fields[wanted[0]].ty {
+        };
+        let lookup_first = flow == wanted[0]
+            && wanted[1..].iter().all(|&p| calc(p).is_none())
+            && calc(flow).is_some_and(|c| c.method == al_ir::CalcMethod::Lookup);
+        let pinned = lookup_first
+            && calc(flow).is_some_and(|c| !c.negate)
+            && match t.fields[flow].ty {
                 RtType::Boolean => self.ret_used,
                 RtType::Text(_) => !self.ret_used,
                 _ => false,
             };
         if !pinned {
-            return unsupported(format!(
-                "SetCurrentKey on a temporary record with the Lookup FlowField {} first: only a Boolean lookup with the answer used and a Text lookup as a statement are pinned",
-                t.fields[wanted[0]].name
-            ));
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TemporaryFlowfieldKey);
         }
         if self.ret_used {
             return Ok(Some(Value::Boolean(false)));
         }
+        // Every FlowField of the key is named, in key order; a stored field is not (the cells above).
+        let names: Vec<&str> = wanted
+            .iter()
+            .filter(|&&p| calc(p).is_some())
+            .map(|&p| t.fields[p].name.as_str())
+            .collect();
         Err(crate::transactions::al_error_code(
             &format!(
                 "Sorting cannot be done based on the {} field(s) in the {} table.",
-                t.fields[wanted[0]].name, t.name
+                names.join(","),
+                t.name
             ),
             "DB:Ok",
         ))

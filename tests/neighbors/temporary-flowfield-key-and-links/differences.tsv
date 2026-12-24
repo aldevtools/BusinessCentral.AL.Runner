@@ -1,0 +1,12 @@
+# key	entry
+TFK Link Own 1::Temp_Rename_OtherCompany	ASSUMED temporary-rename-keeps-links,error-text-procedure-result (corpus PR 2687)
+TFK Link Tests::Temp_Rename_BesideStoredRow	ASSUMED temporary-rename-keeps-links (corpus PR 2687)
+TFK Link Tests::Temp_Rename_RecordRef	ASSUMED temporary-rename-keeps-links (corpus PR 2687)
+TFK Link Tests::Temp_Rename_WithLink	ASSUMED temporary-rename-keeps-links (corpus PR 2687)
+TFK Test Own 1::Temp_Max_Statement	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Test Own 2::Temp_StoredThenSum_AnswerUsed	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Test Own 3::Temp_TwoFlowFields_Statement	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Tests::Temp_NegatedSum_AnswerUsed	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Tests::Temp_StoredKey_AfterRefusedFlowFieldKey	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Tests::Temp_Sum_AnswerUsed	ASSUMED temporary-flowfield-key (corpus PR 2687)
+TFK Tests::Temp_SetView_Sorting	ASSUMED temporary-flowfield-key (corpus PR 2687)
