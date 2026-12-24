@@ -409,13 +409,14 @@ pub struct QueryRun {
     pub returned: usize,
     /// Version of each table the query reads (table object, stamp) when `rows` were read.
     pub stamps: Vec<(u32, u64)>,
-    /// The filters `Open` found rest on assumption `query-column-filter-removal`: each row and column value read marks it.
+    /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
+    /// marks it.
     pub removal_assumed: bool,
 }
 
 impl QueryRun {
     /// What `Open` leaves: opened, not run yet.
-    pub fn opened(removal_assumed: bool) -> QueryRun {
+    pub fn opened() -> QueryRun {
         QueryRun {
             started: false,
             filters_changed: false,
@@ -425,7 +426,7 @@ impl QueryRun {
             last_key: None,
             returned: 0,
             stamps: Vec::new(),
-            removal_assumed,
+            removal_assumed: false,
         }
     }
 }

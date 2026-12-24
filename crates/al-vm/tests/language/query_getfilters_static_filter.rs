@@ -257,10 +257,10 @@ fn the_static_filter_of_a_query_no_corpus_test_measures_stays() {
     assert_eq!(run("GetFilterAfterRemovalOnTheSameColumn"), GET_FILTER);
 }
 
+// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_InnerJoin_ListsParentColumnsThenChildColumns prints declaration order.
 #[test]
-fn a_static_filter_before_a_runtime_filter_of_a_later_column_has_no_pinned_order() {
-    assert_eq!(code("CodeGetters", "K"), GET_FILTERS);
-    // Without the static filter the order is that of the columns.
+fn the_filters_print_in_declaration_order() {
+    assert_eq!(code("CodeGetters", "K"), "[Code: A, Kind: 0]");
     assert_eq!(code("CodeGetters", "SRK"), "[Kind: 0]");
     assert_eq!(code("CodeGetters", "KS"), "[Code: A|B, Kind: 0]");
 }

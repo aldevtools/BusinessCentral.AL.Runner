@@ -78,12 +78,6 @@ enum ColumnFilterShape {
     Assumed,
 }
 
-/// Whether a filter state in `filters` rests on assumption `query-column-filter-removal`.
-pub(crate) fn removal_assumed(filters: &[(usize, ColumnFilterState)]) -> bool {
-    let assumed = |s: &ColumnFilterState| matches!(s, ColumnFilterState::Removed { assumed: true });
-    filters.iter().any(|(_, s)| assumed(s))
-}
-
 /// Marks a read of the rows of `run` when the filters they were read with rest on the assumption. The removal may have run
 /// in an earlier test (a SingleInstance codeunit keeps the query).
 fn mark_removal(run: Option<&QueryRun>) {
@@ -311,7 +305,7 @@ impl Session {
                 // Open does not run the query; the first Read does.
                 let mut q = qs.borrow_mut();
                 q.closed = false;
-                q.run = Some(QueryRun::opened(removal_assumed(&q.filters)));
+                q.run = Some(QueryRun::opened());
                 Ok(Value::Boolean(true))
             }
             "Read" => self.query_read(def, &qs),
@@ -1026,6 +1020,7 @@ impl Session {
             run.rows = rows;
             run.stamps = stamps;
             run.started = true;
+            run.removal_assumed = self.filters_assumed(def, &filters);
         }
         // A write to a table the query reads, made between two Reads, invalidates the result set;
         // Read then reads again and resumes after the last row it returned, in the query's order
@@ -1196,8 +1191,10 @@ impl Session {
         def: &ir::Query,
         runtime: &[(usize, ColumnFilterState)],
     ) -> Result<Vec<QueryRow>, Signal> {
-        let measured = self.column_filter_shape(def).is_some();
-        let outer = measured.then(|| outer_join_restored(def, runtime)).flatten();
+        if self.filters_assumed(def, runtime) {
+            assume_column_filter_removal();
+        }
+        let outer = self.outer_join_restored(def, runtime);
         let def = outer.as_ref().unwrap_or(def);
         let plan = self.query_plan(def, runtime)?;
         // The joined rows: one row of each dataitem's table.
@@ -1393,14 +1390,50 @@ impl Session {
     ) -> Result<Option<FilterExpr>, Signal> {
         match state {
             Some(ColumnFilterState::Set(e, _)) => Ok(Some(e.clone())),
-            Some(ColumnFilterState::Removed { assumed }) => {
-                if *assumed {
-                    assume_column_filter_removal();
-                }
-                Ok(None)
-            }
+            Some(ColumnFilterState::Removed { .. }) => Ok(None),
             None => self.static_column_filter(c),
         }
+    }
+
+    /// Whether what the rows and the getters read of `filters` rests on assumption `query-column-filter-removal`: a removal
+    /// nothing pins, one of the two filters of a column and a filter() element removed while the other applies (codeunit 75102
+    /// reads only after both are gone), or a restored outer join. The filters may have been set in an earlier test.
+    fn filters_assumed(&self, def: &ir::Query, filters: &[(usize, ColumnFilterState)]) -> bool {
+        let removed = |s: &ColumnFilterState| matches!(s, ColumnFilterState::Removed { .. });
+        let removals = filters.iter().filter(|(_, s)| removed(s)).count();
+        let declared = def.columns.iter().filter(|c| c.static_filter.is_some()).count();
+        let unpinned = |s: &ColumnFilterState| matches!(s, ColumnFilterState::Removed { assumed: true });
+        filters.iter().any(|(_, s)| unpinned(s))
+            || (removals > 0 && removals < declared)
+            || self.outer_join_restored(def, filters).is_some()
+    }
+
+    /// `def` with the left outer joins that a static ColumnFilter on their optional side made inner joins
+    /// (`ir::QueryItem::inner_by_column_filter`) as written again, once a call replaced or removed each such filter; `None` when
+    /// that changes nothing. A runtime filter then acts on the joined rows: a parent without a child meets it with the default
+    /// value (assumption `query-column-filter-removal`,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetFilter_LeftJoin_ChildColumn_KeepsParentWithoutChildWhenFilterAcceptsZero).
+    fn outer_join_restored(&self, def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Option<ir::Query> {
+        self.column_filter_shape(def)?;
+        let restored = |i: usize| {
+            let mut columns = def.columns.iter().enumerate();
+            def.items[i].inner_by_column_filter
+                && columns.all(|(ci, c)| {
+                    c.item != i
+                        || c.static_filter.is_none()
+                        || c.method.is_some()
+                        || column_state(runtime, ci).is_some()
+                })
+        };
+        let items: Vec<usize> = (0..def.items.len()).filter(|&i| restored(i)).collect();
+        if items.is_empty() {
+            return None;
+        }
+        let mut out = def.clone();
+        for i in items {
+            out.items[i].left_outer = true;
+        }
+        Some(out)
     }
 
     /// What `SetRange(Column)` (`set_range`) or `SetFilter(Column, '')` leaves on column `col`, whose state was `before`: in
@@ -1539,6 +1572,9 @@ impl Session {
         let c = &def.columns[col];
         let state = column_state(filters, col);
         self.refuse_plain_static_filter(def, col, "GetFilter")?;
+        if c.static_filter.is_some() && self.filters_assumed(def, filters) {
+            assume_column_filter_removal();
+        }
         // The corpus reads such a filter back only through GetFilters (queries/flowfields-filters/
         // corpus:"LT QOJ Outer Flow Below Join"/TryRows_QInnerOuterF), which names it by another field.
         if c.flow_below_join {
@@ -1563,6 +1599,9 @@ impl Session {
         filters: &[(usize, ColumnFilterState)],
         filter_replaced: bool,
     ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
+        if self.filters_assumed(def, filters) {
+            assume_column_filter_removal();
+        }
         // The runtime filters in the order they were set, then the static filters in column order.
         let mut out: Vec<(usize, FilterExpr)> = filters
             .iter()
@@ -1585,7 +1624,7 @@ impl Session {
             }
         }
         if plain_static {
-            return Self::plain_static_in_text_order(def, out, runtime, filter_replaced);
+            return Ok(Self::plain_static_in_text_order(def, out, filter_replaced));
         }
         if out.len() > runtime && out.len() > 1 {
             return unsupported(
@@ -1597,44 +1636,25 @@ impl Session {
 
     /// The print order of the filters of a query with a static ColumnFilter on a column or filter element that is not
     /// aggregated: the filter element first, then the columns in the order the query declares them, whatever the order of
-    /// the calls. `filters` holds `runtime` runtime filters in the order they were set, then the static ones that still
-    /// apply. The query is one `column_filter_shape` names.
+    /// the calls. `filters` holds the runtime filters in the order they were set, then the static ones that still apply. The query is one `column_filter_shape` names.
     ///
     /// Pinned are the states of corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters and
     /// corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement (`print_order_pinned`). The rest is assumption
     /// `query-column-filter-removal` (corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ThreeColumns_ListsInDeclarationOrder,
     /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_InnerJoin_ListsParentColumnsThenChildColumns,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnAndFilterElement_ListsFilterElementFirst). Not measured, so
-    /// refused: the filter element beside two columns or beside a column without a ColumnFilter over its field, and in a query of one dataitem a column after the one whose
-    /// ColumnFilter applies.
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnAndFilterElement_ListsFilterElementFirst).
     fn plain_static_in_text_order(
         def: &ir::Query,
         mut filters: Vec<(usize, FilterExpr)>,
-        runtime: usize,
         filter_replaced: bool,
-    ) -> Result<Vec<(usize, FilterExpr)>, Signal> {
+    ) -> Vec<(usize, FilterExpr)> {
         let order: Vec<usize> = filters.iter().map(|(c, _)| *c).collect();
         let element = |c: usize| def.columns[c].filter_element;
         filters.sort_by_key(|(c, _)| (!element(*c), *c));
-        let last = filters.last().map(|(c, _)| *c);
-        let measured = if order.iter().any(|c| element(*c)) {
-            let one_field = |a: usize, b: usize| def.columns[a].field == def.columns[b].field;
-            let has_static = |c: usize| def.columns[c].static_filter.is_some();
-            match *order {
-                [_] => true,
-                [a, b] => !one_field(a, b) || (has_static(a) && has_static(b)),
-                _ => false,
-            }
-        } else {
-            def.items.len() == 2 || order.len() == runtime || last == order.last().copied()
-        };
-        if !measured {
-            return Self::plain_static_filter_refused("GetFilters");
-        }
         if !Self::print_order_pinned(def, &order, filter_replaced) {
             assume_column_filter_removal();
         }
-        Ok(filters)
+        filters
     }
 
     /// Whether codeunit 75102 reads `GetFilters` of the pinned corpus in this state (`order` as in
@@ -2102,31 +2122,6 @@ impl Session {
         }
         Ok(out)
     }
-}
-
-/// `def` with the left outer joins that a static ColumnFilter on their optional side made inner joins
-/// (`ir::QueryItem::inner_by_column_filter`) as written again, once a call replaced or removed each such filter; `None` when
-/// that changes nothing. A runtime filter then acts on the joined rows: a parent without a child meets it with the default
-/// value (assumption `query-column-filter-removal`,
-/// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetFilter_LeftJoin_ChildColumn_KeepsParentWithoutChildWhenFilterAcceptsZero).
-fn outer_join_restored(def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Option<ir::Query> {
-    let restored = |i: usize| {
-        let mut columns = def.columns.iter().enumerate();
-        def.items[i].inner_by_column_filter
-            && columns.all(|(ci, c)| {
-                c.item != i || c.static_filter.is_none() || c.method.is_some() || column_state(runtime, ci).is_some()
-            })
-    };
-    let items: Vec<usize> = (0..def.items.len()).filter(|&i| restored(i)).collect();
-    if items.is_empty() {
-        return None;
-    }
-    assume_column_filter_removal();
-    let mut out = def.clone();
-    for i in items {
-        out.items[i].left_outer = true;
-    }
-    Some(out)
 }
 
 /// Whether every column filter `(column, filter)` matches its column; a filter whose matching is not pinned refuses.

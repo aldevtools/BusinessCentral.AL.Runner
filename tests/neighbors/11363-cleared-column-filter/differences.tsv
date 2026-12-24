@@ -8,8 +8,8 @@ NCF Tests::Removed_WhileOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/Colum
 NCF Tests::Removed_InOnBeforeOpen	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ByACalledProcedure	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the same calls through a var parameter
 NCF Tests::Removed_ReadBySaveAsCsv	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the removal; SaveAsCsv writes the rows the filters leave (corpus:"Test Query Object"/Query_SaveAsCsv_OutStream_ExportsFilteredDataset), measured together in corpus PR 2645, Query_SaveAsCsv_AfterSetRangeOrBlankSetFilter_WritesRowsWithoutColumnFilter
-NCF Tests::Removed_IntegerColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
-NCF Tests::Removed_FilterElement	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
+NCF Tests::Removed_IntegerColumn	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Removed_FilterElement	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_CountColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/CountColumnFilter_GetFilter
 NCF Tests::Getter_FreshCode	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_GetFilter_Lifecycle
 NCF Tests::Getter_ReplacedCode	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters
@@ -46,7 +46,6 @@ NCF Tests::Assumed_SetRangeTwice	ASSUMED query-column-filter-removal (corpus PR 
 NCF Tests::Assumed_LeftJoinChild_SetRangeTwice	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_IntegerColumn_BlankAfterRemoval	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_CountAlone_GetFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
-NCF Tests::RefusedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::AssumedGetter_FlowFieldNamedByTheSummedField	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_Holder_1_RemovesAndOpens	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_Holder_2_ALaterTestReads	ASSUMED query-column-filter-removal (corpus PR 2645)
@@ -62,3 +61,9 @@ NCF Tests::Assumed_ColumnAndElementOverOneField	ASSUMED query-column-filter-remo
 NCF Tests::AssumedGetter_ColumnAndElementOverOneField	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::AssumedGetter_FlowFieldReplaced	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::AssumedGetter_FlowFieldWithoutColumnFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_LaterRuntimeFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_ElementWithAnotherFilter	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_Holder_4_OpensARestoredJoin	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_Holder_5_ALaterTestReadsOn	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Removed_ColumnAndElement	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement

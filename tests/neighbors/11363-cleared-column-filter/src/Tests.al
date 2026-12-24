@@ -804,6 +804,36 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Assumed_Holder_4_OpensARestoredJoin()
+    var
+        Holder: Codeunit "NCF Join Holder";
+    begin
+        Seed();
+        Same('1', Holder.OpenAndReadOne());
+    end;
+
+    [Test]
+    procedure Assumed_Holder_5_ALaterTestReadsOn()
+    var
+        Holder: Codeunit "NCF Join Holder";
+    begin
+        Same('2 3 4 ', Holder.ReadOn());
+    end;
+
+    [Test]
+    procedure Removed_ColumnAndElement()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Q.SetRange(IdF, 1);
+        Q.SetRange(Kind);
+        Q.SetRange(IdF);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
     procedure Getter_FreshCode()
     var
         Q: Query "NCF Code Const";
@@ -867,6 +897,37 @@ codeunit 50100 "NCF Tests"
         Same('Id: 2, Kind: 4', Q.GetFilters());
         Q.SetRange(IdF, 3);
         Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_OneFieldTwice()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind);
+        Q.SetRange(Id, 2);
+        Same('Id: 2, Id: 2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ElementWithAnotherFilter()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Id, 2);
+        Same('Id: 2, Id: 2, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_LaterRuntimeFilter()
+    var
+        Q: Query "NCF Later Column";
+    begin
+        Seed();
+        Q.SetRange(Kind, 1);
+        Same('Contact: C1, Kind: 1', Q.GetFilters());
     end;
 
     [Test]
@@ -1062,17 +1123,6 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure RefusedGetter_OneFieldTwice()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(Kind);
-        Q.SetRange(Id, 2);
-        Same('Id: 2, Id: 2', Q.GetFilters());
-    end;
-
-    [Test]
     procedure RefusedGetter_IntegerConst()
     var
         Q: Query "NCF Integer Const";
@@ -1088,26 +1138,6 @@ codeunit 50100 "NCF Tests"
     begin
         Seed();
         Same('Contact: C1, Kind: <4', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_LaterRuntimeFilter()
-    var
-        Q: Query "NCF Later Column";
-    begin
-        Seed();
-        Q.SetRange(Kind, 1);
-        Same('Contact: C1, Kind: 1', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_ElementWithAnotherFilter()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(Id, 2);
-        Same('', Q.GetFilters());
     end;
 
     local procedure RemoveContact(var Q: Query "NCF Code Const")
@@ -1151,6 +1181,30 @@ codeunit 50102 "NCF Holder"
     procedure Reset()
     begin
         Clear(Q);
+    end;
+}
+
+codeunit 50103 "NCF Join Holder"
+{
+    SingleInstance = true;
+
+    var
+        Q: Query "NCF Left Join";
+
+    procedure OpenAndReadOne(): Text
+    begin
+        Q.SetFilter(Contact, 'C1|C2|C3');
+        Q.SetFilter(Weight, '>=0');
+        Q.Open();
+        Q.Read();
+        exit(Format(Q.Id));
+    end;
+
+    procedure ReadOn() Result: Text
+    begin
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
     end;
 }
 
