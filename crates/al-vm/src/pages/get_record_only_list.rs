@@ -94,7 +94,8 @@ impl Session {
     /// Whether page `st` is the list of the H5 cells (page "P2 AGR"), every fact by equality: a List page over a stored table
     /// that the test opened with OpenEdit or OpenView, with OnAfterGetRecord only (`get_record_only_triggers`), no part, no
     /// page extension, no subscriber, Editable and InsertAllowed left as declared by default, Rec on the unfiltered primary
-    /// key ascending without marks. After Last under OpenEdit the page reads at Close as before (H5_agr_edit_20 `close=ok::A1`;
+    /// key ascending without marks, and no earlier test call but the open, GoToKey, Last, a value read and the Close
+    /// (an action between keeps main's read: corpus:"ARPM Precompiled Tests"/PrecompiledRunPageModeView_OpensTheTargetReadOnly). After Last under OpenEdit the page reads at Close as before (H5_agr_edit_20 `close=ok::A1`;
     /// under OpenView it reads nothing, H5_agr_view_20).
     fn goto_close_list(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.get_record_only_triggers(st) {
@@ -105,7 +106,22 @@ impl Session {
         let opened = {
             let s = st.borrow();
             let open = s.test_open_view() || s.test_open_edit() && !self.called_last_before(st);
-            open && s.parts.is_empty() && s.hidden_parts.is_empty() && !rec.borrow().temporary
+            let calls = !s.tree_calls_unknown
+                && s.tree_calls.iter().all(|c| {
+                    c.part.is_none()
+                        && matches!(
+                            c.call,
+                            TestCall::Read
+                                | TestCall::Page(
+                                    PageMethod::OpenEdit
+                                        | PageMethod::OpenView
+                                        | PageMethod::GoToKey
+                                        | PageMethod::Last
+                                        | PageMethod::Close
+                                )
+                        )
+                });
+            open && calls && s.parts.is_empty() && s.hidden_parts.is_empty() && !rec.borrow().temporary
         };
         let page = opened
             && self.engine().object_facts[object].page_type == Some(al_ir::PageType::List)
