@@ -377,4 +377,59 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R1');
     end;
+
+    [Test]
+    procedure Main_Document_SetAfterPartUpdate()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Sets After Update";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3b');
+    end;
+
+    [Test]
+    procedure Main_Document_FailedActionThenMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Fails";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Commit();
+        asserterror Host.Fail.Invoke();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_UpdateInFindRecord()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Finds";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Served_Document_WriteThenMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Note.SetValue('W');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
 }

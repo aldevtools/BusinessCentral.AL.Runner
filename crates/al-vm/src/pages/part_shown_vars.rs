@@ -5,11 +5,12 @@
 //! `sourceless-part-text-kept-at-host-move`.
 //!
 //! The values are noted at each refresh: the end of the test's open and of a host action (`shown_vars_refreshed`, from
-//! `test_call_ended`) and the part's own `CurrPage.Update` (`drop_shown_vars`, from `ask_update_refresh`). A page another
-//! route opened notes them when a measured move starts (`note_shown_vars`, from `note_test_call`). A call of the test
-//! client that no cell measures, a `CurrPage.SaveRecord` and a host's own Update from OnAfterGetRecord drop them and stop
+//! `test_call_ended`). A part's own `CurrPage.Update` drops them (`drop_shown_vars`, from `ask_update_refresh`). A page
+//! another route opened, or a part that updated, notes them when a measured move starts (`note_shown_vars`, from `note_test_call`). A call of the test
+//! client that no cell measures, a call that fails, a `CurrPage.SaveRecord` and a host's own Update outside OnAfterGetCurrRecord and actions drop them and stop
 //! the noting, so those reads show the variables as they are. Reads: `shown_var` (from `control_value_read`).
 
+use super::code_close_veto::TriggerKind;
 use super::no_source_part_pins::parts_of;
 use super::pinned_body::page_table;
 use super::pinned_shape::TestCall;
@@ -98,19 +99,29 @@ impl Session {
         }
     }
 
-    /// Page `st` asked for `CurrPage.Update`. A part shows its variables as they are now; an `Update(false)` asked from a
-    /// host's OnAfterGetRecord refreshes nothing (`NST_List_AGR_UpdFalse_View_PartLagsRow`,
+    /// Page `st` asked for `CurrPage.Update`. A part reads its variables as they are (the refresh runs after the
+    /// trigger returns, and the next measured move notes them again); an `Update(false)` asked from a host's
+    /// OnAfterGetRecord refreshes nothing (`NST_List_AGR_UpdFalse_View_PartLagsRow`,
     /// `NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow`). A host's own Update is measured from OnAfterGetCurrRecord alone.
     pub(super) fn drop_shown_vars(&self, st: &St, save: bool) {
         let (host, part) = Self::tree_root(st);
         if part.is_none() {
-            if self.in_after_get_record() {
+            let kind = self.pages.trigger_kinds.last().map(|t| t.kind);
+            if !matches!(kind, Some(TriggerKind::AfterGetCurrRecord | TriggerKind::Action)) {
                 Self::forget_shown_vars(&host, true);
             }
-        } else if (save || !self.in_after_get_record()) && !st.borrow().shown_vars.kept.is_empty() {
-            let kept = self.values_shown(st);
-            st.borrow_mut().shown_vars.kept = kept;
+        } else if save || !self.in_after_get_record() {
+            st.borrow_mut().shown_vars.kept.clear();
         }
+    }
+
+    /// The test client's call ended with an error: nothing shows what a part held at its last refresh.
+    pub(super) fn shown_vars_after_error(&self, st: &St) {
+        let mut host = Self::tree_root(st).0;
+        while host.borrow().host.is_some() {
+            host = Self::tree_root(&host).0;
+        }
+        Self::forget_shown_vars(&host, true);
     }
 
     /// Page `st` ran `CurrPage.SaveRecord`, which no cell measures.

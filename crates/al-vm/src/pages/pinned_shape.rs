@@ -561,8 +561,9 @@ impl Session {
             last.no = true;
         }
         drop(r);
-        if result.is_ok() {
-            self.shown_vars_refreshed(st, method);
+        match result {
+            Ok(_) => self.shown_vars_refreshed(st, method),
+            Err(_) => self.shown_vars_after_error(st),
         }
     }
 
