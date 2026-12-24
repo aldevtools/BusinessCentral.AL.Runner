@@ -778,7 +778,34 @@ codeunit 77300 "NB CN Tests"
         TP.Cst.New();
         TP.Cst."No.".SetValue('L2');
         TP.Cst.Qty.SetValue(1);
-        Check(TP.Cst.First(), true);
+        Check(TP.Cst.First(), false);
+    end;
+
+    [Test]
+    procedure NoHost_ListKeyTypedFirst()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst."No.".SetValue('L2');
+        Check(TP.Cst.First(), false);
+        Check(Line.Get('', 'L2'), false);
+    end;
+
+    [Test]
+    procedure NoHost_ListKeyTypedLast()
+    var
+        TP: TestPage "NB CN Card";
+        Line: Record "NB CN Line";
+    begin
+        Lines();
+        TP.OpenEdit();
+        TP.Cst."No.".SetValue('L2');
+        Check(TP.Cst.Last(), true);
+        TP.Cst."No.".AssertEquals('L2');
+        Check(Line.Get('', 'L2'), true);
     end;
 
     [Test]
