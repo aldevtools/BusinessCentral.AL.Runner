@@ -25,7 +25,8 @@
 //! An answer that differs from the one without the save state (`without_save_state`; an empty value that shows only bytes
 //! against one that shows only the row, and a saved value against the row, among them) runs under
 //! `blob-compare-record-states` (the save shapes: corpus-pr2467:"LT Y49 Blob Compare Saves"; a `Rename` and `Media` are not
-//! marked here; what ends the saved state: `blob_transfer::written_into_field`). The saved state is the slot's
+//! marked here; what ends the saved state: a content write (`BlobBuf::content_written`), and a write of a value into one field, for that field
+//! (al-vm `blob_transfer::moved`)). The saved state is the slot's
 //! (`BlobRef::saved`), not the buffer's: two variables that hold one buffer each have their own.
 
 use crate::assumptions::{Assumption, assume};

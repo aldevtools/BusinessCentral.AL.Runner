@@ -1,11 +1,7 @@
 //! The Blob value a record field or a Variant takes when a Blob moves into it: the one owner of "copy, empty or keep the buffer"
 //! for an assignment, a builtin's write-back, `FieldRef.Value :=`, `FieldRef.Validate`, `RecordRef.GetTable` / `SetTable`,
 //! `TransferFields`, a Variant (an assignment, a by-value parameter), `Record.Copy` and a record passed by value.
-//!
-//! The Blob value a record field or a Variant takes when a Blob moves into it (copy, empty, or keep
-//! the buffer): the one owner for an assignment, a builtin's write-back, `FieldRef.Value :=`,
-//! `FieldRef.Validate`, `RecordRef.GetTable` / `SetTable`, `TransferFields`, a Variant (an
-//! assignment, a by-value parameter), `Record.Copy` and a record passed by value. The source facts of
+//! The source facts of
 //! a move: the Blob buffer's own state (`Source`), the record it is a field of (`Holder`, from
 //! `RecordState::probed_source`: a declared variable on which only the measured record methods and
 //! builtins ran, with no Commit since; started by `new_variable` where `measured_local` holds, moved
@@ -553,7 +549,7 @@ pub(crate) struct FieldRead {
     pub(crate) record: u16,
     /// The position of the field.
     pub(crate) pos: u32,
-    /// The read is stored in a global Variant ([`BlobMove::GlobalVariant`]).
+    /// The read is stored in a global Variant ([`BlobMove::ReadIntoVariant`]).
     pub(crate) global: bool,
 }
 
@@ -736,7 +732,7 @@ impl FieldKind {
 /// streams/BlobCopyStates.al and streams/BlobCopyNeighbors.al, for the cells
 /// [`measured`] names. `holder` is the record the source Blob is a field of. `kind` says of which kind the fields are the Blob
 /// moves between; it is asked only for a Blob in such a cell or in one [`refused_before`] names. A Blob outside the measured
-/// cells is stored as it comes, as before, or refused where it was refused before. What reaches the target keeps a pinned
+/// cells gets a value of its own too ([`own_content`]), or is refused where it was refused before. What reaches the target keeps a pinned
 /// mark of an assigned copy only through the moves `unmeasured_after_move` names.
 pub(crate) fn moved(
     cur: Option<&Value>,
@@ -1308,7 +1304,7 @@ impl Session {
     }
 
     /// The value a Variant that is not local takes when `v`, the value of field read `read` in the frame with locals
-    /// `locals`, moves into it ([`BlobMove::Variant`], [`BlobMove::GlobalVariant`]): a Blob moves as [`moved`] says, with the
+    /// `locals`, moves into it ([`BlobMove::ReadIntoVariant`]): a Blob moves as [`moved`] says, with the
     /// record and the field kind of the read (corpus PR 1387, corpus:"LT BC4 Field Reads", records `temporary`
     /// or not). Anything else stays as it is.
     pub(crate) fn field_read_into_variant(&self, v: Value, read: FieldRead, locals: &[Value]) -> Result<Value, Signal> {
