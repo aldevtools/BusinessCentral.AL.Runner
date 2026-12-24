@@ -79,7 +79,8 @@ pub(crate) fn alive(element: Value) -> Result<Value, Signal> {
 /// arrays of two or more dimensions. In a one-dimensional array `Clear` changes nothing (`json_vars.rs`).
 pub(crate) type ClearedJson = Vec<std::rc::Weak<RefCell<al_builtins::value::LibraryValue>>>;
 
-const CLEARED_JSON: &str = "an element of a returned array of JsonObject of two or more dimensions after Clear of that element (not measured)";
+const CLEARED_JSON: &str =
+    "an element of a returned array of JsonObject of two or more dimensions after Clear of that element (not measured)";
 
 impl Session {
     /// `Clear` of element `p` of an array left `v` there. The runner empties a JsonObject element here, so a read of it off a
