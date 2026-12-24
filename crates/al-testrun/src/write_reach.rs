@@ -1,6 +1,6 @@
 //! The tables a static reach writes: the record writes, `Validate`s, `NavApp.LoadPackageData` calls and `RecordRef`
 //! writes in the bodies of a routine and of everything it calls. Entry points: `tables_written`,
-//! `tables_written_or_loaded`, `tables_changed_or_loaded`, `tables_validated`, `recordref_opens` (one body).
+//! `tables_written_or_loaded`, `tables_changed_or_loaded`, `recordref_opens` (one body), `WriteReach` (many roots at once).
 
 use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, Place, Stmt};
