@@ -47,7 +47,7 @@ impl Session {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;
                     if cell {
-                        s.sync_parts(st)?;
+                        s.sync_parts_of_host_rows(st)?;
                     }
                     Ok(cell)
                 })?

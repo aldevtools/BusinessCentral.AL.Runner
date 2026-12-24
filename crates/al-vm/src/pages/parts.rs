@@ -23,7 +23,9 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
-    /// As `Plain`, for rows the host reads outside `during_host_move`: a row its Document walk passes, a filter set on it.
+    /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
+    /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
+    /// inside the move.
     HostRows,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
@@ -432,7 +434,7 @@ impl Session {
         self.sync_parts_with(st, Sync::Plain)
     }
 
-    /// [`Self::sync_parts`] for a row a Document walk passes and for a filter set on the host.
+    /// [`Self::sync_parts`] for the parts of a host that moves (`Sync::HostRows`).
     pub(super) fn sync_parts_of_host_rows(&mut self, st: &St) -> Result<(), Signal> {
         self.sync_parts_with(st, Sync::HostRows)
     }
@@ -488,7 +490,7 @@ impl Session {
         if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
             return self.sync_parts_with(st, Sync::GoToKeyMoved);
         }
-        self.sync_parts(st)
+        self.sync_parts_of_host_rows(st)
     }
 
     pub(super) fn sync_parts_stayed(&mut self, st: &St) -> Result<(), Signal> {
@@ -528,8 +530,13 @@ impl Session {
             Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
         );
         // A move of `Sync::Move` and a Document host that stayed leave these parts out below, so they need no assumption there.
-        let left_out_below = matches!(how, Sync::Move { .. }) || (how == Sync::Stayed && document_host);
-        if (self.host_move_running.is_some() || how == Sync::HostRows) && !left_out_below {
+        // The call says whose parts read: the session's `host_move_running` also holds while a page opened inside the move
+        // reads its own.
+        // A filter that leaves the host without a row is no such move: the part runs its OnAfterGetCurrRecord there
+        // (corpus PR 2698 "LT SLH Tests", the FilterNone cells).
+        let host_moves = st.borrow().cursor == Cursor::Row
+            && (matches!(how, Sync::HostRows | Sync::GoToKeyMoved) || (how == Sync::Stayed && !document_host));
+        if host_moves {
             // Only a dropped part whose row read would run code makes the outcome differ from reading it.
             if parts
                 .iter()

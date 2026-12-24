@@ -1047,7 +1047,6 @@ impl Session {
         Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())))
     }
 
-    /// The first row a page shows when it opens (or when a part is linked afresh).
     /// Whether the implicit row of a page over no table runs OnAfterGetRecord (see `load_first_row`).
     fn no_source_runs_after_get_record(&self, st: &St, confirm: bool) -> bool {
         (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm
@@ -1074,6 +1073,7 @@ impl Session {
             })
     }
 
+    /// The first row a page shows when it opens (or when a part is linked afresh).
     pub(in crate::pages) fn load_first_row(
         &mut self,
         st: &St,
