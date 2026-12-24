@@ -9,7 +9,8 @@
 //! | typed | `Close()` | raises the error of the save | once |
 //! | typed | the last variable goes away, or a test without an error ends | the value is lost without an error | once |
 //! | typed | the test ends with an error | the error of the save takes its place | once |
-//! | refused | `Close()` and both ends | nothing | not again |
+//! | refused | `Close()` | no error, and no close trigger runs on the part or its host | not again |
+//! | refused | both ends | nothing | not again |
 //!
 //! A key typed over the one of a stored line is never saved. Where the part shows the whole key the line shows it until the
 //! next step reads the stored row again, and every other value typed on it is lost with it (`ML_QK_*`, `EL_QnK_*`). Where the
@@ -64,6 +65,19 @@ impl Session {
         }
         for (_, child) in Self::open_parts_with_hidden(host) {
             if self.unsaved_line_without_link(&child)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the open page `host` has a part whose link is not applied, on a line a step could not save: `Close()` then runs no
+    /// OnQueryClosePage and no OnClosePage, neither on the part nor on the host (`EL_Q_NX`, `EC_0Qp_X`, `EL_SetNextSet_X`). With a
+    /// key typed over the one of the stored line the refusal is forgotten and they run (`EL_QnK_X`).
+    pub(in crate::pages) fn holds_refused_line_without_link(&mut self, host: &St) -> Result<bool, Signal> {
+        for (_, child) in Self::open_parts_with_hidden(host) {
+            let refused = child.borrow().refused;
+            if refused && self.link_not_applied(&child) && self.stored_line_with_typed_key(&child)?.is_none() {
                 return Ok(true);
             }
         }
