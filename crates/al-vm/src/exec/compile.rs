@@ -625,12 +625,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                if let Some(at) = guard {
-                    let end = self.here();
-                    if let Op::TryArgs { end: e, .. } = &mut self.chunk.code[at] {
-                        *e = end;
-                    }
-                }
+                self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
                     routine: *routine,
@@ -1358,7 +1353,7 @@ impl<'a> Compiler<'a> {
                 let at = self.emit(Op::Assert {
                     end: 0,
                     from: self.next,
-                    lone: crate::fieldref_value_into::lone_write(body),
+                    lone: LoneBody::of(body),
                 });
                 self.block(body)?;
                 let end = self.here();
@@ -1445,9 +1440,6 @@ impl<'a> Compiler<'a> {
         };
         if self.variant_copy(p, e, single)? {
             return Ok(());
-        }
-        if record_of_variant(e) {
-            return self.store_place(p, e, single);
         }
         match p {
             // `FieldRef.Value` into a local, parameter or named return value of type Date, Time or DateTime (al-builtins
@@ -1579,8 +1571,7 @@ impl<'a> Compiler<'a> {
         })
     }
 
-    /// `p := e` through `Op::StorePlace` (a Variant into a Record slot: `Op::StoreRecordOfVariant`), which write through
-    /// `Session::write_as`.
+    /// `p := e` through `Op::StorePlace`, which writes through `Session::write_as`.
     fn store_place(&mut self, p: &'a ir::Place, e: &'a ir::Expr, single: Option<(u32, SingleWriteKind)>) -> R<()> {
         let a = if has_index(p) {
             self.expr_copy(e)?
@@ -1606,12 +1597,6 @@ impl<'a> Compiler<'a> {
             },
             _ => None,
         };
-        // `p := V`, `V` a Variant, into a Record slot: `Op::StoreRecordOfVariant` writes as `Op::StorePlace` does and names
-        // the Variant as the source.
-        if record_of_variant(e) {
-            self.emit(Op::StoreRecordOfVariant { p: pi, a });
-            return Ok(());
-        }
         self.emit(Op::StorePlace { p: pi, a, fr, own });
         Ok(())
     }
@@ -1656,6 +1641,15 @@ impl<'a> Compiler<'a> {
         }
         self.emit(Op::StoreVariantCopy { s, a });
         Ok(true)
+    }
+
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    fn end_try_args(&mut self, guard: Option<usize>) {
+        let Some(at) = guard else { return };
+        let here = self.here();
+        if let Op::TryArgs { end, .. } = &mut self.chunk.code[at] {
+            *end = here;
+        }
     }
 
     /// The arguments of a call that are record field reads (`CallSite::field_reads`).
@@ -1739,6 +1733,26 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// Whether `e` calls a local procedure of the same object without attributes on the current instance.
+    fn calls_own_local_procedure(&self, e: &ir::Expr) -> bool {
+        let ir::Expr::Call {
+            object,
+            routine,
+            instance,
+            ..
+        } = e
+        else {
+            return false;
+        };
+        let callee = &self.program.objects[*object].routines[*routine];
+        ir::is_same_object_procedure_argument(
+            *object == self.object,
+            instance.is_none(),
+            callee.local,
+            !callee.attributes.is_empty(),
+        )
+    }
+
     /// The arguments of `e` that sit in a measured place: a by-value argument of a local procedure of the same object
     /// without attributes, called on the current instance (`ir::is_same_object_procedure_argument`), and the value
     /// `List.Add` adds (FvcTemporalIntoNumberPlaces.al `argument`, `list_*`). Other procedures (a codeunit or record
@@ -1746,24 +1760,7 @@ impl<'a> Compiler<'a> {
     /// are not measured.
     fn mark_measured_args(&mut self, e: &'a ir::Expr) {
         let args = match e {
-            ir::Expr::Call {
-                object,
-                routine,
-                instance,
-                args,
-                ..
-            } if {
-                let callee = &self.program.objects[*object].routines[*routine];
-                ir::is_same_object_procedure_argument(
-                    *object == self.object,
-                    instance.is_none(),
-                    callee.local,
-                    !callee.attributes.is_empty(),
-                )
-            } =>
-            {
-                args.as_slice()
-            }
+            ir::Expr::Call { args, .. } if self.calls_own_local_procedure(e) => args.as_slice(),
             ir::Expr::Builtin { id, args, .. } if *id == al_builtins::builtin_id::ids::LIST_ADD_1 => args.as_slice(),
             _ => return,
         };
@@ -1795,18 +1792,6 @@ fn is_field_value_conversion(t: &RtType, inner: &ir::Expr) -> bool {
         || matches!(t, RtType::Library(n) if n.eq_ignore_ascii_case("Blob"))
         || al_builtins::fieldref_value_temporal::is_number_target(t))
         && is_fieldref_value(inner)
-}
-
-/// Whether `e`, the right side of an assignment, is a Variant going into a Record slot: the `Variant.Into#1` the lowering
-/// puts around it there (al-sema `variant_into_assigned`, al-builtins `conv::assigned_record_slot`).
-fn record_of_variant(e: &ir::Expr) -> bool {
-    matches!(
-        e.unconverted(),
-        ir::Expr::Builtin { id, args, .. }
-            if *id == ids::VARIANT_INTO_1
-                && matches!(args.get(1), Some(ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(code))))
-                    if al_builtins::conv::assigned_record_slot(*code))
-    )
 }
 
 fn is_fieldref_value(e: &ir::Expr) -> bool {

@@ -134,9 +134,9 @@ pub struct RunOptions {
     /// Callbacks while the run goes on: a line per test as it finishes, and a flag that stops the run after the
     /// current test (`al-runner serve`).
     pub hooks: crate::events::Hooks,
-    /// Where the run clock of a test codeunit starts (codeunit id to Unix milliseconds), instead of the run's clock: the
-    /// corpus oracle recorded values derived from `Today` on the day real BC ran, so the harness starts each codeunit at
-    /// the time of that codeunit's suite in the oracle.
+    /// The day a test codeunit runs on (codeunit id to an instant of that UTC day, Unix milliseconds), instead of the run's:
+    /// the corpus oracle recorded values derived from `Today` on the day real BC ran, so the harness gives each codeunit the
+    /// time of its suite in the oracle. The clock starts at the time of day of every run ([`RunOptions::codeunit_clock`]).
     pub clock_starts: Option<Arc<std::collections::HashMap<u32, i64>>>,
     /// The clock of the run (`host::RunClock`), when it began before the run phase; `None`: the run phase begins it
     /// (`CorpusRuntime::run_compiled`), so each request of a server begins its own. Set once for the passes of one run
@@ -306,13 +306,14 @@ impl RunOptions {
         }
     }
 
-    /// The clock of test codeunit `id`'s sessions in a run whose clock is `run`: where `clock_starts` starts it, else the
-    /// run's.
+    /// The clock of test codeunit `id`'s sessions in a run whose clock is `run`: the run clock of the day `clock_starts`
+    /// gives it (`host::run_clock_start`), else the run's. Only the day is the oracle's: codeunits of one day start at one
+    /// instant, so one login start serves them all (`login_replay::Key::clock`; ADR-045 amendment 2026-12-23).
     pub(crate) fn codeunit_clock(&self, id: u32, run: crate::host::RunClock) -> crate::host::RunClock {
         self.clock_starts
             .as_ref()
             .and_then(|m| m.get(&id).copied())
-            .map_or(run, crate::host::RunClock::At)
+            .map_or(run, |at| crate::host::RunClock::At(crate::host::run_clock_start(at)))
     }
 }
 
@@ -479,12 +480,16 @@ pub struct NarrowInput<'a> {
     pub program: &'a al_ir::Program,
     /// The lowering `program` is part of: its call graph and why routines are refused (static selection).
     pub lowered: &'a Lowered,
+    /// The engine built from `program`.
+    pub engine: &'a al_vm::Engine,
     /// Per app of the program: its index as the caller gave it.
     pub order: &'a [usize],
     /// The test codeunits the run would run (caller's app index, codeunit id); `None`: all.
     pub only: Option<&'a [(usize, u32)]>,
     /// What the install baseline raised and touched (`impact_trace::keys`); `None`: it did not run.
     pub baseline: Option<&'a [String]>,
+    /// The workspace objects the install baseline entered (`affected::entered_keys`); empty: it did not run.
+    pub baseline_entered: &'a [String],
 }
 
 /// The test codeunits to run instead, as (caller's app index, codeunit id); `None` keeps the selection.

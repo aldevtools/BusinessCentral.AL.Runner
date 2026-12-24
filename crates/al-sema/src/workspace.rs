@@ -21,10 +21,12 @@ mod dump;
 mod implied_use;
 mod moved_tables;
 pub(crate) use moved_tables::Naming;
+mod package_path;
 pub(crate) mod stored;
 mod subscriber_publisher;
-mod verbatim;
+pub use subscriber_publisher::Subscription;
 
+use package_path::package_entry_path;
 use stored::GivenFile;
 pub use stored::{StoredFile, StoredWorkspace};
 
@@ -304,9 +306,9 @@ pub struct Workspace {
     /// `al_version::corpus_symbols` of one major there. A caller that adds the apps' own `preprocessorSymbols` to that
     /// set (al-runner does) and passes no target would let an app's `BC<n>PLUS` decide the major.
     bc_major: Option<u16>,
-    /// The ids (lower case) of the apps the platform package's `InternalsVisibleTo` grants access to its internal
-    /// members, matched by id and publisher by the caller ([`Workspace::set_internals_granted`]).
-    internals_granted: Vec<String>,
+    /// The `InternalsVisibleTo` grants of the apps, as (granting app id, granted app id), lower case, matched by id and
+    /// publisher by the caller ([`Workspace::set_internals_granted`]).
+    internals_granted: Vec<(String, String)>,
     /// The ids (lower case) of the apps whose manifest the caller read, with its `propagateDependencies`
     /// ([`Workspace::set_propagate_dependencies`]); an app not listed is not known (`moved_tables.rs`).
     propagate_dependencies: Vec<(String, bool)>,
@@ -354,16 +356,23 @@ impl Workspace {
         }
     }
 
-    /// Sets the apps the platform package's `InternalsVisibleTo` grants (ids; issue 7853). The caller matches each grant
-    /// by app id and publisher, as alc 18.0.39.10160 does.
-    pub fn set_internals_granted(&mut self, app_ids: Vec<String>) {
-        self.internals_granted = app_ids;
+    /// Sets the apps' `InternalsVisibleTo` grants, as (granting app id, granted app id). The caller matches each grant
+    /// by app id and publisher, as alc 18.0.39.10160 does (issue 7853).
+    pub fn set_internals_granted(&mut self, grants: Vec<(String, String)>) {
+        self.internals_granted = grants;
     }
 
     /// Whether the platform package grants app `app` access to its internal members (see `set_internals_granted`).
     pub fn internals_granted_to(&self, app: usize) -> bool {
+        self.internals_grant_between(PLATFORM_APP_ID, app)
+    }
+
+    /// Whether the app with id `from` grants app `app` access to its internal members and objects.
+    pub(crate) fn internals_grant_between(&self, from: &str, app: usize) -> bool {
         let id = &self.apps[app].id;
-        self.internals_granted.iter().any(|g| g.eq_ignore_ascii_case(id))
+        self.internals_granted
+            .iter()
+            .any(|(granter, granted)| granter.eq_ignore_ascii_case(from) && granted.eq_ignore_ascii_case(id))
     }
 
     /// The preprocessor symbols app `app` was parsed with.
@@ -918,7 +927,7 @@ impl Workspace {
     /// The interfaces interface `i` extends, nearest first: its direct bases in the order of its `extends` list, then theirs
     /// (`interface I extends J, K`; a base reached twice is listed once). A cycle ends the list. Pinned by
     /// corpus:"Probe Interface Contracts": `Probe IBar extends Probe IFoo` (corpus:interface:"Probe IBar") for one base; two or more bases
-    /// and a diamond are assumption `interface-multi-extends` (corpus probe `LT IX Multi Extends`).
+    /// and a diamond are corpus pull request 1786 (IxMultiExtends*.al) (corpus probe `LT IX Multi Extends`).
     pub fn interface_bases(&self, i: usize) -> Vec<usize> {
         let mut out: Vec<usize> = Vec::new();
         let mut next = 0;
@@ -935,8 +944,8 @@ impl Workspace {
         out
     }
 
-    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of assumption
-    /// `interface-multi-extends` (a diamond needs two bases too).
+    /// Whether interface `i`, an interface it extends or one that extends it lists two or more bases: the shapes of interface
+    /// lists (corpus pull request 1786; a diamond needs two bases too).
     pub fn interface_multi_extends(&self, i: usize) -> bool {
         self.interface_family(i)
             .into_iter()
@@ -984,6 +993,17 @@ impl Workspace {
         }
         let parts = self.object_ast(i).customizes_parts()?;
         self.lookup(Some(self.objects[i].app), ObjKind::Page, &parts.join("."))
+    }
+
+    /// The app id and source path of object `o`, in the form BC orders the keys of one app's table extensions by: the
+    /// path as the package stores it ([`package_entry_path`]), upper-cased, compared byte by byte (assumption
+    /// `table-extension-key-order`).
+    pub fn key_order_path(&self, o: usize) -> (String, String) {
+        let file = &self.files[self.objects[o].file];
+        (
+            self.apps[file.app].id.clone(),
+            package_entry_path(&file.path.replace('\\', "/")).to_ascii_uppercase(),
+        )
     }
 
     /// The extensions of object `i`, in object order.
@@ -1275,7 +1295,7 @@ impl Workspace {
     }
 
     /// Whether object `i` takes part in the compile: not a dependency's, or not left out by `restrict_to`.
-    fn in_compile(&self, i: usize) -> bool {
+    pub(crate) fn in_compile(&self, i: usize) -> bool {
         match self.compiled.get() {
             Some(c) => c[i] || self.kinds[self.objects[i].app] != AppKind::Dependency,
             None => true,
@@ -1601,6 +1621,20 @@ impl Workspace {
         } else {
             self.resolve_ref_certain(file, kind, parts)
         }
+    }
+
+    /// The table a `TableRelation` path names and, when the path ends in a field of it, that field's name: the whole path names
+    /// a table, or all but the last part do. One rule for lowering and for the checks.
+    pub fn relation_path_target<'p>(&self, file: usize, path: &'p [String]) -> Option<(usize, Option<&'p str>)> {
+        let table = |parts: &[String]| match self.resolve_relation_target(file, ObjKind::Table, parts) {
+            Resolution::Found(t) => Some(t),
+            _ => None,
+        };
+        if let Some(t) = table(path) {
+            return Some((t, None));
+        }
+        let (field, rest) = path.split_last().filter(|(_, rest)| !rest.is_empty())?;
+        table(rest).map(|t| (t, Some(field.as_str())))
     }
 
     /// `check_usable`: leave out objects of a dependency file that does not parse. That parses

@@ -2,6 +2,7 @@
 //!
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
+use crate::workspace::Subscription;
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -38,9 +39,6 @@ impl Lowerer<'_> {
         }
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
-        }
-        if t.as_ref().is_some_and(verbatim_text_decl) {
-            self.local_verbatim_texts.insert(key.clone());
         }
         if t.as_ref().is_some_and(plain_text_constant) {
             self.local_plain_text_constants.insert(key.clone());
@@ -81,13 +79,13 @@ impl Lowerer<'_> {
         self.local_variant_vars.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
-        self.local_verbatim_texts.clear();
         self.local_maxlength_labels.clear();
         self.local_var_attrs.clear();
         self.tys.clear();
         self.tys_on = true;
         let mut locals = Vec::new();
         let mut by_var = Vec::new();
+        let mut mock_value = Vec::new();
         let add = |lw: &mut Self, name: String, ty: Ty, locals: &mut Vec<ir::Slot>| match lw.rt(&ty) {
             Ok(rt) => {
                 lw.locals.insert(name.to_lowercase(), locals.len());
@@ -100,13 +98,17 @@ impl Lowerer<'_> {
             }
         };
         for p in r.params() {
-            by_var.push(p.is_var());
             let ty = p.type_ref().map(|t| Ty::from_type_ref(&t)).unwrap_or(Ty::Unknown);
+            let mock = !p.is_var() && self.is_mock_graph_query(self.file, &ty);
+            mock_value.push(mock);
+            by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
         }
         let params = locals.len();
         self.var_params.clone_from(&by_var);
+        self.mock_value_params = mock_value;
         self.reads_var_max_len = false;
+        self.has_with = false;
         let ret_ty = r.return_type().map(|t| Ty::from_type_ref(&t));
         self.ret_decl = ret_ty.clone();
         let ret = match &ret_ty {
@@ -309,6 +311,7 @@ impl Lowerer<'_> {
             begin_pos,
             expr_tys,
             reads_var_max_len: self.reads_var_max_len,
+            has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -795,7 +798,7 @@ impl Lowerer<'_> {
     /// What `[EventSubscriber(ObjectType::<Kind>, <publisher>, ...)]` names as its publisher, resolved in this file
     /// (`Workspace::subscriber_publisher`); [`ir::PublisherRef::NotSubscriber`] for every other attribute. A publisher argument
     /// of another form than [`subscriber_publisher_parts`] reads is [`ir::PublisherRef::Unread`].
-    fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
+    pub(super) fn subscriber_publisher(&self, a: &al_syntax::ast::Attribute) -> ir::PublisherRef {
         if !a.name().eq_ignore_ascii_case("EventSubscriber") {
             return ir::PublisherRef::NotSubscriber;
         }
@@ -809,7 +812,20 @@ impl Lowerer<'_> {
         // The kind as the scan of a dependency file reads it (`Workspace::subscribers_of`): `ObjectType::Table` names a table.
         let kind = ObjKind::from_keyword(kind.rsplit("::").next().unwrap_or_default().trim().trim_matches('"'));
         match subscriber_publisher_parts(publisher) {
-            Some(parts) => self.ws.subscriber_publisher(self.file, kind, &parts),
+            Some(parts) => {
+                let manual = a.syntax().ancestors().find_map(ast::Object::cast).is_some_and(|o| {
+                    o.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("EventSubscriberInstance")
+                            && p.value_text().eq_ignore_ascii_case("Manual")
+                    })
+                });
+                let sub = Subscription {
+                    event: args.get(2).map_or("", String::as_str),
+                    element: args.get(3).map_or("", String::as_str),
+                    manual,
+                };
+                self.ws.subscriber_publisher(self.file, kind, &parts, &sub)
+            }
             None => ir::PublisherRef::Unread,
         }
     }
@@ -854,6 +870,7 @@ impl Lowerer<'_> {
             begin_pos: ir::NO_POS,
             expr_tys: Vec::new(),
             reads_var_max_len: false,
+            has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
         }
@@ -1263,6 +1280,7 @@ impl Lowerer<'_> {
             // (corpus:"LT P114 With Statement",
             // corpus:"LT WithN"). The record is read as a place each time.
             WithStmt => {
+                self.has_with = true;
                 let start = usize::from(n.text_range().start());
                 let place = match self.ty_ref(&kids[0]) {
                     Ty::Record { .. } => self.place(&kids[0]),
@@ -1660,7 +1678,7 @@ impl Lowerer<'_> {
                 let id = match id.as_str() {
                     "FieldRef.Value#1" => {
                         let recv = member.then(|| kids[0].children().next()).flatten();
-                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
+                        self.fieldref_written_id(&id, recv.as_ref(), Some(&kids[1]))
                             .map_or(id, str::to_string)
                     }
                     _ => id,
@@ -2550,7 +2568,7 @@ fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
         if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
-            && id.written_base() == FIELDREF_VALUE_1
+            && *id == al_builtins::builtin_id::ids::FIELDREF_VALUEINTEGER_1
         {
             *id = FIELDREF_VALUE_1;
         }

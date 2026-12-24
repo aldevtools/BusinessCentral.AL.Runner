@@ -40,7 +40,11 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         crate::stream_cleared::never_created(Some(&a[0])),
         crate::stream_cleared::never_created(Some(&a[1])),
     ) {
-        (true, true) => return crate::stream_cleared::copy_both_uncreated(ctx.ret_used()),
+        (true, true) => {
+            return crate::stream_cleared::measured_uncreated(crate::stream_cleared::copy_both_uncreated(
+                ctx.ret_used(),
+            ));
+        }
         (true, false) => {
             return crate::stream_cleared::uncreated_result(ctx.ret_used(), "OutStream", Value::Boolean(false));
         }
@@ -77,8 +81,10 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         return Ok(Value::Boolean(true));
     }
     let (out, _) = out_buf(Some(&mut a[0]))?;
+    let mut call_stack = false;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
         let start = crate::stream_self_copy::shared_start(&out, s);
+        call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
         let rest = if crate::stream_resource_copy::stays_after_whole_copy(s) {
             s.rest()
@@ -113,7 +119,10 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
                 s.pos = end;
             }
         }
-        None => write_bytes(&out, &bytes),
+        None => {
+            write_bytes(&out, &bytes);
+            crate::stream_call_stack::carry(&out, call_stack, &bytes);
+        }
     }
     Ok(Value::Boolean(true))
 }
@@ -137,6 +146,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
     let used = ctx.ret_used();
     let (out, _) = out_buf(Some(&mut a[0]))?;
     let mut detached = false;
+    let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
@@ -173,6 +183,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         if s.is_empty() || n > left {
             return unsupported("CopyStream with a byte count beyond what the stream holds (not pinned)");
         }
+        call_stack = s.copies_call_stack_text(from, n);
         let taken = match shared {
             Some(start) => {
                 // Counts 3, 4 and 5 are the cells' (ImageHandlerSelfCopyAfterCount.al AfterCount_*; ImageHandlerSelfCopy.al CopyCount3,
@@ -213,6 +224,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         Some(b) => {
             if !b.is_empty() && !detached {
                 write_bytes(&out, &b);
+                crate::stream_call_stack::carry(&out, call_stack, &b);
             }
             Ok(Value::Boolean(true))
         }

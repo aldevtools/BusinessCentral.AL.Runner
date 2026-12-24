@@ -36,6 +36,7 @@ const UTF16_BINARY: u32 = 1 << 14;
 const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
+const CALL_STACK_TEXT: u32 = 1 << 18;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -64,12 +65,15 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         never_loaded_insert,
         temp_read,
         utf16_binary,
+        call_stack_text,
         unicode_read,
         content_edits,
         shared_pos,
         line_breaks,
         // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
         live_view: _,
+        // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
+        file_streams: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -91,6 +95,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*never_loaded_insert, NEVER_LOADED_INSERT),
         (*temp_read, TEMP_READ),
         (*utf16_binary, UTF16_BINARY),
+        (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
     ];
     put_u32(out, flags.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum());
@@ -171,6 +176,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         unread_content: on(UNREAD_CONTENT),
         never_loaded_insert: on(NEVER_LOADED_INSERT),
         temp_read: on(TEMP_READ),
+        call_stack_text: on(CALL_STACK_TEXT),
         utf16_binary: on(UTF16_BINARY),
         unicode_read,
         content_edits: r.u32()?,
@@ -186,6 +192,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         },
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
+        file_streams: Default::default(),
     })
 }
 
@@ -253,11 +260,14 @@ impl BlobBuf {
             never_loaded_insert,
             temp_read,
             utf16_binary,
+            call_stack_text,
             unicode_read,
             content_edits,
             shared_pos,
             line_breaks,
             live_view,
+            // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
+            file_streams: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -287,6 +297,7 @@ impl BlobBuf {
             ("never_loaded_insert", *never_loaded_insert == other.never_loaded_insert),
             ("temp_read", *temp_read == other.temp_read),
             ("utf16_binary", *utf16_binary == other.utf16_binary),
+            ("call_stack_text", *call_stack_text == other.call_stack_text),
             ("unicode_read", *unicode_read == other.unicode_read),
             ("content_edits", *content_edits == other.content_edits),
             ("shared_pos", *shared_pos == other.shared_pos),
@@ -342,12 +353,15 @@ mod tests {
             never_loaded_insert: true,
             temp_read: true,
             utf16_binary: true,
+            call_stack_text: true,
             unicode_read: Some(Encoding::Windows),
             content_edits: 7,
             shared_pos: SharedPos::from_parts(7, 3, 2, 1),
             line_breaks,
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
+            // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
+            file_streams: Default::default(),
         }
     }
 
@@ -416,8 +430,8 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            28,
-            "every field of the set buffer but `live_view` is apart from a new one's: {all:?}"
+            29,
+            "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }
 }

@@ -124,7 +124,7 @@ fn manifest(p: &str) -> Manifest {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     }
 }
@@ -133,7 +133,7 @@ fn outcomes(main: &str) -> Vec<(String, Outcome)> {
     outcomes_over(main, DEP)
 }
 
-fn outcomes_over(main: &str, dep: &str) -> Vec<(String, Outcome)> {
+pub(super) fn outcomes_over(main: &str, dep: &str) -> Vec<(String, Outcome)> {
     outcomes_with(main, dep, &RunOptions::default())
 }
 
@@ -158,7 +158,7 @@ fn outcomes_with(main: &str, dep: &str, opts: &RunOptions) -> Vec<(String, Outco
     o
 }
 
-fn outcome<'a>(o: &'a [(String, Outcome)], test: &str) -> &'a Outcome {
+pub(super) fn outcome<'a>(o: &'a [(String, Outcome)], test: &str) -> &'a Outcome {
     &o.iter()
         .find(|(t, _)| t == test)
         .unwrap_or_else(|| panic!("no {test} in {o:?}"))

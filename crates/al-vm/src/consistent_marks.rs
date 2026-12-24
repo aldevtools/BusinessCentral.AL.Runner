@@ -225,7 +225,7 @@ impl ArgRecord {
         let Some(Value::Record(rec)) = v else { return None };
         let r = rec.borrow();
         let (filters, marks, marked_only, filter_group) =
-            (r.filters.clone(), r.marks.clone(), r.marked_only, r.filter_group);
+            (r.filters.to_vec(), r.marks.clone(), r.marked_only, r.filter_group);
         drop(r);
         Some(ArgRecord {
             rec: rec.clone(),

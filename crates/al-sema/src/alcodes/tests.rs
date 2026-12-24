@@ -2745,6 +2745,8 @@ mod keyword_section_names;
 mod keyword_variable_names;
 mod member_order;
 mod moved_table_references;
+mod option_values;
+mod option_values_operands;
 mod scope;
 mod scope_verbatim;
 mod subscriber_var_param;

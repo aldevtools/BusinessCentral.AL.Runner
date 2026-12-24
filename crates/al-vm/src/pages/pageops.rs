@@ -1,6 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
-use crate::records::whole_write_cells::WholeWrite;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -23,11 +22,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                self.card_number_read_ends(&c.page, Some(&c.target), method.method(), args);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -70,6 +71,16 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+        let static_run = matches!(method, PageOp::PageRunStatic | PageOp::PageRunModalStatic);
+        self.outside_request_handler(static_run, |s| s.page_op_in_world(method, recv, args))
+    }
+
+    fn page_op_in_world(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::PageOperation);
         // A TestPage begins a transaction of its own (see `in_page_transaction`). Page.Run and Page.RunModal with a handler that writes are allowed under None, and the
         // transaction the page began has ended afterwards
@@ -251,9 +262,13 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
+                if record.is_some() && self.no_source_refuses_rec(&st, args.len(), n == 0) {
+                    return Err(error_code("The table IDs do not match.", "TableIdMismatch"));
+                }
                 if let (Some(r), true) = (&record, self.has_source(&st)) {
                     self.page_instance(&st)?;
                     if self.page_rec(&st).borrow().table != r.borrow().table {
@@ -287,6 +302,7 @@ impl Session {
                 self.fresh_page_for_held_reopen(method, st);
                 let st = st_of(st).clone();
                 Self::note_page_code_call(&st, method);
+                let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
                 self.pending_add_in_reread(&st, method.method())?;
                 self.factbox_line_call(method, &st, None, args)?;
@@ -303,6 +319,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &st, &moved);
+                self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
                 Ok(moved)
@@ -310,6 +327,7 @@ impl Session {
             Some(Value::TestControl(c)) => {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
+                let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
                 self.pending_add_in_reread(&page, method.method())?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
@@ -322,6 +340,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &page, &result);
+                self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
                 if method == PageOp::TestFieldSetValue {
@@ -331,6 +350,34 @@ impl Session {
             }
             other => unsupported(format!("{method} on {}", other.describe())),
         }
+    }
+
+    /// A call that only reads, on a page or a control, and runs no page code: a field's value (`field_read`; a `Value` with
+    /// an argument writes, which the callers tell apart), `AssertEquals`, or a property (Caption, Editable, Enabled, Visible,
+    /// HideValue, ShowMandatory, the options of a control, the validation errors, IsExpanded). Its answer does not depend on
+    /// what a part shows, and it changes nothing. The filter's reads are `filter_read`.
+    pub(super) fn method_only_reads(m: PageMethod) -> bool {
+        Self::field_read(m)
+            || matches!(
+                m,
+                PageMethod::AssertEquals
+                    | PageMethod::Caption
+                    | PageMethod::Editable
+                    | PageMethod::Enabled
+                    | PageMethod::Visible
+                    | PageMethod::HideValue
+                    | PageMethod::ShowMandatory
+                    | PageMethod::OptionCount
+                    | PageMethod::GetOption
+                    | PageMethod::ValidationErrorCount
+                    | PageMethod::GetValidationError
+                    | PageMethod::IsExpanded
+            )
+    }
+
+    /// A call on the test's filter that only reads it: `GetFilter`, `CurrentKey`.
+    pub(super) fn filter_read(m: PageMethod) -> bool {
+        matches!(m, PageMethod::GetFilter | PageMethod::CurrentKey)
     }
 
     /// A call that reads a field's value and changes nothing.
@@ -352,6 +399,7 @@ impl Session {
     /// Visible() and Editable() after a swallowed insert of a new host (`refuse_after_part_insert`).
     fn refuse_after_request_new(&self, st: &St, name: PageMethod) -> Result<PageMethod, Signal> {
         self.refuse_after_part_insert(st, Some(name), false)?;
+        self.refuse_after_swallowed_part_save(st, name, None)?;
         if st.borrow().request_new_blank && !matches!(name, PageMethod::Close | PageMethod::OK | PageMethod::Cancel) {
             return unsupported(format!(
                 "TestPage.{name} on a request page after New() (only Close, OK and Cancel are pinned)"
@@ -363,14 +411,11 @@ impl Session {
 
     pub(super) fn test_page_op(&mut self, method: PageOp, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         let name = self.refuse_after_request_new(st, method.method())?;
+        if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
+            return Ok(v);
+        }
         if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
-            // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `last = ok No`, `log-last` empty.
-            if name == PageMethod::Last {
-                return Ok(Value::Boolean(false));
-            }
-            return unsupported(format!(
-                "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-            ));
+            return super::open::part_call_after_link_validate_failed(name);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
@@ -671,6 +716,7 @@ impl Session {
     fn ask_update_refresh(&mut self, st: &St, save: bool, arg: Option<&Value>) -> Result<(), Signal> {
         self.refuse_update_in_action(st)?;
         st.borrow_mut().refresh.ask_by_update(save);
+        st.borrow_mut().updates_asked += 1;
         Self::note_update_asked_on_rows_held(st);
         Self::note_part_update_in_host_validate(st, save);
         self.note_part_update_after_refill(st, save);
@@ -873,26 +919,14 @@ impl Session {
             // `CurrPage.Caption := x` sets the page's caption for as long as it stays open; without an
             // argument it answers the caption in force (corpus:page:"TP Dynamic Caption Card"/OnOpenPage).
             PageMethod::Caption if method.recv() == PageRecv::Page => {
-                // The caption read on a Page variable before the page runs is the page's own (Edit Dimension Set Entries.SetFormCaption
-                // reads `CurrPage.Caption` before Dimension Management runs the page); an assignment still needs an open page
-                //.
-                // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
-                if !args.is_empty() && !st.borrow().open {
-                    if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().caption = Some(t.to_string());
-                        st.borrow_mut().caption_assigned_closed = true;
-                        return Ok(Value::Null);
-                    }
-                }
-                if args.is_empty() && !st.borrow().open {
-                    return Ok(Value::Text(self.page_caption(st).into()));
+                if let Some(answer) = self.closed_page_caption(st, args)? {
+                    return Ok(answer);
                 }
                 self.require_open(st)?;
                 match args.first() {
                     Some(v) => match al_builtins::native::text_of(v) {
                         Some(t) => {
-                            st.borrow_mut().caption = Some(t.to_string());
-                            st.borrow_mut().caption_assigned_closed = false;
+                            st.borrow_mut().assign_caption(t.to_string(), false);
                             Ok(Value::Null)
                         }
                         None => unsupported(format!("CurrPage.Caption with {}", v.describe())),
@@ -949,16 +983,14 @@ impl Session {
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
+                            self.build_cleared_for_setting(st)?;
                             st.borrow_mut().editable_preset = Some(on);
                             Ok(Value::Null)
                         }
                         // What it was set to, else the page's own `Editable` property (corpus
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
-                        None => {
-                            let own = !self.says_editable_false(st);
-                            Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
-                        }
+                        None => Ok(self.page_var_editable(st)),
                     };
                 }
                 match args.first() {
@@ -1023,13 +1055,13 @@ impl Session {
             PageMethod::LookupMode => match args.first() {
                 Some(v) => {
                     let on = ops::truthy(v)?;
+                    self.build_cleared_for_setting(st)?;
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }
-                None => Ok(Value::Boolean(st.borrow().lookup)),
+                None => Ok(self.page_var_lookup_mode(st)),
             },
-            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus
-            // corpus:"TSR Tests").
+            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
@@ -1042,16 +1074,17 @@ impl Session {
                     // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
                     if st.borrow().typed_handler && self.has_source(st) {
                         let rec = self.page_rec(st);
-                        rec.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&rec, r);
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
-                        view.borrow_mut().fields = r.borrow().fields.clone();
+                        al_builtins::value::RecordState::copy_buffer(&view, r);
                         return Ok(Value::Null);
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                    copy.borrow_mut().crm_opened.into_new_record();
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
                     // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
                     copy.borrow_mut().temporary = false;
@@ -1076,11 +1109,12 @@ impl Session {
                     }
                 }
                 // A Page variable that never ran and has no OnInit is built here for its blank record (the blank-row path below;
-                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned.
+                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned, except on a
+                // variable a failed RunModal cleared, whose OnInit runs again (`page_var_view.rs`).
                 if st.borrow().instance.is_none()
                     && self.never_ran_page_var(st)
                     && matches!(args.first(), Some(Value::Record(_)))
-                    && !self.declares(st, "oninit")
+                    && (st.borrow().cleared_by_error || !self.declares(st, "oninit"))
                 {
                     self.construct_page(st)?;
                 }
@@ -1182,9 +1216,8 @@ impl Session {
                         "Page.SetSelectionFilter into a record with MarkedOnly and no marks, or with the selected row marked among others (not pinned)",
                     );
                 }
-                dst.borrow_mut().filters.clear();
-                let new = src.borrow().fields.clone();
-                self.replace_record_fields(dst, &mut dst.borrow_mut(), new, WholeWrite::Page);
+                dst.borrow_mut().clear_filters();
+                self.replace_page_record(dst, &src);
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
@@ -1329,7 +1362,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                Self::note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }

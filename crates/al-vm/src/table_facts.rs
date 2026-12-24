@@ -28,6 +28,9 @@ pub(crate) struct TableFacts {
     pub(crate) insert_unqueued: bool,
     /// The positions of the Blob fields, ascending, each with its kind (`blob_transfer::FieldKind::of`).
     pub(crate) blob_fields: Box<[(usize, FieldKind)]>,
+    /// In the Field table the position of RelationFieldNo, whose value may carry the mark of an assumption
+    /// (`platform::relation_field_no_readers::marks`). `None` in every other table.
+    pub(crate) relation_field_no: Option<usize>,
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.
     pub(crate) xrec_named: std::sync::OnceLock<bool>,
@@ -35,6 +38,8 @@ pub(crate) struct TableFacts {
     pub(crate) own_xrec_uses: std::sync::OnceLock<crate::records::insert_delete_xrec::OwnXrecUses>,
     /// The table is placed as in the cell of `records/same_dep_cell.rs` (`Session::same_dep_cell`). Worked out on first use.
     pub(crate) same_dep_cell: crate::records::same_dep_cell::SameDepCell,
+    /// The table extensions in the order they run (`ext_validate_order.rs` `Session::ext_lists`). Worked out on first use.
+    pub(crate) ext_order: crate::ext_validate_order::ExtOrder,
 }
 
 /// The facts of each object of `heads`, by object index; an object that is no table has the default ones.
@@ -44,9 +49,11 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .enumerate()
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
+            relation_field_no: crate::platform::relation_field_no_readers::relation_field_no_of(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
             same_dep_cell: Default::default(),
+            ext_order: Default::default(),
             unresolved_init: o
                 .table
                 .as_ref()

@@ -1215,6 +1215,24 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
     resolve(TABLE, Key::new(bc_major, 0, 0))
 }
 
+/// Whether an error that an operator raises while an argument of a report column's source call is evaluated (an Integer div 0 in
+/// `Setup.Title(Row.Id div Row.Mode)`) leaves the report run wrapped as "The SourceExpr for report control '<column>' is not
+/// valid. The following error occurred: <message>" (code ReportSourceExpression) on `bc_major`: BC 28 and 29 wrap it, BC 27 leaves
+/// it unwrapped (text "Attempted to divide by zero.", code AL:DivideByZero) and `Ok := Report.SaveAs(..)` raises it too. The error
+/// of a procedure the column calls is wrapped on all three. A major that was not measured inherits the nearest one below it. Corpus
+/// pull request 2460 (assumption `report-column-source-error`),
+/// tests/al-language/reports/dataset/ColumnSourceErrorsArgs.al `Arg_Report_Op` (guarded `#if BC28PLUS`), `Arg_Cu_Op` and
+/// `Arg_Rec_Op`, on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus. Consumed by
+/// `al-vm` reports/column_source_error.rs.
+pub fn report_column_operator_error_wrapped(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
 /// Whether a host move of the test after its part's second read at the open refills the part when the host's
 /// OnAfterGetRecord asked no `Update` of it but emptied the part's temporary table (`DeleteAll`), on `bc_major`: BC 29 reads
 /// the part's row, asks OnFindRecord('=>') and reads its window, as one `Update(false)` makes it do; BC 27 and 28 read nothing
@@ -1226,6 +1244,20 @@ pub fn getfield_finds_extension_fields(bc_major: u16) -> Resolved<bool> {
 /// their CI on BC 27.5, 28.5 and 29.0. Not a [`Gate`] yet: a gate's evidence is a file of the pinned corpus, so this becomes
 /// one when the probe is pinned. Consumed by `al-vm` pages/part_refill_from_host.rs.
 pub fn host_move_refills_emptied_part(bc_major: u16) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), false),
+        (Span::major(29), true),
+    ];
+    resolve(TABLE, Key::new(bc_major, 0, 0))
+}
+
+/// Whether a `Record.Validate` statement hands Rec on by value as a fresh record on `bc_major` (assumption
+/// `by-value-validate-hand-on`): measured on BC 29 only (corpus PR 2060, open, cells ByValueHandOnView.al,
+/// ByValueHandOnTableProcedure.al and ByValueHandOnEdgeCells.al; its BC 27.5 and 28.5 legs have not run). BC 27 and 28 keep
+/// main's answer until they run, so this is false there on purpose and not a measured `false`. Consumed by `al-vm`
+/// records/by_value_view/hand_on.rs `Session::validate_statement_measured`.
+pub fn by_value_validate_statement_served(bc_major: u16) -> Resolved<bool> {
     const TABLE: &[(Span, bool)] = &[
         (Span::major(27), false),
         (Span::major(28), false),
@@ -1321,6 +1353,20 @@ const PROBED_VALUES_DIFFER_FROM_29: &[Evidence] = &[
     Evidence(r#"corpus:"PG6 HJ Journal Shape"/Worksheet_RequestBeforeOpen_OpenViewGoToRecordNextClose"#),
     // Corpus bump to 2c02f723: the Media row of an app's baseline JPEG logo has the Mime Type image/jpeg from BC 29.
     Evidence(r#"corpus:"LT US App Logo Jpeg"/UsLogo_Jpeg_AppE"#),
+    // Corpus bump to 600cb7324e: files with a BC29PLUS guard that no gate cited yet (the probed values differ on BC 27 and 28; one row per object).
+    Evidence(r#"corpus:"LT IXC Impl X2""#),
+    Evidence(r#"corpus:"LT IX Impl Def Omit""#),
+    Evidence(r#"corpus:"LT P160 Missing Caller""#),
+    Evidence(r#"corpus:"LT AllObj Install Columns""#),
+    Evidence(r#"corpus:"RFR Relation Readers Tests""#),
+    Evidence(r#"corpus:"CEA Log""#),
+    Evidence(r#"corpus:"PGC Keyword Member Tests""#),
+    Evidence(r#"corpus:"PGC Visible Source Tests""#),
+    Evidence(r#"corpus:"LT NU8 Applier""#),
+    Evidence(r#"corpus:"LT RLE Layout List Tests""#),
+    Evidence(r#"corpus:"SAE Mode""#),
+    Evidence(r#"corpus:"RBF Subscribers""#),
+    Evidence(r#"corpus:"LT IH Media""#),
 ];
 
 const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
@@ -1428,6 +1474,42 @@ const PROBED_VALUES_DIFFER_FROM_28: &[Evidence] = &[
     // Corpus bump to 2d500123: Query.SetRange of a Date column from a text that is no date raises the Evaluate error
     // (code Evaluate:Conversion) from BC 28 and `Unable to convert from ... NavText to System.DateTime.` (Conversion) on BC 27.
     Evidence(r#"corpus:"LT QMN Tests"/QMN_SetRangeAfterRead_ValueThatDoesNotConvert"#),
+    // Corpus bump to 600cb7324e: files with a BC28PLUS guard that no gate cited yet (the probed values differ on BC 27; one row per object).
+    Evidence(r#"corpus:"LT ODC Probe""#),
+    Evidence(r#"corpus:"SQFI Log""#),
+    Evidence(r#"corpus:"LT SQH Seq""#),
+    Evidence(r#"corpus:"LGN DLW Login Subs""#),
+    Evidence(r#"corpus:"LGN HL Login Subs""#),
+    Evidence(r#"corpus:"LGN RS Login Subs""#),
+    Evidence(r#"corpus:"LGN RF Login Subs""#),
+    Evidence(r#"corpus:"LT OT Helper""#),
+    Evidence(r#"corpus:"TNR Eval""#),
+    Evidence(r#"corpus:"LT HtT Contains Empty Shapes""#),
+    Evidence(r#"corpus:"LT FRC Probe""#),
+    Evidence(r#"corpus:"LT FTN Probe""#),
+    Evidence(r#"corpus:"FieldRef Text Into Blob""#),
+    Evidence(r#"corpus:"SFK Probe""#),
+    Evidence(r#"corpus:"SRC Probe""#),
+    Evidence(r#"corpus:"FVC BigInteger Field""#),
+    Evidence(r#"corpus:"FVC DateTime Digits""#),
+    Evidence(r#"corpus:"FVC DateTime Shapes""#),
+    Evidence(r#"corpus:"FVC DateTime Shapes DT""#),
+    Evidence(r#"corpus:"LT FDP Probe""#),
+    Evidence(r#"corpus:"FVC Integer Field""#),
+    Evidence(r#"corpus:"LT FVR Date AsErr Tests""#),
+    Evidence(r#"corpus:"LT FVR Date RecState Tests""#),
+    Evidence(r#"corpus:"LT FVR Date Steps Tests""#),
+    Evidence(r#"corpus:"LT VRO Option Tests""#),
+    Evidence(r#"corpus:"FVC Other Fields""#),
+    Evidence(r#"corpus:"LT FTM Probe""#),
+    Evidence(r#"corpus:"LT FVR Value Probe""#),
+    Evidence(r#"corpus:"LT DQ Dotted Qualifier Tests""#),
+    Evidence(r#"corpus:"IsoStorage Hub Reporter Repro""#),
+    Evidence(r#"corpus:"LT SCR Cells""#),
+    Evidence(r#"corpus:"STR B64 Holder Helper""#),
+    Evidence(r#"corpus:"LT GFI Tests""#),
+    Evidence(r#"corpus:"TP R7821 Log""#),
+    Evidence(r#"corpus:"TP R7821N Log""#),
 ];
 
 #[cfg(test)]
@@ -1456,6 +1538,15 @@ mod tests {
         );
         assert!(!at(26).value);
         assert!(at(26).source.is_inherited());
+    }
+
+    /// The probe cells `Arg_*_Op`: BC 27 leaves the operator error of a column's argument unwrapped, BC 28 and 29 wrap it.
+    #[test]
+    fn a_column_operator_error_is_wrapped_from_28() {
+        assert!(!report_column_operator_error_wrapped(27).value);
+        assert!(report_column_operator_error_wrapped(28).value);
+        let r = report_column_operator_error_wrapped(30);
+        assert_eq!((r.value, r.source.is_inherited()), (true, true));
     }
 
     #[test]

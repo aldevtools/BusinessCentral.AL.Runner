@@ -137,9 +137,17 @@ enum Dir {
 struct Schema {
     engine: Arc<crate::Engine>,
     object: usize,
+    /// Whether `Session::xp_import_prefixed` walked and accepted the document of this import: only then are the elements of a
+    /// measured prefixed layout read by their namespace (`Schema::resolves`). Any other document keeps the rules of `import_xml.rs`.
+    walked: std::cell::Cell<bool>,
 }
 
 impl Schema {
+    /// Whether the elements below the root are read by their resolved namespace (`Sequence::accept_resolved`): a document
+    /// `Session::xp_import_prefixed` walked.
+    fn resolves(&self) -> bool {
+        self.walked.get()
+    }
     fn xp(&self) -> &ir::XmlPort {
         self.engine.program.objects[self.object]
             .xmlport
@@ -288,6 +296,7 @@ impl Session {
         let schema = Schema {
             engine: self.engine.clone(),
             object,
+            walked: std::cell::Cell::new(false),
         };
         match &schema.engine.program.objects[object].xmlport {
             Some(xp) => match xp.unsupported.first() {
@@ -409,7 +418,7 @@ impl Session {
             self.tx.tx_world -= 1;
             return r;
         }
-        self.xp_run_body(inst, dir, ret_used, static_form)
+        self.outside_request_handler(false, |s| s.xp_run_body(inst, dir, ret_used, static_form))
     }
 
     fn xp_run_body(&mut self, inst: &Inst, dir: Dir, ret_used: bool, static_form: bool) -> Result<Value, Signal> {
@@ -442,7 +451,7 @@ impl Session {
             return unsupported(format!("XmlPort \"{}\": {why}", schema.name()));
         }
         if dir == Dir::Export && !static_form {
-            root_lines::refuse_unmeasured_run_form(&schema, None)?;
+            root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
@@ -677,6 +686,18 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
+/// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
+/// the caller's.
+const XP_LINK_GROUP: i32 = 4;
+
+/// The filter group of the link of linked element `n` where it is ANDed with the passed record's filters: below a measured
+/// root-with-lines element (`xp_link_filter`). `None`: the link replaces the filter of the record's current group.
+fn link_group(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
+    n.link_node
+        .filter(|&l| shape::zero_once_root_with_lines(schema, l))
+        .map(|_| XP_LINK_GROUP)
+}
+
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;
 
@@ -685,6 +706,9 @@ const XP_IMPORTED: u8 = 15;
 
 /// The `Instance::xp_text` kind that says an Import of the instance ended in an error.
 const XP_IMPORT_FAILED: u8 = 16;
+
+/// The `Instance::xp_text` kind that says a trigger of the export ended in an error (`root_lines::xp_run_lines_trigger`).
+const XP_NODE_FAILED: u8 = 31;
 
 /// The `Instance::xp_text` kind that says an export ended in a Break of a leaf text element below the root: nothing else is passed.
 const XP_STOPPED: u8 = 30;

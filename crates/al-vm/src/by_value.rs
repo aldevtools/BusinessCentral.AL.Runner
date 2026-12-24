@@ -11,6 +11,7 @@ impl Session {
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
         records::primary_view(&mut st);
+        records::default_read_isolation(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))
@@ -22,6 +23,8 @@ impl Session {
     pub(crate) fn record_by_value(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         self.pull_xrec_view(rc);
         let mut st = rc.borrow().copy_as_new_variable();
+        // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
+        st.row_source = self.row_source_carried(rc);
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }
@@ -50,7 +53,9 @@ impl Session {
                 });
             }
         }
-        Value::Record(Rc::new(RefCell::new(st)))
+        let copy = Rc::new(RefCell::new(st));
+        self.note_xrec_copy(rc, &copy);
+        Value::Record(copy)
     }
 
     /// [`Session::record_by_value`] for a copy whose SecurityFiltering the corpus does not measure: an event argument, a
@@ -60,6 +65,8 @@ impl Session {
         let v = self.record_by_value(rc);
         if let Value::Record(copy) = &v {
             copy.borrow_mut().security_filtering_unmeasured_copy(&rc.borrow());
+            // An event argument, a Variant, an array element: no cell passes a page's row so.
+            copy.borrow_mut().row_source = self.row_source_carried(rc);
         }
         v
     }

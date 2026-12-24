@@ -28,6 +28,10 @@ use crate::login_image::fields::Canon;
 pub struct InstallLeft {
     /// GlobalLanguage and WorkDate.
     carried: crate::CarriedState,
+    /// The last error install code caught (`GetLastErrorText`, the error codeunits read it in a test's first call) and the
+    /// object that raised it (`Session::error_raised_in`, which a failed save of a page close reads): AL code reads both.
+    last_error: al_builtins::native::AlError,
+    error_raised_in: Option<usize>,
     /// How far the install code moved the session's clock (`Sleep`, clock readings, stamps: `waited_ms`), and how many
     /// stamp draws it made (`clock_draws`).
     clock_ms: i64,
@@ -65,28 +69,34 @@ impl Session {
     ///   table, `session_fields.rs`) or [`Session::not_as_new_why`] (what a test reads, and the owners' sub-states)
     ///   require a new session's value.
     ///
-    /// The terms, in the order they are tried: [`Session::at_rest_why`], `error_raised_in`,
-    /// [`Session::not_as_new_why`], then `sql` (`SqlCounters::left_inactive`).
+    /// The terms, in the order they are tried: [`Session::at_rest_why`], [`Session::not_as_new_why`], then `sql` (`SqlCounters::left_inactive`).
     pub fn install_left(&self) -> Result<InstallLeft, &'static str> {
         let Session {
             // Same engine: the caller keys what it keeps by `Engine::uid`.
             engine: _,
+            // Carried in InstallLeft.
             last_error: _,
             // Counts read only as a difference around one call (pages/modal_handler_error.rs).
             caught_errors: _,
             depth: _,
             // Spare allocations, no AL value.
             spare_vecs: _,
+            // Scratch of one StartSession call.
+            background_measured_at: _,
+            background_notes: _,
             xrec_operation: _,
             xp_pass_views: _,
             frames: _,
             runner_steps: _,
             next_interface_call: _,
-            next_arg_origins: _,
+            next_call: _,
             xp_unlinked_passes: _,
             xp_link_hidden: _,
             call_stack: _,
+            // Carried in InstallLeft, with `last_error`.
             error_raised_in: _,
+            // Only read by a routine the runner stops, which notes it at its start (`faultsite.rs`).
+            raised_before: _,
             runner_frames: _,
             // Diagnostics of the run (`--explain`), set from the caller before any code runs.
             fault_trace: _,
@@ -106,6 +116,7 @@ impl Session {
             install_scope: _,
             company_build: _,
             opening_company: _,
+            company_open_assumed: _,
             // Set from the run's session flags before any code runs, the same in every session of the run.
             no_client: _,
             background_session: _,
@@ -117,6 +128,8 @@ impl Session {
             held_logins: _,
             // Carried: `Baseline::codeunit_left`.
             codeunit_left: _,
+            // Carried: `Baseline::later_codeunit_sequences`.
+            later_codeunit_sequences: _,
             demo_written: _,
             gl_setup_written: _,
             setup_caption_read_early: _,
@@ -180,12 +193,14 @@ impl Session {
             validate_events: _,
             validate_site: _,
             validate_sites: _,
+            shared_views: _,
             write_trigger_runs: _,
             plain_proc_xrec: _,
             ext_xrec_triggers: _,
             ext_before_watch: _,
             insert_delete_calls: _,
             write_calls: _,
+            running_ops: _,
             statement_table_triggers: _,
             modify_all_pk_xrec: _,
             row_code_unmeasured: _,
@@ -211,6 +226,7 @@ impl Session {
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,
+            test_method_permissions: _,
             runner_host: _,
             // Set from the run's session flags before any code runs.
             ignore_permission_mock: _,
@@ -292,7 +308,7 @@ impl Session {
             company_unknown: _,
             full_copies: _,
             restamped_rows: _,
-            run_trigger_unknown: _,
+            copy_company: _,
             package_load: _,
             // Carried in InstallLeft.
             waited_ms: _,
@@ -323,6 +339,7 @@ impl Session {
             find_through_recordref: _,
             through_recordref: _,
             relation_field_no_refs: _,
+            relation_field_no_stored: _,
             tx: _,
             ui_state: _,
             pages: _,
@@ -330,12 +347,7 @@ impl Session {
             coverage: _,
             report: _,
         } = self;
-        // The object that raised the last error is a `plain` field of the table (it goes with `last_error`); install code
-        // may not leave one.
-        if let Some(why) = (self.at_rest_why())
-            .or_else(|| self.error_raised_in.is_some().then_some("error_raised_in"))
-            .or_else(|| self.not_as_new_why())
-        {
+        if let Some(why) = (self.at_rest_why()).or_else(|| self.not_as_new_why()) {
             return Err(why);
         }
         Ok(InstallLeft {
@@ -343,6 +355,8 @@ impl Session {
                 language: self.global_language(),
                 work_date: self.work_date,
             },
+            last_error: self.last_error.clone(),
+            error_raised_in: self.error_raised_in,
             clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
             isolated_written: self.isolated_written_in_codeunit.clone(),
@@ -400,6 +414,8 @@ impl Session {
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);
+        self.last_error = left.last_error.clone();
+        self.error_raised_in = left.error_raised_in;
         self.clock_draws = left.clock_draws;
         self.isolated_written_in_codeunit = left.isolated_written.clone();
         self.tx.last_commit_wrote = left.last_commit_wrote;
