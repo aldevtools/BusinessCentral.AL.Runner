@@ -179,16 +179,21 @@ impl Session {
             if let Left::Stay = self.leave_line_without_link(&child)? {
                 continue;
             }
-            // The line the test stood on is no position to read on from.
-            {
-                let mut c = child.borrow_mut();
-                c.cursor = Cursor::None;
-                c.draft = false;
-                c.dirty = false;
-            }
-            self.sync_part(host, i, &child)?;
-            self.hold_open_line_without_link(&child, true);
+            self.open_part_without_link_again(host, i, &child)?;
         }
+        Ok(())
+    }
+
+    /// Part `i` of `host`, whose link is not applied, opens again: the line the test stood on is no position to read on from.
+    pub(super) fn open_part_without_link_again(&mut self, host: &St, i: usize, part: &St) -> Result<(), Signal> {
+        {
+            let mut c = part.borrow_mut();
+            c.cursor = Cursor::None;
+            c.draft = false;
+            c.dirty = false;
+        }
+        self.sync_part(host, i, part)?;
+        self.hold_open_line_without_link(part, true);
         Ok(())
     }
 
@@ -294,13 +299,11 @@ impl Session {
         Ok(!table.keys[0].contains(&pos) && !Self::same_key(&blank, &self.row_key(&rec)?))
     }
 
-    /// Whether a value typed after the key on part `st` leaves the line unsaved: the line `New()` started on a ListPart whose
-    /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control.
+    /// Whether a value typed after the key on part `st` leaves the line unsaved: its insert failed (`EL_0KnQ_X`). Any other new line
+    /// is stored at that second control, also the one `New()` started (`RL_03Q6_E`).
     pub(in crate::pages) fn new_line_without_link_waits(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.draft
-            && (s.refused || s.held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step))
-            && self.link_not_applied(st)
+        s.draft && s.refused && self.link_not_applied(st)
     }
 
     /// Whether the client reads a typed line of part `st` again: OnAfterGetCurrRecord runs on the page, its own (also an empty
@@ -312,7 +315,7 @@ impl Session {
     }
 
     /// The lines the client holds of the ListPart `st`.
-    fn held_lines<T>(st: &St, f: impl FnOnce(&mut HeldLines<Vec<Value>>) -> T) -> T {
+    pub(super) fn held_lines<T>(st: &St, f: impl FnOnce(&mut HeldLines<Vec<Value>>) -> T) -> T {
         f(st.borrow_mut().held_lines.get_or_insert_with(|| HeldLines::open(false)))
     }
 
@@ -338,7 +341,7 @@ impl Session {
 
     /// GoToKey `want` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
     fn go_to_key_on_held_lines(&mut self, st: &St, want: &[Value]) -> Result<bool, Signal> {
-        if self.stored_line_with_typed_key(st)?.is_some() && self.shows_whole_key(st)? {
+        if self.shows_typed_key(st)? {
             return Ok(Self::same_key(&self.row_key(&self.page_rec(st))?, want));
         }
         self.note_saved_line(st)?;

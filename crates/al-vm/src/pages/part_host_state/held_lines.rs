@@ -99,12 +99,6 @@ impl<R> HeldLines<R> {
         self.reached == Reached::Read && !self.updated
     }
 
-    /// Whether a line that has its key waits for the next step also when the test types a field outside the key on it. Any other
-    /// line is stored at that second control.
-    pub(in crate::pages) fn waits_for_a_step(&self) -> bool {
-        matches!(self.reached, Reached::Started | Reached::Replaces)
-    }
-
     /// Whether the test stands on the first line.
     pub(in crate::pages) fn on_first_line(&self) -> bool {
         self.at == 0

@@ -14,7 +14,7 @@
 //!
 //! A key typed over the one of a stored line is never saved. Where the part shows the whole key the line shows it until the
 //! next step reads the stored row again, and every other value typed on it is lost with it (`ML_QK_*`, `EL_QnK_*`). Where the
-//! part does not show the whole key only the key goes, and at once when another value was typed (`XL_QK_O`, `TL_QK_O`).
+//! part does not show the whole key only the key goes, and at once (`XL_QK_O`, `XL_Ql2_O`).
 
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -41,10 +41,17 @@ impl Session {
         }
     }
 
-    /// The answer of First, Next, Previous or Last on the line of part `st` that stays where it is.
+    /// The answer of First, Next, Previous or Last on the line of part `st` that stays where it is: on a stored one First() says
+    /// Yes, on a ListPart only from its first line (`RL_2Q6_F`, `RL_2Qn3Q6_F`), and so does Last() on a ListPart.
     pub(super) fn answer_on_line(&self, st: &St, how: PageMethod, list_part: bool) -> bool {
-        let stored = !st.borrow().draft;
-        stored && (how == PageMethod::First || (list_part && how == PageMethod::Last))
+        if st.borrow().draft {
+            return false;
+        }
+        match how {
+            PageMethod::First => !list_part || Self::held_lines(st, |held| held.on_first_line()),
+            PageMethod::Last => list_part,
+            _ => false,
+        }
     }
 
     /// Whether the line of part `st` was typed and no save of it was tried. A key typed over a stored one is never saved.
@@ -84,9 +91,9 @@ impl Session {
         Ok(false)
     }
 
-    /// Before an action of its host, the typed line of part `st` is saved; whether it stays unsaved, without an error
+    /// Before an action of its host or its own, the typed line of part `st` is saved; whether it stays unsaved, without an error
     /// (`T_KL_SetNextSetUpd`, `V6_SetNextSetUpd`).
-    pub(in crate::pages) fn line_stays_before_host_action(&mut self, st: &St) -> Result<bool, Signal> {
+    pub(in crate::pages) fn line_stays_before_action(&mut self, st: &St) -> Result<bool, Signal> {
         Ok(self.link_not_applied(st) && matches!(self.leave_line_without_link(st)?, Left::Stay))
     }
 
@@ -111,17 +118,76 @@ impl Session {
         Ok(())
     }
 
-    /// After a value was typed on part `st`: a key typed on a stored line is gone at once where the part does not show the
-    /// whole key and another value was typed too (`XC_0QK_O`, `TL_QK_O`, `GL_QKQ_O`).
-    pub(in crate::pages) fn typed_on_line_without_link(&mut self, st: &St) -> Result<(), Signal> {
-        if self.link_not_applied(st)
-            && self.stored_line_with_typed_key(st)?.is_some()
-            && !self.shows_whole_key(st)?
-            && !self.shows_typed_key(st)?
-        {
-            self.drop_key_typed_on_stored_line(st)?;
+    /// After control `idx` of part `st` was typed on. A key typed on a stored line is gone at once where the part does not show
+    /// the whole key (`XC_0QK_O`, `XL_Ql2_O`). A key typed on a new line whose insert failed makes it a line no save was tried of,
+    /// and takes the error off the list (`RL_0Kn2_V`, `EL_0Kn2_X`); another value does not (`EL_0KnQ_X`).
+    pub(in crate::pages) fn typed_on_line_without_link(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+        if !self.link_not_applied(st) {
+            return Ok(());
+        }
+        if self.stored_line_with_typed_key(st)?.is_some() {
+            if !self.shows_whole_key(st)? {
+                self.drop_key_typed_on_stored_line(st)?;
+            }
+            return Ok(());
+        }
+        let new_line_refused = {
+            let s = st.borrow();
+            s.draft && s.refused
+        };
+        if new_line_refused && self.binds_key_field(st, idx)? {
+            let key_ctl = self.key_control(st);
+            let mut s = st.borrow_mut();
+            s.refused = false;
+            s.errors.retain(|(at, _)| *at != key_ctl);
         }
         Ok(())
+    }
+
+    /// Whether control `idx` of part `st` is bound to a field of the key.
+    fn binds_key_field(&self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let ir::Binding::Field(pos) = page_of(&self.engine(), st).controls[idx].binding else {
+            return Ok(false);
+        };
+        Ok(self.table(&self.page_rec(st))?.keys[0].contains(&pos))
+    }
+
+    /// Runs action `idx` of page `st`, a host or a part of its own. On a part whose link is not applied the line typed is saved
+    /// before it (`save_before_action`). One that cannot be saved stays as it was typed, without an error (`RL_2Q6_A`, `RL_2Q6_H`);
+    /// else the part opens again on its blank line, also after an empty OnAction (`GL_Ql2_A`, `XC_0Qn2_H`). Which line it shows
+    /// after an action on a line that was not typed is not measured: it stays.
+    pub(in crate::pages) fn action_with_lines_without_link(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
+        let typed = self
+            .link_not_applied(st)
+            .then(|| self.page_rec(st).borrow().fields.clone());
+        let result = self.action_invoke_body(st, idx);
+        let own = typed.is_some();
+        if let Some(fields) = typed {
+            let refused = st.borrow().refused;
+            if refused {
+                self.page_rec(st).borrow_mut().fields = fields;
+                st.borrow_mut().dirty = true;
+            }
+        }
+        let result = result?;
+        let host = if own {
+            st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())
+        } else {
+            Some(st.clone())
+        };
+        let Some(host) = host.filter(|h| h.borrow().open) else {
+            return Ok(result);
+        };
+        for (i, child) in Self::open_parts_with_hidden(&host) {
+            let stored = {
+                let c = child.borrow();
+                c.open && c.cursor == Cursor::Row && !c.draft && !c.refused
+            };
+            if stored && (!own || Rc::ptr_eq(&child, st)) && self.link_not_applied(&child) {
+                self.open_part_without_link_again(&host, i, &child)?;
+            }
+        }
+        Ok(result)
     }
 
     /// The row part `st` stands on, stored, whose key the test typed over: the row as it was read. `None` for any other line.
@@ -179,19 +245,9 @@ impl Session {
         }))
     }
 
-    /// First() or Previous() on the first line of the ListPart `st`: whether it goes on showing a key typed on the stored line.
-    /// It does where nothing else was typed since the save (`V6_SetLastKyFirst`), not with another value (`L_O_QK_F`, `L_O_QK_P`),
-    /// unless the part shows the whole key (`Va_L_O_QK_F`).
+    /// Whether part `st` goes on showing a key typed on the stored line until the next step reads the row: where it shows the
+    /// whole key (`Va_L_O_QK_F`, `V6_SetLastKyFirst`).
     pub(super) fn shows_typed_key(&mut self, st: &St) -> Result<bool, Signal> {
-        let Some(read) = self.stored_line_with_typed_key(st)? else {
-            return Ok(false);
-        };
-        if self.shows_whole_key(st)? {
-            return Ok(true);
-        }
-        let rec = self.page_rec(st);
-        let key_fields = self.table(&rec)?.keys[0].clone();
-        let r = rec.borrow();
-        Ok((0..read.len()).all(|at| key_fields.contains(&at) || Self::same_values(&r.fields[at..=at], &read[at..=at])))
+        Ok(self.stored_line_with_typed_key(st)?.is_some() && self.shows_whole_key(st)?)
     }
 }

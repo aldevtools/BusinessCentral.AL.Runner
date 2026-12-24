@@ -69,11 +69,7 @@ impl Part {
 
     fn types_qty(&mut self) {
         self.keyed = !self.row.0.is_empty();
-        let at_once = if self.keyed {
-            !self.held.waits_for_a_step()
-        } else {
-            self.held.stored_at_first_field()
-        };
+        let at_once = self.keyed || self.held.stored_at_first_field();
         if at_once && !self.stored {
             self.table.insert(self.row.0.clone(), 0);
             self.held.saved((self.row.0.clone(), 0));
