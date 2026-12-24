@@ -344,6 +344,8 @@ pub(crate) struct RowCopy {
     pub(crate) cells_table: bool,
     /// A table of the app under test with no extension of another app.
     pub(crate) under_test: bool,
+    /// One of the table's extensions declares a trigger.
+    pub(crate) declares_triggers: bool,
     pub(crate) filters: Vec<FieldFilter>,
     /// The caller's record handle: a write of its view in the row is another write ([`RowView::Other`]).
     pub(crate) caller: usize,
@@ -428,7 +430,8 @@ impl RowCopy {
     }
 
     /// Whether a cell runs the caller's filters, of a form of [`Self::filters_in_cells`], for a reader at `place` on a
-    /// record that is `temporary` or not. A temporary record, and a table that is not the app under test's own, only
+    /// record that is `temporary` or not. A temporary record, the table's own trigger beside an extension that declares
+    /// triggers (`T1D_DeleteAll_Range` :857), and a table that is not the app under test's own, only
     /// under a two-ended `SetRange`, before any act (`T0_DeleteAll_Range_Temporary` :1012,
     /// `T1D_DeleteAll_Range_Temporary` :1040; `D0_DeleteAll_Range` :1884, `DX_*` :1914, `DS_*` :1944, `DR_*` :1974); an
     /// extension's trigger under that or `1|2` (`ER_DeleteAll_Range` :1116, `ER_DeleteAll_FilterAlternatives` :1404).
@@ -437,7 +440,10 @@ impl RowCopy {
         let alternatives = matches!(self.filters.as_slice(), [f] if matches!(f.expr, FilterExpr::Or(_)));
         (!temporary || (ranged && served == Served::Unwritten && place == CopyPlace::OwnTrigger))
             && (self.under_test || ranged)
-            && (place == CopyPlace::OwnTrigger || ranged || alternatives)
+            && match place {
+                CopyPlace::OwnTrigger => !self.declares_triggers || ranged,
+                _ => ranged || alternatives,
+            }
     }
 
     /// Whether the fields `written` in the row are ones the cells' code writes: `Note`, `Aux` and the like, never a field

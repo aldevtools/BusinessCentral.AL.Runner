@@ -1232,6 +1232,7 @@ impl Session {
         CallScope::Row(RowCopy {
             cells_table: !self.microsoft_table(table),
             under_test: matches!(layout, Some(RowLayout::UnderTest)),
+            declares_triggers: declares_any_trigger,
             filters: c.filters.to_vec(),
             caller,
             inherited_view,

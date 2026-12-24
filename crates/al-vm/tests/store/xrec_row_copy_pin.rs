@@ -251,14 +251,18 @@ fn run_src(src: &str, test: &str) -> (String, bool) {
     (seen, take_hits().contains(&Assumption::XrecCopyAtCall))
 }
 
-/// [`run`] without the table's subscriber, which limits the caller's filter forms by itself.
-fn run_without_subscriber(test: &str) -> bool {
+fn without_subscriber() -> String {
     let src = SRC.replace(
         "[EventSubscriber(ObjectType::Table, Database::\"PIN Row\", 'OnBeforeDeleteEvent', '', false, false)]",
         "",
     );
     assert_ne!(src, SRC);
-    run_src(&src, test).1
+    src
+}
+
+/// [`run`] without the table's subscriber, which limits the caller's filter forms by itself.
+fn run_without_subscriber(test: &str) -> bool {
+    run_src(&without_subscriber(), test).1
 }
 
 #[test]
@@ -372,5 +376,24 @@ fn a_temporary_record_or_an_extensions_validate_is_unmarked_only_under_a_two_end
         "fields { field(69984; Extra; Integer) { } } trigger OnBeforeDelete() begin Rec.Validate(Aux, 9); end;",
     );
     assert_ne!(src, SRC);
+    assert!(run_src(&src, "UnfilteredRows").1);
+}
+
+#[test]
+fn beside_an_extension_with_triggers_the_own_trigger_is_unmarked_only_under_a_two_ended_range() {
+    let trigger = |name: &str| {
+        format!(
+            "trigger {name}() var Log: Codeunit \"PIN Lines\"; begin Log.Add('e x=' + xRec.\"Note\" + '/' + Format(xRec.\"Aux\")); end;"
+        )
+    };
+    let src = without_subscriber().replace(
+        "fields { field(69984; Extra; Integer) { } }",
+        &format!(
+            "fields {{ field(69984; Extra; Integer) {{ }} }} {} {}",
+            trigger("OnBeforeInsert"),
+            trigger("OnBeforeDelete")
+        ),
+    ) + "codeunit 69986 \"PIN Lines\" { var Lines: List of [Text]; procedure Add(Line: Text) begin Lines.Add(Line); end; }";
+    assert!(!run_src(&src, "Plain").1);
     assert!(run_src(&src, "UnfilteredRows").1);
 }
