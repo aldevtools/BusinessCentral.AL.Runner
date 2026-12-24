@@ -1,5 +1,5 @@
 # key	entry
-# Every flagged id below names the assumption entry; the cells they rest on are on the local corpus branch p1219-report-layout-props (4a6d29ad0), no probe pull request open yet (no-open-probe in each entry).
+# Every flagged id below names the assumption entry; the cells they rest on are in corpus pull requests 2510 and 2674.
 NBR Rows Tests::NoneExtExcelTrig_Rows	ASSUMED report-layout-list-property-rows
 NBR Rows Tests::NoneExtRdlcOnly_Rows	ASSUMED report-layout-list-property-rows
 NBR Rows Tests::NoneExtRdlcTrig_Rows	ASSUMED report-layout-list-property-rows
@@ -25,4 +25,4 @@ NBR Tests::RdlcExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
 NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcAndWord_Rows	ASSUMED report-layout-list-property-rows
 NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcExtWord_Rows	ASSUMED report-layout-list-property-rows
 NBR Unserved Rows Tests::UNSERVED_WordExtRdlc_Rows	ASSUMED report-layout-list-property-rows
-NBR Next Tests::ExtImgImageProperty_Run	ASSUMED report-enable-external-images-inert
+NBR Image Tests::ExtImgImageProperty_Run	ASSUMED report-enable-external-images-inert,report-run-without-output

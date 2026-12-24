@@ -58,6 +58,14 @@ codeunit 97696 "NBR Next Tests"
         if Util.Rows(Report::"NBR Other App Run Base") <> 0 then
             Error('rows %1', Util.Rows(Report::"NBR Other App Run Base"));
     end;
+}
+
+codeunit 97697 "NBR Image Tests"
+{
+    Subtype = Test;
+
+    var
+        Util: Codeunit "NBR Util";
 
     [Test]
     procedure ExtImgImageProperty_Run()
