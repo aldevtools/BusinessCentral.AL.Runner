@@ -76,6 +76,7 @@ fn compile_form(
         params: r.params,
         by_var: &r.by_var,
         ret_local: r.ret_local,
+        ret: r.ret.as_ref(),
         trigger: r.is_trigger,
         kept_params: if kept {
             (0..r.params)
@@ -136,6 +137,8 @@ pub(super) struct Compiler<'a> {
     by_var: &'a [bool],
     /// The local of the named return value.
     ret_local: Option<usize>,
+    /// The type the routine returns.
+    ret: Option<&'a RtType>,
     /// The routine is a trigger.
     trigger: bool,
     /// Per parameter: a `var` Option parameter with members that a call may bind to a value carrying another list or none
@@ -1303,6 +1306,9 @@ impl<'a> Compiler<'a> {
                 self.field_value_exit(t, inner)?;
             }
             S::Exit(Some(e)) => {
+                if self.exit_xmlport(e)? {
+                    return Ok(());
+                }
                 self.mark_measured(e);
                 let a = self.expr_any(e)?;
                 self.emit(Op::RetVal { a });

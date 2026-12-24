@@ -1,5 +1,6 @@
 //! Where the bytecode uses an xmlport variable for the first time (`xmlports/init_trigger.rs` owns the rule): one
-//! `AuxSite::XmlPortFirstUse` after the receiver and before the arguments of a call, and after the right side of an assignment.
+//! `AuxSite::XmlPortFirstUse` after the receiver and before the arguments of a call, after the right side of an assignment, and
+//! after the value of an `exit`.
 //! Nothing is emitted for an xmlport without OnInitXmlPort, or for a port's code that uses itself (`currXMLport`, `this`).
 
 use super::*;
@@ -62,6 +63,18 @@ impl<'a> Compiler<'a> {
             fr: false,
             own: None,
         });
+        Ok(true)
+    }
+
+    /// `exit(e)` in a procedure that returns an xmlport with OnInitXmlPort: the use of `e` as its value, then the return. False
+    /// (nothing emitted) in every other procedure. A named return value that falls out at the end is no use.
+    pub(super) fn exit_xmlport(&mut self, e: &'a ir::Expr) -> R<bool> {
+        if !matches!(self.ret, Some(RtType::Codeunit(o)) if self.runs_init(*o as usize, e)) {
+            return Ok(false);
+        }
+        let a = self.expr_copy(e)?;
+        self.aux(AuxSite::XmlPortFirstUse(FirstUse::Other), a, a);
+        self.emit(Op::RetVal { a });
         Ok(true)
     }
 

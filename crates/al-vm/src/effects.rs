@@ -421,6 +421,14 @@ impl Walk<'_> {
         }
     }
 
+    /// [`Self::first_use`] of `e` as the right side of an assignment or the value of an `exit`, of the type `ty`.
+    fn first_use_as_value(&mut self, ty: Option<&RtType>, e: &Expr, inst: Inst) -> Found {
+        match ty {
+            Some(RtType::Codeunit(o)) => self.first_use(*o as usize, e, inst),
+            _ => Ok(()),
+        }
+    }
+
     /// The instance `e` evaluates to, for a call on it, in code that runs on `inst`.
     fn instance_of(&self, e: &Expr, inst: Inst) -> Inst {
         let mut p = match e {
@@ -478,10 +486,7 @@ impl Walk<'_> {
             Stmt::Assign(p, e) => {
                 self.place(p, at, inst)?;
                 self.expr(e, at, inst)?;
-                match self.place_ty(p, at) {
-                    Some(RtType::Codeunit(o)) => self.first_use(*o as usize, e, inst),
-                    _ => Ok(()),
-                }
+                self.first_use_as_value(self.place_ty(p, at), e, inst)
             }
             Stmt::Expr(e) => self.expr(e, at, inst),
             Stmt::If(c, a, b) => {
@@ -525,7 +530,11 @@ impl Walk<'_> {
                 }
                 self.stmts(otherwise, at, inst)
             }
-            Stmt::Exit(e) => e.as_ref().map_or(Ok(()), |e| self.expr(e, at, inst)),
+            Stmt::Exit(None) => Ok(()),
+            Stmt::Exit(Some(e)) => {
+                self.expr(e, at, inst)?;
+                self.first_use_as_value(self.engine.program.objects[at.0].routines[at.1].ret.as_ref(), e, inst)
+            }
             Stmt::AssertError(b) => self.stmts(b, at, inst),
             Stmt::Break | Stmt::Continue | Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => Ok(()),
         }

@@ -428,13 +428,13 @@ impl Session {
         let schema = self.xp_schema(inst)?;
         // corpus:"Probe XmlPort Contracts"/XmlPort_WrongDirection_Throws
         match (dir, schema.xp().direction) {
-            (Dir::Import, ir::XmlDirection::Export) => {
+            (Dir::Import, ir::XmlDirection::Export) if !init_trigger::quit_before_direction(inst) => {
                 return Err(xerr(
                     format!("The XMLPort '{}' is designed for export only.", schema.name()),
                     "XmlPortExportDirection",
                 ));
             }
-            (Dir::Export, ir::XmlDirection::Import) => {
+            (Dir::Export, ir::XmlDirection::Import) if !init_trigger::quit_before_direction(inst) => {
                 return Err(xerr(
                     format!("The XMLPort '{}' is designed for import only.", schema.name()),
                     "XmlPortImportDirection",

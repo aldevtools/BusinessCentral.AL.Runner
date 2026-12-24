@@ -117,6 +117,15 @@ pub(super) fn quit_in_init(inst: &Inst) -> bool {
     true
 }
 
+/// Whether an Export or Import in the wrong direction raises no error, because OnInitXmlPort ended with Quit.
+pub(super) fn quit_before_direction(inst: &Inst) -> bool {
+    let quit = marked(inst, INIT_QUIT);
+    if quit {
+        assume_first_use();
+    }
+    quit
+}
+
 /// A static Import that gives false for a pending write, after the trigger ran: not in the pinned corpus.
 pub(super) fn blocked_after_init(object: &ir::Object) {
     if init_trigger(object).is_some() {
