@@ -9,6 +9,46 @@ table 50100 "EFT Row"
         field(5; Big; BigInteger) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
+
+    procedure IntoOwn(): Boolean
+    begin
+        exit(Evaluate(Dec, '<300') or Evaluate(Rec.Int, '<300'));
+    end;
+
+    procedure IntoXRec(): Boolean
+    begin
+        exit(Evaluate(xRec.Dec, '<300'));
+    end;
+}
+
+page 50103 "EFT Card"
+{
+    SourceTable = "EFT Row";
+
+    procedure IntoRec(): Boolean
+    begin
+        exit(Evaluate(Rec.Dec, '<300'));
+    end;
+
+    procedure IntoXRec(): Boolean
+    begin
+        exit(Evaluate(xRec.Dec, '<300'));
+    end;
+}
+
+report 50104 "EFT Report"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Item; "EFT Row") { }
+    }
+
+    procedure IntoDataItem(): Boolean
+    begin
+        exit(Evaluate(Item.Dec, '<300'));
+    end;
 }
 
 codeunit 50101 "EFT On Run"
@@ -430,6 +470,14 @@ codeunit 50102 "EFT Tests"
         Same('earlier', GetLastErrorText());
     end;
 
+    [Test]
+    procedure Target_OwnFieldOfTable()
+    var
+        Row: Record "EFT Row";
+    begin
+        Same('No', Format(Row.IntoOwn()));
+    end;
+
     // No cell measures these: main's refusal stays.
     [Test]
     procedure Text_BlankBefore()
@@ -557,5 +605,37 @@ codeunit 50102 "EFT Tests"
     begin
         RecRef.GetTable(Row);
         Same('No', Format(IntoValueFieldRef(RecRef.Field(2))));
+    end;
+
+    [Test]
+    procedure Target_XRecOfTable()
+    var
+        Row: Record "EFT Row";
+    begin
+        Same('No', Format(Row.IntoXRec()));
+    end;
+
+    [Test]
+    procedure Target_RecOfPage()
+    var
+        Card: Page "EFT Card";
+    begin
+        Same('No', Format(Card.IntoRec()));
+    end;
+
+    [Test]
+    procedure Target_XRecOfPage()
+    var
+        Card: Page "EFT Card";
+    begin
+        Same('No', Format(Card.IntoXRec()));
+    end;
+
+    [Test]
+    procedure Target_ReportDataItem()
+    var
+        Rep: Report "EFT Report";
+    begin
+        Same('No', Format(Rep.IntoDataItem()));
     end;
 }

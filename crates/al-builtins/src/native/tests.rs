@@ -95,6 +95,9 @@ impl Ctx for TestCtx {
     fn set_last_error(&mut self, e: AlError) {
         self.err = e;
     }
+    fn mark_last_error(&mut self, a: crate::assumptions::Assumption) {
+        self.err.read_hits = self.err.read_hits.with(a);
+    }
     fn record(&mut self, m: RecordOp, _: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::Unsupported(m.name().into()))
     }

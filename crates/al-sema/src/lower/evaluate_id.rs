@@ -103,28 +103,34 @@ impl Lowerer<'_> {
 
     /// `a` is a target only corpus PR 2740 measures the filter texts on (codeunit "LT ECF Probe" `Used` and `TryStatement`), a
     /// Decimal, Integer or BigInteger:
-    /// - a parameter, a return value or a global;
-    /// - an element of an array of the routine's `var` section, of a `var` parameter or of the globals;
-    /// - a record field, by its bare name, or of a record variable or an element of a record array;
-    /// - a FieldRef of the `var` section, a `var` parameter or a global (`into_field_ref` reads the type of its field).
+    /// - a parameter, a return value or a declared global;
+    /// - an element of an array of the routine's `var` section, of a `var` parameter or of the declared globals;
+    /// - a field of a record that is a local, a parameter or a declared global, or an element of such a record array;
+    /// - in the code of a table, its own field: `Rec.F` or the bare name;
+    /// - a FieldRef of the `var` section, a `var` parameter or a declared global (`into_field_ref` reads the type of its field).
     ///
-    /// Every other expression (a field of a function's result, a member of `this`) keeps the plain id.
+    /// Every other expression keeps the plain id: `Rec` and a bare field name of any other object, `xRec`, the record of a data
+    /// item or an XMLport element, a name a `with` supplies, a field of a function's result, a member of `this`.
     fn probed_number_target(&self, a: &SyntaxNode) -> bool {
-        let global = |v: &SyntaxNode| v.kind() == SyntaxKind::NameRef && matches!(self.res(v), Some(Res::Global(_)));
-        let own = |v: &SyntaxNode| self.declared_local(v) || self.var_parameter(v) || global(v);
-        let field = matches!(self.res(a), Some(Res::Field { .. }));
+        let own = |v: &SyntaxNode| self.declared_local(v) || self.var_parameter(v) || self.declared_global(v);
         let first = a.children().next();
         match (self.ty_of(a), a.kind()) {
-            (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::NameRef) => {
-                field || matches!(self.res(a), Some(Res::Local(_) | Res::Global(_)))
-            }
+            (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::NameRef) => match self.res(a) {
+                Some(Res::Local(_)) => true,
+                Some(Res::Field { .. }) => self.own_field_of_table(a),
+                _ => self.declared_global(a),
+            },
             (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::IndexExpr) => {
                 first.is_some_and(|array| own(&array))
             }
             (Ty::Decimal | Ty::Integer | Ty::BigInteger, SyntaxKind::MemberExpr) => {
-                field
+                matches!(self.res(a), Some(Res::Field { .. }))
                     && first.is_some_and(|record| match record.kind() {
-                        SyntaxKind::NameRef => matches!(self.res(&record), Some(Res::Local(_) | Res::Global(_))),
+                        SyntaxKind::NameRef => match self.res(&record) {
+                            Some(Res::Local(n)) => self.locals.get(n).is_some_and(|&slot| Some(slot) != self.named_ret),
+                            Some(Res::Global(n)) if n == "rec" && self.in_table_code() => true,
+                            _ => self.declared_global(&record),
+                        },
                         SyntaxKind::IndexExpr => record.children().next().is_some_and(|array| own(&array)),
                         _ => false,
                     })
@@ -132,6 +138,33 @@ impl Lowerer<'_> {
             (Ty::Builtin(b), SyntaxKind::NameRef) => b.eq_ignore_ascii_case("FieldRef") && own(a),
             _ => false,
         }
+    }
+
+    /// The code being lowered is that of a table (not of a table extension).
+    fn in_table_code(&self) -> bool {
+        self.ws.objects[self.oi].kind == ObjKind::Table
+    }
+
+    /// The bare field name `a` in the code of a table names a field of its own record, not one a `with` supplies.
+    fn own_field_of_table(&self, a: &SyntaxNode) -> bool {
+        let with = self
+            .checked
+            .resolutions
+            .get(&key(self.file, a))
+            .and_then(Res::with_stmt);
+        self.in_table_code() && with.is_none()
+    }
+
+    /// `a` names a variable the object declares in its own `var` sections, not an implicit one (`Rec`, `xRec`, a data item).
+    fn declared_global(&self, a: &SyntaxNode) -> bool {
+        let Some(Res::Global(n)) = (a.kind() == SyntaxKind::NameRef).then(|| self.res(a)).flatten() else {
+            return false;
+        };
+        let object = self.ws.object_ast(self.oi);
+        !self.in_request_page
+            && object
+                .var_decls()
+                .any(|v| v.names().iter().any(|name| name.eq_ignore_ascii_case(n)))
     }
 
     /// `a` names a variable of the routine's `var` section: a slot past the parameters that is not the named return value.

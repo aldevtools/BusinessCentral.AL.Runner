@@ -35,3 +35,4 @@ EFT Tests::Text_HundredDigits	ASSUMED evaluate-number-filter-texts
 EFT Tests::Text_PastTheTypes	ASSUMED evaluate-number-filter-texts
 EFT Tests::Text_ZeroAndLeadingZeros	ASSUMED evaluate-number-filter-texts
 EFT Tests::LastError_EarlierStaysAfterUsedFalse	ASSUMED evaluate-number-filter-texts
+EFT Tests::Target_OwnFieldOfTable	ASSUMED evaluate-number-filter-texts

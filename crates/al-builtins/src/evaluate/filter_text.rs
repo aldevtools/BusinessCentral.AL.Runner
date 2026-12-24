@@ -32,9 +32,7 @@ pub(super) fn or_rejected(
     } else if c.ret_used() {
         // The pin does not read the last error a used result of false leaves; the probe does: it stays as it was. Only a reader
         // of it marks the assumption.
-        let mut last = c.last_error();
-        last.read_hits = last.read_hits.with(Assumption::EvaluateNumberFilterTexts);
-        c.set_last_error(last);
+        c.mark_last_error(Assumption::EvaluateNumberFilterTexts);
     }
     Ok(Parsed::Rejected)
 }
