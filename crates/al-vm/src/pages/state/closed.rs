@@ -151,6 +151,7 @@ closed_check! {
     code_called_but_caption: !*code_called_but_caption,
     last_run_modal: last_run_modal.is_none(),
     variable_form: untouched(variable_form),
+    row_assumed: !*row_assumed,
     variable_runs: untouched(variable_runs),
     expanded: expanded.is_empty(),
     tree_shown: tree_shown.is_empty(),

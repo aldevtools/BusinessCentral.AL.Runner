@@ -138,7 +138,7 @@ impl Session {
         st.borrow_mut().instance = Some(inst.clone());
         self.note_page_instance(st);
         if released == Some(Evidence::RowAssumed) {
-            self.mark_released_row(st, true);
+            self.assume_released_row(st, false);
         }
         self.seed_unopened_rec(st);
         Ok(inst)
@@ -377,6 +377,7 @@ impl Session {
         let source = self.page_source_table(st);
         let saved = std::mem::replace(&mut self.permission_opening_source, source);
         let r = self.open_page_as_inner(st, mode, record, bind, as_part);
+        self.mark_released_row(st, true);
         self.permission_opening_source = saved;
         r
     }
@@ -436,6 +437,7 @@ impl Session {
         page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
+        self.mark_released_row(st, false);
         let language = al_builtins::format::FormatCtx::language(&*self);
         {
             let mut s = st.borrow_mut();

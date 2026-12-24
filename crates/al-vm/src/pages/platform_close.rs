@@ -180,21 +180,11 @@ impl Session {
             && !given
             && page_of(&self.engine, st).extensions.is_empty()
             && pinned_types;
-        match (pinned, &s.set_record) {
-            (true, None) => Evidence::Pinned,
-            (true, Some(_)) => Evidence::RowAssumed,
+        match (pinned, s.set_record.is_some() || s.row_assumed) {
+            (true, false) => Evidence::Pinned,
+            (true, true) => Evidence::RowAssumed,
             (false, _) => Evidence::Assumed,
         }
-    }
-
-    /// The page's Rec is temporary: by the page's `SourceTableTemporary` or by the table's `TableType` (`default_value`).
-    fn temporary_source(&self, st: &St) -> bool {
-        let object = &self.engine.program.objects[st.borrow().object as usize];
-        let table = (object.rec_slot).and_then(|slot| match object.globals[slot].ty {
-            RtType::Record(table, temporary) => Some((table, temporary)),
-            _ => None,
-        });
-        table.is_some_and(|(table, temporary)| temporary || self.engine.object_facts[table as usize].temporary())
     }
 
     /// First line of `run_page_var` (Run and RunModal alike): a registered form raises before any trigger and is released.
@@ -235,17 +225,35 @@ impl Session {
         Some(evidence)
     }
 
-    /// The new form's Rec, where only its row is the assumption's: a read of it flags, until SetRecord hands it a row.
-    pub(crate) fn mark_released_row(&self, st: &St, on: bool) {
-        let object = &self.engine.program.objects[st.borrow().object as usize];
-        let Some(inst) = st.borrow().instance.clone() else {
-            return;
-        };
-        for slot in [object.rec_slot, object.xrec_slot].into_iter().flatten() {
-            if let Value::Record(r) = &inst.borrow().globals[slot] {
-                r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused);
-            }
+    /// SetRecord hands the new form a row (`given`), or the form starts on one that is the assumption's.
+    pub(crate) fn assume_released_row(&self, st: &St, given: bool) {
+        if given {
+            self.mark_released_row(st, false);
         }
+        st.borrow_mut().row_assumed = !given;
+        self.mark_released_row(st, true);
+    }
+
+    /// Where the row of the new form is the assumption's: a read of Rec flags the test from now on (`on`), or no longer.
+    /// Off only while the runner opens the page (`open_page_as_inner`), so that its own fetch is no read; the AL code that
+    /// runs meanwhile switches it on (`with_released_row`).
+    pub(crate) fn mark_released_row(&self, st: &St, on: bool) {
+        if !st.borrow().row_assumed {
+            return;
+        }
+        for r in self.page_records(st) {
+            r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused);
+        }
+    }
+
+    /// AL code that sees the page's Rec runs: a trigger or procedure (`page_call`) or a subscriber (`raise_page_event`).
+    pub(crate) fn with_released_row<T>(&mut self, st: &St, code: impl FnOnce(&mut Self) -> T) -> T {
+        let marked = |s: &Self| (s.page_records(st).first()).is_some_and(|r| r.borrow().buffer_assumption.is_some());
+        let before = marked(self);
+        self.mark_released_row(st, true);
+        let result = code(self);
+        self.mark_released_row(st, before);
+        result
     }
 
     /// The next Run or RunModal of the form a RunModal left the variable shows the same one, without OnInit
@@ -338,9 +346,10 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the row a RunModal of `st` closed on is measured as the next run's: not over a temporary source.
+    /// Whether the row a RunModal of `st` closed on is measured as the next run's: over a stored source and a temporary one
+    /// (`SourceTableTemporary` or the table's `TableType`) alike (P8_{S,ST,TT}_*).
     pub(super) fn kept_row_measured(&self, st: &St) -> bool {
-        self.ended_run(st, false).measured() && self.has_source(st) && !self.temporary_source(st)
+        self.ended_run(st, false).measured() && self.has_source(st)
     }
 
     /// A Page variable's Run in lookup mode: OK is asked as LookupOK; Cancel, `TestPage.Close()` and the platform's close as

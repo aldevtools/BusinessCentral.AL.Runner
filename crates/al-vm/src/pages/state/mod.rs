@@ -789,6 +789,8 @@ pub struct PageState {
     pub last_run_modal: Option<bool>,
     /// What the last run left of a Page variable's form (`platform_close.rs`).
     pub variable_form: crate::pages::platform_close::VariableForm,
+    /// Rec stands on a row the variable's new form gave it, not on the one SetRecord gave the released form (`platform_close.rs`).
+    pub row_assumed: bool,
     /// The runs of the variable so far (`platform_close.rs`).
     pub variable_runs: crate::pages::platform_close::VariableRuns,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.

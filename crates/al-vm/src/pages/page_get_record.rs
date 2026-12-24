@@ -38,6 +38,7 @@ impl Session {
         if src.borrow().table != dst.borrow().table {
             return unsupported("Page.GetRecord into a record of another table (not pinned)");
         }
+        crate::records::write_call_xrec::note_buffer_read(&src);
         if st.borrow().cursor != Cursor::Row {
             // A page that ran over a table with no row at all hands back the blank record, whatever the record held
             // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable,
