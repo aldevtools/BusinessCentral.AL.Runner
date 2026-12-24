@@ -80,7 +80,8 @@ impl Session {
         }
         // Also where a cell is pinned: that no `Make...Filter` event is raised for the text is measured by the probe only.
         assume(Assumption::SetFilterLoneRange);
-        Some(self.filter_error(t, pos, text, BOTH_SIDES_EMPTY))
+        // The SystemRowVersion field is `timestamp` here too (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_SystemFields).
+        Some(self.filter_error_naming(t, &self.error_field_name(t, pos), text, BOTH_SIDES_EMPTY))
     }
 }
 

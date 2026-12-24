@@ -26,6 +26,7 @@ table 50100 "NB Dots Row"
         field(22; Pic; Media) { }
         field(23; Pics; MediaSet) { }
         field(24; Classed; Code[20]) { CaptionClass = '3,Shown Class'; }
+        field(25; Changed; Code[20]) { Caption = 'Shown Before'; }
     }
 
     keys
@@ -44,6 +45,7 @@ tableextension 50100 "NB Dots Row Ext" extends "NB Dots Row"
     fields
     {
         field(50100; Ext; Code[20]) { }
+        modify(Changed) { Caption = 'Shown After'; }
     }
 }
 
@@ -566,6 +568,33 @@ codeunit 50100 "NB Dots Tests"
         RecRef.GetTable(Row);
         asserterror RecRef.Field(1).SetFilter('..');
         ExpectBothSides('Code', '..');
+    end;
+
+    [Test]
+    procedure Record_SystemRowVersion()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(SystemRowVersion, '..');
+        ExpectBothSides('timestamp', '..');
+    end;
+
+    [Test]
+    procedure Record_SystemId()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(SystemId, '..');
+        ExpectBothSides('System ID', '..');
+    end;
+
+    [Test]
+    procedure Record_ModifiedCaption()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(Changed, '..');
+        ExpectBothSides('Shown After', '..');
     end;
 }
 

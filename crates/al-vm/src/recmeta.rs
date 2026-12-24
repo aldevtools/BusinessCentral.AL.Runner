@@ -450,12 +450,12 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
-    /// The name a TestField or FieldError text gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
+    /// The name a TestField, FieldError or lone range error (`lone_range_filter.rs`) gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
     /// every other. Pinned for a temporary and for a database record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must
     /// have a value in TRV Row: Id=A. It cannot be zero or empty.`), corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp
     /// must be equal to '<db>'  in TRV Row: ...`), corpus:"TRV Shown Tests"/FieldError_DbCopy (`timestamp must not be <db> in
     /// TRV Row Id='D1'.`, `timestamp is wrong in ...`), corpus:"TRV Shown Tests"/DbRecord_TestField_FromTemp.
-    fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
+    pub(crate) fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
         if t.fields[pos].id == crate::hostvalues::SYSTEM_ROW_VERSION {
             "timestamp".into()
         } else {

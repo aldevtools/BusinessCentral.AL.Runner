@@ -13,10 +13,14 @@ impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).
     pub(crate) fn filter_error(&self, t: &TableDef, pos: usize, shown: &str, reason: &str) -> Signal {
+        self.filter_error_naming(t, &self.field_caption(t, pos), shown, reason)
+    }
+
+    /// `filter_error` with the name `field` for the field.
+    pub(super) fn filter_error_naming(&self, t: &TableDef, field: &str, shown: &str, reason: &str) -> Signal {
         Signal::Error(Box::new(AlError {
             message: format!(
-                "The filter \"{shown}\" is not valid for the {} field on the {} table. {reason}",
-                self.field_caption(t, pos),
+                "The filter \"{shown}\" is not valid for the {field} field on the {} table. {reason}",
                 self.caption(t)
             ),
             code: "Filter:CSide".into(),
