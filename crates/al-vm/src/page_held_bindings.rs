@@ -15,16 +15,14 @@
 //! - a local TestPage left open drops it once its variable is gone: at the end of the test method (:393 Test11j) or of a
 //!   helper procedure (:404 Test11k); while the variable is in scope it fires (:379 Test11i).
 //!
-//! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
-//! drops by itself: the binding is ended here. Not pinned, and refused when an event would reach the binding: a Page
-//! variable's non-modal `Run` while the variable is still in scope.
+//! A run ends its page's bindings when it returns, not at a `TestPage.Close()` in its handler, and a page whose close
+//! OnQueryClosePage refused never ends them (`Holder`; assumption `dialog-close-refused`, cells P7_*).
 //!
-//! Manual bindings a page's globals hold (al-runner issue 6924; corpus:"Test Event Manual Binding" Contract 11):
-//! the page values form a reference cycle, so the binding is ended here when the page instance
-//! is gone (a TestPage closed, a page no variable holds closed or left open, a Page variable gone); a
-//! page whose fate is not pinned (a Page variable after its non-modal Run) refuses the event. Entry
-//! points: `note_page_instance` (called by `page_instance`), `note_page_binding` (by `subscription`),
-//! `prune_page_held` (by `mark_closed` and `event_targets`), `refuse_unpinned_page_binding`,
+//! The runtime's page values form a reference cycle (`CurrPage` in the page's globals holds the page), so a page never
+//! drops by itself: the binding is ended here, by one rule (`page_fate`). Refused when an event would reach the binding: a
+//! Page variable's non-modal `Run` of a page type no cell measured, while the variable is in scope. Entry points:
+//! `note_page_instance` (by `page_instance`), `note_page_binding` (by `subscription`), `answer_run` (a run and its end),
+//! `prune_page_held` (by `mark_closed` and `event_targets`), `page_bindings_asked` (by `event_targets`),
 //! `note_page_var_run` (by the Page variable's `Run`/`RunModal`).
 
 use std::cell::RefCell;
@@ -58,7 +56,7 @@ enum Holder {
     /// The page instance, but whether that still holds it is not pinned: an event that would reach the binding is refused.
     Unknown,
     /// The test session: OnQueryClosePage refused the close, so the form and all it holds stay, whoever showed it and whatever
-    /// becomes of the variable (P7_*_r, P7_*_r_next, P8B_TestPage_r). Business Central ends it with the test codeunit, but for a
+    /// becomes of the variable (P7_*_r, P7_*_r_next; a RunObject action RO_*_r, a TestPage TP_*_r, a handler error ERR_*_r). Business Central ends it with the test codeunit, but for a
     /// Run the platform closed, whose binding the next test codeunit of the session still sees (P8B_SeesTheFirst).
     Session(#[expect(dead_code, reason = "keeps the bound instance, and with it the binding, alive")] Inst),
     /// Nothing: a Page variable's Run ended it with its form (P7_*_r_var_*_a). Kept while the variable lives, for the mark of an
@@ -207,12 +205,20 @@ impl Session {
             .retain(|h| h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst));
     }
 
-    /// Hands the page of a run to its handler and closes it (`answer_page`). The run holds the page's bindings until it returns,
-    /// also after a `TestPage.Close()` in the handler (P7_*_test_*: `closed;SUB`).
+    /// Hands the page of AL code's Run or RunModal to its handler and closes it (`answer_page`). The run holds the page's
+    /// bindings until it returns, also after a `TestPage.Close()` in the handler (P7_*_test_*: `closed;SUB`). A RunObject action
+    /// does not: an allowed Close() ends them at once (RO_*_test_a).
     pub(crate) fn answer_run(&mut self, st: &St, handler: crate::pages::Handler, modal: bool) -> Result<Value, Signal> {
         st.borrow_mut().run_answering = true;
         let answered = self.answer_page(st, handler, modal);
-        st.borrow_mut().run_answering = false;
+        {
+            let mut s = st.borrow_mut();
+            s.run_answering = false;
+            // A RunModal that raises takes the form from its variable (`clear_failed_page_var`; PART_H_m_var_test_a).
+            if answered.is_err() {
+                s.modal_run = crate::pages::ModalRun::Other;
+            }
+        }
         self.prune_page_held();
         answered
     }
@@ -280,6 +286,15 @@ impl Session {
         }
     }
 
+    /// The page types whose end is measured for a binding the page or a part of it holds (P7_*, TYPE_*, PART_H_*).
+    fn binding_end_measured(&self, st: &St) -> bool {
+        use al_ir::PageType::{Card, ConfirmationDialog, Document, List, ListPlus, StandardDialog, Worksheet};
+        matches!(
+            self.page_type(st),
+            Some(Card | List | StandardDialog | ConfirmationDialog | Document | Worksheet | ListPlus)
+        )
+    }
+
     /// What became of the root page `st` (see the module comment for the pins).
     fn page_fate(&self, st: &St) -> Fate {
         let outside = page_outside_refs(st) > 1;
@@ -297,7 +312,7 @@ impl Session {
         if !s.ran {
             return if outside { Fate::Lives } else { Fate::Unknown };
         }
-        let (answering, measured) = (s.run_answering, self.run_end_measured(st));
+        let (answering, measured) = (s.run_answering, self.binding_end_measured(st));
         if answering && measured {
             return Fate::Lives;
         }

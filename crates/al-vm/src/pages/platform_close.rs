@@ -78,8 +78,6 @@ struct EndedRun {
     modal: bool,
     /// By a Page variable, not by the page id.
     variable: bool,
-    /// The handler called `TestPage.Close()`; otherwise the platform closed the page the handler left open.
-    by_handler: bool,
     refused: bool,
     /// An extension's OnQueryClosePage or a subscriber to its event takes part.
     others: bool,
@@ -97,19 +95,20 @@ impl EndedRun {
         self.plain && matches!(self.page, Some(StandardDialog | Card | List | ConfirmationDialog))
     }
 
-    /// The rule: a Run ends its form, however it closed; so does a RunModal whose handler closed the page, refused or not.
-    /// A RunModal whose close the platform was refused leaves the form registered; one that closed is the variable's own.
+    /// The rule for a RunModal the platform closed: a refused close leaves the form registered, else it is the variable's own.
+    /// Every other end takes the form from the variable: a Run (`end_variable_run`) and a RunModal whose handler closed the
+    /// page, which raises (`clear_failed_page_var`).
     fn leaves(&self) -> VariableForm {
-        match (self.modal, self.by_handler, self.refused) {
-            (RUN, ..) | (MODAL, true, _) => VariableForm::Released(Evidence::Assumed),
-            (MODAL, false, true) => VariableForm::Registered,
-            (MODAL, false, false) => VariableForm::Own,
+        if self.refused {
+            VariableForm::Registered
+        } else {
+            VariableForm::Own
         }
     }
 }
 
 impl Session {
-    fn ended_run(&self, st: &St, by_handler: bool) -> EndedRun {
+    fn ended_run(&self, st: &St) -> EndedRun {
         let s = st.borrow();
         let modal = s.modal;
         EndedRun {
@@ -122,19 +121,13 @@ impl Session {
                     .iter()
                     .any(|m| matches!(m, al_builtins::page_op::PageMethod::Run))
             },
-            by_handler,
             refused: s.close.refused(),
             others: self.modal_veto_unpinned(st),
             plain: self.without_parts(st),
         }
     }
 
-    /// Whether what a run of `st` leaves is measured ([`EndedRun::measured`]; the run's kind, answer and closer are not read).
-    pub(crate) fn run_end_measured(&self, st: &St) -> bool {
-        self.ended_run(st, false).measured()
-    }
-
-    fn page_type(&self, st: &St) -> Option<&PageType> {
+    pub(crate) fn page_type(&self, st: &St) -> Option<&PageType> {
         self.engine.object_facts[st.borrow().object as usize].page_type.as_ref()
     }
 
@@ -210,7 +203,7 @@ impl Session {
     /// Page-typed handler's site released it; both keep main.
     pub(crate) fn end_variable_run(&mut self, st: &St) -> Result<(), Signal> {
         self.empty_temp_rec_after_variable_run(st)?;
-        let run = self.ended_run(st, false);
+        let run = self.ended_run(st);
         let ended = !st.borrow().open && st.borrow().instance.is_some();
         if ended && run.measured() {
             let evidence = self.release_evidence(st, &run);
@@ -267,7 +260,7 @@ impl Session {
     /// given Rec still holds that row. `false`: not measured, main's row stays.
     pub(super) fn reopen_kept_form(&mut self, st: &St, row_handed: bool) -> bool {
         let Some(given) = st.borrow().set_record.clone().filter(|_| !row_handed) else {
-            return self.ended_run(st, false).measured();
+            return self.ended_run(st).measured();
         };
         let stood_on_row = st.borrow().cursor == Cursor::Row && !st.borrow().draft;
         if !stood_on_row || !self.kept_row_measured(st) {
@@ -354,7 +347,7 @@ impl Session {
     /// Whether the row a RunModal of `st` closed on is measured as the next run's: over a stored source and a temporary one
     /// (`SourceTableTemporary` or the table's `TableType`) alike (P8_{S,ST,TT}_*).
     pub(super) fn kept_row_measured(&self, st: &St) -> bool {
-        self.ended_run(st, false).measured() && self.has_source(st)
+        self.ended_run(st).measured() && self.has_source(st)
     }
 
     /// A Page variable's Run in lookup mode: OK is asked as LookupOK; Cancel, `TestPage.Close()` and the platform's close as
@@ -382,7 +375,7 @@ impl Session {
             let s = st.borrow();
             s.lookup && !s.modal && s.page_run.is_some()
         };
-        let run = self.ended_run(st, false);
+        let run = self.ended_run(st);
         shape && run.measured() && matches!(run.page, Some(StandardDialog | Card | List))
     }
 
@@ -414,7 +407,7 @@ impl Session {
         // handler left alone with Cancel.
         let refused_answer = st.borrow().close.refused()
             && self.page_type(st) == Some(&ConfirmationDialog)
-            && self.ended_run(st, false).measured();
+            && self.ended_run(st).measured();
         let a = if refused_answer {
             assume(Assumption::DialogCloseRefused);
             "No"
@@ -429,7 +422,7 @@ impl Session {
             let s = st.borrow();
             (s.close.vetoed(), s.close.error())
         };
-        let run = self.ended_run(st, false);
+        let run = self.ended_run(st);
         // Main serves: modal, refused by the page's own trigger alone, or an error of it.
         let main = modal && (error && !run.refused || own && !run.others);
         if !main {
@@ -459,7 +452,7 @@ impl Session {
     /// handler of a run: R3_one_*_{pr,vr,vk,pm,vm,vl}_{close,ok,cancel,yes,no}_r. The platform's own close records it in
     /// `close_page_left_open`.
     pub(super) fn record_refused_close(&mut self, st: &St, test_close: bool, via_action: bool) {
-        let run = self.ended_run(st, test_close);
+        let run = self.ended_run(st);
         let in_handler = self.ui_state.page_handler_depth > 0;
         let (page_run, by_code, own) = {
             let s = st.borrow();
@@ -488,7 +481,7 @@ impl Session {
             let s = st.borrow();
             s.modal && !s.lookup && s.modal_run == ModalRun::Variable
         };
-        let run = self.ended_run(st, true);
+        let run = self.ended_run(st);
         let list = shape && run.plain && run.page == Some(List);
         // Only the page's close code sees the action.
         if list && self.runs_close_code(st) {
@@ -503,7 +496,7 @@ impl Session {
         let run = EndedRun {
             modal: MODAL,
             refused: vetoed,
-            ..self.ended_run(st, true)
+            ..self.ended_run(st)
         };
         let of = st.borrow().modal_run;
         // Pinned (no mark): the page's own refusal, and an allowed close of these page types and runs.
