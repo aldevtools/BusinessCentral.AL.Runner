@@ -8,3 +8,6 @@ NB PR Tests::Measured_GetMissing	PINNED corpus:"LT RUO Page Run Tests"/Card_Afte
 NB PR Tests::Chain_AssertError	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with the error caught by asserterror
 NB PR Tests::Chain_GlobalVariant	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a global
 NB PR Tests::Chain_VariantByValue	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a by-value parameter
+NB PR Tests::Chain_PassedToVariantByValue	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with R passed to a Variant parameter (judgment)
+NB PR Tests::Chain_PassedToVariantByVar	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with R passed to a var Variant parameter (judgment)
+NB PR Tests::Chain_ClosedOnOtherTable	PINNED corpus:"LT RUO Page Run Tests"/Card_Closed with R closed on another table (judgment)

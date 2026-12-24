@@ -311,6 +311,10 @@ impl Session {
     /// - a RecordRef in one of the five states ([`probe_state`]),
     /// - in a test method not under `TransactionModel::None`, with no handler function and no pending `TestPage.Trap`; install code has no test method,
     /// - page `id` declares `PageType = Card` and a SourceTable, neither the page nor the table temporary.
+    ///
+    /// Judged to be the same, no cell of its own: a RecordRef closed on another table than the page's (the cells close it on the
+    /// page's own table; a closed RecordRef keeps no table), and a RecordRef passed straight to a Variant parameter (the cells
+    /// assign `V := R` first).
     pub(crate) fn page_run_of_unopened_ref(
         &self,
         id: i32,

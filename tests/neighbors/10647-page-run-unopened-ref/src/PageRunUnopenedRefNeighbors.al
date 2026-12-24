@@ -18,6 +18,18 @@ table 70700 "NB PR Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
+table 70701 "NB PR Other"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 page 70700 "NB PR Card"
 {
     PageType = Card;
@@ -162,6 +174,11 @@ codeunit 70701 "NB PR Tests"
     end;
 
     local procedure RunByValue(V: Variant)
+    begin
+        Page.Run(Page::"NB PR Card", V);
+    end;
+
+    local procedure RunByVar(var V: Variant)
     begin
         Page.Run(Page::"NB PR Card", V);
     end;
@@ -318,6 +335,37 @@ codeunit 70701 "NB PR Tests"
         V := R;
         asserterror RunByValue(V);
         IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_PassedToVariantByValue()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        asserterror RunByValue(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_PassedToVariantByVar()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        asserterror RunByVar(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ClosedOnOtherTable()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        R.Open(Database::"NB PR Other");
+        R.Close();
+        RunOn(Page::"NB PR Card", R);
     end;
 
     [Test]
