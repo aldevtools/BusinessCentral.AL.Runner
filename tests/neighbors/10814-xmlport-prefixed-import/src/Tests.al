@@ -552,6 +552,41 @@ codeunit 50103 "NB XP Tests"
     end;
 
     [Test]
+    procedure Broken_DateOutOfRange_LastRow()
+    begin
+        Verify(50125, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Due>1753-06-15</p:Due></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 106.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_DateOutOfRange_ThenGoodRow()
+    begin
+        Verify(50125, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Due>1753-06-15</p:Due></p:Item><p:Item><p:Code>R2</p:Code><p:Name>n</p:Name><p:Due>2026-01-02</p:Due></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 185.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Broken_DatePort_GoodDate()
+    begin
+        Verify(50125, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Due>2026-01-02</p:Due></p:Item>',
+            'Unexpected end of file has occurred. The following elements are not closed: p:Items. Line 1, position 106.|XmlPortImport:Xml ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterDateOutOfRange()
+    begin
+        Verify(50125, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Due>1753-06-15</p:Due></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Due>2026-01-02</p:Due></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
+    procedure Field_Attribute_AfterRowsWithoutKey()
+    begin
+        Verify(50116, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code foo=''x''>X</p:Code><p:Name>b</p:Name><p:Qty>2</p:Qty></p:Item></p:Items>',
+            'The prefix  is not defined in the Namespaces property of the XMLPort.|XmlPortNodeProcess ## S0=:0 ## Pre,');
+    end;
+
+    [Test]
     procedure Broken_NameCut_InRow_AfterFirstField()
     begin
         Verify(50110, '<p:Items xmlns:p=''urn:xp''><p:Item><p:Code>R1</p:Code><p:Name>n</p:Name><p:Qty>1</p:Qty></p:Item><p:Item><p:Code>X</p:Code><p:Na',

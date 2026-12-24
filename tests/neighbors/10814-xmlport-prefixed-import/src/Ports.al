@@ -579,6 +579,7 @@ table 50105 "NB XP Plain"
         field(1; Code; Code[20]) { }
         field(2; Name; Text[50]) { }
         field(3; Qty; Integer) { }
+        field(4; Due; Date) { }
     }
     keys
     {
@@ -807,6 +808,56 @@ xmlport 50124 "NB XP Plain Table"
                 fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
                 fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
                 fieldelement(Qty; Item.Qty) { NamespacePrefix = 'p'; }
+                trigger OnAfterInitRecord()
+                begin
+                    Log.Add('Init');
+                end;
+
+                trigger OnBeforeInsertRecord()
+                begin
+                    Log.Add('Before ' + Item.Code);
+                end;
+
+                trigger OnAfterInsertRecord()
+                begin
+                    Log.Add('After ' + Item.Code);
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB XP Log";
+
+    trigger OnPreXmlPort()
+    begin
+        Log.Add('Pre');
+    end;
+
+    trigger OnPostXmlPort()
+    begin
+        Log.Add('Post');
+    end;
+}
+
+xmlport 50125 "NB XP Date"
+{
+    Format = Xml;
+    Direction = Both;
+    Namespaces = p = 'urn:xp';
+    UseRequestPage = false;
+
+    schema
+    {
+        textelement(Items)
+        {
+            NamespacePrefix = 'p'; 
+            tableelement(Item; "NB XP Plain")
+            {
+                NamespacePrefix = 'p'; 
+                fieldelement(Code; Item.Code) { NamespacePrefix = 'p'; }
+                fieldelement(Name; Item.Name) { NamespacePrefix = 'p'; }
+                fieldelement(Due; Item.Due) { NamespacePrefix = 'p'; }
                 trigger OnAfterInitRecord()
                 begin
                     Log.Add('Init');

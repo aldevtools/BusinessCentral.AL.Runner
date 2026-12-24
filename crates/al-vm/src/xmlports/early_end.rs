@@ -25,18 +25,19 @@ fn steers_the_run(schema: &Schema) -> bool {
 
 impl Session {
     /// Whether an import of the rows of `root` may end, or fail, before the import reaches an error further on: by code of the
-    /// port (`steers_the_run`), or by an insert whose error BC raises later, such as a key that a row repeats
+    /// port (`steers_the_run`), or by an insert whose error BC raises later, such as a key that a row repeats or a date the database cannot hold
     /// (corpus:"LT XpW Import"/Error_After_GoodRecords `duplicate key after 1 good`: OnPostXmlPort still runs). Which of the two
     /// errors BC raises then is not measured.
     pub(super) fn xp_may_end_early(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> bool {
         self.tx.open.deferred_insert.is_some()
             || steers_the_run(schema)
-            || !self.xp_keys_are_new(inst, schema, root).unwrap_or(false)
+            || !self.xp_inserts_at_once(inst, schema, root).unwrap_or(false)
     }
 
-    /// Whether the rows of `root` have different keys and the table holds none of them. Known for a primary key of one Code or
-    /// Text field (the measured key) that the port imports, `false` for every other key.
-    fn xp_keys_are_new(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> Result<bool, Signal> {
+    /// Whether no insert of the rows of `root` can fail later than at its own statement: the port imports no Date or DateTime, the
+    /// rows have different keys and the table holds none of them. Known for a primary key of one Code or Text field (the
+    /// measured key) that every row writes, `false` for every other key.
+    fn xp_inserts_at_once(&mut self, inst: &Inst, schema: &Schema, root: &Elem) -> Result<bool, Signal> {
         let nodes = &schema.xp().nodes;
         let Some(table) = nodes.iter().position(|n| n.kind == ir::XmlNodeKind::Table) else {
             return Ok(false);
@@ -53,13 +54,22 @@ impl Session {
         let (Some(element), RtType::Code(_) | RtType::Text(_)) = (element, ty) else {
             return Ok(false);
         };
+        // The insert error of a date the database cannot hold comes later as well (`DeferredKind::SqlRange`).
+        let imports_date = nodes.iter().any(|n| {
+            n.field
+                .is_some_and(|f| matches!(t.fields[f].ty, RtType::Date | RtType::DateTime))
+        });
+        if imports_date {
+            return Ok(false);
+        }
         let mut seen: Vec<Value> = Vec::new();
         for row in root.elements() {
             let Some(field) = row
                 .elements()
                 .find(|f| f.name.rsplit(':').next() == Some(nodes[element].xml_name.as_str()))
             else {
-                continue;
+                // The row takes a blank key, which another such row repeats.
+                return Ok(false);
             };
             // A text the field cannot hold fails at once when the import reaches it.
             let Ok(value) = al_builtins::ops::convert(Value::Text(field.text().into()), ty) else {
