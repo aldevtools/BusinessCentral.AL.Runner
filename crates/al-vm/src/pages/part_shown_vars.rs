@@ -47,15 +47,11 @@ pub struct ShownVars {
     narrowed: bool,
 }
 
-fn in_cuegroup(page: &ir::Page, idx: usize) -> bool {
-    let mut at = page.controls[idx].parent;
-    while let Some(p) = at {
-        if page.controls[p].kind == ir::ControlKind::CueGroup {
-            return true;
-        }
-        at = page.controls[p].parent;
-    }
-    false
+/// The controls around `c`, innermost first.
+fn ancestors<'p>(page: &'p ir::Page, c: &ir::Control) -> impl Iterator<Item = &'p ir::Control> {
+    std::iter::successors(c.parent.map(|p| &page.controls[p]), |g| {
+        g.parent.map(|p| &page.controls[p])
+    })
 }
 
 impl ShownVars {
@@ -376,11 +372,27 @@ impl Session {
             .and_then(|i| page_of(&engine, host).controls.get(i))
             .is_some_and(|c| {
                 c.factbox
+                    // A group with a `Visible` around the part is measured by no cell.
+                    && !ancestors(page_of(&engine, host), c).any(|g| g.prop("visible").is_some())
                     && match c.prop("visible") {
                         None => true,
                         Some(v) => document && host.borrow().test_open_edit() && self.variable_is_true(host, c, v),
                     }
             })
+    }
+
+    /// Whether a part with a `Visible` variable is still shown: one a move hid is measured by no cell. A field inside the
+    /// part keeps its old value when its own variable turns false (`VarTypes_GoToRecord_ThenAction_PartLagsRowUntilAction`).
+    fn part_still_shown(&self, part: &St) -> bool {
+        let Some((host, control)) = part.borrow().host.clone() else {
+            return false;
+        };
+        let Some(host) = host.upgrade() else {
+            return false;
+        };
+        let engine = self.engine();
+        let c = &page_of(&engine, &host).controls[control];
+        c.prop("visible").is_none_or(|v| self.variable_is_true(&host, c, v))
     }
 
     /// Whether property `v` of control `c` reads one global that holds true. Read without running the routine, so no other
@@ -407,7 +419,10 @@ impl Session {
         let page = page_of(&engine, part);
         (0..page.controls.len())
             // A cuegroup shows its value by its own rule (`cue_value_shown`), measured by no cell.
-            .filter(|&i| !self.in_repeater(part, i) && !in_cuegroup(page, i))
+            .filter(|&i| {
+                !self.in_repeater(part, i)
+                    && !ancestors(page, &page.controls[i]).any(|g| g.kind == ir::ControlKind::CueGroup)
+            })
             .filter_map(|i| {
                 let (slot, owner, element) = Self::control_var(page, i)?;
                 // A variable of a page extension, and a Variant, are measured by no cell.
@@ -471,7 +486,7 @@ impl Session {
     }
 
     /// What control `idx` of `st` shows, when the values noted at a host move still stand; `live` is what its variable holds.
-    pub(super) fn shown_var(st: &St, idx: usize, live: Value) -> Value {
+    pub(super) fn shown_var(&self, st: &St, idx: usize, live: Value) -> Value {
         let kept = {
             let s = st.borrow();
             let typed = s.shown_vars.typed_read;
@@ -481,7 +496,7 @@ impl Session {
                 .map(|(_, v)| v.clone())
         };
         match kept {
-            Some(v) if !ops::compare(&v, &live).is_ok_and(|o| o.is_eq()) => {
+            Some(v) if !ops::compare(&v, &live).is_ok_and(|o| o.is_eq()) && self.part_still_shown(st) => {
                 assume(Assumption::SourcelessPartTextKeptAtHostMove);
                 v
             }

@@ -73,7 +73,7 @@ impl Session {
             }
             let inst = self.owner_instance(st, owner);
             let v = Self::var_or_element(&inst.borrow().globals[slot], element);
-            return Ok(Self::shown_var(st, idx, v));
+            return Ok(self.shown_var(st, idx, v));
         }
         match page_of(&engine, st).controls[idx].binding.clone() {
             ir::Binding::Field(pos) => {

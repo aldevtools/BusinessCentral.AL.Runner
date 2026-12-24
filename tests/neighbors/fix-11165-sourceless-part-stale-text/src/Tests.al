@@ -645,4 +645,43 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R3');
     end;
+
+    [Test]
+    procedure Main_Document_PartHiddenByMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Hides Part";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R2');
+    end;
+
+    [Test]
+    procedure Main_Document_GroupHiddenByMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Hides Group";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R2');
+    end;
+
+    [Test]
+    procedure Served_Document_FieldHiddenByMove()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Hides Field";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
 }

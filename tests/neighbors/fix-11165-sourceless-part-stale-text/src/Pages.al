@@ -853,3 +853,121 @@ page 79962 "NSS Doc Shows Part"
         CurrPage.Msg.Page.SetShown(Rec.Note);
     end;
 }
+
+page 79963 "NSS Doc Hides Part"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Msg; "NSS Part") { ApplicationArea = All; Visible = ShowPart; }
+        }
+    }
+
+    var
+        ShowPart: Boolean;
+
+    trigger OnOpenPage()
+    begin
+        ShowPart := true;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        ShowPart := Rec."No." = 1;
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+page 79964 "NSS Doc Hides Group"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            group(Around)
+            {
+                Visible = ShowGroup;
+                part(Msg; "NSS Part") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        ShowGroup: Boolean;
+
+    trigger OnOpenPage()
+    begin
+        ShowGroup := true;
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        ShowGroup := Rec."No." = 1;
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+page 79965 "NSS Hiding Field Part"
+{
+    PageType = CardPart;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; Shown) { ApplicationArea = All; Visible = ShowField; }
+        }
+    }
+
+    var
+        Shown: Text;
+        ShowField: Boolean;
+
+    procedure SetShown(Value: Text; Show: Boolean)
+    begin
+        Shown := Value;
+        ShowField := Show;
+    end;
+}
+
+page 79966 "NSS Doc Hides Field"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Msg; "NSS Hiding Field Part") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Unused: Boolean;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note, Rec."No." = 1);
+    end;
+}
