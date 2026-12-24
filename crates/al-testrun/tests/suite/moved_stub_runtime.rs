@@ -795,10 +795,43 @@ codeunit 50727 "NB Far Relation"
     procedure NumberInRelationConst() begin Refused(4); end;
     [Test]
     procedure NumberInRelationFilter() begin Refused(5); end;
+    local procedure Refused(FieldNo: Integer)
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50711);
+        Ref.Field(1).Value := 50701;
+        asserterror Ref.Field(FieldNo).Validate(7);
+    end;
+}
+codeunit 50728 "NB Far Alone 1"
+{
+    Subtype = Test;
     [Test]
     procedure NumberInWhereConst() begin Refused(6); end;
+    local procedure Refused(FieldNo: Integer)
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50711);
+        Ref.Field(1).Value := 50701;
+        asserterror Ref.Field(FieldNo).Validate(7);
+    end;
+}
+codeunit 50729 "NB Far Alone 2"
+{
+    Subtype = Test;
     [Test]
     procedure NumberInWhereFilter() begin Refused(7); end;
+    local procedure Refused(FieldNo: Integer)
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50711);
+        Ref.Field(1).Value := 50701;
+        asserterror Ref.Field(FieldNo).Validate(7);
+    end;
+}
+codeunit 50730 "NB Far Alone 3"
+{
+    Subtype = Test;
     [Test]
     procedure FieldRefRelation()
     var Ref: RecordRef;
@@ -806,18 +839,15 @@ codeunit 50727 "NB Far Relation"
         Ref.Open(50711);
         if Ref.Field(8).Relation <> 50701 then Error('number');
     end;
+}
+codeunit 50731 "NB Far Alone 4"
+{
+    Subtype = Test;
     [Test]
     procedure RecordRelation()
     var Plain: Record "NB Far Plain";
     begin
         if Plain.ToMoved() <> 50701 then Error('number');
-    end;
-    local procedure Refused(FieldNo: Integer)
-    var Ref: RecordRef;
-    begin
-        Ref.Open(50711);
-        Ref.Field(1).Value := 50701;
-        asserterror Ref.Field(FieldNo).Validate(7);
     end;
 }
 codeunit 50725 "NB Far Unseen"
