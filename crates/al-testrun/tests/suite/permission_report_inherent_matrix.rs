@@ -613,7 +613,13 @@ codeunit 53704 "MX T Context" {
 /// value is not part of it (Twin10 G5_28 :3246-:3345: it differs by host).
 #[test]
 fn every_pair_of_test_permissions_ends_as_the_twin_without_the_property() {
-    const VALUES: [&str; 5] = ["", "Restrictive", "NonRestrictive", "InheritFromTestCodeunit", "Disabled"];
+    const VALUES: [&str; 5] = [
+        "",
+        "Restrictive",
+        "NonRestrictive",
+        "InheritFromTestCodeunit",
+        "Disabled",
+    ];
     let mut app = String::from(
         r#"
 table 54000 "MA Row" { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } keys { key(PK; Id) { Clustered = true; } } }
@@ -632,11 +638,21 @@ report {save} "MA Save {letter}" {{ UseRequestPage = false; DefaultLayout = RDLC
     }
     let mut tests = Vec::new();
     for (c, codeunit) in VALUES.iter().enumerate() {
-        let of_codeunit = if codeunit.is_empty() { String::new() } else { format!("TestPermissions = {codeunit};") };
-        app += &format!("codeunit {} \"MA Tests {c}\"\n{{\n    Subtype = Test; {of_codeunit}\n", 54020 + c);
+        let of_codeunit = if codeunit.is_empty() {
+            String::new()
+        } else {
+            format!("TestPermissions = {codeunit};")
+        };
+        app += &format!(
+            "codeunit {} \"MA Tests {c}\"\n{{\n    Subtype = Test; {of_codeunit}\n",
+            54020 + c
+        );
         for (m, method) in VALUES.iter().enumerate() {
-            let of_method =
-                if method.is_empty() { String::new() } else { format!("[TestPermissions(TestPermissions::{method})]") };
+            let of_method = if method.is_empty() {
+                String::new()
+            } else {
+                format!("[TestPermissions(TestPermissions::{method})]")
+            };
             for (letter, _) in LETTERS {
                 app += &format!(
                     r#"
@@ -656,7 +672,13 @@ report {save} "MA Save {letter}" {{ UseRequestPage = false; DefaultLayout = RDLC
         .filter(|t| result(&rt, t).outcome != Outcome::Pass)
         .map(|t| format!("{t}: {}", shape(&result(&rt, t).outcome, t)))
         .collect();
-    assert!(other.is_empty(), "{} of {}:\n{}", other.len(), tests.len(), other.join("\n"));
+    assert!(
+        other.is_empty(),
+        "{} of {}:\n{}",
+        other.len(),
+        tests.len(),
+        other.join("\n")
+    );
 }
 
 /// A RecordRef made from a Variant that holds a record of the item's table (`Ref.GetTable(RecVar)`, the helper of S1_Plain_ResultUsed
