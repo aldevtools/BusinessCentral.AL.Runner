@@ -14,6 +14,7 @@ mod head;
 mod objects;
 mod objkind;
 mod positions;
+pub mod report_layouts;
 pub mod sym;
 pub mod types;
 pub mod walk;

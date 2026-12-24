@@ -584,17 +584,13 @@ pub(crate) fn build_shared<'a>(
         let obj = ws.object_ast(oi);
         let timer_trigger = super::with_events::timer_elapsed_trigger(ws, oi);
         let mut l = crate::reports::layout(&obj, timer_trigger.as_deref());
-        // The layouts a reportextension adds refuse a run that renders output, as the report's own do.
-        for &e in changing.get(&oi).into_iter().flatten() {
-            if let Some(el) = ext_layouts[e].as_ref() {
-                l.extension_layouts.extend(el.layouts.iter().cloned());
-                l.output.extend(
-                    el.output
-                        .iter()
-                        .map(|w| format!("reportextension \"{}\": {w}", ws.objects[e].name)),
-                );
-            }
-        }
+        let property_assumes = super::report_properties::apply(
+            ws,
+            (oi, &obj, &mut l),
+            changing.get(&oi).map_or(&[], Vec::as_slice),
+            &mut ext_layouts,
+            &|e| !prov(e) && ws.usable(e) && (active(e) || active(oi)),
+        );
         let mut slots = HashMap::default();
         for i in &l.items {
             let next = slots.len();
@@ -658,7 +654,7 @@ pub(crate) fn build_shared<'a>(
             routine_at: &routine_at,
             extension_reasons,
             extensions_independent: order.independent_apps,
-            extension_assumes: order.assumes,
+            extension_assumes: order.assumes.into_iter().chain(property_assumes).collect(),
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
             request_page_ext: ext_triggers,

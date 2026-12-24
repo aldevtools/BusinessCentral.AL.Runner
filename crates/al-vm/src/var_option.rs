@@ -210,14 +210,16 @@ pub(crate) enum Store {
     /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
     /// `may_write`: false where the callee is known to leave the parameter as it is (`Session::ext_write_possible`).
     CallBack { var_recordref: bool, may_write: bool },
-    /// A builtin's write-back of its `var` argument.
+    /// A builtin's write-back of its `var` argument, or of a receiver it changed.
     Builtin(BuiltinId),
+    /// The write-back of a field receiver the builtin left as it was: no write (`load-fields-written`).
+    HandedBack,
 }
 
 impl Store {
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
-        !matches!(self, Store::Builtin(_))
+        !matches!(self, Store::Builtin(_) | Store::HandedBack)
     }
 }
 
