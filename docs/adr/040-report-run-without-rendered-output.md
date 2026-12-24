@@ -347,7 +347,9 @@ none of them yet (a later change raises them in the pinned order).
   unbounded `Text` (`ops::convert`) and to `Session.LogMessage` (`placeholder_output::size_guard`); every other use is refused,
   with SQL counters active or not: a comparison (also with `''`), a concatenation, a `Message`, `Error` or `Confirm` value, any other builtin or .NET member, a `Text[n]`, a
   `Code`, a Variant and a record field (`write_as_general`). Microsoft's Email code does this to log an attachment's size
-  (`EmailDispatcher.LogAttachments`). `Format` of the size stays refused.
+  (`EmailDispatcher.LogAttachments`). Since al-runner issue 11423, `Format` of the size gives the same size text, a `+`
+  join keeps it one, and arithmetic on the size gives an unknown number (`unknown_number`, which owns the list): the run
+  refuses where a test or a trigger sees the value, not where it is computed.
 - A run that would print (SystemPrinter `true`, or a report that declares `UseSystemPrinter = true`) is refused, as "What stays
   refused" says. An Excel layout run checks the layout event subscribers and the layout selections before it raises its pinned
   error, as the RDLC and Word runs do.
@@ -972,6 +974,8 @@ test that never reads the field again is not run.
   `TransferFields` already has for them decides before any value is read (a refusal, or the type error).
 - Already refused before this amendment, kept: `TestField`, `FieldError`, `Format` of the field and of `FieldRef.Value`, a
   report column, an XmlPort field, `JsonObject.Add`, `IsDirty`, `TransferFields` into a field of another type.
+- Since al-runner issue 11423 AL's `Format` of the field or of `FieldRef.Value` gives the size text; every other `Format`
+  of the list above still refuses.
 
 ## Amendment 2026-11-13: the save answer as a table of measured cells, and merged Word text (Accepted, owner 2026-11-13)
 
@@ -1361,3 +1365,16 @@ corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). A stre
 not such a source: where BC leaves it is not measured, and the copy carries the mark as before.
 
 Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (corpus PR 2600).
+
+## Amendment 2026-12-24: the size of a placeholder output is carried on as unknown (Accepted 2026-12-24)
+
+Al-runner issue 11423. This replaces "answers only a comparison with 0" wherever this ADR says it of the size.
+
+"The size is carried on as unknown: assigned, passed, returned, held in a variable, calculated with, formatted. A test or a trigger never sees a value the runner made up: every place where it would see one refuses. A comparison that the known range does not decide refuses, with one exception: an `if` or `case` in which EVERY branch does nothing but assign plain variables, with expressions that have no effect and cannot raise an error for any value in the known range. Then all branches run and each variable that one of them assigns is unknown afterwards. Nested `if` and `case` qualify only if every inner branch meets the same rule. A table field keeps the size as the amendment of 2026-11 says, and every read of it that can be seen refuses. Every other store (Blob, stream, isolated storage, Text[n], Variant) refuses at the store."
+
+How the code reads it:
+
+- "Cannot raise": the positive list in al-vm `exec/open_branch.rs`. A division, `div` or `mod` qualifies only by a constant 1 or a constant with an absolute value of 2 or more.
+- A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
+- A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).
+- The length of a stream (`InStream.Length`) is not carried on: for it the amendment of 2026-12-23 holds, so arithmetic, `Format` and an `if` or `case` it does not decide refuse; the text `StrSubstNo` makes of it is a size text like any other.
