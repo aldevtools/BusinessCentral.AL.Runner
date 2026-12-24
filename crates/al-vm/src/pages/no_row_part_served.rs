@@ -124,15 +124,13 @@ impl Session {
         if page.triggers.is_empty() {
             return Some(PartForm::Reporter);
         }
-        self.probe_triggers(st, object, &page.triggers)
-            .then_some(PartForm::Probe)
+        self.probe_triggers(object, &page.triggers).then_some(PartForm::Probe)
     }
 
     /// Whether `triggers` of page `object` are the probe's four, each with its logging body, compared line for line with
     /// the Add and Snap it calls.
-    fn probe_triggers(&self, st: &St, object: usize, triggers: &[(String, usize)]) -> bool {
-        use super::pinned_body::{Names, callees_are_or_trace, routine_text};
-        let source = self.page_rec(st).borrow().table as usize;
+    fn probe_triggers(&self, object: usize, triggers: &[(String, usize)]) -> bool {
+        use super::pinned_body::{Names, callees_are, routine_text};
         let engine = self.engine();
         let mut names = Names::default();
         triggers.len() == PROBE_TRIGGERS.len()
@@ -143,8 +141,7 @@ impl Session {
                 let want = format!(r#"var Log: Codeunit "«L»"; begin Log.Add(('{tag}=' + Snap())); end"#);
                 let mut callees = Vec::new();
                 routine_text(&engine.program, object, r, &mut callees).is_some_and(|text| {
-                    names.line_is(&text, &want)
-                        && callees_are_or_trace(&engine, &[source], &callees, &PROBE_CALLEES, &mut names)
+                    names.line_is(&text, &want) && callees_are(&engine, &callees, &PROBE_CALLEES, &mut names)
                 })
             })
     }
