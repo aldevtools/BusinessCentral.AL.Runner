@@ -286,6 +286,7 @@ fn lower_id_in_the_consumer_runs_where_the_order_cannot_be_seen() {
     assert!(matches!(outcome, Outcome::Pass), "{outcome:?}");
 }
 
+// With no measured order the extensions stay sorted by object id, so the consumer comes before the item exists.
 #[test]
 fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
     let modify = "modify(Nested) { trigger OnAfterPreDataItem() begin end; }";
@@ -293,13 +294,17 @@ fn lower_id_in_the_consumer_refuses_where_the_order_can_be_seen() {
     let page_trigger = "requestpage { trigger OnOpenPage() begin end; }";
     for (what, owner, consumer) in [
         ("one item", (modify, ""), (modify, "")),
-        ("one anchor", ("", ""), ("addafter(Nested) { dataitem(Extra; R) { } }", "")),
+        (
+            "one anchor",
+            ("", ""),
+            ("addafter(Nested) { dataitem(Extra; R) { } }", ""),
+        ),
         ("report triggers", ("", report_trigger), ("", report_trigger)),
         ("request page triggers", ("", page_trigger), ("", page_trigger)),
     ] {
         let outcome = lower_id_in_the_consumer(owner, consumer);
         assert!(
-            matches!(&outcome, Outcome::NotRun(text) if text.contains("their order across apps is not pinned")),
+            matches!(&outcome, Outcome::NotRun(text) if text.contains("modify(Added): the report has no such data item")),
             "{what}: {outcome:?}"
         );
     }
