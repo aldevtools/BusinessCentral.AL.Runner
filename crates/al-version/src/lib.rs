@@ -13,6 +13,7 @@ mod gates;
 mod inherit;
 mod symbols;
 pub use awaited::{
+    request_page_extension_current_record,
     BulkWrite, analysisviews_is_a_section, app_logo_jpeg_sizes_measured, bulk_commit_ends_cached_row,
     control_expr_arithmetic_visible_reads, failed_session_rollback_measured, fieldref_media_variant_evaluate_error,
     http_handler_response_measured, journal_temp_part_reads_after_refresh, member_text_into_option_evaluate_error,

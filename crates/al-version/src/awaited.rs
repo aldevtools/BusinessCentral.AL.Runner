@@ -101,6 +101,18 @@ pub fn member_text_into_option_evaluate_error(target: Option<&Target>) -> Resolv
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether the OnAfterGetCurrRecord a reportextension declares on its request page runs, on a report whose request page has no
+/// source table and does not declare it: `true` on 28 and 29, `false` on 27. Corpus PR 2391 (merged, not pinned yet),
+/// reports/extensions/ErqRequestPageMatrix.al, the `#if BC28PLUS` guards (al-vm `pages/request_ext_triggers.rs`).
+pub fn request_page_extension_current_record(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the test session under `al-runner test --no-client` (a web-service session: Microsoft's test runner called over
 /// OData) is measured on the target's major: the reporter's cells of al-runner issues 8154, 8158 and 8028 ran on BC 28.4, and
 /// the probe that measures them on each major (open corpus PR 1420, tests/al-language-webservice-probe/src/WsSessionDialogs.al)
@@ -552,6 +564,13 @@ mod tests {
         assert_eq!(at("30.0"), (true, true));
         let none = control_expr_arithmetic_visible_reads(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_current_record_trigger_of_a_request_page_extension_runs_from_28() {
+        let at = |v: &str| request_page_extension_current_record(Some(&target(v))).value;
+        assert_eq!((at("27.5"), at("28.5"), at("29.0")), (false, true, true));
+        assert!(request_page_extension_current_record(None).value);
     }
 
     #[test]

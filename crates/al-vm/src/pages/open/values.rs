@@ -68,14 +68,17 @@ impl Session {
     /// A SaveValues request page that a reportextension changing the run extends: the close by SaveAsXml stores the values of the
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error) is not pinned, except
-    /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`.
+    /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`, or
+    /// one bound to the extension's own variable, which the OK close stores and the next run shows
+    /// (corpus:"LT AQ Saved Ext Tests"/SavedExt_2_NextRunShows, corpus:"LT Y42 Rx Request Page"/RXR_SaveValues_ExtField_FirstAndSecondRun `note=x`).
     pub(in crate::pages) fn refuse_ext_save_values_close(&self, st: &St, close: &str) -> Result<(), Signal> {
         let object = st.borrow().object as usize;
         let o = &self.engine.program.objects[object];
         let changing = o.report.as_ref().map_or(&[][..], |r| r.extensions.as_slice());
         let ok_measured = |c: &ir::Control| {
             close == "OK"
-                && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
+                && (matches!(c.binding, ir::Binding::Var(_))
+                    || matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK))
         };
         let extended = o.page.as_ref().is_some_and(|p| {
             p.controls

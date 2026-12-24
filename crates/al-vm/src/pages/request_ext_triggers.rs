@@ -30,6 +30,21 @@ impl Session {
         }
     }
 
+    /// Whether page trigger `name` of an extension of page `st` runs: `false` only for the OnAfterGetCurrRecord of a page
+    /// `request_ext_triggers` marks, without a source table, on the versions that never run it
+    /// (`al_version::request_page_extension_current_record`), under the assumption.
+    pub(super) fn request_ext_trigger_runs(&self, st: &St, name: &str) -> bool {
+        if name != "onaftergetcurrrecord"
+            || self.has_source(st)
+            || !self.request_ext_triggers(st.borrow().object as usize)
+        {
+            return true;
+        }
+        assume(Assumption::RpextRequestPageSteps);
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::request_page_extension_current_record(target))
+    }
+
     /// Whether the platform's close with Cancel of the page `st` (its handler left it open, or raised) may run the
     /// OnQueryClosePage and OnClosePage an extension declares: only those of a page `request_ext_triggers` marks (corpus PR 2391
     /// `N1_End_*`, `N2_End_*`), under the assumption.

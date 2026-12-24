@@ -260,7 +260,10 @@ pub(crate) fn reasons(
         let foreign = foreign_request_control(request, *e, &own, base, items);
         let triggers = !pinned && request_page_triggers(ext);
         let why = match (save_values, foreign, triggers) {
-            (true, Some(_), _) | (true, None, true) => Some("a request page with SaveValues".to_string()),
+            (true, Some(_), _) => Some("a request page with SaveValues".to_string()),
+            // SaveValues is measured with OnOpenPage alone among the extension's triggers (corpus:"LT Y42 Rx Request Page").
+            (true, None, true) if !only_open_page(ext) => Some("a request page with SaveValues".to_string()),
+            (true, None, true) => unmeasured_trigger_step(request_section, exts, changing, ext),
             (false, Some(c), _) => Some(format!("field {} not bound to a variable of the extension", c.name)),
             (false, None, true) => unmeasured_trigger_step(request_section, exts, changing, ext),
             (_, None, false) => None,
@@ -347,6 +350,16 @@ pub(crate) fn request_trigger_assumes(
     )
 }
 
+/// Whether OnOpenPage is the only trigger on the request page of the extension `ext`.
+fn only_open_page(ext: &ast::Object) -> bool {
+    fn all_open(s: &ast::Section) -> bool {
+        s.triggers().all(|t| t.name().eq_ignore_ascii_case("OnOpenPage")) && s.sections().all(|c| all_open(&c))
+    }
+    ext.sections()
+        .filter(|s| s.name().eq_ignore_ascii_case("requestpage"))
+        .all(|s| all_open(&s))
+}
+
 /// Whether the extension `ext` declares a trigger in a `requestpage` section.
 fn request_page_triggers(ext: &ast::Object) -> bool {
     fn has_trigger(s: &ast::Section) -> bool {
@@ -357,6 +370,9 @@ fn request_page_triggers(ext: &ast::Object) -> bool {
         .any(|s| has_trigger(&s))
 }
 
+/// The page trigger that runs from a BC version on (`unmeasured_trigger_step`), lower case.
+const CURRENT_RECORD: &str = "onaftergetcurrrecord";
+
 /// The request page triggers of run-changing extensions are ordinary code on the extension's run instance; no body is read.
 /// What is decided here are the boundary steps, each served by its pin or refused (al-runner issue 10580). Served: the
 /// extension triggers run on the extension's instance, base OnOpenPage first, then the extensions' by object id
@@ -366,8 +382,11 @@ fn request_page_triggers(ext: &ast::Object) -> bool {
 /// the page is refused, else `None`:
 /// - the report declares no request page, or an extension of the request page does not change the run (state before the run
 ///   is measured only for run-changing extensions);
-/// - any other trigger kind on the extension's request page (OnInit, OnAfterGetCurrRecord, OnLookup, OnAssistEdit,
-///   OnDrillDown, OnAction, ...: not measured).
+/// - OnAfterGetCurrRecord when the report's page has a source table or declares that trigger too (measured without both,
+///   corpus PR 2391 `N1_Kind_AfterGetCurrRecord_OK`; the versions that run it: al-vm `pages/request_ext_triggers.rs`);
+/// - any other trigger kind on the extension's request page (OnAfterGetRecord, ...: not measured). OnLookup, OnAssistEdit and
+///   OnDrillDown of a field the extension adds are corpus PR 2391 `N1_Kind_*`. OnAction is served because no test reaches it:
+///   the report's TestRequestPage has no member for an action of an extension (`N1_Kind_DeclaredNotInvoked`).
 fn unmeasured_trigger_step(
     rp: Option<&ast::Section>,
     exts: &[(usize, ast::Object)],
@@ -381,7 +400,12 @@ fn unmeasured_trigger_step(
         return Some("an extension of the request page does not change the run".to_string());
     }
     let base_fields = base_field_names(rp);
+    let own_current_record = rp.properties().any(|p| p.name().eq_ignore_ascii_case("SourceTable"))
+        || rp.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD));
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
+        if own_current_record && page.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD)) {
+            return Some("OnAfterGetCurrRecord on the extension's request page of a report with that trigger or a source table".into());
+        }
         if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
             return Some(format!("trigger {t} on the extension's request page"));
         }
@@ -393,9 +417,10 @@ fn unmeasured_trigger_step(
 /// (`unmeasured_trigger_step`), as `Name of section`.
 fn unmeasured_kind(s: &ast::Section, kind: &str, base_fields: &HashSet<String>) -> Option<String> {
     let measured: &[&str] = match kind {
-        "requestpage" => &["onopenpage", "onclosepage", "onqueryclosepage"],
+        "requestpage" => &["onopenpage", "onclosepage", "onqueryclosepage", CURRENT_RECORD],
         "modify" => &["onbeforevalidate", "onaftervalidate"],
-        "field" => &["onvalidate"],
+        "field" => &["onvalidate", "onlookup", "onassistedit", "ondrilldown"],
+        "action" => &["onaction"],
         _ => &[],
     };
     // A `modify` of anything but a field of the report's request page has no measured trigger.
