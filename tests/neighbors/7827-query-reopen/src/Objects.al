@@ -89,6 +89,7 @@ query 50111 "NRO Column Filter" { QueryType = Normal; elements { dataitem(Row; "
 query 50113 "NRO Extended Pair" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } column(Grp; Grp) { } } } }
 query 50114 "NRO Read State" { QueryType = Normal; ReadState = ReadUncommitted; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } } }
 query 50115 "NRO Reverse" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { column(Id; Id) { ReverseSign = true; } } } }
+query 50117 "NRO Root Join" { QueryType = Normal; elements { dataitem(Row; "NRO Row") { SqlJoinType = InnerJoin; column(Id; Id) { } } } }
 query 50116 "NRO Platform" { QueryType = Normal; elements { dataitem(Row; AllObj) { column(Id; "Object ID") { } } } }
 query 50112 "NRO Extended Rows" { QueryType = Normal; elements { dataitem(Row; "NRO Extended") { column(Id; Id) { } } } }
 

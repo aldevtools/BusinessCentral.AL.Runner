@@ -35,43 +35,6 @@ codeunit 50104 "NRO Kept Tests"
     end;
 
     [Test]
-    procedure Kept_SaveAsCsvBetween()
-    var
-        Blob: Record "NRO Blob";
-        Q: Query "NRO Rows";
-        OutStr: OutStream;
-    begin
-        Seed();
-        Q.Open();
-        Q.Read();
-        Blob.Data.CreateOutStream(OutStr);
-        Q.SaveAsCsv(OutStr);
-        Q.Open();
-    end;
-
-    [Test]
-    procedure Kept_ReadStateProperty()
-    var
-        X: Query "NRO Read State";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-    end;
-
-    [Test]
-    procedure Kept_ReverseSign()
-    var
-        X: Query "NRO Reverse";
-    begin
-        Seed();
-        X.Open();
-        X.Read();
-        X.Open();
-    end;
-
-    [Test]
     procedure Kept_PlatformTable()
     var
         X: Query "NRO Platform";
@@ -91,5 +54,16 @@ codeunit 50104 "NRO Kept Tests"
         T.Open();
         T.Read();
         T.Open();
+    end;
+
+    [Test]
+    procedure Kept_JoinTypeOnTheFirstDataItem()
+    var
+        X: Query "NRO Root Join";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
     end;
 }

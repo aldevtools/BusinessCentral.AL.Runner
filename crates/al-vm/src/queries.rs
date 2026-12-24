@@ -275,8 +275,7 @@ impl Session {
         }
         if matches!(method, "SaveAsXml" | "SaveAsJson" | "SaveAsCsv") {
             if let Some(run) = qs.borrow_mut().run.as_mut() {
-                let xml = method == "SaveAsXml" && run.saved_as.is_none_or(|m| m == "SaveAsXml");
-                run.saved_as = Some(if xml { "SaveAsXml" } else { "SaveAsJson or SaveAsCsv" });
+                run.saved_as = true;
             }
         }
         match method {

@@ -470,4 +470,69 @@ codeunit 50103 "NRO Probed Tests"
         Q.Open();
         Rows(Q, '1,2,3,');
     end;
+
+    [Test]
+    procedure Probed_SaveAsCsvBetween()
+    var
+        Blob: Record "NRO Blob";
+        Q: Query "NRO Rows";
+        OutStr: OutStream;
+    begin
+        Seed();
+        Q.Open();
+        Q.Read();
+        Blob.Data.CreateOutStream(OutStr);
+        Q.SaveAsCsv(OutStr);
+        Q.Open();
+        Q.Read();
+        Expect(Q.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_ReadStateProperty()
+    var
+        X: Query "NRO Read State";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_ReverseSign()
+    var
+        X: Query "NRO Reverse";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, -1);
+    end;
+
+    [Test]
+    procedure MainRuns_PinnedOrderWithAWriteBeforeTheFirstRead()
+    var
+        R: Record "NRO Row";
+        Got: Integer;
+    begin
+        Seed();
+        Clear(Plain);
+        Plain.Open();
+        R.Id := 4;
+        R.Grp := 'A';
+        R.Insert();
+        if Plain.Read() then
+            Got := Plain.Id;
+        Plain.Open();
+        Plain.SetRange(Grp, 'B');
+        Plain.Open();
+        if Plain.Read() then
+            Got := Got * 10 + Plain.Id;
+        Expect(Got, 13);
+    end;
 }

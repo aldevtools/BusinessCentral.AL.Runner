@@ -401,18 +401,18 @@ pub struct QueryRun {
     /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
     /// marks it.
     pub removal_assumed: bool,
-    /// Where the open transaction and its write log stood at `Open`, and the test method that ran `Open` (al-vm
-    /// `query_reopen`).
-    pub opened_at: (WriteLogMark, u32),
+    /// Where the open transaction and its write log stood at `Open`, the test method that ran `Open`, and the store's change
+    /// counter then (al-vm `query_reopen`).
+    pub opened_at: (WriteLogMark, u32, u64),
     /// The store's change counter at the first `Read` that returned a row (al-vm `query_reopen`).
     pub read_at: u64,
-    /// The `SaveAs` methods that ran on the variable since `Open` (al-vm `query_reopen`).
-    pub saved_as: Option<&'static str>,
+    /// `SaveAsXml`, `SaveAsJson` or `SaveAsCsv` ran on the variable since `Open` (al-vm `query_reopen`).
+    pub saved_as: bool,
 }
 
 impl QueryRun {
     /// What `Open` leaves: opened, not run yet. `opened_at`: see the field.
-    pub fn opened(opened_at: (WriteLogMark, u32)) -> QueryRun {
+    pub fn opened(opened_at: (WriteLogMark, u32, u64)) -> QueryRun {
         QueryRun {
             started: false,
             filters_changed: false,
@@ -425,7 +425,7 @@ impl QueryRun {
             removal_assumed: false,
             opened_at,
             read_at: 0,
-            saved_as: None,
+            saved_as: false,
         }
     }
 }

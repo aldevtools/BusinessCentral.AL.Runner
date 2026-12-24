@@ -30,8 +30,9 @@ pub(crate) struct RowsLeft {
 
 impl Session {
     /// What `QueryRun::opened_at` keeps of an `Open` that runs now.
-    pub(crate) fn query_opened_at(&self) -> (WriteLogMark, u32) {
-        (self.tx.write_log_mark(), self.pages.test_methods_started)
+    pub(crate) fn query_opened_at(&self) -> (WriteLogMark, u32, u64) {
+        let changes = self.store.change_counter();
+        (self.tx.write_log_mark(), self.pages.test_methods_started, changes)
     }
 
     /// The part of `Open` before OnBeforeOpen, on a query that may be open. `Some` when it starts the query over while rows
@@ -98,26 +99,31 @@ impl Session {
 
     /// Whether the open probe (assumption `query-reopen-rows-left`) measures every fact of a second `Open` while rows are left.
     /// It found no write, transaction end, filter, row limit, variable or caller that changes the result, so only the facts
-    /// without a cell refuse: a caller of another object kind, SaveAsJson or SaveAsCsv since `Open`, a query property or column
-    /// type it does not have, and a platform table or one with a TableType.
+    /// without a cell refuse: a caller of another object kind, a query property or column type it does not have, and a platform
+    /// table other than Record Link or a table with a TableType.
     fn rows_left_probed(&self, def: &ir::Query, q: &QueryState) -> bool {
-        use ir::ObjKind::{Codeunit, Page, Report, Table};
+        use ir::ObjKind::{Codeunit, Page, Report, Table, XmlPort};
+        const RECORD_LINK: u32 = 2_000_000_068;
         let objects = &self.engine.program.objects;
         let named = |n: &str, names: &[&str]| names.iter().any(|x| n.eq_ignore_ascii_case(x));
-        let caller = (self.frames.last()).is_some_and(|&o| matches!(objects[o].kind, Codeunit | Page | Report | Table));
-        let saved = (q.run.as_ref()).is_none_or(|r| r.saved_as.is_none_or(|m| m == "SaveAsXml"));
+        let caller = (self.frames.last())
+            .is_some_and(|&o| matches!(objects[o].kind, Codeunit | Page | Report | Table | XmlPort));
         let query = objects[q.object as usize].properties.iter().all(|(n, v)| {
             if n.eq_ignore_ascii_case("QueryType") {
                 return named(v.trim(), &["Normal", "API"]);
             }
-            named(n, &["TopNumberOfRows", "OrderBy", "Caption", "DataAccessIntent"])
-                || named(
-                    n,
-                    &["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"],
-                )
+            named(
+                n,
+                &["TopNumberOfRows", "OrderBy", "Caption", "DataAccessIntent", "ReadState"],
+            ) || named(
+                n,
+                &["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"],
+            )
         });
         let items = def.items.iter().all(|i| {
-            let table = objects[i.table].id.is_some_and(|id| id < 2_000_000_000)
+            let table = objects[i.table]
+                .id
+                .is_some_and(|id| id < 2_000_000_000 || id == RECORD_LINK)
                 && matches!(
                     self.engine.object_facts[i.table].table_type,
                     None | Some(ir::TableType::Normal)
@@ -140,9 +146,9 @@ impl Session {
             ty && c
                 .properties
                 .iter()
-                .all(|p| named(p, &["Method", "ColumnFilter", "Caption"]))
+                .all(|p| named(p, &["Method", "ColumnFilter", "Caption", "ReverseSign", "Description"]))
         });
-        caller && saved && query && items && columns
+        caller && query && items && columns
     }
 
     /// Whether a second `Open` while rows are left is one of the pinned shapes, each fact with the cell that has it.
@@ -152,7 +158,7 @@ impl Session {
         };
         // One row read or more (corpus:"QRY Reopen Rows Left Tests"/TwoRowsRead_OpenStatement_ThenReadAll has two), and one
         // left. After the last row, before the Read that returns false, nothing is measured.
-        let rows = run.current.is_some() && run.next < run.rows.len() && run.saved_as.is_none();
+        let rows = run.current.is_some() && run.next < run.rows.len() && !run.saved_as;
         // A local, a global or a `var` parameter (corpus:"W7 Query Lifecycle"/TryOpen) of a codeunit, also in its
         // TryFunction; not that of a page background task.
         let caller = (self.frames.last())
@@ -224,12 +230,12 @@ impl Session {
             && (sums == 0 || (sums == 1 && columns == 2))
     }
 
-    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since the first
-    /// Read; or one Record Insert into the table of a query without a Sum
+    /// No transaction ended since the first `Open`, which the same test method ran, and nothing was written since; or, after
+    /// the first Read, one Record Insert into the table of a query without a Sum
     /// (corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll).
     fn reopen_store_measured(&self, def: &ir::Query, run: &QueryRun) -> bool {
-        let (mark, test) = run.opened_at;
-        if test != self.pages.test_methods_started {
+        let (mark, test, changes) = run.opened_at;
+        if test != self.pages.test_methods_started || changes != run.read_at {
             return false;
         }
         let Some(writes) = self.tx.writes_since(mark) else {

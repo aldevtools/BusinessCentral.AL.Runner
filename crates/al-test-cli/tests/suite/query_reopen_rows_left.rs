@@ -43,6 +43,7 @@ query 62820 "QR Trig" { QueryType = Normal; elements { dataitem(Row; "QR Row") {
         if Opens < 2 then exit;
         case Mode of
             1: CurrQuery.SetRange(Id, 2);
+            9: CurrQuery.SetRange(Id);
             2: if CurrQuery.Read() then;
             3: Seen := CurrQuery.Id;
             4: Error('stop');
@@ -111,7 +112,7 @@ fn check(globals: &str, cases: &[(&str, String, Want)]) {
     let mut procs = String::new();
     for (name, body, _) in cases {
         procs.push_str(&format!(
-            "[Test] procedure {name}() var R: Record \"QR Row\"; C: Record \"QR Child\"; L: Query \"QR Rows\"; T: Query \"QR Trig\"; S: Query \"QR IdSum\"; O: OutStream; B: Codeunit \"QR Blob\"; begin {body} end;\n"
+            "[Test] procedure {name}() var R: Record \"QR Row\"; C: Record \"QR Child\"; L: Query \"QR Rows\"; T: Query \"QR Trig\"; S: Query \"QR IdSum\"; O: OutStream; I: Integer; B: Codeunit \"QR Blob\"; begin {body} end;\n"
         ));
     }
     let src = format!(
@@ -340,23 +341,11 @@ fn a_second_open_with_one_probed_fact_starts_over_on_the_assumption() {
 fn a_second_open_with_one_unmeasured_fact_refuses() {
     check(
         "",
-        &[
-            (
-                "ASaveAsCsv",
-                format!("{PRE} B.Out(O); Q.SaveAsCsv(O); Q.Open();"),
-                Want::Refused,
-            ),
-            (
-                "ASaveAsCsvThenASaveAsXml",
-                format!("{PRE} B.Out(O); Q.SaveAsCsv(O); Q.SaveAsXml(O); Q.Open();"),
-                Want::Refused,
-            ),
-            (
-                "OpenedInItsOwnCode",
-                "Seed(); T.Open(); T.Read(); T.Again();".into(),
-                Want::Refused,
-            ),
-        ],
+        &[(
+            "OpenedInItsOwnCode",
+            "Seed(); T.Open(); T.Read(); T.Again();".into(),
+            Want::Refused,
+        )],
     );
 }
 
@@ -379,12 +368,14 @@ fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
         .collect();
     check("", &cases);
     let body = "Seed(); T.SetMode(1); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 2 then Error('%1', T.Id);";
-    check("", &[("SetsAFilter", body.into(), Want::Probed)]);
+    let clears = "Seed(); T.SetMode(9); T.SetRange(Id, 2); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 1 then Error('%1', T.Id);";
+    let cases = [("SetsAFilter", body), ("ClearsAFilter", clears)];
+    check("", &cases.map(|(name, body)| (name, body.to_string(), Want::Probed)));
 }
 
 #[test]
 fn a_query_object_with_one_other_fact_runs_on_the_assumption_or_refuses() {
-    let unmeasured = ["ReadState", "ColDescr", "Reverse", "InnerRoot"];
+    let unmeasured = ["InnerRoot"];
     let variants = [
         ("Filt", "QR Filt"),
         ("Top", "QR Top"),
