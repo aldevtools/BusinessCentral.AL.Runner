@@ -207,3 +207,112 @@ codeunit 50613 "MTM Clean After"
             Error('plain');
     end;
 }
+
+// Each codeunit from here on holds one use only: a mark the session kept from an earlier test would hide a missing one.
+codeunit 50614 "MTM Global Only"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "MTM Row";
+
+    [Test]
+    procedure Global_ReadWithoutAnyRecordMade()
+    begin
+        if Row.Name <> '' then
+            Error('name: %1', Row.Name);
+    end;
+}
+
+codeunit 50615 "MTM Global OnRun"
+{
+    Subtype = Test;
+
+    var
+        Row: Record "MTM Row";
+
+    trigger OnRun()
+    begin
+    end;
+
+    [Test]
+    procedure Global_ReadAfterOnRun()
+    begin
+        if Row.Name <> '' then
+            Error('name: %1', Row.Name);
+    end;
+}
+
+codeunit 50616 "MTM Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"MTM Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnAfterInsert()
+    begin
+    end;
+}
+
+codeunit 50617 "MTM Subscription Rows"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure SubscriptionRowOfThePair()
+    var
+        Subscription: Record "Event Subscription";
+    begin
+        Subscription.SetRange("Subscriber Codeunit ID", Codeunit::"MTM Subscriber");
+        if not Subscription.FindFirst() then
+            Error('no row');
+    end;
+}
+
+permissionset 50618 "MTM Set"
+{
+    Assignable = true;
+    Permissions = tabledata "MTM Row" = R;
+}
+
+codeunit 50619 "MTM Permission Rows"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure MetadataPermissionRowOfThePair()
+    var
+        Permission: Record "Metadata Permission";
+    begin
+        Permission.SetRange("Role ID", 'MTM SET');
+        if not Permission.FindFirst() then
+            Error('no row');
+    end;
+}
+
+codeunit 50620 "MTM Leaves Rows"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Disabled_LeavesACountOfThePair()
+    var
+        Row: Record "MTM Row";
+        Plain: Record "MTM Plain";
+    begin
+        Plain.Id := 77 + Row.Count();
+        Plain.Insert();
+    end;
+}
+
+codeunit 50621 "MTM Reads Rows"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Disabled_LaterCodeunitReadsTheRow()
+    var
+        Plain: Record "MTM Plain";
+    begin
+        if Plain.IsEmpty() then
+            Error('no row');
+    end;
+}
