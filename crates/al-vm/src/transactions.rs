@@ -769,6 +769,7 @@ impl Session {
                 // and returns false (corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_WithPendingWrite_IsRefusedLikeAnyOther, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_WithPendingWrite_TryFunctionFailsWithTheRefusal, corpus:"Probe Codeunit Run Texts"/TryGuardedRun, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode and
                 // corpus:"Probe Codeunit Run Texts"/AutoRollback_Test03_SuccessfulGuardedRun_WritesWithoutCommitting, corpus:"Probe Codeunit Run Texts"/AutoRollback_Test04_SuccessfulGuardedRun_RowSurvivesTheTestBoundary). With a Consistent(false) mark it is refused (consistent_marks.rs).
                 self.refuse_write_and_mark_at_run_start()?;
+                self.bg_note_guarded_run_stopped();
                 return Err(transaction_stopped());
             }
         }
@@ -1021,6 +1022,7 @@ impl Session {
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
+        self.bg_note_commit();
         self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();

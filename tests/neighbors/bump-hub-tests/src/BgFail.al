@@ -1,0 +1,231 @@
+// Failed sessions of StartSession under Disabled test isolation, cells N01, K05, K05c, Q01 and Q02 of the corpus matrix
+// BgSessionMatrix.al (corpus pull request 2471).
+table 50100 "BHT Row"
+{
+    fields
+    {
+        field(1; "Key"; Code[30]) { }
+        field(2; Pic; Media) { }
+    }
+    keys { key(PK; "Key") { Clustered = true; } }
+}
+
+table 50101 "BHT Blob"
+{
+    fields
+    {
+        field(1; PK; Integer) { }
+        field(2; Data; Blob) { }
+    }
+    keys { key(PK; PK) { Clustered = true; } }
+}
+
+codeunit 50100 "BHT Noop"
+{
+    trigger OnRun()
+    begin
+    end;
+}
+
+codeunit 50101 "BHT Nested"
+{
+    trigger OnRun()
+    var
+        Row: Record "BHT Row";
+    begin
+        Row."Key" := 'N-B';
+        Row.Insert();
+        Commit();
+    end;
+}
+
+codeunit 50102 "BHT Session"
+{
+    TableNo = "BHT Row";
+
+    trigger OnRun()
+    var
+        Row: Record "BHT Row";
+    begin
+        case Rec."Key" of
+            'N01':
+                begin
+                    Row."Key" := 'N-A';
+                    Row.Insert();
+                    if Codeunit.Run(Codeunit::"BHT Nested") then;
+                    Row."Key" := 'N-C';
+                    Row.Insert();
+                end;
+            'K05':
+                CancelTasks();
+            'K05C':
+                begin
+                    CancelTasks();
+                    Commit();
+                end;
+            'Q01':
+                PutMedia('Q01-A');
+            'Q02':
+                begin
+                    Row."Key" := 'Q02-A';
+                    Row.Insert();
+                    Commit();
+                    Row.Get('Q02-A');
+                    Pic(Row);
+                    Row.Modify();
+                end;
+        end;
+        Error('the session fails on purpose');
+    end;
+
+    local procedure CancelTasks()
+    var
+        Task: Record "Scheduled Task";
+    begin
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        if Task.FindSet() then
+            repeat
+                TaskScheduler.CancelTask(Task.ID);
+            until Task.Next() = 0;
+    end;
+
+    local procedure PutMedia(RowKey: Code[30])
+    var
+        Row: Record "BHT Row";
+    begin
+        Row."Key" := RowKey;
+        Pic(Row);
+        Row.Insert();
+    end;
+
+    local procedure Pic(var Row: Record "BHT Row")
+    var
+        Tmp: Record "BHT Blob" temporary;
+        OutS: OutStream;
+        InS: InStream;
+    begin
+        Tmp.Data.CreateOutStream(OutS);
+        OutS.WriteText('media');
+        Tmp.Insert();
+        Tmp.CalcFields(Data);
+        Tmp.Data.CreateInStream(InS);
+        Row.Pic.ImportStream(InS, 'media');
+    end;
+}
+
+codeunit 50103 "BHT Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    local procedure RunCell(Cell: Code[30])
+    var
+        Arg: Record "BHT Row";
+        Id: Integer;
+    begin
+        Commit();
+        Arg."Key" := Cell;
+        if not StartSession(Id, Codeunit::"BHT Session", CompanyName(), Arg) then
+            Error('StartSession returned false');
+        while Session.IsSessionActive(Id) do
+            Sleep(200);
+        SelectLatestVersion();
+    end;
+
+    local procedure Check(Name: Text; Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('%1: expected %2, got %3', Name, Expected, Actual);
+    end;
+
+    local procedure Clean()
+    var
+        Row: Record "BHT Row";
+        Task: Record "Scheduled Task";
+    begin
+        Row.DeleteAll();
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        if Task.FindSet() then
+            repeat
+                TaskScheduler.CancelTask(Task.ID);
+            until Task.Next() = 0;
+        Commit();
+    end;
+
+    local procedure Tasks(): Integer
+    var
+        Task: Record "Scheduled Task";
+    begin
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        exit(Task.Count());
+    end;
+
+    local procedure NewTask()
+    begin
+        TaskScheduler.CreateTask(Codeunit::"BHT Noop", 0, true, CompanyName(), CreateDateTime(CalcDate('<+30D>', Today()), 120000T));
+        Commit();
+    end;
+
+    local procedure MediaRows(): Integer
+    var
+        Media: Record "Tenant Media";
+    begin
+        exit(Media.Count());
+    end;
+
+    [Test]
+    procedure N01_GuardedRunAfterWrite()
+    var
+        Row: Record "BHT Row";
+    begin
+        Clean();
+        RunCell('N01');
+        Check('rows', '0', Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure K05_CancelTask()
+    begin
+        Clean();
+        NewTask();
+        RunCell('K05');
+        Check('tasks', '1', Format(Tasks()));
+    end;
+
+    [Test]
+    procedure K05c_CancelTaskCommit()
+    begin
+        Clean();
+        NewTask();
+        RunCell('K05C');
+        Check('tasks', '0', Format(Tasks()));
+    end;
+
+    [Test]
+    procedure Q01_InsertWithMedia()
+    var
+        Row: Record "BHT Row";
+        Before: Integer;
+    begin
+        Clean();
+        Before := MediaRows();
+        RunCell('Q01');
+        Check('rows', '0', Format(Row.Count()));
+        Check('media', '0', Format(MediaRows() - Before));
+    end;
+
+    [Test]
+    procedure Q02_CommitImportMedia()
+    var
+        Row: Record "BHT Row";
+        Before: Integer;
+    begin
+        Clean();
+        Before := MediaRows();
+        RunCell('Q02');
+        Row.Get('Q02-A');
+        Check('has value', 'No', Format(Row.Pic.HasValue()));
+        Check('media', '0', Format(MediaRows() - Before));
+    end;
+}
