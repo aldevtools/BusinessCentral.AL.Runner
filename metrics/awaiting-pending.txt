@@ -202,7 +202,6 @@ text-key-ae-sorts-as-ae
 text-surrogate-half-readers
 transaction-type-carries-to-next-test
 transaction-type-read-only-writes
-transaction-type-set-after-start
 transferfields-removed-field
 transferfields-removed-source
 tree-validate-view-refresh
