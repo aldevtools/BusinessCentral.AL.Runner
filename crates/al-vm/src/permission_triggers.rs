@@ -130,7 +130,7 @@ impl Session {
     /// (corpus:"LT Y90 Perm OpenPage"/Suspect_Open_CaptionAndGrants, `Page LT Y90 Shown Caption has to close.`), else its name. A CaptionML without Caption is not
     /// pinned.
     pub(crate) fn page_close_for_permission(&self, object: usize) -> Signal {
-        let Some(message) = self.page_close_text(object) else {
+        let Some(message) = self.page_close_text(object, false) else {
             return Signal::Unsupported(
                 "a permission check ends the open of a page with CaptionML only (the text of `Page <caption> has to close.` is pinned for Caption, Y90PermOpenPage.al:36)".into(),
             );
@@ -142,13 +142,15 @@ impl Session {
         }))
     }
 
-    /// `Page <caption, else name> has to close.` for page `object`; `None`: a CaptionML without a Caption.
-    pub(crate) fn page_close_text(&self, object: usize) -> Option<String> {
+    /// `Page <caption, else name> has to close.` for page `object`; `None`: a CaptionML without a Caption, unless the
+    /// caller is measured for its ENU text (`enu`; a dialog's abort: corpus PR 2602 (open), PageOpenModesR6DialogClasses.al, *_MlTf).
+    pub(crate) fn page_close_text(&self, object: usize, enu: bool) -> Option<String> {
         let heads = self.engine.program.objects.heads();
         let props = &self.engine.program.objects[object].properties;
         let prop = |name: &str| props.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v);
         let shown = match (prop("Caption"), prop("CaptionML")) {
             (Some(c), _) => crate::pages::unquote(c),
+            (None, Some(ml)) if enu => crate::platform::objects::declared_caption(None, Some(ml), "").ok()?,
             (None, Some(_)) => return None,
             (None, None) => heads[object].name.clone(),
         };

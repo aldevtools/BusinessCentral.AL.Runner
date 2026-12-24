@@ -112,7 +112,7 @@ impl Session {
             (false, false, false, true, None) if modal_run => Some(DialogRoute::RunModal),
             (false, false, false, true, Some(ir::RunMode::Default | ir::RunMode::Edit | ir::RunMode::View)) => {
                 Some(DialogRoute::Action)
-            },
+            }
             (false, false, false, true, Some(ir::RunMode::Create)) => Some(DialogRoute::CreateAction),
             _ => None,
         }
@@ -221,7 +221,9 @@ impl Session {
         };
         let route = Self::dialog_route(st);
         let fate = fate(&e, route, self.is_list(st));
-        if fate != Fate::Unmeasured {
+        // The test's OpenNew raised a FieldError on main too, with the same code: that pass stays clean.
+        let as_main = st.borrow().test_opened_new && matches!(fate, Fate::Fail(code) if e.code == code);
+        if fate != Fate::Unmeasured && !as_main {
             assume(Assumption::OpenNewDialogFirstRow);
         }
         match fate {
@@ -232,6 +234,9 @@ impl Session {
             }
             Fate::Fail(code) => {
                 e.code = code.into();
+                if code == "DB:RecordExists" {
+                    crate::records::hide_duplicate_key(&mut e);
+                }
                 if route == Some(DialogRoute::CreateAction) {
                     e.origin = ErrorOrigin::Redacted(NOT_CLASSIFIED.into());
                 }
@@ -260,7 +265,7 @@ impl Session {
     /// The page is gone, no close trigger runs, and `e` leaves the open as a page abort (`AlError::page_abort`).
     fn abort_dialog(&mut self, st: &St, mut e: Box<AlError>) -> Signal {
         let object = st.borrow().object as usize;
-        if let Some(text) = self.page_close_text(object) {
+        if let Some(text) = self.page_close_text(object, true) {
             assume(Assumption::OpenNewDialogFirstRow);
             self.mark_closed(st);
             if e.code == "AL:Overflow" {
@@ -301,6 +306,7 @@ impl Session {
                 | Value::Time(..)
                 | Value::DateTime(..)
                 | Value::Option(..)
+                | Value::Enum(..)
                 | Value::Guid(..)
         );
         Ok(measured.then(|| Value::Text("".into())))
@@ -318,8 +324,7 @@ impl Session {
                 s.host.is_none() && !s.lookup,
             )
         };
-        top
-            && self.engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog)
+        top && self.engine.object_facts[object].page_type == Some(al_ir::PageType::StandardDialog)
             && self.is_list(st)
             && (create_draft || on_row && self.page_rec(st).borrow().filters.is_empty())
     }

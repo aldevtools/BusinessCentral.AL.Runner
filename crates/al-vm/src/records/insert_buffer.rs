@@ -407,6 +407,18 @@ pub(crate) struct DeferredInsert {
     /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
     /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
     pub(crate) frames: usize,
+    /// OnNewRecord of a dialog's open left it (`Session::insert_deferred_at_dialog_open`).
+    at_dialog_open: bool,
+}
+
+/// `GetLastErrorText(true)` hides the key of a duplicate Insert that OnNewRecord of a dialog's open made (corpus PR 2602 (open),
+/// PageOpenModesR6DialogInsert.al, `textx` of the cells CR_*_AIns*, *_AInsRead).
+pub(crate) fn hide_duplicate_key(e: &mut AlError) {
+    const KEY: &str = "Identification fields and values: ";
+    if let Some((head, _)) = e.message.split_once(KEY) {
+        e.origin = al_builtins::native::ErrorOrigin::Redacted(format!("{head}{KEY}<redacted>"));
+        e.text_read_hit = Some(Assumption::OpenNewDialogFirstRow);
+    }
 }
 
 /// An `asserterror` body that is one `Insert(true)` on a Record variable in its statement form and nothing else, as the cells
@@ -521,11 +533,22 @@ impl Session {
                 error: e,
                 kind,
                 frames: self.call_stack.len(),
+                at_dialog_open: false,
             });
             self.note_insert_deferred(rec);
         }
         self.tx.deferred_by = Some(Rc::as_ptr(rec) as usize);
         self.cap_write_deferred();
+    }
+
+    /// The open of a dialog ran OnNewRecord, and an Insert of it is deferred now where none was before.
+    pub(crate) fn insert_deferred_at_dialog_open(&mut self) {
+        if let Some(d) = &mut self.tx.open.deferred_insert
+            && d.kind == DeferredKind::DuplicateKey
+        {
+            d.at_dialog_open = true;
+            hide_duplicate_key(&mut d.error);
+        }
     }
 
     /// The end of an `asserterror` body without an error (`op_assert`) while an Insert error is deferred (a duplicate key, or a
@@ -534,15 +557,21 @@ impl Session {
     /// `asserterror-end-queued-insert-error`, corpus PR 2478, cells `A_S_Key`, `A_S_KeyId_Set`, `A_S_KeyId_GetMod`), so
     /// `op_assert` goes on to that error, and the queued error stays where it is. Served when the body is that one statement
     /// (`lone_insert`), nothing was deferred when the body started (`pending_before`), and the error is the duplicate key that
-    /// statement left, in the frame of the asserterror. Every other body is refused: in the pinned cells the error comes out
+    /// statement left, in the frame of the asserterror. The same holds for a duplicate key that OnNewRecord of a dialog the body
+    /// opened left, whatever opened it (corpus PR 2602 (open), PageOpenModesR6DialogInsert.al, cells Ae_*_AIns*). Every other body is refused: in the pinned cells the error comes out
     /// inside the body (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
     pub(crate) fn pending_at_assert_end(&self, lone_insert: bool, pending_before: bool) -> Result<(), Signal> {
         let Some(d) = &self.tx.open.deferred_insert else {
             return Ok(());
         };
-        let measured = (true, false, DeferredKind::DuplicateKey, self.call_stack.len());
-        if (lone_insert, pending_before, d.kind, d.frames) == measured {
-            assume(Assumption::AssertErrorEndQueuedInsertError);
+        let own_insert = lone_insert && d.frames == self.call_stack.len();
+        let measured = match (pending_before, d.kind, d.at_dialog_open, own_insert) {
+            (false, DeferredKind::DuplicateKey, true, _) => Some(Assumption::OpenNewDialogFirstRow),
+            (false, DeferredKind::DuplicateKey, false, true) => Some(Assumption::AssertErrorEndQueuedInsertError),
+            _ => None,
+        };
+        if let Some(id) = measured {
+            assume(id);
             return Ok(());
         }
         unsupported(format!(

@@ -508,6 +508,15 @@ impl Session {
 
     /// OnNewRecord with BelowxRec true, then its event; tells which of the two raised.
     pub(in crate::pages) fn new_record_staged(&mut self, st: &St) -> Result<Landing, Signal> {
+        let pending = self.tx.open.deferred_insert.is_some();
+        let landing = self.new_record_and_event(st)?;
+        if !pending && st.borrow().before_first_open_row && self.is_source_dialog(st) {
+            self.insert_deferred_at_dialog_open();
+        }
+        Ok(landing)
+    }
+
+    fn new_record_and_event(&mut self, st: &St) -> Result<Landing, Signal> {
         match self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]) {
             Err(Signal::Error(e)) => return Ok(Landing::NewRecordFailed(e)),
             other => other?,
