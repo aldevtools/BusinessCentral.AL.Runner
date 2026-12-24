@@ -8,14 +8,16 @@
 //! belongs to the default connection, of a new key (Insert, Rename) and a stored row (Modify, Delete, Rename), a Rename in a TryFunction
 //! whose result is used and the others outside of one. The cells read no more than that, so while the trigger runs these refuse:
 //!
-//! - xRec ([`XREC_OF_CRM_TRIGGER`]);
+//! - xRec ([`XREC_OF_CRM_TRIGGER`]), also the one a Validate of the record hands its triggers (`nested_validate_xrec`);
 //! - the key when BC assigns it (Insert with an empty Guid) or changes it (Rename), and the SystemId an Insert gives;
 //! - the rows of CRM tables: whether they show the write already is not pinned.
 //!
-//! A trigger that raises, that writes the key or the SystemId, or that changes the default connection refuses when it ends.
+//! A trigger that raises, that writes the key or a system field, or that changes the default connection refuses when it ends.
+//! Then the setup of the database events is asked, as for an ordinary table; a subscriber that raises or turns the event on refuses.
 //! Entry points: [`Session::crm_trigger_unpinned`], [`Session::run_crm_write_trigger`].
 
 use crate::Session;
+use crate::globaltriggers::GlobalOp;
 use crate::records::Rec;
 use crate::records::appended_key::CRM_TRIGGER_KEY;
 use crate::state::WriteOfAl;
@@ -158,12 +160,28 @@ impl Session {
             Err(other) => return Err(other),
             Ok(_) => {}
         }
+        // The setup of the database events is asked after the table's own trigger, where an ordinary table asks it (`global_trigger`); no
+        // CRM cell reads that order (docs/probes-needed.md, last section).
+        let op = match name.to_ascii_lowercase().as_str() {
+            "oninsert" => GlobalOp::Insert,
+            "onmodify" => GlobalOp::Modify,
+            "ondelete" => GlobalOp::Delete,
+            _ => GlobalOp::Rename,
+        };
+        match self.global_enabled(&t, op) {
+            Err(Signal::Error(_)) => {
+                return refuse("a subscriber that raises an error when the database events are set up");
+            }
+            Err(other) => return Err(other),
+            Ok(true) => return refuse("whether the database trigger runs"),
+            Ok(false) => {}
+        }
         if self.crm_default_id() != default {
             return refuse("a trigger that changes the default table connection");
         }
         for &(i, why) in &hidden {
             if !matches!(&rec.borrow().fields[i], Value::Unknown(w) if **w == *why) {
-                return refuse("a trigger that writes the key or the SystemId");
+                return refuse("a trigger that writes the key or a system field");
             }
             // Insert gives an empty key its Guid below the trigger (Crm_InsertTrue_EmptyGuid_RunsOnInsert reads only that it has one).
             let value = match insert && why == CRM_TRIGGER_KEY {
@@ -172,10 +190,13 @@ impl Session {
             };
             rec.borrow_mut().fields[i] = value;
         }
-        let key_kept = |&i: &usize| hidden.iter().any(|h| h.0 == i) || before[i].identical(&rec.borrow().fields[i]);
-        if !t.keys[0].iter().all(key_kept) {
-            return refuse("a trigger that writes the key or the SystemId");
+        let kept = |i: usize| hidden.iter().any(|h| h.0 == i) || before[i].identical(&rec.borrow().fields[i]);
+        let system = (0..t.fields.len()).filter(|&i| t.fields[i].id >= SYSTEM_ID);
+        if !t.keys[0].iter().copied().chain(system).all(kept) {
+            return refuse("a trigger that writes the key or a system field");
         }
+        // After the trigger and the setup: a Commit in them does not commit this write.
+        self.crm_note_write(rec);
         Ok(())
     }
 }

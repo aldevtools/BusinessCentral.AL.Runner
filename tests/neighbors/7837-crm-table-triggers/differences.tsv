@@ -5,7 +5,8 @@ NCT Tests::Insert_True_EmptyKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_Inse
 NCT Tests::Modify_True	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify
 NCT Tests::Delete_True	PINNED corpus:"SES CRM Triggered Tests"/Crm_DeleteTrue_RunsOnDelete
 NCT Tests::Rename_InTryFunction	PINNED corpus:"SES CRM Triggered Tests"/Crm_Rename_OnRename
-NCT Tests::Insert_ReadsName	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger reads a field of the variable it writes in the pin
-NCT Tests::Insert_ReadsPresetKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger reads the key the statement does not change
-NCT Tests::Modify_ReadsKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify the trigger reads the key the statement does not change
-NCT Tests::Insert_WritesOrdinaryTable	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the trigger runs a statement on an ordinary table
+NCT Tests::Insert_ReadsName	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the pin covers the write route; the body of the trigger runs as any AL code: it reads a field
+NCT Tests::Insert_ReadsPresetKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the pin covers the write route; the body of the trigger runs as any AL code: it reads the key the statement does not change
+NCT Tests::Modify_ReadsKey	PINNED corpus:"SES CRM Triggered Tests"/Crm_ModifyTrue_RunsOnModify the pin covers the write route; the body of the trigger runs as any AL code: it reads the key the statement does not change
+NCT Tests::Insert_WritesOrdinaryTable	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert the pin covers the write route; the body of the trigger runs as any AL code: it writes an ordinary table
+NCT Tests::Insert_AsksSetup	PINNED corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_RunsOnInsert an app that subscribes to the setup of the database events and leaves them off, as the corpus app does

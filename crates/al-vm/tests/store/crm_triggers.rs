@@ -1,12 +1,13 @@
 //! The table's own write triggers on a `TableType = CRM` table through the test connection (al-vm `crm/triggers.rs`): what the corpus
 //! cells (corpus:"SES CRM Triggered Tests") do not measure is refused. The served shapes are those cells and the neighbor app.
 
+use al_builtins::assumptions::{self, Assumption};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
 /// `Act` is what the trigger does; it is a global of the table, so the variable hands it to its trigger.
 const TRIGGERS: &str = "table 50100 Row { TableType = CRM;
-    fields { field(1; K; Guid) { } field(2; Name; Text[50]) { } field(3; Note; Text[100]) { } }
+    fields { field(1; K; Guid) { } field(2; Name; Text[50]) { trigger OnValidate() begin Note := xRec.Name; end; } field(3; Note; Text[100]) { } }
     keys { key(PK; K) { } }
     trigger OnInsert() begin Perform(); end;
     trigger OnModify() begin Perform(); end;
@@ -30,6 +31,9 @@ const TRIGGERS: &str = "table 50100 Row { TableType = CRM;
             'system id': Note := Format(SystemId);
             'rows': Note := Format(Other.Count());
             'raise': Error('raised');
+            'commit': Commit();
+            'validate': Validate(Name, 'b');
+            'new system id': SystemId := CreateGuid();
             'unregister': UnregisterTableConnection(TableConnectionType::CRM, 'A');
         end;
     end; }
@@ -50,7 +54,7 @@ codeunit 50100 C {
     begin
         Connect('A');
         R.K := CreateGuid(); R.Name := 'a';
-        if How in ['modify', 'rename', 'rename to itself', 'plain rename', 'unused try', 'below a try', 'delete all', 'duplicate'] then R.Insert(false);
+        if How in ['modify', 'delete', 'rename', 'rename to itself', 'plain rename', 'unused try', 'below a try', 'delete all', 'duplicate'] then R.Insert(false);
         R.SetAct(Act);
         case How of
             'insert', 'duplicate': R.Insert(true);
@@ -60,6 +64,7 @@ codeunit 50100 C {
             'ref': begin Ref.GetTable(R); Ref.Insert(true); end;
             'other default': begin Connect('B'); R.Insert(true); end;
             'modify', 'missing': R.Modify(true);
+            'delete': R.Delete(true);
             'rename': if not TryRename(R, CreateGuid()) then Error(GetLastErrorText());
             'rename to itself': if not TryRename(R, R.K) then Error(GetLastErrorText());
             'plain rename': R.Rename(CreateGuid());
@@ -67,6 +72,7 @@ codeunit 50100 C {
             'below a try': if not TryBelow(R) then Error(GetLastErrorText());
             'insert in a try': if not TryInsert(R) then Error(GetLastErrorText());
             'delete all': R.DeleteAll(true);
+            'rolled back': begin R.Insert(true); asserterror Error('x'); R.FindFirst(); end;
             'extension': begin E.K := CreateGuid(); E.Insert(true); end;
         end;
         exit(R.Note + '|' + Format(IsNullGuid(R.K)));
@@ -142,7 +148,7 @@ fn xrec_the_system_id_and_the_rows_are_refused_while_the_trigger_runs() {
 #[test]
 fn a_trigger_that_raises_or_writes_the_key_or_changes_the_connection_is_refused() {
     for how in ["insert", "empty", "modify", "rename"] {
-        refused(how, "new key", "a trigger that writes the key or the SystemId");
+        refused(how, "new key", "a trigger that writes the key or a system field");
         refused(how, "raise", "a trigger that raises an error");
     }
     refused(
@@ -150,4 +156,85 @@ fn a_trigger_that_raises_or_writes_the_key_or_changes_the_connection_is_refused(
         "unregister",
         "a trigger that changes the default table connection",
     );
+}
+
+/// The first write of a CRM table asks the subscribers of `Global Triggers` for its setup (`Mode`: what they do).
+const SETUP: &str = r#"table 50100 Row { TableType = CRM; fields { field(1; K; Guid) { } } keys { key(PK; K) { } }
+    trigger OnInsert() var L: Codeunit Log; begin L.Add('trigger'); end; }
+table 50101 Wide { TableType = CRM; fields { field(1; K; Integer) { } } keys { key(PK; K) { } }
+    trigger OnInsert() begin end; }
+codeunit 50102 Log { SingleInstance = true;
+    var Text: Text; Mode: Text;
+    procedure Add(What: Text) begin Text += What + ';'; end;
+    procedure Get(): Text begin exit(Text); end;
+    procedure SetMode(M: Text) begin Mode := M; end;
+    procedure GetMode(): Text begin exit(Mode); end; }
+codeunit 50103 Sub {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var L: Codeunit Log;
+    begin
+        if not (TableId in [Database::Row, Database::Wide]) then exit;
+        L.Add('setup');
+        case L.GetMode() of 'raise': Error('raised'); 'on': OnDatabaseInsert := true; end;
+    end; }
+codeunit 50100 C {
+    procedure Go(Mode: Text; Wide: Boolean): Text
+    var R: Record Row; W: Record Wide; L: Codeunit Log;
+    begin
+        RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'A');
+        L.SetMode(Mode);
+        if Wide then asserterror W.Insert(true) else if Mode = '' then R.Insert(true) else asserterror R.Insert(true);
+        exit(L.Get());
+    end;
+}"#;
+
+fn setup(mode: &str, wide: bool) -> Result<Value, Signal> {
+    let args = vec![Value::Text(mode.into()), Value::Boolean(wide)];
+    al_testkit::run_with(SETUP, "C", "Go", args).map(|(result, _)| result)
+}
+
+// Where an ordinary table asks it (globaltriggers.rs `global_trigger`); no CRM cell reads the order (docs/probes-needed.md, last section).
+#[test]
+fn the_database_event_setup_is_asked_after_the_trigger() {
+    match setup("", false) {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "trigger;setup;"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_subscriber_that_raises_in_the_setup_hides_no_refusal() {
+    for (mode, wide, fragment) in [
+        ("raise", true, "a primary key that is not one Guid field"),
+        ("raise", false, "a subscriber that raises an error"),
+        ("on", false, "whether the database trigger runs"),
+    ] {
+        match setup(mode, wide) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains(fragment), "{mode}: {why}"),
+            other => panic!("{mode}: expected a refusal, got {other:?}"),
+        }
+    }
+}
+
+// A rollback after the write leaves the rows only by assumption (crm_connection.rs `rows_stay_after_the_rollback_of_a_caught_error`).
+#[test]
+fn a_commit_in_the_trigger_does_not_commit_the_write() {
+    assumptions::clear_hits();
+    assert!(run("rolled back", "commit").is_ok());
+    assert!(assumptions::take_hits().contains(&Assumption::RecordRefGetTableCrmConnection));
+}
+
+#[test]
+fn xrec_of_a_validate_in_the_trigger_and_a_written_system_id_are_refused() {
+    for how in ["insert", "empty", "modify", "rename", "delete"] {
+        // An empty key and a Rename refuse the Validate itself: Rec holds the key they hide.
+        let why = match how {
+            "empty" | "rename" => "the key of a TableType = CRM record while OnInsert",
+            _ => "xRec in a trigger of a TableType = CRM table",
+        };
+        refused(how, "validate", why);
+        refused(how, "new system id", "a trigger that writes the key or a system field");
+    }
 }

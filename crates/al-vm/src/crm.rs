@@ -595,32 +595,41 @@ impl Session {
                 return refuse("whether the table events are raised is not pinned");
             }
         }
-        if self.global_enabled(t, op)? {
+        // The ask can run AL code: with an own trigger it comes after the trigger (`run_crm_write_trigger`), so no refusal below hides behind it.
+        if !own_trigger && self.global_enabled(t, op)? {
             return refuse("whether the database trigger runs is not pinned");
         }
         if method == RecordOp::Rename && !self.rename_references(t)?.is_empty() {
             return refuse("whether fields that relate to the table follow the rename is not pinned");
         }
+        let mut null_key = None;
         if method == RecordOp::Insert {
             let [pk] = t.keys[0].as_slice() else {
                 return refuse("a primary key that is not one Guid field is not pinned");
             };
-            let null = match &rec.borrow().fields[*pk] {
-                key @ Value::Guid(_) => triggers::is_null_guid(key),
+            match &rec.borrow().fields[*pk] {
+                key @ Value::Guid(_) => null_key = triggers::is_null_guid(key).then_some(*pk),
                 _ => return refuse("a primary key that is not one Guid field is not pinned"),
-            };
-            // With an OnInsert the key gets its Guid when the trigger ends (`run_crm_write_trigger`).
-            if null && !own_trigger {
-                let id = Value::Guid(self.fresh_system_id());
-                rec.borrow_mut().fields[*pk] = id;
             }
         }
+        // With an own trigger `run_crm_write_trigger` does the rest when the trigger ends.
+        if !own_trigger {
+            if let Some(pk) = null_key {
+                let id = Value::Guid(self.fresh_system_id());
+                rec.borrow_mut().fields[pk] = id;
+            }
+            self.crm_note_write(rec);
+        }
+        Ok(())
+    }
+
+    /// The write that follows is one a rollback takes back.
+    fn crm_note_write(&mut self, rec: &Rec) {
         let own = self.crm_registration_of(rec);
         if let Some((_, s)) = own.and_then(|id| self.crm_stores.stores.get_mut(&id)) {
             s.uncommitted = true;
             s.written = true;
         }
-        Ok(())
     }
 
     /// A commit: a later rollback does not concern the connection's writes so far.

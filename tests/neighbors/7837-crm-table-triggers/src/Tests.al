@@ -61,6 +61,15 @@ codeunit 50910 "NCT Tests"
         Disconnect();
     end;
 
+    // The first write asks the setup of the database events; the order against the trigger is not pinned, so the test does not read it.
+    [Test]
+    procedure Insert_AsksSetup()
+    var A: Record "NCT Asked"; Log: Codeunit "NCT Setup Log"; Seen: Text;
+    begin
+        Connect(); A.K := CreateGuid(); if Log.Take() <> '' then; A.Insert(true); Seen := Log.Take();
+        Same(Format(Seen.Contains('trigger;') and Seen.Contains('setup;')), 'Yes'); Disconnect();
+    end;
+
     // Refused, on main too: what the cells do not measure.
     [Test] procedure Insert_ReturnValueUsed() begin Stored('Insert guarded', '', 'insert trigger'); end;
     [Test] procedure Insert_WithSystemId() begin Stored('Insert with id', '', 'insert trigger'); end;
@@ -84,10 +93,22 @@ codeunit 50910 "NCT Tests"
     [Test] procedure Modify_ReadsXRecInProcedure() begin Stored('Modify', 'read xRec in procedure', ''); end;
     [Test] procedure Rename_ReadsXRec() begin Stored('Try rename', 'read xRec', 'a'); end;
     [Test] procedure Insert_ReadsSystemId() begin Stored('Insert', 'read SystemId', 'No'); end;
+    [Test] procedure Insert_ValidateReadsXRec() begin Stored('Insert', 'validate', 'a'); end;
+    [Test] procedure Modify_ValidateReadsXRec() begin Stored('Modify', 'validate', 'b'); end;
+    [Test] procedure Rename_ValidateReadsXRec() begin Stored('Try rename', 'validate', 'a'); end;
+    [Test] procedure Delete_ValidateReadsXRec() begin Stored('Delete', 'validate', 'a'); end;
+    [Test] procedure Modify_WritesSystemId() begin Stored('Modify', 'write SystemId', ''); end;
     [Test] procedure Insert_CountsRows() begin Stored('Insert', 'count rows', '0'); end;
     [Test] procedure Insert_WritesOtherCrmTable() begin Stored('Insert', 'other CRM table', '1'); end;
     [Test] procedure Modify_Raises() begin Stored('Modify', 'raise', ''); end;
     [Test] procedure Insert_Unregisters() begin Stored('Insert', 'unregister', ''); end;
+
+    [Test]
+    procedure Insert_IntegerKey_SetupRaises()
+    var I: Record "NCT Integer Key";
+    begin
+        Connect(); asserterror I.Insert(true); Same(GetLastErrorText(), 'raised'); Disconnect();
+    end;
 
     [Test]
     procedure Insert_ExtensionTrigger()
@@ -133,6 +154,7 @@ codeunit 50910 "NCT Tests"
             'Rename unused try': TryRename(R, CreateGuid());
             'Rename to itself': if not TryRename(R, R.K) then Error(GetLastErrorText());
             'Try rename': if not TryRename(R, CreateGuid()) then Error(GetLastErrorText());
+            'Delete': R.Delete(true);
             'DeleteAll': R.DeleteAll(true);
         end;
         Same(R.Note, Expected);
