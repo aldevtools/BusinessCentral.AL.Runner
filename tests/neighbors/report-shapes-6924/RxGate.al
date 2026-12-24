@@ -176,7 +176,6 @@ codeunit 98773 "RX Gate Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HNone')]
     procedure None_WordRow_RequestXml()
     begin
         Seed(98771, 'CW', '');

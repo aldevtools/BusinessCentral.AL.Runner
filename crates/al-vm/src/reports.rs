@@ -2390,6 +2390,7 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
+                let e = self.company_row_without_layout(&schema)?.map_or(e, |row| *row);
                 if self.report_init(&inst)? {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
