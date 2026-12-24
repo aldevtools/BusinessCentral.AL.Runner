@@ -669,6 +669,102 @@ codeunit 50100 "POM Tests"
     local procedure Check(Expected: Text) begin if Saw <> Expected then Error('OBS %1', Saw); end;
     local procedure S(What: Text; Value: Variant) begin Saw += What + '=' + Format(Value) + ';'; end;
     local procedure E(What: Text) begin Saw += What + '=ERR[' + GetLastErrorText() + '];'; end;
+    // These run first: after a refused test of this codeunit, main flags every later one (ran-after-refused-step),
+    // and the two runs would differ in the flag alone.
+    [Test]
+    [HandlerFunctions('HM_DceDlg')]
+    procedure Cap_MH_DceDlg()
+    var Row: Record "POM Row"; Pg: Page "POM DceDlg";
+    begin
+        Init(); if not TryModal_DceDlg(Pg) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    [HandlerFunctions('HM_DceNoCap')]
+    procedure Cap_MH_DceNoCap()
+    var Row: Record "POM Row"; Pg: Page "POM DceNoCap";
+    begin
+        Init(); if not TryModal_DceNoCap(Pg) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HM;last=;n0=0;pe=Yes;cap=POM DceNoCap - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    procedure Cap_OE_DceDlg()
+    var Row: Record "POM Row"; P: TestPage "POM DceDlg";
+    begin
+        Init(); if not TOpenEdit_DceDlg(P) then E('open') else begin R_DceDlg(P); Nx_DceDlg(P); W_DceDlg(P); end;
+        S('n', Cnt.Get());
+        Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
+    end;
+    [Test]
+    procedure Cap_OE_DceNoCap()
+    var Row: Record "POM Row"; P: TestPage "POM DceNoCap";
+    begin
+        Init(); if not TOpenEdit_DceNoCap(P) then E('open') else begin R_DceNoCap(P); Nx_DceNoCap(P); W_DceNoCap(P); end;
+        S('n', Cnt.Get());
+        Check('last=;n0=0;pe=Yes;cap=POM DceNoCap - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=POM DceNoCap - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
+    end;
+    [Test]
+    [HandlerFunctions('HP_DceDlg')]
+    procedure Cap_PH_DceDlg()
+    var Row: Record "POM Row"; Pg: Page "POM DceDlg";
+    begin
+        Init(); if not TryRun_DceDlg(Pg) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HP;last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    procedure Cap_TR_DceDlg()
+    var Row: Record "POM Row"; Pg: Page "POM DceDlg"; P: TestPage "POM DceDlg";
+    begin
+        Init(); P.Trap(); if not TryRun_DceDlg(Pg) then E('open') else begin R_DceDlg(P); Nx_DceDlg(P); W_DceDlg(P); end;
+        S('n', Cnt.Get());
+        Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
+    end;
+    [Test]
+    [HandlerFunctions('HM_DlgNone')]
+    procedure Rows_AN_DlgNone()
+    var Row: Record "POM Row"; L: TestPage "POM Launch";
+    begin
+        Init(); L.OpenEdit(); if not TryAct_AN_DlgNone(L) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    [HandlerFunctions('HM_DlgNone')]
+    procedure Rows_MH_DlgNone()
+    var Row: Record "POM Row"; Pg: Page "POM DlgNone";
+    begin
+        Init(); if not TryModal_DlgNone(Pg) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    procedure Rows_OE_DlgNone()
+    var Row: Record "POM Row"; P: TestPage "POM DlgNone";
+    begin
+        Init(); if not TOpenEdit_DlgNone(P) then E('open') else begin R_DlgNone(P); W_DlgNone(P); end;
+        S('n', Cnt.Get());
+        Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
+    end;
+    [Test]
+    [HandlerFunctions('HP_DlgNone')]
+    procedure Rows_PH_DlgNone()
+    var Row: Record "POM Row"; Pg: Page "POM DlgNone";
+    begin
+        Init(); if not TryRun_DlgNone(Pg) then E('open') else begin S('rows', Row.Count()); end;
+        S('n', Cnt.Get());
+        Check('h=HP;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
+    end;
+    [Test]
+    procedure Rows_TR_DlgNone()
+    var Row: Record "POM Row"; Pg: Page "POM DlgNone"; P: TestPage "POM DlgNone";
+    begin
+        Init(); P.Trap(); if not TryRun_DlgNone(Pg) then E('open') else begin R_DlgNone(P); W_DlgNone(P); end;
+        S('n', Cnt.Get());
+        Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
+    end;
     [Test]
     procedure Try_ON_DlgNone()
     var Row: Record "POM Row"; P: TestPage "POM DlgNone";
@@ -3356,55 +3452,12 @@ codeunit 50100 "POM Tests"
         Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
     end;
     [Test]
-    procedure Rows_OE_DlgNone()
-    var Row: Record "POM Row"; P: TestPage "POM DlgNone";
-    begin
-        Init(); if not TOpenEdit_DlgNone(P) then E('open') else begin R_DlgNone(P); W_DlgNone(P); end;
-        S('n', Cnt.Get());
-        Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
-    end;
-    [Test]
     procedure Rows_OV_DlgNone()
     var Row: Record "POM Row"; P: TestPage "POM DlgNone";
     begin
         Init(); if not TOpenView_DlgNone(P) then E('open') else begin R_DlgNone(P); W_DlgNone(P); end;
         S('n', Cnt.Get());
         Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
-    end;
-    [Test]
-    procedure Rows_TR_DlgNone()
-    var Row: Record "POM Row"; Pg: Page "POM DlgNone"; P: TestPage "POM DlgNone";
-    begin
-        Init(); P.Trap(); if not TryRun_DlgNone(Pg) then E('open') else begin R_DlgNone(P); W_DlgNone(P); end;
-        S('n', Cnt.Get());
-        Check('last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;r1=Typed;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HM_DlgNone')]
-    procedure Rows_MH_DlgNone()
-    var Row: Record "POM Row"; Pg: Page "POM DlgNone";
-    begin
-        Init(); if not TryModal_DlgNone(Pg) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HP_DlgNone')]
-    procedure Rows_PH_DlgNone()
-    var Row: Record "POM Row"; Pg: Page "POM DlgNone";
-    begin
-        Init(); if not TryRun_DlgNone(Pg) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HP;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HM_DlgNone')]
-    procedure Rows_AN_DlgNone()
-    var Row: Record "POM Row"; L: TestPage "POM Launch";
-    begin
-        Init(); L.OpenEdit(); if not TryAct_AN_DlgNone(L) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DlgNone - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
     end;
     [Test]
     [HandlerFunctions('HM_DlgNone')]
@@ -3714,46 +3767,12 @@ codeunit 50100 "POM Tests"
         Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
     end;
     [Test]
-    procedure Cap_OE_DceDlg()
-    var Row: Record "POM Row"; P: TestPage "POM DceDlg";
-    begin
-        Init(); if not TOpenEdit_DceDlg(P) then E('open') else begin R_DceDlg(P); Nx_DceDlg(P); W_DceDlg(P); end;
-        S('n', Cnt.Get());
-        Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
-    end;
-    [Test]
     procedure Cap_OV_DceDlg()
     var Row: Record "POM Row"; P: TestPage "POM DceDlg";
     begin
         Init(); if not TOpenView_DceDlg(P) then E('open') else begin R_DceDlg(P); Nx_DceDlg(P); W_DceDlg(P); end;
         S('n', Cnt.Get());
         Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
-    end;
-    [Test]
-    procedure Cap_TR_DceDlg()
-    var Row: Record "POM Row"; Pg: Page "POM DceDlg"; P: TestPage "POM DceDlg";
-    begin
-        Init(); P.Trap(); if not TryRun_DceDlg(Pg) then E('open') else begin R_DceDlg(P); Nx_DceDlg(P); W_DceDlg(P); end;
-        S('n', Cnt.Get());
-        Check('last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=Cap DceDlg - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HM_DceDlg')]
-    procedure Cap_MH_DceDlg()
-    var Row: Record "POM Row"; Pg: Page "POM DceDlg";
-    begin
-        Init(); if not TryModal_DceDlg(Pg) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HM;last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HP_DceDlg')]
-    procedure Cap_PH_DceDlg()
-    var Row: Record "POM Row"; Pg: Page "POM DceDlg";
-    begin
-        Init(); if not TryRun_DceDlg(Pg) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HP;last=;n0=0;pe=Yes;cap=Cap DceDlg - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
     end;
     [Test]
     procedure Cap_ON_DceNav()
@@ -3821,23 +3840,6 @@ codeunit 50100 "POM Tests"
         Init(); if not TryModal_DcfNoCap(Pg) then E('open') else begin S('rows', Row.Count()); end;
         S('n', Cnt.Get());
         Check('h=HM;last=;n0=0;pe=Yes;cap=POM DcfNoCap - R1;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
-    end;
-    [Test]
-    procedure Cap_OE_DceNoCap()
-    var Row: Record "POM Row"; P: TestPage "POM DceNoCap";
-    begin
-        Init(); if not TOpenEdit_DceNoCap(P) then E('open') else begin R_DceNoCap(P); Nx_DceNoCap(P); W_DceNoCap(P); end;
-        S('n', Cnt.Get());
-        Check('last=;n0=0;pe=Yes;cap=POM DceNoCap - Expr First;no=R1;name=First;note=;nameE=Yes;next=Yes;cap=POM DceNoCap - Expr Second;no=R2;set=ok;rows=2;r1=First;n=0;');
-    end;
-    [Test]
-    [HandlerFunctions('HM_DceNoCap')]
-    procedure Cap_MH_DceNoCap()
-    var Row: Record "POM Row"; Pg: Page "POM DceNoCap";
-    begin
-        Init(); if not TryModal_DceNoCap(Pg) then E('open') else begin S('rows', Row.Count()); end;
-        S('n', Cnt.Get());
-        Check('h=HM;last=;n0=0;pe=Yes;cap=POM DceNoCap - Expr First;no=R1;name=First;note=;nameE=Yes;set=ok;rows=2;n=0;');
     end;
     [TryFunction] local procedure Tpe_DlgNone(var P: TestPage "POM DlgNone") begin S('pe', P.Editable()); end;
     [TryFunction] local procedure Tcap_DlgNone(var P: TestPage "POM DlgNone") begin S('cap', P.Caption()); end;

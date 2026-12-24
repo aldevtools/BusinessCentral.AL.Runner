@@ -14,17 +14,29 @@ impl Session {
             let s = st.borrow();
             s.modal && !s.lookup && s.host.is_none()
         };
+        let dialog = self.dialog_asks_find_equals(st);
         if shape
-            && self.dialog_asks_find_equals(st).unwrap_or(handed)
+            && (dialog.is_some() || handed)
             && !self.is_list(st)
             && self.declares(st, "onfindrecord")
             && self.stored_row(&self.page_rec(st))?.is_none()
         {
-            // A dialog asks this without a handed record too, where no card does (runner PR 10778, cells *_R_FindDlg).
-            if !handed && self.dialog_asks_find_equals(st) == Some(true) {
-                assume(Assumption::OpenNewDialogFirstRow);
+            match dialog {
+                // A dialog an action opened asks `=><` alone, where a card with a handed record asks `=` first (runner PR
+                // 10778, cells AN/AL/AV_*_Find*).
+                Some(false) if handed => assume(Assumption::OpenNewDialogFirstRow),
+                Some(false) => {}
+                Some(true) => {
+                    // RunModal asks it without a handed record too, where no card does (cells *_R_FindDlg).
+                    if !handed {
+                        assume(Assumption::OpenNewDialogFirstRow);
+                    }
+                    self.nav_find(st, "=")?;
+                }
+                None => {
+                    self.nav_find(st, "=")?;
+                }
             }
-            self.nav_find(st, "=")?;
         }
         Ok(())
     }
