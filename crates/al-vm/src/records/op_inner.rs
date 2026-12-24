@@ -1904,12 +1904,8 @@ impl Session {
                 if let Some(v) = new_value {
                     crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
-                let xrec = self
-                    .card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate)
-                    .or_else(|| self.nested_validate_xrec(rec))
-                    .or_else(|| self.write_call_validate_xrec(rec))
-                    .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
-                let nest = self.enter_nested_validate(rec, &xrec, &before.0);
+                let (xrec, nest) =
+                    self.enter_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate, &before);
                 let outermost = outer.is_none().then_some(before);
                 let validated = self.while_validating(entry, args.get(1).is_some(), rec, &xrec, outermost, |s| {
                     s.validate_hooks(&t, rec, &xrec, field, snapshot)

@@ -227,6 +227,26 @@ impl Session {
         (handle, site.map(|(_, s)| s))
     }
 
+    /// The xRec a Validate of `rec` hands its triggers and events: the card insert's, else the handle of the operation around
+    /// it, else a running write call's, else a copy of `before`. The flag says a nest was entered, which the caller ends with
+    /// [`Self::leave_shared_xrec`].
+    pub(crate) fn enter_validate_xrec(
+        &mut self,
+        rec: &Rec,
+        site: Option<ValidateSite>,
+        with_value: bool,
+        owner: Option<(usize, usize)>,
+        before: &BeforeImage,
+    ) -> (Rec, bool) {
+        let xrec = self
+            .card_insert_validate_xrec(rec, site, with_value, owner)
+            .or_else(|| self.nested_validate_xrec(rec))
+            .or_else(|| self.write_call_validate_xrec(rec))
+            .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
+        let nest = self.enter_nested_validate(rec, &xrec, &before.0);
+        (xrec, nest)
+    }
+
     /// Runs `hooks` (the triggers and events of a Validate of `rec`) with the Validate noted as running: its `entry`
     /// (`take_validate_site`) in `validate_sites` with the depth of the call stack its trigger runs at, the xRec `xrec` it hands
     /// its trigger, whether it hands a new value (`with_value`) and the record's fields, and, for the outermost Validate of the
