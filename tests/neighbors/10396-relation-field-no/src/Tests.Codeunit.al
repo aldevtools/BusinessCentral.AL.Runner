@@ -197,6 +197,120 @@ codeunit 50150 "NB RFF Tests"
     begin
         Check(Database::"NBF Keyed", 1, Database::"NBO Two");
     end;
+
+    [Test]
+    procedure Rule_Gives_Filter_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 20, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Rule_Gives_ConstField_AAAB()
+    begin
+        Check(Database::"NBO Shelf", 21, Database::"NBO Bin");
+    end;
+
+    [Test]
+    procedure Rule_Gives_ThreeKinds_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 22, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Rule_Gives_TwoConsts_AAAB()
+    begin
+        Check(Database::"NBO Shelf", 23, Database::"NBO Bin");
+    end;
+
+    [Test]
+    procedure Rule_Gives_If_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 24, 0);
+    end;
+
+    [Test]
+    procedure Rule_Gives_IfWhere_AAAB()
+    begin
+        Check(Database::"NBO Shelf", 25, 0);
+    end;
+
+    [Test]
+    procedure Rule_Adds_ThreeKinds_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 26, Database::"NBO Bin");
+    end;
+
+    [Test]
+    procedure Rule_Adds_If_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 27, Database::"NBO Bin");
+    end;
+
+    [Test]
+    procedure Rule_Adds_IfWhere_AAAB()
+    begin
+        Check(Database::"NBO Shelf", 28, Database::"NBO Bin");
+    end;
+
+    [Test]
+    procedure Rule_Count_Editable()
+    begin
+        Check(Database::"NBF Source", 130, Database::"NBF Num");
+    end;
+
+    [Test]
+    procedure Rule_NegSum_Other()
+    begin
+        Check(Database::"NBF Source", 131, Database::"NBO Num");
+    end;
+
+    [Test]
+    procedure Rule_SumDec_Editable()
+    begin
+        Check(Database::"NBF Source", 132, Database::"NBF Dec");
+    end;
+
+    [Test]
+    procedure Rule_AvgDec_Other()
+    begin
+        Check(Database::"NBF Source", 133, Database::"NBO Dec");
+    end;
+
+    [Test]
+    procedure Rule_Exist_Editable()
+    begin
+        Check(Database::"NBF Source", 134, Database::"NBF Bool");
+    end;
+
+    [Test]
+    procedure Rule_NegExist_Other()
+    begin
+        Check(Database::"NBF Source", 135, Database::"NBO Bool");
+    end;
+
+    [Test]
+    procedure Rule_MaxCode_Editable()
+    begin
+        Check(Database::"NBF Source", 136, Database::"NBF Bin");
+    end;
+
+    [Test]
+    procedure Rule_MinInt_Other()
+    begin
+        Check(Database::"NBF Source", 137, Database::"NBO Num");
+    end;
+
+    [Test]
+    procedure Rule_NoFormula_Int()
+    begin
+        Check(Database::"NBF Source", 138, Database::"NBF Num");
+    end;
+
+    [Test]
+    procedure Rule_NoFormula_Code_Other()
+    begin
+        Check(Database::"NBF Source", 139, Database::"NBO Bin");
+    end;
 }
 
 // The shapes that stay refused. A codeunit of their own, so that no served test runs after a refused one.

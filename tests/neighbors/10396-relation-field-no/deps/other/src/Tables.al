@@ -77,6 +77,24 @@ table 50205 "NBO Old Bin"
     keys { key(PK; "Code") { Clustered = true; } }
 }
 
+table 50211 "NBO Bool"
+{
+    fields
+    {
+        field(1; K; Boolean) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 50212 "NBO Dec"
+{
+    fields
+    {
+        field(1; K; Decimal) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
 table 50210 "NBO Shelf"
 {
     fields
@@ -89,6 +107,15 @@ table 50210 "NBO Shelf"
         field(6; "Bin 10"; Code[10]) { TableRelation = "NBO Bin"; }
         field(7; "Bin 20"; Code[20]) { TableRelation = "NBO Bin"; }
         field(10; F1; Code[20]) { }
+        field(20; Rule_Gives_Filter_ABAB; Code[20]) { }
+        field(21; Rule_Gives_ConstField_AAAB; Code[20]) { }
+        field(22; Rule_Gives_ThreeKinds_ABAB; Code[20]) { }
+        field(23; Rule_Gives_TwoConsts_AAAB; Code[20]) { }
+        field(24; Rule_Gives_If_ABAB; Code[20]) { }
+        field(25; Rule_Gives_IfWhere_AAAB; Code[20]) { }
+        field(26; Rule_Adds_ThreeKinds_ABAB; Code[20]) { TableRelation = "NBO Bin"; }
+        field(27; Rule_Adds_If_ABAB; Code[20]) { TableRelation = "NBO Bin"; }
+        field(28; Rule_Adds_IfWhere_AAAB; Code[20]) { TableRelation = "NBO Bin"; }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

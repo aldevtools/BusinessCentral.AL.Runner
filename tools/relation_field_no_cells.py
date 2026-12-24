@@ -34,6 +34,8 @@ SOURCES = [
     (2324, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoTypePairs.al"),
     (2396, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFamilies.al"),
     (2456, "origin/master", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoFlowFields.al"),
+    # Not in a corpus pull request yet (pr 0): branch al-runtime-rs-staging-11296-cells, measured on BC 28.5.
+    (0, "acb64a55a492", "tests/al-language/metadata/platform-tables/FieldRelationFieldNoCellsTests.al"),
 ]
 
 # The apps whose objects a probe names, by the folder of the corpus that builds them. The probe's own file is in `al-language`.
@@ -419,9 +421,7 @@ def cell_facts(cat, ref, table_ref, field_ref):
     elif not own:
         setby = "gives"
     else:
-        ext = added[0]
-        cond = re.match(r"\s*if\b", ext, re.I) is not None and not ends_unconditional(ext)
-        setby = ("adds-cond" if cond else "adds") + ("-where" if "where" in ext.lower() else "")
+        setby = "adds"
     rel, _ = cat.table(ref, parts[0], src["app"])
     rtype, robs, racc, rapp = table_facts(rel)
     stype, sobs, _, sapp = table_facts(src)
@@ -442,7 +442,7 @@ def cell_facts(cat, ref, table_ref, field_ref):
     own_table = rel is not None and rel["name"].lower() == src["name"].lower() and rel["app"] == src["app"]
     facts = {
         "src": type_token(f["type"]), "class": fclass, "place": place,
-        "props": field_props_token(props), "where": where_token(parts[2]), "rkey": ",".join(rkey) if rkey else "?",
+        "props": field_props_token(props), "where": "0" if setby == "gives" else where_token(parts[2]), "rkey": ",".join(rkey) if rkey else "?",
         "stype": stype, "rtype": rtype, "sobs": sobs, "robs": robs, "raccess": racc,
         "apps": pattern([sapp, rapp, declaring["app"]])
         + (pattern_more(sapp, rapp, declaring["app"], mods[0][0]["app"]) if mods else "-"),
@@ -450,13 +450,6 @@ def cell_facts(cat, ref, table_ref, field_ref):
         "decl": "ext" if declaring["kind"] == "tableextension" else "table",
     }
     return facts, (rel["id"] if rel is not None else None)
-
-
-def ends_unconditional(text):
-    words = re.findall(r"'[^']*'|\"[^\"]*\"|\w+", text.lower())
-    words = ["\0" if w[0] in "'\"" else w for w in words]
-    idx = max((i for i, w in enumerate(words) if w == "else"), default=None)
-    return idx is not None and idx + 1 < len(words) and words[idx + 1] != "if"
 
 
 CALL = re.compile(
