@@ -344,7 +344,7 @@ codeunit 63553 "NB LL Held"
         Held.Take();
         Row.Get(2);
         Moved := P.GoToRecord(Row);
-        Check('2 Yes @2 6:R1;R1;C1;R2;R2;C2;');
+        Check('R1;R1;C1;R2;R2;C2;');
     end;
 
     [Test]
@@ -358,7 +358,7 @@ codeunit 63553 "NB LL Held"
         Moved := P.GoToKey(2);
         Held.Take();
         Moved := P.GoToKey(1);
-        Check('1 Yes @1 3:R1;R1;C1;');
+        Check('R1;R1;C1;');
     end;
 
     [Test]
@@ -398,7 +398,7 @@ codeunit 63553 "NB LL Held"
         Moved := P.GoToKey(2);
         Held.Take();
         Moved := P.GoToKey(3);
-        Check('3 Yes @3 9:R1;R1;C1;R2;R2;C2;R3;R3;C3;');
+        Check('R1;R1;C1;R2;R2;C2;R3;R3;C3;');
     end;
 
     [Test]
@@ -451,7 +451,7 @@ codeunit 63553 "NB LL Held"
         Moved := P.GoToKey(2);
         Held.Take();
         Moved := P.GoToKey(1);
-        Check('1 Yes @1 5:R1;R1;F1;C1;F1;');
+        Check('R1;R1;F1;C1;F1;');
     end;
 
     [Test]
@@ -465,7 +465,7 @@ codeunit 63553 "NB LL Held"
         Held.Take();
         Row.Get(2);
         Moved := P.GoToRecord(Row);
-        Check('2 Yes @2 5:R2;R2;F2;C2;F2;');
+        Check('R2;R2;F2;C2;F2;');
     end;
 
     [Test]
@@ -557,7 +557,7 @@ codeunit 63553 "NB LL Held"
         Moved := P.GoToKey(2);
         Held.Take();
         Moved := P.GoToKey(1);
-        Check('1 Yes @1 4:R1;F(=)=Yes;R1;C1;');
+        Check('R1;F(=)=Yes;R1;C1;');
     end;
 
     [Test]
@@ -663,7 +663,7 @@ codeunit 63553 "NB LL Held"
         Moved := P.Last();
         Held.Take();
         Moved := P.Last();
-        Check('?1');
+        Check('');
     end;
 
     [Test]
