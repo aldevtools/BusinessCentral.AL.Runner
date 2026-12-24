@@ -404,7 +404,10 @@ fn unmeasured_trigger_step(
         || rp.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD));
     for page in ext.sections().filter(|s| s.name().eq_ignore_ascii_case("requestpage")) {
         if own_current_record && page.triggers().any(|t| t.name().eq_ignore_ascii_case(CURRENT_RECORD)) {
-            return Some("OnAfterGetCurrRecord on the extension's request page of a report with that trigger or a source table".into());
+            return Some(
+                "OnAfterGetCurrRecord on the extension's request page of a report with that trigger or a source table"
+                    .into(),
+            );
         }
         if let Some(t) = unmeasured_kind(&page, "requestpage", &base_fields) {
             return Some(format!("trigger {t} on the extension's request page"));

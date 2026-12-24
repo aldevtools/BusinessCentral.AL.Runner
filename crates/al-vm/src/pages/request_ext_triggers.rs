@@ -11,6 +11,7 @@
 use super::request::RequestClosed;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// Whether report `object`'s request page is the one `ir::Report::request_page_ext_triggers` marks.
@@ -135,8 +136,12 @@ impl Session {
 
     /// A TestRequestPage AssistEdit runs the OnAfterGetCurrRecord of the extensions once more after the trigger; Lookup, DrillDown
     /// and SetValue do not (corpus PR 2391 N1_Kind_AssistEdit, N1_Kind_Lookup_AnswersTrue, N1_Kind_DrillDown).
-    pub(super) fn request_ext_assist_edit_done(&mut self, st: &St) -> Result<(), Signal> {
-        if self.is_request_page(st) && !self.has_source(st) && self.request_ext_triggers(st.borrow().object as usize) {
+    pub(super) fn request_ext_assist_edit_done(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
+        if method == PageMethod::AssistEdit
+            && self.is_request_page(st)
+            && !self.has_source(st)
+            && self.request_ext_triggers(st.borrow().object as usize)
+        {
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         }
         Ok(())

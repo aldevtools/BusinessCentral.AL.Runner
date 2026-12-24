@@ -10,10 +10,14 @@ use al_syntax::ast;
 use std::collections::BTreeSet;
 
 /// The tables (object indices) that `shared_trace_table` finds for the SingleInstance codeunit variables of `objects`
-/// (a report and its extensions).
-pub(super) fn trace_tables(ws: &Workspace, objects: &[usize]) -> Vec<u32> {
+/// report `report` and its extensions; none when no extension trigger runs (`runs`).
+pub(super) fn trace_tables(ws: &Workspace, runs: bool, report: usize, exts: &[usize]) -> Vec<u32> {
     let mut out = BTreeSet::new();
-    for &o in objects {
+    for o in runs
+        .then(|| std::iter::once(report).chain(exts.iter().copied()))
+        .into_iter()
+        .flatten()
+    {
         for v in ws.object_ast(o).var_decls() {
             let codeunit = v.type_ref().and_then(|t| single_instance_codeunit(ws, o, &t));
             out.extend(codeunit.and_then(|cu| shared_trace_table(ws, cu)));
@@ -23,7 +27,8 @@ pub(super) fn trace_tables(ws: &Workspace, objects: &[usize]) -> Vec<u32> {
 }
 
 /// The table (object index) that the `Add` of the shared trace writes when codeunit `cu` is that trace
-/// (corpus:"SH Trace"): the one `Add` of `cu` has one record variable, of a table named "SH Trace Entry".
+/// ("SH Trace", corpus a75932351e tests/al-language-support/_fixtures/SHTrace.Codeunit.al:10): the one `Add` of `cu` has one
+/// record variable, of a table named "SH Trace Entry".
 fn shared_trace_table(ws: &Workspace, cu: usize) -> Option<u32> {
     let codeunit = ws.object_ast(cu);
     let mut adds = codeunit.routines().filter(|r| r.name().eq_ignore_ascii_case("Add"));

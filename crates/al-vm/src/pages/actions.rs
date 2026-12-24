@@ -220,9 +220,7 @@ impl Session {
         };
         self.finish_empty_card_part_assist_edit(st, linked_key, result.is_ok())?;
         let v = result?;
-        if method == PageMethod::AssistEdit {
-            self.request_ext_assist_edit_done(st)?;
-        }
+        self.request_ext_assist_edit_done(st, method)?;
         let pk_shown = self.drilldown_marked_only_refresh(st, method, marked_only_before, shown_before);
         // The client refreshes the page after an AssistEdit trigger: OnAfterGetRecord runs again
         // (corpus:"LT P82 Lookups"/AssistEdit_Trigger, `OnAssistEdit;OnAfterGetRecord(L1)`). A DrillDown and a Lookup are not pinned to.

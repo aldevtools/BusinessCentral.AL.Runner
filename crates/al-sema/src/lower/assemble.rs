@@ -660,12 +660,7 @@ pub(crate) fn build_shared<'a>(
             extension_assumes: order.assumes,
             extensions: exts.clone(),
             request_page_ok_only: pinned.is_some(),
-            request_page_trace_tables: if ext_triggers.is_some() {
-                let objects: Vec<usize> = std::iter::once(oi).chain(exts.iter().copied()).collect();
-                super::ext_request_trace::trace_tables(ws, &objects)
-            } else {
-                Vec::new()
-            },
+            request_page_trace_tables: super::ext_request_trace::trace_tables(ws, ext_triggers.is_some(), oi, &exts),
             request_page_ext: ext_triggers,
         };
         let over = super::shared::over_max_length_with(ws, oi, &exts);
