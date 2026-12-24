@@ -4,7 +4,8 @@
 //! measures the mask for these writes, on a normal table of an app, with a setup that turns `OnDatabaseDelete` alone on:
 //! - `DeleteAll` of a Record or RecordRef over one or more rows, and the Seed's `RecordRef.DeleteAll(false)` without a
 //!   filter, also over an empty table;
-//! - the statement `Record.Delete` of a row the record read in full and holds as it is stored;
+//! - the statement `Record.Delete` of a row the record read in full and holds as it is stored, in a table without a Blob
+//!   field;
 //! - the statement `RecordRef.Insert(false)` of a key that is not stored.
 //!
 //! Every other write is refused: at its start when the setup is known, else where it asks the setup, before the setup
@@ -14,9 +15,10 @@
 use crate::Session;
 use crate::globaltriggers::GlobalSetup;
 use crate::records::Rec;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::Value;
+use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 
 /// A record method that writes a database table, while it runs (`EventState::database_writes`).
@@ -153,9 +155,13 @@ impl Session {
     }
 
     /// Whether `rec` was read in full and holds the row of its key as it is stored: every stored field, the row version
-    /// among them. A Blob counts as unchanged while no stream wrote it.
+    /// among them. Never for a table with a stored Blob field: whether its buffer is the stored content is not judged.
     fn holds_the_stored_row(&mut self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
-        if rec.borrow().load.partial || !t.fields.iter().any(|f| f.id == 2_000_000_005) {
+        let blob = t
+            .fields
+            .iter()
+            .any(|f| f.stored && f.ty == RtType::Library(LibraryKind::Blob));
+        if blob || rec.borrow().load.partial || !t.fields.iter().any(|f| f.id == 2_000_000_005) {
             return Ok(false);
         }
         let cx = self.cx_for(rec, t)?;
@@ -168,10 +174,7 @@ impl Session {
         let held = rec.borrow();
         Ok((0..t.fields.len())
             .filter(|&i| t.fields[i].stored)
-            .all(|i| match (&held.fields[i], &row[i]) {
-                (Value::Blob(mine), Value::Blob(_)) => !mine.borrow().written,
-                (mine, theirs) => mine.identical(theirs),
-            }))
+            .all(|i| held.fields[i].identical(&row[i])))
     }
 
     /// Whether a row holds the primary key of `rec` or its values of a unique key.

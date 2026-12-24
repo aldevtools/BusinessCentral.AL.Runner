@@ -40,6 +40,13 @@ table 50101 "DN Mask Row"
     end;
 }
 
+// Mask 4, OnDatabaseDelete enabled, with a Blob field.
+table 50109 "DN Mask Blob Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Content; Blob) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 // Mask 4, no database event.
 table 50102 "DN Mask Alone Row"
 {
@@ -118,7 +125,7 @@ codeunit 50107 "DN Subs"
             Database::"API Webhook Subscription":
                 if Mode.Get() in ['platform', 'platform setup raises'] then
                     TableTriggerMask := 4;
-            Database::"DN Mask Row", Database::"DN Mask Alone Row", Database::"DN Mask Insert Row":
+            Database::"DN Mask Row", Database::"DN Mask Blob Row", Database::"DN Mask Alone Row", Database::"DN Mask Insert Row":
                 TableTriggerMask := 4;
             Database::"DN Mask 20 Row":
                 TableTriggerMask := 20;
@@ -130,7 +137,7 @@ codeunit 50107 "DN Subs"
     begin
         if (TableId in [Database::"DN Mask Row", Database::"API Webhook Subscription"]) and (Mode.Get() in ['setup raises', 'platform setup raises']) then
             Error('stopped in the setup');
-        if TableId in [Database::"DN Db Row", Database::"DN Mask Row", Database::"DN Mask Insert Row", Database::"DN Mask 20 Row"] then
+        if TableId in [Database::"DN Db Row", Database::"DN Mask Row", Database::"DN Mask Blob Row", Database::"DN Mask Insert Row", Database::"DN Mask 20 Row"] then
             OnDatabaseDelete := true;
         if (TableId = Database::"API Webhook Subscription") and (Mode.Get() = 'platform') then
             OnDatabaseDelete := true;

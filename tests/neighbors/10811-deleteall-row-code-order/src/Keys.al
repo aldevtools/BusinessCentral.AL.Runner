@@ -73,6 +73,17 @@ codeunit 50130 "DN Mask Keys"
         Row.Delete(true);
     end;
 
+    [Test]
+    procedure Mask4_DeleteStored_ClearedBlob()
+    var
+        Row: Record "DN Mask Blob Row";
+    begin
+        Lib.Seed(Database::"DN Mask Blob Row", 1);
+        Row.Get(1);
+        Clear(Row.Content);
+        Row.Delete(true);
+    end;
+
     // The row code of a RecordRef write empties another table of the mask 4 through a Record variable.
     [Test]
     procedure Mask4_DeleteAllOfAnEmptyTable_InRowCodeOfARecordRef()

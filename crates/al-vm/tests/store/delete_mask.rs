@@ -18,6 +18,7 @@ table 69800 "DM Row"
     local procedure Stop(At: Text) var Ctl: Codeunit "DM Ctl"; begin if Ctl.Mode() = At then Error('stopped'); end;
 }
 table 69801 "DM Alone" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+table 69809 "DM Blob" { fields { field(1; Id; Integer) { } field(2; Content; Blob) { } } keys { key(PK; Id) { } } }
 table 69802 "DM Insert Too" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 69803 "DM Mask 20" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
 table 69804 "DM No Mask"
@@ -51,7 +52,7 @@ codeunit 69807 "DM Subs"
     var Ctl: Codeunit "DM Ctl";
     begin
         case TableId of
-            Database::"DM Row", Database::"DM Alone", Database::"DM Insert Too": TableTriggerMask := 4;
+            Database::"DM Row", Database::"DM Blob", Database::"DM Alone", Database::"DM Insert Too": TableTriggerMask := 4;
             Database::"API Webhook Subscription": if Ctl.Mode() in ['platform', 'platform raises'] then TableTriggerMask := 4;
             Database::"DM Mask 20": TableTriggerMask := 20;
         end;
@@ -63,7 +64,7 @@ codeunit 69807 "DM Subs"
     begin
         if Ctl.Mode() = 'setup writes' then begin Ctl.SetMode(''); Ctl.RefInsert(TableId); end;
         if (TableId in [Database::"DM Row", Database::"API Webhook Subscription"]) and (Ctl.Mode() in ['raises', 'platform raises']) then Error('stopped');
-        OnDatabaseDelete := TableId in [Database::"DM Row", Database::"DM Insert Too", Database::"DM Mask 20", Database::"DM No Mask"];
+        OnDatabaseDelete := TableId in [Database::"DM Row", Database::"DM Blob", Database::"DM Insert Too", Database::"DM Mask 20", Database::"DM No Mask"];
         if (TableId = Database::"API Webhook Subscription") and (Ctl.Mode() = 'platform') then OnDatabaseDelete := true;
         OnDatabaseInsert := TableId = Database::"DM Insert Too";
     end;
@@ -146,6 +147,7 @@ codeunit 69808 C
     procedure DeleteUsed() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); if R.Delete(false) then; end;
     procedure DeleteChanged() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); R.Info := 'x'; R.Delete(true); end;
     procedure DeletePartial() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.SetLoadFields(Id); R.Get(1); R.Delete(true); end;
+    procedure DeleteWithBlob() var R: Record "DM Blob"; begin Seed(Database::"DM Blob", 1); R.Get(1); Clear(R.Content); R.Delete(true); end;
     procedure EmptyInRefRowCode() var RR: RecordRef; begin Seed(Database::"DM No Mask", 1); Ctl.SetMode('empty'); RR.Open(Database::"DM No Mask"); RR.DeleteAll(true); end;
     procedure InsertDuplicate() begin Seed(Database::"DM Row", 1); Again(); end;
     local procedure Again() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; asserterror RR.Insert(false); end;
@@ -235,6 +237,7 @@ fn other_writes_and_setups_under_the_mask_4_are_refused() {
         "DeleteUsed",
         "DeleteChanged",
         "DeletePartial",
+        "DeleteWithBlob",
         "EmptyInRefRowCode",
         "InsertDuplicate",
         "InsertUsed",
