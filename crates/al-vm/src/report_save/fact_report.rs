@@ -18,7 +18,7 @@ pub(crate) struct ReportFacts {
     pub own_layout: bool,
     pub sole_layout: bool,
     pub init_triggers: bool,
-    /// `stated_tree`, with no trigger and no extension of the request page.
+    /// `stated_tree`, with no request page code but `OnOpenPage`.
     pub stated_tree: bool,
     /// Exactly one reportextension, which adds layouts and nothing else (`adds_nothing_to_the_run`).
     pub layouts_only_extension: bool,
@@ -87,10 +87,13 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
     // A request page trigger counts also when a reportextension adds it (`ir::Page::ext_triggers`), and any extension of
     // the request page counts, since none is measured (the runtime refuses an extension's OnInit where the page's runs,
     // `reports/request_unshown.rs`).
-    let request_page_code = program.objects[schema.object]
-        .page
-        .as_ref()
-        .is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
+    let page = program.objects[schema.object].page.as_ref();
+    let request_page_code =
+        page.is_some_and(|p| !p.triggers.is_empty() || !p.ext_triggers.is_empty() || !p.extensions.is_empty());
+    // The only request page code the trees of `stated_tree` are measured with (corpus pull request 2616).
+    let open_page_at_most = page.is_none_or(|p| {
+        p.triggers.iter().all(|(name, _)| name == "onopenpage") && p.ext_triggers.is_empty() && p.extensions.is_empty()
+    });
     let init_triggers = report.on_init.is_some() || request_page_code;
     ReportFacts {
         kind,
@@ -122,7 +125,7 @@ pub(crate) fn report_facts(program: &al_ir::Program, schema: &Schema) -> ReportF
         own_layout,
         sole_layout,
         init_triggers,
-        stated_tree: !request_page_code && stated_tree(program, report),
+        stated_tree: open_page_at_most && stated_tree(program, report),
         layouts_only_extension: matches!(report.extensions.as_slice(), [e] if adds_nothing_to_the_run(program, *e)),
         empty_tree,
     }
@@ -186,18 +189,26 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
 /// measures (reports/html-email-body/RxRvwShapeFixtures.al, reports 84843-84872). Each property is one step; the depth, the number of
 /// items and which properties stand together are no facts (its reports 84870-84872 state them together):
 /// - the top-level item reads a table of the app that states no TableType and may state `DataItemTableView` (84843, 84844),
-///   `RequestFilterFields` and `RequestFilterHeading` (84860);
+///   `RequestFilterFields` and `RequestFilterHeading` (84860), `PrintOnlyIfDetail` or `CalcFields` (corpus pull request 2616);
 /// - an item below it on such a table states `DataItemLink`, and may state `DataItemLinkReference` and `DataItemTableView` (84845-84847);
 /// - an item below it on Integer states `DataItemTableView`, and may state `DataItemLinkReference` (84848-84855, 84871);
 /// - a column may state `IncludeCaption` (84863) and nothing else;
-/// - the report may declare OnInitReport (84866), and no other trigger.
+/// - the report may declare OnInitReport (84866) and, as corpus pull request 2616 measures, OnPreReport; no other report
+///   trigger. An OnInitReport or an OnPreReport that inserts a row is measured there too;
+/// - the request page may declare `OnOpenPage` (corpus pull request 2616), and no other code.
 ///
 /// Not read, because the reports differ in it and BC replaces the body of each: the text of a view (the run applies it, and the dataset
 /// is read after the run), labels (84861, 84862), `UseRequestPage` and a request page (84856-84859), `Caption`, `PreviewMode`,
 /// `EnableHyperlinks` (84865) and `WordMergeDataItem` (84864: the answer-used form holds the layout once per merge row, the statement
 /// once; that is text of the render, which no AL code reads here). The bodies of item triggers are not read either (`one_top_tree`).
 fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
-    const TOP: &[&str] = &["dataitemtableview", "requestfilterfields", "requestfilterheading"];
+    const TOP: &[&str] = &[
+        "dataitemtableview",
+        "requestfilterfields",
+        "requestfilterheading",
+        "printonlyifdetail",
+        "calcfields",
+    ];
     const LINKED: &[&str] = &["dataitemlink", "dataitemlinkreference", "dataitemtableview"];
     const INTEGER: &[&str] = &["dataitemlinkreference", "dataitemtableview"];
     let only = |stated: &[String], measured: &[&str]| stated.iter().all(|p| measured.contains(&p.as_str()));
@@ -222,7 +233,6 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && columns.into_iter().all(|c| {
             only(&c.stated_properties, &["includecaption"]) && c.unsupported.is_none() && c.value_unsupported.is_none()
         })
-        && report.on_pre.is_none()
         && report.on_post.is_none()
         && report.on_pre_rendering.is_none()
 }

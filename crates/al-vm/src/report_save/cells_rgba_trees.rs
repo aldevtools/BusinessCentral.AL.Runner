@@ -88,41 +88,43 @@ pub(super) fn tree_rgba_rows(t: &mut Vec<Cell>) {
     }
 }
 
-/// The rows of a tree whose items, columns or report state the properties corpus pull request 2653 measures
-/// (`fact_report::stated_tree`; "RX Rvw Shape Tests", 30 reports declared with `DefaultLayout = Word`, each in both forms: BC replaces
-/// the body of every one). `data_items` and the triggers tell only which row main answered with: a tree that states none of them and
-/// has no OnInitReport keeps its row of `tree_rgba_rows`, without the assumption.
+/// The rows of a tree whose items, columns, report and request page state the properties and triggers corpus pull requests 2653
+/// and 2616 measure (`fact_report::stated_tree`; "RX Rvw Shape Tests", 30 reports declared with `DefaultLayout = Word`, and the five
+/// reports of OnInitReport and OnPreReport that insert a row, `PrintOnlyIfDetail`, `CalcFields` and `OnOpenPage`, each in both forms:
+/// BC replaces the body of every one). `data_items` and the trigger facts tell only which row main answered with: a tree on
+/// `OneTopTree` or `ParentAndChild` with no trigger and no request page code keeps its row of `tree_rgba_rows`, without the
+/// assumption.
 pub(super) fn stated_rgba_rows(t: &mut Vec<Cell>) {
-    for (data_items, on_init) in [
-        (DataItems::Other, false),
-        (DataItems::Other, true),
-        (DataItems::OneTopTree, true),
-        (DataItems::ParentAndChild, true),
-    ] {
-        for (answer, call, pins) in [
-            (AnswerForm::Used, Call::StaticPlain, LEGACY_PLAIN),
-            (AnswerForm::Statement, Call::StaticRecordRef, LEGACY_SELECTIONS),
+    for data_items in [DataItems::Other, DataItems::OneTopTree, DataItems::ParentAndChild] {
+        for (triggers, on_init) in [
+            (Triggers::None, false),
+            (Triggers::None, true),
+            (Triggers::WithoutOnPost, false),
+            (Triggers::WithoutOnPost, true),
         ] {
-            let triggers = if on_init {
-                Triggers::WithoutOnPost
-            } else {
-                Triggers::None
-            };
-            t.push(Cell {
-                rgba: true,
-                rgba_awaits: Some(Assumption::EmailBodyRgbaStatedProperties),
-                ..cell(
-                    Key {
-                        triggers: Is(triggers),
-                        init_triggers: Is(on_init),
-                        stated_tree: Is(true),
-                        ..key(answer, call, Decl::Legacy, data_items)
-                    },
-                    Answer::Placeholder(Renders::Default),
-                    Events::NotRaised(&[]),
-                    Evidence::Pinned(pins),
-                )
-            });
+            if data_items != DataItems::Other && (triggers, on_init) == (Triggers::None, false) {
+                continue;
+            }
+            for (answer, call, pins) in [
+                (AnswerForm::Used, Call::StaticPlain, LEGACY_PLAIN),
+                (AnswerForm::Statement, Call::StaticRecordRef, LEGACY_SELECTIONS),
+            ] {
+                t.push(Cell {
+                    rgba: true,
+                    rgba_awaits: Some(Assumption::EmailBodyRgbaStatedProperties),
+                    ..cell(
+                        Key {
+                            triggers: Is(triggers),
+                            init_triggers: Is(on_init),
+                            stated_tree: Is(true),
+                            ..key(answer, call, Decl::Legacy, data_items)
+                        },
+                        Answer::Placeholder(Renders::Default),
+                        Events::NotRaised(&[]),
+                        Evidence::Pinned(pins),
+                    )
+                });
+            }
         }
     }
 }
