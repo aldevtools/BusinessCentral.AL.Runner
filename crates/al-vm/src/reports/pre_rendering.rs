@@ -282,7 +282,7 @@ fn string(k: &Kind) -> Verdict {
 
 /// A member Business Central reads as an enum: a 32-bit integer, as a number or as text, or a comma-separated list of names
 /// in any letter case, spaces around each part and one trailing comma allowed. A Decimal raises, a whole one too, and so
-/// does a number in a list (corpus:"PRV Value Tests"/Matrix_X_format, the Numbers_ procedures).
+/// does a number in a list (corpus-pr2623:"PRV Value Tests"/Matrix_X_format, the Numbers_ procedures).
 fn enumeration(k: &Kind, names: &[&str]) -> Verdict {
     let fits = |ok: bool| if ok { Verdict::Accepted } else { Verdict::Rejected };
     match k {
