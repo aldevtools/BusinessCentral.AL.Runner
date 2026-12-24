@@ -127,6 +127,12 @@ impl Session {
             let r = rec.borrow();
             r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
         };
+        const CARD: PinnedCode = PinnedCode {
+            triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
+            properties: &["editable", "insertallowed", "modifyallowed", "deleteallowed", "sourcetableview"],
+            part_props: Some(&["applicationarea"]),
+            ..PINNED
+        };
         let state = self.tree_initial_state(st);
         let pinned = state.is_none()
             && self.rec_view_is(st, 0)
@@ -135,18 +141,27 @@ impl Session {
         let assumed = !pinned
             && state.is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
             && plain_view
-            && self.has_one_linked_part(st)
+            && self.has_one_part(st, true)
             && self.filters_on_primary_key(&rec)?
             && self.page_code_is(st, &ASSUMED)?;
+        let card = !pinned
+            && !assumed
+            && state.is_some_and(|s| s.eq_ignore_ascii_case("collapseall"))
+            && self.rec_view_is(st, 0)
+            && ["Editable", "InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
+                .iter()
+                .try_fold(true, |all, p| Ok::<_, Signal>(all && super::flag_denied(&self.engine(), object, p)?))?
+            && self.has_one_part(st, false)
+            && self.page_code_is(st, &CARD)?;
         let first_window = {
             let s = st.borrow();
             measured_levels(s.window.iter().map(|w| s.tree_levels.get(&w.key).copied()))
         };
-        if !(pinned || assumed) || !first_window || !self.window_is_start_of_unread_view(st)? {
+        if !(card || (pinned || assumed) && first_window) || !self.window_is_start_of_unread_view(st)? {
             return Ok(None);
         }
         let held = st.borrow().window.len();
-        Ok(Some((self.view_row_count(st)? as usize - held, assumed)))
+        Ok(Some((self.view_row_count(st)? as usize - held, assumed || card)))
     }
 
     /// Whether every call the test made since the open is one of `calls` on the page, or a value read of a part.
@@ -159,13 +174,13 @@ impl Session {
             })
     }
 
-    fn has_one_linked_part(&self, st: &St) -> bool {
+    fn has_one_part(&self, st: &St, linked: bool) -> bool {
         let engine = self.engine();
         let mut parts = page_of(&engine, st)
             .controls
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Part);
-        matches!((parts.next(), parts.next()), (Some(p), None) if p.prop("subpagelink").is_some())
+        matches!((parts.next(), parts.next()), (Some(p), None) if p.prop("subpagelink").is_some() == linked)
     }
 
     /// `Expand(false)` on a page that read a long tree: no cell collapses one.
@@ -229,27 +244,11 @@ impl Session {
         Ok(())
     }
 
-    /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed
-    /// (corpus PR 2627 Rows51_Rows `hidden=No/46/N51`, Rows53_Rows). "The last shown row" and "the shown row after the
-    /// parent" both fit its cells, so a miss is served only where they are one row: the missed row is hidden under one of
-    /// the last two shown rows.
-    pub(in crate::pages) fn var_tree_parts_after_miss(&mut self, st: &St, missed: &[Value]) -> Result<(), Signal> {
+    /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed,
+    /// which is the last row shown (corpus PR 2627 Rows51_Rows `hidden=No/46/N51`, Rows53_Rows, Rows61_Rows).
+    pub(in crate::pages) fn var_tree_parts_after_miss(&mut self, st: &St) -> Result<(), Signal> {
         if !Self::read_assumed_long_tree(st) {
             return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let rows = self.tree_rows_of(st, &rec, None)?;
-        let shown = Self::tree_visible(&rows, &st.borrow().expanded);
-        let is_shown = |k: &[Value]| shown.iter().any(|s| Self::same_key(s, k));
-        let under = rows
-            .iter()
-            .position(|(k, _)| Self::same_key(k, missed))
-            .filter(|_| !is_shown(missed))
-            .map(|i| rows[..i].iter().filter(|(k, _)| is_shown(k)).count());
-        if under.is_none_or(|passed| passed + 1 < shown.len()) {
-            return unsupported(
-                "a tree over a page variable that read a long view: a GoToRecord that answers false, other than of a row hidden under one of the last two rows shown (not pinned)",
-            );
         }
         assume(Assumption::TreePageVariableLongView);
         self.sync_parts(st)
