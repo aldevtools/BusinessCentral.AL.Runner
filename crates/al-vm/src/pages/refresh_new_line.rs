@@ -114,6 +114,10 @@ impl Session {
     /// new-line buffer, lands on 20000; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_FilterGroup0 _ThenLast; corpus:"LT Y17 JB Tests"/UpdWs_BatchSwitch_WithFactBox _UpdateTrue; corpus:"LT Y17 JB Tests"/SwitchBack the same on a List). To a view without rows it
     /// shows the new-row line of that view, as from a stored row (`show_new_line_of_empty_view`; measured, see
     /// `new_line_to_empty_view`).
+    ///
+    /// The page of `get_record_only_cell` does not leave the line: BC stays on it, blank, and Next answers No (BC 28.5, probe
+    /// cells H1_ListIns_NoneBlank and H1_WsIns_NoneBlank, runner issue 11565). The runner does not build that line over a view
+    /// with rows, so main's answer stays (`None`).
     pub(super) fn validate_refresh_start(&mut self, st: &St, without_curr: bool) -> Result<Option<bool>, Signal> {
         let cursor = st.borrow().cursor;
         match cursor {
@@ -130,6 +134,9 @@ impl Session {
                 if self.view_row_count(st)? == 0 {
                     self.new_line_to_empty_view(st, without_curr)?;
                     return Ok(Some(true));
+                }
+                if self.get_record_only_cell(st)? {
+                    return Ok(None);
                 }
                 let mut s = st.borrow_mut();
                 s.cursor = Cursor::Row;

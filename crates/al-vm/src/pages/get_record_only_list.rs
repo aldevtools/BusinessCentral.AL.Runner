@@ -19,8 +19,8 @@ impl Session {
     ///   reads the first row of the table once more before its rows, so it keeps main's answer.
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
-    /// in every cell and are not read here; what a page that offers the new line shows from the blank row is
-    /// `get_record_only_line_stays`.
+    /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
+    /// on that line, the others stand on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`).
     pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
         let triggers = [
             "onaftergetrecord",
@@ -153,13 +153,6 @@ impl Session {
             s.cursor == Cursor::None && s.window.is_empty() && !s.dirty && !s.draft
         };
         Ok(blank && self.get_record_only_rereads(st)?)
-    }
-
-    /// Whether the page of `get_record_only_cell` offers the new line (no `InsertAllowed = false`): from the blank row of a view left without rows BC keeps
-    /// that line when the view has rows again (value blank, Next No), which the runner does not build, so the refresh keeps
-    /// main's answer there.
-    pub(super) fn get_record_only_line_stays(&mut self, st: &St) -> Result<bool, Signal> {
-        Ok(!self.page_property_is(st, "InsertAllowed", "false") && self.get_record_only_cell(st)?)
     }
 
     /// Whether the refresh after the header OnValidate leaves the next refresh its reads: on the page of

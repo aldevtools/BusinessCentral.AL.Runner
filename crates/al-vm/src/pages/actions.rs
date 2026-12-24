@@ -2123,7 +2123,7 @@ impl Session {
             self.finish_validate_refresh(st, without_curr, without_parts)?;
             return Ok(true);
         }
-        if !on_row && (self.get_record_only_line_stays(st)? || !self.row_from_blank_row(st, &rec)?) {
+        if !on_row && !self.row_from_blank_row(st, &rec)? {
             return Ok(false);
         }
         self.reread_view_after_filter(st, without_curr, without_parts)?;
