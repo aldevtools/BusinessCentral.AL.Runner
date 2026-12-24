@@ -131,7 +131,7 @@ impl Session {
         {
             return Some(PartProbe::NoCodeParts);
         }
-        // `Editable()` of a chart card is measured on the cards over a temporary table that have actions only.
+        // `Editable()` of a chart card is measured only on `chart_card_editable_measured`'s cards.
         if c.call == TestCall::Page(PageMethod::Editable)
             && chart_card_measured(&engine, part_page)
             && !chart_card_editable_measured(&engine, part_page)
@@ -225,7 +225,8 @@ fn load_part_read_measured(
 
 /// Corpus PR 2661's chart CardParts (78839 to 78843), which a page extension of the host adds: a CardPart over a normal table or
 /// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
-/// reads the same), no page trigger or extension, one hidden field over a page variable, at most one usercontrol and no other
+/// reads the same), no page trigger or extension, hidden fields over page variables and usercontrols in any number (0, 1, 2, 5
+/// and 0, 1, 2, 3 measured) and no other
 /// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions answers `Visible()`
 /// the same; its `Editable()` is not measured). A read of it runs no
 /// trigger and no procedure.
@@ -244,10 +245,8 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
             "extensible" => v.trim().eq_ignore_ascii_case("true"),
             _ => false,
         });
-    let mut fields = 0;
     let controls_measured = page.controls.iter().all(|c| match c.kind {
         ir::ControlKind::Field => {
-            fields += 1;
             c.parent.is_none()
                 && matches!(c.binding, ir::Binding::Var(_))
                 && c.triggers.is_empty()
@@ -287,23 +286,22 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()
         && page.dropped_parts == page.user_controls
-        && page.user_controls <= 1
-        && fields == 1
         && controls_measured
 }
 
-/// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843): a temporary table and actions.
+/// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843): a temporary table, actions, one field and
+/// at most one usercontrol.
 fn chart_card_editable_measured(engine: &Engine, object: usize) -> bool {
     let obj = &engine.program.objects[object];
     let temporary = obj.rec_slot.and_then(|s| obj.globals.get(s)).is_some_and(|g| {
         matches!(g.ty, al_builtins::value::RtType::Record(t, _)
             if engine.object_facts[t as usize].table_type == Some(al_ir::TableType::Temporary))
     });
+    let count = |p: &ir::Page, kind| p.controls.iter().filter(|c| c.kind == kind).count();
     temporary
-        && obj
-            .page
-            .as_ref()
-            .is_some_and(|p| p.controls.iter().any(|c| c.kind == ir::ControlKind::Action))
+        && obj.page.as_ref().is_some_and(|p| {
+            count(p, ir::ControlKind::Action) > 0 && count(p, ir::ControlKind::Field) == 1 && p.user_controls <= 1
+        })
 }
 
 /// The page `object` has the load lines' facts (`LOAD_LINES`), every one by equality: a ListPart over a normal table that

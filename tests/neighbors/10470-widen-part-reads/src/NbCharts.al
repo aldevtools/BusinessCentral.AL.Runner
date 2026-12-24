@@ -165,7 +165,7 @@ page 50104 "NB TwoFields"
         area(Content)
         {
             field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
-            field(Other; StatusText) { ApplicationArea = All; Visible = false; }
+            field(Other; StatusText) { ApplicationArea = All; Style = StrongAccent; StyleExpr = true; Visible = false; }
             usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
         }
     }
@@ -540,7 +540,38 @@ page 50115 "NB Extended"
         StatusText: Text[250];
 }
 
-page 50116 "NB NoStyle"
+page 50116 "NB NoField"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50117 "NB NoStyle"
 {
     ApplicationArea = All;
     Editable = false;
@@ -572,7 +603,7 @@ page 50116 "NB NoStyle"
         StatusText: Text[250];
 }
 
-page 50117 "NB CardProperty"
+page 50118 "NB CardProperty"
 {
     ApplicationArea = All;
     Editable = false;
@@ -605,7 +636,7 @@ page 50117 "NB CardProperty"
         StatusText: Text[250];
 }
 
-page 50118 "NB SystemPart"
+page 50119 "NB SystemPart"
 {
     ApplicationArea = All;
     Editable = false;
@@ -638,7 +669,7 @@ page 50118 "NB SystemPart"
         StatusText: Text[250];
 }
 
-page 50119 "NB Grouped_Part"
+page 50120 "NB Grouped_Part"
 {
     ApplicationArea = All;
     Editable = false;
@@ -670,7 +701,7 @@ page 50119 "NB Grouped_Part"
         StatusText: Text[250];
 }
 
-page 50120 "NB Linked"
+page 50121 "NB Linked"
 {
     ApplicationArea = All;
     Editable = false;
@@ -702,7 +733,7 @@ page 50120 "NB Linked"
         StatusText: Text[250];
 }
 
-page 50121 "NB FactBox"
+page 50122 "NB FactBox"
 {
     ApplicationArea = All;
     Editable = false;
@@ -734,7 +765,7 @@ page 50121 "NB FactBox"
         StatusText: Text[250];
 }
 
-page 50122 "NB NoActions"
+page 50123 "NB NoActions"
 {
     ApplicationArea = All;
     Editable = false;
@@ -763,7 +794,7 @@ page 50122 "NB NoActions"
         StatusText: Text[250];
 }
 
-page 50123 "NB Normal"
+page 50124 "NB Normal"
 {
     ApplicationArea = All;
     Editable = false;
