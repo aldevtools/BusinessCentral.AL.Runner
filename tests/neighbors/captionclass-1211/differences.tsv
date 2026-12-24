@@ -173,10 +173,10 @@ NB Header Cells::EH_3_0_C	ASSUMED blank-enum-new-line-empty-values (corpus PR 26
 NB Header Cells::EH_3_0_L	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
 NB Header Cells::EH_3_0_W	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
 NB Header Cells::EH_3_0_X	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
-NB Header Cells::EH_3_1_C	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRow
-NB Header Cells::EH_3_1_L	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRow
+NB Header Cells::EH_3_1_C	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_ExistingRow
+NB Header Cells::EH_3_1_L	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_ExistingRow
 NB Header Cells::EH_3_1_W	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
-NB Header Cells::EH_3_1_X	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_NewHeader_NewRow
+NB Header Cells::EH_3_1_X	PINNED corpus:"EBN Enum Blank OpenNew Tests"/EnumBlankOpenNew_Three_OpenEdit_ExistingRow
 NB Header Cells::EH_3_2_F	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
 NB Header Cells::EH_3_2_W	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
 NB Header Cells::EZ_3_1_F	ASSUMED blank-enum-new-line-empty-values (corpus PR 2668)
