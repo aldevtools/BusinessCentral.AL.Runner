@@ -2466,6 +2466,7 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
+                crate::stream_copy_cut::used(b, *stream_gen);
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),

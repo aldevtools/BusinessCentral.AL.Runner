@@ -1440,6 +1440,9 @@ impl Session {
                 let max = count.map(|n| n as usize);
                 let bytes = stream_failure(&clr_type, session.stream_read(handle, max))?;
                 al_builtins::stream::write_bytes(&blob, &bytes);
+                if count.is_none() && clr_type == "System.IO.MemoryStream" {
+                    al_builtins::stream_copy_cut::cut(&blob, out);
+                }
                 self.close_temporary_entry_stream(src)
             }
             (None, None) => unsupported("CopyStream without a DotNet stream reached the DotNet path"),

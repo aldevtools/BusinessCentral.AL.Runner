@@ -11,7 +11,8 @@
 //! field's buffer by a copy at an assignment (al-vm `blob_transfer`), so the old buffer lists the buffers that took its place
 //! ([`assigned_over`], [`detached`]). The VM notes on each stream the record field it was made on ([`View::set_holder`], called
 //! after `Blob.CreateInStream` and `Blob.CreateOutStream`), and the stream follows a link only to the buffer its own field
-//! holds now ([`follow`], [`follow_out`]). A buffer a `CalcFields` loads other bytes into in place counts [`LiveView::reloads`].
+//! holds now ([`follow`], [`follow_out`]). A buffer a `CalcFields` loads other bytes into in place, or a whole copy cuts
+//! (`stream_copy_cut`), counts [`LiveView::reloads`].
 //!
 //! A stream that stood past the end of a replaced content reads bytes of freed memory in BC (:154, :511, :670 `full` cells,
 //! and CellsAl :865-2300 for positions of 7 and more): [`refuse_read_past_end`] refuses a read there. EOS, Length, Position,
@@ -36,8 +37,10 @@ pub struct LiveView {
     successors: Vec<BlobRef>,
     /// The buffer a `Clear` of the Temp Blob put in the place of this one: the streams on it read and write nothing visible.
     detached: Option<BlobRef>,
-    /// How often a `CalcFields` loaded other bytes into this buffer in place.
+    /// How often a `CalcFields` loaded other bytes into this buffer in place, or a whole copy cut it.
     reloads: u32,
+    /// The OutStreams opened on this buffer (`stream_copy_cut`).
+    pub(crate) outs: crate::stream_copy_cut::Outs,
 }
 
 /// A copy of a buffer stands in no view: it replaced nothing and nothing replaced it.
@@ -48,6 +51,11 @@ impl Clone for LiveView {
 }
 
 impl LiveView {
+    /// The buffer lost its last bytes in place (`stream_copy_cut`): an InStream beyond the new end reads freed memory in BC.
+    pub(crate) fn shortened(&mut self) {
+        self.reloads = self.reloads.wrapping_add(1);
+    }
+
     /// Whether `other` links to the same buffers and counts the same reloads (`BlobBuf::differing_fields`).
     pub(crate) fn same_as(&self, other: &LiveView) -> bool {
         self.reloads == other.reloads
@@ -141,13 +149,17 @@ impl View {
         buf.borrow().live_view.detached.clone().map(Replacement::Detached)
     }
 
-    /// Moves the stream's view of `buf` to the buffer that replaced it; notes a reload of the content in place.
-    fn settle(&mut self, buf: &BlobRef) -> Option<BlobRef> {
+    /// Notes a reload of the content of `buf` in place, for a stream that reads it.
+    fn note_reload(&mut self, buf: &BlobRef) {
         let reloads = buf.borrow().live_view.reloads;
         if reloads != self.seen_reloads {
             self.seen_reloads = reloads;
             self.replaced = true;
         }
+    }
+
+    /// Moves the stream's view of `buf` to the buffer that replaced it.
+    fn settle(&mut self, buf: &BlobRef) -> Option<BlobRef> {
         let next = self.replacement(buf);
         // A stream the Temp Blob's `Clear` detached reads and writes an empty buffer at any position: every cell measures it
         // (Cells.al:1909-2235), so it never stands in freed memory.
@@ -218,6 +230,7 @@ pub fn follow(s: &mut InState) {
     let Some(buf) = s.live_blob().cloned() else {
         return;
     };
+    s.view.note_reload(&buf);
     if let Some(next) = s.view.settle(&buf) {
         s.source = Source::Live(next);
         s.on_blob_field = false;
