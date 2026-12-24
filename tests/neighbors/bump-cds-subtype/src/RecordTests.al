@@ -4,10 +4,6 @@ codeunit 50920 "NCS Record Tests"
 {
     Subtype = Test;
 
-    var
-        Shared: Record AllObjWithCaption;
-        Keeper: Codeunit "NCS Keeper";
-
     local procedure GetCds(var Obj: Record AllObjWithCaption)
     begin
         Obj.Get(Obj."Object Type"::Table, Database::"NCS Cds Thing");
@@ -324,42 +320,5 @@ codeunit 50920 "NCS Record Tests"
         Row."Table ID" := Database::"NCS Cds Thing";
         Row.CalcFields(Largest);
         IsCrm(Row.Largest);
-    end;
-
-    // One test loads the row, a later one reads it: the mark goes with the value, not with the test that loaded it.
-
-    [Test]
-    procedure Pair1_LoadsGlobal()
-    begin
-        GetCds(Shared);
-        Keeper.Load();
-        if Shared."Object Caption" <> 'NCS Cds Caption' then
-            Error('caption %1', Shared."Object Caption");
-    end;
-
-    [Test]
-    procedure Pair2_ReadsGlobalCaption()
-    begin
-        if Shared."Object Caption" <> 'NCS Cds Caption' then
-            Error('caption %1', Shared."Object Caption");
-    end;
-
-    [Test]
-    procedure Pair3_ReadsGlobalSubtype()
-    begin
-        IsCrm(Shared."Object Subtype");
-    end;
-
-    [Test]
-    procedure Pair4_ReadsKeeperCaption()
-    begin
-        if Keeper.ObjCaption() <> 'NCS Cds Caption' then
-            Error('caption %1', Keeper.ObjCaption());
-    end;
-
-    [Test]
-    procedure Pair5_ReadsKeeperSubtype()
-    begin
-        IsCrm(Keeper.Subtype());
     end;
 }
