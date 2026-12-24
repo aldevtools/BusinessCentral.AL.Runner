@@ -25,7 +25,7 @@
 //! a caller turned into an answer (a page's row compare) is refused at the next builtin call or the
 //! end of the procedure (`UNANSWERED`). A file of such bytes that the reading session holds no mark
 //! for gets `outside_mark` when it is opened (al-vm `outside_output_mark`). Entry points: `mark`, `outside_mark`, `is_outside`, `is_placeholder`, `refusal`, `size`,
-//! `size_order`, `size_read`, `size_guard`, `refuse_unanswered`.
+//! `size_order`, `size_read`, `size_guard`, `refuse_unanswered`, `stream_length`.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -64,6 +64,43 @@ pub fn is_placeholder(mark: &str) -> bool {
 /// The placeholder mark of a buffer, if it holds a placeholder output.
 pub fn of(buf: &crate::stream::BlobBuf) -> Option<&Arc<str>> {
     buf.render_pending.as_ref().filter(|m| is_placeholder(m))
+}
+
+/// `InStream.Length` of a stream on the content a report save wrote (assumption `report-output-stream-length`, corpus PR 2600,
+/// RPTStreamLength.Codeunit.al): [`stream_size`]. Asked of the buffer the stream reads now
+/// (`in_state` follows a replaced Blob where `instream-live-view` measures it), and only while that buffer holds what the save
+/// wrote ([`crate::stream::BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), only for a stream made on that content
+/// ([`crate::stream_live_view::View::made_on`]) that no write reached since (`created_edits`; also a write through the save's
+/// own `OutStream`) and that did not move to another buffer, while the buffer shows bytes (an unloaded Blob shows none)
+/// and is still its field's (BC's stream of a replaced Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner
+/// does not follow from a placeholder). `None` otherwise: the general path answers, which refuses every placeholder.
+pub(crate) fn stream_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
+    let mut g = crate::stream::in_state(r)?;
+    let crate::value::LibraryValue::InStream(s) = &mut *g else {
+        return Ok(None);
+    };
+    let Some(blob) = s.live_blob().cloned() else {
+        return Ok(None);
+    };
+    let mark = {
+        let mut buf = blob.borrow_mut();
+        let asked = buf.saved_mark().filter(|mark| {
+            s.view.made_on(mark)
+                && s.created_edits == buf.content_edits
+                && !s.view.moved()
+                && !buf.visible().is_empty()
+                && s.view.still_holds(&blob)
+        });
+        let Some(mark) = asked.cloned() else {
+            return Ok(None);
+        };
+        crate::stream::count_buffer_use(&mut buf)?;
+        mark
+    };
+    s.uses += 1;
+    crate::stream::refuse_use(s, true, false, true)?;
+    crate::assumptions::assume(crate::assumptions::Assumption::ReportOutputStreamLength);
+    Ok(Some(stream_size(&mark)))
 }
 
 /// The placeholder mark of the buffer an InStream value reads, if it reads one.

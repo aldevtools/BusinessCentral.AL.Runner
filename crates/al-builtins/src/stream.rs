@@ -1800,14 +1800,14 @@ fn with_in_core<T>(
     }
 }
 
-/// The buffer's part of a use of an `InStream` on it (`with_in_core`, [`placeholder_length`]).
-fn count_buffer_use(buf: &mut BlobBuf) -> Result<(), Signal> {
+/// The buffer's part of a use of an `InStream` on it (`with_in_core`, [`crate::placeholder_output::stream_length`]).
+pub(crate) fn count_buffer_use(buf: &mut BlobBuf) -> Result<(), Signal> {
     buf.line_breaks.in_uses += 1;
     crate::file_streams::in_use_check(buf)
 }
 
 /// The refusals of a use of the stream, after its use counts went up (`with_in_core`, [`read_fixed`]).
-fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool, past_end_ok: bool) -> Result<(), Signal> {
+pub(crate) fn refuse_use(s: &InState, handed_ok: bool, unknown_ok: bool, past_end_ok: bool) -> Result<(), Signal> {
     if s.handed_to_content && !handed_ok {
         return unsupported("use of an InStream after HttpContent.WriteFrom took it (only EOS is pinned)");
     }
@@ -1976,7 +1976,7 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
     // A cleared stream raises (corpus:"LT Y62 Gone InStream"/GoneStream_Clear); the length of a stream WriteFrom took is its whole length
     // (GoneStream_HttpContentWriteFrom `kept stream after` len=23).
     crate::stream_cleared::refuse_cleared(r.as_deref())?;
-    if let Some(size) = placeholder_length(r.as_deref_mut())? {
+    if let Some(size) = crate::placeholder_output::stream_length(r.as_deref_mut())? {
         return Ok(size);
     }
     with_in_of(r, true, |s| {
@@ -1984,43 +1984,6 @@ fn in_length(ctx: &mut dyn Ctx, mut r: Option<&mut Value>, _: &mut [Value]) -> N
         s.with_data(|d| crate::stream_call_stack::refuse_length(call_stack, d, "InStream.Length"))?;
         Ok(Value::BigInteger(s.len() as i64))
     })
-}
-
-/// `InStream.Length` of a stream on the content a report save wrote (assumption `report-output-stream-length`, corpus PR 2600,
-/// RPTStreamLength.Codeunit.al): [`crate::placeholder_output::stream_size`]. Asked of the buffer the stream reads now
-/// (`in_state` follows a replaced Blob where `instream-live-view` measures it), and only while that buffer holds what the save
-/// wrote ([`BlobBuf::saved_mark`]: not a `CopyStream` target, not a file's content), only for a stream made on that content
-/// ([`crate::stream_live_view::View::made_on`]) that no write reached since (`created_edits`; also a write through the save's
-/// own `OutStream`) and that did not move to another buffer, while the buffer shows bytes (an unloaded Blob shows none)
-/// and is still its field's (BC's stream of a replaced Blob reads the new content, InStreamBeforeBlobWrite.al:511; the runner
-/// does not follow from a placeholder). `None` otherwise: the general path answers, which refuses every placeholder.
-fn placeholder_length(r: Option<&mut Value>) -> Result<Option<Value>, Signal> {
-    let mut g = in_state(r)?;
-    let LibraryValue::InStream(s) = &mut *g else {
-        return Ok(None);
-    };
-    let Some(blob) = s.live_blob().cloned() else {
-        return Ok(None);
-    };
-    let mark = {
-        let mut buf = blob.borrow_mut();
-        let asked = buf.saved_mark().filter(|mark| {
-            s.view.made_on(mark)
-                && s.created_edits == buf.content_edits
-                && !s.view.moved()
-                && !buf.visible().is_empty()
-                && s.view.still_holds(&blob)
-        });
-        let Some(mark) = asked.cloned() else {
-            return Ok(None);
-        };
-        count_buffer_use(&mut buf)?;
-        mark
-    };
-    s.uses += 1;
-    refuse_use(s, true, false, true)?;
-    crate::assumptions::assume(crate::assumptions::Assumption::ReportOutputStreamLength);
-    Ok(Some(crate::placeholder_output::stream_size(&mark)))
 }
 
 /// `Position` is 1-based: 1 at the start, the length plus one after the last byte (corpus:"PA Stream Contracts":
