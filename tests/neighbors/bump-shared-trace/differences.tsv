@@ -1,0 +1,5 @@
+# key	entry
+LT NU Tests::NewHostUnlinkedPart_ListPlus_PartVisible	ASSUMED new-host-unlinked-part-read (corpus PR 2062)
+RLS Reopen After Switch::ViewEdit_Close_OpenEdit_Reads	ASSUMED list-mode-switch-reads-row,list-reopen-after-mode-switch,mode-actions-bound-to-earlier-open (corpus PR 1467)
+LT CR Close Read After Open::CR_DayList_OpensOnDayThirty_NoMove_Close	ASSUMED list-close-reads-cursor-row-after-open (corpus PR 2046)
+PG ST Insert Timing::Timing_Card_Two_DescrSeq	PINNED corpus:"PG ST Insert Timing"/Timing_Card_Two_DescrSeq
