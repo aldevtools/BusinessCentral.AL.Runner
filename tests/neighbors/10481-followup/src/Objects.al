@@ -3086,14 +3086,14 @@ codeunit 79790 "NB FOA Tests"
     end;
 
     [Test]
-    procedure KeyCountControl_True_ServedKeepsCount()
+    procedure KeyCountControl_True_KeepsMain()
     var
         P: TestPage "NB FOA Key Control";
     begin
         Initialize();
         CountFirstRow();
         P.OpenView();
-        CheckFirst('=>;', 'R1', P.NoCtl.Value());
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
         if StrPos(Log.Dump(), 'R:R1=0') <> 0 then
             Error('log %1', Log.Dump());
         P.Close();

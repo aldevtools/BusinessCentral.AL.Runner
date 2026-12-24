@@ -270,6 +270,21 @@ impl Session {
         if lone_part && matches!(held, Held::Field(_, kind) if kind != Changed::CountOverKey) && !second_moves {
             return Ok(None);
         }
+        // No cell binds a control to a changed count. A body that answers without a plain find keeps main's ask there; a
+        // plain find is served and reads the row again with the value.
+        let changed_count = match held {
+            Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
+            _ => None,
+        };
+        let count_is_bound = changed_count.is_some_and(|i| {
+            page_of(&self.engine(), st)
+                .controls
+                .iter()
+                .any(|c| c.binding == al_ir::Binding::Field(i))
+        });
+        if count_is_bound && uses_other {
+            return Ok(None);
+        }
         // No pin of the first-row rule has a part with a changed field: the recorded evidence is the other-answers cells.
         uses_other |= lone_part && held != Held::Exactly;
         // A true answer off the first row steps back over the view as it opens, through OnNextRecord: only the cells' body
@@ -285,21 +300,10 @@ impl Session {
             // Not pinned yet: corpus PRs 2249, 2505, 2567 and 2630 (`onopenpage-first-row-other-answers`).
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
-        // No cell binds a control to the changed count: there the read-again shows what it shows on `=><`.
-        let changed_count = match held {
-            Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
-            _ => None,
-        }
-        .filter(|&i| {
-            !page_of(&self.engine(), st)
-                .controls
-                .iter()
-                .any(|c| c.binding == al_ir::Binding::Field(i))
-        });
         Ok(Some(Forward::OnTheFirstRow {
             lands_last,
             second_moves,
-            changed_count,
+            changed_count: changed_count.filter(|_| !count_is_bound),
         }))
     }
 

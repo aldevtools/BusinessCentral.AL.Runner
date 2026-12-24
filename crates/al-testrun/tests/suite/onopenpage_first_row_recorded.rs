@@ -422,8 +422,8 @@ fn a_changed_count_records_what_measured_it() {
     );
 }
 
-/// No cell of 2630 binds a control to the changed count, so the first row is read again there as on `=><`: with its value.
+/// No cell of 2630 binds a control to the changed count: a body that answers true with no find keeps `=><` there.
 #[test]
-fn a_count_a_control_shows_is_not_blanked_on_the_read_again() {
-    assert_eq!(recorded(&["ControlShowsTheCount"]), [(true, true, true)]);
+fn a_count_a_control_shows_keeps_the_old_ask() {
+    assert_eq!(recorded(&["ControlShowsTheCount"]), [(true, false, false)]);
 }
