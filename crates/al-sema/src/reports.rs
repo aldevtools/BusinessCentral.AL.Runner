@@ -1847,14 +1847,6 @@ fn measured_sibling_modify(sec: &ast::Section) -> bool {
     sec.properties().next().is_none() && sec.triggers().next().is_some()
 }
 
-/// Whether an added item stands beside a base item, the place of every item of `sibling_dependency_items`.
-pub(crate) fn is_sibling_place(place: &ir::AddedPlace) -> bool {
-    matches!(
-        place,
-        ir::AddedPlace::Before(ir::ItemAnchor::Base(_)) | ir::AddedPlace::After(ir::ItemAnchor::Base(_))
-    )
-}
-
 /// Everything `build_ext` needs to know about the reportextension being lowered.
 pub struct ExtContext<'a> {
     pub ws: &'a Workspace,
@@ -1982,7 +1974,7 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
             })
         };
         match target_index(name).filter(|item| match item {
-            ir::ItemAnchor::Foreign(p) if is_sibling_place(&foreign_item(*p).place) => measured_sibling_modify(sec),
+            ir::ItemAnchor::Foreign(p) if foreign_item(*p).place.is_beside_base_item() => measured_sibling_modify(sec),
             ir::ItemAnchor::Foreign(_) => measured_dependency_modify(sec),
             _ => true,
         }) {

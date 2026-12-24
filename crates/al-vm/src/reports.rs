@@ -489,6 +489,7 @@ impl Session {
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
                 let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
+                self.admit_variable_run(&inst, &report_of_running(), window)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
                     Ok(())
@@ -867,7 +868,7 @@ impl Session {
             self.report_schema(&inst)?
         };
         if id != ids::REPORT_SAVEAS_2 {
-            dependency_items::require_pinned_entry(schema.report(), false)?;
+            self.admit_start(schema.object, Start::Other)?;
         }
         Ok((inst, schema))
     }
@@ -1452,7 +1453,7 @@ impl Session {
         // names for the base items point at the report's own records.
         let mut exts: Vec<(Inst, usize)> = Vec::new();
         for &e in &report.extensions {
-            let ext_inst = self.dataset_extension_instance(inst, e, report)?;
+            let ext_inst = self.dataset_extension_instance(inst, e)?;
             let eir = self.engine.program.objects[e]
                 .report_ext
                 .as_ref()
@@ -1583,7 +1584,10 @@ impl Session {
         // the run without an error (corpus:"Test Report Run RequestPage":
         // Report_Run_CancelledRequestPageRunsNothingAndRaisesNoError).
         if shows_page {
-            match self.show_request_page(inst, schema, &run)? {
+            let closed = self.show_request_page(inst, schema, &run)?;
+            let modal = self.report.run_modal;
+            self.admit_start(schema.object, Start::PageClosed { modal, closed })?;
+            match closed {
                 RequestClosed::Cancel => return Ok(false),
                 // The handler's `SaveAsXml` ran the report there and then
                 // (corpus:"Probe RP SaveAsXml":
@@ -2303,8 +2307,10 @@ impl Session {
         let mut output = SaveOutput::Dataset;
         // The SaveAs raised SubstituteReport, so OnDocumentReady follows the dataset.
         let mut document_ready = false;
+        let plain_xml = dependency_items::plain_xml_save(&format, &parameters, record_ref, &target);
         let (inst, schema, quit) = if at == 0 {
             let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
+            self.admit_start(inst.borrow().object as usize, Start::SaveVariable { plain_xml })?;
             let schema = self.report_schema_started(&inst)?;
             // A SaveAs on a variable that already ran (an earlier SaveAs that wrote its dataset or stopped at the missing layout) answers
             // false with this text (corpus:"LT PnB SaveAs Xml"/OtherFormats_NoLayout; corpus:"LT PnB SaveAs Xml"/SecondSaveAs_OnOneVariable).
@@ -2318,7 +2324,7 @@ impl Session {
             (inst, schema, quit)
         } else {
             let (mut inst, mut schema) = self.report_start_by_number(id, args.first())?;
-            let pinned = dependency_items::check_static_save(&schema, &format, &parameters, record_ref, &target)?;
+            self.admit_start(schema.object, Start::SaveById { plain_xml })?;
             // An Xml SaveAs to a stream of a processing-only report raises SubstituteReport (RunMode SaveAs, the
             // parameters as RequestPageXml), and a report a subscriber sets is the one that runs and fails as processing-only
             // (reports/Y14ReportSubstitute.al:389 Execute_SaveAs_Swap `saveas xmlA`: `Sub(91650,SaveAs,xmlLen=155,
@@ -2331,6 +2337,7 @@ impl Session {
             {
                 if let Some(n) = self.substitute_static(args.first(), 4, &parameters)? {
                     (inst, schema) = self.report_start_by_number(id, Some(&n))?;
+                    self.admit_start(schema.object, Start::SaveById { plain_xml })?;
                 }
             }
             // An Html SaveAs of a report with an RDLC layout raises SubstituteReport with the parameters as RequestPageXml before it
@@ -2356,7 +2363,7 @@ impl Session {
                 let xml = Value::Text(parameters.to_string().into());
                 if let Some(new_id) = self.raise_substitute_save(&schema, xml)? {
                     let (i, s) = self.report_start_by_number(id, Some(&Value::Integer(new_id)))?;
-                    dependency_items::require_pinned_entry(s.report(), pinned)?;
+                    self.admit_start(s.object, Start::SaveById { plain_xml })?;
                     if !self.save_as_raises_events(&s, &format, &parameters, record_ref, &target, true) {
                         return unsupported(format!(
                             "SubstituteReport set report {new_id} \"{}\" for an Xml SaveAs: only a report with an RDLC layout \
@@ -3613,7 +3620,7 @@ mod blob_column;
 mod column_source_error;
 mod dataset_header;
 pub(crate) mod dependency_items;
-use dependency_items::item_anchor;
+use dependency_items::{Start, item_anchor};
 mod execute_args;
 use execute_args::RefCall;
 mod excel_sheets;

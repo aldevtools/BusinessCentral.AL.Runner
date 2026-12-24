@@ -44,9 +44,7 @@ impl Session {
     pub(super) fn report_instance(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
         match receiver {
             Some(Value::Codeunit(rc)) => {
-                if let Some(report) = self.engine.program.objects[rc.borrow().object as usize].report.as_ref() {
-                    dependency_items::require_pinned_entry(report, false)?;
-                }
+                self.admit_start(rc.borrow().object as usize, Start::Variable)?;
                 if how == InitQuit::StopsTakingDeferred && self.quit_deferred_on(&rc) {
                     return Ok((rc.clone(), self.take_deferred_quit(&rc)));
                 }

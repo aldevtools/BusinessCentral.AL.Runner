@@ -314,9 +314,6 @@ impl Session {
         want_parameters: bool,
     ) -> Result<(RequestClosed, Option<String>), Signal> {
         let engine = self.engine();
-        if let Some(report) = engine.program.objects[object].report.as_ref() {
-            crate::reports::dependency_items::require_pinned_entry(report, false)?;
-        }
         let name = engine.program.objects[object].name.clone();
         let Some(page) = engine.program.objects[object].page.as_ref() else {
             return unsupported(format!(
@@ -671,6 +668,7 @@ impl Session {
         inst: &Inst,
         schema: &crate::reports::Schema,
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
+        self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
             schema

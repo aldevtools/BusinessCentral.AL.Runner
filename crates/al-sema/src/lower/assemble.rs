@@ -2657,7 +2657,7 @@ fn lower_report_extensions(
         let uses_foreign = !foreign.is_empty();
         let uses_sibling = foreign.iter().any(|f| {
             let owner = ext_irs[f.extension].as_ref();
-            owner.is_some_and(|x| crate::reports::is_sibling_place(&x.added[f.item].place))
+            owner.is_some_and(|x| x.added[f.item].place.is_beside_base_item())
         });
         ext_irs[ei] = Some(ir);
         // The extension's reasons stop the report it changes.
