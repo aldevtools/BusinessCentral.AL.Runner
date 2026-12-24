@@ -1351,7 +1351,15 @@ impl Session {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
                 let may_write = self.ext_write_possible(callee, i);
-                self.write_back(p, v, f, Store::CallBack { var_recordref, may_write })?;
+                self.write_back(
+                    p,
+                    v,
+                    f,
+                    Store::CallBack {
+                        var_recordref,
+                        may_write,
+                    },
+                )?;
             }
         }
         Ok(())

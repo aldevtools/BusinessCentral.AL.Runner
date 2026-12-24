@@ -148,7 +148,13 @@ pub(crate) fn var_recordref_param(ty: &RtType, by_var: bool) -> bool {
 /// holder of the buffer in every outer frame of a `var` chain (al-runner issue 8991; ASSUMED
 /// var-recordref-writeback-same-handle until its probe is pinned).
 pub(crate) fn hands_back_handle(how: crate::var_option::Store) -> bool {
-    matches!(how, crate::var_option::Store::CallBack { var_recordref: true, .. })
+    matches!(
+        how,
+        crate::var_option::Store::CallBack {
+            var_recordref: true,
+            ..
+        }
+    )
 }
 
 /// Whether RecordRef `handle` is open on buffer `current`.

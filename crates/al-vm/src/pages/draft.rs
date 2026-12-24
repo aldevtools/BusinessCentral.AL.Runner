@@ -471,10 +471,7 @@ impl Session {
     }
 
     pub(crate) fn same_values(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(x, y)| Self::same_value(x, y))
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Self::same_value(x, y))
     }
 
     pub(crate) fn same_value(x: &Value, y: &Value) -> bool {
