@@ -892,6 +892,7 @@ impl Session {
                 Value::TestPage(st) => {
                     let st = crate::pages::into_st(st);
                     let i = self.construct_page(&st)?;
+                    self.note_cleared_call(&st, object, routine);
                     self.note_outside_page_call(&st, &f.instance);
                     lagged = self.enter_server_row(&st);
                     // A procedure a page extension declares runs on the extension's instance.
@@ -2057,6 +2058,7 @@ impl Session {
                                             written: b.written,
                                             written_base: b.written_base.clone(),
                                             render_pending: b.render_pending.clone(),
+                                            call_stack_text: b.call_stack_text,
                                             inserted: b.inserted,
                                             // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
                                             db_row: false,

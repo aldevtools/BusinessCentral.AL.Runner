@@ -194,7 +194,13 @@ impl Session {
 
     /// The read of a copy's view that marks `by-value-validate-hand-on` also marks `version-inherits-nearest-measured` when the
     /// target's major inherits the answer (ADR-015 3.4).
-    pub(crate) fn mark_hand_on_view_read(&self, a: Assumption) {
+    pub(crate) fn mark_view_assumptions(&self, assumed: &std::collections::BTreeSet<Assumption>) {
+        for &a in assumed {
+            self.mark_hand_on_view_read(a);
+        }
+    }
+
+    fn mark_hand_on_view_read(&self, a: Assumption) {
         assumptions::assume(a);
         if a == Assumption::ByValueValidateHandOn {
             assumptions::inherited_in(self.engine.target.as_ref(), self.validate_statement_resolved());
