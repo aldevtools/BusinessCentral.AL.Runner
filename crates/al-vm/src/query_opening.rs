@@ -7,7 +7,7 @@
 //! assumption `query-over-virtual-table`.
 //!
 //! Every save (`SaveAsXml`, `SaveAsCsv`, `SaveAsJson` on a variable, and the static forms) runs the trigger too, and the
-//! trigger's filters apply to the file (assumption `query-save-runs-before-open`). A save over a virtual table writes the
+//! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a virtual table writes the
 //! file of a query without rows, then ends with the error: No when the result is used, else the error.
 //!
 //! opening or saving a query. Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
@@ -34,11 +34,7 @@ impl Session {
     /// The error of `Query.Open` of query object `object`, when a data item of its definition `def` is a virtual table.
     pub(crate) fn refuse_open_over_virtual_table(&self, def: &ir::Query, object: usize) -> Result<(), Signal> {
         let objects = &self.engine.program.objects;
-        let virtual_item = |i: &ir::QueryItem| {
-            objects[i.table]
-                .id
-                .is_some_and(al_builtins::platform::computed_by_bc)
-        };
+        let virtual_item = |i: &ir::QueryItem| objects[i.table].id.is_some_and(al_builtins::platform::computed_by_bc);
         if !def.items.iter().any(virtual_item) {
             return Ok(());
         }
@@ -61,22 +57,39 @@ impl Session {
     /// Runs the trigger OnBeforeOpen on `qs` and reads the rows its filters leave.
     pub(crate) fn query_save_read(&mut self, run: QueryReader, def: &ir::Query, qs: &Qs) -> Result<SaveRead, Signal> {
         let object = qs.borrow().object as usize;
-        let ran = self.query_before_open(object, qs)?;
+        // An error of the trigger ends the save as the virtual-table error does: the start of the file, then No or the error.
+        let trigger = match self.query_before_open(object, qs) {
+            Ok(ran) => {
+                if ran {
+                    assume(Assumption::QuerySaveRunsBeforeOpen);
+                }
+                Ok(())
+            }
+            Err(e @ Signal::Error(_)) => {
+                assume(Assumption::QuerySaveRunsBeforeOpen);
+                Err(e)
+            }
+            Err(other) => return Err(other),
+        };
         let top = qs.borrow().top.unwrap_or(def.top);
-        if let Err(e) = self.refuse_open_over_virtual_table(def, object) {
-            assume(Assumption::QueryOverVirtualTable);
+        let failed = trigger.and_then(|()| {
+            self.refuse_open_over_virtual_table(def, object)
+                .inspect_err(|_| assume(Assumption::QueryOverVirtualTable))
+        });
+        if let Err(e) = failed {
             return Ok(SaveRead {
                 rows: Vec::new(),
                 top,
                 failed: Some(e),
             });
         }
-        if ran {
-            assume(Assumption::QuerySaveRunsBeforeOpen);
-        }
         let filters = qs.borrow().filters.clone();
         let (rows, _) = self.query_rows(run, def, &filters)?;
-        Ok(SaveRead { rows, top, failed: None })
+        Ok(SaveRead {
+            rows,
+            top,
+            failed: None,
+        })
     }
 
     /// The answer of a save after its file is written: Yes; or, for a save BC raises on, No when the result is used and

@@ -12,8 +12,8 @@
 
 use crate::Session;
 use crate::query_getter_pins;
-use crate::query_reopen::ReopenCall;
 use crate::query_opening::SaveRead;
+use crate::query_reopen::ReopenCall;
 use al_builtins::collation;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -623,13 +623,7 @@ impl Session {
     /// The rows of a query as CSV: the column names, then a row per line, each line ended by a line feed. A text with a comma or a
     /// quote is quoted, a Boolean reads True or False, (corpus:"LT XpT Query Save").
     /// Other column types are not pinned.
-    fn query_save_csv(
-        &mut self,
-        run: QueryReader,
-        def: &ir::Query,
-        qs: &Qs,
-        args: &[Value],
-    ) -> Result<Value, Signal> {
+    fn query_save_csv(&mut self, run: QueryReader, def: &ir::Query, qs: &Qs, args: &[Value]) -> Result<Value, Signal> {
         // Format 0 answers No and writes nothing; formats 1 and 2 with an empty FormatArgument write the default file, and
         // format 1 with a one-character FormatArgument separates the values with it
         // (reports/request-page/P105QryCsv.al:49-155, :250-268). Other formats and arguments, format 0

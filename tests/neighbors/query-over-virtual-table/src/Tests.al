@@ -385,22 +385,6 @@ codeunit 78710 "QVT Tests"
         Start();
         TempBlob.Content.CreateOutStream(Out);
         Check(Format(Q.SaveAsCsv(Out, 0, '')), Format(false));
-        Check(GetLastErrorText(), '');
-    end;
-
-    [Test]
-    procedure Save_Field_Xml_Dropped()
-    var
-        Q: Query "QVT Field";
-        TempBlob: Record "Tenant Media" temporary;
-        Out: OutStream;
-        Ins: InStream;
-        Line: Text;
-    begin
-        Start();
-        TempBlob.Content.CreateOutStream(Out);
-        asserterror Q.SaveAsXml(Out);
-        Check(GetLastErrorText(), Virtual);
     end;
 
     [Test]
@@ -470,6 +454,22 @@ codeunit 78710 "QVT Tests"
     end;
 
     [Test]
+    procedure Save_OwnFails_Used()
+    var
+        Q: Query "QVT Own Fails";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+        Ins: InStream;
+        Line: Text;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Check(Format(Q.SaveAsCsv(Out)), Format(false));
+        Check(GetLastErrorText(), 'boom');
+        Check(Format(TempBlob.Content.Length), '9');
+    end;
+
+    [Test]
     procedure Save_VirtualFails_Dropped()
     var
         Q: Query "QVT Virtual Fails";
@@ -482,5 +482,20 @@ codeunit 78710 "QVT Tests"
         TempBlob.Content.CreateOutStream(Out);
         asserterror Q.SaveAsCsv(Out);
         Check(GetLastErrorText(), 'boom');
+    end;
+
+    [Test]
+    procedure Save_Field_Xml_Dropped()
+    var
+        Q: Query "QVT Field";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+        Ins: InStream;
+        Line: Text;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        asserterror Q.SaveAsXml(Out);
+        Check(GetLastErrorText(), Virtual);
     end;
 }

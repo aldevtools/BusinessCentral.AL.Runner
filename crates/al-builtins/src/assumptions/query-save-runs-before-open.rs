@@ -1,6 +1,6 @@
 QuerySaveRunsBeforeOpen => {
     id: "query-save-runs-before-open",
-    assumed: "SaveAsXml, SaveAsCsv and SaveAsJson of a query variable, and the static Query.SaveAsXml and Query.SaveAsCsv, run the trigger OnBeforeOpen once on every save, and a filter it sets applies to the file that save writes.",
+    assumed: "SaveAsXml, SaveAsCsv and SaveAsJson of a query variable, and the static Query.SaveAsXml and Query.SaveAsCsv, run the trigger OnBeforeOpen once on every save, with the result used or not, and a filter it sets replaces the one set before and applies to the file that save writes. An error of the trigger writes the start of the file (XML: the empty document; CSV: the header line) and is raised, or answered with No and kept as the last error when the result is used.",
     tests: "No Microsoft test: the queries of the System Application that are saved have no OnBeforeOpen.",
     probe: "Corpus PR TODO-CORPUS-PR",
     awaiting: Awaiting {

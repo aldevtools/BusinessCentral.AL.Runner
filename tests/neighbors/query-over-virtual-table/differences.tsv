@@ -1,0 +1,24 @@
+# key	entry
+# Over a virtual table and for the trigger in a save the values are BC 28.5 standalone probes; the corpus cells are in the probe pull request.
+QVT Tests::Open_Field	PINNED corpus:"RFR Relation Readers Tests"/Query_OverFieldTable_OpenAndRead
+QVT Tests::Open_Integer	ASSUMED query-over-virtual-table
+QVT Tests::Open_Integer_ResultUsed	ASSUMED query-over-virtual-table
+QVT Tests::Open_Joined	ASSUMED query-over-virtual-table
+QVT Tests::Save_Field_Xml_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_OwnFails_Dropped	ASSUMED query-save-runs-before-open
+QVT Tests::Save_OwnFails_Used	ASSUMED query-save-runs-before-open
+QVT Tests::Save_OwnTrigger_Csv	ASSUMED query-save-runs-before-open
+QVT Tests::Save_OwnTrigger_StaticCsv	ASSUMED query-save-runs-before-open
+QVT Tests::Save_VirtualFails_Dropped	ASSUMED query-save-runs-before-open
+QVT Tests::Save_Virtual_Csv_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Csv_HeaderOnly	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Csv_Used	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Json_Bracket	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Json_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Json_Used	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_StaticCsv_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_StaticCsv_Used	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_StaticXml_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_StaticXml_Used	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Xml_Dropped	ASSUMED query-over-virtual-table
+QVT Tests::Save_Virtual_Xml_Used	ASSUMED query-over-virtual-table
