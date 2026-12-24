@@ -1,28 +1,33 @@
 # Head: the install code logs in before the test session; main refused these reads, or answered a row not older than the login.
-IC Clock Tests::CheckedInsertInDependencyTable_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::Checked_FollowsRunOrder	ASSUMED install-logs-in-before-tests
-IC Clock Tests::Checked_ModifiedAt	ASSUMED install-logs-in-before-tests
-IC Clock Tests::Checked_OlderThanLogin	ASSUMED install-logs-in-before-tests
-IC Clock Tests::Checked_ThroughRecordRef	ASSUMED install-logs-in-before-tests
-IC Clock Tests::CompanyOpenCopyRowsTable_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::CompanyOpenRecordRefRow_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::CompanyOpenRecordRefTable_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::DependencyPlainInsertInSharedTable_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::InsertThroughRecordRef_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::InsertWithArguments_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::OneRoutineTable_OlderThanLogin	ASSUMED install-logs-in-before-tests
-IC Clock Tests::PlainInsertInTheOtherPart_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::PlainInsertOfAnEventSubscriber_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::PlainInsert_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
-IC Clock Tests::WrittenAtCompanyOpen_CreatedAt	ASSUMED install-logs-in-before-tests,ran-after-refused-step
+IC Clock Tests::CheckedInsertInDependencyTable_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::Checked_FollowsRunOrder	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Clock Tests::Checked_ModifiedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Clock Tests::Checked_OlderThanLogin	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Clock Tests::Checked_ThroughRecordRef	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Clock Tests::CompanyOpenCopyRowsTable_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::CompanyOpenRecordRefRow_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::CompanyOpenRecordRefTable_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::DependencyPlainInsertInSharedTable_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::InsertThroughRecordRef_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::InsertWithArguments_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::OneRoutineTable_OlderThanLogin	ASSUMED install-logs-in-before-tests,ran-after-refused-step
+IC Clock Tests::PlainInsertInTheOtherPart_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::PlainInsertOfAnEventSubscriber_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::PlainInsert_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::WrittenAtCompanyOpen_CreatedAt	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
 # Two subscribers of one codeunit: the order is not pinned, so the read stays refused; the refusal now carries the mark too.
 IC Clock Tests::TwoSubscribersOfOneCodeunit_First_CreatedAt	REFUSED SystemCreatedAt of a row of IC Pair One that install code wrote:
 IC Copied Clock Tests::OneRoutineTable_ModifiedAt	ASSUMED install-logs-in-before-tests
 # Copy paths (temporary copy, query, FlowField, filter, a filled field): the stored value is older than the login, as BC gives it
-# (corpus PR 2395). No new mark; lands only with the corpus bump that pins 2395.
-IC Copied Clock Tests::FilterBeforeLogin_FindsInstallRows	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
-IC Copied Clock Tests::FlowFieldMaxOfCreatedAt_IsBeforeLogin	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
-IC Copied Clock Tests::QueryMaxOfCreatedAt_IsBeforeLogin	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
-IC Copied Clock Tests::RowTheTestModified_CreatedAtIsBeforeLogin	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
-IC Copied Clock Tests::TemporaryCopy_CreatedAtIsBeforeLogin	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
-IC Copied Clock Tests::TimeCopyOfTheInstallClock_IsBeforeLogin	ASSUMED company-open-pending-transaction corpus PR 2395, the id is on main too
+# (corpus PRs 2395 and 2697). Lands only with the corpus bump that pins 2395.
+IC Copied Clock Tests::FilterBeforeLogin_FindsInstallRows	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Copied Clock Tests::FlowFieldMaxOfCreatedAt_IsBeforeLogin	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Copied Clock Tests::QueryMaxOfCreatedAt_IsBeforeLogin	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement
+IC Copied Clock Tests::RowTheTestModified_CreatedAtIsBeforeLogin	ASSUMED install-logs-in-before-tests
+IC Copied Clock Tests::TemporaryCopy_CreatedAtIsBeforeLogin	ASSUMED install-logs-in-before-tests
+IC Copied Clock Tests::TimeCopyOfTheInstallClock_IsBeforeLogin	ASSUMED company-open-pending-transaction
+# Rows of DataTransfer.CopyRows: main left both stamps blank; head stamps them at the call, one value per call (corpus PR 2697).
+IC Clean Tests::OneRoutineTable_SortOnCreatedAt	ASSUMED install-logs-in-before-tests
+IC Clock Tests::CopyRowsAlone_FilteredByStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::CopyRowsAlone_RowsOfOneCallShareTheStamp	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step
+IC Clock Tests::CopyRowsAlone_StampsAreSet	ASSUMED install-logs-in-before-tests,install-stamps-at-the-statement,ran-after-refused-step

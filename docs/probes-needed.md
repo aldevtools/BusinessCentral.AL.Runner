@@ -827,6 +827,9 @@ Corpus PRs 1493, 1515, 1519 and 1530 (all merged on corpus master 1a2c713e) meas
   `(true)`, and the property form, before `CopyFields` (same table, source filter, constant value) and before `CopyRows`
   (another table); read `SystemModifiedAt`, `SystemModifiedBy`, `SystemCreatedAt` and `SystemRowVersion` of changed and
   unchanged rows before and after; the call before `SetTables` in install code; the call twice with different values.
+- **Stamps of rows DataTransfer writes in install code (11009): partly assumed** (`install-stamps-at-the-statement`, corpus PR
+  2697: SystemCreatedAt and SystemModifiedAt of CopyRows rows). Not measured: SystemCreatedBy and SystemModifiedBy of CopyRows rows
+  (left blank) and SystemModifiedAt and SystemModifiedBy of rows CopyFields changes (left as they were).
 - **Filter group 1 across sessions (8071): ASSUMED** (`global-filter-ends-with-install-session`, probe written: corpus PR
   1405, cells b to e). Still REFUSED (main's refusal), probe wanted for each: (1) the same cells on a per-company table
   (the probe's tables are `DataPerCompany = false`); (2) the filter set by a procedure the install trigger or the
