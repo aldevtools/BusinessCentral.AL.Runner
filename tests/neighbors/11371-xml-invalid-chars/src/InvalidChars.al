@@ -372,9 +372,48 @@ codeunit 78625 "NB XI Inside"
         E.Add(B);
         L.Same('<b k="x&#x1;y" xmlns="urn:n" />', L.Show(E.InnerXml()));
     end;
+
+    // The attribute of a child element beside another node, the character and a tab in it (corpus PR 2688).
+    local procedure AttributeBeside(Node: XmlNode; Before: Boolean): Text
+    var
+        E: XmlElement;
+        B: XmlElement;
+    begin
+        E := XmlElement.Create('a');
+        B := XmlElement.Create('b');
+        B.SetAttribute('k', L.Bad(1) + L.Bad(9));
+        if Before then
+            E.Add(Node);
+        E.Add(B);
+        if not Before then
+            E.Add(Node);
+        exit(L.Show(E.InnerXml()));
+    end;
+
+    [Test]
+    procedure AttributeBesideComment()
+    begin
+        L.Same('<!--c--><b k="x&#x1;yx#9;y" />', AttributeBeside(XmlComment.Create('c').AsXmlNode(), true));
+        L.Same('<b k="x&#x1;yx#9;y" /><!--c-->', AttributeBeside(XmlComment.Create('c').AsXmlNode(), false));
+    end;
+
+    [Test]
+    procedure AttributeBesideCData()
+    begin
+        L.Same('<![CDATA[d]]><b k="x&#x1;yx#9;y" />', AttributeBeside(XmlCData.Create('d').AsXmlNode(), true));
+        L.Same('<b k="x&#x1;yx#9;y" /><![CDATA[d]]>', AttributeBeside(XmlCData.Create('d').AsXmlNode(), false));
+    end;
+
+    [Test]
+    procedure AttributeBesideProcessingInstruction()
+    begin
+        L.Same('<?t p?><b k="x&#x1;yx#9;y" />', AttributeBeside(XmlProcessingInstruction.Create('t', 'p').AsXmlNode(), true));
+        L.Same('<b k="x&#x1;yx#9;y" /><?t p?>', AttributeBeside(XmlProcessingInstruction.Create('t', 'p').AsXmlNode(), false));
+    end;
 }
 
-// Shapes no corpus case measures: main's answer stays.
+// Shapes that keep main's answer: no pinned corpus case measures them. Corpus PR 2688 measured a second attribute and an
+// attribute beside text content; they are not served yet.
 codeunit 78623 "NB XI Kept"
 {
     Subtype = Test;

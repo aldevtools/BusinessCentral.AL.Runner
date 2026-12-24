@@ -73,7 +73,7 @@ impl CharRefs {
 
     /// The value of the attribute `a` of the element with `prefix`, `attrs` and `children`, escaped. `InnerXml` keeps a tab
     /// that `WriteTo` writes as `&#x9;` (corpus PR 2644, `child attribute u0009`), when the element has no prefix, no content and
-    /// no other attribute, with or without a namespace.
+    /// no other attribute, with or without a namespace, whatever stands beside it (corpus PRs 2644 and 2688).
     pub(super) fn attribute(self, a: &str, prefix: &str, attrs: &[Handle], children: &[Handle]) -> String {
         let mut s = String::new();
         escape_attr(a, &mut s);

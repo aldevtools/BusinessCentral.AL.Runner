@@ -11,7 +11,7 @@ NB XI Pinned::Options_ProcessingInstruction	PINNED corpus:"Xml Invalid Chars Pat
 NB XI Pinned::Options_Text	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
 # Pinned too (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths); the error carries the entry of every WriteTo without options.
 NB XI Pinned::Namespace_StreamWithoutOptions	ASSUMED xml-invalid-chars
-# InnerXml beside other nodes and in child elements (corpus PR 2644).
+# InnerXml beside other nodes and in child elements (corpus PRs 2644 and 2688).
 NB XI Inside::AttributeOfChildElement	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TabInAttributeOfChildElement	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TextBesideComment	ASSUMED xml-innerxml-char-refs
@@ -20,3 +20,9 @@ NB XI Inside::TextOfChildElement	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TextOfGrandchildInNamespace	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeOfChildInNamespace	ASSUMED xml-innerxml-char-refs
 NB XI Inside::AttributeOfGrandchildBelowNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideCData	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideComment	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideProcessingInstruction	ASSUMED xml-innerxml-char-refs
+# Same value as main; the error of the first write carries the entry of every WriteTo without options.
+NB XI AfterStop::Namespace_Element_WriteText	ASSUMED xml-invalid-chars
+NB XI AfterStop::Namespace_ValidDocumentWithoutOptions	ASSUMED xml-invalid-chars
