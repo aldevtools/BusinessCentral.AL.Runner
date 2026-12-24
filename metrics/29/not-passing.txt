@@ -1340,11 +1340,9 @@
 70047 Filter_Enum_Args
 70047 Filter_Enum_Empty
 70047 Filter_Enum_Range
-70047 Filter_Enum_Wild
 70047 Filter_Opt_Args
 70047 Filter_Opt_Empty
 70047 Filter_Opt_Range
-70047 Filter_Opt_Wild
 70047 Filter_Rid_Args
 70047 Filter_Rid_Compare
 70047 Filter_Rid_Empty
@@ -1429,7 +1427,6 @@
 70613 Members_VariableRun
 70629 One_Extension_SkipBreakQuit_InModifyTriggers
 70652 BT_Evaluate_FromGetFilter_Language
-70652 SetFilter_UnknownText_Result
 70690 Static_Guarded_PendingWrite_KeepsOrReplacesAnEarlierError
 70690 Static_Guarded_PendingWrite_ReturnsFalse_LastError
 70690 Static_Guarded_TwoSuccessfulImports_ThenPending
@@ -1612,7 +1609,6 @@
 72416 P106_Invoke_DrillDown
 72418 P106_LookupRef_Errors
 72418 P106_LookupRef_OnLookupTrigger
-72502 NumberRanges
 72512 Error_ErrorInfo
 72516 PYC_ForDownto_BigIntegerBoundOnInteger
 72522 DateTimePlusDecimal_Overflow
@@ -2037,7 +2033,6 @@
 74431 P137_Evaluate_BracketsInsideTheText
 74432 P137_SetDefault_NotRegistered
 74449 Register_Crm_Result
-74466 SetFilter_EnumField_UnknownText
 74513 QS_Columns_DataItemNamedLikeTable
 74513 QS_Labels_DataItemNamedLikeTable
 74517 P138_GlobalRecordColumn_Caption
@@ -2331,10 +2326,7 @@
 75403 DateFormula_FormatAfterEvaluate9_German1031
 75403 DateFormula_FormatAfterEvaluate9_Norwegian1044
 75403 DateFormula_FormatAfterEvaluate9_Swedish1053
-75406 Enum_NonMember_Danish1030
-75406 Enum_NonMember_English1033
 75406 OptionCaption_NonMember_Danish1030
-75406 Option_NonMember_Danish1030
 75408 BoolFilter_ForeignWords_Danish1030
 75408 BoolFilter_ForeignWords_Norwegian1044
 75408 BoolFilter_ForeignWords_Swedish1053
@@ -2747,7 +2739,6 @@
 76609 NoBuffer_OtherInsertModify_Get
 76609 NoBuffer_OtherInsertModify_RecRefFindFirst
 76618 LookupFirstKey_CodeAndOption_RowOrder
-76624 AreFieldsLoaded_UnfetchedAndCleared
 76624 FilterPageBuilder_GetView_BooleanFilter
 76624 FilterPageHandler_PointsRecordRefElsewhere
 76624 MakeDateFilter_PlaceholdersAndLanguage
@@ -5415,7 +5406,6 @@
 85601 ResponseFilledInCallee_ReadInCaller
 85601 SameRequestMessageSentTwice
 85601 SecretDefaultHeader_AfterSend
-85722 DecimalManyDigits_RoundTrip
 85722 DecimalRange_ReadFrom_Beyond
 85722 ReadFrom_FailedOnChildInsideParent
 85723 W5_BracketKeys_Escapes_Brackets_Missing
@@ -6516,7 +6506,6 @@
 91328 TwoNone_OpenFilter_SalesTypeWithoutSave
 91361 Y7_Callstack_Collected_Equality
 91361 Y7_Callstack_LastError_TwoTryCalls_Equality
-91401 Y8_Json_19Digits_Fraction
 91515 PageTriggerRows_CallsAfterTestPageEdit
 91539 MaxIterationRecord_RunTwiceSameInstance
 91726 Y15_SK_GoToRecordAfterRefreshWithoutFirst
@@ -7523,19 +7512,12 @@
 97910 ECR_FieldRefValue_2067
 97910 ECR_FieldRefs_1033
 97910 ECR_FieldRefs_2067
-97910 ECR_FilterWordsEnuOnly_1033
-97910 ECR_FilterWordsEnuOnly_2067
-97910 ECR_FilterWordsMixed_1033
-97910 ECR_FilterWordsMixed_2067
-97910 ECR_FilterWordsStatus_1033
-97910 ECR_FilterWordsStatus_2067
 97910 ECR_KeyValues_1033
 97910 ECR_KeyValues_2067
 97910 ECR_ListFilter_1033
 97910 ECR_ListFilter_2067
 97910 ECR_ListValues_1033
 97910 ECR_ListValues_2067
-97910 ECR_Relations_1033
 97910 ECR_Relations_2067
 97910 ECR_TestFields_1033
 97910 ECR_TestFields_2067
