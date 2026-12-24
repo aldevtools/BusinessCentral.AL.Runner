@@ -236,6 +236,7 @@ impl Session {
         // The copy holds what the source's buffer held, if that is known.
         d.load.buffer = load.buffer;
         d.load.partial = load.partial;
+        d.load.write_mark = load.write_mark;
         Ok(())
     }
 
