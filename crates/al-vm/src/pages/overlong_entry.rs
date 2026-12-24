@@ -122,16 +122,7 @@ impl Session {
             _ => return None,
         };
         let len = Value::text_len(&t);
-        (len > max).then(|| {
-            // Every Code entry but an already upper-cased, trimmed one of a global record is this rule's own.
-            if matches!(ty, RtType::Code(_))
-                && !(self.global_record_code(st, idx, ty)
-                    && matches!(parsed, Value::Text(raw) | Value::Code(raw) if **raw == *t))
-            {
-                assume(Assumption::OverlongEntryHeldForSave);
-            }
-            (length_message(&t, max), t)
-        })
+        (len > max).then(|| (length_message(&t, max), t))
     }
 
     /// A control bound to a field of a global record, on a page with no source table.
@@ -646,8 +637,17 @@ impl Session {
         }
         let (message, text) = self.overlong_entry(st, idx, ty, parsed, refusals.measured)?;
         if validated || flow_filter || !refusals.measured || (from_text && self.is_request_page(st)) {
+            // Main raised a Code entry's length at SetValue for an upper-cased one of a global record only.
+            if matches!(ty, RtType::Code(_))
+                && !(self.global_record_code(st, idx, ty)
+                    && matches!(parsed, Value::Text(raw) | Value::Code(raw) if **raw == *text))
+            {
+                assume(Assumption::OverlongEntryHeldForSave);
+            }
             return Some(Err((refusals.bound)(message)));
         }
+        // The hold of an argument that is no Text or Code, outside the key, is pinned and carries no assumption
+        // (corpus:"LT Y80 ST Tests"/Y80_ST_Card_CdCtl_Others).
         let key = self.key_field_control(st, idx);
         if from_text || key {
             assume(Assumption::OverlongEntryHeldForSave);
