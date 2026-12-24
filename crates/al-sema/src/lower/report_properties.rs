@@ -17,17 +17,30 @@ pub(super) fn apply(
 ) -> Vec<Assumption> {
     let (oi, obj, l) = report;
     let extensions: Vec<usize> = ws.extensions_of(oi).iter().copied().filter(|&e| usable(e)).collect();
-    // The layout properties of the extensions, one entry per extension that has any (also one that changes nothing else).
-    let with_properties: Vec<(usize, Vec<&'static str>)> = extensions
+    // Every extension of the report, also one without a layout property or one that changes nothing else.
+    let facts: Vec<(usize, al_ir::report_layouts::LayoutExtension)> = extensions
         .iter()
-        .map(|&e| (e, crate::reports::extension_layout_properties(&ws.object_ast(e))))
-        .filter(|(_, k)| !k.is_empty())
+        .map(|&e| {
+            let ext = ws.object_ast(e);
+            let facts = al_ir::report_layouts::LayoutExtension {
+                same_app: ws.objects[e].app == ws.objects[oi].app,
+                rendering: ext.sections().any(|s| s.name().eq_ignore_ascii_case("rendering")),
+                files: al_ir::report_layouts::layout_property_files(|n| crate::reports::object_property(&ext, n)),
+            };
+            (e, facts)
+        })
         .collect();
-    // Every cell has a trigger in each extension with a layout property. One without (main ignores its properties) keeps
-    // main's answer: a test that passes on main with it is not flagged.
-    let all_change_a_run = with_properties.iter().all(|(e, _)| changing.contains(e));
-    let kinds: Vec<Vec<&'static str>> = with_properties.into_iter().map(|(_, k)| k).collect();
-    let served = all_change_a_run && crate::reports::ext_layouts_served(l, &kinds);
+    // Every run cell has a trigger in each extension. One without (main ignores its properties) keeps main's answer: a
+    // test that passes on main with it is not flagged.
+    let all_change_a_run = facts.iter().all(|(e, _)| changing.contains(e));
+    let facts: Vec<_> = facts.into_iter().map(|(_, f)| f).collect();
+    let kinds: Vec<Vec<&'static str>> = facts
+        .iter()
+        .map(|f| f.files.iter().map(|(k, _)| *k).collect())
+        .collect();
+    let served = all_change_a_run
+        && al_ir::report_layouts::extension_layouts_measured(|n| crate::reports::object_property(obj, n), &facts)
+        && crate::reports::ext_layouts_served(l, &kinds);
     let mut assumes = Vec::new();
     if served {
         assumes.push(Assumption::ReportExtensionLayoutProperties);
@@ -38,12 +51,8 @@ pub(super) fn apply(
             l.default_layout_kind = "rdlc".to_string();
         }
     }
-    // `EnableExternalImages` on the report or on one of its extensions: served as inert, no corpus pin for every shape.
-    let has_images_property = |o: &ast::Object| {
-        o.properties()
-            .any(|p| p.name().eq_ignore_ascii_case("EnableExternalImages"))
-    };
-    if has_images_property(obj) || extensions.iter().any(|&e| has_images_property(&ws.object_ast(e))) {
+    // `EnableExternalImages` (a report property only: the compiler refuses it on a reportextension, AL0124): served as inert.
+    if crate::reports::object_property(obj, "EnableExternalImages").is_some() {
         assumes.push(Assumption::ReportEnableExternalImagesInert);
     }
     add_extension_layouts(ws, l, changing, ext_layouts, served);

@@ -28,25 +28,29 @@ fn lprop<'a>(l: &'a al_ir::LayoutDecl, name: &str) -> Option<&'a str> {
 
 const FORMATS: &[&str] = &["RDLC", "Word", "Excel", "Custom"];
 
-/// Whether report `o` has the state of every cell of cell "LT RLP Layout List Tests": `UseRequestPage = false`, no
-/// `ProcessingOnly` and no `DefaultLayout`.
-fn measured_layout_list_base(o: &Object) -> bool {
-    prop(o, "UseRequestPage").is_some_and(|v| v.eq_ignore_ascii_case("false"))
-        && prop(o, "ProcessingOnly").is_none()
-        && prop(o, "DefaultLayout").is_none()
-}
-
-/// Whether a reportextension of the app of report `base` (id `id`) has a layout property, so that it gives a row of the
-/// report ([`layout_list_rows`]).
-fn extension_rows_of(c: &Catalog, base: &Object, id: u32) -> bool {
-    c.full.iter().any(|e| {
-        e.kind == al_ir::ObjKind::ReportExtension
-            && e.extends_id == Some(id)
-            && e.app == base.app
-            && ["RDLCLayout", "WordLayout", "ExcelLayout"]
-                .iter()
-                .any(|n| prop(e, n).and_then(string_lit).is_some())
-    })
+/// Whether the layout properties of the reportextensions of report `id` are rows of Report Layout List: the facts the run of
+/// such a report reads too (`al_ir::report_layouts::extension_layouts_measured`). Reads only the report and its extensions.
+fn extension_rows_measured(c: &Catalog, id: u32) -> bool {
+    let Some(base) = c
+        .objects
+        .iter()
+        .position(|b| b.kind == al_ir::ObjKind::Report && b.id == Some(id))
+    else {
+        return false;
+    };
+    let property = |o: usize, name: &str| prop(&c.full[o], name).map(|v| v.to_string());
+    let extensions: Vec<_> = c
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == al_ir::ObjKind::ReportExtension && e.extends_id == Some(id))
+        .map(|(i, e)| al_ir::report_layouts::LayoutExtension {
+            same_app: e.app == c.objects[base].app,
+            rendering: !c.full[i].layouts.is_empty(),
+            files: al_ir::report_layouts::layout_property_files(|n| property(i, n)),
+        })
+        .collect();
+    al_ir::report_layouts::extension_layouts_measured(|n| property(base, n), &extensions)
 }
 
 /// Report Layout List: "Report ID" (1), Name (2), "Layout Format" (7), IsObsolete (16),
@@ -85,28 +89,14 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         // corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed). Every such row, of a base report too, has the Name as
         // Caption, `multi=0` (the enum's Default) and the app that declares it as Application ID
         // (cell "LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
-        // Measured only for a base report with `UseRequestPage = false`, no `ProcessingOnly` and no `DefaultLayout` (every cell is
-        // one), and an extension of the app of its base report (all cells are one app). An extension of another shape gives no
-        // row, and a base report of another shape keeps main's row (its other columns not known), as on main. The columns of a
-        // base report's row are served only next to such a row of an extension (`extension_rows_of`): alone they keep main's
-        // row, so a test that passes on main without reading them is not flagged. The served rows and columns rest on assumption
-        // report-layout-list-property-rows (no open probe pull request yet).
+        // Served only where `extension_rows_measured`. Elsewhere an extension gives no row and a base report keeps main's row
+        // (its other columns not known). The columns of a base report's row are served only next to an extension's row: alone
+        // they keep main's row, so a test that passes on main without reading them is not flagged. The served rows and columns
+        // rest on assumption report-layout-list-property-rows.
         let extension = o.kind == al_ir::ObjKind::ReportExtension;
-        let base_report = if extension {
-            c.objects
-                .iter()
-                .position(|b| b.kind == al_ir::ObjKind::Report && b.id == Some(id) && b.app == o.app)
-                .map(|i| &c.full[i])
-        } else {
-            Some(o)
-        };
-        let measured = base_report.is_some_and(measured_layout_list_base);
-        let served = measured && (extension || extension_rows_of(&c, o, id));
+        let served = extension_rows_measured(&c, id);
         for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
-            let Some(file) = prop(o, property)
-                .and_then(string_lit)
-                .filter(|_| measured || !extension)
-            else {
+            let Some(file) = prop(o, property).and_then(string_lit).filter(|_| served || !extension) else {
                 continue;
             };
             let name: al_builtins::text::Txt = file.chars().take(250).collect::<String>().into();
