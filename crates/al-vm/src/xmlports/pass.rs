@@ -705,6 +705,14 @@ pub(super) enum RowsRead {
     Read,
 }
 
+impl RowsRead {
+    /// An element that ran to its last record ends with a table separator, also without a record; one that a Break or a Quit ended
+    /// does not (assumption `xmlport-text-table-without-record`).
+    pub(super) fn ends_with_separator(self) -> bool {
+        matches!(self, RowsRead::NoRecord | RowsRead::Read)
+    }
+}
+
 /// Runs `body` on each row of a text-format export's table element `node`.
 ///
 /// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after

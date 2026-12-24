@@ -327,6 +327,11 @@ impl Session {
         for table in &tables {
             let end = self.xp_text_rows(inst, schema, table, None, &mut seps, &mut out)?;
             ends.push(end);
+            let record_separator = assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?;
+            // Nothing follows the only table element, so its TableSeparator is not read either.
+            if tables.len() > 1 && end.0.ends_with_separator() {
+                out.end_table(&record_separator, &table_separator(inst, xp)?);
+            }
             // A Quit ends the export with what was written so far; the request stays set for `xp_run`. A Break in OnPreXmlItem of
             // the first element leaves out the element after it.
             if matches!(end.0, RowsRead::Quit | RowsRead::NotStarted) {
@@ -341,7 +346,7 @@ impl Session {
             // separators of two texts.
             let no_header = ends.iter().all(|e| e.0 == RowsRead::NoRecord)
                 && linked_pair(schema, &[tables[0].node, tables[1].node])
-                && out.text() == assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
+                && out.text() == table_separator(inst, xp)?;
             if !no_header && (first.0 == RowsRead::Broken || ends.iter().any(|(_, wrote)| !wrote)) {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
             }
@@ -493,10 +498,14 @@ impl Session {
                 None => RowSeparators::of_row(inst, schema.xp(), table.child.is_some(), first_seps)?,
             };
             let stopped = me.xp_text_columns_out(inst, schema, table, &seps, out)?;
-            if let Some(child) = table.child.as_ref().filter(|_| !stopped)
-                && me.xp_text_rows(inst, schema, child, Some(&seps), first_seps, out)?.0 == RowsRead::Quit
-            {
-                return Err(Signal::Exit(None));
+            if let Some(child) = table.child.as_ref().filter(|_| !stopped) {
+                let (read, _) = me.xp_text_rows(inst, schema, child, Some(&seps), first_seps, out)?;
+                if read == RowsRead::Quit {
+                    return Err(Signal::Exit(None));
+                }
+                if read.ends_with_separator() {
+                    out.end_table(&seps.record, seps.table.as_deref().unwrap_or_default());
+                }
             }
             out.end_record(&seps.field, &seps.record);
             Ok(())
@@ -512,14 +521,6 @@ impl Session {
         };
         if nested_end {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
-        }
-        // An element that ran to its last record ends with a table separator, also without a record; one that a Break or a Quit
-        // ended does not.
-        if matches!(read, RowsRead::NoRecord | RowsRead::Read) {
-            let xp = schema.xp();
-            let record = assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?;
-            let separator = assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
-            out.end_table(&record, &separator);
         }
         Ok((read, wrote))
     }
@@ -619,10 +620,7 @@ impl RowSeparators {
             },
             delimiter: assigned::separator(inst, 0, xp.field_delimiter.as_deref(), "\"")?,
             record: assigned::separator(inst, 2, xp.record_separator.as_deref(), "\r\n")?,
-            table: match nested {
-                true => Some(assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?),
-                false => None,
-            },
+            table: nested.then(|| table_separator(inst, xp)).transpose()?,
         };
         let first = first.get_or_insert_with(|| now.clone());
         if first.record != now.record || first.table != now.table {
@@ -634,6 +632,10 @@ impl RowSeparators {
         }
         Ok(now)
     }
+}
+
+fn table_separator(inst: &Inst, xp: &ir::XmlPort) -> Result<String, Signal> {
+    assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")
 }
 
 /// A field or record separator has to hold text; an empty one is not pinned.
