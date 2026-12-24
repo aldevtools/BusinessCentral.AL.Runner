@@ -907,7 +907,7 @@ impl Session {
 
     /// The parts of page `st` whose typed row a save may take, in control order: the shown ones, and a part a `Visible`
     /// expression hid as the page opened once it holds one. BC's test client edits that part like a shown one, also one
-    /// that never turns visible (corpus:"LT Part Hidden Save Tests").
+    /// that never turns visible (assumption hidden-part-typed-row-saved, corpus PR 2712).
     pub(super) fn parts_to_save(&self, st: &St) -> Vec<(usize, St)> {
         let s = st.borrow();
         let typed: Vec<_> = s.hidden_parts.iter().filter(|(_, c)| c.borrow().open && c.borrow().dirty).cloned().collect();

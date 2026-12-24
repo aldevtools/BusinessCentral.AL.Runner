@@ -891,6 +891,7 @@ codeunit 68090 "LT Part Hidden Save Tests"
         Card: TestPage "LT PHS Literal Host";
     begin
         Seed(0);
+        Commit();
         Card.OpenEdit();
         asserterror Card.Lines.NoteCtl.SetValue('typed');
         Card.Close();
