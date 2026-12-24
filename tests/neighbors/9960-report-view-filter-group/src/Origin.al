@@ -457,8 +457,8 @@ codeunit 70998 "NFG Origin Request Tests"
     end;
 
     // A cancelled request page keeps the instance of the report, and with it what its start changed.
-    // Main's answers: BC 28.5 raises "The object has been run" at the second call, after a cancelled page too (measured with this
-    // app; no corpus test pins it).
+    // Main's answers: BC 28.5 raises "The object has been run" at the second call, after a cancelled page too (corpus PR 2708,
+    // Report_SecondCallAfterCancelledRunRequestPage_ObjectHasBeenRun).
     local procedure AskCancelled(var Rep: Report "NFG Matrix Request"; Write: Text)
     begin
         Seed();

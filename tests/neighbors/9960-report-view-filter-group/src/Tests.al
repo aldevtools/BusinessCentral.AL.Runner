@@ -567,7 +567,7 @@ codeunit 70976 "NFG Tests"
         Rep.UseRequestPage(false);
         Rep.Run();
         // Main's answer, which the head keeps: BC raises "The object has been run. Use the function CLEAR(Report)." at Rep.Run()
-        // (corpus PR 2708, Report_RunAfterRunRequestPage_Outcome).
+        // (corpus PR 2708, Report_RunAfterRunRequestPage_ObjectHasBeenRun).
         Verify('request filters status Yes, amt No; pre 2={Status: Released} n=3 key=Id; ');
     end;
 
