@@ -1,0 +1,21 @@
+# Neighbors of assumption xrec-innermost-operation (corpus PR 2671, open).
+# key	entry
+XN Tests::Modify_Direct	ASSUMED ran-after-refused-step (corpus PR 2671)
+XN Tests::Modify_ThroughCodeunitRun	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Modify_ThroughInterface	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Modify_ThroughSingleInstanceCodeunit	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Modify_ThroughTestCodeunit	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Nested_Modify	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Tests::Nested_Validate	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Tests::Nested_ValidateByAnExtensionField	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Nested_ValidateByOtherVariable	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Tests::Rename_Direct	ASSUMED ran-after-refused-step,xrec-innermost-operation (corpus PR 2671)
+XN Tests::Validate_ByValueCopyIsAnotherVariable	PINNED corpus:"LT XHB Frames Tests"/Get_CodeunitValue
+XN Tests::Validate_FromFieldRef	ASSUMED ran-after-refused-step (corpus PR 2671)
+XN Tests::Validate_FromTestPage	ASSUMED ran-after-refused-step (corpus PR 2671)
+XN Tests::Validate_InsertOfAnotherRecord	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Tests::Validate_ProcedureAssignsXRec	PINNED corpus:"XTC XRec Through Cu Tests"/Way3_ProcAssignsXRec_TriggerReadsAfter
+XN Tests::Validate_ThroughCodeunitRun	PINNED corpus:"LT XHB Frames Tests"/Get_CodeunitRun
+XN Tests::Validate_ThroughInterface	PINNED corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterGet
+XN Tests::Validate_ThroughSingleInstanceCodeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Tests::Validate_ThroughTestCodeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
