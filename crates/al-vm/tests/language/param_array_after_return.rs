@@ -40,12 +40,7 @@ fn refused(routine: &str) -> String {
 
 #[test]
 fn an_element_of_a_returned_by_value_parameter_is_refused() {
-    for routine in [
-        "Direct",
-        "Forwarded",
-        "Box",
-        "Variant",
-    ] {
+    for routine in ["Direct", "Forwarded", "Box", "Variant"] {
         let why = refused(routine);
         assert!(
             why.contains("real BC raises an unexpected CLR exception no AL code catches"),

@@ -1662,10 +1662,7 @@ impl Session {
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),
             cleared_json_elements: Default::default(),
-            cx: al_data::AccessContext {
-                company: company.into(),
-                user: user.into(),
-            },
+            cx: al_data::AccessContext::new(company, user),
             baseline_rows: Default::default(),
             baseline_origin: None,
             seed_refusal: None,
@@ -2823,10 +2820,7 @@ impl Session {
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };
-        let value = Self::returned_record(&r.ret, value);
-        // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
-        crate::dotnet::unstamp_out_stream(&value);
-        let value = Self::returned_array(value, &frame.locals, r);
+        let value = Self::returned_value(value, &frame.locals, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
     }

@@ -75,10 +75,17 @@ impl Session {
         v
     }
 
+    pub(crate) fn returned_value(value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
+        let value = Self::returned_record(&r.ret, value);
+        // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
+        crate::dotnet::unstamp_out_stream(&value);
+        Self::returned_array(value, locals, r)
+    }
+
     /// A record a procedure returns does not answer UpdLock after a `FindSet(true)`
     /// (corpus-pr2621:"LT FSU Read Isolation Tests"). Only a record with that note is copied; every other one is handed
     /// back as before.
-    pub(crate) fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
+    fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
         match value {
             Value::Record(rc)
                 if matches!(ret, Some(RtType::Record(..))) && rc.borrow().read_isolation.found_for_update() =>
