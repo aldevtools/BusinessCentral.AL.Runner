@@ -16,6 +16,7 @@
 use crate::Session;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::format::FormatCtx as _;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -137,18 +138,6 @@ impl Session {
                 return Ok(format!("{y:04}-{m:02}-{dd:02}T{h:02}:{mi:02}:{sec:02}{frac}Z"));
             }
         }
-        // A date filter writes a two-digit year for 2031 to 2038 too, where Format(Date) writes four digits
-        // (corpus:"LT DTF Tests"/GetRange_DateTextForms_English `filter 02/01/31`,
-        // GetRange_FourDigits_OtherWorkDate `filter 02/01/38`). The years 2039 to 2049 are not pinned.
-        if let Value::Date(d, false) = v {
-            let (y, m, day) = al_builtins::format::civil_from_day(*d);
-            if (2031..=2038).contains(&y) {
-                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
-            }
-            if (2039..=2049).contains(&y) {
-                return unsupported("the text of a date filter value in the years 2039 to 2049 (not pinned)");
-            }
-        }
         if let Value::Text(s) | Value::Code(s) = v {
             // A blank text shows as two single quotes (corpus:"PW FilterGroup Or Probe": `A: ''`).
             if s.is_empty() {
@@ -234,7 +223,25 @@ impl Session {
                 self.global_language()
             ));
         }
-        let text = self.message_value(v)?;
+        // A date is written as Format writes it, with two digits for the years 1950 to 2049 (corpus:"LT DTF Tests"/
+        // GetRange_DateTextForms_English `filter 02/01/31`, corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
+        // `01/02/39`, DateFilter_TwoDigitYear_40To50 `01/02/45`, `01/02/49`, `01/02/50` for 1950,
+        // DateFilter_TwoDigitYear_Range `01/02/39..12/30/49`).
+        let later_day = match v {
+            Value::Date(d, false) => Some(al_builtins::format::civil_from_day(*d)),
+            _ => None,
+        }
+        .filter(|(y, ..)| (2031..=2049).contains(y));
+        let text = match (later_day, self.message_value(v)) {
+            // Format refuses in a report whose region is not pinned; the en-US text of 2031 to 2038 stays there.
+            (Some((y, m, day)), Err(_)) if y <= 2038 => return Ok(format!("{m:02}/{day:02}/{:02}", y % 100)),
+            // In a report with a format region the text follows the region.
+            (Some(_), Ok(text)) if self.region().is_some() => {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterDateTextFormatRegion);
+                text
+            }
+            (_, text) => text?,
+        };
         // A value that is only blank space is shown in single quotes (corpus
         // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
         // option member: `Status: <>' '`).
