@@ -11,3 +11,4 @@ NB RO Tests::HelperProcedure	PINNED corpus:"TxS Set After Call"/TxS16_Snapshot_I
 NB RO Tests::SetAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS09_UpdateWrite_SetBrowse_NoEffect
 NB RO Tests::SetNoLocksAfterUpdateInsert	PINNED corpus:"TxS Set After Call"/TxS06_UpdateWrite_SetUpdateNoLocks_NoEffect
 NB RO Tests::SetSameAfterBrowseRead	PINNED corpus:"TxS Set After Call"/TxS14_BrowseRead_SetBrowse_NoEffect
+NB RO Tests::SetSameAfterReportFindFirstOfRelated	PINNED corpus:"TxS Set After Call"/TxS15_ReportRead_SetReport_NoEffect
