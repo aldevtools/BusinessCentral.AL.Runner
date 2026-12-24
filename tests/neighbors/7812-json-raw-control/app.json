@@ -1,0 +1,16 @@
+{
+  "id": "5d1c7e90-3b64-4f1a-8c25-07812a5c0001",
+  "name": "Neighbors: raw control characters in JSON",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78620,
+      "to": 78629
+    }
+  ],
+  "dependencies": []
+}
