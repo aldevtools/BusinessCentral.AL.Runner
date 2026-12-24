@@ -186,7 +186,7 @@ impl Session {
 
     /// An error that leaves the run of a request page save: the error of a column's format expression leaves the handler as
     /// it is; every other one is [`Session::page_save_error`]'s. That refuses the error of a column's source: BC raises it
-    /// only after the handler has ended, and the runner runs the report at the save call (issue ISSUE).
+    /// only after the handler has ended, and the runner runs the report at the save call (issue 11594).
     pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema) -> Signal {
         let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat
             && e.code == "ReportSourceExpression";
