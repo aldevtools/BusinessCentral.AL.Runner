@@ -148,8 +148,9 @@ impl Session {
                 Err(Signal::Exit(None))
             }
             (flow, _) => unsupported(format!(
-                "CurrReport.{flow:?} in OnPreRendering with no report trigger of an outer report to act on (Business Central \
-                 ends in a CLR exception)"
+                "CurrReport.{} in OnPreRendering with no report trigger of an outer report to act on (Business Central \
+                 ends in a CLR exception)",
+                if flow == Flow::Break { "Break" } else { "Skip" }
             )),
         }
     }
