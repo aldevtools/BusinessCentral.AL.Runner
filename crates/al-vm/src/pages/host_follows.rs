@@ -28,6 +28,9 @@ impl Session {
         a: bool,
         b: bool,
     ) -> Result<(), Signal> {
+        // A part the move's read asked reads again as it opened before main's refresh of the parts asked
+        // (`moved_rec_part_after_host_read`).
+        self.reread_moved_rec_parts_pending(st, super::part_refill_at_open::Reread::EndOfMove)?;
         let r = self.refresh_parts_asked_by_host(st, waiting, a, b);
         st.borrow_mut().lookup_left.host_refreshed_parts();
         r
