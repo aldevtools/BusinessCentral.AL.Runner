@@ -71,5 +71,5 @@ R Refused Tests::ByValueParamRecordDirect	REFUSED an element of an array whose o
 R Refused Tests::ByValueParamRecordNamed	REFUSED an element of an array whose owning procedure returned
 R Refused Tests::ByValueParamRecordPublic	REFUSED an element of an array whose owning procedure returned
 R Refused Tests::ByValueParamVariant	REFUSED an element of an array whose owning procedure returned
-R Refused Tests::ByValueParamRecordCopyEcho	ASSUMED returned-array-element (corpus PR 2570 header: CopyArray of a dead Record array raises ArgumentNullException, and the test fails as on BC)
+R Refused Tests::ByValueParamRecordCopyEcho	ASSUMED returned-array-element,ran-after-refused-step (corpus PR 2570 header: CopyArray of a dead Record array raises ArgumentNullException, and the test fails as on BC)
 R Tests::ClearVariantArray	PINNED corpus:"LT VaT Is Scalars"/Is_Empty_Variant Clear of a Variant empties it, so each element of the cleared array is empty (al-runner issue 11508)
