@@ -4371,7 +4371,6 @@
 78662 Pick_Lookup_Ok
 78662 Pick_Lookup_Peekerr
 78662 Pick_Lookup_Peekok
-78728 ByValue_Group1Filter_OtherInstance
 78756 ReportPublisher_IncludeSender_Group0
 78756 ReportPublisher_IncludeSender_RichView
 78756 ReportPublisher_NoSender_Group0
