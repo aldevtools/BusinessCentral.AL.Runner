@@ -273,9 +273,15 @@ fn an_untouched_page_variable_global_is_no_change_until_a_call_or_a_second_holde
         for made in [true, false] {
             let changed = |routine| memo_left_in(routine, made, watched).0;
             let touch = changed("Touch");
-            assert!(!touch.contains(&8) && !touch.contains(&9), "made {made}, watched {watched}");
+            assert!(
+                !touch.contains(&8) && !touch.contains(&9),
+                "made {made}, watched {watched}"
+            );
             for routine in ["CallPageVar", "LookupPageVar", "ViewPageVar", "SharePageVar"] {
-                assert!(changed(routine).contains(&8), "{routine}: made {made}, watched {watched}");
+                assert!(
+                    changed(routine).contains(&8),
+                    "{routine}: made {made}, watched {watched}"
+                );
             }
         }
     }
