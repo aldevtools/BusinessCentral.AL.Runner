@@ -1152,6 +1152,7 @@ impl Session {
                 // A close in an earlier action that failed must not leak into this one.
                 s.close_restored_row = false;
                 s.close_rereads_row = false;
+                s.close_restored_moved = false;
                 s.close_measured = None;
                 std::mem::replace(&mut s.action_shown_row, shown)
             };
@@ -1353,7 +1354,7 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
-            } else if !find_page && !self.close_raised_and_left_open(st) {
+            } else if !find_page && !Self::close_raised_and_left_open(st) {
                 self.refuse_first_row_left_view_after_action(st)?;
                 // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
                 // the rows of its window as it opens plus one (corpus:"PC Reads Probe":

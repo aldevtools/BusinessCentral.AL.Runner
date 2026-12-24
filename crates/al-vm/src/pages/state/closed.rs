@@ -226,6 +226,7 @@ closed_check! {
     rec_moved_other: !*rec_moved_other,
     close_restored_row: !*close_restored_row,
     close_rereads_row: !*close_rereads_row,
+        close_restored_moved: !*close_restored_moved,
     close_measured: close_measured.is_none(),
     gone_closed_on_row: !*gone_closed_on_row,
     split_starts_low: !*split_starts_low,

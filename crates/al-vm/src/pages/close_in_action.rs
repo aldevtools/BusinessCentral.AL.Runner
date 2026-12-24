@@ -130,9 +130,11 @@ impl Session {
             // `Q(A.a x=A.a a=OK)`).
             self.set_xrec(st);
         }
+        let unread = moved && !self.read_back_shape(st);
         let mut s = st.borrow_mut();
         s.close_restored_row = true;
         s.close_rereads_row = true;
+        s.close_restored_moved = unread;
         Ok(())
     }
 
@@ -168,60 +170,41 @@ impl Session {
         Ok(())
     }
 
-    /// The shape the after-close and error cells measure inside the measured close: a List on a table that is not
-    /// temporary, opened by the test with OpenView (corpus-pr2643:"TPG CAM More Tests").
-    fn close_on_open_view_list(&self, st: &St) -> bool {
-        let (object, measured) = {
-            let s = st.borrow();
-            (s.object as usize, s.close_measured.is_some() && s.test_open_view())
-        };
-        measured
-            && matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::List))
-            && !self.page_rec(st).borrow().temporary
+    /// The routes the after-call and error cells open the page by: the test's own OpenView or OpenEdit (switched with the View
+    /// action too) and Page.RunModal; not a lookup, a Page.Run or a part (corpus-pr2679:"TPG CAM More Tests"/
+    /// Page_CloseInAction_EdErr_Walk_Modal_PageStaysOpen, EdErr_Walk_Switch_PageStaysOpen, WsErr_Walk_Edit_PageStaysOpen).
+    fn close_route_measured(st: &St) -> bool {
+        let s = st.borrow();
+        !s.lookup && s.host.is_none() && (s.modal || (s.opened_by_test && s.mode != PageMode::New))
     }
 
-    /// The error cells have no OnAfterGetCurrRecord and no OnClosePage
-    /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen). Any other page keeps the
-    /// refresh and the single query.
-    pub(super) fn close_error_measured(&self, st: &St) -> bool {
-        self.close_on_open_view_list(st)
-            && !self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onclosepage")
+    /// An error in OnQueryClosePage of a measured close on a measured route. Temporary source, row triggers and OnClosePage
+    /// make no difference (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_TmpErr_Walk_PageStaysOpen,
+    /// CurrErr_Walk_PageStaysOpen, CloseErr_Walk_PageStaysOpen).
+    pub(super) fn close_error_measured(st: &St) -> bool {
+        st.borrow().close_measured.is_some() && Self::close_route_measured(st)
     }
 
     /// An error in OnQueryClosePage kept the page of such a close open: the client reads the shown row and asks to close
     /// again, without the refresh an action gets (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen).
-    pub(super) fn close_raised_and_left_open(&self, st: &St) -> bool {
+    pub(super) fn close_raised_and_left_open(st: &St) -> bool {
         let raised = {
             let s = st.borrow();
             s.open && s.close.error()
         };
-        raised && self.close_error_measured(st)
+        raised && Self::close_error_measured(st)
     }
 
     /// The read that follows an action whose CurrPage.Close() put the shown row back. On the measured path it reads the row
     /// from the table, so it sees what the action stored (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_ModifyShown_ShownRowBack `E(A.a x=A.a f=);R(A.mod)`).
     pub(super) fn read_after_close_in_action(&mut self, st: &St) -> Result<(), Signal> {
         let rereads = std::mem::take(&mut st.borrow_mut().close_rereads_row);
-        let shown_key = st.borrow().close_measured.clone();
-        if rereads || shown_key.is_some() {
+        if rereads || st.borrow().close_measured.is_some() {
             let rec = self.page_rec(st);
-            let gone = self.stored_row(&rec)?.is_none();
-            // Only the shown row itself deleted is measured; a Rec the action gave another key is not.
-            let shown_row_gone = match &shown_key {
-                Some(key) if gone && self.close_on_open_view_list(st) => {
-                    Self::same_key(&self.table(&rec)?.primary_key(&rec.borrow().fields), key)
+            if self.stored_row(&rec)?.is_none() {
+                if Self::close_route_measured(st) && self.read_when_rec_is_gone(st, &rec)? {
+                    return Ok(());
                 }
-                _ => false,
-            };
-            // The row the action deleted after the close: the one that follows it, also on the read back path
-            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete_LaterRecKept, MoreBothCl_AfterDelete_LaterRecKept).
-            if shown_row_gone && self.nav_find(st, "=>")? {
-                assume(Assumption::CloseInActionRestoresRow);
-            } else if gone && rereads {
-                return unsupported(
-                    "a Rec that is not in the table, other than a deleted shown row with a following row, after CurrPage.Close() in an action (not pinned)",
-                );
             } else if rereads {
                 let mut key = self.row_key(&rec)?;
                 self.ret_used = true;
@@ -229,5 +212,33 @@ impl Session {
             }
         }
         self.populate_current(st)
+    }
+
+    /// Rec is in no row after the action: deleted, cleared or given another key after the close. A temporary source and a
+    /// cleared Rec read no row (`true`). Otherwise the client finds the row at Rec's key or after it, else before it, and
+    /// none when the table is empty (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_NewKey_LastRowRead,
+    /// MoreAgr_DeleteShown_Last_PreviousRowRead, MoreAgr_DeleteShown_Only_NoRowRead, TmpAfter_AfterDelete_NoRowRead,
+    /// MoreAgr_Cleared_NoRowRead; corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete_LaterRecKept).
+    /// A blank key with other fields set is not measured and keeps the plain read.
+    fn read_when_rec_is_gone(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().temporary {
+            return Ok(true);
+        }
+        let table = self.table(rec)?;
+        let fields = rec.borrow().fields.clone();
+        let mut blank_key = true;
+        for v in table.primary_key(&fields) {
+            blank_key &= crate::recmeta::is_blank(&v)?;
+        }
+        if blank_key {
+            let mut cleared = true;
+            for v in fields.iter() {
+                cleared &= crate::recmeta::is_blank(v).unwrap_or(true);
+            }
+            return Ok(cleared);
+        }
+        assume(Assumption::CloseInActionRestoresRow);
+        // With no row left there is nothing to read (MoreAgr_DeleteShown_Only_NoRowRead).
+        Ok(!self.nav_find(st, "=><")?)
     }
 }

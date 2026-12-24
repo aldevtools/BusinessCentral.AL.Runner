@@ -198,20 +198,32 @@ impl Session {
             .position(|m| *m == veto.action)
             .unwrap_or(0) as i32;
         match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
-            Err(Signal::Error(e)) if veto.error => {
-                al_builtins::native::refuse_unpinned_text(&e, "The message shown for an error of OnQueryClosePage")?;
-                self.ui_message(e.message)?;
-                // The Invoke leaves PageCloseRequest with no text as the last error
-                // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`).
+            // The Invoke leaves PageCloseRequest with no text as the last error, whatever the second query answers
+            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`). An error
+            // of it is shown and keeps the page open, as does `false`; `true` closes the page (corpus-pr2679:"TPG CAM More
+            // Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
+            answer if veto.error => {
+                match answer {
+                    Err(Signal::Error(e)) => {
+                        al_builtins::native::refuse_unpinned_text(
+                            &e,
+                            "The message shown for an error of OnQueryClosePage",
+                        )?;
+                        self.ui_message(e.message)?;
+                    }
+                    Ok(Some(false)) => {}
+                    Ok(_) => {
+                        self.finish_close(page, &veto.action, true, false)?;
+                        page.borrow_mut().closed_by = Some(ClosedBy::PageCode);
+                    }
+                    Err(e) => return Err(e),
+                }
                 self.hold_error(al_builtins::native::AlError {
                     message: String::new(),
                     code: "PageCloseRequest".into(),
                     ..Default::default()
                 })?;
                 Ok(())
-            }
-            Ok(_) if veto.error => {
-                unsupported("a second OnQueryClosePage that raises no error after the first one did (not pinned)")
             }
             Ok(Some(false)) => {
                 if veto.kind == TriggerKind::AfterGetCurrRecord {
@@ -232,14 +244,20 @@ impl Session {
     /// An error in OnQueryClosePage for a `CurrPage.Close()` in an action of a list: the page stays open and the client asks
     /// again when the Invoke returns, as after a refusal
     /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `M(query close)` twice).
-    fn note_close_error_in_action(&mut self, st: &St, action: &str) {
+    fn note_close_error_in_action(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let depth = self.pages.client_depth;
         let in_action = matches!(
             self.pages.trigger_kinds.last(),
             Some(t) if t.page == Rc::as_ptr(st) && t.kind == TriggerKind::Action
         );
-        if depth == 0 || !in_action || !self.close_error_measured(st) {
-            return;
+        if depth == 0 || !in_action || !Self::close_error_measured(st) {
+            // A moved Rec was refused before the restore was served; its error stays refused on the other routes.
+            if st.borrow().close_restored_moved {
+                return unsupported(
+                    "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
+                );
+            }
+            return Ok(());
         }
         assume(Assumption::CloseInActionRestoresRow);
         self.pages.code_close_vetoes.push(CodeCloseVeto {
@@ -249,6 +267,7 @@ impl Session {
             depth,
             error: true,
         });
+        Ok(())
     }
 
     /// After `CurrPage.Close()` on `st` with the close action `action`: a close the page's OnQueryClosePage refused is
@@ -264,7 +283,7 @@ impl Session {
             if !(s.open && s.close.vetoed() && !s.close.error()) {
                 if s.open && s.close.error() {
                     drop(s);
-                    self.note_close_error_in_action(st, action);
+                    self.note_close_error_in_action(st, action)?;
                 }
                 return Ok(());
             }

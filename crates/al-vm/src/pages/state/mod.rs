@@ -987,6 +987,9 @@ pub struct PageState {
     pub close_restored_row: bool,
     /// The read after the action gets the shown row from the table first (`pages/close_in_action.rs`).
     pub close_rereads_row: bool,
+    /// The restore took a moved Rec back without both row triggers: an error of that close is served only on a measured
+    /// route (`pages/code_close_veto.rs`).
+    pub close_restored_moved: bool,
     /// The running action's CurrPage.Close() is a measured one, on either path: the primary key of the shown row
     /// (`pages/close_in_action.rs`).
     pub close_measured: Option<Vec<Value>>,
