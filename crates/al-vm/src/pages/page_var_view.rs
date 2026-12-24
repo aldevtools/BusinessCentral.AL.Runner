@@ -185,9 +185,9 @@ impl Session {
     }
 
     /// `P.Editable` of a Page variable whose page is not open: `Editable(x)` presets what a run opens with
-    /// (`take_editable_preset`), `Editable()` reads it, else the page's own `Editable` property (corpus:"PW Page Editable
-    /// Probe"/ViewPage_EditableTrueBeforeRunModal, EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
-    /// reads No before it runs).
+    /// (`take_editable_preset`), `Editable()` reads it, else the page's own `Editable` property
+    /// (corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, EditablePage_CurrPageEditableInTriggers: a page
+    /// with `Editable = false` reads No before it runs).
     pub(super) fn page_var_editable(&mut self, st: &St, args: &[Value]) -> Result<Value, Signal> {
         if let Some(v) = args.first() {
             let on = al_builtins::ops::truthy(v)?;
