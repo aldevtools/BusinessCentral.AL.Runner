@@ -48,9 +48,10 @@
 //! - the OpenView rule: unlinked or linked by `const(..)` entries (PartFieldOpenViewNeighbours.al `Const`), without
 //!   Editable or Enabled on the part control and without a host group whose Editable is false; any part control unlinked on
 //!   a Card or a Document (PartEditableMatrix.al `CardNoSrcLP_View` and the other hosts without a source table opened with
-//!   OpenView) without such a group; an unlinked ListPart behind `Editable = true` on a ListPlus (PartUnderGroupNeighbours.al
-//!   `CtlP_OpenView`, corpus PR 2513); on a Card an unlinked ListPart behind `Enabled = true`, or one a page extension adds
-//!   (PartUnderGroupRowState.al `Ctl_OpenView`, corpus PR 2588); on all three hosts an unlinked or `const(..)`-linked
+//!   OpenView) without such a group; on a ListPlus the record fields, on a row, of an unlinked ListPart behind
+//!   `Editable = true` (PartUnderGroupNeighbours.al `CtlP_OpenView`, corpus PR 2513); on a Card the record fields of an
+//!   unlinked ListPart behind `Enabled = true`, or of one a page extension adds (PartUnderGroupRowState.al `Ctl_OpenView`,
+//!   corpus PR 2588); on all three hosts an unlinked or `const(..)`-linked
 //!   CardPart behind `Editable = true` or `Enabled = true` (PartFilterViewNoRow.al `*NS_*_OpenView`, corpus PR 2619);
 //! - the page `Editable = false` clause: as `sourceless_says_editable_false` names them (CardEdFalse_OpenView,
 //!   PartUnderGroupNeighbours.al `EdF*`).
