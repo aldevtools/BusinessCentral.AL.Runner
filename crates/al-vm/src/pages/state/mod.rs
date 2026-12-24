@@ -913,8 +913,8 @@ pub struct PageState {
     /// The host step that ran when the part's own `CurrPage.Update` left its view (`RefreshRequest::update_left_view`;
     /// `part_update_left_view.rs` `note_part_update_left_view`).
     pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
-    /// That Update was `Update(false)`.
-    pub left_view_update_false: bool,
+    /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
+    pub saving_update_asked: bool,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank

@@ -19,8 +19,8 @@ impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al, "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow):
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
-    /// asked from a host action with `false`, the test's filter one value on a stored Code field finding one row, or
-    /// cleared leaving two, no test write on the part and no call on it but First, Next, a value read and the filter's,
+    /// asked from a host action (never one that saves), the test's filter one value on a stored Code field, or
+    /// cleared, no test write on the part and no call on it but First, Next, a value read and the filter's,
     /// neither page with a page trigger, a control trigger but the host's actions, an extension, a subscriber, a property
     /// but `SourceTableTemporary` or a control property but `ApplicationArea` (an action's `Caption` too), and the part's
     /// table with no trigger, extension or subscriber. Not
@@ -58,15 +58,9 @@ impl Session {
                         && matches!(table.fields[f.field].ty, RtType::Code(_))
                 })
         };
-        if !filtered || !self.table_runs_no_trigger(table.object as usize) {
-            return Ok(false);
-        }
-        let value_filter = !rec.borrow().filters.is_empty();
-        let used = self.ret_used;
-        let rows = self.view_rows(&rec, 3);
-        self.ret_used = used;
-        // Every measured value filter finds exactly one row; the cleared one leaves two.
-        Ok(rows?.len() == if value_filter { 1 } else { 2 })
+        // Any number of rows, in the part and passing the filter: every count the probes measured (0, 1, 2 and 5 matches, a
+        // cleared filter over 0, 1, 2 and 5 rows) gives the same rule (corpus PR 2656, NoSrcHostPartFilterRows.al).
+        Ok(filtered && self.table_runs_no_trigger(table.object as usize))
     }
 
     /// The two pages of the measured shape, and the part's Update that left its view: asked from a host action, with
@@ -100,7 +94,7 @@ impl Session {
             && !self.part_linked(st)
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
             && st.borrow().left_view_asked_by == HostStep::Action
-            && st.borrow().left_view_update_false
+            && !st.borrow().saving_update_asked
             && self.page_declares_within(host, &[], &[])
             && self.page_declares_within(st, &[], &["sourcetabletemporary"])
             && quiet(host)
@@ -108,21 +102,21 @@ impl Session {
     }
 }
 
-/// What the test did on part `st` before: no write, and no call but the probe's (`Look` and `TryStep` of "LT NSPF Test").
+/// What the test did on part `st` before: no write, and no call but First, Next, a read of a value, and the filter's.
 fn sourceless_host_test_measured(st: &St) -> bool {
     let s = st.borrow();
     !s.test_calls_overflow
-        && s.test_calls.iter().all(|call| match call {
-            TestCall::Read => true,
-            TestCall::Page(m) | TestCall::Other(m) => matches!(
-                m,
-                PageMethod::First
-                    | PageMethod::Next
-                    | PageMethod::Filter
-                    | PageMethod::SetFilter
-                    | PageMethod::SetCurrentKey
-                    | PageMethod::Ascending
-            ),
-            TestCall::Write(_) => false,
+        && s.test_calls.iter().all(|call| {
+            Session::call_reads_row(*call)
+                || matches!(*call, TestCall::Page(m) | TestCall::Other(m) if Session::filter_read(m)
+                || matches!(
+                    m,
+                    PageMethod::First
+                        | PageMethod::Next
+                        | PageMethod::Filter
+                        | PageMethod::SetFilter
+                        | PageMethod::SetCurrentKey
+                        | PageMethod::Ascending
+                ))
         })
 }

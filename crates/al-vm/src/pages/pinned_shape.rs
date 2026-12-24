@@ -421,7 +421,7 @@ impl Session {
     }
 
     /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
-    fn call_reads_row(call: TestCall) -> bool {
+    pub(super) fn call_reads_row(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),

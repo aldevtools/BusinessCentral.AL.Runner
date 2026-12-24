@@ -8,8 +8,28 @@ const ASSERT: &str = include_str!("../../../../tests/neighbors/11239-part-filter
 const OBJECTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Objects.al");
 const TESTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-panic/src/Tests.al");
 
-/// A filter on the part before any action, on an OpenView host: the `served` gate.
+/// A filter after a test write on the part (the `measured_reread` gate), and one before any action on an OpenView host
+/// (the `served` gate).
 const FILTER_AT_OPEN: &str = r#"
+codeunit 79791 "NB SL Filter After Write"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
 codeunit 79790 "NB SL Filter At Open"
 {
     Subtype = Test;
@@ -44,6 +64,6 @@ fn a_filter_at_open_is_refused() {
 }
 
 #[test]
-fn a_filter_after_an_action_on_two_matching_rows_is_refused() {
-    assert_refused("NB SL Two Match");
+fn a_filter_after_a_test_write_on_the_part_is_refused() {
+    assert_refused("NB SL Filter After Write");
 }

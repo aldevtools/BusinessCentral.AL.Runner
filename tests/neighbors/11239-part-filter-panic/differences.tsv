@@ -1,2 +1,4 @@
 # key	entry
 NB SL Edit Card::Run	ASSUMED sourceless-host-part-filter (corpus PR 2587)
+NB SL Two Match::Run	ASSUMED sourceless-host-part-filter (corpus PR 2656)
+NB SL No Match::Run	ASSUMED sourceless-host-part-filter (corpus PR 2656)
