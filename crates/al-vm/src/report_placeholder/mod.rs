@@ -83,6 +83,7 @@ impl Session {
                 }
                 let layout_kind = match renders {
                     Renders::StoredRdlc => "rdlc",
+                    Renders::RowBuiltin => plan.row_kind().expect("a row layout renders"),
                     Renders::Default | Renders::Selected => schema.report().default_layout_kind.as_str(),
                 };
                 // Every placeholder carries the mark, so a read of its content is refused (amendment 2026-11-11; the PDF too,

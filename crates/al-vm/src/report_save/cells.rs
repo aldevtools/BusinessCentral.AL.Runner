@@ -105,6 +105,7 @@ fn cells() -> Vec<Cell> {
     unsupported_rows(&mut t);
     placeholder_rows(&mut t);
     temp_rows(&mut t);
+    excel_row_rows(&mut t);
     rgba_rows(&mut t);
     no_row_rows(&mut t);
     super::cells_decl::decl_rows(&mut t);
@@ -532,6 +533,38 @@ fn temp_rows(t: &mut Vec<Cell>) {
             Answer::Placeholder(Renders::Selected),
             Events::NotRaised(TEMP_EVENTS),
             Evidence::Awaiting(Assumption::ReportLayoutTempSelection, TEMP),
+        ));
+    }
+}
+
+/// Pdf and Word of a report whose default layout is Excel, under one row of a Word or RDLC layout: the row's layout renders
+/// (BC 28.5, standalone app; assumption `report-excel-default-row-layout`).
+fn excel_row_rows(t: &mut Vec<Cell>) {
+    for (format, call) in [Format::Pdf, Format::Word]
+        .into_iter()
+        .flat_map(|f| [(f, Call::StaticPlain), (f, Call::Other)])
+    {
+        let key = Key {
+            format: Is(format),
+            call: Is(call),
+            target: Is(Target::Stream),
+            answer: Is(AnswerForm::Used),
+            kind: Is(Kind::Excel),
+            declares: Is(Declares::Other),
+            extensions: Is(Extensions::None),
+            processing_only: Is(false),
+            custom: Is(false),
+            file: Is(LayoutFile::Present),
+            selection: Is(Selection::RowOnExcel),
+            rows: Is(Rows::Some),
+            ..Key::ANY
+        };
+        t.push(cell(
+            key,
+            Answer::Placeholder(Renders::RowBuiltin),
+            Events::NotRaised(&[]),
+            // The nearest pinned cells: a company row whose layout renders.
+            Evidence::Awaiting(Assumption::ReportExcelDefaultRowLayout, STORED_RDLC),
         ));
     }
 }

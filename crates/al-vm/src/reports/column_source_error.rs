@@ -174,6 +174,9 @@ impl Session {
             if facts.stored == Stored::RdlcBuiltin {
                 return false;
             }
+            if facts.selection == Selection::RowOnExcel {
+                return plan.row_kind() == Some("word");
+            }
             if facts.selection == Selection::OtherKind {
                 return default_kind == "rdlc";
             }
@@ -183,29 +186,11 @@ impl Session {
 
     /// An error that leaves the run of a request page save: a column's source or format expression error that the cells measure
     /// (the layouts of the request page cells) leaves the handler as it is; every other one is [`Session::page_save_error`]'s.
-    pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema, format: &str) -> Signal {
+    pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema) -> Signal {
         let wrapped =
             std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped && e.code == "ReportSourceExpression";
-        let report = schema.report();
-        // `DefaultLayout = RDLC` with its file is `(Rdlc, ["rdlc"])` here; `Base::RdlcFile` (no DefaultLayout) has no request
-        // page error cell.
-        let default_rdlc = report.layout == ir::ReportLayout::Rdlc
-            && report.layout_properties == ["rdlc"]
-            && report.rendering_layouts.is_empty()
-            && !report.layout_file_missing;
-        let base = self.column_base(schema);
-        let layout_measured = match format {
-            "Xml" => default_rdlc || matches!(base, Some(Base::NoLayout | Base::Word)),
-            "Pdf" => default_rdlc || base == Some(Base::Word),
-            "Excel" => default_rdlc,
-            _ => false,
-        };
-        let measured = layout_measured
-            && !report.processing_only
-            && !self.company_build
-            && !self.output_is_ignored(schema)
-            && self.column_ext(schema) == Some(Ext::None);
-        if !(wrapped && measured) {
+        // Without an extension every layout set is measured (`Session::column_session`).
+        if !(wrapped && self.column_session(schema)) {
             return self.page_save_error(e);
         }
         assume(Assumption::ReportColumnSourceError);
@@ -339,7 +324,10 @@ impl Session {
             return ColumnSave::Other(e);
         }
         let served = match kind {
-            ColumnError::Wrapped => self.column_cell_served(schema, call),
+            ColumnError::Wrapped => match self.column_cell_served(schema, call) {
+                Ok(served) => served,
+                Err(signal) => return ColumnSave::Answer(Err(signal)),
+            },
             _ => self.operator_cell_served(schema, call),
         };
         if !served {
@@ -359,9 +347,44 @@ impl Session {
         ColumnSave::Answer(self.hold_error(*e).map(|()| Value::Boolean(false)))
     }
 
+    /// The session facts of a report without an extension, for which the cells measure the column error in every layout set and
+    /// selection, on every route (BC 28.5, standalone app, 2738 cells).
+    fn column_session(&self, schema: &Schema) -> bool {
+        !schema.report().processing_only
+            && !self.company_build
+            && !self.output_is_ignored(schema)
+            && self.column_ext(schema) == Some(Ext::None)
+    }
+
+    /// The exception to [`Session::column_session`]: a save of a report whose default layout is Custom, as another format than
+    /// Xml, is rendered by the layout a row selects, and where that layout cannot render the format BC raises the format's
+    /// error before the dataset (MC_CW Excel, MC_CR and MC_TR Html, MC_TE Pdf, Word and Html).
+    fn custom_save_reaches_dataset(&mut self, schema: &Schema, format: &str) -> Result<bool, Signal> {
+        let facts = self.selection_fact(schema, None)?;
+        if matches!(facts.selection, Selection::None | Selection::DesignTimeHeld) {
+            return Ok(true);
+        }
+        Ok(facts.row_kind.is_some_and(|kind| {
+            !matches!(
+                (&*kind, format),
+                ("word", "Excel") | ("excel", "Pdf" | "Word" | "Html") | ("rdlc", "Html")
+            )
+        }))
+    }
+
     /// Whether the cells measure a wrapped column error for this SaveAs (the table in the file header): the session facts the
     /// cells share, the format, and the report's layout and extension.
-    fn column_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
+    fn column_cell_served(&mut self, schema: &Schema, call: &FailedSave) -> Result<bool, Signal> {
+        if !matches!(call.output, SaveOutput::Discard) && self.column_session(schema) {
+            if schema.report().default_layout_kind == "custom" && call.format != "Xml" {
+                return self.custom_save_reaches_dataset(schema, call.format);
+            }
+            return Ok(true);
+        }
+        Ok(self.extended_column_cell_served(schema, call))
+    }
+
+    fn extended_column_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
         let report = schema.report();
         let (Some(base), Some(ext)) = (self.column_base(schema), self.column_ext(schema)) else {
             return false;
@@ -369,7 +392,8 @@ impl Session {
         if report.processing_only || !self.plain_session(schema, call) {
             return false;
         }
-        matches!(
+        ext != Ext::None
+            && matches!(
             (call.format, base, ext),
             ("Xml", Base::NoLayout | Base::RdlcFile, _)
                 | ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns)

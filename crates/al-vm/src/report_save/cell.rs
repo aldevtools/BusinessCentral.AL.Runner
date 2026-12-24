@@ -86,6 +86,8 @@ pub(crate) enum Renders {
     StoredRdlc,
     /// The user-defined Word layout a temporary selection named.
     Selected,
+    /// The Word or RDLC layout the company's or tenant's row selects.
+    RowBuiltin,
 }
 
 /// The errors a row may answer with (`errors`).

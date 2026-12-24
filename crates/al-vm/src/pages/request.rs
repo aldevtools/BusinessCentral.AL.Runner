@@ -700,7 +700,7 @@ impl Session {
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema, format)),
+            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema)),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))

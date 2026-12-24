@@ -57,7 +57,7 @@ use al_builtins::native::AlError;
 pub(crate) use cell::Renders;
 use cell::{Answer, Cell, Events};
 pub(crate) use fact_report::{ReportFacts, report_facts as report_facts_of};
-pub(crate) use facts::{AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
+pub(crate) use facts::{Declares, AnswerForm, Call, DataItems, Decl, Extensions, Facts, Kind, Selection, Stored, Target};
 
 /// A save that runs: its facts, to look up again after the run.
 #[derive(Clone, Debug)]
@@ -65,6 +65,8 @@ pub(crate) struct Plan {
     facts: Facts,
     /// The layout a temporary selection named.
     selected: Option<Arc<str>>,
+    /// `fact_selection::SelectionFacts::row_kind`.
+    row_kind: Option<Arc<str>>,
     /// The data items of a run that writes no dataset row, when they differ (`fact_report::ReportFacts::empty_tree`).
     empty_tree: Option<DataItems>,
     /// The `events` of the rows the run can end in, and the bindings when the
@@ -81,6 +83,11 @@ impl Plan {
 
     pub(crate) fn format(&self) -> Format {
         self.facts.format
+    }
+
+    /// The layout kind the one row of the report selects (`fact_selection::SelectionFacts::row_kind`).
+    pub(crate) fn row_kind(&self) -> Option<&str> {
+        self.row_kind.as_deref()
     }
 }
 
@@ -159,6 +166,22 @@ impl Session {
         // A save that reaches the layout selection raises SelectReportLayoutCode (`fact_selection`).
         let reaches = !r.processing_only && !custom && !self.company_build;
         let sel = self.selection_fact(schema, reaches.then_some(r.declares))?;
+        // A row naming a Word or RDLC layout on a report whose default layout is Excel: Pdf and Word render the row's layout.
+        let row_on_excel = matches!(format, Format::Pdf | Format::Word)
+            && target == Target::Stream
+            && matches!(call, Call::StaticPlain | Call::Other)
+            && answer == AnswerForm::Used
+            && r.kind == Kind::Excel
+            && r.extensions == Extensions::None
+            && r.declares == Declares::Other
+            && reaches
+            && sel.selection == Selection::OtherKind
+            && matches!(sel.row_kind.as_deref(), Some("word" | "rdlc"));
+        let (selection, stored) = if row_on_excel {
+            (Selection::RowOnExcel, Stored::None)
+        } else {
+            (sel.selection, sel.stored)
+        };
         let facts = Facts {
             format,
             target,
@@ -180,8 +203,8 @@ impl Session {
             custom,
             company_build: self.company_build,
             listed: self.output_is_ignored(schema),
-            selection: sel.selection,
-            stored: sel.stored,
+            selection,
+            stored,
             named: None,
             rows: None,
             dataset_rgba: None,
@@ -189,6 +212,7 @@ impl Session {
         Ok(Plan {
             facts,
             selected: sel.selected,
+            row_kind: sel.row_kind,
             empty_tree: r.empty_tree,
             events: Vec::new(),
             at: self.bound_at(),

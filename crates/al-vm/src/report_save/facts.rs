@@ -144,6 +144,8 @@ pub(crate) enum Selection {
     /// SelectReportLayoutCode named one user-defined Word layout of the report (ADR-040 amendment 2026-11-12, A7); BC then
     /// raises no SelectedBuiltinLayoutType, so no row of the company is read.
     TempWord,
+    /// The one row of the report selects a Word or RDLC layout, and the default layout is Excel (a Pdf or Word save).
+    RowOnExcel,
 }
 
 /// The stored Report Layout Selection row the probe measured (`fact_selection::stored`).
@@ -361,6 +363,7 @@ describe!(Selection {
     Selection::Unknown => "another Report Layout Selection or Tenant Report Layout Selection row",
     Selection::DesignTimeHeld => "a design-time selection",
     Selection::TempWord => "a temporary selection of a user-defined Word layout",
+    Selection::RowOnExcel => "a row of a Word or RDLC layout on a report whose default layout is Excel",
 });
 describe!(Stored {
     Stored::None => "none",
