@@ -45,6 +45,24 @@ table 50102 "NB Media Trigger"
     end;
 }
 
+table 50107 "NB Media Delete Subscribed"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+codeunit 50106 "NB Media Delete Subs"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB Media Delete Subscribed", 'OnAfterDeleteEvent', '', false, false)]
+    local procedure AfterDelete(var Rec: Record "NB Media Delete Subscribed")
+    begin
+    end;
+}
+
 codeunit 50103 "NB Media Subs"
 {
     [EventSubscriber(ObjectType::Table, Database::"NB Media Subscribed", 'OnBeforeInsertEvent', '', false, false)]
@@ -2516,6 +2534,86 @@ codeunit 50111 "NB Uncreated Refused"
     end;
 
     [Test]
+    procedure DeleteAllTrueBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.DeleteAll(true);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure DeleteAllTrueBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.DeleteAll(true);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure DeleteAllAfterKey_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.Id := 1;
+        R.DeleteAll();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure DeleteAllSubscribedBefore_New_Read()
+    var
+        R: Record "NB Media Delete Subscribed";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure SecurityFiltering_New_Read()
+    var
+        [SecurityFiltering(SecurityFilter::Ignored)]
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure NamedReturn_New_Read()
+    var
+        R: Record "NB Media Row";
+    begin
+        Clean();
+        R := MadeByImport();
+    end;
+
+    [Test]
     procedure ResetBefore_New_Read()
     var
         R: Record "NB Media Row";
@@ -2608,6 +2706,17 @@ codeunit 50111 "NB Uncreated Refused"
         R.Insert();
         G := R.Pic.ImportStream(InS, 'icon');
         B := R.Pic.HasValue();
+    end;
+
+    local procedure MadeByImport() Row: Record "NB Media Row"
+    var
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Row.Id := 1;
+        G := Row.Pic.ImportStream(InS, 'icon');
+        B := Row.Pic.HasValue();
     end;
 
     local procedure Made() Row: Record "NB Media Row"

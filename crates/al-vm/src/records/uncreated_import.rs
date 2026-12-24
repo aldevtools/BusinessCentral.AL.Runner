@@ -17,6 +17,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::hostvalues::SYSTEM_ID;
 use crate::state::WriteOfAl;
 use al_builtins::builtin_id::{BuiltinId, ids};
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::stream_cleared::{CallMoment, ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
 use al_builtins::value::DirtyBase;
 use al_ir as ir;
@@ -102,10 +103,10 @@ impl Session {
     }
 
     /// Whether `place` is a variable the routine of `f` declares, as the steps' records are. A parameter is not: it may be the
-    /// caller's global variable or array element, or a copy.
+    /// caller's global variable or array element, or a copy. A named return value is not: no step returns its record.
     fn declared_by_call(&self, place: &ir::Place, f: &Frame) -> bool {
-        matches!(place, ir::Place::Local(slot)
-            if *slot >= self.engine.program.objects[f.object].routines[f.routine].params)
+        let routine = &self.engine.program.objects[f.object].routines[f.routine];
+        matches!(place, ir::Place::Local(slot) if *slot >= routine.params && routine.ret_local != Some(*slot))
     }
 
     /// Which record of corpus:"LT UH Streams After Import"/Step `rec` is: `None` for any other state.
@@ -121,6 +122,7 @@ impl Session {
         let now = self.call_moment();
         let r = rec.borrow();
         if !crate::assigned_audit::default_variable(&r)
+            || r.security_filtering != 0
             || r.position.is_some()
             || r.unpinned_buffer.is_some()
             || r.uncreated_import.ended
@@ -128,7 +130,8 @@ impl Session {
             return Ok(None);
         }
         // The record methods the variable ran: `ops`, or `DeleteAll()` and then `ops`. The steps of a database record start with a
-        // DeleteAll on it (corpus:"LT UH Streams After Import"/Step), which writes no buffer; the temporary record ran none.
+        // DeleteAll on it (corpus:"LT UH Streams After Import"/Step), which writes no buffer
+        // ([`Session::uncreated_import_delete_all`]); the temporary record ran none.
         let ran = |ops: &[RecordOp]| {
             let m = &r.methods;
             let after_delete_all: Vec<_> = std::iter::once(RecordOp::DeleteAll)
@@ -176,12 +179,35 @@ impl Session {
             && import.store_changes == self.store_changes(rec)
     }
 
-    /// Whether an `Insert()` or `Modify()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
+    /// A DeleteAll starts on `rec`. The steps call `DeleteAll()` on the untouched variable of a table without subscribers
+    /// (corpus:"LT UH Streams After Import"/Step); after any other one an import into the variable starts no note.
+    pub(super) fn uncreated_import_delete_all(&mut self, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+        let t = self.table(rec)?;
+        let media = |f: &al_data::FieldDef| matches!(f.ty, RtType::Library(LibraryKind::Media | LibraryKind::MediaSet));
+        if rec.borrow().uncreated_import.ended || !t.fields.iter().any(media) {
+            return Ok(());
+        }
+        let initial = self.initial_fields(t.object as usize);
+        let untouched = rec
+            .borrow()
+            .fields
+            .iter()
+            .zip(initial.iter())
+            .all(|(v, i)| v.identical(i));
+        // An answer that is not known refuses later, at the use of the record after an import, not here.
+        if !args.is_empty() || !untouched || self.write_runs_code(&t, RecordOp::DeleteAll).unwrap_or(true) {
+            rec.borrow_mut().uncreated_import.end();
+        }
+        Ok(())
+    }
+
+    /// Whether an `Insert()`, `Modify()` or `DeleteAll()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
     /// global trigger. Any other method: true.
     fn write_runs_code(&mut self, t: &TableDef, method: RecordOp) -> Result<bool, Signal> {
         let (global, before, after) = match method {
             RecordOp::Insert => (GlobalOp::Insert, "onbeforeinsertevent", "onafterinsertevent"),
             RecordOp::Modify => (GlobalOp::Modify, "onbeforemodifyevent", "onaftermodifyevent"),
+            RecordOp::DeleteAll => (GlobalOp::Delete, "onbeforedeleteevent", "onafterdeleteevent"),
             _ => return Ok(true),
         };
         Ok(self.listened(t, before, None)? || self.listened(t, after, None)? || self.global_enabled(t, global)?)
