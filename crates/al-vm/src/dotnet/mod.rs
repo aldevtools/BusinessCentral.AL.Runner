@@ -152,6 +152,7 @@ impl Bridge {
     /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
     fn append(&mut self, bytes: &[u8]) {
         let unchanged = self.blob.borrow().content_edits == self.edits;
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
         al_builtins::stream::write_bytes(&self.blob, bytes);
         if unchanged {
             self.edits = self.blob.borrow().content_edits;
@@ -160,6 +161,7 @@ impl Bridge {
 
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
     fn replace(&mut self, bytes: &[u8]) {
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
         al_builtins::stream::replace_bytes(&self.blob, bytes);
         self.edits = self.blob.borrow().content_edits;
     }
@@ -1428,6 +1430,7 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Read")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
+                al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
                 let blob = match &*h.borrow() {
                     LibraryValue::OutStream(blob, ..) => blob.clone(),
                     other => {

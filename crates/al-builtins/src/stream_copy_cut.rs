@@ -5,12 +5,13 @@
 //!
 //! BC gives each OutStream of a Blob its own position; the runner keeps one per Blob ([`BlobBuf::write_pos`]). So the cut is made only
 //! where the two are the same: the copy goes through the Blob's newest OutStream, and no older one was used since that one was
-//! opened ([`Outs`]). Any other copy keeps the bytes it kept before.
+//! opened ([`Outs`]). A `CalcFields` in between ends it, as no probe measures that. Any other copy keeps the bytes it kept before.
 //!
 //! Entry point: [`cut`].
 
 use crate::assumptions::{Assumption, hit};
 use crate::stream::{BlobBuf, BlobRef, UNLOADED_WRITE};
+use crate::stream_live_view::View;
 use crate::value::{LibraryValue, Value};
 
 /// The OutStreams opened on a buffer. A copy of the buffer starts without any (`LiveView::clone`).
@@ -30,8 +31,15 @@ pub(crate) fn opened(buf: &mut BlobBuf) {
     };
 }
 
-/// AL uses the OutStream on `b` with stamp `stamp`.
-pub(crate) fn used(b: &BlobRef, stamp: Option<u32>) {
+/// `CalcFields` of the Blob, whether it loads the content or keeps it: no probe measures a whole copy through an OutStream opened
+/// before.
+pub fn calc_fields(b: &BlobRef) {
+    b.borrow_mut().live_view.outs = Outs::default();
+}
+
+/// AL or .NET uses an OutStream on `b`. `stamp` is its stamp, `None` for a stream that is not known to be the newest: a copy, or
+/// one that moved here from a replaced buffer, whose stamp counts the edits of that one ([`stamp_here`]).
+pub fn used(b: &BlobRef, stamp: Option<u32>) {
     let older = {
         let outs = &b.borrow().live_view.outs;
         outs.newest != stamp && !outs.older_used
@@ -41,40 +49,59 @@ pub(crate) fn used(b: &BlobRef, stamp: Option<u32>) {
     }
 }
 
-/// Whether `stream` is the newest OutStream of its Blob and no older one was used since it was opened.
-fn only_newest_used(stream: &Value) -> bool {
-    let Value::Library(_, h) = stream else {
-        return false;
-    };
-    match &*h.borrow() {
-        LibraryValue::OutStream(b, _, _, Some(stamp), _) => {
-            let outs = &b.borrow().live_view.outs;
-            outs.newest == Some(*stamp) && !outs.older_used
-        }
-        _ => false,
+/// [`used`] for a writer that takes the Blob out of the stream itself (reports, queries, XMLports, media, .NET).
+pub fn used_by_platform(stream: &LibraryValue) {
+    if let LibraryValue::OutStream(b, _, _, stamp, view) = stream {
+        used(b, stamp_here(*stamp, view));
     }
 }
 
-/// Whether the content of `buf` is in a state the probe measured: a Blob AL alone wrote, no `File`, no .NET stream on it and no mark
-/// but the one of a temporary row read without `CalcFields` (CopyOverContent_TempRowGet_*).
-fn measured_state(buf: &BlobBuf) -> bool {
+/// The stamp of a stream on the buffer it was opened on, `None` once it moved to another.
+pub(crate) fn stamp_here(stamp: Option<u32>, view: &View) -> Option<u32> {
+    stamp.filter(|_| !view.moved())
+}
+
+/// Whether the OutStream `stream` is the newest of its Blob and no older one was used since it was opened.
+fn only_newest_used(stream: &LibraryValue) -> bool {
+    let LibraryValue::OutStream(b, _, _, stamp, view) = stream else {
+        return false;
+    };
+    let outs = &b.borrow().live_view.outs;
+    outs.newest.is_some() && outs.newest == stamp_here(*stamp, view) && !outs.older_used
+}
+
+/// Whether the content of `buf`, which `stream` writes, is in a state the probe measured: a Blob AL alone wrote, no `File`, no
+/// .NET stream on it and no mark but the one of a temporary record's row read without `CalcFields` (CopyOverContent_TempRowGet_*).
+fn measured_state(buf: &BlobBuf, stream: &LibraryValue) -> bool {
     let mark_measured = match buf.render_pending.as_deref() {
         None => true,
-        Some(mark) => mark == UNLOADED_WRITE && buf.temp_row,
+        Some(mark) => mark == UNLOADED_WRITE && buf.temp_read && on_temporary_record(stream),
     };
     mark_measured && (buf.file, buf.dotnet_view, buf.dotnet_rewritten) == (false, 0, false)
+}
+
+/// Whether the OutStream was opened on a field of a temporary record.
+fn on_temporary_record(stream: &LibraryValue) -> bool {
+    let LibraryValue::OutStream(_, _, Some(open), ..) = stream else {
+        return false;
+    };
+    open.record.upgrade().is_some_and(|r| r.borrow().temporary)
 }
 
 /// A whole copy through `stream` just wrote into its Blob `out`, and `out.write_pos` stands after the copied bytes: what lies
 /// behind them goes. An InStream made before that stands beyond the new end reads freed memory in BC, so a read there refuses
 /// (`stream_live_view::refuse_read_past_end`).
 pub fn cut(out: &BlobRef, stream: &Value) {
+    let Value::Library(_, stream) = stream else {
+        return;
+    };
+    let stream = &*stream.borrow();
     if !only_newest_used(stream) {
         return;
     }
     let mut buf = out.borrow_mut();
     let end = buf.write_pos;
-    if end >= buf.bytes.len() || !measured_state(&buf) || !hit(Assumption::CopystreamCutsBlob) {
+    if end >= buf.bytes.len() || !measured_state(&buf, stream) || !hit(Assumption::CopystreamCutsBlob) {
         return;
     }
     buf.bytes.truncate(end);

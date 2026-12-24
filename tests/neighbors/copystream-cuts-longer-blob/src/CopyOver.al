@@ -21,6 +21,17 @@ table 50100 "NB CC Row"
     end;
 }
 
+query 50100 "NB CC Rows"
+{
+    elements
+    {
+        dataitem(Row; "NB CC Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+}
+
 codeunit 50101 "NB CC Publisher"
 {
     [IntegrationEvent(false, false)]
@@ -308,6 +319,126 @@ codeunit 50100 "NB CC Tests"
         if F.Len() <> 16 then
             Error('found %1', F.Len());
         F.Close();
+    end;
+
+    // Kept: the Blob got other content since the OutStream was opened.
+    [Test]
+    procedure Kept_OutStreamOfReplacedContent()
+    var
+        Target, Source, Other : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+    begin
+        Prepare(Target, Source, Out, Ins);
+        Fill(Other, 'ABCDEFGHIJKLMNOP');
+        Target.Data := Other.Data;
+        Target.Data.CreateOutStream(Newer);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZDEFGHIJKLMNOP');
+    end;
+
+    [Test]
+    procedure Kept_ReplacedContentOutStreamWroteBefore()
+    var
+        Target, Source, Other : Record "NB CC Row";
+        Out, Newer : OutStream;
+        Ins: InStream;
+    begin
+        Prepare(Target, Source, Out, Ins);
+        Fill(Other, 'ABCDEFGHIJKLMNOP');
+        Target.Data := Other.Data;
+        Target.Data.CreateOutStream(Newer);
+        Out.WriteText('12');
+        CopyStream(Newer, Ins);
+        Expect(Target, '12XYZFGHIJKLMNOP');
+    end;
+
+    [Test]
+    procedure Kept_CalcFieldsAfterOutStream_Stored()
+    var
+        Target, Source : Record "NB CC Row";
+        Out: OutStream;
+        Ins: InStream;
+    begin
+        Target.Id := 1;
+        Fill(Target, '0123456789abcdef');
+        Target.Insert();
+        Target.Get(1);
+        Target.CalcFields(Data);
+        Fill(Source, 'XYZ');
+        Source.Data.CreateInStream(Ins);
+        Target.Data.CreateOutStream(Out);
+        Target.CalcFields(Data);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZ3456789abcdef');
+    end;
+
+    [Test]
+    procedure Kept_CalcFieldsAfterOutStream_Temporary()
+    var
+        Target: Record "NB CC Row" temporary;
+        Source: Record "NB CC Row";
+        Out: OutStream;
+        Ins: InStream;
+    begin
+        Target.Id := 1;
+        Fill(Target, '0123456789abcdef');
+        Target.Insert();
+        Target.Modify();
+        Target.Get(1);
+        Target.CalcFields(Data);
+        Fill(Source, 'XYZ');
+        Source.Data.CreateInStream(Ins);
+        Target.Data.CreateOutStream(Out);
+        Target.CalcFields(Data);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZ3456789abcdef');
+    end;
+
+    // Kept: another writer than an AL stream method used an older OutStream.
+    [Test]
+    procedure Kept_QueryWroteThroughOlderOutStream()
+    var
+        Target, Source : Record "NB CC Row";
+        Rows: Query "NB CC Rows";
+        Out, Newer : OutStream;
+        Ins, Read : InStream;
+        Found: Text;
+    begin
+        Source.DeleteAll();
+        Source.Id := 7;
+        Source.Insert();
+        Prepare(Target, Source, Out, Ins);
+        Target.Data.CreateOutStream(Newer);
+        Rows.SaveAsCsv(Out);
+        CopyStream(Newer, Ins);
+        Newer.WriteText('!');
+        Target.Data.CreateInStream(Read);
+        Read.Read(Found);
+        if not Found.EndsWith('!bcdef') then
+            Error('found %1', Found);
+    end;
+
+    // Refused as on main: a normal record that got the unloaded Blob of a temporary one.
+    [Test]
+    procedure Kept_NormalRecordFromUnloadedTemporary()
+    var
+        Temp: Record "NB CC Row" temporary;
+        Target, Source : Record "NB CC Row";
+        Out: OutStream;
+        Ins: InStream;
+    begin
+        Temp.Id := 1;
+        Fill(Temp, '0123456789abcdef');
+        Temp.Insert();
+        Temp.Modify();
+        Temp.Get(1);
+        Target.Copy(Temp);
+        Fill(Source, 'XYZ');
+        Source.Data.CreateInStream(Ins);
+        Target.Data.CreateOutStream(Out);
+        CopyStream(Out, Ins);
+        Expect(Target, 'XYZ');
     end;
 
     // Refused: what a stream made before reads beyond the new end is freed memory in BC. Last, as every
