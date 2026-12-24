@@ -1,6 +1,7 @@
 // Neighbors of the pinned TestPage.GetField shapes of al-runner issue 10807 (pages/get_field_cells.rs). The _Measured tests have
 // the shape of a cell of corpus codeunits "LT GFI Tests" and "LT GFI Owner Tests"; every other test changes one fact a gate reads
-// and keeps main's answer. The numbers are the ids the compiler gives the controls (object id and control name).
+// and keeps main's answer. The tests stand in this order: shapes main answers, measured shapes, refused shapes, because a refused
+// step flags every test that runs after it. The numbers are the ids the compiler gives the controls (object id and control name).
 
 table 70400 "NB GF Row"
 {
@@ -274,6 +275,75 @@ page 70408 "NB GF Card"
     }
 }
 
+pageextension 70415 "NB GF Card Ext" extends "NB GF Card"
+{
+    layout
+    {
+        addlast(General)
+        {
+            field(CardExt; Rec.Qty) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 70416 "NB GF Plain Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB GF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Act)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            actionref(ActRef; Act) { }
+        }
+    }
+}
+
+page 70417 "NB GF Plain Card"
+{
+    PageType = Card;
+    SourceTable = "NB GF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Sub; "NB GF Lines Part") { }
+        }
+    }
+}
+
 page 70409 "NB GF Host"
 {
     PageType = Card;
@@ -436,6 +506,51 @@ codeunit 70420 "NB GF Tests"
     end;
 
     [Test]
+    procedure List_OwnActionRef()
+    var
+        Pg: TestPage "NB GF List";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.GetField(1111876898).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Card_OwnActionRef()
+    var
+        Pg: TestPage "NB GF Card";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.GetField(1307583183).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_PartExtField_OnHost()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.GetField(697773783).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure CueRole_TextByName_NoRow()
+    var
+        Pg: TestPage "NB GF Cue Role";
+    begin
+        Initialize();
+        Row.DeleteAll();
+        Pg.OpenView();
+        Shown := Pg.CueName.Value();
+        Expect('');
+    end;
+
+    [Test]
     procedure Sheet_OwnActionRef_Measured()
     var
         Pg: TestPage "NB GF Sheet";
@@ -476,6 +591,116 @@ codeunit 70420 "NB GF Tests"
         Initialize();
         Pg.OpenEdit();
         asserterror Shown := Pg.GetField(2042084797).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Card_PartCaption_Measured()
+    var
+        Pg: TestPage "NB GF Card";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Shown := Pg.GetField(888894517).Caption();
+        Expect('NB GF Lines Part');
+    end;
+
+    [Test]
+    procedure Card_PartVisible_Measured()
+    var
+        Pg: TestPage "NB GF Card";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Shown := Format(Pg.GetField(888894517).Visible());
+        Expect('Yes');
+    end;
+
+    [Test]
+    procedure Host_ExtFieldByExtId_Measured()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(1563914358).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Host_ExtFieldByHostId_Measured()
+    var
+        Pg: TestPage "NB GF Host";
+    begin
+        Initialize();
+        Pg.OpenEdit();
+        asserterror Shown := Pg.Part.GetField(1915419242).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldByExtId_Measured()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(697773783).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure Role_PartExtFieldByPartId_Measured()
+    var
+        Pg: TestPage "NB GF Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(993317222).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure CueRole_TextByName_Measured()
+    var
+        Pg: TestPage "NB GF Cue Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.CueName.Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure CueRole_TextById_Measured()
+    var
+        Pg: TestPage "NB GF Cue Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(75947561).Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure CueRole_WideIntegerByName_Measured()
+    var
+        Pg: TestPage "NB GF Cue Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.WideQty.Value();
+        ExpectNotFound();
+    end;
+
+    [Test]
+    procedure CueRole_WideIntegerById_Measured()
+    var
+        Pg: TestPage "NB GF Cue Role";
+    begin
+        Initialize();
+        Pg.OpenView();
+        asserterror Shown := Pg.GetField(2144247094).Value();
         ExpectNotFound();
     end;
 
@@ -636,47 +861,25 @@ codeunit 70420 "NB GF Tests"
     end;
 
     [Test]
-    procedure List_OwnActionRef()
+    procedure SheetWithoutExtension_OwnActionRef()
     var
-        Pg: TestPage "NB GF List";
+        Pg: TestPage "NB GF Plain Sheet";
     begin
         Initialize();
         Pg.OpenEdit();
-        asserterror Shown := Pg.GetField(1111876898).Value();
-        ExpectNotFound();
+        Shown := Pg.GetField(1305963854).Value();
+        Expect('');
     end;
 
     [Test]
-    procedure Card_OwnActionRef()
+    procedure CardWithoutExtension_PartCaption()
     var
-        Pg: TestPage "NB GF Card";
-    begin
-        Initialize();
-        Pg.OpenEdit();
-        asserterror Shown := Pg.GetField(1307583183).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure Card_PartCaption_Measured()
-    var
-        Pg: TestPage "NB GF Card";
+        Pg: TestPage "NB GF Plain Card";
     begin
         Initialize();
         Pg.OpenView();
-        Shown := Pg.GetField(888894517).Caption();
+        Shown := Pg.GetField(688232868).Caption();
         Expect('NB GF Lines Part');
-    end;
-
-    [Test]
-    procedure Card_PartVisible_Measured()
-    var
-        Pg: TestPage "NB GF Card";
-    begin
-        Initialize();
-        Pg.OpenView();
-        Shown := Format(Pg.GetField(888894517).Visible());
-        Expect('Yes');
     end;
 
     [Test]
@@ -791,28 +994,6 @@ codeunit 70420 "NB GF Tests"
     end;
 
     [Test]
-    procedure Host_ExtFieldByExtId_Measured()
-    var
-        Pg: TestPage "NB GF Host";
-    begin
-        Initialize();
-        Pg.OpenEdit();
-        asserterror Shown := Pg.Part.GetField(1563914358).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure Host_ExtFieldByHostId_Measured()
-    var
-        Pg: TestPage "NB GF Host";
-    begin
-        Initialize();
-        Pg.OpenEdit();
-        asserterror Shown := Pg.Part.GetField(1915419242).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
     procedure Host_ExtField_OpenView()
     var
         Pg: TestPage "NB GF Host";
@@ -857,39 +1038,6 @@ codeunit 70420 "NB GF Tests"
     end;
 
     [Test]
-    procedure Host_PartExtField_OnHost()
-    var
-        Pg: TestPage "NB GF Host";
-    begin
-        Initialize();
-        Pg.OpenEdit();
-        asserterror Shown := Pg.GetField(697773783).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure Role_PartExtFieldByExtId_Measured()
-    var
-        Pg: TestPage "NB GF Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.GetField(697773783).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure Role_PartExtFieldByPartId_Measured()
-    var
-        Pg: TestPage "NB GF Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.GetField(993317222).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
     procedure Role_PartExtField_OpenEdit()
     var
         Pg: TestPage "NB GF Role";
@@ -919,50 +1067,6 @@ codeunit 70420 "NB GF Tests"
         Initialize();
         Pg.OpenView();
         asserterror Shown := Pg.GetField(2124067976).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure CueRole_TextByName_Measured()
-    var
-        Pg: TestPage "NB GF Cue Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.CueName.Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure CueRole_TextById_Measured()
-    var
-        Pg: TestPage "NB GF Cue Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.GetField(75947561).Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure CueRole_WideIntegerByName_Measured()
-    var
-        Pg: TestPage "NB GF Cue Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.WideQty.Value();
-        ExpectNotFound();
-    end;
-
-    [Test]
-    procedure CueRole_WideIntegerById_Measured()
-    var
-        Pg: TestPage "NB GF Cue Role";
-    begin
-        Initialize();
-        Pg.OpenView();
-        asserterror Shown := Pg.GetField(2144247094).Value();
         ExpectNotFound();
     end;
 
@@ -1083,18 +1187,6 @@ codeunit 70420 "NB GF Tests"
         Initialize();
         Pg.OpenView();
         Pg.GetField(75947561).Value := 'x';
-    end;
-
-    [Test]
-    procedure CueRole_TextByName_NoRow()
-    var
-        Pg: TestPage "NB GF Cue Role";
-    begin
-        Initialize();
-        Row.DeleteAll();
-        Pg.OpenView();
-        asserterror Shown := Pg.CueName.Value();
-        ExpectNotFound();
     end;
 
     [Test]

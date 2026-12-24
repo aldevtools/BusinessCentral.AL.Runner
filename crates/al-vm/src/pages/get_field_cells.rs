@@ -24,6 +24,12 @@ fn plain(c: &ir::Control) -> bool {
     c.props.iter().all(|(k, _)| k == "applicationarea") && c.ext_modifies.is_empty()
 }
 
+/// Whether the test opened page `st` with OpenView, still as it opened, and it stands on a row.
+fn viewed_on_row(st: &St) -> bool {
+    let s = st.borrow();
+    s.test_open_view() && s.still_as_opened() && s.cursor == Cursor::Row
+}
+
 impl Session {
     /// The page type of `st`, lower case.
     fn page_type_name(&self, st: &St) -> String {
@@ -38,6 +44,12 @@ impl Session {
         self.frames
             .last()
             .is_some_and(|&f| objects[f].app == objects[object].app)
+    }
+
+    /// How many page extensions extend the page of `st`. Each gate takes the number its cell's page has; another number is not
+    /// measured.
+    fn extension_count(&self, st: &St) -> usize {
+        page_of(&self.engine(), st).extensions.len()
     }
 
     /// What `GetField(id)` on `st` gives where the owner of the id is pinned:
@@ -84,6 +96,9 @@ impl Session {
     /// Whether `id` is the id, by the extension or by the page, of a field with `ApplicationArea = All` that a page extension
     /// adds to page `st`.
     fn adds_field_with_id(&self, st: &St, id: i32) -> Result<bool, Signal> {
+        if self.extension_count(st) != 1 {
+            return Ok(false);
+        }
         let engine = self.engine();
         let object = st.borrow().object as usize;
         for c in &page_of(&engine, st).controls {
@@ -104,6 +119,9 @@ impl Session {
     /// The Worksheet cells of [`Self::owner_cell`]. Their actions have an empty OnAction and state `ApplicationArea = All`; their
     /// actionrefs stand directly in `area(Promoted)`, state nothing, and name an action of the object that declares them.
     fn worksheet_action_cell(&self, st: &St, id: i32) -> Result<Option<OwnerCell>, Signal> {
+        if self.extension_count(st) != 1 {
+            return Ok(None);
+        }
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -139,11 +157,7 @@ impl Session {
                 // The page's own action is `get_field_by_id`'s.
                 None => c.owner.is_some() && by_declaring && cell_action(c),
             };
-            if !shape
-                || self.off_page(st, idx)
-                || !self.in_calling_app(object)
-                || !self.in_calling_app(declaring)
-            {
+            if !shape || self.off_page(st, idx) || !self.in_calling_app(object) || !self.in_calling_app(declaring) {
                 return Ok(None);
             }
             return Ok(Some(if c.action_ref.is_some() && by_declaring {
@@ -160,11 +174,11 @@ impl Session {
     /// a cuegroup with `CuegroupLayout = Wide`, to an Integer one (`WideIntValue`;
     /// corpus:"LT GFI Tests"/CueTypesRoleCenter_ValueByNameAndById). Only Value() is measured.
     pub(super) fn role_center_cue_cell(&self, st: &St, idx: usize) -> Result<bool, Signal> {
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view() && s.still_as_opened() && s.cursor == Cursor::Row
-        };
-        if !opened || self.page_type_name(st) != "rolecenter" || !self.in_cue_group(st, idx) {
+        if !viewed_on_row(st)
+            || self.page_type_name(st) != "rolecenter"
+            || self.extension_count(st) != 0
+            || !self.in_cue_group(st, idx)
+        {
             return Ok(false);
         }
         let engine = self.engine();
@@ -199,15 +213,11 @@ impl Session {
     }
 
     /// `Caption` and `Visible` of what GetField gives for the id of part control `idx` of `st`: the part page's name and Yes
-    /// (corpus:"LT GFI Tests"/Card_PartIdCaptionAndVisible), on a Card opened with OpenView that stands on a row, for a part in
+    /// (corpus:"LT GFI Tests"/Card_PartIdCaptionAndVisible), on a Card with one page extension, opened with OpenView, that stands on a row, for a part in
     /// the content area that states no property, whose page is a ListPart without a caption of its own. `None` for every other
     /// shape and call.
     pub(super) fn part_id_read(&self, st: &St, idx: usize, m: PageMethod) -> Option<Value> {
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view() && s.still_as_opened() && s.cursor == Cursor::Row
-        };
-        if !opened || self.page_type_name(st) != "card" {
+        if !viewed_on_row(st) || self.page_type_name(st) != "card" || self.extension_count(st) != 1 {
             return None;
         }
         let engine = self.engine();
