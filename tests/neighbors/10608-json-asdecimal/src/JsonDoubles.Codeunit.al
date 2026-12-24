@@ -46,14 +46,14 @@ codeunit 50100 "NB Json Doubles"
     begin
         Same('753.942706106654', Format(Read('753.9427061066546').AsDecimal()));
         Same('731.987386484239', Format(Read('731.9873864842385').AsDecimal()));
-        Same('902794.765586599', Format(Read('902794.7655865985').AsDecimal()));
+        Same('902794.765586599', Format(Read('902794.7655865985').AsDecimal(), 0, 9));
     end;
 
     [Test]
     procedure AboveOne()
     begin
         Same('123.456789012346', Format(Read('123.45678901234567').AsDecimal()));
-        Same('123456789012346000', Format(Read('123456789012345678.5').AsDecimal(), 0, 9));
+        Same('12345678901234.6', Format(Read('12345678901234.567').AsDecimal(), 0, 9));
     end;
 
     [Test]

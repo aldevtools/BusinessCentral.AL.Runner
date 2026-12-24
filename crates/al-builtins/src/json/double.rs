@@ -43,7 +43,8 @@ fn pinned(number: f64, scaled: f64, answer: Option<Decimal>) -> bool {
     let Some(answer) = answer else {
         return number == 1e40;
     };
-    // The scaled double is up to 1/16 away from the digits as they are written.
+    // The scaled double is up to 1/16 away from the digits as they are written. A number from 0.5 is scaled in two steps, the
+    // two the corpus reads below 1 in one: at this distance from a tie both round to the same digits.
     let clear_of_a_tie = (scaled.fract() - 0.5).abs() > 0.2;
     ((1e-4..1e17).contains(&number.abs()) && answer.to_string().parse() == Ok(number))
         || ((0.1..1.0).contains(&number) && clear_of_a_tie)
