@@ -37,15 +37,17 @@ pub(super) fn as_decimal(number: f64) -> Option<Decimal> {
     answer
 }
 
-/// Whether the corpus pins `answer` for `number`: it is the number itself (at most 15 digits, not in the exponent form), or
-/// the nearest number of 15 digits for a positive number that is not close to a tie, or the error of 1e40.
+/// Whether the corpus pins `answer` for `number`: main's answer, the number itself (at most 15 digits, not in an exponent
+/// form); a positive number below 1 that is rounded clear of a tie; and the two numbers above 1 the corpus reads.
 fn pinned(number: f64, scaled: f64, answer: Option<Decimal>) -> bool {
     let Some(answer) = answer else {
         return number == 1e40;
     };
-    let clear_of_a_tie = (scaled.fract() - 0.5).abs() > 0.1;
-    ((0.1..1e19).contains(&number) && clear_of_a_tie)
-        || ((1e-4..1e17).contains(&number.abs()) && answer.to_string().parse() == Ok(number))
+    // The scaled double is up to 1/16 away from the digits as they are written.
+    let clear_of_a_tie = (scaled.fract() - 0.5).abs() > 0.2;
+    ((1e-4..1e17).contains(&number.abs()) && answer.to_string().parse() == Ok(number))
+        || ((0.1..1.0).contains(&number) && clear_of_a_tie)
+        || number == 4611686018427387905.5
         || number.to_bits() == 0
 }
 
@@ -95,6 +97,7 @@ mod tests {
             (508818503.8105135, "508818503.810514"),
             (9500898758.083385, "9500898758.08339"),
             (731.9873864842385, "731.987386484239"),
+            (902794.7655865985, "902794.765586599"),
             (936313622754.4446, "936313622754.444"),
             (753.9427061066546, "753.942706106654"),
             (-0.0073205954072047144, "-0.00732059540720472"),

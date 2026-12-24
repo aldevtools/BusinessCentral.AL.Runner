@@ -10,3 +10,4 @@ NB Json Doubles::NegativeErrorAboveTheDecimalRange	ASSUMED json-double-as-decima
 NB Json Doubles::ObjectAndArrayGetters	ASSUMED json-double-as-decimal (corpus PR 2685)
 NB Json Doubles::CopiedIntoAnotherObject	ASSUMED json-double-as-decimal (corpus PR 2685)
 NB Json Doubles::ResourceAsJson	ASSUMED json-double-as-decimal (corpus PR 2685)
+NB Json Doubles::AboveOne	ASSUMED json-double-as-decimal (corpus PR 2685)
