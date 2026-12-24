@@ -93,6 +93,12 @@ impl Session {
         })
     }
 
+    /// Whether the xRec of the innermost operation on `rc` holds other fields than the buffer of `call`.
+    pub(super) fn operation_xrec_left(&self, rc: &Rec, call: &super::write_call_xrec::WriteCall) -> bool {
+        self.operations_on(rc)
+            .is_some_and(|on| on.last().is_some_and(|o| !call.xrec_holds(&o.xrec.borrow().fields)))
+    }
+
     /// The own code of the table of `rc` or of one of its extensions that nested the operation at `inner` in the one at `outer`;
     /// `None` when other code did.
     fn nesting_trigger(&self, rc: &Rec, outer: usize, inner: usize) -> Option<NestingTrigger> {

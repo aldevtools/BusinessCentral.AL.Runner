@@ -651,6 +651,11 @@ impl Session {
             return ProcXrec::Shared(x);
         }
         match self.running_call_xrec(object, rc, f) {
+            // A procedure wrote to the operation's xRec: the copy at the call no longer holds what BC reads (EAI and EAD
+            // `write` cells of the matrix behind corpus PR 2671).
+            ProcXrec::OfWriteCall(call, _) if self.operation_xrec_left(rc, &call) => self
+                .innermost_operation_xrec(rc)
+                .unwrap_or(ProcXrec::PlainUnpinned(XREC_OF_RUNNING_CALL)),
             // The rule for every call no pinned chain answers (`innermost_operation.rs`); no operation runs on `rc`: the xRec
             // its last Rename left (`xrec_operation.rs`, clause (2)), else a blank one.
             unanswered @ (ProcXrec::Plain | ProcXrec::PlainUnpinned(_)) => match self.innermost_operation_xrec(rc) {
