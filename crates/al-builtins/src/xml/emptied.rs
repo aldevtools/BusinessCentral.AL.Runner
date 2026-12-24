@@ -99,12 +99,6 @@ pub(super) fn mark_not_found(v: &Value, measured: bool) {
     }
 }
 
-/// `v` is an XmlDocument, XmlElement, XmlNode or XmlAttribute that was never assigned and never an output of a call that
-/// found nothing.
-pub(super) fn untouched(v: &Value) -> bool {
-    markable(v).is_some_and(|h| emptied_of(h).is_none())
-}
-
 /// The receiver is an XmlNode that was never assigned: empty and not marked.
 pub(super) fn never_assigned(r: &Option<&mut Value>) -> bool {
     r.as_deref()
@@ -117,6 +111,12 @@ pub(super) fn not_found(r: &Option<&mut Value>) -> bool {
     r.as_deref()
         .and_then(empty_node)
         .is_some_and(|h| emptied_of(h) == Some(Emptied::NotFound { measured: true }))
+}
+
+/// `v` is an XmlDocument, XmlElement, XmlNode or XmlAttribute that was never assigned and never an output of a call that
+/// found nothing.
+pub(super) fn untouched(v: &Value) -> bool {
+    markable(v).is_some_and(|h| emptied_of(h).is_none())
 }
 
 #[cfg(test)]
