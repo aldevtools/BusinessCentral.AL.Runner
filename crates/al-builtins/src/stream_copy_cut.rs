@@ -10,7 +10,7 @@
 //! Entry point: [`cut`].
 
 use crate::assumptions::{Assumption, hit};
-use crate::stream::{BlobBuf, BlobRef, UNLOADED_WRITE};
+use crate::stream::{BlobBuf, BlobRef, InState, UNLOADED_WRITE};
 use crate::stream_live_view::View;
 use crate::value::{LibraryValue, Value};
 
@@ -89,10 +89,49 @@ fn on_temporary_record(stream: &LibraryValue) -> bool {
     open.record.upgrade().is_some_and(|r| r.borrow().temporary)
 }
 
+/// Where the Blob ends after a whole copy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// The rest stays: the source reads the Blob it writes, or no cell has the copy.
+    Kept,
+    /// Behind the copied bytes, where a DotNet `GZipStream` works on the Blob (`stream_borrowed::copy_cuts`).
+    AfterGZip,
+    /// Behind the copied bytes, where [`cut`] finds a measured OutStream and content.
+    AfterCopy,
+}
+
+/// The [`End`] a whole copy of `src` gives `out`; asked before the copy writes.
+pub(crate) fn end(out: &BlobRef, src: &InState) -> End {
+    if src.live_blob().is_some_and(|b| std::sync::Arc::ptr_eq(b, out)) {
+        End::Kept
+    } else if crate::stream_borrowed::copy_cuts(out, src) {
+        End::AfterGZip
+    } else {
+        End::AfterCopy
+    }
+}
+
+/// [`end`] for a copy from a .NET stream of type `clr_type`: only a `MemoryStream` is measured
+/// (corpus-pr2683:"Test DotNet Value Kinds"/CopyStream_FromMemoryStream_OverLongerContent).
+pub fn end_from_dotnet(out: &BlobRef, clr_type: &str) -> End {
+    if out.borrow().dotnet_ahead {
+        End::AfterGZip
+    } else if clr_type == "System.IO.MemoryStream" {
+        End::AfterCopy
+    } else {
+        End::Kept
+    }
+}
+
 /// A whole copy through `stream` just wrote into its Blob `out`, and `out.write_pos` stands after the copied bytes: what lies
 /// behind them goes. An InStream made before that stands beyond the new end reads freed memory in BC, so a read there refuses
 /// (`stream_live_view::refuse_read_past_end`).
-pub fn cut(out: &BlobRef, stream: &Value) {
+pub fn cut(out: &BlobRef, stream: &Value, end: End) {
+    match end {
+        End::Kept => return,
+        End::AfterGZip => return crate::stream_borrowed::cut_after_copy(out),
+        End::AfterCopy => {}
+    }
     let Value::Library(_, stream) = stream else {
         return;
     };

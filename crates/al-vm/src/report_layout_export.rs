@@ -17,6 +17,7 @@
 
 use crate::{Session, Signal};
 use al_builtins::native::unsupported;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use al_builtins::value::Value;
 use al_ir as ir;
 use std::io::Read;
@@ -118,7 +119,7 @@ impl Session {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 al_builtins::value::LibraryValue::OutStream(blob, ..) => {
                     al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
-                    al_builtins::stream::write_bytes(blob, bytes)
+                    write_routed(blob, bytes, Route::Unmeasured)
                 }
                 _ => {
                     return unsupported(
