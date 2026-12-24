@@ -1517,6 +1517,18 @@ impl PageState {
         self.mode_switched_since_open = true;
     }
 
+    /// The test's `OpenEdit` of this page, then the built-in View action: the one switch a read-only host's cells make.
+    pub(crate) fn switched_from_edit_to_view(&self) -> bool {
+        self.open
+            && self.opened_by_test
+            && !self.modal
+            && self.host.is_none()
+            && !self.lookup
+            && self.mode_switched_since_open
+            && self.mode_before_switch == PageMode::Edit
+            && self.mode == PageMode::View
+    }
+
     /// The mode the page opened in, whatever the Edit or View action switched it to since.
     pub(crate) fn opened_in(&self) -> PageMode {
         if self.mode_switched_since_open {

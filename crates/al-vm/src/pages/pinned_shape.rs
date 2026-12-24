@@ -520,7 +520,7 @@ impl Session {
             r.tree_calls_eventful = true;
         }
         let written = r.tree_calls_mark.is_some_and(|m| m != mark);
-        r.tree_call_set.started(part, call, written);
+        r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
