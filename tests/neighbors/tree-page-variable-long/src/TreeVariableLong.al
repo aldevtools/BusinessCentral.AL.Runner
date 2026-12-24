@@ -264,22 +264,6 @@ codeunit 50208 "TV Tests"
     end;
 
     [Test]
-    procedure Refused_GoToMissFurtherUp()
-    var
-        P: TestPage "TV Tree";
-        Row: Record "TV Row";
-    begin
-        Seed('G', 1, 61, 5);
-        P.OpenView();
-        Row.Get('G', 46);
-        P.GoToRecord(Row);
-        Row.Get('G', 47);
-        if P.GoToRecord(Row) then
-            Error('found');
-        Error('part=%1', P.Facts.Name.Value());
-    end;
-
-    [Test]
     procedure Served_ShortFilterWithoutTheRow()
     var
         P: TestPage "TV Tree";
@@ -408,5 +392,21 @@ codeunit 50208 "TV Tests"
     begin
         Seed('G', 1, 45, 5);
         P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_GoToMissFurtherUp()
+    var
+        P: TestPage "TV Tree";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 61, 5);
+        P.OpenView();
+        Row.Get('G', 46);
+        P.GoToRecord(Row);
+        Row.Get('G', 47);
+        if P.GoToRecord(Row) then
+            Error('found');
+        Error('part=%1', P.Facts.Name.Value());
     end;
 }
