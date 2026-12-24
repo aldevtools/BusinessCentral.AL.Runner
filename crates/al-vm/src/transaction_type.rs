@@ -1,11 +1,7 @@
 //! `Database.CurrentTransactionType`: the session's transaction type, what a set does at each point of a transaction, what a
 //! Commit and the start of a test method do to it, and what the type rests on when no corpus case pins it
 //! (`TxState::type_origin`). The Update report decision that reads it lives in `reports/transaction_world.rs`.
-//!
-//! `Database.CurrentTransactionType`: what a set does at each point of a transaction, what a Commit
-//! and the start of a test method do to the type, and what it rests on when no corpus case pins it
-//! (`TypeOrigin`). Entry points: `current_transaction_type` (from `sessionops.rs`),
-//! `transaction_type_seen` (every reader of the type).
+//! Entry points: `current_transaction_type` (from `sessionops.rs`), `transaction_type_seen` (every reader of the type).
 
 use crate::globaltriggers::GlobalOp;
 use crate::transactions::{TxPhase, al_error_code};
@@ -130,11 +126,13 @@ impl Session {
         };
     }
 
-    /// The record method that began at `start` ends: the call of the cells is one store operation and runs no AL code.
+    /// The record method that began at `start` ends: the call of the cells is one store operation, runs no AL code and stores its
+    /// row. An Insert whose error is deferred to a later statement (a duplicate key) stored none.
     pub(crate) fn tx_call_ends(&mut self, start: TxCallStart, done: bool) {
         if let TxCalls::InCell(table) = self.tx.open.calls {
             let ops = al_data::memory::store_ops();
-            self.tx.open.calls = if done && self.calls_made == start.serial && ops == start.ops + 1 {
+            let stored = done && self.tx.open.deferred_insert.is_none();
+            self.tx.open.calls = if stored && self.calls_made == start.serial && ops == start.ops + 1 {
                 TxCalls::Cell { table, ops }
             } else {
                 TxCalls::Other

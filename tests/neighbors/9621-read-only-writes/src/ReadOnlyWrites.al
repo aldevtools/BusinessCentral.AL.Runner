@@ -987,6 +987,24 @@ codeunit 77215 "NB RO Tests"
         Done();
     end;
 
+    // The Insert stores no row. Its error comes with the next statement that needs the table, here the Commit.
+    [Test]
+    procedure SetsAfterUpdateInsertOfDuplicateKey()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 1;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        asserterror Commit();
+        Done();
+    end;
+
     // The table has an AutoIncrement field.
     [Test]
     procedure SetsAfterUpdateNumberedInsert()
