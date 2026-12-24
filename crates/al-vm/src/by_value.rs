@@ -11,6 +11,7 @@ impl Session {
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
         records::primary_view(&mut st);
+        records::default_read_isolation(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))
@@ -24,6 +25,9 @@ impl Session {
         let mut st = rc.borrow().copy_as_new_variable();
         // The source of the row, but unmeasured for a copy of a page's Rec (`row_source_carried`).
         st.row_source = self.row_source_carried(rc);
+        // The callee's getter does not answer UpdLock after the caller's FindSet(true) (`A_Validate_Proc_HelperCodeunit_FindSetForUpdateLoop`,
+        // corpus PR 2060: `copy` iso=Default, `caller after` UpdLock).
+        st.read_isolation.forget_find_for_update();
         if st.temporary {
             st.temp_id = Some(self.new_by_value_temp_id(rc));
         }
@@ -70,11 +74,37 @@ impl Session {
         v
     }
 
+    /// A record a procedure returns does not answer UpdLock after a `FindSet(true)`
+    /// (corpus-pr2621:"LT FSU Read Isolation Tests"). Only a record with that note is copied; every other one is handed
+    /// back as before.
+    pub(crate) fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
+        match value {
+            Value::Record(rc)
+                if matches!(ret, Some(RtType::Record(..))) && rc.borrow().read_isolation.found_for_update() =>
+            {
+                let mut st = rc.borrow().clone();
+                st.read_isolation.forget_find_for_update();
+                Value::Record(Rc::new(RefCell::new(st)))
+            }
+            other => other,
+        }
+    }
+
+    /// The copy of `rc` a Variant takes: assigned to a Variant, or handed to a Variant parameter of a procedure or an
+    /// event. It alone keeps what ReadIsolation answers after `FindSet(true)` (corpus-pr2621:"LT FSU Read Isolation Tests").
+    pub(crate) fn record_into_variant(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
+        let v = self.record_by_value_unmeasured(rc);
+        if let Value::Record(copy) = &v {
+            copy.borrow_mut().read_isolation = rc.borrow().read_isolation;
+        }
+        v
+    }
+
     /// The by-value copy of `rc` for a parameter of type `param`: a Variant parameter's copy is one whose SecurityFiltering
     /// the corpus does not measure ([`Session::record_by_value_unmeasured`]).
     pub(crate) fn record_by_value_into(&mut self, rc: &Rc<RefCell<RecordState>>, param: &RtType) -> Value {
         if matches!(param, RtType::Variant) {
-            let copy = self.record_by_value_unmeasured(rc);
+            let copy = self.record_into_variant(rc);
             crate::consistent_marks::page_view_into_variant(rc, &copy);
             copy
         } else {
@@ -85,13 +115,18 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>) -> Value {
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Value {
+        let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
         let items: Vec<Value> = a
             .borrow()
             .iter()
             .map(|v| match v {
                 Value::Record(rc) => {
-                    let copy = self.record_by_value_unmeasured(rc);
+                    let copy = if variants {
+                        self.record_into_variant(rc)
+                    } else {
+                        self.record_by_value_unmeasured(rc)
+                    };
                     if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
                         c.borrow_mut().security_filtering_not_measured();
                     }

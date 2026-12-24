@@ -26,6 +26,7 @@ mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
 mod caption;
+mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
@@ -76,8 +77,10 @@ pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VA
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
-pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, primary_view};
-mod appended_key;
+pub(crate) use by_value_view::{
+    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+};
+pub(crate) mod appended_key;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -139,6 +142,21 @@ fn reads_table_metadata(method: RecordOp) -> bool {
         method,
         RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
     )
+}
+
+/// Whether `method` only asks about the record and changes nothing: run on Rec, it leaves the xRec of a running `Insert`
+/// as it was (standalone probe on a local BC, the corpus probe cited by assumption `xrec-insert-delete-call`). Apart from
+/// [`reads_table_metadata`], whose callers decide which methods run on an unmeasured xRec itself.
+pub(crate) fn asks_about_record_only(method: RecordOp) -> bool {
+    reads_table_metadata(method)
+        || matches!(
+            method,
+            RecordOp::FieldName
+                | RecordOp::IsTemporary
+                | RecordOp::RecordId
+                | RecordOp::HasFilter
+                | RecordOp::GetPosition
+        )
 }
 
 /// Whether `why` marks an xRec that stands for an xRec the corpus does not measure: the blank xRec of a table procedure called
@@ -1563,9 +1581,12 @@ impl Session {
     ) -> Result<(), Signal> {
         let entered = !self.dirty_frames.is_empty() && self.dirty_trigger_enter(rec, xrec);
         let stamped = self.write_trigger_starts(object, routine, rec);
-        let r = self
-            .call_on_record(object, routine, rec.clone(), xrec, Vec::new())
-            .map(|_| ());
+        let r = if self.is_crm_write_trigger(object, routine, rec) {
+            self.run_crm_write_trigger(object, routine, rec)
+        } else {
+            self.call_on_record(object, routine, rec.clone(), xrec, Vec::new())
+                .map(|_| ())
+        };
         if stamped {
             self.write_trigger_runs.pop();
         }
@@ -1798,6 +1819,7 @@ impl Session {
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
+        let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         let company = rec.borrow().company.clone();
@@ -1816,6 +1838,7 @@ impl Session {
             self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
+            r.row_id = row_id;
             r.own_read = own_read;
         }
         self.note_replayed_load(rec);
@@ -1981,21 +2004,27 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, saved, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone())
+            {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, (false, false))
+                    (Vec::new(), None, None, (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
                     let marks = (src.inserted, src.call_stack_text);
-                    (src.bytes.clone(), src.render_pending.clone(), marks)
+                    (
+                        src.bytes.clone(),
+                        src.render_pending.clone(),
+                        src.saved_output.clone(),
+                        marks,
+                    )
                 }
-                _ => (Vec::new(), None, (false, false)),
+                _ => (Vec::new(), None, None, (false, false)),
             };
             let mut b = buf.borrow_mut();
             (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
@@ -2008,6 +2037,7 @@ impl Session {
             b.fetched = true;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
+            b.saved_output = saved;
             b.loaded = true;
             b.refetch = false;
             drop(b);
@@ -2552,7 +2582,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2612,7 +2642,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2656,7 +2686,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2707,7 +2737,7 @@ impl Session {
                 && s.company.is_none()
                 && s.filters.is_empty()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
