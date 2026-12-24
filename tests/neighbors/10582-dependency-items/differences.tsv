@@ -44,3 +44,6 @@ NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (c
 NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 SVX Tests::Ok_FlagAndText_NextRunReadsThem	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
 SVX Tests::ProcedureOfTheExtension_NothingStored_RunReadsIt	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
+# The next two set nothing. Their mark is from the Refuses_ tests that run before them in the codeunit; their answer reads no stored value.
+SVX Tests::HandlerError_NothingSet_ReachesTheTest	ASSUMED ran-after-refused-step
+SVX Tests::LeftOpen_NothingSet_RunsNothing	ASSUMED ran-after-refused-step
