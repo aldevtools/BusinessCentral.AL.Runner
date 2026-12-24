@@ -407,6 +407,15 @@ pub(crate) fn own_fields(ws: &Workspace, i: usize) -> Vec<(u32, FieldInfo)> {
         .collect()
 }
 
+/// Field `name` as object `i` (a table or a table extension) declares it, before any `modify`; a table's system fields too.
+pub(crate) fn own_field(ws: &Workspace, i: usize, name: &str) -> Option<FieldInfo> {
+    if !ws.usable(i) {
+        return None;
+    }
+    let own = own_members(ws, i).fields;
+    own.into_iter().find(|f| f.name.eq_ignore_ascii_case(name))
+}
+
 /// The values object `i` (an enum or an enum extension) declares itself (`--tdd`, `check::tdd_decl`).
 pub(crate) fn own_enum_values(ws: &Workspace, i: usize) -> Vec<(u32, String)> {
     own_members(ws, i).enum_values

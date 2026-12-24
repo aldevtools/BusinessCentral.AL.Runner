@@ -498,7 +498,7 @@ impl Workspace {
     /// and 4141 an app on fixture U, which propagates fixture A; 4142 and 4143 an app on fixtures B and U; 4120 an app
     /// on fixture B, which does not propagate, does not see A). The runner's own visibility (`sees`) follows every
     /// dependency. `None` when an app on the way whose manifest was not read sees `target`.
-    fn sees_on_bc(&self, from: usize, target: usize) -> Option<bool> {
+    pub(crate) fn sees_on_bc(&self, from: usize, target: usize) -> Option<bool> {
         let target_id = &self.apps[target].id;
         if from == target || self.declares_dependency(from, target_id) {
             return Some(true);
