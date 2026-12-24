@@ -1308,6 +1308,8 @@ pub struct Session {
     pub(crate) blob_sources: blob_transfer::Sources,
     /// The marks of assumed tables a later test of the session starts with (`tables.rs`).
     pub(crate) table_marks: al_builtins::assumptions::HitBits,
+    /// The marks of assumed tables on the rows of the session's data (`tables.rs`).
+    pub(crate) row_marks: tables::RowMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
@@ -1759,6 +1761,7 @@ impl Session {
             commits: 0,
             blob_sources: Default::default(),
             table_marks: al_builtins::assumptions::HitBits::EMPTY,
+            row_marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
             adhoc_tables: Default::default(),

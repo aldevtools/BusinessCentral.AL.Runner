@@ -582,9 +582,14 @@ fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
     assert_marks(&rt, "moved-table-stub-of-dependency", 20);
 }
 
-/// A plain table, and the test that reads the row `writer` of [`assert_left_marks`] left there.
+/// Plain tables; the test that reads the row the writer left in one of them, and the test of a table it did not write.
 const LEFT_PLAIN: &str = r#"
 table 50602 "NB Mark Plain"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+table 50603 "NB Mark Other"
 {
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
@@ -597,6 +602,16 @@ codeunit 50641 "NB Left Reader"
     var Plain: Record "NB Mark Plain";
     begin
         if not Plain.Get(1) then Error('no row');
+    end;
+}
+codeunit 50642 "NB Left Other"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanTableItDidNotWrite()
+    var Other: Record "NB Mark Other";
+    begin
+        if not Other.IsEmpty() then Error('a row');
     end;
 }
 "#;
@@ -648,29 +663,123 @@ fn assert_left_marks(writer: &str, tests: usize) {
 /// What install code worked out from a moved table and left in a plain table marks the test that reads the plain one.
 #[test]
 fn rows_install_code_left_carry_the_assumption_of_the_moved_table_it_read() {
-    assert_left_marks(LEFT_BY_INSTALL, 1);
+    assert_left_marks(LEFT_BY_INSTALL, 2);
 }
 
-/// The same when a dependency app's install code did it: its rows reach the test through the captured install baseline.
-#[test]
-fn rows_a_dependency_install_left_carry_the_assumption_of_the_moved_table_it_read() {
+/// Runs `installer` as the install code of a dependency app: its rows reach the tests of [`LEFT_PLAIN`] through the
+/// captured install baseline.
+fn assert_dependency_install_marks(installer: &str, tests: usize) {
     let platform = al_sema::workspace::PLATFORM_APP_ID;
-    let (table, reader) = LEFT_PLAIN.split_at(LEFT_PLAIN.find("codeunit").expect("a test codeunit"));
+    let (tables, readers) = LEFT_PLAIN.split_at(LEFT_PLAIN.find("codeunit").expect("a test codeunit"));
     let apps = vec![
         app("live", &[], MARK_LIVE),
         app("stub", &["live"], MARK_STUB),
-        app("installer", &["live", platform], &format!("{LEFT_BY_INSTALL}{table}")),
-        app("main", &["installer", platform], reader),
+        app("installer", &["live", platform], &format!("{installer}{tables}")),
+        app("main", &["installer", platform], readers),
     ];
     // The stub is the workspace's (only such a stub makes the pair an assumed one); the install code is a dependency's.
     let dependencies = ["live", "installer"];
     let rt = run_marks_of(apps, &dependencies, None, &RunOptions::default());
-    assert_marks(&rt, "moved-table-stub-of-dependency", 1);
+    assert_marks(&rt, "moved-table-stub-of-dependency", tests);
+}
+
+/// The same when a dependency app's install code did it.
+#[test]
+fn rows_a_dependency_install_left_carry_the_assumption_of_the_moved_table_it_read() {
+    assert_dependency_install_marks(LEFT_BY_INSTALL, 2);
+}
+
+/// Install code that counts the objects counts the moved table's row: only what it wrote rests on that.
+#[test]
+fn install_code_that_counts_the_objects_marks_only_the_tables_it_wrote() {
+    let installer = r#"
+codeunit 50640 "NB Left Count"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Obj: Record AllObj; Plain: Record "NB Mark Plain";
+    begin
+        Obj.SetRange("Object Type", Obj."Object Type"::Table);
+        if Obj.Count() = 0 then exit;
+        Plain.Id := 1;
+        Plain.Insert();
+    end;
+}
+"#;
+    assert_dependency_install_marks(installer, 2);
+}
+
+/// A later install routine that copies marked rows hands their marks on; one that reads none has none of its own.
+#[test]
+fn an_install_routine_marks_what_it_worked_out_from_marked_rows() {
+    let installer = r#"
+table 50604 "NB Mark First"
+{
+    DataPerCompany = false;
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50638 "NB Left First"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase()
+    var Obj: Record AllObj; First: Record "NB Mark First";
+    begin
+        Obj.SetRange("Object Type", Obj."Object Type"::Table);
+        if Obj.IsEmpty() then exit;
+        First.Id := 1;
+        First.Insert();
+    end;
+}
+codeunit 50640 "NB Left Copy"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var First: Record "NB Mark First"; Plain: Record "NB Mark Plain";
+    begin
+        First.FindFirst();
+        Plain.Id := First.Id;
+        Plain.Insert();
+    end;
+}
+"#;
+    assert_dependency_install_marks(installer, 2);
+}
+
+/// A number that names an object of another kind is no table's: the codeunit has the number of the moved table.
+#[test]
+fn a_list_row_of_another_kind_with_the_number_of_the_moved_table_marks_nothing() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let objects = r#"
+codeunit 50600 "NB Same Number" { }
+codeunit 50643 "NB Other Kinds"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanCodeunitMetadata()
+    var Meta: Record "CodeUnit Metadata";
+    begin
+        if not Meta.Get(50600) then Error('no codeunit');
+    end;
+    [Test]
+    procedure CleanAllObjCodeunit()
+    var Obj: Record AllObj;
+    begin
+        if not Obj.Get(Obj."Object Type"::Codeunit, 50600) then Error('no codeunit');
+    end;
+}
+"#;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], objects),
+    ];
+    assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 2);
 }
 
 #[test]
 fn rows_a_disabled_codeunit_left_carry_the_assumption_of_the_moved_table_it_read() {
-    assert_left_marks(LEFT_BY_DISABLED, 2);
+    assert_left_marks(LEFT_BY_DISABLED, 3);
 }
 
 /// The source of the data rows reads the moved table before the first test starts.

@@ -157,6 +157,7 @@ macro_rules! session_fields {
                 commits: u64,
                 blob_sources: crate::blob_transfer::Sources,
                 table_marks: al_builtins::assumptions::HitBits,
+                row_marks: crate::tables::RowMarks,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,

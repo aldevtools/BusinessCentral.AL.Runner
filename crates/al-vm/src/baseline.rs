@@ -67,9 +67,9 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
-    /// The marks of the assumed tables (`ir::Program::assumed_tables`) used by the code that made the data: every test that
-    /// starts from it carries them ([`Session::kept_table_marks`]), because a row it reads can hold what that use gave.
-    table_marks: al_builtins::assumptions::HitBits,
+    /// Table object -> the marks of the assumed tables (`ir::Program::assumed_tables`) used by the code that wrote it
+    /// (`crate::tables::RowMarks`): a test that touches the table carries them.
+    marked_tables: MarkedTables,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -98,6 +98,9 @@ impl SkippedInstall {
     }
 }
 
+/// Table object -> marks ([`Baseline::marked_tables`]).
+type MarkedTables = std::collections::BTreeMap<u32, al_builtins::assumptions::HitBits>;
+
 static NEXT_ORIGIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// An origin no other baseline of the process has.
@@ -106,7 +109,7 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 15: the marks of the assumed tables at the end.
+/// Layout 15: the marks of the assumed tables on the tables they wrote, at the end.
 /// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
 const MAGIC: &[u8; 8] = b"ALBASE\0\x0f";
@@ -254,11 +257,15 @@ impl Baseline {
                 put_i64(&mut out, *last);
             }
         }
-        // By id: the bit of an assumption is its place in the registry of one build.
-        let marks = al_builtins::assumptions::listed(self.table_marks);
-        put_u32(&mut out, marks.len() as u32);
-        for a in marks {
-            put_str(&mut out, a.info().id);
+        put_u32(&mut out, self.marked_tables.len() as u32);
+        for (table, marks) in &self.marked_tables {
+            put_u32(&mut out, *table);
+            // By id: the bit of an assumption is its place in the registry of one build.
+            let marks = al_builtins::assumptions::listed(*marks);
+            put_u32(&mut out, marks.len() as u32);
+            for a in marks {
+                put_str(&mut out, a.info().id);
+            }
         }
         Some(out)
     }
@@ -382,9 +389,14 @@ impl Baseline {
                 .collect::<Option<Vec<_>>>()?;
             followed.push(((table, company), batches));
         }
-        let mut table_marks = al_builtins::assumptions::HitBits::EMPTY;
+        let mut marked_tables = MarkedTables::new();
         for _ in 0..r.u32()? {
-            table_marks = table_marks.with(al_builtins::assumptions::by_id(&r.str()?)?);
+            let table = r.u32()?;
+            let mut marks = al_builtins::assumptions::HitBits::EMPTY;
+            for _ in 0..r.u32()? {
+                marks = marks.with(al_builtins::assumptions::by_id(&r.str()?)?);
+            }
+            marked_tables.insert(table, marks);
         }
         if !r.is_empty() {
             return None;
@@ -409,7 +421,7 @@ impl Baseline {
             full_copies,
             restamped_rows,
             followed: followed.into(),
-            table_marks,
+            marked_tables,
             install_rows: None,
             origin: new_origin(),
         })
@@ -460,7 +472,7 @@ impl Baseline {
     pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
         Baseline {
             store: start.store.clone(),
-            table_marks: self.table_marks | start.table_marks,
+            marked_tables: start.marked_tables.clone(),
             origin: new_origin(),
             ..self.clone()
         }
@@ -536,7 +548,7 @@ impl Session {
             full_copies: self.full_copies.iter().cloned().collect(),
             restamped_rows: self.restamped_rows.clone(),
             followed: self.tx.followed.for_baseline(),
-            table_marks: self.table_marks_now(),
+            marked_tables: self.marked_tables_now(),
             install_rows: Some(self.baseline_rows.clone()),
             origin: new_origin(),
         }
@@ -828,7 +840,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
-        self.table_marks = self.table_marks | b.table_marks;
+        self.row_marks = crate::tables::RowMarks::restored(b.marked_tables.clone(), self.store.change_counter());
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -924,8 +936,11 @@ mod tests {
                 ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
             ]
             .into(),
-            table_marks: al_builtins::assumptions::HitBits::EMPTY
-                .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
+            marked_tables: MarkedTables::from([(
+                50001,
+                al_builtins::assumptions::HitBits::EMPTY
+                    .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),
+            )]),
             install_rows: None,
             origin: new_origin(),
         }
@@ -949,7 +964,7 @@ mod tests {
             b.full_copies,
             b.restamped_rows,
             b.followed,
-            b.table_marks
+            b.marked_tables
         )
     }
 

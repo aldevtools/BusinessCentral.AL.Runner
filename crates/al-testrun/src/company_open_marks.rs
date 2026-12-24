@@ -39,15 +39,10 @@ pub(crate) struct StepStart {
 }
 
 impl Followed {
-    /// Before a step. `None` when the program has no install fact a read can mark: no step has marks to carry.
+    /// Before a step. `None` when no read of a row can mark: no step has marks to carry.
     pub fn begin(session: &mut Session) -> Option<StepStart> {
         session.company_open_assumed.set(HitBits::EMPTY);
-        let marked = session
-            .engine
-            .install_facts
-            .get()
-            .is_some_and(|f| !f.assumed.is_empty());
-        marked.then(|| StepStart {
+        session.rows_are_assumed().then(|| StepStart {
             stamp: session.left_stamp(),
             counter: session.store_mut().change_counter(),
         })

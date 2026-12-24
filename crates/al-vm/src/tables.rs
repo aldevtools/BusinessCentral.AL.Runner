@@ -3,13 +3,14 @@
 //! `Tables` is the one place where a table's object index becomes its definition, so the assumption of
 //! `ir::Program::assumed_tables` is marked here: a relation, a FlowField, a query, a rename and a RecordRef all look
 //! the definition up. A record state is made without that look-up, so `Session::fresh_record` calls `Tables::mark` itself.
-//! A mark is never dropped while the data lives: the session keeps it for its later tests, and a `Baseline` made from its
-//! data (`Baseline::table_marks`) gives it to every session that starts from it.
-//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::take_kept_hit_bits`.
+//! A mark is never dropped while the session lives: it keeps it for its later tests. What goes on to another session are
+//! rows, so there the mark stays with the tables that were written (`RowMarks`), and a test that touches one carries it.
+//! Entry points: `Index`, `Tables::get`, `Tables::mark`, `Session::take_kept_hit_bits`, `Session::mark_tables_written_by`.
 
 use crate::Session;
-use al_builtins::assumptions::{Assumption, HitBits, assume, hit_bits, take_hit_bits, take_hits};
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, hit_bits, take_hit_bits, take_hits};
 use al_data::TableDef;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Per object of the program: its definition when it is a table.
@@ -62,7 +63,67 @@ impl Tables {
     }
 }
 
+/// Table object -> the marks of the assumed tables its rows rest on: code that used such a table, or rows marked so, wrote
+/// it. A read of the table marks the reader ([`Session::install_assumed`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RowMarks {
+    tables: BTreeMap<u32, HitBits>,
+    /// The store's change counter when the session took its data: what changed later the session itself wrote.
+    since: u64,
+}
+
+impl RowMarks {
+    /// Those of a baseline a session starts from; `since`: its store's change counter.
+    pub(crate) fn restored(tables: BTreeMap<u32, HitBits>, since: u64) -> RowMarks {
+        RowMarks { tables, since }
+    }
+
+    /// The marks on table `object`.
+    pub(crate) fn of(&self, object: u32) -> impl Iterator<Item = Assumption> + use<> {
+        let marks = self.tables.get(&object).copied();
+        marks.into_iter().flat_map(al_builtins::assumptions::listed)
+    }
+
+    fn add(&mut self, tables: BTreeSet<u32>, marks: HitBits) {
+        for t in tables {
+            let on = self.tables.entry(t).or_insert(HitBits::EMPTY);
+            *on = *on | marks;
+        }
+    }
+}
+
 impl Session {
+    /// Runs `routine`, install code: the tables it changed carry the marks of the assumed tables it used, and nothing else
+    /// does. Its hits stay in the thread, for the note of the run.
+    pub fn mark_tables_written_by<T>(&mut self, routine: impl FnOnce(&mut Session) -> T) -> T {
+        let before = take_hit_bits();
+        let counter = self.store.change_counter();
+        let out = routine(self);
+        let marks = self.engine.tables.own(hit_bits());
+        if marks != HitBits::EMPTY {
+            self.row_marks.add(self.store.tables_changed_since(counter), marks);
+        }
+        add_hit_bits(before);
+        out
+    }
+
+    /// What the rows of the session's data rest on now: what it started from, and on each table it changed since the marks of
+    /// every assumed table it used.
+    pub(crate) fn marked_tables_now(&self) -> BTreeMap<u32, HitBits> {
+        let mut now = self.row_marks.clone();
+        let marks = self.table_marks_now();
+        if marks != HitBits::EMPTY {
+            now.add(self.store.tables_changed_since(now.since), marks);
+        }
+        now.tables
+    }
+
+    /// Whether a read of some table can mark its reader ([`Session::install_assumed`]).
+    pub fn rows_are_assumed(&self) -> bool {
+        let facts = self.engine.install_facts.get();
+        facts.is_some_and(|f| !f.assumed.is_empty()) || !self.row_marks.tables.is_empty()
+    }
+
     /// The hits of the part of the run that ended ([`take_hit_bits`]), those of an assumed table kept: the runner takes its
     /// marks between two parts only through this and [`Session::take_test_marks`]. A record of an assumed table can stay in
     /// a global of the codeunit or of a single instance, and a later read of its fields looks no definition up: the marks of
@@ -82,8 +143,8 @@ impl Session {
         self.table_marks = self.table_marks_now();
     }
 
-    /// The marks of every assumed table the session used so far: what its data rests on.
-    pub(crate) fn table_marks_now(&self) -> HitBits {
+    /// The marks of every assumed table the session used so far.
+    fn table_marks_now(&self) -> HitBits {
         self.table_marks | self.engine.tables.own(hit_bits())
     }
 
