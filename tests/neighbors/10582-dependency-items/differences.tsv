@@ -1,1 +1,46 @@
 # key	entry
+# Main refuses each report of this app: it knows no data item of another extension here, and stores no value of such a request page.
+NB Dependency Items Shapes::Refuses_SaveById_Parameters	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Shapes::Refuses_SaveById_Pdf	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Shapes::Refuses_SaveById_RecordRef	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Shapes::SaveById_AddAfter_ModifyAndColumn	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Shapes::SaveById_AddBefore_Column	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Shapes::SaveById_AddBefore_Modify	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Shapes::SaveById_LowerIdInTheOtherApp_NothingInCommon	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Shapes::SaveById_ModifyOfAnItemWithAChild	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Starts::Refuses_ExecuteById	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunById	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunModalById	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunModalVariable_WithoutPage	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunModal_Preview	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunModal_Print	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunModal_SaveAsXmlInTheHandler	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunRequestPageById	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunVariable_Ok	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunVariable_ReportHandler	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::Refuses_RunVariable_WithoutPage	REFUSED not measured; main refuses it too, with another reason
+NB Dependency Items Starts::RunModalVariable_Cancel	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Starts::RunModalVariable_Ok	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Starts::RunVariable_Cancel	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Starts::RunVariable_HandlerError	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Dependency Items Starts::SaveVariable_ColumnsOnly	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::Refuses_RunModal_Break_AfterAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Break_AfterPost	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Break_BeforeAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Break_BeforePost	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Quit_AfterAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Quit_BeforePre	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Skip_AfterPre	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Skip_BeforePre	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Skip_ItemWithAChild_AfterAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_RunModal_Skip_ItemWithAChild_BeforeAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_SaveById_Break_BeforePre	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::Refuses_SaveById_Skip_AfterAGR	REFUSED not measured; main refuses it too, with another reason
+NB Flow Tests::RunModal_Break_AfterPre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::RunModal_Break_BeforePre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::RunModal_Break_InAProcedure_BeforePre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::RunModal_Break_ItemWithAChild_BeforePre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
+SVX Tests::Ok_FlagAndText_NextRunReadsThem	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
+SVX Tests::ProcedureOfTheExtension_NothingStored_RunReadsIt	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
