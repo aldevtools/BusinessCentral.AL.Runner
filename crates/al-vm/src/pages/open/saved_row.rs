@@ -147,7 +147,7 @@ impl Session {
         // Only that Option Data holds the value as UTF-8 text is pinned (:197), not the text: every look at it refuses.
         let mark: Arc<str> = Arc::from(al_builtins::stream::SAVED_OPTION_DATA);
         let blob = al_builtins::stream::new_blob();
-        blob.borrow_mut().render_pending = Some(mark.clone());
+        blob.borrow_mut().put_mark(mark.clone());
         row[pos(&t, F_OPTION_DATA)] = Value::Blob(blob);
         let columns: Vec<(usize, Value)> = t
             .fields

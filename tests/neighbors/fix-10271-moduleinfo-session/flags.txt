@@ -1,3 +1,0 @@
-# StartSession runs only under TestIsolation Disabled.
---isolation
-disabled
