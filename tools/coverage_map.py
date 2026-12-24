@@ -6,7 +6,9 @@
        CARGO_TARGET_DIR=~/.cache/al-runtime/coverage-map/target RUSTFLAGS="-C instrument-coverage"
        CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 LLVM_PROFILE_FILE=/dev/null
      and this command (add --message-format=json and keep the output in a file). These are the programs a selection may run:
-       cargo test -p al-test-cli --lib --test suite --test outside_session_state --no-run
+       cargo test -p al-test-cli -p al-vm -p al-testrun --lib --test suite --test outside_session_state \\
+         --test base_access_refused --test dotnet --test host --test language --test pages_ui --test reporting \\
+         --test session_born_restricted --test store --no-run
   2. coverage_map.py build.json [...] [--only PKG:TARGET] [--jobs 12]
      Runs every test in its own process and records the functions it executed.
 

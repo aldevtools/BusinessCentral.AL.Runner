@@ -436,6 +436,10 @@ pub trait Ctx: FormatCtx {
     fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
         self.enum_members(id)
     }
+    /// Whether an enumextension of the program extends enum object `id`.
+    fn enum_extended(&self, _id: u32) -> bool {
+        false
+    }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {
         Vec::new()
@@ -692,6 +696,10 @@ pub trait Ctx: FormatCtx {
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
     }
+    /// `al_version::to_base64_leaves_dotnet_in_place` for the run's target.
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        true
+    }
     /// Whether the table with object index `table` ([`crate::value::RecordState::table`]) declares `TableType = Temporary`.
     fn is_temporary_table(&self, _table: u32) -> bool {
         false
@@ -722,10 +730,11 @@ pub trait Ctx: FormatCtx {
     fn ret_used(&self) -> bool {
         true
     }
-    /// The handles of the changed object's cell that belong to the call itself: the place it was read from (the receiver,
-    /// or `Evaluate`'s `var` argument) and the copy the native gets, or the copy only for a return value
-    /// (`List.Get(1).ReadFrom(..)`). A holder beyond them is another name.
-    fn receiver_holders(&self) -> usize {
+    /// How many handles the changed Json object `object` has when it has one name: the place it was read from (the
+    /// receiver, or `Evaluate`'s `var` argument) and the copy the native gets, or the copy only for a return value
+    /// (`List.Get(1).ReadFrom(..)`), and one handle for each `var` argument of a running call that is this object, since a
+    /// `var` parameter is the caller's variable. A holder beyond them is another name.
+    fn receiver_holders(&self, _object: &Value) -> usize {
         2
     }
     /// `Message(text)` after argument substitution. The runner decides what a

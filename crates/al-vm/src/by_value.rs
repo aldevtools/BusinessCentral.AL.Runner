@@ -127,7 +127,7 @@ impl Session {
     pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Result<Value, Signal> {
         // An element of an array of a Json type is a new object on the same node; an array of Variant keeps the object
         // (al-builtins `json/var.rs`).
-        let json = crate::json_array::is_json_array(ty);
+        let json = crate::json_vars::is_json_array(ty);
         let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
         let items = a
             .borrow()

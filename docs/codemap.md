@@ -1,12 +1,12 @@
 # Code map
 
-Read this before you open a source file. One line per module: the path, what it owns, the entry point.
-The full description of a module is the `//!` header at the top of its file. Read that header before you
-change the file. Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
+Read this before a source file. One line per module: the path, what it owns, the entry point.
+The full description of a module is the `//!` header of its file. Read it before you change the file.
+Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 `docs/agents/workflow.md`.
 
-A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or directory no longer
-exists, and when this file passes 40,000 bytes. A new module gets one line here, short; detail goes in its
+A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
+exists, and when this file passes 40,000 bytes. A new module gets a short line here; detail goes in its
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
@@ -111,7 +111,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
-- `json/var.rs`: The value of a Json variable: a variable object that points at a node, what keeps the object and what gives a new one. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
+- `json/var.rs`: A Json variable's object and its node. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
 - `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
@@ -144,6 +144,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
+- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
@@ -222,7 +224,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
+- `alcodes/` (21 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -415,7 +417,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (189 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
@@ -432,6 +434,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
 - `geturl/service_forms.rs`: SOAP, OData and Api cells no web service row names. Entry: `Session::service_object_form`.
 - `geturl/published.rs`: SOAP, OData and Api of an object a web service row names. Entry: `Session::published_service_form`.
+- `delete_mask.rs`: The writes of a table with the global trigger mask 4. Entry: `as_database_write`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: Setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
@@ -448,8 +451,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
-- `returned_array.rs`: the elements of a returned array die with the frame that owns it. Entry: `Session::returned_array`.
-- `json_array.rs`: Which arrays are arrays of a Json type, whose element copy and Clear differ from other arrays. Entry: `is_json_array`.
+- `returned_array.rs`: returned arrays' elements. Entry: `Session::returned_array`.
+- `json_vars.rs`: Arrays of a Json type; which handles of a Json object are no name of it (`var` arguments). Entry: `ReceiverHandles`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/open_branch.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.

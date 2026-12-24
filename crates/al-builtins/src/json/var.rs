@@ -166,8 +166,8 @@ pub(super) struct Repoint {
 /// object on a node outside a container, or on a scalar a variable added, keeps the old node: the assumption is passed
 /// when one reads it ([`repoint`]).
 ///
-/// `own` is [`Ctx::receiver_holders`](crate::native::Ctx::receiver_holders): the handles of the object that are the call's
-/// own. A holder beyond them is another name.
+/// `own` is [`Ctx::receiver_holders`](crate::native::Ctx::receiver_holders): one name of the object and the handles that
+/// are no name of it. A holder beyond them is another name.
 pub(super) fn before_repoint(v: &Value, own: usize) -> Result<Repoint, Signal> {
     let old = handle_of(v)?;
     let Value::Library(_, cell) = v else {

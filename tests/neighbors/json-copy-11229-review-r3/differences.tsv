@@ -1,3 +1,11 @@
 # key	entry
 RT Eval::Evaluate_Contained_TwoNames	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
-RT Eval::Evaluate_Contained_VarParameter	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new. One name: the var parameter holds a second handle, so the id is passed although no other name exists (open, named in the pull request)
+RT Names::TwoAssignedInTheCall	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoByValue	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoInAStatementBeingRun	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoLeftByTheParameter	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoReadFrom	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoThroughASubscriber	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoTwoLevels	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::TwoWriteThroughTheOther	ASSUMED json-variable-object-and-node (corpus PR 2578); main reads a stale value; the row passes on a BC service tier of the 28 series
+RT Names::OneAsBothParameters	ASSUMED json-variable-object-and-node (corpus PR 2578); one variable passed to both var parameters; main loses the write; the row passes on a BC service tier of the 28 series
