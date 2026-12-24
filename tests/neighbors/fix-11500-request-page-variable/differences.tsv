@@ -1,0 +1,4 @@
+T2::T4	the fix: controls of a request page read its own variables of every type, an array element and property expressions (name lookup only)
+T2::T5	the fix: flagged on main only because it ran after the refused test before it
+T::T2	the fix: a control sees the request page variable of the same name as none of the report
+T::T3	the fix: flagged on main only because it ran after the refused test before it
