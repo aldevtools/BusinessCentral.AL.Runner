@@ -71,8 +71,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
             a,
         )
     }),
-    // The same for a typed Boolean, into `Value` and `Validate` (al-vm
-    // `typed_boolean_write`).
+    // The same for a typed Boolean, into `Value` and `Validate` (al-vm `typed_boolean_write`).
     ("FieldRef.ValueBoolean#1", |c, r, a| {
         with_written_arg(
             c,

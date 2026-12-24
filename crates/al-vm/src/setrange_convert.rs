@@ -12,6 +12,8 @@
 //! issues 9026 and 9205, assumption setrange-bool-into-text), and a Text or Code into a Guid field in `Record.SetFilter`,
 //! `Record.SetRange` and `FieldRef.SetFilter('<>%1' | '>%1')`, from a Text, Code, Label or one `FieldRef.Value()`, has its own (al-runner issue 9656, assumption
 //! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types they do not measure keeps that conversion.
+//! One typed Boolean given to `FieldRef.SetRange(X)` or `FieldRef.SetFilter('%1', X)` is pinned for the six field types of
+//! `typed_boolean_into_field` (`typed_boolean_call`); a Boolean in any other shape keeps the answer it had.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};

@@ -1,0 +1,37 @@
+# key	entry
+FRB Filter Tests::Range_LiteralFalse_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Filter Tests::Filter_LiteralFalse_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Filter Tests::Range_LiteralTrue_Int	PINNED corpus:"LT FRC More Tests"/BoolTrue_Int
+FRB Filter Tests::Filter_LiteralTrue_Int	PINNED corpus:"LT FRC More Tests"/BoolTrue_Int
+FRB Filter Tests::Range_LiteralFalse_Dec	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Dec
+FRB Filter Tests::Filter_LiteralFalse_Dec	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Dec
+FRB Filter Tests::Range_LiteralTrue_Opt	PINNED corpus:"LT FRC More Tests"/BoolTrue_Opt
+FRB Filter Tests::Filter_LiteralTrue_Opt	PINNED corpus:"LT FRC More Tests"/BoolTrue_Opt
+FRB Filter Tests::Range_False_FindsTheRow	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Filter Tests::Range_True_Opt_FindsTheRow	PINNED corpus:"LT FRC More Tests"/BoolTrue_Opt
+FRB Filter Tests::Range_PrimaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Filter Tests::Range_SecondaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Filter Tests::Range_ReplacesAFilter	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Filter Tests::Range_RecordFieldValue	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Filter Tests::Range_RecordRefOfARecord	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Filter Tests::Range_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G
+FRB Filter Tests::Range_Guid_NoTrap	PINNED corpus:"LT FRC More Tests"/BoolTrue_G
+FRB Filter Tests::Range_Date_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_D
+FRB Write Tests::Assign_False_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Write Tests::Validate_False_Big	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Big
+FRB Write Tests::Assign_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::Validate_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::Assign_False_Dec	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Dec
+FRB Write Tests::Validate_False_Dec	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Dec
+FRB Write Tests::Assign_False_Opt	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Opt
+FRB Write Tests::Validate_False_Opt	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Opt
+FRB Write Tests::ValueCall_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::ValidateAssign_False_Int	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::Assign_OverAValue	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::Validate_RunsOnValidate	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Write Tests::Assign_SecondaryKeyField	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_Int
+FRB Main Filter Tests::Filter_Date_True_AssertError	PINNED corpus:"LT FRC More Tests"/BoolTrue_D
+FRB Main Write Tests::Assign_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Main Write Tests::Validate_Guid_AssertError	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Main Write Tests::Assign_Guid_AssertErrorBlock	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
+FRB Main Write Tests::Assign_Guid_NoTrap	PINNED corpus:"LT FRC Bool Date Tests"/BoolFalse_G	27
