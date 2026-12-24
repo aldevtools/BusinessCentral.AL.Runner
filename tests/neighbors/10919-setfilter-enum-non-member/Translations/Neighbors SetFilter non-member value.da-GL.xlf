@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="da-GL" original="Neighbors SetFilter non-member value">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 2504468059 - Field 3866957049 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Alpha,Beta,Gamma</source>
+          <target>Alfa,Beta,Gamma</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field SiblingOpt - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="Table 2504468059 - Field 4283621038 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Alpha,Beta,Gamma</source>
+          <target>Alfa,Beta,Gamma</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field BothOpt - Property OptionCaption</note>
+        </trans-unit>
+        <trans-unit id="Table 2504468059 - Field 2490376418 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SiblingField</source>
+          <target>Felt</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table NM Row - Field SiblingField - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 3018407457 - EnumValue 3750225965 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Red</source>
+          <target>Roed</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum NM Sibling - EnumValue Red - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

@@ -40,7 +40,7 @@ pub(crate) fn format_json(name: &str, l: &Handle, standard: i32) -> Result<Strin
             }
             // A JsonToken holding a number with a fraction formats as its digits (json/AyJsonReadFromTolerant.al:163
             // `neg_zero_one_point_five`, `Format(T)` of -1.5). A whole number read as a double (`1.0`) is not pinned.
-            JsonNode::Scalar(Scalar::Val(Value::Decimal(d)))
+            JsonNode::Scalar(Scalar::Val(Value::Decimal(d)) | Scalar::Double(d))
                 if name == "JsonToken" && standard == 0 && !d.fract().is_zero() =>
             {
                 d.normalize().to_string()

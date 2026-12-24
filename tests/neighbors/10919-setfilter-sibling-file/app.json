@@ -1,0 +1,11 @@
+{
+  "id": "5d1f7b62-93c4-4e0a-a6d8-10919a0b0c02",
+  "name": "Neighbors SetFilter sibling file",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70370, "to": 70379 }],
+  "dependencies": []
+}
