@@ -380,6 +380,35 @@ fn unmeasured_row_trigger_routes_and_sets_are_refused() {
                 "SubPageLink = \"No.\" = filter('R*');",
             ),
         ),
+        ("host's and subform's only", changed_in(SIBLINGS, box_agcr, "}\n\npage 79942")),
+        (
+            "two subforms' worth of one trigger",
+            changed_in(SIBLINGS, box_agcr, "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79942"),
+        ),
+        (
+            "SubPageView",
+            changed_in(
+                SIBLINGS,
+                "SubPageLink = \"No.\" = field(\"No.\");",
+                "SubPageLink = \"No.\" = field(\"No.\");\n                SubPageView = sorting(\"No.\");",
+            ),
+        ),
+        (
+            "no extension OnAfterGetCurrRecord",
+            changed_in(
+                &changed_in(
+                    SIBLINGS,
+                    "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
+                    "    actions\n    {\n        addlast(Processing)\n        {\n            action(Ask)\n            {\n                ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n        ShowPart := true;",
+                )
+                .replace(
+                    "SetMessage(Rec.Message);\n    end;\n\n    var",
+                    "SetMessage(Rec.Message);\n                end;\n            }\n        }\n    }\n\n    var",
+                ),
+                "Doc.Noop.Invoke();",
+                "Doc.Ask.Invoke();",
+            ),
+        ),
         (
             "host's own OnAfterGetCurrRecord",
             changed_in(

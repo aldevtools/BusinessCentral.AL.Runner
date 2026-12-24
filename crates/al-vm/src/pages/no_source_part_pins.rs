@@ -553,6 +553,8 @@ struct OtherTriggers {
 /// A SubPageLink with entries, each `field()` or `const()`: no `filter()` form is measured.
 fn measured_link(link: &PartLink) -> bool {
     !link.entries.is_empty()
+        && link.view.is_none()
+        && link.provider.is_none()
         && link.entries.iter().enumerate().all(|(at, entry)| match entry {
             LinkEntry::Field(..) => true,
             LinkEntry::Filter(..) => link.consts.contains(&at),
@@ -665,9 +667,12 @@ impl Session {
         if triggered && (!triggered_routes(host_type).contains(&route) || self.declares(host, "onaftergetcurrrecord")) {
             return false;
         }
-        // Any subset of the three triggers is measured on a Document after OpenEdit, all of them together elsewhere.
-        let all = host_agr && others.after_get_record && others.after_get_curr_record;
-        if triggered && !all && (host_type, route) != ("document", Route::Edit) {
+        // Measured beside an extension's OnAfterGetCurrRecord: all three triggers together, or on a Document after OpenEdit
+        // one of them alone.
+        let sets = [host_agr, others.after_get_record, others.after_get_curr_record];
+        let count = sets.iter().filter(|&&t| t).count();
+        let measured_set = count == 3 || (count == 1 && (host_type, route) == ("document", Route::Edit));
+        if triggered && !(ext_curr_rec && measured_set) {
             return false;
         }
         if hidden && !triggered && (host_type, route) != ("document", Route::Edit) {
@@ -678,8 +683,9 @@ impl Session {
     }
 
     /// The row triggers of the parts below `host` other than `part`: `None` when one is not in a measured shape.
-    /// Measured: a shown ListPart of the host, linked by a SubPageLink of `field()` and `const()` entries, whose own page declares OnAfterGetRecord
-    /// or OnAfterGetCurrRecord and not both (Sib_Sub_AGCR_UpdFalse_GoTo, Sib_Box_AGCR_UpdFalse_GoTo). No find trigger,
+    /// Measured: a shown ListPart of the host, linked by a SubPageLink of `field()` and `const()` entries without
+    /// SubPageView or Provider: at most one outside the FactBoxes whose own page declares OnAfterGetRecord, and at most one
+    /// in the FactBoxes whose own page declares OnAfterGetCurrRecord (Sib_Sub_AGCR_UpdFalse_GoTo, Sib_Box_AGCR_UpdFalse_GoTo). No find trigger,
     /// subscriber or triggered part further down is.
     fn other_parts(&mut self, part: &St, host: &St) -> Option<OtherTriggers> {
         let engine = self.engine();
@@ -704,7 +710,15 @@ impl Session {
             let measured = match declared[..] {
                 [] => continue,
                 [t @ ("onaftergetrecord" | "onaftergetcurrrecord")] => {
-                    at < shown.len()
+                    let box_trigger = t == "onaftergetcurrrecord";
+                    let seen = if box_trigger {
+                        triggered.after_get_curr_record
+                    } else {
+                        triggered.after_get_record
+                    };
+                    !seen
+                        && page_of(&engine, host).controls[*idx].factbox == box_trigger
+                        && at < shown.len()
                         && engine.object_facts[p.borrow().object as usize].page_type_lower() == "listpart"
                         && page_of(&engine, host).controls[*idx]
                             .part_link
