@@ -394,6 +394,27 @@ impl Session {
         })
     }
 
+    /// OnInit of a page not constructed yet, the settings it leaves, and the parts' OnInit.
+    fn run_page_init(&mut self, st: &St) -> Result<(), Signal> {
+        // A `Page` variable whose procedure ran before this open was constructed then, and its
+        // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
+        // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
+        // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
+        if !std::mem::replace(&mut st.borrow_mut().inited, true) {
+            self.run_oninit(st)?;
+        }
+        // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
+        // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
+        st.borrow_mut().editable_after_init();
+        if st.borrow().editable_off {
+            self.shows_setting(st)?;
+        }
+        // The parts' OnInit runs between the host's OnInit and its OnOpenPage (corpus
+        // corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage).
+        self.init_parts(st)?;
+        Ok(())
+    }
+
     fn open_page_as_inner(
         &mut self,
         st: &St,
@@ -616,22 +637,7 @@ impl Session {
             }
         }
         let result = (|| {
-            // A `Page` variable whose procedure ran before this open was constructed then, and its
-            // OnInit has run (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
-            // A second run of the same variable does not run OnInit again (corpus:"W2 Init Tests":
-            // PageVariable_RunModalTwice, BC 27.5 and 29.0); a reopened TestPage is a fresh page (`page_open`).
-            if !std::mem::replace(&mut st.borrow_mut().inited, true) {
-                self.run_oninit(st)?;
-            }
-            // `Editable(false)` on the variable before it runs applies after OnInit: OnInit still
-            // reads Yes (corpus pages/PWPageVariableEditable.al:221-240).
-            st.borrow_mut().editable_after_init();
-            if st.borrow().editable_off {
-                self.shows_setting(st)?;
-            }
-            // The parts' OnInit runs between the host's OnInit and its OnOpenPage (corpus
-            // corpus:"Probe Part Triggers"/PartPage_OnInitRunsBetweenHostOnInitAndHostOnOpenPage).
-            self.init_parts(st)?;
+            self.run_page_init(st)?;
             let mut unattended = false;
             if let Some(kind) = bind {
                 if self.pages.lenient_bind {
