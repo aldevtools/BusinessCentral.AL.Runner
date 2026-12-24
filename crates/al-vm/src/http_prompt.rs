@@ -3,7 +3,7 @@
 //! The row is an ordinary transactional write, so rollback, Commit and later tests follow from the store. The texts and what
 //! each answer leaves are `al_builtins::http`'s. Entry point: `Session::prompted_request`.
 //!
-//! Unpinned: corpus PRs 1958 and 2565 (assumption `http-outbound-prompt`).
+//! Unpinned: corpus PRs 1958, 2565 and 2650 (assumption `http-outbound-prompt`).
 
 use crate::Session;
 use crate::http::{failed_response, real_request};
