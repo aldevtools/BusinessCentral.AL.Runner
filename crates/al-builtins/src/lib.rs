@@ -34,6 +34,7 @@ mod stream_unicode_switch;
 pub mod testcontexts;
 pub mod text;
 pub mod textfns;
+pub mod unknown_number;
 pub mod value;
 pub mod value_codec;
 pub mod version;

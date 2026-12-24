@@ -201,7 +201,7 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the line breaks of corpus:"STR B64 Blob Holders"/ToBase64_TempTableLocalNotInserted_LineBreaks (a CR LF at position 77,
 /// 138 characters) are the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
-/// (assumption `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
+/// (al-builtins `Ctx::temporary_table_blob_line_breaks_measured`, which has no reader today).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(
         &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
