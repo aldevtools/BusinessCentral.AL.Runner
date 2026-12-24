@@ -741,26 +741,10 @@ pub(super) fn callees_with_calls_or_trace_are(
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
 /// has no subscriber (the walkers of `part_open_pins.rs`, whose Find calls Fill, which calls DayNo).
 pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
-    deep(engine, None, callees, want, names)
-}
-
-/// As `callees_deep_are`, and a callee at any depth may also be the shared trace's Add (`trace_log_routine`; `page_tables`
-/// as there).
-pub(super) fn callees_deep_or_trace_are(
-    engine: &crate::Engine,
-    page_tables: &[usize],
-    callees: &Callees,
-    want: &[&str],
-    names: &mut Names,
-) -> bool {
-    deep(engine, Some(page_tables), callees, want, names)
-}
-
-fn deep(engine: &crate::Engine, trace: Option<&[usize]>, callees: &Callees, want: &[&str], names: &mut Names) -> bool {
     let mut seen: Callees = Vec::new();
     let mut todo = callees.clone();
     while let Some(c) = todo.pop() {
-        if seen.contains(&c) || is_trace(engine, c.0, c.1, trace) {
+        if seen.contains(&c) {
             continue;
         }
         seen.push(c);
