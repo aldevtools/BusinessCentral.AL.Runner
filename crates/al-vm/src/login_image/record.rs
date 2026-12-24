@@ -23,6 +23,7 @@ pub(crate) struct RecordNode {
     temp: Option<NodeId>,
     company: Option<String>,
     change_company_called: bool,
+    moved_to_session_company: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
     /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
@@ -218,6 +219,7 @@ impl Walker<'_> {
             temp_id,
             company,
             change_company_called,
+            moved_to_session_company,
             crm,
             // Only a record of a CRM table is opened, and those are refused.
             crm_opened: _,
@@ -343,6 +345,7 @@ impl Walker<'_> {
             temp,
             company: company.clone(),
             change_company_called: *change_company_called,
+            moved_to_session_company: *moved_to_session_company,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
             unread_writers: filters.unread_writers().to_vec(),
@@ -533,6 +536,7 @@ impl Maker<'_> {
             temp,
             company,
             change_company_called,
+            moved_to_session_company,
             fields,
             filters,
             unread_writers,
@@ -585,6 +589,7 @@ impl Maker<'_> {
             temporary: *temporary,
             company: company.clone(),
             change_company_called: *change_company_called,
+            moved_to_session_company: *moved_to_session_company,
             crm: false,
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
