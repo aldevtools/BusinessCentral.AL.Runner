@@ -1079,3 +1079,57 @@ PageType = List;    SourceTable = "P2 Line";    ApplicationArea = All;    UsageC
         RO: Boolean;
 
 }
+
+page 50190 "P2 AGR NoInsert"
+{
+    
+PageType = List; InsertAllowed = false;    SourceTable = "P2 Line";    ApplicationArea = All;    UsageCategory = None;
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(FiltFld; Filt)
+                {
+                    ApplicationArea = All;
+                    trigger OnValidate()
+                    begin
+                        Log.Add('[' + Rec.Tag);
+                        Rec.SetRange("No.");
+                        if Filt <> '' then
+                            Rec.SetRange("No.", Filt);
+                        CurrPage.SaveRecord();
+                        CurrPage.Update(false);
+                        Log.Add(']' + Rec.Tag);
+                    end;
+                }
+            }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; }
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Amount; Rec.Amount) { ApplicationArea = All; }
+                field(AmountBZ; Rec.Amount) { ApplicationArea = All; BlankZero = true; }
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop) { ApplicationArea = All; trigger OnAction() begin Log.Add('A'); end; }
+            action(Upd) { ApplicationArea = All; trigger OnAction() begin Log.Add('U'); CurrPage.Update(false); end; }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+    end;
+    var
+        Log: Codeunit "P2 Log";
+        Filt: Code[20];
+        RO: Boolean;
+
+}

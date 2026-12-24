@@ -1479,7 +1479,7 @@ impl Session {
                             "TestAction {name} after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)"
                         ));
                     }
-                    self.read_unread_row(st)?;
+                    self.read_after_goto_move(st, false)?;
                 }
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").

@@ -577,7 +577,7 @@ impl Session {
                 PageMethod::Close
                     if left.quiet() && !left.set() && method.recv() != PageRecv::Page && st.borrow().open =>
                 {
-                    self.read_unread_row(st)?;
+                    self.read_after_goto_move(st, true)?;
                 }
                 PageMethod::Next | PageMethod::GoToKey | PageMethod::Last | PageMethod::First | PageMethod::Close => {}
                 // A read of the page itself is a field call as in `controls.rs` (kept for baseline case 68164

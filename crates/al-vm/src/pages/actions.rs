@@ -1007,7 +1007,7 @@ impl Session {
                 // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
                 // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
                 if read_after_goto {
-                    self.read_unread_row(st)?;
+                    self.read_after_goto_move(st, false)?;
                 }
                 self.populate_current(st)?;
             }
@@ -2020,7 +2020,9 @@ impl Session {
         if self.declares(st, "onaftergetcurrrecord") && self.declares(st, "onaftergetrecord") {
             return self.read_list_again_from_row(st, &rec, &key);
         }
-        if !self.stands_on_first_of_view(st, &rec, &key)? || self.get_record_only_rereads(st)? {
+        if !self.stands_on_first_of_view(st, &rec, &key)?
+            || self.view_row_count(st)? > 1 && self.get_record_only_rereads(st)?
+        {
             return self.read_list_again_from_row(st, &rec, &key);
         }
         st.borrow_mut().landing_first = true;

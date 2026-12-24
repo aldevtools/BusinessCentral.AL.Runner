@@ -22,15 +22,7 @@ impl Session {
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
     /// on that line, the others stand on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`).
     pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
-        let triggers = [
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-            "onnewrecord",
-            "onfindrecord",
-            "onnextrecord",
-        ]
-        .map(|t| self.declares_or_ext_declares(st, t));
-        if triggers != [true, false, false, false, false] || !self.has_source(st) {
+        if !self.get_record_only_triggers(st) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -48,17 +40,8 @@ impl Session {
             return Ok(false);
         }
         let table = self.table(&rec)?;
-        let view = {
-            let r = rec.borrow();
-            r.marks.is_empty()
-                && !r.marked_only
-                && r.key == 0
-                && r.adhoc.is_none()
-                && r.ascending
-                && r.field_descending == 0
-                && r.filter_group == 0
-                && Self::group_0_on_stored_fields(&table, &r.filters)
-        };
+        let r = rec.borrow();
+        let view = Self::primary_key_view(&r) && Self::group_0_on_stored_fields(&table, &r.filters);
         Ok(view)
     }
 
@@ -68,8 +51,7 @@ impl Session {
     }
 
     /// The page reads the row it shows (one OnAfterGetRecord) when it holds no edit, stands on a stored row and its last
-    /// OnAfterGetRecord ran for another row, or a Last went over the new line (`last_over_new_line`); `true` when it read. The
-    /// one owner of that rule. Its callers say on which page and before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
+    /// OnAfterGetRecord ran for another row (`holds_read_row`); `true` when it read. The one owner of that rule. Its callers say on which page and before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
     /// `get_record_only_read_row`.
     pub(super) fn read_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
         let shape = {
@@ -80,24 +62,84 @@ impl Session {
         if !shape || self.stored_row(&rec)?.is_none() {
             return Ok(false);
         }
-        let key = self.row_key(&rec)?;
-        let held = st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
-        if held && !self.last_over_new_line(st) {
+        if self.holds_read_row(st, &rec)? {
             return Ok(false);
         }
         self.populate_current(st)?;
         Ok(true)
     }
 
-    /// Whether the test called Last on a list that shows the new line: the page opened by the test for edit, neither
-    /// `Editable = false` nor `InsertAllowed = false`. Last goes over the new line there (OnAfterGetCurrRecord runs for it
-    /// first), and the client then holds no row it read, also not the first one. A list opened for view and a modal list with
-    /// `InsertAllowed = false` show no new line, and their Close reads nothing.
-    fn last_over_new_line(&self, st: &St) -> bool {
-        st.borrow().test_open_edit()
+    /// Whether the last OnAfterGetRecord of page `st` ran for the row `rec` stands on.
+    fn holds_read_row(&mut self, st: &St, rec: &Rc<RefCell<RecordState>>) -> Result<bool, Signal> {
+        let key = self.row_key(rec)?;
+        Ok(st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key)))
+    }
+
+    /// The late read after a GoToKey moved a list without OnAfterGetCurrRecord, before an action, at OK of a lookup page and
+    /// at Close: the page reads its row, as before this module, except that the read of a row the client already holds is left
+    /// out where the probe measured that (assumption `list-validate-filter-get-record-only`): on the page of
+    /// `get_record_only_cell`, and at Close (`close`) on the stored list of `goto_close_list`.
+    pub(super) fn read_after_goto_move(&mut self, st: &St, close: bool) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        if self.stored_row(&rec)?.is_none() {
+            return Ok(());
+        }
+        if self.holds_read_row(st, &rec)? && (self.get_record_only_cell(st)? || close && self.goto_close_list(st)?) {
+            assume(Assumption::ListValidateFilterGetRecordOnly);
+            return Ok(());
+        }
+        self.populate_current(st)
+    }
+
+    /// Whether page `st` is the list of the H5 cells (page "P2 AGR"), every fact by equality: a List page over a stored table
+    /// that the test opened with OpenEdit or OpenView, with OnAfterGetRecord only (`get_record_only_triggers`), no part, no
+    /// page extension, no subscriber, Editable and InsertAllowed left as declared by default, Rec on the unfiltered primary
+    /// key ascending without marks. After Last under OpenEdit the page reads at Close as before (H5_agr_edit_20 `close=ok::A1`;
+    /// under OpenView it reads nothing, H5_agr_view_20).
+    fn goto_close_list(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.get_record_only_triggers(st) {
+            return Ok(false);
+        }
+        let object = st.borrow().object as usize;
+        let rec = self.page_rec(st);
+        let opened = {
+            let s = st.borrow();
+            let open = s.test_open_view() || s.test_open_edit() && !self.called_last_before(st);
+            open && s.parts.is_empty() && s.hidden_parts.is_empty() && !rec.borrow().temporary
+        };
+        let page = opened
+            && self.engine().object_facts[object].page_type == Some(al_ir::PageType::List)
+            && page_of(&self.engine(), st).extensions.is_empty()
+            && !self.engine().events.any_subscriber_of(object)
             && !self.page_property_is(st, "Editable", "false")
-            && !self.page_property_is(st, "InsertAllowed", "false")
-            && self.called_last_before(st)
+            && !self.page_property_is(st, "InsertAllowed", "false");
+        let r = rec.borrow();
+        Ok(page && Self::primary_key_view(&r) && r.filters.is_empty())
+    }
+
+    /// The page declares OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or
+    /// from an extension), over a source table.
+    fn get_record_only_triggers(&self, st: &St) -> bool {
+        let triggers = [
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+            "onnewrecord",
+            "onfindrecord",
+            "onnextrecord",
+        ]
+        .map(|t| self.declares_or_ext_declares(st, t));
+        triggers == [true, false, false, false, false] && self.has_source(st)
+    }
+
+    /// Rec's view is the primary key ascending, without marks, in filter group 0.
+    fn primary_key_view(r: &RecordState) -> bool {
+        r.marks.is_empty()
+            && !r.marked_only
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
+            && r.filter_group == 0
     }
 
     /// `read_unread_row` on the page of `get_record_only_cell`, before the calls the WR cells measure it at: a SetValue (of a
@@ -121,8 +163,8 @@ impl Session {
 
     /// Whether an action on page `st` reads the rows as from a later row also when the page stands on the first row of its
     /// view: on the page of `get_record_only_cell` (WrTests.al, variant W: WR_W_Lookup_OrdP2 `all=` after the action
-    /// `B1 B1 B2 B3 B4 B5 B1`, the one-row view of WR_W_Lookup_OrdP2DateTwo `A3 A3`). Every other list keeps the read of its
-    /// window (`read_page_again`).
+    /// `B1 B1 B2 B3 B4 B5 B1`). A view of one row reads the same on both routes (WR_W_Lookup_OrdP2DateTwo `A3 A3`, H3_1_Open)
+    /// and `read_page_again` keeps the read of its window there, unflagged, as it does on every other list.
     pub(super) fn get_record_only_rereads(&mut self, st: &St) -> Result<bool, Signal> {
         let cell = self.get_record_only_cell(st)?;
         if cell {
