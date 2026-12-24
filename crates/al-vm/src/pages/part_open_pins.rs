@@ -11,8 +11,9 @@
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`), after
-//! an earlier open of the host or with none; probe PR 2747 added routes and host row counts (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, merged, not yet in the pin, codeunit 69904
-//! "PAG CF Cold Open Tests").
+//! an earlier open of the host or with none (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, merged, not yet in the pin,
+//! codeunit 69904 "PAG CF Cold Open Tests"). The calls after it are those of probe PR 2747
+//! (pages/parts/PartOpenReadsTwiceAfterMoves.al, open).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).
@@ -163,32 +164,20 @@ const CELLS: &[Cell] = &[
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
     },
-    // Probe PR 2747: OpenEdit (`OpenEdit_Card_FindFirst_Close`), two and three host rows.
+    // Probe PR 2747 measured each call after the second read on these three opens; the other routes and row counts it
+    // measured for the open and Close alone, so they are not here.
     Cell {
         host: CARD_HOST,
         part: FIRST_PART,
         callees: EMPTY_CALLEES,
-        opens: &[
-            OPEN_VIEW,
-            OPEN_EDIT,
-            Open {
-                route: Route::OpenView,
-                asks: &[false],
-                rows: 2,
-            },
-            Open {
-                route: Route::OpenView,
-                asks: &[false],
-                rows: 3,
-            },
-        ],
+        opens: &[OPEN_VIEW],
         read: OpenRead::ForwardSecond,
     },
     Cell {
         host: LIST_PLUS_HOST,
         part: FIRST_PART,
         callees: EMPTY_CALLEES,
-        opens: &[OPEN_EDIT, OPEN_VIEW],
+        opens: &[OPEN_EDIT],
         read: OpenRead::ForwardSecond,
     },
     Cell {
@@ -196,14 +185,6 @@ const CELLS: &[Cell] = &[
         part: GET_PART,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
-        read: OpenRead::ForwardSecond,
-    },
-    // Probe PR 2747 `OpenView_Plus_GetDay29_Close`, `OpenEdit_Plus_GetDay29_Close`.
-    Cell {
-        host: LIST_PLUS_HOST,
-        part: GET_PART,
-        callees: EMPTY_CALLEES,
-        opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::ForwardSecond,
     },
 ];

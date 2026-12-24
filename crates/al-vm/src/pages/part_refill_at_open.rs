@@ -611,17 +611,18 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
-            // Probe PR 2747 `*_HostNext_Close` `R30;` and `*_HostOK` `R30;`; the host's Last reads the part again,
-            // which the runner does not do, so a host move that lands stays refused.
+            // Probe PR 2747 `*_HostNext_Close` `R30;` and `*_HostOK` `R30;`, each the only call. A move that lands, and any
+            // other call that answers No, stays refused: BC's read there is not what the runner does.
             RefillFrom::OpenForward => {
-                let sole = moves.part == 0 && moves.host_landed == 0 && moves.host + u32::from(moves.host_ok) == 1;
+                let sole_ok = moves.host_ok && moves.host == 0;
+                let sole_next_no = !moves.host_ok && moves.host == 1 && moves.host_next_no == 1;
                 let without_ok = Moves {
                     host_ok: false,
                     ..moves
                 };
                 moves.part_keys == 0
                     && without_ok.without_no_writes_or_ok()
-                    && (moves.host == 0 && !moves.host_ok || sole)
+                    && (moves.host == 0 && !moves.host_ok || moves.part == 0 && (sole_ok || sole_next_no))
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
@@ -735,7 +736,8 @@ impl Session {
             (true, TestCall::Page(First | Last)) => AfterOpenCall::PartMove,
             (true, TestCall::Page(Next | Previous)) => AfterOpenCall::PartStep,
             (true, TestCall::Page(GoToKey)) => AfterOpenCall::PartGoToKey,
-            (false, TestCall::Page(First | Last | Next | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(First | Last | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(Next)) => AfterOpenCall::HostNext,
             (false, TestCall::Page(Previous)) => AfterOpenCall::HostPrevious,
             (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
             (false, TestCall::Page(Close)) => AfterOpenCall::Close,

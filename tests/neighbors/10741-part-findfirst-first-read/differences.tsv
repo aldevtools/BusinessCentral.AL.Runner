@@ -1,6 +1,6 @@
 # key	entry
 # Cell_*: probe PR 2071 (merged as c9daed8, not in the pin), with its log asserted. After_*: the same open, then one call, asserting
-# the call's and the close's logs as BC gave them (probe PR 2747). Route_*: the routes probe PR 2747 measured.
+# the call's and the close's logs as BC gave them (probe PR 2747).
 NB PF Tests::Cell_CardOpenView_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::Cell_ListPlusOpenEdit_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::Cell_CardOpenView_GetDay29	ASSUMED openedit-part-second-read (corpus PR 2071)
@@ -13,6 +13,3 @@ NB PF Tests::After_HostNext	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::After_HostLast	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::After_HostOk	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::After_PartNextThenHostClose_Control	ASSUMED openedit-part-second-read (corpus PR 2071)
-NB PF Tests::Route_CardOpenEdit_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2747)
-NB PF Tests::Route_ListPlusOpenEdit_GetDay29	ASSUMED openedit-part-second-read (corpus PR 2747)
-NB PF Tests::Route_ListPlusOpenView_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2747)

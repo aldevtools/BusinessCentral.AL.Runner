@@ -16,8 +16,10 @@ pub enum AfterOpenCall {
     PartStep,
     /// GoToKey of a part.
     PartGoToKey,
-    /// First, Last, Next or GoToRecord of the page itself.
+    /// First, Last or GoToRecord of the page itself.
     HostMove,
+    /// Next of the page itself: a host move, told apart for the one that answers No (`Moves::host_next_no`).
+    HostNext,
     /// Previous of the page itself.
     HostPrevious,
     /// GoToKey of the page itself.
@@ -58,6 +60,8 @@ pub struct Moves {
     pub host: u32,
     /// The page's own moves that landed (`host` without the ones that answered No).
     pub host_landed: u32,
+    /// The page's own Next calls that answered No.
+    pub host_next_no: u32,
     /// The part's First, Last, Next and Previous that answered No (but the Previous that stepped up, see
     /// `CallsAfterOpen::ended`).
     pub part_no: u32,
@@ -175,9 +179,12 @@ impl CallsAfterOpen {
                 Self::count(&mut self.moves, call);
                 self.moves.host_key_no += 1;
             }
-            PartMove | PartStep | PartGoToKey | HostMove | HostPrevious | HostGoToKey => {
+            PartMove | PartStep | PartGoToKey | HostMove | HostNext | HostPrevious | HostGoToKey => {
                 Self::count(&mut self.moves, call);
-                if !no && matches!(call, HostMove | HostPrevious | HostGoToKey) {
+                if no && call == HostNext {
+                    self.moves.host_next_no += 1;
+                }
+                if !no && matches!(call, HostMove | HostNext | HostPrevious | HostGoToKey) {
                     self.moves.host_landed += 1;
                 }
             }
@@ -201,7 +208,7 @@ impl CallsAfterOpen {
         use AfterOpenCall::*;
         match call {
             Read => true,
-            PartStep | HostMove | Close => !no && !failed,
+            PartStep | HostMove | HostNext | Close => !no && !failed,
             HostPrevious => !failed,
             _ => false,
         }
@@ -237,7 +244,12 @@ impl CallsAfterOpen {
     pub fn last_is_host_move(&self) -> bool {
         matches!(
             self.last,
-            Some(AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey)
+            Some(
+                AfterOpenCall::HostMove
+                    | AfterOpenCall::HostNext
+                    | AfterOpenCall::HostPrevious
+                    | AfterOpenCall::HostGoToKey
+            )
         )
     }
 
@@ -250,7 +262,10 @@ impl CallsAfterOpen {
         if let Some(call) = self.running {
             Self::count(&mut moves, call);
             match call {
-                AfterOpenCall::HostMove | AfterOpenCall::HostPrevious | AfterOpenCall::HostGoToKey => {
+                AfterOpenCall::HostMove
+                | AfterOpenCall::HostNext
+                | AfterOpenCall::HostPrevious
+                | AfterOpenCall::HostGoToKey => {
                     moves.host_landed += 1;
                 }
                 AfterOpenCall::HostWrite => moves.host_writes += 1,
@@ -271,7 +286,7 @@ impl CallsAfterOpen {
                 moves.part += 1;
                 moves.part_keys += 1;
             }
-            HostMove | HostPrevious | HostGoToKey => moves.host += 1,
+            HostMove | HostNext | HostPrevious | HostGoToKey => moves.host += 1,
             Read | Close | HostWrite | PartWrite | HostOkAction | BuiltInInvoke | HostOk | HostAction | PartAction
             | HostPartCall | Other => {}
         }

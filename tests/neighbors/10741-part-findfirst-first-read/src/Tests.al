@@ -46,16 +46,6 @@ codeunit 70430 "NB PF Tests"
         Result += 'N(-1)=0:1;';
     end;
 
-    local procedure HostLastLog() Result: Text
-    var
-        Day: Integer;
-    begin
-        Result := 'U(G);F(=><)=Y:10;R10;';
-        for Day := 11 to 29 do
-            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
-        Result += 'R10;' + StepUpFromNine();
-    end;
-
     [Test]
     procedure Cell_CardOpenView_FindFirst()
     var
