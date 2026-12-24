@@ -74,13 +74,6 @@ codeunit 50101 "NB LFY Tests"
     end;
 
     [Test]
-    procedure Text_2038()
-    begin
-        Check(TextOf(20380102D), '01/02/38');
-        CheckReadBack();
-    end;
-
-    [Test]
     procedure Text_2039()
     begin
         Check(TextOf(20390102D), '01/02/39');
@@ -102,27 +95,6 @@ codeunit 50101 "NB LFY Tests"
     procedure Text_2049()
     begin
         Check(TextOf(20491231D), '12/31/49');
-        CheckReadBack();
-    end;
-
-    [Test]
-    procedure Text_2050()
-    begin
-        Check(TextOf(20500101D), '01/01/2050');
-        CheckReadBack();
-    end;
-
-    [Test]
-    procedure Text_1949()
-    begin
-        Check(TextOf(19490102D), '01/02/1949');
-        CheckReadBack();
-    end;
-
-    [Test]
-    procedure Text_1950()
-    begin
-        Check(TextOf(19500102D), '01/02/50');
         CheckReadBack();
     end;
 
@@ -180,13 +152,6 @@ codeunit 50101 "NB LFY Tests"
     end;
 
     [Test]
-    procedure GetView_Date()
-    begin
-        Rec.SetRange(Day, 20390102D, 20491231D);
-        Check(Rec.GetView(false), 'VERSION(1) SORTING(Field1) WHERE(Field2=1(2039-01-02..2049-12-31))');
-    end;
-
-    [Test]
     procedure FieldRef_GetFilter()
     var
         Ref: RecordRef;
@@ -205,23 +170,10 @@ codeunit 50101 "NB LFY Tests"
     end;
 
     [Test]
-    procedure ClosingDate_2039()
-    begin
-        Check(TextOf(ClosingDate(20391231D)), 'C12/31/39');
-    end;
-
-    [Test]
     procedure ClosingDate_RangeFromDay()
     begin
         Rec.SetRange(Day, 20391231D, ClosingDate(20391231D));
         Check(Rec.GetFilter(Day), '12/31/39..C12/31/39');
-    end;
-
-    [Test]
-    procedure DateTime_2039()
-    begin
-        Rec.SetRange(Moment, CreateDateTime(20390102D, 120000T));
-        Check(Rec.GetFilter(Moment), '01/02/39 12:00 PM');
     end;
 
     [Test]
@@ -257,6 +209,86 @@ codeunit 50101 "NB LFY Tests"
         Rows.SetRange(Day, 20390102D, 20491231D);
         Check(Rows.GetFilter(Day), '01/02/39..12/31/49');
         Check(Rows.GetFilters(), 'Day: 01/02/39..12/31/49');
+    end;
+}
+
+// The answers main gives too.
+codeunit 50104 "NB LFY Same Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Rec: Record "NB LFY Row";
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    local procedure TextOf(Day: Date): Text
+    begin
+        Rec.Reset();
+        Rec.SetRange(Day, Day);
+        exit(Rec.GetFilter(Day));
+    end;
+
+    // The filter text, set again, names the same days.
+    local procedure CheckReadBack()
+    var
+        Again: Record "NB LFY Row";
+    begin
+        Again.SetFilter(Day, Rec.GetFilter(Day));
+        Check(Again.GetView(false), Rec.GetView(false));
+    end;
+
+    [Test]
+    procedure Text_2038()
+    begin
+        Check(TextOf(20380102D), '01/02/38');
+        CheckReadBack();
+    end;
+
+    [Test]
+    procedure Text_2050()
+    begin
+        Check(TextOf(20500101D), '01/01/2050');
+        CheckReadBack();
+    end;
+
+    [Test]
+    procedure Text_1949()
+    begin
+        Check(TextOf(19490102D), '01/02/1949');
+        CheckReadBack();
+    end;
+
+    [Test]
+    procedure Text_1950()
+    begin
+        Check(TextOf(19500102D), '01/02/50');
+        CheckReadBack();
+    end;
+
+    [Test]
+    procedure GetView_Date()
+    begin
+        Rec.SetRange(Day, 20390102D, 20491231D);
+        Check(Rec.GetView(false), 'VERSION(1) SORTING(Field1) WHERE(Field2=1(2039-01-02..2049-12-31))');
+    end;
+
+    [Test]
+    procedure ClosingDate_2039()
+    begin
+        Check(TextOf(ClosingDate(20391231D)), 'C12/31/39');
+    end;
+
+    [Test]
+    procedure DateTime_2039()
+    begin
+        Rec.SetRange(Moment, CreateDateTime(20390102D, 120000T));
+        Check(Rec.GetFilter(Moment), '01/02/39 12:00 PM');
     end;
 }
 
@@ -372,16 +404,24 @@ codeunit 50103 "NB LFY Report Tests"
             Error('expected <%1>, got <%2>', Expected, Log.GetResult());
     end;
 
-    [Test]
-    procedure Region_De_2026()
+    local procedure CheckRun(Region: Text; Day: Date; Expected: Text)
     begin
-        Check('de-DE', 20260305D, '05.03.26');
+        Log.Start(Region, Day);
+        Report.Run(Report::"NB LFY Run");
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
     end;
 
-    [Test]
-    procedure Region_De_2030()
+    local procedure CheckInit(Day: Date; Expected: Text)
+    var
+        Holder: Record "NB LFY Row";
+        OutStr: OutStream;
     begin
-        Check('de-DE', 20300305D, '05.03.30');
+        Log.Start('', Day);
+        Holder.Output.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"NB LFY Init", '', ReportFormat::Xml, OutStr);
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
     end;
 
     [Test]
@@ -394,12 +434,6 @@ codeunit 50103 "NB LFY Report Tests"
     procedure Region_De_2039()
     begin
         Check('de-DE', 20390305D, '05.03.39');
-    end;
-
-    [Test]
-    procedure Region_De_ClosingDate2039()
-    begin
-        Check('de-DE', ClosingDate(20390305D), 'C05.03.39');
     end;
 
     [Test]
@@ -419,18 +453,27 @@ codeunit 50103 "NB LFY Report Tests"
     begin
         CheckRun('de-DE', 20450305D, '05.03.45');
     end;
+}
 
-    // A region the runner has no pin for: main's answer stays (en-US for 2031 to 2038), which is not BC's.
-    [Test]
-    procedure UnpinnedRegion_Run_2031()
-    begin
-        CheckRun('pl-PL', 20310305D, '05.03.31');
-    end;
+// Refused on main and here. The expected texts are BC's.
+codeunit 50106 "NB LFY Refused Report Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
 
-    [Test]
-    procedure UnpinnedRegion_Run_2039()
+    var
+        Log: Codeunit "NB LFY Log";
+
+    local procedure Check(Region: Text; Day: Date; Expected: Text)
+    var
+        Holder: Record "NB LFY Row";
+        OutStr: OutStream;
     begin
-        CheckRun('pl-PL', 20390305D, '05.03.39');
+        Log.Start(Region, Day);
+        Holder.Output.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"NB LFY Culture", '', ReportFormat::Xml, OutStr);
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
     end;
 
     local procedure CheckRun(Region: Text; Day: Date; Expected: Text)
@@ -439,20 +482,6 @@ codeunit 50103 "NB LFY Report Tests"
         Report.Run(Report::"NB LFY Run");
         if Log.GetResult() <> Expected then
             Error('expected <%1>, got <%2>', Expected, Log.GetResult());
-    end;
-
-    // OnInitReport runs before the property's region is in force. For a region the runner has no pin for there, its Format refuses;
-    // the filter text of 2031 to 2038 does not.
-    [Test]
-    procedure UnpinnedRegion_Init_2031()
-    begin
-        CheckInit(20310305D, '03/05/31');
-    end;
-
-    [Test]
-    procedure UnpinnedRegion_Init_2039()
-    begin
-        CheckInit(20390305D, '03/05/39');
     end;
 
     local procedure CheckInit(Day: Date; Expected: Text)
@@ -465,5 +494,92 @@ codeunit 50103 "NB LFY Report Tests"
         Report.SaveAs(Report::"NB LFY Init", '', ReportFormat::Xml, OutStr);
         if Log.GetResult() <> Expected then
             Error('expected <%1>, got <%2>', Expected, Log.GetResult());
+    end;
+
+    [Test]
+    procedure Region_De_ClosingDate2039()
+    begin
+        Check('de-DE', ClosingDate(20390305D), 'C05.03.39');
+    end;
+
+    [Test]
+    procedure UnpinnedRegion_Run_2039()
+    begin
+        CheckRun('pl-PL', 20390305D, '05.03.39');
+    end;
+
+    [Test]
+    procedure UnpinnedRegion_Init_2039()
+    begin
+        CheckInit(20390305D, '03/05/39');
+    end;
+}
+
+// The answers main gives too.
+codeunit 50105 "NB LFY Same Report Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB LFY Log";
+
+    local procedure Check(Region: Text; Day: Date; Expected: Text)
+    var
+        Holder: Record "NB LFY Row";
+        OutStr: OutStream;
+    begin
+        Log.Start(Region, Day);
+        Holder.Output.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"NB LFY Culture", '', ReportFormat::Xml, OutStr);
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
+    end;
+
+    local procedure CheckRun(Region: Text; Day: Date; Expected: Text)
+    begin
+        Log.Start(Region, Day);
+        Report.Run(Report::"NB LFY Run");
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
+    end;
+
+    local procedure CheckInit(Day: Date; Expected: Text)
+    var
+        Holder: Record "NB LFY Row";
+        OutStr: OutStream;
+    begin
+        Log.Start('', Day);
+        Holder.Output.CreateOutStream(OutStr);
+        Report.SaveAs(Report::"NB LFY Init", '', ReportFormat::Xml, OutStr);
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
+    end;
+
+    [Test]
+    procedure Region_De_2026()
+    begin
+        Check('de-DE', 20260305D, '05.03.26');
+    end;
+
+    [Test]
+    procedure Region_De_2030()
+    begin
+        Check('de-DE', 20300305D, '05.03.30');
+    end;
+
+    // A region the runner has no pin for: main's answer stays (en-US for 2031 to 2038), which is not BC's.
+    [Test]
+    procedure UnpinnedRegion_Run_2031()
+    begin
+        CheckRun('pl-PL', 20310305D, '05.03.31');
+    end;
+
+    // OnInitReport runs before the property's region is in force. For a region the runner has no pin for there, its Format refuses;
+    // the filter text of 2031 to 2038 does not.
+    [Test]
+    procedure UnpinnedRegion_Init_2031()
+    begin
+        CheckInit(20310305D, '03/05/31');
     end;
 }
