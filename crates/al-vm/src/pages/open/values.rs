@@ -1,6 +1,4 @@
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::RtType;
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
@@ -15,30 +13,6 @@ fn detached(v: &Value) -> Value {
         }
         v => v.clone(),
     }
-}
-
-/// Boolean and Text: the OK close of a request page stores such a variable of a reportextension that changes the run, and the
-/// next run reads it (corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun, pinned). They are also the types for which
-/// a value the extension's procedure sets before the run is measured to win over the stored one (assumption
-/// `report-ext-save-values`).
-fn ext_bool_or_text(ty: &RtType) -> bool {
-    matches!(ty, RtType::Boolean | RtType::Text(_))
-}
-
-/// The value types of a reportextension's variable whose SaveValues closes are measured (assumption `report-ext-save-values`).
-fn ext_close_measured(ty: &RtType) -> bool {
-    ext_bool_or_text(ty)
-        || matches!(
-            ty,
-            RtType::Integer
-                | RtType::Decimal
-                | RtType::Date
-                | RtType::DateTime
-                | RtType::Option(_)
-                | RtType::Enum(_)
-                | RtType::Code(_)
-                | RtType::Guid
-        )
 }
 
 impl Session {
@@ -93,76 +67,27 @@ impl Session {
 
     /// A SaveValues request page that a reportextension changing the run extends: the close by SaveAsXml stores the values of the
     /// base and the extension, and the close by Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
-    /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error, a page left open)
-    /// is served where every control of such an extension has a pinned OK close (`ext_bool_or_text`), shows a value whose store
-    /// nothing can see (`ext_store_unseen`), or has a measured type on the measured shape (`ext_save_values_measured`: OK stores,
-    /// an error and a page left open store nothing). A control without a variable (a group, a label, an expression) holds nothing
-    /// to store.
-    pub(in crate::pages) fn refuse_ext_save_values_close(&mut self, st: &St, close: &str) -> Result<(), Signal> {
-        if !self.save_values(st) {
-            return Ok(());
-        }
-        let engine = self.engine();
-        let o = &engine.program.objects[st.borrow().object as usize];
+    /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). The close by `close` (OK, an error) is not pinned, except
+    /// the OK close when every control of a run-changing extension is one al-sema `ext_mirror` marks `EXT_MIRROR_SAVED_OK`.
+    pub(in crate::pages) fn refuse_ext_save_values_close(&self, st: &St, close: &str) -> Result<(), Signal> {
+        let object = st.borrow().object as usize;
+        let o = &self.engine.program.objects[object];
         let changing = o.report.as_ref().map_or(&[][..], |r| r.extensions.as_slice());
-        for c in o.page.iter().flat_map(|p| &p.controls) {
-            let Some(e) = c.owner.filter(|e| changing.contains(e)) else {
-                continue;
-            };
-            let served = match c.binding {
-                ir::Binding::None => c.kind != ir::ControlKind::Field,
-                ir::Binding::Caption | ir::Binding::Expr(_) => true,
-                ir::Binding::Var(slot) => {
-                    let ty = &engine.program.objects[e].globals[slot].ty;
-                    if close == "OK" && ext_bool_or_text(ty) || self.ext_store_unseen(st, e, slot) {
-                        true
-                    } else if self.ext_save_values_measured(st, e) && ext_close_measured(ty) {
-                        assume(Assumption::ReportExtSaveValues);
-                        true
-                    } else {
-                        false
-                    }
-                }
-                ir::Binding::BaseVar(_) => {
-                    close == "OK"
-                        && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
-                }
-                ir::Binding::Field(_) => false,
-            };
-            if !served {
-                return unsupported(format!(
-                    "a SaveValues request page that a reportextension changing the run extends, closed by {close} (not pinned)"
-                ));
-            }
+        let ok_measured = |c: &ir::Control| {
+            close == "OK"
+                && matches!(c.prop(ir::EXT_MIRROR_SAVED_PROPERTY), Some(ir::PropVal::Lit(v)) if v == ir::EXT_MIRROR_SAVED_OK)
+        };
+        let extended = o.page.as_ref().is_some_and(|p| {
+            p.controls
+                .iter()
+                .any(|c| c.owner.is_some_and(|e| changing.contains(&e)) && !ok_measured(c))
+        });
+        if extended && self.save_values(st) {
+            return unsupported(format!(
+                "a SaveValues request page that a reportextension changing the run extends, closed by {close} (not pinned)"
+            ));
         }
         Ok(())
-    }
-
-    /// The extension shape corpus pull request 2736 measured: `ext` is the one reportextension that changes the run, and it
-    /// belongs to the report's own app.
-    fn ext_save_values_measured(&self, st: &St, ext: usize) -> bool {
-        let engine = self.engine();
-        let report = &engine.program.objects[st.borrow().object as usize];
-        report.report.as_ref().is_some_and(|r| r.extensions == [ext]) && engine.program.objects[ext].app == report.app
-    }
-
-    /// Whether the next request page shows the same value of the variable `slot` of extension `ext` if this close stores it and
-    /// if it does not: the variable holds what is stored, or its first value where nothing is stored. `saved_values_committed` is
-    /// what a rollback after an error goes back to, so both must agree.
-    fn ext_store_unseen(&mut self, st: &St, ext: usize, slot: usize) -> bool {
-        let engine = self.engine();
-        let first = self.slot_default(&engine.program.objects[ext].globals[slot]);
-        let held = self.owner_instance(st, Some(ext)).borrow().globals[slot].clone();
-        let object = st.borrow().object;
-        [&self.pages.saved_values, &self.pages.saved_values_committed]
-            .into_iter()
-            .all(|stored| {
-                let next = stored
-                    .get(&object)
-                    .and_then(|values| values.iter().find(|(o, s, _)| (*o, *s) == (Some(ext), slot)))
-                    .map_or(&first, |(_, _, v)| v);
-                Self::same_values(std::slice::from_ref(&held), std::slice::from_ref(next))
-            })
     }
 
     /// Stores what the page's variable-bound controls hold; a request page also asks for or notes its Object Options row
@@ -214,33 +139,25 @@ impl Session {
         // A request page's variables that the caller set before the run (`SetParameters`) keep those values: corpus
         // corpus:"RXP Precompiled DataItems" (Base Application's "Get Demand To Reserve"
         // has SaveValues and an earlier run confirmed another demand type; the later run still goes by the one
-        // `SetParameters` gave, `All` included).
+        // `SetParameters` gave, `All` included). Which one wins in BC is assumed.
         let caller_set = self.is_request_page(st)
             && self
                 .report
                 .prepared
                 .iter()
                 .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)));
-        let caller_written = self.caller_written(&inst);
+        let caller_written = self
+            .report
+            .caller_writes
+            .iter()
+            .find(|(w, _)| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
+            .map(|(_, slots)| slots.clone())
+            .unwrap_or_default();
         for (owner, slot, v) in saved {
             // A page extension's variable, or the page's protected one an extension binds: restored as the page's own
             // (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen).
-            if let Some(e) = owner {
+            if owner.is_some() {
                 let ext = self.owner_instance(st, owner);
-                let written = self.caller_written(&ext);
-                if self.is_request_page(st) && written.contains(&slot) {
-                    // The caller's value stays over the stored one, as for the report's own variables.
-                    if !written.contains(&crate::caller_writes::UNFOLLOWED)
-                        && self.ext_save_values_measured(st, e)
-                        && ext_bool_or_text(&self.engine().program.objects[e].globals[slot].ty)
-                    {
-                        assume(Assumption::ReportExtSaveValues);
-                        continue;
-                    }
-                    return unsupported(
-                        "a stored request page value of a reportextension's variable that a procedure of the extension, called before the run, writes (not measured)",
-                    );
-                }
                 ext.borrow_mut().globals[slot] = detached(&v);
                 continue;
             }

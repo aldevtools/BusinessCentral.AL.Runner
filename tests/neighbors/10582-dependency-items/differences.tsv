@@ -1,5 +1,5 @@
 # key	entry
-# Main refuses each report of this app: it knows no data item of another extension here, and stores no value of such a request page.
+# Main refuses each report of this app: it knows no data item of another extension here.
 NB Dependency Items Shapes::Refuses_SaveById_Parameters	REFUSED dependency report data items beside a data item of the repor
 NB Dependency Items Shapes::Refuses_SaveById_Pdf	REFUSED dependency report data items beside a data item of the repor
 NB Dependency Items Shapes::Refuses_SaveById_RecordRef	REFUSED dependency report data items beside a data item of the repor
@@ -42,13 +42,3 @@ NB Flow Tests::RunModal_Break_InAProcedure_BeforePre	ASSUMED report-dependency-s
 NB Flow Tests::RunModal_Break_ItemWithAChild_BeforePre	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
-SVX Tests::Ok_FlagAndText_NextRunReadsThem	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
-SVX Tests::ProcedureOfTheExtension_NothingStored_RunReadsIt	PINNED corpus:"LT CH Report Leads"/SaveValues_ExtensionFields_SecondRun
-# The next two set nothing. Their mark is from the Refuses_ tests that run before them in the codeunit; their answer reads no stored value.
-SVX Tests::HandlerError_NothingSet_ReachesTheTest	ASSUMED ran-after-refused-step
-SVX Tests::LeftOpen_NothingSet_RunsNothing	ASSUMED ran-after-refused-step
-SVX Tests::Ok_DecimalSet_NextRunReadsIt	ASSUMED report-ext-save-values (corpus PR 2736)
-SVX Tests::HandlerError_FlagSet_KeepsTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
-SVX Tests::LeftOpen_FlagSet_KeepsTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
-SVX Tests::ProcedureOfTheExtension_WinsOverTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
-SVX Tests::Refuses_ProcedureOfTheExtension_OverAStoredDecimal	REFUSED a stored request page value of a reportextension's variable that a procedure
