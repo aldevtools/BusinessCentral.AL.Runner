@@ -613,6 +613,7 @@ impl Session {
     /// A binary operator on two evaluated operands.
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
+        use al_builtins::sqlcount::Cmp;
         use ir::BinOp as B;
         if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
             || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
@@ -631,10 +632,10 @@ impl Session {
             B::Xor => Value::Boolean(ops::truthy(l)? ^ ops::truthy(r)?),
             B::Eq => Value::Boolean(ops::equal_operator(l, r)?),
             B::Ne => Value::Boolean(ops::compare_operator(l, r, false)? != Ordering::Equal),
-            B::Lt => Value::Boolean(ops::compare_operator(l, r, true)? == Ordering::Less),
-            B::Le => Value::Boolean(ops::compare_operator_or_equal(l, r)? != Ordering::Greater),
-            B::Gt => Value::Boolean(ops::compare_operator(l, r, true)? == Ordering::Greater),
-            B::Ge => Value::Boolean(ops::compare_operator_or_equal(l, r)? != Ordering::Less),
+            B::Lt => Value::Boolean(ops::ordered_operator(Cmp::Lt, l, r)?),
+            B::Le => Value::Boolean(ops::ordered_operator(Cmp::Le, l, r)?),
+            B::Gt => Value::Boolean(ops::ordered_operator(Cmp::Gt, l, r)?),
+            B::Ge => Value::Boolean(ops::ordered_operator(Cmp::Ge, l, r)?),
             B::DotNetEq => Value::Boolean(dotnet::dotnet_equal(l, r)?),
             B::DotNetNe => Value::Boolean(!dotnet::dotnet_equal(l, r)?),
             B::DotNetLt => Value::Boolean(dotnet::dotnet_order(l, r)? == Ordering::Less),

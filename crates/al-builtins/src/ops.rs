@@ -8,6 +8,7 @@ use crate::date_difference::{closing_date_minus, datetime_difference, undefined_
 use crate::describe::Describe;
 use crate::native::raise;
 use crate::native::{Signal, date_invalid, unsupported};
+use crate::sqlcount::Cmp;
 use crate::value::{LibraryValue, RtType, Value};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
@@ -1446,12 +1447,17 @@ fn lone_half_beside_other(l: &Value, r: &Value) -> Option<&'static std::panic::L
     None
 }
 
-/// `<=` and `>=`: as [`compare_operator`], except that two Texts with a lone surrogate half keep main's refusal: the probe
-/// (LtSurrogateHalves.al Ops_cmp_1..10) measures `=`, `<>`, `<` and `>` only.
-pub fn compare_operator_or_equal(l: &Value, r: &Value) -> Result<Ordering, Signal> {
+/// `<`, `<=`, `>` and `>=`: as [`compare_operator`], except that two Texts with a lone surrogate half keep main's refusal for `<=`
+/// and `>=`: the probe (LtSurrogateHalves.al Ops_cmp_1..10) measures `=`, `<>`, `<` and `>` only.
+pub fn ordered_operator(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    if let Some(certain) = crate::unknown_number::compare(op, l, r) {
+        return Ok(certain);
+    }
     match (l, r) {
-        (Value::Text(a), Value::Text(b)) if a.has_lone() || b.has_lone() => Ok(a.cmp(b)),
-        _ => compare_operator(l, r, true),
+        (Value::Text(a), Value::Text(b)) if matches!(op, Cmp::Le | Cmp::Ge) && (a.has_lone() || b.has_lone()) => {
+            Ok(op.holds(a.cmp(b)))
+        }
+        _ => compare_operator(l, r, true).map(|o| op.holds(o)),
     }
 }
 
@@ -1540,6 +1546,14 @@ fn marked_text(v: &Value) -> Option<&str> {
 /// `code-in-range` is Yes; the Text `K` is inside the Text variables `a .. z` and the literals `'A' .. 'z'` and `'a' .. 'Z'`, the Text `k`
 /// inside `'A' .. 'Z'`: corpus:"LT AX Code Compare"/InRange_CodeAndTextMixedCase, InRange_CodeAndTextMixedCase). Char values compare by
 /// number (`'K' in ['a' .. 'z']` is No, `char-range-upper`). Other pairs as [`compare`].
+pub fn range_end(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    match crate::unknown_number::compare(op, l, r) {
+        Some(certain) => Ok(certain),
+        None => compare_range_end(l, r).map(|o| op.holds(o)),
+    }
+}
+
+/// The order [`range_end`] asks for.
 pub fn compare_range_end(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     if matches!(l, Value::Code(_) | Value::Text(_)) || matches!(r, Value::Code(_) | Value::Text(_)) {
         compare_order(l, r)

@@ -9,7 +9,7 @@
 //!
 //! The length of a stream is the one size that is not carried on ([`only_against_zero`]): every operation here refuses it.
 //!
-//! What sees the number refuses: a comparison other than a certain one with 0 ([`order`]), a computed number in a record field, a
+//! What sees the number refuses: a comparison its range does not decide ([`order`], [`compare`]), a computed number in a record field, a
 //! control, a file, a message (`placeholder_output::size_guard`, `size_read`). A comparison without an answer decides a branch only
 //! when each branch just assigns variables (al-vm `exec/open_branch.rs`); [`either`] is the value such a variable has afterwards.
 
@@ -23,6 +23,7 @@ use rust_decimal::prelude::ToPrimitive;
 use crate::native::{Ctx, Signal};
 use crate::ops::{self, Arith};
 use crate::placeholder_output::{is_size_text, size_refusal, size_text};
+use crate::sqlcount::Cmp;
 use crate::value::{RtType, SqlType, Value};
 
 /// The facts of one unknown number.
@@ -56,8 +57,8 @@ impl UnknownNumber {
 }
 
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): at least 1, because BC's rendering is not empty
-/// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. The upper end is
-/// used only to know that a computation on the size cannot overflow. `ty` is the type of the method that asks: the length of a
+/// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. So a computation on the size
+/// that cannot overflow at the upper end cannot overflow. `ty` is the type of the method that asks: the length of a
 /// stream on the same content is a BigInteger, and [`only_against_zero`].
 pub fn size(mark: &Arc<str>, ty: SqlType, only_against_zero: bool) -> Value {
     Value::PlaceholderSize(Rc::new(UnknownNumber {
@@ -204,19 +205,38 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
     }
 }
 
-/// The order of `l` and `r` where either is unknown, when it is certain: against 0 only. `None`: it has no answer.
+/// The order of `l` and `r` where either is unknown, when it is certain. `None`: it has no answer.
+///
+/// An unknown number equals itself: every slot that holds the same `Rc` holds a copy of one number (a row and its earlier copy). The
+/// mark does not say that, it names the report, and two renders of one report have the same mark.
 pub fn order(l: &Value, r: &Value) -> Option<Ordering> {
-    let against_zero = |n: &UnknownNumber, o: &Value| match number(o) {
-        Some((_, z)) if z.is_zero() && n.low > z => Some(Ordering::Greater),
-        Some((_, z)) if z.is_zero() && n.high < z => Some(Ordering::Less),
-        Some((_, z)) if z.is_zero() && n.low == z && n.high == z => Some(Ordering::Equal),
-        _ => None,
-    };
-    match (l, r) {
-        (Value::PlaceholderSize(n), o) => against_zero(n, o),
-        (o, Value::PlaceholderSize(n)) => against_zero(n, o).map(Ordering::reverse),
-        _ => None,
+    if let (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) = (l, r)
+        && Rc::ptr_eq(a, b)
+    {
+        return Some(Ordering::Equal);
     }
+    same_everywhere(l, r, |o| o)
+}
+
+/// The answer of `l op r` where either is unknown, when it is certain. It answers more than [`order`]: a size of at least 1 is not
+/// `< 1`, although it can be equal to 1 or greater. `None`: it has no answer.
+pub fn compare(op: Cmp, l: &Value, r: &Value) -> Option<bool> {
+    order(l, r)
+        .map(|o| op.holds(o))
+        .or_else(|| same_everywhere(l, r, |o| op.holds(o)))
+}
+
+/// What `answer` gives for the order of `l` and `r`, when it gives the same for every order the two can have: from that of the
+/// smallest `l` against the greatest `r` to that of the greatest `l` against the smallest `r`. `None` also when neither is unknown.
+fn same_everywhere<T: PartialEq>(l: &Value, r: &Value, answer: impl Fn(Ordering) -> T) -> Option<T> {
+    mark_of(l).or(mark_of(r))?;
+    let [l_low, l_high] = ends_of(l).map(|e| number(&e).map(|(_, n)| n));
+    let [r_low, r_high] = ends_of(r).map(|e| number(&e).map(|(_, n)| n));
+    let possible = l_low?.cmp(&r_high?)..=l_high?.cmp(&r_low?);
+    let orders = [Ordering::Less, Ordering::Equal, Ordering::Greater];
+    let mut answers = orders.into_iter().filter(|o| possible.contains(o)).map(answer);
+    let first = answers.next()?;
+    answers.all(|a| a == first).then_some(first)
 }
 
 /// Whether a comparison of `l` with `r` fails only because one of them is unknown: a number, or a text made of one.
@@ -288,5 +308,53 @@ pub fn builtin(ctx: &mut dyn Ctx, name: &str, args: &[Value]) -> Option<Value> {
             size_text(&n.mark, "").ok()
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Cmp; 6] = [Cmp::Eq, Cmp::Ne, Cmp::Lt, Cmp::Le, Cmp::Gt, Cmp::Ge];
+
+    fn answers(l: &Value, r: &Value) -> [Option<bool>; 6] {
+        ALL.map(|op| compare(op, l, r))
+    }
+
+    fn a_size(stream: bool) -> Value {
+        let ty = if stream { SqlType::BigInteger } else { SqlType::Integer };
+        size(&Arc::from("mark"), ty, stream)
+    }
+
+    #[test]
+    fn an_unknown_number_equals_itself_and_no_other_one_of_the_same_report() {
+        for stream in [false, true] {
+            let n = a_size(stream);
+            assert_eq!(order(&n, &n.clone()), Some(Ordering::Equal));
+            assert_eq!(answers(&n, &n.clone()), [true, false, false, true, false, true].map(Some));
+            assert_eq!(order(&n, &a_size(stream)), None);
+            assert_eq!(answers(&n, &a_size(stream)), [None; 6]);
+        }
+    }
+
+    #[test]
+    fn the_range_answers_what_it_decides() {
+        for stream in [false, true] {
+            let n = a_size(stream);
+            // 0 and less: greater, by every operator.
+            for k in [0, -5] {
+                let k = Value::Integer(k);
+                assert_eq!(answers(&n, &k), [false, true, false, false, true, true].map(Some));
+                assert_eq!(answers(&k, &n), [false, true, true, true, false, false].map(Some));
+            }
+            // 1 can be the size itself: only `< 1` and `>= 1` are certain.
+            let one = Value::Integer(1);
+            assert_eq!(order(&n, &one), None);
+            assert_eq!(answers(&n, &one), [None, None, Some(false), None, None, Some(true)]);
+            assert_eq!(answers(&one, &n), [None, None, None, Some(true), Some(false), None]);
+            // A number inside the range, and a text, have no answer.
+            assert_eq!(answers(&n, &Value::Integer(1000)), [None; 6]);
+            assert_eq!(answers(&n, &Value::Text("1".into())), [None; 6]);
+        }
     }
 }
