@@ -323,13 +323,11 @@ fn the_apps_in_view_decide() {
     assert_eq!(through(true), vec![AL0797]);
     assert!(through(false).is_empty());
     // Without the manifest of `mid` the answer is not known.
-    assert!(
-        got_apps(
-            vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
-            &[]
-        )
-        .is_empty()
-    );
+    assert!(got_apps(
+        vec![lib(), mid(&["lib"]), app("main", &["mid"], std::slice::from_ref(&user))],
+        &[]
+    )
+    .is_empty());
     // A table of the same name in an app in view: the name finds it, whatever app `MovedTo` names (here `live`'s id, then not).
     let live_app = |name: &str, id: u32| app("live", &[], &[live(name, id)]);
     let both = |live: AppSource, moved_to_live: bool| {
@@ -364,13 +362,11 @@ fn the_apps_in_view_decide() {
     assert!(via(true).is_empty());
     assert_eq!(via(false), vec![AL0797]);
     // A dependency that is not loaded may propagate a table of that name: main's result.
-    assert!(
-        got_apps(
-            vec![lib(), app("main", &["lib", "elsewhere"], std::slice::from_ref(&user))],
-            &[("lib", false)]
-        )
-        .is_empty()
-    );
+    assert!(got_apps(
+        vec![lib(), app("main", &["lib", "elsewhere"], std::slice::from_ref(&user))],
+        &[("lib", false)]
+    )
+    .is_empty());
 }
 
 // A table id in a relation, a formula or `Database::` is a syntax error on BC (5564 to 5566), in a permission set too (5567):
@@ -916,8 +912,7 @@ fn a_modify_block_of_an_extended_page_or_report_in_any_state() {
 }
 
 // Corpus PR 2394, round 8: the compiler accepts the `modify` of a member another extension adds, and gives AL0797 in its
-// trigger as in a base member (U9 to U46, X-D0, X-D1, Y-M0, Y-M1). The other extension is of the same app, or a table
-// extension of a dependency (the cases hold no page or report extension of a dependency).
+// trigger as in a base member (U9 to U46, X-D0, X-D1, Y-M0, Y-M1). The other extension is of the same app.
 #[test]
 fn a_modify_block_changes_a_member_another_extension_adds() {
     let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
@@ -991,42 +986,75 @@ fn a_modify_block_changes_a_member_another_extension_adds() {
             "tableextension 50108 \"TB\" extends \"Host\" {{ fields {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
         );
         assert_eq!(got(&[&moved(MOVED), host, &adds, &modifies]), vec![AL0797], "{body}");
-        // The other extension is in a dependency: a table extension is judged (X-D0, X-D1); a page or a report extension was
-        // not measured: main's answer.
-        let lib = |files: Vec<String>| app("lib", &[], &files);
-        let main = |files: Vec<String>| app("main", &["lib"], &files);
-        let table_ext =
-            "tableextension 50105 \"TA\" extends \"Host\" { fields { field(50500; Added; Integer) { } } }".to_string();
-        let modify_table = format!(
+    }
+}
+
+// Corpus PR 2394, 5762 and 5763 (a table field), 5764 to 5771 (a page control, an action, a request page control and a
+// report data item): the other extension is in a dependency.
+#[test]
+fn a_modify_block_changes_a_member_an_extension_of_a_dependency_adds() {
+    let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    let page = "page 50104 \"Base\" { PageType = Card; SourceTable = \"Host\"; layout { area(Content) { field(Id; Rec.Id) { } } } \
+                actions { area(Processing) { action(A) { } } } }";
+    let report = "report 50106 \"Rp\" { dataset { dataitem(Hst; \"Host\") { column(Id; Id) { } } } \
+                  requestpage { layout { area(Content) { field(Flt; Fx) { } } } } var Fx: Text[10]; }";
+    let lib = app("lib", &[], &[host.to_string(), page.to_string(), report.to_string()]);
+    let shapes = [
+        (
+            "pageextension 50105 \"PA\" extends \"Base\" { layout { addlast(Content) { field(Added; Rec.Id) { } } } }",
+            "pageextension 50108 \"PB\" extends \"Base\" { layout { modify(Added) { trigger OnAfterValidate() BODY } } }",
+        ),
+        (
+            "pageextension 50105 \"PA\" extends \"Base\" { actions { addlast(Processing) { action(Added) { } } } }",
+            "pageextension 50108 \"PB\" extends \"Base\" { actions { modify(Added) { trigger OnAfterAction() BODY } } }",
+        ),
+        (
+            "reportextension 50105 \"RA\" extends \"Rp\" { requestpage { layout { addlast(Content) { field(Added; Fy) { } } } } var Fy: Text[10]; }",
+            "reportextension 50108 \"RB\" extends \"Rp\" { requestpage { layout { modify(Added) { trigger OnAfterValidate() BODY } } } }",
+        ),
+        (
+            "reportextension 50105 \"RA\" extends \"Rp\" { dataset { addlast(Hst) { dataitem(Added; \"Host\") { } } } }",
+            "reportextension 50108 \"RB\" extends \"Rp\" { dataset { modify(Added) { trigger OnAfterAfterGetRecord() BODY } } }",
+        ),
+    ];
+    for body in [RECORD, DATABASE] {
+        for (adds, modifies) in shapes {
+            let dep = app("dep", &["lib"], &[adds.to_string()]);
+            let main = app("main", &["lib", "dep"], &[moved(MOVED), modifies.replace("BODY", body)]);
+            assert_eq!(
+                got_apps(vec![lib.clone(), dep, main], &[]),
+                vec![AL0797],
+                "{body} {modifies}"
+            );
+        }
+    }
+}
+
+// An extension of an app the naming app does not see adds nothing to the lookup, whatever it holds: not its `Removed`
+// field beside the one a dependency adds, and not a field only it adds (main's result).
+#[test]
+fn a_modify_block_ignores_the_members_of_an_app_the_naming_app_does_not_see() {
+    let host = "table 50102 \"Host\" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }";
+    let ext = |id: u32, state: &str| {
+        format!(
+            "tableextension {id} \"T{id}\" extends \"Host\" {{ fields {{ field(50500; Added; Integer) {{ {state} }} }} }}"
+        )
+    };
+    let modify = |body: &str| {
+        format!(
             "tableextension 50108 \"TB\" extends \"Host\" {{ fields {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
-        );
-        assert_eq!(
-            got_apps(
-                vec![
-                    lib(vec![host.to_string(), table_ext]),
-                    main(vec![moved(MOVED), modify_table])
-                ],
-                &[]
-            ),
-            vec![AL0797],
-            "{body}"
-        );
-        let page_ext =
-            "pageextension 50105 \"PA\" extends \"Base\" { layout { addlast(Content) { field(Added; Rec.Id) { } } } }"
-                .to_string();
-        let modify_page = format!(
-            "pageextension 50108 \"PB\" extends \"Base\" {{ layout {{ modify(Added) {{ trigger OnAfterValidate() {body} }} }} }}"
-        );
-        assert!(
-            got_apps(
-                vec![
-                    lib(vec![host.to_string(), page.to_string(), page_ext]),
-                    main(vec![moved(MOVED), modify_page])
-                ],
-                &[]
-            )
-            .is_empty(),
-            "{body}"
-        );
+        )
+    };
+    let lib = app("lib", &[], &[host.to_string()]);
+    let far = app("far", &["lib"], &[ext(50105, REMOVED)]);
+    let mid = app("mid", &["lib", "far"], &["codeunit 50199 \"Mid\" { }".to_string()]);
+    for body in [RECORD, DATABASE] {
+        let dep = app("dep", &["lib"], &[ext(50106, "")]);
+        let main = app("main", &["lib", "dep", "mid"], &[moved(MOVED), modify(body)]);
+        let apps = vec![lib.clone(), far.clone(), mid.clone(), dep, main];
+        assert_eq!(got_apps(apps, &[("mid", false)]), vec![AL0797], "{body}");
+        let main = app("main", &["lib", "mid"], &[moved(MOVED), modify(body)]);
+        let apps = vec![lib.clone(), far.clone(), mid.clone(), main];
+        assert!(got_apps(apps, &[("mid", false)]).is_empty(), "{body}");
     }
 }

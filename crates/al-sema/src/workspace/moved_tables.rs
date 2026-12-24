@@ -292,7 +292,7 @@ impl Workspace {
     }
 
     /// Whether a name in a trigger of a `modify` block of `member` in extension `ext` is judged, by the matrix of corpus PR
-    /// 2394 (5623 to 5628, 5633 to 5681 and the cells of its review round 8: a table field, a page control or action, a
+    /// 2394 (5623 to 5628, 5633 to 5771: a table field, a page control or action, a
     /// report data item or request page control; a Record variable and `Database::`, the same on BC 27, 28 and 29). The
     /// compiler gives AL0797 whatever the state of the base member and of the extension, and whatever the state of the
     /// extended object: a table in each state, a page or a report that is not marked, `Pending` or `Removed`. The member is
@@ -300,8 +300,8 @@ impl Workspace {
     /// extension's own state is judged). `Database::` is not judged where another error hides it: a base member that is
     /// `Removed` (AL0169, AL0433, 5626, 5635, 5656), a page or a report that is or holds a `Removed` (AL0169: the object, a
     /// member, whichever member the block changes), a report column (AL0162), an extended table that is `Moved` (AL0797 at its `extends` clause only, 5653 and 5674); another state of
-    /// the base member was not measured. A member that neither the extended object nor another extension declares keeps
-    /// main's result.
+    /// the base member was not measured. A member that neither the extended object nor an extension the naming app sees
+    /// declares keeps main's result.
     fn judged_in_modify(&self, ext: usize, member: &str, place: &Place, naming: &Naming, object: bool) -> bool {
         let extension = &self.objects[ext];
         let table = extension.kind == ObjKind::TableExtension;
@@ -358,9 +358,9 @@ impl Workspace {
     /// extension `ext` changes: a table `field`, a page `field` or `action`, a report `dataitem`, `column` or request page
     /// `field` or `action`. The member is in the same part of the object as the block (`place`: a report's column and its
     /// request page control may share a name) and is declared by `extended` or by another extension of it (the compiler
-    /// accepts the `modify` of a member another extension adds, corpus PR 2394 round 8). Another extension counts when it
-    /// is in `ext`'s own app, or when it is a table extension (measured with one of a dependency; the page and report
-    /// extensions of a dependency were not measured, no fixture app adds such a member). `None` when no such member is found.
+    /// accepts the `modify` of a member another extension adds, corpus PR 2394 round 8). Another extension counts when
+    /// BC lets `ext`'s app see its app, which includes the same app ([`Self::sees_on_bc`]; 5730 to 5761 the same app,
+    /// 5762 to 5771 a dependency). `None` when no such member is found.
     fn modified_member(
         &self,
         ext: usize,
@@ -371,7 +371,7 @@ impl Workspace {
         let others = self.extensions_of(extended).iter().copied().filter(|&o| {
             o != ext
                 && self.objects[o].kind == self.objects[ext].kind
-                && (self.objects[o].app == self.objects[ext].app || self.objects[o].kind == ObjKind::TableExtension)
+                && self.sees_on_bc(self.objects[ext].app, self.objects[o].app) == Some(true)
         });
         std::iter::once(extended).chain(others).find_map(|target| {
             let with_id = matches!(self.objects[target].kind, ObjKind::Table | ObjKind::TableExtension);
