@@ -237,7 +237,7 @@ fn format_with_places(
             gate?;
         } else {
             let bare = format_codes(v, 0, template, places, ctx)?;
-            crate::format::length::with_format_string(v, length, template, bare.chars().count(), ctx)?;
+            crate::format::length::with_format_string(v, length, template, &bare, &out, ctx)?;
         }
     }
     Ok(out)
@@ -485,12 +485,11 @@ fn format_pieces(
     }
     // A result longer than the length is cut to it (corpus:"LT P86 Format Decimal"/Len_WithFormatString#'l4' `l4`; a Date: corpus:"LT DtT Format"/Format_Length_Truncation
     // `date len 5 custom`; a Time: corpus:"LT DtT Format"/TU_Time_Format_CodeNames). Which values take a length: `format::length`
-    // (`cuts_to_length`, the gate's own type list). An Integer or BigInteger is cut the same, and an Integer in a negative length
-    // is cut to its first |length| characters too (corpus PR 1505, FormatLengthIntegerString.al:34, :36, :39, :204; assumption
-    // `format-length-integer-string`, marked by the gate); a Date, a Time and a DateTime in either sign: `cuts_to_length`. The cut
-    // also reaches the lone `<Standard Format,0>` gate (`lone_standard_format`): an Integer or BigInteger longer than a positive
-    // length now passes clean, pinned at corpus:"FLN Length Neighbors"/StandardFormatString_Length_3 (BigInteger) and corpus:"FLN Length Neighbors"/StandardFormatString_Length_4
-    // (Integer).
+    // (`cuts_to_length`, the gate's own type list). An Integer, a BigInteger or a Decimal is cut to its first |length| characters
+    // in either sign (corpus PR 2711, FormatLengthNumberString.al; assumption `format-length-number-string`, marked by the gate),
+    // as are a Date, a Time and a DateTime. The cut also reaches the lone `<Standard Format,0>` gate (`lone_standard_format`):
+    // corpus:"FLN Length Neighbors"/StandardFormatString_Length_3 (BigInteger) and corpus:"FLN Length Neighbors"/StandardFormatString_Length_4
+    // (Integer, Decimal).
     let cut = crate::format::length::cuts_to_length(v, length);
     if cut && out.chars().count() > length.unsigned_abs() as usize {
         return Ok(out.chars().take(length.unsigned_abs() as usize).collect());
@@ -1935,15 +1934,15 @@ mod tests {
         );
     }
 
-    /// No probe measures an Integer shorter than a positive length under `<Integer,3>`: refused through the builtin (al-runner
-    /// issue 8389, owner `format::length::with_format_string`). Under `<Integer>` it runs: corpus PR 1505, issue 8652.
+    /// An Integer shorter than a positive length under `<Integer,3>` is padded on the left (BC 28.5, the number rule of corpus
+    /// PR 2711, al-runner issue 8652).
     #[test]
-    fn length_under_an_unmeasured_format_string_of_an_integer_refuses() {
+    fn length_under_a_format_string_of_an_integer_pads_on_the_left() {
         let r = call(
             "System.Format#2",
             vec![Value::Integer(10), Value::Integer(5), t("<Integer,3>")],
         );
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "{r:?}");
+        assert!(matches!(&r, Ok(Value::Text(s)) if s.as_str() == "   10"), "{r:?}");
     }
     // Mutation-testing additions (docs/status.md debt).
 

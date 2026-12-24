@@ -163,7 +163,7 @@ const SECOND_DEC: &str = "<Second dec.>";
 /// The format string of corpus:"FLN Date Lengths"/FormatString_Year4_Length.
 const YEAR4_MONTH_DAY: &str = "<Year4>-<Month,2>-<Day,2>";
 
-/// `Format(v, length, template)` gave a text of `chars` characters with length 0: whether the format string's text may take
+/// `Format(v, length, template)` gives `out` and, with length 0, `bare`: whether the format string's text may take
 /// the length. The pinned shapes, each by its value type, the sign of the length and how the text compares with it, and the
 /// string where a cited line measures only one. A template that is one `<Standard Format,N>` code is not this function's:
 /// `lone_standard_format`.
@@ -171,10 +171,12 @@ pub(crate) fn with_format_string(
     v: &Value,
     length: i32,
     template: &str,
-    chars: usize,
+    bare: &str,
+    out: &str,
     ctx: &dyn FormatCtx,
 ) -> Result<(), String> {
     use Ordering::{Equal, Greater, Less};
+    let chars = bare.chars().count();
     let fit = fit(chars, length);
     let measured = match (v, length > 0, fit) {
         // A Decimal, shorter (right-aligned), as long, or longer (cut): corpus:"LT P86 Format Decimal"/Len_WithFormatString
@@ -214,7 +216,10 @@ pub(crate) fn with_format_string(
     }
     // An Integer, a BigInteger or a Decimal fits any format string's text the same way (corpus PR 2711,
     // format-evaluate/format-length/FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string).
-    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) {
+    // Only where the string's own path gave that text: a `<Comma,x>` or a text code can pad a longer text without cutting it.
+    if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_))
+        && out == pad(bare.chars().take(length.unsigned_abs() as usize).collect(), length)
+    {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
         return Ok(());
     }
@@ -796,10 +801,6 @@ mod tests {
             (Value::Duration(1000), 30, "<Standard Format,0>"),
             (Value::Char(97), 3, "<Standard Format,0>"),
             (Value::Boolean(true), -2, "<Standard Format,0>"),
-            (Value::Integer(42), 5, "<Integer,3>"),
-            (Value::Integer(12345), 3, "<Integer,3>"),
-            (dec.clone(), -10, "<Integer>"),
-            (Value::Integer(42), 1, "<Integer,3>"),
             (Value::DateTime(0), -6, "<Second dec.>"),
             (date.clone(), 20, "<Year4>-<Month,2>"),
             (time.clone(), -1, "<Hours24,2>"),
@@ -824,6 +825,11 @@ mod tests {
         // The cited cell of a negative length longer than the text (corpus:"LT DtT Format"/Y64_SecondDecPeriod_ReporterCode): '<Second dec.>' only.
         assert!(fmt_string(&time, -12, "<Second dec.>").is_ok());
         assert_eq!(ok(&dec, 4, "<Integer>"), "1234");
+        // Corpus PR 2711's rule, on cells measured for these values (BC 28.5): `format-length-number-string`.
+        assert_eq!(ok(&Value::Integer(42), 5, "<Integer,3>"), "   42");
+        assert_eq!(ok(&Value::Integer(42), 1, "<Integer,3>"), " ");
+        assert_eq!(ok(&Value::Integer(12345), 3, "<Integer,3>"), "***");
+        assert_eq!(ok(&dec, -10, "<Integer>"), "1234");
         assert_eq!(ok(&Value::Integer(1), 2, "<Integer,2><Filler Character,0>"), "01");
         assert_eq!(ok(&Value::DateTime(0), 5, "<Second dec.>"), "     ");
         // A length of 0 keeps every text.
@@ -1018,22 +1024,39 @@ mod tests {
         }
     }
 
-    /// Issue 8652: the neighbors of those cells refuse: an unmeasured string, an unmeasured fit of a measured string, a negative
-    /// length on a BigInteger or as long as the text, and the other whole-number types.
+    /// Issue 8652: the neighbors of those cells run through the number rule of corpus PR 2711 (test `OtherStrings`, BC 28.5).
     #[test]
-    fn the_neighbors_of_the_integer_string_cells_refuse() {
+    fn the_neighbors_of_the_integer_string_cells_run_by_the_number_rule() {
+        let int = Value::Integer;
+        let big = Value::BigInteger;
+        for (v, length, template, want) in [
+            (int(8), 2, "<Integer,3>", "  "),
+            (int(8), 2, "M<Integer>", "M8"),
+            (int(-1234), 3, "<Sign><Integer>", "-12"),
+            (int(8), 2, "<Integer>.<Integer>", "8."),
+            (int(12), -2, "<Integer>", "12"),
+            (int(123), -2, "<Integer Thousand>", "12"),
+            (int(8), -5, "N<Integer>", "N8"),
+            (big(123), -2, "<Integer>", "12"),
+            (big(8), 5, "<Integer,4>", "    8"),
+            (big(8), 5, "", "     "),
+        ] {
+            let (r, hits) = fmt_string_hits(&v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
+            assert_eq!(
+                hits,
+                [crate::assumptions::Assumption::FormatLengthNumberString],
+                "{v:?} {length} {template}"
+            );
+        }
+    }
+
+    /// Outside the number rule: the other whole-number types, and a string whose own path does not give the fitted text.
+    #[test]
+    fn a_length_under_a_format_string_outside_the_number_rule_refuses() {
         for (v, length, template) in [
-            (Value::Integer(8), 2, "<Integer,3>"),
-            (Value::Integer(8), 2, "M<Integer>"),
-            (Value::Integer(-1234), 3, "<Sign><Integer>"),
-            (Value::Integer(8), 2, "<Integer>.<Integer>"),
-            (Value::Integer(12), -2, "<Integer>"),
-            (Value::Integer(123), -2, "<Integer Thousand>"),
-            (Value::Integer(8), -5, "N<Integer>"),
-            (Value::BigInteger(123), -2, "<Integer>"),
-            (Value::BigInteger(8), 5, "<Integer,4>"),
-            (Value::BigInteger(8), 5, ""),
             (Value::Byte(8), 2, "<Integer>"),
+            (Value::Integer(1234567), 3, "<Integer><Comma,.>"),
         ] {
             let (r, hits) = fmt_string_hits(&v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
@@ -1041,7 +1064,6 @@ mod tests {
         }
     }
 
-    /// The cells of corpus:"FLN Date Lengths" and corpus:"FLN Type Lengths"/Text_Length run, unmarked.
     #[test]
     fn the_pinned_format_length_cells_run_unmarked() {
         let date = Value::Date(day_from_civil(2024, 1, 15), false);
