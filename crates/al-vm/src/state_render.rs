@@ -30,7 +30,7 @@
 
 use crate::Session;
 use al_builtins::library_kind::LibraryKind;
-use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
+use al_builtins::value::{Instance, LibraryValue, RecordState, TableGlobals, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -347,9 +347,16 @@ impl<'a> Render<'a> {
             self.own_read(&r, temp),
             crate::blob_transfer::probed_reading(&r, self.session.commits)
         );
+        text.push_str(&self.table_globals(&r.globals, depth)?);
+        Ok(text)
+    }
+
+    /// The instances of a record's table globals, and of its xRec's, by number: nothing for a set nothing was called on.
+    pub(crate) fn table_globals(&mut self, globals: &TableGlobals, depth: u8) -> Out {
+        let mut text = String::new();
         for (what, set) in [
-            ("globals", r.globals.instances()),
-            ("xRec globals", r.globals.xrec_instances()),
+            ("globals", globals.instances()),
+            ("xRec globals", globals.xrec_instances()),
         ] {
             if set.is_empty() {
                 continue;
@@ -578,7 +585,7 @@ impl Render<'_> {
                 Some(how) => format!("{kind} (empty) {}", content(&how)),
                 None => format!("{kind} (empty)"),
             }),
-            L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
+            L::ClosedRecordRef(by) => Ok(format!("RecordRef (closed) {}", content(by))),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream
             | L::XmlNodeOfUnassignedElement
@@ -594,6 +601,7 @@ impl Render<'_> {
             | L::SessionSettings(_)
             | L::Notification(_)
             | L::ModuleInfo(_)
+            | L::ModuleInfoNotFound
             | L::DataTransfer(_)
             | L::DataTransferPlan(_)
             | L::Cookie(_)
@@ -950,7 +958,7 @@ mod tests {
                 "SQL counter value (its number counts the reads of its own session)",
             ),
             (
-                Value::PlaceholderSize("zq9".into(), SqlType::Integer),
+                al_builtins::placeholder_output::size(&"zq9".into()),
                 "byte size of a placeholder report output (it answers only in the session that wrote it)",
             ),
             (

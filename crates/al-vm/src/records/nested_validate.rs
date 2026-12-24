@@ -740,6 +740,7 @@ impl Session {
     /// (corpus:"XNV Tests"/Validate_OneProcOuterAssigns_OneXRec, corpus:"XNV Tests"/Validate_TwoLevelInnerAssigns_OneXRec,
     /// corpus:"XNV Tests"/Validate_FromMessageHandler_OneXRec), each fact of `nest_shape_measured` by equality. `None`, the
     /// caller's own copy of the outer before-image (`validate_before_image`), for every other nest: no cell measures them.
+    /// While a write trigger of a CRM table runs on `rec`, an xRec whose reads refuse: no cell reads one there (`crm/triggers.rs`).
     pub(crate) fn nested_validate_xrec(
         &self,
         handle: usize,
@@ -747,6 +748,11 @@ impl Session {
         with_value: bool,
         rec: &Rec,
     ) -> Option<Rec> {
+        let table = rec.borrow().table as usize;
+        if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rec) {
+            let image = (rec.borrow().fields.to_vec(), Some(mark));
+            return Some(Self::validate_xrec_handle(rec, &image));
+        }
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value || self.stamp_validating.contains(&handle) {
             return None;
@@ -786,7 +792,7 @@ impl Session {
             && Self::buffer_of_own_insert(&rec.borrow())
             && self.buffer_version_measured(&rec.borrow(), first.depth, runs)
             && (super::XrecView::of(&rec.borrow()).untouched()
-                || rec.borrow().view_assumption == Some(Assumption::XRecRecOneView))
+                || rec.borrow().view_assumptions.contains(&Assumption::XRecRecOneView))
     }
 
     /// Whether the buffer `r` of the nest whose outermost Validate's trigger runs in frame `o` (the nest's Validates `runs`)
