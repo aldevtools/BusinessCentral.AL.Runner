@@ -994,7 +994,7 @@ impl Session {
         let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
-            self.control_text(st, idx, &actual)?
+            self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
         // A text is compared as written; any other value is converted to the field's type and

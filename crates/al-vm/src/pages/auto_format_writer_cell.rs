@@ -8,7 +8,9 @@ use super::*;
 pub(super) enum ControlRead {
     /// `TestField.Value()`.
     Value,
-    /// Any other read or entry (SetValue, AssertEquals, a filter text, ...).
+    /// The control's text in `TestField.AssertEquals()`.
+    AssertEquals,
+    /// Any other read or entry (SetValue, a filter text, ...).
     Other,
 }
 

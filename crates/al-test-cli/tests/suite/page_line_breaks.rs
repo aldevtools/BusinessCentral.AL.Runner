@@ -1,6 +1,7 @@
 //! Line breaks in a page field read by `TestField.Value()` (al-vm `pages/line_breaks.rs`). The cells are those the probe of
 //! assumption `page-control-line-breaks` measured; the fields it did not measure keep the text as it is. BC 28.5 cells of the
-//! standalone probe: `Breaks_Known` `known <mid|start|end> <CrLf|Lf|Cr|CrLfCrLf|LfCr> P`, named per test below.
+//! standalone probes: `Breaks_Known` `known <mid|start|end> <CrLf|Lf|Cr|CrLfCrLf|LfCr> P`, named per test below, and `Src_View`
+//! by the source of the field: SVar, SSized, SField, SFunc, SArr, SCode, SCodeM, SExpr, SCopy.
 
 use al_testrun::Outcome;
 
@@ -20,10 +21,17 @@ page 50961 "PLB Card"
         field(Rich; BodyTxt) { ApplicationArea = All; MultiLine = true; ExtendedDatatype = RichContent; }
         field(Sized; ShortTxt) { ApplicationArea = All; }
         field(FromTable; Rec.Note) { ApplicationArea = All; }
+        field(FromCall; Whole()) { ApplicationArea = All; }
+        field(Element; Parts[1]) { ApplicationArea = All; }
+        field(Coded; Cod) { ApplicationArea = All; }
+        field(CodedMulti; Cod) { ApplicationArea = All; MultiLine = true; }
+        field(Expression; BodyTxt + '') { ApplicationArea = All; }
+        field(Copied; CopyStr(BodyTxt, 1, 50)) { ApplicationArea = All; }
     } } }
     procedure Put(T: Text) begin Start := T; end;
-    trigger OnOpenPage() begin BodyTxt := Start; ShortTxt := CopyStr(Start, 1, MaxStrLen(ShortTxt)); end;
-    var Start: Text; BodyTxt: Text; ShortTxt: Text[100];
+    trigger OnOpenPage() begin BodyTxt := Start; ShortTxt := CopyStr(Start, 1, 100); Cod := CopyStr(Start, 1, 100); Parts[1] := Start; end;
+    local procedure Whole(): Text begin exit(BodyTxt); end;
+    var Start: Text; BodyTxt: Text; ShortTxt: Text[100]; Cod: Code[100]; Parts: array[2] of Text;
 }
 codeunit 50962 "PLB Tests"
 {
@@ -48,8 +56,24 @@ codeunit 50962 "PLB Tests"
         Same('Plain', P.Plain.Value(), Shown);
         Same('Multi', P.Multi.Value(), Value);
         Same('Rich', P.Rich.Value(), Value);
-        Same('Sized', P.Sized.Value(), Value);
-        Same('FromTable', P.FromTable.Value(), Value);
+        Same('Sized', P.Sized.Value(), Shown);
+        Same('FromTable', P.FromTable.Value(), Shown);
+        Same('FromCall', P.FromCall.Value(), Shown);
+        Same('Element', P.Element.Value(), Shown);
+        Same('Coded', P.Coded.Value(), DelChr(UpperCase(Shown), '<>', ' '));
+        Same('CodedMulti', P.CodedMulti.Value(), UpperCase(Value).Trim());
+        Same('Expression', P.Expression.Value(), Value);
+        Same('Copied', P.Copied.Value(), Value);
+        // BC 28.5 cell `Equals_Src`
+        P.Plain.AssertEquals(Shown);
+        P.Sized.AssertEquals(Shown);
+        P.FromTable.AssertEquals(Shown);
+        P.FromCall.AssertEquals(Shown);
+        P.Multi.AssertEquals(Value);
+        if Shown <> Value then begin
+            asserterror P.Plain.AssertEquals(Value);
+            Same('AssertEquals', GetLastErrorText(), 'AssertEquals for Field: Plain Expected = ''' + Value + ''', Actual = ''' + Shown + '''');
+        end;
         P.Close();
     end;
 
