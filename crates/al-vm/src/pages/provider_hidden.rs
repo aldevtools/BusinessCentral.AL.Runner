@@ -144,21 +144,26 @@ impl Session {
             && self.chain_outside_pinned_areas(&host)
     }
 
-    /// Refuses a part linked through a read-only CardPart Provider that shows no row, on a chain
-    /// `chain_outside_pinned_areas` names: there BC runs the Provider's blank record triggers, which the runner does not
-    /// serve (refusal plumbing: main's refusal and text, kept for this shape; runner branch cardpart-provider-triggers).
+    /// Refuses a part linked through a read-only CardPart Provider that the host page declares in `area(FactBoxes)` and
+    /// that shows no row: there BC runs the Provider's blank record triggers, which the runner does not serve (refusal
+    /// plumbing: main's refusal and text, kept for this shape; runner branch cardpart-provider-triggers).
     pub(super) fn refuse_read_only_card_provider_without_row(
         &self,
         host: &St,
         link: &ir::PartLink,
         provider: &St,
     ) -> Result<(), Signal> {
-        let object = provider.borrow().object as usize;
-        if link.provider.is_some()
-            && provider.borrow().cursor == Cursor::None
-            && self.engine.object_facts[object].page_type_lower() == "cardpart"
+        let Some(at) = link.provider else {
+            return Ok(());
+        };
+        let (object, part) = (host.borrow().object as usize, provider.borrow().object as usize);
+        let engine = self.engine();
+        let control = &page_of(&engine, host).controls[at];
+        if provider.borrow().cursor == Cursor::None
+            && self.engine.object_facts[part].page_type_lower() == "cardpart"
+            && control.factbox
+            && control.owner.is_none_or(|o| o == object)
             && self.says_editable_false(provider)
-            && self.chain_outside_pinned_areas(host)
         {
             return unsupported(NO_ROW_CARD_PROVIDER_REFUSAL);
         }
