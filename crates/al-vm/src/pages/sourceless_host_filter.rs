@@ -9,6 +9,8 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::page_op::PageMethod;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The refusal of a filter on a part of a host without a source table that no probe measured.
 pub(super) fn refuse_sourceless_host_filter() -> Result<(), Signal> {
@@ -21,7 +23,7 @@ impl Session {
     /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
     /// asked from a host action (never one that saves), the test's filter one value on a stored Code field, or
     /// cleared, no test write on the part and no call on it but First, Next, a value read and the filter's,
-    /// neither page with a page trigger, a control trigger but the host's actions, an extension, a subscriber, a property
+    /// the test having looked with First at an earlier filter, the host never asking an Update, neither page with a page trigger, a control trigger but an action's, an extension, a subscriber, a property
     /// but `SourceTableTemporary` or a control property but `ApplicationArea` (an action's `Caption` too), and the part's
     /// table with no trigger, extension or subscriber. Not
     /// OpenView: there BC's Next on the one filtered row moves
@@ -29,6 +31,29 @@ impl Session {
     pub(super) fn sourceless_host_filter(&mut self, host: &St, st: &St) -> Result<(), Signal> {
         if self.sourceless_host_filter_measured(host, st)? {
             assume(Assumption::SourcelessHostPartFilter);
+            let mut s = st.borrow_mut();
+            s.sourceless_filter_served = true;
+            // The cells look at the new rows from a fresh Next.
+            s.next_answered_no = false;
+            return Ok(());
+        }
+        refuse_sourceless_host_filter()
+    }
+
+    /// Call `call` of the test on part `st` after the gate served its filter. Measured (the cells' `Look` and `TryStep`):
+    /// First, then a value read and Next until it answers No, and a key or order once the filter is cleared.
+    pub(super) fn refuse_after_sourceless_host_filter(&self, st: &St, call: TestCall) -> Result<(), Signal> {
+        let measured = match call {
+            TestCall::Read => first_since_filter(st),
+            TestCall::Page(m) | TestCall::Other(m) => match m {
+                PageMethod::First | PageMethod::Filter => true,
+                PageMethod::Next => first_since_filter(st) && !st.borrow().next_answered_no,
+                PageMethod::SetCurrentKey | PageMethod::Ascending => self.page_rec(st).borrow().filters.is_empty(),
+                m => Session::filter_read(m) || (Session::call_reads_row(call) && first_since_filter(st)),
+            },
+            TestCall::Write(_) => false,
+        };
+        if measured {
             return Ok(());
         }
         refuse_sourceless_host_filter()
@@ -60,7 +85,19 @@ impl Session {
         };
         // Any number of rows, in the part and passing the filter: every count the probes measured (0, 1, 2 and 5 matches, a
         // cleared filter over 0, 1, 2 and 5 rows) gives the same rule (corpus PR 2656, NoSrcHostPartFilterRows.al).
-        Ok(filtered && self.table_runs_no_trigger(table.object as usize))
+        if !filtered || !self.table_runs_no_trigger(table.object as usize) {
+            return Ok(false);
+        }
+        // A value filter over a part without a row is measured by no cell.
+        if rec.borrow().filters.is_empty() {
+            return Ok(true);
+        }
+        let all = Rc::new(RefCell::new(rec.borrow().clone()));
+        all.borrow_mut().filters.clear();
+        let used = self.ret_used;
+        let rows = self.view_rows(&all, 1);
+        self.ret_used = used;
+        Ok(!rows?.is_empty())
     }
 
     /// The two pages of the measured shape, and the part's Update that left its view: asked from a host action, with
@@ -87,7 +124,7 @@ impl Session {
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Part)
             .count();
-        (host.borrow().test_open_edit())
+        host.borrow().test_open_edit()
             && !host.borrow().mode_switched_since_open
             && page_type(host) == Some(ir::PageType::Card)
             && parts == 1
@@ -95,6 +132,8 @@ impl Session {
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
             && st.borrow().left_view_asked_by == HostStep::Action
             && !st.borrow().saving_update_asked
+            // No cell's host asks an Update of its own.
+            && host.borrow().updates_asked == 0
             && self.page_declares_within(host, &[], &[])
             && self.page_declares_within(st, &[], &["sourcetabletemporary"])
             && quiet(host)
@@ -102,21 +141,33 @@ impl Session {
     }
 }
 
-/// What the test did on part `st` before: no write, and no call but First, Next, a read of a value, and the filter's.
+/// Whether the test called First on part `st` after its last SetFilter there.
+fn first_since_filter(st: &St) -> bool {
+    st.borrow()
+        .test_calls
+        .iter()
+        .rev()
+        .take_while(|call| !matches!(call, TestCall::Page(PageMethod::SetFilter)))
+        .any(|call| *call == TestCall::Page(PageMethod::First))
+}
+
+/// What the test did on part `st` before the running SetFilter: an earlier filter it looked at with First, no write, and
+/// no call but First, Next, a read of a value and the filter's.
 fn sourceless_host_test_measured(st: &St) -> bool {
     let s = st.borrow();
-    !s.test_calls_overflow
+    let looked = {
+        let mut calls = s.test_calls.iter();
+        calls.next_back();
+        calls
+            .rev()
+            .take_while(|call| !matches!(call, TestCall::Page(PageMethod::SetFilter)))
+            .any(|call| *call == TestCall::Page(PageMethod::First))
+    };
+    looked
+        && !s.test_calls_overflow
         && s.test_calls.iter().all(|call| {
             Session::call_reads_row(*call)
                 || matches!(*call, TestCall::Page(m) | TestCall::Other(m) if Session::filter_read(m)
-                || matches!(
-                    m,
-                    PageMethod::First
-                        | PageMethod::Next
-                        | PageMethod::Filter
-                        | PageMethod::SetFilter
-                        | PageMethod::SetCurrentKey
-                        | PageMethod::Ascending
-                ))
+                    || matches!(m, PageMethod::First | PageMethod::Next | PageMethod::Filter | PageMethod::SetFilter))
         })
 }

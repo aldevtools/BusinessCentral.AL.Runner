@@ -179,6 +179,7 @@ impl Session {
         s.refresh.set_update_left_view(None);
         s.left_view_test_filter = TestFilterReread::Off;
         s.left_view_asked_by = asked_by;
+        s.sourceless_filter_served = false;
         drop(s);
         let (held, short) = {
             let s = st.borrow();

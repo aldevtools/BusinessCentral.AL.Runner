@@ -11,6 +11,184 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-
 /// A filter after a test write on the part (the `measured_reread` gate), and one before any action on an OpenView host
 /// (the `served` gate).
 const FILTER_AT_OPEN: &str = r#"
+codeunit 79792 "NB SL Previous After"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Lines.Previous();
+        Host.Close();
+    end;
+}
+
+codeunit 79793 "NB SL No Look"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79794 "NB SL Empty Value"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Empty.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+
+        Host.Close();
+    end;
+}
+
+codeunit 79795 "NB SL Host Update"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.BuildAndUpdate.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+
+        Host.Close();
+    end;
+}
+
+codeunit 79796 "NB SL Saved Update"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.SaveBuild.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+
+        Host.Close();
+    end;
+}
+
+page 79797 "NB SL Extra Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+
+    procedure SaveRefill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(true);
+        CurrPage.Update(false);
+    end;
+
+    procedure Empty()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79798 "NB SL Extra Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Extra Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+            action(SaveBuild) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.SaveRefill(); end; }
+            action(Empty) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Empty(); end; }
+            action(BuildAndUpdate) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); CurrPage.Update(false); end; }
+        }
+    }
+}
+
 codeunit 79791 "NB SL Filter After Write"
 {
     Subtype = Test;
@@ -55,7 +233,11 @@ fn assert_refused(codeunit: &str) {
         matches!(outcome, Outcome::NotRun(why) if why.contains("on a part of a page without a source table")),
         "{codeunit}: {outcome:?}"
     );
-    assert!(marks.is_empty(), "{codeunit}: {marks:?}");
+    // A refusal after a served filter leaves that filter's mark.
+    assert!(
+        marks.is_empty() || codeunit == "NB SL Previous After",
+        "{codeunit}: {marks:?}"
+    );
 }
 
 #[test]
@@ -66,4 +248,29 @@ fn a_filter_at_open_is_refused() {
 #[test]
 fn a_filter_after_a_test_write_on_the_part_is_refused() {
     assert_refused("NB SL Filter After Write");
+}
+
+#[test]
+fn a_move_the_probe_did_not_make_after_a_served_filter_is_refused() {
+    assert_refused("NB SL Previous After");
+}
+
+#[test]
+fn a_filter_without_a_look_at_the_earlier_one_is_refused() {
+    assert_refused("NB SL No Look");
+}
+
+#[test]
+fn a_value_filter_over_an_emptied_part_is_refused() {
+    assert_refused("NB SL Empty Value");
+}
+
+#[test]
+fn a_filter_after_the_hosts_own_update_is_refused() {
+    assert_refused("NB SL Host Update");
+}
+
+#[test]
+fn a_filter_after_a_saving_update_of_the_part_is_refused() {
+    assert_refused("NB SL Saved Update");
 }
