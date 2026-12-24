@@ -16,11 +16,42 @@
 //! `Ctx::set_last_error`. Read by the close of the pinned Document after a handler error. A failing
 //! page background task's error caught right at its call keeps the last error (`pages/background.rs`
 //! `bg_catch_keeps_last_error`). Entry points: `catch_error`, `set_last_error_of_builtin`,
-//! `caught_errors`.
+//! `caught_errors`, `subscriber_write_kept`.
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, ExceptionKind, Signal};
+use al_builtins::value::Value;
 
 use crate::Session;
+
+/// Whether the publisher's variable, which holds `had`, takes the value `v` a subscriber's `var` parameter held when the
+/// subscriber raised its error: as a procedure's does (corpus:"Test Scope Isolation Contracts"/Test03AssertErrorVarParamChangesVisibleToCaller).
+/// Pinned for an Option (OptionVarMemberlessHeard.al:360-375), assumed for the types listed here (`subscriber-error-keeps-var-writes`).
+/// A handle (record, list, JSON object) shares its writes with the subscriber already; any other type keeps `had`.
+pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
+    let measured = matches!(
+        v,
+        Value::Text(_)
+            | Value::Code(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Boolean(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Duration(_)
+            | Value::Guid(_)
+            | Value::Enum(..)
+    );
+    // A Variant may hold another type than before: equal numbers of two types are a write.
+    let same_type = std::mem::discriminant(v) == std::mem::discriminant(had);
+    let written = measured && !(same_type && al_builtins::value_codec::same_stored(v, had));
+    if written {
+        assume(Assumption::SubscriberErrorKeepsVarWrites);
+    }
+    written || matches!(v, Value::Option(..))
+}
 
 /// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences
 /// (`Session::runner_log_trapped`).

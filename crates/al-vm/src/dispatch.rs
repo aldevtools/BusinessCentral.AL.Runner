@@ -296,32 +296,40 @@ impl Session {
         if unpinned {
             self.events.unpinned_event_depth += 1;
         }
+        let shown = self.events.captions_shown.len();
         let r = self.raise_to_subscribers(ev, args);
+        self.events.captions_shown.truncate(shown);
         if unpinned {
             self.events.unpinned_event_depth -= 1;
         }
         r
     }
 
-    /// Stores what a subscriber left in its `var` parameter, `v`, into publisher argument `j` and, when the argument is a
-    /// global (`origins`), into the global.
+    /// Stores what a subscriber left in its `var` parameters (`finals`, those `keeps` names: the value and the one the
+    /// argument holds) into the publisher arguments they take (`params`: position per parameter, `None` for one passed by
+    /// value) and, when the argument is a global (`origins`), into the global.
     fn take_back(
         &mut self,
-        j: usize,
-        v: &Value,
-        captions: &crate::var_option::Captions,
-        origins: &[Option<(Inst, usize)>],
+        finals: &[Value],
+        params: impl Iterator<Item = Option<usize>>,
+        keeps: impl Fn(&Value, &Value) -> bool,
+        (captions, origins): (&crate::var_option::Captions, &[Option<(Inst, usize)>]),
         args: &mut [Value],
     ) {
-        if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = v {
-            self.variant_refs.note_passed_back(h, self.call_stack.len());
-        }
-        args[j] = crate::var_option::without_captions(captions, j, v, &args[j]);
-        if let Some(Some((inst, g))) = origins.get(j) {
-            self.marked_wrote(inst);
-            self.single_wrote(inst, *g);
-            inst.borrow_mut().globals[*g] = args[j].clone();
-            self.single_written(inst, *g);
+        for (v, j) in finals.iter().zip(params) {
+            let Some(j) = j.filter(|j| keeps(v, &args[*j])) else {
+                continue;
+            };
+            if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = v {
+                self.variant_refs.note_passed_back(h, self.call_stack.len());
+            }
+            args[j] = crate::var_option::without_captions(captions, j, v, &args[j]);
+            if let Some(Some((inst, g))) = origins.get(j) {
+                self.marked_wrote(inst);
+                self.single_wrote(inst, *g);
+                inst.borrow_mut().globals[*g] = args[j].clone();
+                self.single_written(inst, *g);
+            }
         }
     }
 
@@ -347,6 +355,7 @@ impl Session {
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
         let captions = std::mem::take(&mut self.events.publisher_captions);
+        self.show_captions(&captions, args);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
         let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
@@ -479,6 +488,8 @@ impl Session {
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
             self.isolated_subscriber_enter(before);
+            // A call that fails before its frame is made leaves none: what an earlier error left is not this subscriber's.
+            self.error_finals = None;
             let called = self.call(s.object, s.routine, inst, call_args);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
@@ -495,6 +506,7 @@ impl Session {
             self.events.next_aliases.clear();
             self.events.next_event_args.clear();
             self.events.next_var_lens.clear();
+            let var_params = map.iter().zip(&r.by_var).map(|(j, by_var)| j.filter(|_| *by_var));
             let (_, finals) = match called {
                 // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
                 // do not run (assumption `module-info-read-after-failed-lookup`).
@@ -507,15 +519,18 @@ impl Session {
                     self.catch_error(*e, crate::caught_errors::TrappedBy::IsolatedSubscriber)?;
                     continue;
                 }
-                // An Option keeps what the subscriber wrote before it raised the error (`var_option::error_write_kept`).
-                Err(e @ Signal::Error(_)) => {
-                    for (i, v) in self.error_finals.take().iter().flatten().enumerate() {
-                        if let (Some(Some(j)), Some(true)) = (map.get(i), r.by_var.get(i))
-                            && crate::var_option::error_write_kept(v)
-                        {
-                            self.take_back(*j, v, &captions, &origins, args);
-                        }
-                    }
+                // The publisher's variables keep what the subscriber wrote before its error: measured for an event a codeunit
+                // publishes, any other keeps what the subscribers before this one left.
+                Err(e @ Signal::Error(_))
+                    if engine
+                        .program
+                        .objects
+                        .get(object)
+                        .is_some_and(|o| o.is_kind(al_ir::ObjKind::Codeunit)) =>
+                {
+                    let finals = self.error_finals.take().unwrap_or_default();
+                    let keeps = crate::caught_errors::subscriber_write_kept;
+                    self.take_back(&finals, var_params, keeps, (&captions, &origins), args);
                     return Err(e);
                 }
                 r => r?,
@@ -523,11 +538,7 @@ impl Session {
             if isolate {
                 self.commit_as(crate::CommitBy::IsolatedEvent);
             }
-            for (i, v) in finals.iter().enumerate() {
-                if let (Some(j), true) = (map[i], r.by_var[i]) {
-                    self.take_back(j, v, &captions, &origins, args);
-                }
-            }
+            self.take_back(&finals, var_params, |_, _| true, (&captions, &origins), args);
         }
         refresh(args);
         Ok(())
