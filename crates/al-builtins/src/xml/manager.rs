@@ -31,7 +31,7 @@ pub struct NsScopes {
 enum Dropped {
     /// Nothing.
     Nothing,
-    /// One declaration in the base scope, for the new table of a document: the pinned corpus reads the manager after it with
+    /// One declaration of a named prefix in the base scope, for the new table of a document: the pinned corpus reads the manager after it with
     /// LookupNamespace of the lost prefix and with SelectNodes (Y29_NameTable_AssignForm_AfterAddNamespace).
     Pinned,
     /// Anything else: only the open probe (corpus PR 2676).
@@ -57,10 +57,18 @@ impl NsScopes {
         }
     }
 
-    /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make of a manager without declarations.
+    /// As [`NsScopes::assume_if_dropped`], for a read the pinned corpus does make.
     fn assume_unless_pinned(&self) {
-        if self.dropped == Dropped::Probed || !self.decls.is_empty() || self.scope > 0 {
+        if self.dropped == Dropped::Probed {
             self.assume_if_dropped();
+        }
+    }
+
+    /// The manager changes: after a loss, no pinned read follows a change.
+    fn change(&mut self) {
+        self.assume_if_dropped();
+        if self.dropped == Dropped::Pinned {
+            self.dropped = Dropped::Probed;
         }
     }
 
@@ -165,9 +173,12 @@ pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let from_document = is_new_document_table(new);
     let table = take(new)?;
     with_manager(r, |m| {
+        m.change();
         let lost = match m.decls.as_slice() {
             [] if m.scope == 0 => Dropped::Nothing,
-            [one] if m.scope == 0 && one.uri.is_some() && from_document && !m.given => Dropped::Pinned,
+            [one] if m.scope == 0 && one.uri.is_some() && !one.prefix.is_empty() && from_document && !m.given => {
+                Dropped::Pinned
+            }
             _ => Dropped::Probed,
         };
         if lost == Dropped::Probed {
@@ -190,6 +201,7 @@ pub(super) fn manager_add_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
+        m.change();
         add_declared(&m.table, &prefix, &uri)?;
         match m
             .decls
@@ -262,7 +274,7 @@ pub(super) fn manager_has_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a: &
 /// does nothing and raises nothing (corpus:"LT P104 NsManager"/P104_PopScope_Unbalanced). Its result is not pinned.
 pub(super) fn manager_push_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_manager(r, |m| {
-        m.assume_if_dropped();
+        m.change();
         mark_probed(&m.table)?;
         m.scope += 1;
         Ok(Value::Null)
@@ -274,7 +286,7 @@ pub(super) fn manager_pop_scope(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut 
         return unsupported("the result of XmlNamespaceManager.PopScope (not pinned)");
     }
     with_manager(r, |m| {
-        m.assume_if_dropped();
+        m.change();
         if m.scope > 0 {
             let scope = m.scope;
             m.decls.retain(|d| d.scope != scope);
@@ -291,7 +303,7 @@ pub(super) fn manager_remove_namespace(_: &mut dyn Ctx, r: Option<&mut Value>, a
     let (prefix, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
     with_manager(r, |m| {
         let scope = m.scope;
-        m.assume_if_dropped();
+        m.change();
         mark_probed(&m.table)?;
         for d in m.decls.iter_mut().rev().take_while(|d| d.scope == scope) {
             if d.prefix == prefix && d.uri.as_deref() == Some(uri.as_str()) {

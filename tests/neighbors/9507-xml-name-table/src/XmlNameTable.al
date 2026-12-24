@@ -1021,6 +1021,52 @@ codeunit 50101 "XNT Served"
     end;
 
     [Test]
+    procedure VariableTable_GetEmptyNameAfterAdd()
+    var
+        NT: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('');
+        Got := Format(NT.Get('', Txt)) + '|' + Txt;
+        if Got <> 'Yes|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerWithDefaultNamespace_Lookup()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.AddNamespace('', 'urn:d');
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure DocumentTable_IntoManagerTwice_Lookup()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a xmlns:p="urn:p"><p:b/></a>', Doc);
+        Mgr.AddNamespace('p', 'urn:p');
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.NameTable(Doc.NameTable());
+        Got := Format(Mgr.LookupNamespace('p', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
     procedure Held_1_Make()
     var
         Held: Codeunit "XNT Held";
@@ -1095,6 +1141,28 @@ codeunit 50101 "XNT Served"
     begin
         Got := Held.WriteElement();
         if Got <> '<e xml:lang="en" />' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_8_ScopeAfterPinnedLoss()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.PushAndPop();
+        if Got <> 'done' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Held_9_LookupAfterScope()
+    var
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        Got := Held.ReadScoped();
+        if Got <> 'No|' then
             Error('got [%1]', Got);
     end;
 }
@@ -1211,6 +1279,36 @@ codeunit 50102 "XNT Refused"
         A.Value('v');
         E.Add(A);
         E.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlSpace_InvalidValueThroughNode()
+    var
+        E: XmlElement;
+        N: XmlNode;
+        Txt: Text;
+        Got: Text;
+    begin
+        E := XmlElement.Create('e');
+        E.Add(XmlAttribute.Create('space', 'http://www.w3.org/XML/1998/namespace', 'v'));
+        N := E.AsXmlNode();
+        N.WriteTo(Txt);
+        Got := Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure XmlnsNamespace_ValueEmptiedAttributeWritten()
+    var
+        A: XmlAttribute;
+        Txt: Text;
+        Got: Text;
+    begin
+        A := XmlAttribute.Create('n', 'http://www.w3.org/2000/xmlns/', 'urn:x');
+        A.Value('');
+        A.WriteTo(Txt);
         Got := Txt;
         Error('no measured answer, got [%1]', Got);
     end;
@@ -1863,6 +1961,7 @@ codeunit 50103 "XNT Held"
         NT: XmlNameTable;
         DocumentTable: XmlNameTable;
         Mgr: XmlNamespaceManager;
+        MgrScoped: XmlNamespaceManager;
         Doc: XmlDocument;
         E: XmlElement;
         A: XmlAttribute;
@@ -1881,6 +1980,21 @@ codeunit 50103 "XNT Held"
         A := XmlAttribute.Create('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
         E := XmlElement.Create('e');
         E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+    end;
+
+    procedure PushAndPop(): Text
+    begin
+        MgrScoped.AddNamespace('p', 'urn:p');
+        MgrScoped.NameTable(Doc.NameTable());
+        MgrScoped.PushScope();
+        MgrScoped.PopScope();
+        exit('done');
+    end;
+
+    procedure ReadScoped(): Text
+    begin
+        Txt := '';
+        exit(Format(MgrScoped.LookupNamespace('p', Txt)) + '|' + Txt);
     end;
 
     procedure ReadCleared(): Text

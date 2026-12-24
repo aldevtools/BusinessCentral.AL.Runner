@@ -55,7 +55,7 @@ impl NameTable {
         }
     }
 
-    /// Whether the pinned corpus asks this: a name that was added, or one of the two missing names it asks for, `abc` on a
+    /// Whether the pinned corpus asks this: a name that was added (not the empty one, which `Add` only gives back there), or one of the two missing names it asks for, `abc` on a
     /// never-used variable (NameTable_Basics `get_missing`) and `urn:q-y29` on the table of `<a/>`
     /// (Y29_NameTable_AssignForm_SharesTheTable `none_doc_table`), before a name is added.
     fn pinned(&self, name: &str) -> bool {
@@ -67,7 +67,7 @@ impl NameTable {
             "urn:q-y29" => &["", "a", XML_URI, XMLNS_URI],
             _ => &[],
         };
-        self.added.iter().any(|n| n == name)
+        (!name.is_empty() && self.added.iter().any(|n| n == name))
             || (self.added.is_empty() && !missing.is_empty() && self.initial == missing)
     }
 

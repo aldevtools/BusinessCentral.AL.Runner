@@ -9,8 +9,12 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     if unassigned(&r, "XmlElement") {
         return Err(uninitialized("XmlNode"));
     }
+    // An XmlNode variable that holds the element is not measured: the writer refuses.
+    let is_element = matches!(r.as_deref(), Some(Value::Library(name, _)) if name.as_str() == "XmlElement");
     let h = recv_write_to(r)?;
-    check_xml_space(&h)?;
+    if is_element {
+        check_xml_space(&h)?;
+    }
     // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
     let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
     a[0] = Value::Text(written.into());

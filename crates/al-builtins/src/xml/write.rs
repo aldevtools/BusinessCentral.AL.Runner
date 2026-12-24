@@ -620,7 +620,9 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
         } => Some((prefix.clone(), local.clone(), ns.clone(), value.clone())),
         _ => None,
     })?;
-    note_reserved(h);
+    if let Err(refused) = check_reserved(h) {
+        return Some(Err(refused));
+    }
     let mut v = String::new();
     escape_attr(&value, &mut v);
     let name = if ns.is_empty() && prefix.is_empty() {
