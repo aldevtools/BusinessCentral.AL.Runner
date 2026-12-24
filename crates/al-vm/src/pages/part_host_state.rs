@@ -30,7 +30,7 @@
 //!   Enabled expression (PartUnderGroupState.al `EdOffEnPart`); for `Enabled()` one without either or with `Enabled = true`
 //!   (PartUnderGroupNeighbours.al `EnOffCtlTrue`); any part control on the pinned layout opened with OpenEdit (a Card with a
 //!   source table and a ListPart linked by `field(..)` entries: PartEditableMatrix.al, the groups with Editable = false and
-//!   Enabled = false around each of its part controls); the other links, hosts and part controls `group_cell` names,
+//!   Enabled = false around each of its part controls); the other links and hosts `group_over_other_link_measured` names,
 //!   whatever rows they show (PartUnderGroupRowState.al, corpus PR 2588), a `filter(..)` view only as `filter_view_cell`
 //!   names it (PartFilterViewNoRow.al, corpus PR 2619); that view also under a group expression or a true group inside a
 //!   false one, and a `const(..)` view that keeps no line on a Document (PartGroupViewShapes.al, corpus PR 2652; the other
@@ -48,10 +48,9 @@
 //! - the OpenView rule: unlinked or linked by `const(..)` entries (PartFieldOpenViewNeighbours.al `Const`), without
 //!   Editable or Enabled on the part control and without a host group whose Editable is false; any part control unlinked on
 //!   a Card or a Document (PartEditableMatrix.al `CardNoSrcLP_View` and the other hosts without a source table opened with
-//!   OpenView) without such a group; on a ListPlus the record fields, on a row, of an unlinked ListPart behind
-//!   `Editable = true` (PartUnderGroupNeighbours.al `CtlP_OpenView`, corpus PR 2513); on a Card the record fields of an
-//!   unlinked ListPart behind `Enabled = true`, or of one a page extension adds (PartUnderGroupRowState.al `Ctl_OpenView`,
-//!   corpus PR 2588); on all three hosts an unlinked or `const(..)`-linked
+//!   OpenView) without such a group; an unlinked ListPart behind `Editable = true` on a ListPlus (PartUnderGroupNeighbours.al
+//!   `CtlP_OpenView`, corpus PR 2513); on a Card an unlinked ListPart behind `Enabled = true`, or one a page extension adds
+//!   (PartUnderGroupRowState.al `Ctl_OpenView`, corpus PR 2588); on all three hosts an unlinked or `const(..)`-linked
 //!   CardPart behind `Editable = true` or `Enabled = true` (PartFilterViewNoRow.al `*NS_*_OpenView`, corpus PR 2619);
 //! - the page `Editable = false` clause: as `sourceless_says_editable_false` names them (CardEdFalse_OpenView,
 //!   PartUnderGroupNeighbours.al `EdF*`).
@@ -193,7 +192,7 @@ impl Session {
         // A record field of a part in view mode reads No without a rule (`view_reads_no_already`): no assumption there,
         // a clean answer stays clean.
         let in_view = editable && record_field && st.borrow().mode == PageMode::View;
-        if editable && self.sourceless_says_editable_false(st, read) {
+        if editable && self.sourceless_says_editable_false(st) {
             if in_view
                 && let Some(pc) = self.measured_host_part(st, true)
                 && self.blocked_view_no_stands(&pc)?
@@ -215,7 +214,7 @@ impl Session {
                     true => matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledExpression),
                     false => matches!(pc.props, Props::None | Props::EnabledTrue),
                 } || (pc.on_matrix_host() && pc.list_part));
-            if measured || self.group_over_other_link_measured(&pc, editable)? {
+            if measured || self.group_over_other_link_measured(&pc)? {
                 assume(Assumption::PartFieldUnderHostState);
                 return Ok(true);
             }
@@ -252,15 +251,23 @@ impl Session {
         })
     }
 
-    /// Past the first group arm: the links, part types and row states measured under a group that says false (no host
-    /// record, no part row, the blank new line), so those rows are not read here (PartUnderGroupNeighbours.al `Lnk_*`,
-    /// `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588), each under one group with a literal; a `filter(..)`
-    /// view also under a group expression or nested groups. Which part control each host and link takes is `group_cell`. Never a host `CurrPage.Editable(false)` locked, a part an extension adds, or another link.
-    fn group_over_other_link_measured(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
+    /// Past the unlinked and field-linked shapes: under a group that says false every field read No on every link, part
+    /// type and row state measured (no host record, no part row, the blank new line), so those are not read here
+    /// (PartUnderGroupNeighbours.al `Lnk_*`, `LnkNS_*`, corpus PR 2513; PartUnderGroupRowState.al, corpus PR 2588). Card
+    /// with a source table: every route `measured_host_part` takes. Card without one (`const(..)` and unlinked parts) and
+    /// Document with one (linked parts): OpenEdit and OpenView. Never a host `CurrPage.Editable(false)` locked, a part an
+    /// extension adds, or another link. The part control: no property, the literal true, an Enabled expression, or an Editable expression that is true.
+    fn group_over_other_link_measured(&mut self, pc: &PartControl) -> Result<bool, Signal> {
         let h = pc.host.borrow();
         let locked = h.editable_off;
         let opened = h.test_open_edit() || h.test_open_view();
         drop(h);
+        let shape = match (pc.card_host, pc.document_host, pc.host_has_source) {
+            (true, _, true) => true,
+            (true, _, false) => opened && matches!(pc.link, Link::None | Link::Const),
+            (_, true, true) => opened,
+            _ => false,
+        };
         // A `filter(..)` view (PartFilterViewNoRow.al `LT PGF View Tests`, corpus PR 2619): a Card or Document with a
         // source table, OpenEdit or OpenView, the host on a record, no property on the part control, no `sorting(..)`.
         let filter_view_cell = (pc.card_host || pc.document_host)
@@ -270,58 +277,12 @@ impl Session {
             && !pc.sorted_view
             && !pc.new_record
             && pc.host.borrow().cursor != Cursor::None;
-        // Only the `filter(..)` view cells have a group expression or nested groups (corpus PR 2652), and no cell has these
-        // links after a Page variable's `Run` without `SetRecord`.
-        let run_only = pc.host.borrow().trapped_run == Some(PageRunCall::VariableRunOnly);
-        let cell = if pc.filter_view {
-            filter_view_cell
-        } else {
-            !run_only && self.one_literal_group(pc, editable)
-        };
-        if locked || pc.extension || !cell {
+        if !shape || locked || pc.extension || pc.link == Link::Other || (pc.filter_view && !filter_view_cell) {
             return Ok(false);
         }
-        self.group_cell(pc, editable, opened)
-    }
-
-    /// Whether the only group of the host around the part control says the asked property as a literal.
-    fn one_literal_group(&self, pc: &PartControl, editable: bool) -> bool {
-        let asked = if editable { "editable" } else { "enabled" };
-        let engine = self.engine();
-        let controls = &page_of(&engine, &pc.host).controls;
-        let groups: Vec<_> = std::iter::successors(controls[pc.idx].parent, |&p| controls[p].parent)
-            .filter(|&p| controls[p].kind == ir::ControlKind::Group)
-            .collect();
-        matches!(groups[..], [g] if matches!(controls[g].prop(asked), Some(ir::PropVal::Lit(_))))
-    }
-
-    /// The host, link and part control a cell has together under a false group; no cell crosses them otherwise.
-    fn group_cell(&mut self, pc: &PartControl, editable: bool, opened: bool) -> Result<bool, Signal> {
-        // The literal true of the property the read asks.
-        let own_literal = pc.props
-            == if editable {
-                Props::EditableTrue
-            } else {
-                Props::EnabledTrue
-            };
-        let plain = pc.props == Props::None;
-        let expression = match pc.props {
-            Props::EnabledExpression => self.prop_bool_now(&pc.host, pc.idx, "enabled", true)?,
-            Props::Other => pc.editable_expression && self.prop_bool_now(&pc.host, pc.idx, "editable", true)?,
-            _ => false,
-        };
-        let literal = matches!(pc.props, Props::EditableTrue | Props::EnabledTrue);
-        Ok(match (pc.card_host, pc.document_host, pc.host_has_source, pc.link) {
-            // Every route: no property, or the read property's literal true on a const link.
-            (true, _, true, Link::Const) => plain || own_literal,
-            // Every route without a property; OpenEdit and OpenView with one, on a ListPart.
-            (true, _, true, Link::Field) => plain || (opened && pc.list_part && literal),
-            (true, _, true, Link::FieldWithView) => plain,
-            (true, _, false, Link::Const) => opened && plain,
-            (true, _, false, Link::None) => opened && pc.list_part && (plain || expression),
-            (_, true, true, Link::Const) => opened && (plain || (editable && pc.list_part && own_literal)),
-            (_, true, true, Link::Field | Link::FieldWithView) => opened && plain,
-            _ => false,
+        Ok(match pc.props {
+            Props::None | Props::EditableTrue | Props::EnabledTrue | Props::EnabledExpression => true,
+            _ => pc.editable_expression && self.prop_bool_now(&pc.host, pc.idx, "editable", true)?,
         })
     }
 
@@ -355,18 +316,13 @@ impl Session {
     }
 
     /// Whether part `st` shows on a host without a source table whose page says `Editable = false`: every field of the
-    /// part reads Editable() No, a page variable too, on a Card with or without a row. Opened with OpenView on a Card, an unlinked
+    /// part reads Editable() No, a page variable too, with or without a row. Opened with OpenView on a Card, an unlinked
     /// ListPart without a property (CardEdFalse_OpenView `Lines NYNNNN`). Opened with OpenView or OpenEdit, with no
-    /// `CurrPage.Editable(false)`: on a Card an unlinked or `const(..)`-linked ListPart or CardPart without a property, an
-    /// unlinked part behind the literal `Editable = true`, an unlinked ListPart behind `Enabled = true`, and an unlinked
-    /// ListPart without a property that an extension adds (PartUnderGroupRowState.al `EdF_*`, corpus PR 2588); on a
-    /// Document or ListPlus, on a row, an unlinked part without a property, or a ListPart behind `Editable = true`
-    /// (PartUnderGroupNeighbours.al `EdFD_*`, `EdFP_*`, corpus PR 2513).
-    fn sourceless_says_editable_false(&self, st: &St, read: usize) -> bool {
-        let record_field = matches!(
-            page_of(&self.engine(), st).controls[read].binding,
-            ir::Binding::Field(_)
-        );
+    /// `CurrPage.Editable(false)`: on a Card an unlinked or `const(..)`-linked ListPart or CardPart without a property or
+    /// behind the literal `Editable = true` or `Enabled = true`, a part an extension adds too (PartUnderGroupRowState.al
+    /// `EdF_*`, corpus PR 2588); on a Document or ListPlus an unlinked part without a property, or a ListPart behind
+    /// `Editable = true` (PartUnderGroupNeighbours.al `EdFD_*`, `EdFP_*`, corpus PR 2513).
+    fn sourceless_says_editable_false(&self, st: &St) -> bool {
         self.measured_host_part(st, true).is_some_and(|pc| {
             let h = pc.host.borrow();
             let locked = h.editable_off;
@@ -375,22 +331,12 @@ impl Session {
             drop(h);
             let open_view_cell = view && pc.card_host && pc.list_part && pc.plain() && pc.link == Link::None;
             let card_cell = pc.card_host
-                && match (pc.link, pc.props) {
-                    (Link::None, Props::None) => pc.list_part || !pc.extension,
-                    (Link::Const, Props::None) => !pc.extension,
-                    // A ListPart on no row: its record fields only (PartEditableFlips.al).
-                    (Link::None, Props::EditableTrue) => {
-                        !pc.extension && (!pc.list_part || record_field || st.borrow().cursor == Cursor::Row)
-                    }
-                    (Link::None, Props::EnabledTrue) => pc.list_part && !pc.extension,
-                    _ => false,
-                };
-            // A Document or ListPlus: on a row only.
+                && matches!(pc.link, Link::None | Link::Const)
+                && matches!(pc.props, Props::None | Props::EditableTrue | Props::EnabledTrue);
             let other_cell = !pc.card_host
                 && !pc.extension
                 && pc.link == Link::None
-                && (pc.props == Props::None || (pc.list_part && pc.props == Props::EditableTrue))
-                && st.borrow().cursor == Cursor::Row;
+                && (pc.props == Props::None || (pc.list_part && pc.props == Props::EditableTrue));
             (open_view_cell || (route && !locked && (card_cell || other_cell)))
                 && !pc.host_has_source
                 && self.says_editable_false(&pc.host)
