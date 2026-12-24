@@ -78,7 +78,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0246",
-        "only `AutoIncrement` or `SqlTimestamp` in the `modify` of a table extension, set to `true` or `false` of a field the workspace has (alcodes/table_extension_properties.rs; assumption `table-extension-property-forms`; not in an app that has an AL0404)",
+        "only `AutoIncrement` or `SqlTimestamp` in the `modify` of a table extension, set to `true` or `false`, on a field the app sees (alcodes/table_extension_properties.rs; assumption `table-extension-property-forms`; not in an app that has an AL0404, a member order error or one of the names in quotes)",
     ),
     (
         "AL0172",
@@ -748,12 +748,9 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             page_views::check(ws, oi, &ws.object_ast(oi), &mut out);
         }
     }
-    // Next to an error of member order alc gives none of these either (assumption `table-extension-property-forms`).
-    let ordered = |oi: &usize| {
-        let app = ws.objects[*oi].app;
-        ws.kinds[app] != AppKind::Dependency && !misordered.contains(&app)
-    };
-    table_extension_properties::check(ws, (first..ws.objects.len()).filter(ordered), &mut out);
+    let judged = |oi: &usize| ws.kinds[ws.objects[*oi].app] != AppKind::Dependency;
+    let judged = (first..ws.objects.len()).filter(judged);
+    table_extension_properties::check(ws, judged, &misordered, &unreads, &mut out);
     // AL0169: a property value that is none of the property's values.
     let mut after = Vec::new();
     crate::property_values::check(ws, &unreads, &mut after);

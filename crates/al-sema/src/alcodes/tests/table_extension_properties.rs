@@ -116,30 +116,72 @@ fn without_the_base_table_only_the_added_field_is_judged() {
     assert_eq!(codes(&[modified]), Vec::<String>::new());
 }
 
+/// The compile of app `own` (an extension of [`TABLE`] with `modify(<name>) { AutoIncrement = true; }`), which names `base` and
+/// `named` as dependencies: its codes, and whether it used an implied dependency when `implied` says `named` is one. App
+/// `third` adds field X to the table, and `middle` names `third`.
+fn compile_beside_apps(field: &str, named: &str, implied: bool) -> (Vec<&'static str>, bool) {
+    let own =
+        format!("tableextension 50001 E extends T {{ fields {{ modify({field}) {{ AutoIncrement = true; }} }} }}");
+    let third = "tableextension 50000 X extends T { fields { field(50000; X; Integer) { } } }";
+    let app = |id: &str, dependencies: &[&str], src: &str| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
+        files: vec![(format!("{id}.al"), src.to_string())],
+    };
+    let apps = vec![
+        app("own", &["base", named], &own),
+        app("base", &[], TABLE),
+        app("third", &["base"], third),
+        app("middle", &["base", "third"], "codeunit 50002 M { }"),
+    ];
+    let mut kinds = vec![crate::workspace::AppKind::Dependency; apps.len()];
+    kinds[0] = crate::workspace::AppKind::Workspace;
+    let mut ws = Workspace::load_apps(apps, kinds, &Default::default());
+    if implied {
+        ws.set_implied_dependencies(vec![("own".into(), vec![named.into()])]);
+    }
+    let codes = check_workspace(&ws).into_iter().map(|d| d.code).collect();
+    (codes, !ws.apps_using_implied_dependencies().is_empty())
+}
+
 /// A field that app `third` adds to a table of app `base` is one the `modify` changes when the app names `third` as a
 /// dependency (must-not-compile 5429), and an unknown one when it reaches `third` only through `middle` (5430, AL0295).
 #[test]
-fn al0246_needs_the_app_of_the_field_among_the_named_dependencies() {
-    let own = "tableextension 50001 E extends T { fields { modify(X) { AutoIncrement = true; } } }";
-    let third = "tableextension 50000 X extends T { fields { field(50000; X; Integer) { } } }";
-    let compile = |named: &str| {
-        let app = |id: &str, dependencies: &[&str], src: &str| AppSource {
-            id: id.into(),
-            name: id.into(),
-            dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
-            files: vec![(format!("{id}.al"), src.to_string())],
-        };
-        let apps = vec![
-            app("own", &["base", named], own),
-            app("base", &[], TABLE),
-            app("third", &["base"], third),
-            app("middle", &["base", "third"], "codeunit 50002 M { }"),
-        ];
-        let mut kinds = vec![crate::workspace::AppKind::Dependency; apps.len()];
-        kinds[0] = crate::workspace::AppKind::Workspace;
-        let ws = Workspace::load_apps(apps, kinds, &Default::default());
-        check_workspace(&ws).into_iter().map(|d| d.code).collect::<Vec<_>>()
+fn al0246_needs_an_app_of_the_field_that_the_app_sees() {
+    assert_eq!(compile_beside_apps("X", "third", false).0, vec!["AL0246"]);
+    assert!(compile_beside_apps("X", "middle", false).0.is_empty());
+}
+
+/// A field that no app declares records no use of an implied dependency, so the app's tests stay clean passes; one that only
+/// the implied dependency declares does, and has the AL0246 (5446).
+#[test]
+fn a_lookup_that_decides_nothing_uses_no_implied_dependency() {
+    assert_eq!(compile_beside_apps("Missing", "third", true), (vec![], false));
+    assert_eq!(compile_beside_apps("X", "third", true), (vec!["AL0246"], true));
+}
+
+/// alc compiles each app on its own: an error of one leaves the diagnostics of the other.
+#[test]
+fn an_app_keeps_its_diagnostics_beside_another_with_an_earlier_kind() {
+    let app = |id: &str, body: &str| AppSource {
+        id: id.into(),
+        name: id.into(),
+        dependencies: vec![],
+        files: vec![(
+            format!("{id}.al"),
+            format!("{TABLE} tableextension 50001 E extends T {{ {body} }}"),
+        )],
     };
-    assert_eq!(compile("third"), vec!["AL0246"]);
-    assert!(compile("middle").is_empty());
+    let apps = vec![
+        app("quoted", &key("\"Unique\" = true;")),
+        app("order", "keys { } keys { key(K; No) { Unique = true; } }"),
+        app("added", &key("Unique = true;")),
+        app("modified", &modify("AutoIncrement = true;")),
+    ];
+    let kinds = vec![crate::workspace::AppKind::Workspace; apps.len()];
+    let ws = Workspace::load_apps(apps, kinds, &Default::default());
+    let mut codes: Vec<_> = check_workspace(&ws).into_iter().map(|d| d.code).collect();
+    codes.retain(|c| ["AL0124", "AL0246", "AL0404"].contains(c));
+    assert_eq!(codes, vec!["AL0124", "AL0404", "AL0246"]);
 }
