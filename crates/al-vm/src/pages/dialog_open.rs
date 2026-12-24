@@ -221,9 +221,7 @@ impl Session {
         };
         let route = Self::dialog_route(st);
         let fate = fate(&e, route, self.is_list(st));
-        // The test's OpenNew raised a FieldError on main too, with the same code: that pass stays clean.
-        let as_main = st.borrow().test_opened_new && matches!(fate, Fate::Fail(code) if e.code == code);
-        if fate != Fate::Unmeasured && !as_main {
+        if fate != Fate::Unmeasured {
             assume(Assumption::OpenNewDialogFirstRow);
         }
         match fate {
