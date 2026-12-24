@@ -1074,6 +1074,30 @@ codeunit 70345 "NB DT Tests"
         Contains(GetLastErrorText(), 'The date is not valid.');
     end;
 
+    [Test]
+    procedure Unchanged_ClockThenLetterT()
+    begin
+        CardRefuses('5:06 T', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_LetterTThenHour()
+    begin
+        CardRefuses('02/04/27 T 5', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_FourDigitsThenSignBetweenNumbers()
+    begin
+        CardRefuses('1304 5-6', 'The date is not valid.');
+    end;
+
+    [Test]
+    procedure Unchanged_SignNotMeasured()
+    begin
+        CardRefuses('+5', 'The date is not valid.');
+    end;
+
     // Refused by main.
 
     [Test]
