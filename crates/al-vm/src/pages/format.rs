@@ -1121,27 +1121,6 @@ impl Session {
         self.control_caption_plain(st, idx)
     }
 
-    /// A caption a translation file of the page's app, or of the source field's, could change in the language in force
-    /// (ADR-053 step 1).
-    fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        let page = st.borrow().object as usize;
-        let what = || {
-            format!(
-                "the caption of control {} of page {}",
-                ctl.name, engine.program.objects[page].name
-            )
-        };
-        self.translated_read_refusal(page, what).or_else(|| {
-            if al_builtins::format::FormatCtx::language(self) == 1033 {
-                return None;
-            }
-            let table = self.control_field(st, idx)?.declared_in?;
-            self.translated_read_refusal(table as usize, what)
-        })
-    }
-
     /// The control's caption with no CaptionClass of its own: its `Caption`, else the source field's `CaptionClass` or
     /// `Caption`, else its name.
     pub(super) fn control_caption_plain(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
@@ -1374,9 +1353,7 @@ impl Session {
         let object = st.borrow().object as usize;
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).
         if st.borrow().caption.is_none() {
-            if let Some(why) = self.translated_read_refusal(object, || {
-                format!("the caption of page {}", engine.program.objects[object].name)
-            }) {
+            if let Some(why) = self.page_caption_refusal(object) {
                 return unsupported(why);
             }
         }

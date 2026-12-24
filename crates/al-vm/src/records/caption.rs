@@ -150,10 +150,9 @@ impl Session {
         }
         let what = || format!("the caption of {} {}", o.kind.label(), o.name);
         // Any other reader of a CaptionML keeps the per-file refusal: the plain read is its ENU entry.
-        if !ml_entry_read && o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")) {
-            return self.translated_read_refusal(object, what);
-        }
-        self.translated_text_refusal(object, &al_ir::xliff_part("Property", "Caption"), what)
+        let ml = !ml_entry_read && o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
+        let part = al_ir::xliff_part("Property", "Caption");
+        self.translated_text_refusal(object, (!ml).then_some(part.as_str()), what)
     }
 }
 

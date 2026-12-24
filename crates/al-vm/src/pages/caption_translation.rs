@@ -2,6 +2,7 @@
 //! (ADR-053 step 2, al-runner issue 7187).
 
 use super::*;
+use crate::translations::member_part;
 
 /// What a control's caption read does under the language in force.
 pub(super) enum ControlCaption {
@@ -76,6 +77,47 @@ impl Session {
             Ok(None) => Ok(ControlCaption::Source),
             Err(why) => unsupported(why),
         }
+    }
+
+    /// Why the caption of page `object` is refused: a translation file may have a unit for it in the language in force
+    /// (ADR-053 step 1). A request page keeps the per-file refusal: the XLIFF id of its caption is not known.
+    pub(super) fn page_caption_refusal(&self, object: usize) -> Option<String> {
+        let o = &self.engine.program.objects[object];
+        let ml = o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
+        let part = ir::xliff_part("Property", "Caption");
+        let known = o.kind == ir::ObjKind::Page && !ml;
+        self.translated_text_refusal(object, known.then_some(part.as_str()), || {
+            format!("the caption of page {}", o.name)
+        })
+    }
+
+    /// Why the caption of control `idx`, a [`ControlCaption::Legacy`] one, is refused: a translation file may have a unit for
+    /// the caption of the control or of its source field in the language in force (ADR-053 step 1). Two controls keep the
+    /// per-file refusal, since the XLIFF id is not known: one of a request page, and one whose `modify` block writes its name
+    /// in another case than its declaration.
+    pub(super) fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let po = &engine.program.objects[page];
+        let ctl = &page_of(&engine, st).controls[idx];
+        let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
+        let known = po.kind == ir::ObjKind::Page
+            && ctl.prop("captionml").is_none()
+            && ctl.caption_modifies.iter().all(|(_, written)| *written == ctl.name);
+        let part = member_part("Control", &ctl.name, "Caption");
+        self.translated_text_refusal(page, known.then_some(part.as_str()), what)
+            .or_else(|| {
+                if al_builtins::format::FormatCtx::language(self) == 1033 {
+                    return None;
+                }
+                let field = self.control_field(st, idx)?;
+                let ml = field
+                    .properties
+                    .iter()
+                    .any(|(k, _)| k.eq_ignore_ascii_case("captionml"));
+                let part = member_part("Field", &field.name, "Caption");
+                self.translated_text_refusal(field.declared_in? as usize, (!ml).then_some(part.as_str()), what)
+            })
     }
 
     /// [`Self::control_caption_translation`] of a control with its own literal `Caption`, on a page an extension extends
