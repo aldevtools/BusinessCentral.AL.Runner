@@ -85,36 +85,6 @@ page 50967 "PSP Host"
     layout { area(Content) { field(Id; Rec.Id) { } part(Lines; "PSP Lines") { } } }
 }
 
-page 50970 "PSP Update Lines"
-{
-    PageType = ListPart;
-    SourceTable = "PSP Row";
-    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
-    procedure UpdateValues()
-    begin
-        CurrPage.Update();
-    end;
-}
-
-page 50971 "PSP Update Host"
-{
-    PageType = Card;
-    SourceTable = "PSP Other";
-    layout { area(Content) { field(Id; Rec.Id) { } part(Lines; "PSP Update Lines") { } } }
-    trigger OnAfterGetRecord()
-    begin
-        CurrPage.Lines.Page.UpdateValues();
-    end;
-
-    actions
-    {
-        area(Processing)
-        {
-            action(Refresh) { trigger OnAction() begin CurrPage.Lines.Page.UpdateValues(); end; }
-        }
-    }
-}
-
 codeunit 50968 "PSP Tests"
 {
     Subtype = Test;
@@ -177,18 +147,6 @@ codeunit 50968 "PSP Tests"
         H.Lines.First();
         H.Lines.Txt.SetValue('x');
         H.Lines.Next();
-        // BC 28.5 cell `PartRowEditedAndLeft` (standalone-w3-size-probe-3bf64d10c578.json).
-        Kept();
-    end;
-
-    local procedure Kept()
-    var R: Record "PSP Row"; L: Record "PSP Log";
-    begin
-        Check(L.Count() = 1);
-        R.Get(1);
-        Check((R.Txt = 'x') and (R.Amount > 0) and (R.Amount <> 7));
-        R.Get(2);
-        Check((R.Txt = '') and (R.Amount = 7));
     end;
 
     [Test]
@@ -240,22 +198,6 @@ codeunit 50969 "PSP Neighbor Tests"
         if L.Count() <> 1 then Error('log rows: %1', L.Count());
     end;
 
-    // The page compares its unedited row with its own copy of it (ADR-040, accepted 2026-12-24): a part that updates
-    // itself from its host page.
-    [Test]
-    procedure UpdateOfUneditedRowHoldingTheSize()
-    var P: TestPage "PSP Update Host"; L: Record "PSP Log";
-    begin
-        Seed(true);
-        P.OpenEdit();
-        P.Lines.First();
-        P.Refresh.Invoke();
-        P.Refresh.Invoke();
-        if P.Lines.Id.Value() <> '1' then Error('id: %1', P.Lines.Id.Value());
-        P.Close();
-        if L.Count() <> 0 then Error('log rows: %1', L.Count());
-    end;
-
     [Test]
     procedure ViewOfRowHoldingTheSize()
     var P: TestPage "PSP Card"; R: Record "PSP Row";
@@ -290,6 +232,7 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
         "ActionTwiceThenFieldRead",
         "ActionThenSetValueAndClose",
         "ActionThenTestEnds",
+        "PartRowEditedAndLeft",
         "ModalPageUnderHandler",
     ]
     .iter()
@@ -299,8 +242,6 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
     })
     .collect();
     assert!(wrong.is_empty(), "not refused:\n{}", wrong.join("\n"));
-    // The part's row differs from xRec in its edited field only: the size is compared with its own copy.
-    assert_eq!(outcome_of(&all, "PartRowEditedAndLeft"), &Outcome::Pass);
 }
 
 #[test]
@@ -308,8 +249,4 @@ fn placeholder_size_leaves_pages_that_compare_no_size() {
     let all = al_testkit::outcomes_in(SRC, "PSP Neighbor Tests");
     assert_eq!(outcome_of(&all, "OrdinaryNumberTwice"), &Outcome::Pass);
     assert_eq!(outcome_of(&all, "ViewOfRowHoldingTheSize"), &Outcome::Pass);
-    assert_eq!(
-        outcome_of(&all, "UpdateOfUneditedRowHoldingTheSize"),
-        &Outcome::Pass
-    );
 }

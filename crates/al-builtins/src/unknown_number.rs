@@ -211,10 +211,9 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
 }
 
 /// Whether `l` and `r` are copies of one unknown number, by the read or computation they come from (ADR-040, accepted 2026-12-24):
-/// a second `Length` call on one stream is another number, and so are two renders of one report, which have the same mark. The AL
-/// comparison operators ask (`ops::compare_operator`, [`compare`]), and a page that compares its row's values with xRec or the
-/// stored row (al-vm `pages/draft.rs`, `same_value`). `Record.IsDirty` and `Modify`'s comparison with the stored record keep their
-/// refusal (issue 11644).
+/// a second `Length` call on one stream is another number, and so are two renders of one report, which have the same mark. Only the
+/// AL comparison operators ask (`ops::compare_operator`, [`compare`]). The comparisons of a record or a page row (`IsDirty`,
+/// `Modify`, a page save) keep their refusal.
 pub fn same_number(l: &Value, r: &Value) -> bool {
     matches!((l, r), (Value::PlaceholderSize(a), Value::PlaceholderSize(b)) if Rc::ptr_eq(&a.origin, &b.origin))
 }
