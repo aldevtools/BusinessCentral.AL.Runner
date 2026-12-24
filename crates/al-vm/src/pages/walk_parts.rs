@@ -42,7 +42,7 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost) => self.sync_parts(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost) => self.sync_parts_of_host_rows(st).map(|()| true)?,
             Some(WalkParts::TriggerCellList) => {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;

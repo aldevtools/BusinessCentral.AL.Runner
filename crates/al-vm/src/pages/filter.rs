@@ -378,7 +378,7 @@ impl Session {
             Some(super::host_moves_quiet_parts::QuietParts::Linked { backward }) => {
                 self.sync_parts_after_move(st, backward)
             }
-            Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts(st),
+            Some(super::host_moves_quiet_parts::QuietParts::None) | None => self.sync_parts_of_host_rows(st),
         }
     }
 }
