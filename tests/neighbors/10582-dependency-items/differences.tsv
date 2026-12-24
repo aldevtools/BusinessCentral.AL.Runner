@@ -43,3 +43,28 @@ NB Flow Tests::RunModal_Break_ItemWithAChild_BeforePre	ASSUMED report-dependency
 NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Lower Id::SaveById_ColumnsAndTriggersOnTwoBaseItems	ASSUMED report-ext-independent-app-order (corpus PR 2717)
+# SaveValues of a run-changing reportextension (corpus 2736, 2717): main refuses the start of each.
+SVX Dep Tests::Refuses_Ok_IntegerSet_OnADependencyReport	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Tests::HandlerError_NothingSet_ReachesTheTest	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::LeftOpen_NothingSet_RunsNothing	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::Ok_DecimalSet_NextRunReadsIt	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Tests::Ok_FlagAndText_NextRunReadsThem	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Tests::ProcedureOfTheExtension_NothingStored_RunReadsIt	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Tests::ProcedureOfTheExtension_WinsOverAStoredDecimal	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::ProcedureOfTheExtension_WinsOverTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::Refuses_HandlerError_FlagSet	REFUSED a SaveValues request page that a reportextension changing th
+SVX Tests::Refuses_LeftOpen_FlagSet	REFUSED a SaveValues request page that a reportextension changing th
+SVX Tests::Refuses_RunAfterAHandlerError	REFUSED a second run of a report variable after an error in its run,
+SVX Tests::Refuses_RunModalAfterAnErrorInTheRun	REFUSED a second run of a report variable after an error in its run,
+SVX Tests::Refuses_RunWithoutThePage_OverAStoredValue	REFUSED a run without its request page, where an earlier run stored
+SVX Tests::Refuses_SaveAs_AfterABuiltinReadTheVariable	REFUSED a reportextension's request page variable that a var argumen
+SVX Tests::Refuses_SaveAs_OverAStoredDataItemFilter	REFUSED a SaveAs of a report variable, where an earlier run stored a
+SVX Tests::Refuses_SaveAs_OverAStoredDecimal	REFUSED a SaveAs of a report variable, where an earlier run stored a
+SVX Tests::Refuses_StaticSaveAs_OverAStoredValue	REFUSED a run without its request page, where an earlier run stored
+SVX Tests::RunModalAfterAHandlerError_KeepsWhatTheCallerWritesBetween	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::RunModalAfterAHandlerError_ShowsTheStoredValues	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::RunWithoutThePage_WhatTheCallerWroteStays	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::SaveAs_OverAStoredDataItemViewAlone	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::SaveAs_TheCallersValueStaysOverTheStoredOne	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::VarArgumentThatWrites_WinsOverTheStoredValue	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
+SVX Tests::VarArgumentWithoutAWrite_StoredValueWins	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
