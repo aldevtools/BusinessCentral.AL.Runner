@@ -4,6 +4,48 @@ codeunit 78677 "SPM Dlg Tests"
     TestPermissions = Disabled;
 
     [Test]
+    procedure DlgNext()
+    var
+        Head: Record "SP Head";
+        Trace: Codeunit "SP Trace";
+        H: TestPage "SPM Dlg";
+        i: Integer;
+    begin
+        Head.DeleteAll();
+        for i := 1 to 3 do begin
+            Head."No." := i;
+            Head.Insert();
+        end;
+        H.OpenEdit();
+        
+        H.Lines.V.SetValue('kept');
+        Trace.Take();
+        H.Next();
+        Error('log=%1 v=%2', Trace.Take(), H.Lines.V.Value());
+    end;
+
+    [Test]
+    procedure DlgLast()
+    var
+        Head: Record "SP Head";
+        Trace: Codeunit "SP Trace";
+        H: TestPage "SPM Dlg";
+        i: Integer;
+    begin
+        Head.DeleteAll();
+        for i := 1 to 3 do begin
+            Head."No." := i;
+            Head.Insert();
+        end;
+        H.OpenEdit();
+        
+        H.Lines.V.SetValue('kept');
+        Trace.Take();
+        H.Last();
+        Error('log=%1 v=%2', Trace.Take(), H.Lines.V.Value());
+    end;
+
+    [Test]
     procedure DlgGoToKeyMove()
     var
         Head: Record "SP Head";
@@ -105,48 +147,6 @@ codeunit 78677 "SPM Dlg Tests"
         H.Lines.V.SetValue('kept');
         Trace.Take();
         H.First();
-        Error('log=%1 v=%2', Trace.Take(), H.Lines.V.Value());
-    end;
-
-    [Test]
-    procedure DlgNext()
-    var
-        Head: Record "SP Head";
-        Trace: Codeunit "SP Trace";
-        H: TestPage "SPM Dlg";
-        i: Integer;
-    begin
-        Head.DeleteAll();
-        for i := 1 to 3 do begin
-            Head."No." := i;
-            Head.Insert();
-        end;
-        H.OpenEdit();
-        
-        H.Lines.V.SetValue('kept');
-        Trace.Take();
-        H.Next();
-        Error('log=%1 v=%2', Trace.Take(), H.Lines.V.Value());
-    end;
-
-    [Test]
-    procedure DlgLast()
-    var
-        Head: Record "SP Head";
-        Trace: Codeunit "SP Trace";
-        H: TestPage "SPM Dlg";
-        i: Integer;
-    begin
-        Head.DeleteAll();
-        for i := 1 to 3 do begin
-            Head."No." := i;
-            Head.Insert();
-        end;
-        H.OpenEdit();
-        
-        H.Lines.V.SetValue('kept');
-        Trace.Take();
-        H.Last();
         Error('log=%1 v=%2', Trace.Take(), H.Lines.V.Value());
     end;
 
