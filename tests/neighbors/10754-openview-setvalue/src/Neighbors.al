@@ -483,6 +483,10 @@ page 50726 "NB Temp Changed Card"
     begin
         Rec.Id := 'H';
         Rec.Insert();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
         Rec.Name := 'unsaved';
     end;
 }
@@ -958,7 +962,7 @@ codeunit 50715 "NB Tests"
     end;
 
     [Test]
-    procedure TempUnsavedRecKey()
+    procedure TempChangedRecKey()
     var
         P: TestPage "NB Temp Changed Card";
     begin
