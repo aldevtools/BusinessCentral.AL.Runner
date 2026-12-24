@@ -186,12 +186,14 @@ impl Session {
         }
     }
 
-    /// `admit_start` for Run and RunModal of the variable `inst`, called by code of `running`. `window`: the request page is
-    /// not switched off. A [ReportHandler] gets the report instead of the page.
-    pub(super) fn admit_variable_run(&self, inst: &Inst, running: &Inst, window: bool) -> Result<(), Signal> {
+    /// Whether Run or RunModal of the variable `inst`, called by code of `running`, opens its request page, after `admit_start`.
+    /// A [ReportHandler] gets the report instead of the page.
+    pub(super) fn variable_run_window(&self, inst: &Inst, running: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        let window = self.clientless_request_page_guard(Self::report_shows_page(inst, schema)?, schema)?;
         let object = inst.borrow().object;
         let page = window && !Rc::ptr_eq(inst, running) && !self.has_page_handler(UiKind::Report, object);
-        self.admit_start(object as usize, Start::RunVariable { page })
+        self.admit_start(schema.object, Start::RunVariable { page })?;
+        Ok(window)
     }
 
     pub(super) fn dataset_extension_instance(&mut self, inst: &Inst, extension: usize) -> Result<Inst, Signal> {

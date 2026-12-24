@@ -488,8 +488,7 @@ impl Session {
                 self.run_of_running_instance(id, &inst)?;
                 self.variable_run_again(id, &inst, &running)?;
                 let schema = self.report_variable_run_schema(&inst, id == ids::REPORT_RUNMODAL_1)?;
-                let window = self.clientless_request_page_guard(Self::report_shows_page(&inst, &schema)?, &schema)?;
-                self.admit_variable_run(&inst, &report_of_running(), window)?;
+                let window = self.variable_run_window(&inst, &report_of_running(), &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
                     Ok(())

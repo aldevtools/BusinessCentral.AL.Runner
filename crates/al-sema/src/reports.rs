@@ -1847,6 +1847,15 @@ fn measured_sibling_modify(sec: &ast::Section) -> bool {
     sec.properties().next().is_none() && sec.triggers().next().is_some()
 }
 
+/// Whether a consumer's `modify` of another extension's item at `place` is measured.
+fn measured_foreign_modify(place: ir::AddedPlace, sec: &ast::Section) -> bool {
+    if place.is_beside_base_item() {
+        measured_sibling_modify(sec)
+    } else {
+        measured_dependency_modify(sec)
+    }
+}
+
 /// Everything `build_ext` needs to know about the reportextension being lowered.
 pub struct ExtContext<'a> {
     pub ws: &'a Workspace,
@@ -1912,6 +1921,29 @@ fn measured_sibling(cx: &ExtContext, raw: &RawItem, anchor: ir::ItemAnchor) -> b
         })
 }
 
+/// The IR of the `modify` section `sec` of data item `item`.
+fn modify_ir(cx: &ExtContext, item: ir::ItemAnchor, sec: &ast::Section) -> ir::ReportExtModify {
+    let trigger = |t: &str| {
+        sec.triggers().find(|x| x.name().eq_ignore_ascii_case(t)).and_then(|x| {
+            cx.routine_at
+                .get(&(cx.oi, usize::from(x.syntax().text_range().start())))
+        })
+    };
+    ir::ReportExtModify {
+        item,
+        request_filter_fields: sec
+            .properties()
+            .find(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
+            .map(|p| p.value_text().trim().to_string()),
+        before: trigger("OnBeforeAfterGetRecord"),
+        after: trigger("OnAfterAfterGetRecord"),
+        before_pre: trigger("OnBeforePreDataItem"),
+        after_pre: trigger("OnAfterPreDataItem"),
+        before_post: trigger("OnBeforePostDataItem"),
+        after_post: trigger("OnAfterPostDataItem"),
+    }
+}
+
 /// The IR of the reportextension `cx.oi`, and why it cannot run if it cannot.
 pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<String>) {
     let o = Owner::new(cx.ws, cx.members, cx.file, cx.oi, cx.routine_at, obj);
@@ -1967,30 +1999,11 @@ pub fn build_ext(cx: &ExtContext, obj: &ast::Object) -> (ir::ReportExt, Vec<Stri
     };
     let mut modifies = Vec::new();
     for (name, sec) in &cx.layout.modifies {
-        let trigger = |t: &str| {
-            sec.triggers().find(|x| x.name().eq_ignore_ascii_case(t)).and_then(|x| {
-                cx.routine_at
-                    .get(&(cx.oi, usize::from(x.syntax().text_range().start())))
-            })
-        };
         match target_index(name).filter(|item| match item {
-            ir::ItemAnchor::Foreign(p) if foreign_item(*p).place.is_beside_base_item() => measured_sibling_modify(sec),
-            ir::ItemAnchor::Foreign(_) => measured_dependency_modify(sec),
+            ir::ItemAnchor::Foreign(p) => measured_foreign_modify(foreign_item(*p).place, sec),
             _ => true,
         }) {
-            Some(item) => modifies.push(ir::ReportExtModify {
-                item,
-                request_filter_fields: sec
-                    .properties()
-                    .find(|p| p.name().eq_ignore_ascii_case("RequestFilterFields"))
-                    .map(|p| p.value_text().trim().to_string()),
-                before: trigger("OnBeforeAfterGetRecord"),
-                after: trigger("OnAfterAfterGetRecord"),
-                before_pre: trigger("OnBeforePreDataItem"),
-                after_pre: trigger("OnAfterPreDataItem"),
-                before_post: trigger("OnBeforePostDataItem"),
-                after_post: trigger("OnAfterPostDataItem"),
-            }),
+            Some(item) => modifies.push(modify_ir(cx, item, sec)),
             None => reasons.push(format!("modify({name}): the report has no such data item")),
         }
     }
