@@ -214,7 +214,11 @@ impl Session {
         via_action: bool,
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
+        let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
         self.require_open(st)?;
+        if !handler_walk {
+            self.refuse_no_source_close_outside_walk(st)?;
+        }
         self.reads_before_close_code(st, action, test_close || via_action)?;
         // After the read above a refilled part stands on the row it read last: it reads nothing more.
         self.read_refilled_parts_on_close(st)?;
@@ -381,6 +385,13 @@ impl Session {
             );
         }
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
+        if handler_walk {
+            self.modal_card_empty_read_at_close(st)?;
+            if !self.handler_error_walk(st, &open_parts, ordinal)? {
+                return Ok(Value::Null);
+            }
+            return self.finish_close(st, action, via_action, test_close);
+        }
         self.no_source_host_part_close_order(st, &mut open_parts)?;
         let none_ordinal = al_builtins::value::ACTION_MEMBERS
             .iter()
@@ -491,6 +502,11 @@ impl Session {
         }
         let r = self.page_event(st, "onclosepageevent", None, None).map(|_| None);
         refuse_error(r, "an OnClosePageEvent subscriber")?;
+        self.finish_close(st, action, via_action, test_close)
+    }
+
+    /// What a close that ran does after its close code: what SaveValues keeps, the row handed back, the page marked closed.
+    fn finish_close(&mut self, st: &St, action: &str, via_action: bool, test_close: bool) -> Result<Value, Signal> {
         // SaveValues: what the page's variable-bound controls hold is stored unless the Cancel
         // action closed it (corpus:"Page SaveValues Tests", corpus:"TPC Closing Action Tests"/SaveValuesDialog_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt, corpus:"TPC Closing Action Tests"/SaveValuesDialog_Cancel_StoresNothing, corpus:"TPC Closing Action Tests"/SaveValuesCard_OK_StoresWhatWasTyped_AndTheReopenedPageShowsIt;
         // Close() and a platform close store too, docs/probes-needed.md).

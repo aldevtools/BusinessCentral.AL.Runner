@@ -36,7 +36,7 @@ impl Describe for Value {
             Value::Null => "an unassigned Variant".into(),
             Value::Unknown(why) => format!("an unknown value ({why})"),
             Value::SqlCount(_) => "a SQL counter value".into(),
-            Value::PlaceholderSize(m, _) => format!("the byte size of {}", crate::rendered_text::shown(m)),
+            Value::PlaceholderSize(n) => format!("the byte size of {}", crate::rendered_text::shown(&n.mark)),
             Value::Boolean(b) => format!("Boolean {b}"),
             Value::Integer(i) => format!("Integer {i}"),
             Value::BigInteger(i) => format!("BigInteger {i}"),
@@ -150,12 +150,14 @@ impl Describe for LibraryValue {
     fn describe(&self) -> String {
         match self {
             LibraryValue::ClearedStream => "a cleared stream".into(),
-            LibraryValue::ClosedRecordRef => "a closed RecordRef".into(),
+            LibraryValue::ClosedRecordRef(_) => "a closed RecordRef".into(),
             LibraryValue::EmptiedRef(e) => match e {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
-                crate::value::EmptiedRef::ZeroOpenedRecordRef => "a RecordRef after Open(0)".into(),
+                crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
+                    "a RecordRef after Open(0)".into()
+                }
                 crate::value::EmptiedRef::ClearedOpenRecordRef => "a cleared RecordRef".into(),
                 crate::value::EmptiedRef::OtherRecordRef => {
                     "a RecordRef emptied by Clear or Open(0) and not opened again".into()
@@ -177,7 +179,7 @@ impl Describe for LibraryValue {
             LibraryValue::SessionSettings(_) => "SessionSettings".into(),
             LibraryValue::FilterPageBuilder(_) => "FilterPageBuilder".into(),
             LibraryValue::Notification(_) => "Notification".into(),
-            LibraryValue::ModuleInfo(_) => "ModuleInfo".into(),
+            LibraryValue::ModuleInfo(_) | LibraryValue::ModuleInfoNotFound => "ModuleInfo".into(),
             LibraryValue::DataTransfer(_) | LibraryValue::DataTransferPlan(_) => "DataTransfer".into(),
             LibraryValue::Cookie(_) => "Cookie".into(),
             LibraryValue::HttpRequest(_) => "HttpRequestMessage".into(),
@@ -234,7 +236,7 @@ impl Describe for Arith {
 impl Describe for Signal {
     fn describe(&self) -> String {
         match self {
-            Signal::Error(e) => e.message.clone(),
+            Signal::Error(e) | Signal::Uncatchable(e) => e.message.clone(),
             Signal::Exit(_) => "an Exit".into(),
             Signal::Break => "a Break".into(),
             Signal::Continue => "a Continue".into(),
@@ -298,6 +300,7 @@ pub(crate) mod tests {
             temp_id: None,
             company: None,
             change_company_called: false,
+            moved_to_session_company: false,
             crm: false,
             crm_opened: Default::default(),
             fields: Default::default(),
@@ -307,7 +310,7 @@ pub(crate) mod tests {
             filter_group: 0,
             marks: Vec::new(),
             marked_only: false,
-            read_isolation: 0,
+            read_isolation: Default::default(),
             security_filtering: 0,
             declared_security_filtering: 0,
             declared_security_filtering_unpinned: false,
@@ -324,6 +327,7 @@ pub(crate) mod tests {
             assigned: false,
             inserted: false,
             holds_own_insert: false,
+            row_id: None,
             fields_from_other: false,
             copied_in: false,
             array_element: false,
@@ -344,7 +348,7 @@ pub(crate) mod tests {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
-            view_assumption: None,
+            view_assumptions: Default::default(),
             buffer_assumption: None,
             failed_insert_id: false,
             auto_calc_dropped: false,
