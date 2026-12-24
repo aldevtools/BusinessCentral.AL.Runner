@@ -67,6 +67,8 @@ closed_check! {
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,
     create_shown_row: !*create_shown_row,
+    unmeasured_new_line_call: !*unmeasured_new_line_call,
+    moved_since_open: !*moved_since_open,
     seen_visible: !*seen_visible,
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
@@ -378,6 +380,15 @@ closed_check! {
     updates_asked: *updates_asked == 0,
     asked_before_first_read: !*asked_before_first_read,
     object_opened_before: !*object_opened_before,
+    part_row_read_deferred: !*part_row_read_deferred,
+    part_rec_moved_by_onopenpage: !*part_rec_moved_by_onopenpage,
+    part_order_set_before_view: !*part_order_set_before_view,
+    part_order_reset: part_order_reset.is_none(),
+    moved_reread_pending: !*moved_reread_pending,
+    client_row: client_row.is_none(),
+    moved_rec_write: moved_rec_write.is_none(),
+    part_view_set_by_onopenpage: part_view_set_by_onopenpage.is_none(),
+    part_opened_on_moved_rec: part_opened_on_moved_rec.is_none(),
 }
 
 #[cfg(test)]

@@ -1,0 +1,16 @@
+# key	entry
+# No test differs: every shape here compiles and runs the same on main and on head. The check judges only a name that
+# finds a Moved table with a MovedTo that the naming app sees, with no table of its name in view, from an object or a
+# member that has no ObsoleteState (or Pending or Removed), written plain or by id. The shapes here: NB Twin (a live
+# table of the name in view, must-not-compile 5584), NB Moved Host and MovedField (5581), the NbNs qualified name
+# (5580), NB No MovedTo and NB Pending (main's result).
+# Not here: a name that binds a Moved table over a same-named table of an app BC does not let the naming app see. A
+# dependency package's propagateDependencies is not read (main's result), so the shape needs app folders: Rust test
+# a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program.
+# Modify blocks (5620 to 5628): a name in the trigger of a modify block is AL0797 on BC in every shape that is not held by a
+# Moved base field (Database::) or a Moved table, so no compiling app holds one. The shapes are Rust tests: a_modify_block_in_an_extension_is_judged_whatever_the_state_of_its_base_member
+# (table field, page control and action, report data item and request page control, column; base member none, Pending, Removed,
+# Moved; extended table in each state; unknown base member; block with own state; marked page or report Pending or Removed; member in its own part; member added by another extension; must-not-compile 5682 to 5763). A request
+# page action's trigger is not analyzed (5647, 5648, 5668, 5669): src/RequestPageAction.Report.al compiles on both.
+# Names written with a non-ASCII case or a doubled quote in the flag text check: a_moved_table_bound_over_a_table_of_an_unseen_app_flags_the_program.
+# src/ModifyBlocks.Page.al: modify blocks of a page extension that name a live table only (no Moved table): the part lookup finds the member, nothing is judged, same result on main and head.
