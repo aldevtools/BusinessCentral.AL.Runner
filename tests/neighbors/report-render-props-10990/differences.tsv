@@ -1,0 +1,33 @@
+# key	entry
+# Every flagged id below names the assumption entry; the cells they rest on are in corpus pull requests 2510 and 2674.
+NBR Rows Tests::NoneExtExcelTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtRdlcOnly_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtRdlcTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneExtWordTrig_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::NoneTwoExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Rows Tests::RdlcExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Tests::ExtImgNone_Run_ReportNoLayout	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgProcOnly_Run	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgRdlc_Execute	ASSUMED report-enable-external-images-inert,report-run-without-output
+NBR Tests::ExtImgRdlc_Run	ASSUMED report-enable-external-images-inert,report-run-without-output
+NBR Tests::ExtImgRdlc_SaveAsXml	ASSUMED report-enable-external-images-inert
+NBR Tests::ExtImgRendering_SaveAsXml	ASSUMED report-enable-external-images-inert
+NBR Tests::NoneExtExcelTrig_ReportNoLayout	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtExcelTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtRdlcTrig_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::NoneExtRdlcTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtWordTrig_ReportNoLayout	ASSUMED report-extension-layout-properties
+NBR Tests::NoneExtWordTrig_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::NoneTwoExtRdlc_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::NoneTwoExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Tests::RdlcExtRdlc_Run	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Tests::RdlcExtRdlc_SaveAsXml	ASSUMED report-extension-layout-properties
+NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcAndWord_Rows	ASSUMED report-layout-list-property-rows
+NBR Unserved Rows Tests::UNSERVED_NoneExtRdlcExtWord_Rows	ASSUMED report-layout-list-property-rows
+NBR Unserved Rows Tests::UNSERVED_WordExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Image Tests::ExtImgImageProperty_Run	ASSUMED report-enable-external-images-inert,report-run-without-output
+NBR Rendering Tests::RenderingExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Rendering Tests::RenderingExtTwo_Rows	ASSUMED report-layout-list-property-rows
+NBR Rendering Tests::MissingExtRdlc_Rows	ASSUMED report-layout-list-property-rows
+NBR Rendering Tests::MissingExtRdlc_Runs	ASSUMED report-extension-layout-properties,report-run-without-output
+NBR Rendering Tests::MissingExtWord_Runs	ASSUMED report-extension-layout-properties
