@@ -1203,6 +1203,8 @@ pub struct PageState {
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
+    /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
+    pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the

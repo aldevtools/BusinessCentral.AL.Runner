@@ -208,9 +208,29 @@ impl Session {
         }
     }
 
-    /// A RunModal that closed leaves the variable its form: a Run then shows the same one, without OnInit (R3_next_*_{vm,vl}_none_a_vr).
-    pub(super) fn run_of_kept_form_measured(&self, st: &St) -> bool {
-        self.ended_run(st, false).measured()
+    /// The next Run or RunModal of the form a RunModal left the variable shows the same one, without OnInit
+    /// (R3_next_*_{vm,vl}_none_a_vr), on the row it stood on: not on the row SetRecord gave before that RunModal, and SetTableView
+    /// since then changes the view only. A SetRecord since then (`row_handed`) wins (R3_stand_*, R3_between_*). With no record
+    /// given Rec still holds that row. `false`: not measured, main's row stays.
+    pub(super) fn reopen_kept_form(&mut self, st: &St, row_handed: bool) -> bool {
+        let Some(given) = st.borrow().set_record.clone().filter(|_| !row_handed) else {
+            return self.ended_run(st, false).measured();
+        };
+        let stood_on_row = st.borrow().cursor == Cursor::Row && !st.borrow().draft;
+        if !stood_on_row || !self.kept_row_measured(st) {
+            return false;
+        }
+        let rec = self.page_rec(st);
+        if !Self::same_values(&rec.borrow().fields, &given.borrow().fields) {
+            assume(Assumption::DialogCloseRefused);
+            al_builtins::value::RecordState::copy_buffer(&given, &rec);
+        }
+        true
+    }
+
+    /// Whether the row a RunModal of `st` closed on is measured as the next run's: not over a temporary source.
+    pub(super) fn kept_row_measured(&self, st: &St) -> bool {
+        self.ended_run(st, false).measured() && self.has_source(st) && !self.temporary_source(st)
     }
 
     /// A Page variable's Run in lookup mode: OK is asked as LookupOK; Cancel, `TestPage.Close()` and the platform's close as

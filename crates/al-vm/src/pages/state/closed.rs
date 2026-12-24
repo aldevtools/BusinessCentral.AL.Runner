@@ -318,6 +318,7 @@ closed_check! {
     view_number_fields: view_number_fields.is_empty(),
     set_record: set_record.is_none(),
     set_view: !*set_view,
+    row_handed: !*row_handed,
     new_by_call: !*new_by_call,
     new_line_entry: untouched(new_line_entry),
     typed_handler: !*typed_handler,

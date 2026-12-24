@@ -2645,9 +2645,11 @@ impl Session {
         // (corpus:"W2 Init Tests"/PageVariable_RunModalTwice). A run of the other kind than the one before, and a
         // second non-modal run of a page with variables of its own (whether they keep their values is not pinned), are refused.
         let last = st.borrow_mut().last_run_modal.replace(modal);
+        let row_handed = std::mem::take(&mut st.borrow_mut().row_handed);
         if let (false, Some(last)) = (trapped, last) {
+            let kept_form = last && self.reopen_kept_form(&st, row_handed);
             if last != modal {
-                if !self.run_of_kept_form_measured(&st) {
+                if !kept_form {
                     return unsupported(
                         "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
                     );
@@ -2718,10 +2720,10 @@ impl Session {
             );
         }
         self.hand_back_selection(&st, &handed, &answer);
-        // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it;
-        // after OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode,
-        // P106_Inst_RunModal_List).
-        if modal && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK")) {
+        // After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it
+        // (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode). `reopen_kept_form` owns the page types measured for
+        // every answer.
+        if modal && !self.kept_row_measured(&st) && matches!(&answer, Value::Option(o, m) if m.get(*o as usize).is_some_and(|n| n == "LookupOK")) {
             let instance = st.borrow().instance.clone();
             let slot = self.engine.program.objects[object as usize].rec_slot;
             if let (Some(inst), Some(slot)) = (instance, slot) {
