@@ -973,7 +973,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HDeletes')]
-    procedure Ref_WsDeleteAllowed_Selection()
+    procedure Nb_WsDeleteAllowed_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1007,7 +1007,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HEditable')]
-    procedure Ref_ListEditable_Selection()
+    procedure Nb_ListEditable_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1023,7 +1023,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HCard')]
-    procedure Ref_Card_Selection()
+    procedure Nb_Card_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1039,7 +1039,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HListTemp')]
-    procedure Ref_ListTemporary_Selection()
+    procedure Nb_ListTemporary_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1055,7 +1055,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HPlain')]
-    procedure Ref_WsNoLookupMode_Selection()
+    procedure Nb_WsNoLookupMode_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1088,7 +1088,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HPlainCancel')]
-    procedure Ref_DestinationFiltered_Selection()
+    procedure Nb_DestinationFiltered_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";
@@ -1106,7 +1106,7 @@ codeunit 50100 "PN Tests"
 
     [Test]
     [HandlerFunctions('HPlainCancel')]
-    procedure Ref_DestinationMarkedOnly_Selection()
+    procedure Nb_DestinationMarkedOnly_Selection()
     var
         Line: Record "PN Line";
         SelLine: Record "PN Line";

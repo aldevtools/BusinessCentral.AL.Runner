@@ -262,7 +262,7 @@ page 50130 "PN S LB"
 page 50136 "PN S WF"
 {
     PageType = Worksheet;
-    SourceTable = "PN S Line";
+    SourceTable = "PN Line";
     InsertAllowed = false;
     DeleteAllowed = false;
 
@@ -278,14 +278,14 @@ page 50136 "PN S WF"
         }
     }
 
-    procedure Sel(var Line: Record "PN S Line")
+    procedure Sel(var Line: Record "PN Line")
     begin
         CurrPage.SetSelectionFilter(Line);
     end;
 
     trigger OnFindRecord(Which: Text): Boolean
     var
-        Log: Codeunit "PN S Log";
+        Log: Codeunit "PN Shape Log";
     begin
         Log.Add('F' + Which);
         exit(false);
@@ -294,7 +294,7 @@ page 50136 "PN S WF"
 page 50137 "PN S LL"
 {
     PageType = List;
-    SourceTable = "PN S Line";
+    SourceTable = "PN Line";
     Editable = false;
 
     layout
@@ -309,7 +309,7 @@ page 50137 "PN S LL"
         }
     }
 
-    procedure Sel(var Line: Record "PN S Line")
+    procedure Sel(var Line: Record "PN Line")
     begin
         CurrPage.SetSelectionFilter(Line);
     end;
