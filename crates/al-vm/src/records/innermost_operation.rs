@@ -104,7 +104,9 @@ impl Session {
     ///   an assigned field is no touch, corpus:"XRR Tests"/AfterEvent_TriggerAssigns_TableProc), or at another site ([`Self::pinned_site`]);
     /// - one `Insert(true)`, `Modify(true)` or `Delete(true)` from there, in the triggers of [`Self::pinned_host`], Rec as the
     ///   trigger found it (corpus:"XTC XRec Through Cu Tests"/OnInsert_RecProc), or with fields assigned, in the subscriber of an
-    ///   event the table's OnInsert or OnDelete raises (events/xrec-manual-binding/XRecManualBindTrigInsTests.al:179);
+    ///   event the table's OnInsert or OnDelete itself raises, with or without xRec as a parameter
+    ///   (events/xrec-manual-binding/XRecManualBindTrigInsTests.al:50, :171, XRecManualBindTrigDelTests.al:48,
+    ///   XRecManualBindTrigSITests.al:372, :695);
     /// - the frames from the trigger to the caller: [`Self::pinned_hop`].
     pub(super) fn pinned_step(&self, rc: &Rec) -> bool {
         let (handle, table, top) = (Rc::as_ptr(rc) as usize, rc.borrow().table as usize, self.frames.len());
@@ -164,7 +166,8 @@ impl Session {
 
     /// Whether frame `d` is a trigger or subscriber of an operation `method` in which a pinned test reads the xRec of a table
     /// procedure: a Validate's field OnValidate of the table or an extension, an extension's OnAfterValidate
-    /// (corpus:"XTP XRec Table Proc Tests"/Stored) or a validate event's subscriber; the table's OnInsert, OnModify and OnDelete
+    /// (corpus:"XTP XRec Table Proc Tests"/Stored) or a validate event's subscriber, neither bound manually nor in a
+    /// SingleInstance codeunit (record/validate/XRecTableProcThroughSubscriber.al:633); the table's OnInsert, OnModify and OnDelete
     /// and an extension's OnBeforeModify (record/validate/XRecTableProcThroughCodeunit.al:567-:732). The other extension triggers
     /// of a write get the copy of `write_call_xrec.rs`; no test reads it in OnBeforeValidate.
     fn pinned_host(&self, d: usize, table: usize, method: RecordOp) -> bool {
@@ -172,7 +175,10 @@ impl Session {
         let named = |name: &str| r.is_trigger && r.name.eq_ignore_ascii_case(name);
         let extension = self.objects_extension_of(o, table);
         match method {
-            RecordOp::Validate if self.engine.program.objects[o].kind == ObjKind::Codeunit => !r.is_trigger,
+            RecordOp::Validate if self.engine.program.objects[o].kind == ObjKind::Codeunit => {
+                let facts = &self.engine.object_facts[o];
+                !r.is_trigger && !facts.manual_subscriber && !facts.single_instance
+            }
             RecordOp::Validate => {
                 ((o == table || extension) && r.field.is_some() && named("OnValidate"))
                     || (extension && named("OnAfterValidate"))
@@ -186,12 +192,20 @@ impl Session {
 
     /// Whether frame `d`, between the trigger of an operation and the caller of the procedure, is a step a pinned test has: a
     /// procedure of the table or an extension, an `[IntegrationEvent(false, false)]` publisher and its subscriber (bound
-    /// manually or not), a codeunit's procedure not called through an interface; in a Validate (`!write`) also a TryFunction and
-    /// the OnRun of `Codeunit.Run` (record/validate/XRecFramesToRaise.al:275, codeunit 50316; codeunit 78165).
+    /// manually or not, SingleInstance or not: codeunit 78170), a procedure of a codeunit that is neither SingleInstance nor a
+    /// test codeunit (no pinned test has one that is); in a Validate (`!write`) also such a procedure called through an
+    /// interface (corpus:"XTC XRec Through Cu Tests"/Way4_Interface_AfterInsert), a TryFunction and the OnRun of `Codeunit.Run`
+    /// (record/validate/XRecFramesToRaise.al:275, codeunit 50316; codeunit 78165).
     fn pinned_hop(&self, d: usize, table: usize, write: bool) -> bool {
         let (o, r, frame) = (self.frames[d], self.routine_at(d).1, self.call_stack[d]);
-        let codeunit = self.engine.program.objects[o].kind == ObjKind::Codeunit;
-        if self.iface_frames.contains(&d) || !(codeunit || self.table_or_its_extension(o, table)) {
+        let ob = &self.engine.program.objects[o];
+        let codeunit = ob.kind == ObjKind::Codeunit;
+        let subscriber = codeunit && self.call_stack[d - 1].event;
+        let unpinned_codeunit = || self.engine.object_facts[o].single_instance || Self::is_test_codeunit(ob);
+        if (write && self.iface_frames.contains(&d))
+            || !(codeunit || self.table_or_its_extension(o, table))
+            || (codeunit && !subscriber && unpinned_codeunit())
+        {
             return false;
         }
         if frame.event {
@@ -200,7 +214,6 @@ impl Session {
         if r.is_trigger {
             return codeunit && !write && r.name.eq_ignore_ascii_case("OnRun");
         }
-        let subscriber = codeunit && self.call_stack[d - 1].event;
         subscriber || r.attributes.is_empty() || (codeunit && !write && Self::has_attribute(r, "TryFunction"))
     }
 
