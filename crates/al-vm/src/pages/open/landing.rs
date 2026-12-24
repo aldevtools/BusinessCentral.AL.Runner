@@ -408,11 +408,14 @@ impl Session {
                 .is_some_and(|h| h.borrow().cursor == Cursor::Row && !h.borrow().draft);
             let view_part = self.has_source(st)
                 && host_on_row
-                && st.borrow().mode == PageMode::View
+                && (st.borrow().mode == PageMode::View || self.read_only_chain_part(st))
                 && page_of(&self.engine(), st)
                     .controls
                     .iter()
                     .any(|c| c.kind == ir::ControlKind::Repeater);
+            if view_part && self.read_only_chain_part(st) {
+                self.note_read_only_chain_part_new_record(st);
+            }
             // A host over no row: the part runs OnNewRecord once too, with the blank link value and no validation, and
             // OnAfterGetCurrRecord once; the host runs neither (PartLineBeforeHostKey.al:1722 QH_OpenView_NoRow_Document
             // `[LP.OnNewRecord:]`, :1530 _TraceHost `[TH.OnOpenPage | CP.OnOpenPage | CP.OnNewRecord: below=Yes |
@@ -551,6 +554,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
+            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
