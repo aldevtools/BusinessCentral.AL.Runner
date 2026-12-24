@@ -1077,6 +1077,17 @@ codeunit 50790 "NHL Tests"
             Error('Served_EdF_ExtensionPart: got %1, want No', Format(TP.Added.Note.Editable()));
     end;
 
+    [Test]
+    procedure Served_View_EdF_ExtensionPart()
+    var
+        TP: TestPage "NHL EdF Ext";
+    begin
+        Init();
+        TP.OpenView();
+        if Format(TP.Added.Note.Editable()) <> 'No' then
+            Error('Served_View_EdF_ExtensionPart: got %1, want No', Format(TP.Added.Note.Editable()));
+    end;
+
     // OpenNew, Page.Run and a locked host: no cell opens a const or SubPageView part under a false group that way.
     [Test]
     procedure Served_Off_OpenNewConst()
