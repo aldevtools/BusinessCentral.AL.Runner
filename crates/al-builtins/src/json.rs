@@ -1151,7 +1151,8 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
     } else {
         Reader::ReadFromText
     };
-    let answer = read_text_into(used, r, &text, want, reader, c.receiver_holders())?;
+    let own = own_handles(c, &r);
+    let answer = read_text_into(used, r, &text, want, reader, own)?;
     // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
     // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
     // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
@@ -1215,14 +1216,8 @@ fn marks_only_in_string_values(text: &str, want: Option<&str>) -> bool {
 /// corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate the array is usable afterwards; al-runner issue 6175).
 pub fn evaluate_array(c: &mut dyn Ctx, slot: &mut Value, text: &str) -> Result<Value, Signal> {
     // Pinned by corpus:"LT UF Evaluate Json Rfc" JsonArray_Texts, JsonArray_UsedAfterEvaluate (was assumption `evaluate-json-array`).
-    match read_text_into(
-        false,
-        Some(slot),
-        text,
-        Some("array"),
-        Reader::Other,
-        c.receiver_holders(),
-    ) {
+    let own = c.receiver_holders(slot);
+    match read_text_into(false, Some(slot), text, Some("array"), Reader::Other, own) {
         Err(Signal::Error(e)) if c.ret_used() => {
             c.set_last_error(*e);
             Ok(Value::Boolean(false))
@@ -1469,8 +1464,14 @@ fn set_own_scalar(r: Option<&mut Value>, s: Scalar, own: usize) -> Result<Handle
     Ok(fresh)
 }
 
+/// [`Ctx::receiver_holders`] of the receiver of a builtin; a call without one is refused where the receiver is read.
+fn own_handles(c: &dyn Ctx, r: &Option<&mut Value>) -> usize {
+    r.as_deref().map_or(0, |v| c.receiver_holders(v))
+}
+
 fn value_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    set_value_from(r, &a[0], c.receiver_holders())
+    let own = own_handles(c, &r);
+    set_value_from(r, &a[0], own)
 }
 
 /// `SetValue(JsonValue)`: the receiver takes the source's scalar.
@@ -1482,10 +1483,12 @@ fn set_value_from(r: Option<&mut Value>, src: &Value, own: usize) -> Result<Valu
     Ok(Value::Null)
 }
 fn value_set_null(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Null, c.receiver_holders()).map(|_| Value::Null)
+    let own = own_handles(c, &r);
+    set_own_scalar(r, Scalar::Null, own).map(|_| Value::Null)
 }
 fn value_set_undefined(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Undefined, c.receiver_holders()).map(|_| Value::Null)
+    let own = own_handles(c, &r);
+    set_own_scalar(r, Scalar::Undefined, own).map(|_| Value::Null)
 }
 
 // ------------------------------------------------------------ SelectToken

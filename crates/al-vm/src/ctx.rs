@@ -897,8 +897,8 @@ impl al_builtins::native::Ctx for Session {
     fn ret_used(&self) -> bool {
         self.ret_used
     }
-    fn receiver_holders(&self) -> usize {
-        1 + usize::from(self.receiver_place)
+    fn receiver_holders(&self, object: &Value) -> usize {
+        self.receiver.of(object)
     }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)

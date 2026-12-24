@@ -1231,7 +1231,7 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
-        self.receiver_place = site.receiver_place;
+        self.receiver.place = site.receiver_place;
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
@@ -1573,8 +1573,8 @@ impl Session {
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
                     let base_type = self.place_type(base, f);
-                    // `Clear` of an element of an array of a Json type changes nothing (`json_array.rs`).
-                    if idx.len() == 1 && crate::json_array::is_json_array(&base_type) {
+                    // `Clear` of an element of an array of a Json type changes nothing (`json_vars.rs`).
+                    if idx.len() == 1 && crate::json_vars::is_json_array(&base_type) {
                         al_builtins::assumptions::assume(
                             al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
                         );
@@ -1645,7 +1645,7 @@ impl Session {
                 _ => false,
             };
             // The source decides; a source that is the array a procedure returns has no place, there the destination does.
-            let json = |s: &Self, i: usize| matches!(site.args.get(i), Some(ir::Arg::Ref(p)) if crate::json_array::is_json_array(&s.place_type(p, f)));
+            let json = |s: &Self, i: usize| matches!(site.args.get(i), Some(ir::Arg::Ref(p)) if crate::json_vars::is_json_array(&s.place_type(p, f)));
             if json(self, 1) || json(self, 0) {
                 native = al_builtins::array_builtins::copy_json_array;
             }

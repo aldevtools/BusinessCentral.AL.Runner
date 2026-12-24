@@ -463,7 +463,11 @@ fn a_write_through_var_parameters_with_one_name_stays_clean() {
         ("OneLeftByTheParameter", r#"[][1]{"a":[]}"#),
     ];
     let expected: Vec<_> = one.iter().map(|(p, out)| (*p, out.to_string(), false)).collect();
-    let got: Vec<_> = one.iter().map(|(p, _)| (*p, run_names(p))).map(|(p, (out, hit))| (p, out, hit)).collect();
+    let got: Vec<_> = one
+        .iter()
+        .map(|(p, _)| (*p, run_names(p)))
+        .map(|(p, (out, hit))| (p, out, hit))
+        .collect();
     assert_eq!(got, expected);
 }
 
@@ -482,6 +486,10 @@ fn a_write_through_var_parameters_with_two_names_is_flagged() {
         ("TwoInAStatementBeingRun", r#"[1]f{"a":[]}"#),
     ];
     let expected: Vec<_> = two.iter().map(|(p, out)| (*p, out.to_string(), true)).collect();
-    let got: Vec<_> = two.iter().map(|(p, _)| (*p, run_names(p))).map(|(p, (out, hit))| (p, out, hit)).collect();
+    let got: Vec<_> = two
+        .iter()
+        .map(|(p, _)| (*p, run_names(p)))
+        .map(|(p, (out, hit))| (p, out, hit))
+        .collect();
     assert_eq!(got, expected);
 }
