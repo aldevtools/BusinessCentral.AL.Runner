@@ -465,7 +465,7 @@ impl Session {
                  marked rows the client then holds are not built)"
             ));
         }
-        if Self::shows_marked_view(st) && !Self::marked_view_call_measured(method) {
+        if Self::shows_marked_view(st) && !self.marked_view_call_measured(st, method)? {
             return unsupported(format!(
                 "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
             ));
@@ -794,7 +794,7 @@ impl Session {
         let pending_before = self.tx.open.deferred_insert.is_some();
         let raised_before = self.tx.deferred_raised;
         let marked_only_before = !self.has_source(st) || self.page_rec(st).borrow().marked_only;
-        self.marked_only_action_starts(st, marked_only_before);
+        self.marked_only_action_starts(st, marked_only_before)?;
         // A second marking action, with MarkedOnly already on, on a list with a part: the refresh holds the marked rows it read
         // as after the first (corpus writer UD, branch al-runtime-rs-staging-ud, pages/onopenpage-moves-rec/SuRefillKey.al:661
         // UD_NameKeyWithPart_ActionAfterRowLostFlag, :753 UD_IdKeyWithPart_ActionAfterRowLostFlag `second marking` `1`,

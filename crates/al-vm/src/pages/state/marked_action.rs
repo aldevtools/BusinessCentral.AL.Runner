@@ -18,6 +18,9 @@ pub struct MarkedAction {
     pub on_before: bool,
     /// While an action runs: the client held such a view when it started.
     pub had_view: bool,
+    /// While an action runs: the client stood on the last row of a full load whose end is not known. BC loads on at the GoToKey
+    /// onto that row, which is not built, so the reads before the action are not BC's.
+    pub at_load_end: bool,
     /// While an action runs: the refresh after it was `Session::refresh_marked_only_action`.
     pub refreshed: bool,
 }
@@ -41,6 +44,7 @@ impl MarkedAction {
             && self.view.is_none()
             && !self.on_before
             && !self.had_view
+            && !self.at_load_end
             && !self.refreshed
     }
 }

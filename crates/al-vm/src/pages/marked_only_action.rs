@@ -23,7 +23,15 @@ impl Session {
             true => !s.marked_action.on_before,
             false => s.marked_action.on_before && s.marked_action.had_view,
         };
+        // `Page.Run` of a page variable (the caller then reads a variable without the view, which is not built), another route or
+        // OpenNew keep the refusal.
+        let route = (s.opened_by_test && !s.test_opened_new) || (s.modal && s.page_run.is_none());
+        // A lookup in another key than the primary key: its open reads one row less here than BC.
+        let open_reads_built = !(s.lookup && rec.borrow().key != 0);
         turned
+            && route
+            && open_reads_built
+            && !s.marked_action.at_load_end
             && s.host.is_none()
             && !s.draft
             && (s.cursor == Cursor::Row || s.marked_action.had_view)
@@ -34,11 +42,21 @@ impl Session {
     }
 
     /// An action starts: what the refresh after it asks about the rows shown before it.
-    pub(super) fn marked_only_action_starts(&mut self, st: &St, marked_only_before: bool) {
+    pub(super) fn marked_only_action_starts(&mut self, st: &St, marked_only_before: bool) -> Result<(), Signal> {
+        let at_load_end = self.has_source(st)
+            && st.borrow().cursor == Cursor::Row
+            && {
+                let key = self.row_key(&self.page_rec(st))?;
+                let s = st.borrow();
+                let last = s.window.iter().next_back().is_some_and(|last| Self::same_key(&last.key, &key));
+                last && !s.window.eof && is_a_load(s.window.len())
+            };
         let mut s = st.borrow_mut();
+        s.marked_action.at_load_end = at_load_end;
         s.marked_action.had_view = s.marked_action.view.is_some();
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
+        Ok(())
     }
 
     /// The list shows the marked rows an action left (`MarkedAction::view`).
@@ -46,9 +64,13 @@ impl Session {
         st.borrow().marked_action.view.is_some()
     }
 
-    /// Whether TestPage call `method` is measured on such a list; any other one is refused.
-    pub(super) fn marked_view_call_measured(method: PageOp) -> bool {
-        matches!(
+    /// Whether TestPage call `method` is measured on such a list; any other one is refused. New on a page that shows no row and
+    /// lets the user insert opens a new row, which is not built.
+    pub(super) fn marked_view_call_measured(&self, st: &St, method: PageOp) -> Result<bool, Signal> {
+        if method == PageOp::TestPageNew && st.borrow().cursor != Cursor::Row {
+            return flag_denied(&self.engine(), st.borrow().object as usize, "InsertAllowed");
+        }
+        Ok(matches!(
             method,
             PageOp::TestFieldValue
                 | PageOp::TestFieldSetValue
@@ -61,7 +83,7 @@ impl Session {
                 | PageOp::TestPageLast
                 | PageOp::TestPageGoToKey
                 | PageOp::TestPageClose
-        )
+        ))
     }
 
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
