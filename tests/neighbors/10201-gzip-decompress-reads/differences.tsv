@@ -34,3 +34,8 @@ Neighbors GZip Read Tests::Refused_ReadAfterAnotherGZipStreamWasMade	REFUSED a D
 Neighbors GZip Read Tests::Refused_CopyToOutStreamAfterPositionSet	REFUSED DotNet GZipStream.CopyTo(OutStream) after AL set InStream.Position
 Neighbors GZip Read Tests::Refused_TwoFaults	REFUSED DotNet GZipStream.Read with two faults in one call
 Neighbors GZip Read Tests::CopyToOutStream_AfterALReadToTheEnd	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ThenJsonWriteTo	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ThenCopyStreamFromDotNet	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ThenCopyStreamToDotNet	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ThenXmlReadFrom	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Refused_OutStreamToDotNetAfterCopyTo	REFUSED an OutStream of a Blob whose bytes a DotNet call wrote over, handed to .NET

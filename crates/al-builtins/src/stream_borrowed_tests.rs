@@ -56,6 +56,26 @@ fn only_a_later_use_is_marked() {
 }
 
 #[test]
+fn a_reader_that_passes_by_the_stream_methods_is_a_use_too() {
+    // `XmlDocument.ReadFrom`, an XMLport import and `Media.ImportStream` follow the stream; .NET code gets it as an argument.
+    let follow = |v: &Value| {
+        in_state_of(v, |s| crate::stream_live_view::follow_for_read(s).expect("served"));
+    };
+    for other in [follow, handed_to_dotnet] {
+        clear_hits();
+        let b = blob(b"abc");
+        let mut v = on(&b);
+        let mut lent = open(&v).expect("a Blob");
+        read_all(&mut lent, &mut v);
+        assert!(!marked());
+        other(&v);
+        assert!(marked());
+        assert_eq!(lent.since(&v), Since::Used);
+    }
+    clear_hits();
+}
+
+#[test]
 fn two_readers_share_the_position_until_one_is_opened() {
     let b = blob(b"abc");
     let mut v = on(&b);
@@ -119,7 +139,7 @@ fn a_copy_leaves_the_position_of_a_blob_and_moves_the_one_of_a_file() {
             (&b"<<abcx"[..], position)
         );
         assert!(!marked());
-        out_buf(Some(&mut out)).expect("served");
+        crate::stream::write_bytes(&b, b"y");
         assert_eq!(marked(), !file);
     }
     clear_hits();

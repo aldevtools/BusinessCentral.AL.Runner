@@ -197,6 +197,7 @@ pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
 /// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
 /// `instream-live-view`).
 pub fn follow(s: &mut InState) {
+    crate::stream_borrowed::used_by_al(s);
     let Some(buf) = s.live_blob().cloned() else {
         return;
     };
@@ -235,6 +236,7 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
             new.bytes.extend_from_slice(stale);
         }
         new.write_pos = at;
+        new.dotnet_ahead = old.dotnet_ahead;
     }
     *b = next;
     Ok(())

@@ -706,6 +706,80 @@ codeunit 78631 "Neighbors GZip Read Tests"
     end;
 
     [Test]
+    procedure CopyToOutStream_ThenJsonWriteTo()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        J: JsonObject;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        J.Add('a', 1);
+        J.WriteTo(OutS);
+        Same(TextOf(Back), '{"a":1}hijkl');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenCopyStreamFromDotNet()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        M: DotNet NgzMemoryStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        M := M.MemoryStream(Encoding.UTF8.GetBytes('XY'));
+        CopyStream(OutS, M);
+        Same(TextOf(Back), 'XYcdefghijkl');
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenCopyStreamToDotNet()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        M: DotNet NgzMemoryStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        M := M.MemoryStream();
+        CopyStream(M, InS);
+        Same(Format(M.Length = Z.Data.Length()), Format(true));
+    end;
+
+    [Test]
+    procedure CopyToOutStream_ThenXmlReadFrom()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        X: XmlDocument;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        Same(Format(XmlDocument.ReadFrom(InS, X)), Format(false));
+    end;
+
+    [Test]
     procedure Refused_ALPositionBetweenReads()
     var
         Z: Record "Neighbors GZip Blob";
@@ -770,6 +844,24 @@ codeunit 78631 "Neighbors GZip Read Tests"
         InS.Position := 8;
         Back.Data.CreateOutStream(OutS);
         G.CopyTo(OutS);
+    end;
+
+    [Test]
+    procedure Refused_OutStreamToDotNetAfterCopyTo()
+    var
+        Z: Record "Neighbors GZip Blob";
+        Back: Record "Neighbors GZip Blob";
+        G: DotNet NgzGZipStream;
+        M: DotNet NgzMemoryStream;
+        InS: InStream;
+        OutS: OutStream;
+    begin
+        Fill(Z, 12);
+        Open(Z, InS, G);
+        Back.Data.CreateOutStream(OutS);
+        G.CopyTo(OutS);
+        M := M.MemoryStream(Encoding.UTF8.GetBytes('XY'));
+        M.CopyTo(OutS);
     end;
 
     [Test]

@@ -36,17 +36,23 @@ pub struct Borrowed {
     /// Tells the stream from one created again in the same variable.
     token: Arc<()>,
     net: NetPosition,
-    /// The uses of the stream .NET made.
-    net_uses: u32,
+    /// The uses AL made of the stream.
+    al_uses: u32,
 }
 
-/// An AL use of the stream. After a .NET read, what AL finds is `gzip-read-content`'s.
+/// An AL use of the stream, by any route (`stream_live_view::follow`). After a .NET read, what AL finds is `gzip-read-content`'s.
 pub(crate) fn used_by_al(s: &mut InState) {
-    if let Some(b) = &mut s.borrowed
-        && std::mem::take(&mut b.net) != NetPosition::AtAl
-    {
-        assume(Assumption::GZipReadContent);
+    if let Some(b) = &mut s.borrowed {
+        b.al_uses = b.al_uses.wrapping_add(1);
+        if std::mem::take(&mut b.net) != NetPosition::AtAl {
+            assume(Assumption::GZipReadContent);
+        }
     }
+}
+
+/// The `InStream` `v` is handed to other .NET code, which counts as an AL use.
+pub fn handed_to_dotnet(v: &Value) {
+    in_state_of(v, used_by_al);
 }
 
 /// The `InStream` a `GZipStream` was made on, as the `GZipStream` last saw it. The Blob reference is weak, because the Blob code
@@ -96,7 +102,7 @@ fn lent(s: &InState) -> Option<Lent> {
         token: b.token.clone(),
         blob: Arc::downgrade(blob),
         edits: buf.content_edits,
-        al_uses: s.uses.wrapping_sub(b.net_uses),
+        al_uses: b.al_uses,
         blob_uses: buf.line_breaks.in_uses,
         pos: s.pos,
         net: b.net,
@@ -109,8 +115,12 @@ pub fn open(v: &Value) -> Option<Lent> {
         if s.live_blob()?.borrow().file {
             return None;
         }
-        used_by_al(s);
         s.borrowed.get_or_insert_default();
+        if let Some(b) = &mut s.borrowed
+            && std::mem::take(&mut b.net) != NetPosition::AtAl
+        {
+            assume(Assumption::GZipReadContent);
+        }
         lent(s)
     })?
 }
@@ -154,18 +164,11 @@ impl Lent {
                 (from, buf.visible().get(from..).unwrap_or_default().to_vec())
             }));
         }
-        let net = in_state_of(v, |s| s.borrowed.as_mut().map(|b| std::mem::take(&mut b.net)))
-            .flatten()
-            .unwrap_or_default();
-        if net != NetPosition::AtAl {
-            assume(Assumption::GZipReadContent);
-        }
+        // The read goes through `with_in` for its refusals and is no use by AL.
+        let kept = in_state_of(v, |s| s.borrowed.clone()).flatten().unwrap_or_default();
         with_in(Some(v), |s| {
-            let from = net.from(s.pos);
-            if let Some(b) = &mut s.borrowed {
-                b.net = net;
-                b.net_uses += 1;
-            }
+            let from = kept.net.from(s.pos);
+            s.borrowed = Some(kept);
             Ok(from.map(|from| (from, s.with_data(|d| d.get(from..).unwrap_or_default().to_vec()))))
         })
     }

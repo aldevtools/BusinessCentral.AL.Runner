@@ -1709,6 +1709,7 @@ impl Session {
 
     /// An AL value as a wire value (ADR-014 section 4).
     fn value_to_wire(&self, v: &Value, arg: usize, book: &mut StreamBook) -> Result<DotNetValue, Signal> {
+        al_builtins::stream_borrowed::handed_to_dotnet(v);
         Ok(match v {
             Value::Null => DotNetValue::Null,
             Value::Boolean(b) => DotNetValue::Bool(*b),
@@ -1774,10 +1775,12 @@ impl Session {
                 LibraryValue::OutStream(blob, _, open, opened_at, _) => {
                     // A Blob whose handed-back bytes .NET wrote over holds bytes that are not known (al-runner issue 7947),
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
-                    // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`).
+                    // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`). So is one a `GZipStream.CopyTo` left
+                    // in front of its bytes (`BlobBuf::dotnet_ahead`).
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten
+                        || buf.dotnet_ahead
                     {
                         return unsupported(
                             "an OutStream of a Blob whose bytes a DotNet call wrote over, handed to .NET",

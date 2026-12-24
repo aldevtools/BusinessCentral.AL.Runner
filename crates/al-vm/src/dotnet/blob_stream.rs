@@ -103,6 +103,7 @@ impl Session {
                 d.assembly
             ));
         }
+        al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
                 let mut buf = blob.borrow_mut();

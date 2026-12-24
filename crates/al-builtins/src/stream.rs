@@ -558,8 +558,12 @@ pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
 }
 
 /// Every write into a buffer, AL's or .NET's, after a served .NET rewrite ([`BlobBuf::dotnet_rewritten`]): what the buffer then
-/// holds is not measured, so it gets main's mark for an unmeasured .NET write, and a read refuses (al-runner issue 7947).
+/// holds is not measured, so it gets main's mark for an unmeasured .NET write, and a read refuses (al-runner issue 7947). After a
+/// `GZipStream.CopyTo` where the write lands is `gzip-read-content`'s ([`BlobBuf::dotnet_ahead`]).
 pub fn note_write(buf: &mut BlobBuf) {
+    if buf.dotnet_ahead {
+        crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
+    }
     if buf.dotnet_rewritten {
         buf.render_pending = Some(DOTNET_BRIDGE_OVERWRITTEN.into());
     }
@@ -1761,7 +1765,6 @@ fn with_in_core<T>(
                 crate::file_streams::in_use_check(&mut buf)?;
             }
             s.uses += 1;
-            crate::stream_borrowed::used_by_al(s);
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
             f(s)
         }
@@ -1800,7 +1803,6 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         return None;
     };
     crate::stream_live_view::follow(s);
-    crate::stream_borrowed::used_by_al(s);
     let mut live = match &s.source {
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
@@ -2421,9 +2423,6 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
-                if b.borrow().dotnet_ahead {
-                    crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
-                }
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
