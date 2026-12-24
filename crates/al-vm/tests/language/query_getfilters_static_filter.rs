@@ -1,6 +1,5 @@
 //! A static ColumnFilter on a plain (not aggregated) column (al-runner issues 5199, 11363): the shapes that
-//! corpus:"LT QCF ColumnFilter GetFilter" does not measure. There `GetFilter` and `GetFilters` refuse, and a removed runtime
-//! filter leaves the static one in place. Runtime filters alone stay pinned
+//! corpus:"LT QCF ColumnFilter GetFilter" and corpus PR 2645 do not measure. There `GetFilter` and `GetFilters` refuse. Runtime filters alone stay pinned
 //! (corpus:"Probe Query Contracts"/Query_GetFilters_TextForSingleAndCombinedFilters, corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
 
 use al_builtins::native::Signal;
@@ -114,6 +113,15 @@ codeunit 50100 C
         Q: Query "QF Static";
     begin
         Q.SetRange(Kind, 3);
+        exit(Q.GetFilter(Kind));
+    end;
+
+    procedure GetFilterAfterRemovalOnTheSameColumn(): Text
+    var
+        Q: Query "QF Static";
+    begin
+        Q.SetRange(Kind, 3);
+        Q.SetRange(Kind);
         exit(Q.GetFilter(Kind));
     end;
 
@@ -233,13 +241,20 @@ fn code(routine: &str, steps: &str) -> String {
     out(al_testkit::run_with(SRC, "C", routine, vec![Value::Text(steps.into())]).map(|r| r.0))
 }
 
+// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrBlankSetFilter_CodeColumn_RemovesColumnFilter and
+// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_RepeatedSetRangeOrBlankSetFilter_CodeColumn_KeepsColumnFilterRemoved.
 #[test]
-fn a_call_without_a_filter_that_no_corpus_test_measures_leaves_the_static_filter_and_refuses_the_getters() {
-    for steps in ["R", "B", "SB", "SBR", "SRR"] {
-        assert_eq!(code("CodeRows", steps), "[A]", "{steps}");
-        assert_eq!(code("CodeGetter", steps), GET_FILTER, "{steps}");
-        assert_eq!(code("CodeGetters", steps), GET_FILTERS, "{steps}");
+fn every_call_without_a_filter_removes_the_static_filter() {
+    for steps in ["R", "B", "SR", "SB", "RR", "BB", "RB", "BR", "SRR", "SBR"] {
+        assert_eq!(code("CodeRows", steps), "[AB]", "{steps}");
+        assert_eq!(code("CodeGetter", steps), "[]", "{steps}");
+        assert_eq!(code("CodeGetters", steps), "[]", "{steps}");
     }
+}
+
+#[test]
+fn the_static_filter_of_a_query_no_corpus_test_measures_stays() {
+    assert_eq!(run("GetFilterAfterRemovalOnTheSameColumn"), GET_FILTER);
 }
 
 #[test]

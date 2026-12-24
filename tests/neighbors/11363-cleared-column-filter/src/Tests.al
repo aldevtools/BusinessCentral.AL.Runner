@@ -3,7 +3,7 @@ codeunit 50100 "NCF Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // Rows: 1 C1 kind 1, 2 C1 kind 2, 3 C2 kind 3, 4 C3 kind 4; amounts 10, 20, 30, 40. One link each for C1 and C2.
+    // Rows: 1 C1 kind 1, 2 C1 kind 2, 3 C2 kind 3, 4 C3 kind 4; amounts 10, 20, 30, 40. Links: C1 weight 5, C2 weight 9.
     local procedure Seed()
     var
         Row: Record "NCF Row";
@@ -17,9 +17,11 @@ codeunit 50100 "NCF Tests"
         AddRow(4, 'C3', 'four');
         Link.Id := 1;
         Link.Contact := 'C1';
+        Link.Weight := 5;
         Link.Insert();
         Link.Id := 2;
         Link.Contact := 'C2';
+        Link.Weight := 9;
         Link.Insert();
     end;
 
@@ -177,47 +179,36 @@ codeunit 50100 "NCF Tests"
         Q.Close();
     end;
 
-    [Test]
-    procedure Kept_SetRangeAlone()
-    var
-        Q: Query "NCF Code Const";
+    local procedure Rows(var Q: Query "NCF Decimal Table Filter") Result: Text
     begin
-        Seed();
-        Q.SetRange(Contact);
-        Same('1 2 ', Rows(Q));
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
     end;
 
-    [Test]
-    procedure Kept_SetFilterBlankAlone()
-    var
-        Q: Query "NCF Code Const";
+    local procedure Rows(var Q: Query "NCF Sum FlowField") Result: Text
     begin
-        Seed();
-        Q.SetFilter(Contact, '');
-        Same('1 2 ', Rows(Q));
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
     end;
 
-    [Test]
-    procedure Kept_SetFilterThenBlank()
-    var
-        Q: Query "NCF Code Const";
+    local procedure Rows(var Q: Query "NCF Inner Join") Result: Text
     begin
-        Seed();
-        Q.SetFilter(Contact, 'C1|C2');
-        Q.SetFilter(Contact, '');
-        Same('1 2 ', Rows(Q));
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + '/' + Format(Q.LinkId) + ' ';
+        Q.Close();
     end;
 
-    [Test]
-    procedure Kept_SetFilterThenBlankThenSetRange()
-    var
-        Q: Query "NCF Code Const";
+    local procedure Rows(var Q: Query "NCF Left Join") Result: Text
     begin
-        Seed();
-        Q.SetFilter(Contact, 'C1|C2');
-        Q.SetFilter(Contact, '');
-        Q.SetRange(Contact);
-        Same('1 2 ', Rows(Q));
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + '/' + Format(Q.LinkId) + ' ';
+        Q.Close();
     end;
 
     [Test]
@@ -243,28 +234,6 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure Kept_DecimalFilter()
-    var
-        Q: Query "NCF Decimal Filter";
-    begin
-        Seed();
-        Q.SetFilter(Amount, '>0');
-        Q.SetRange(Amount);
-        Same('2 3 4 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_TextConst()
-    var
-        Q: Query "NCF Text Const";
-    begin
-        Seed();
-        Q.SetFilter(Descr, 'two');
-        Q.SetRange(Descr);
-        Same('1 ', Rows(Q));
-    end;
-
-    [Test]
     procedure Kept_WithDataItemTableFilter()
     var
         Q: Query "NCF Table Filter Too";
@@ -273,39 +242,6 @@ codeunit 50100 "NCF Tests"
         Q.SetFilter(Contact, 'C1|C2');
         Q.SetRange(Contact);
         Same('1 2 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_FlowFieldColumn()
-    var
-        Q: Query "NCF FlowField";
-    begin
-        Seed();
-        Q.SetFilter(Links, '0');
-        Q.SetRange(Links);
-        Same('1 2 3 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_SumColumn()
-    var
-        Q: Query "NCF Sum";
-    begin
-        Seed();
-        Q.SetFilter(Total, '>0');
-        Q.SetRange(Total);
-        Same('C3 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_SumColumn_GetFilter()
-    var
-        Q: Query "NCF Sum";
-    begin
-        Seed();
-        Q.SetFilter(Total, '>0');
-        Q.SetRange(Total);
-        Same('>35', Q.GetFilter(Total));
     end;
 
     [Test]
@@ -365,13 +301,57 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure Kept_CountAlone_GetFilter()
+    procedure Kept_CountNextToSum()
     var
-        Q: Query "NCF Count";
+        Q: Query "NCF Count And Sum";
     begin
         Seed();
+        Q.SetFilter(Qty, '>0');
         Q.SetRange(Qty);
-        Same('>1', Q.GetFilter(Qty));
+        Same('C1 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_TwoStaticColumns()
+    var
+        Q: Query "NCF Two Columns";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Q.SetRange(Contact);
+        Same('1 2 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_IntegerFilterWithoutTheElement()
+    var
+        Q: Query "NCF Integer Filter Alone";
+    begin
+        Seed();
+        Q.SetFilter(Kind, '4');
+        Q.SetRange(Kind);
+        Same('2 3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_CountFlowField()
+    var
+        Q: Query "NCF FlowField";
+    begin
+        Seed();
+        Q.SetFilter(Links, '0');
+        Q.SetRange(Links);
+        Same('1 2 3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Kept_LeftJoin_StaticFilterApplies()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2|C3');
+        Same('3/2 ', Rows(Q));
     end;
 
     [Test]
@@ -406,18 +386,6 @@ codeunit 50100 "NCF Tests"
         Q.SetRange(Contact);
         Q.SetFilter(Contact, '');
         Same('1 2 3 4 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_SetRangeTwice()
-    var
-        Q: Query "NCF Code Const";
-    begin
-        Seed();
-        Q.SetFilter(Contact, 'C1|C2');
-        Q.SetRange(Contact);
-        Q.SetRange(Contact);
-        Same('1 2 ', Rows(Q));
     end;
 
     [Test]
@@ -520,6 +488,213 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Assumed_CountAlone_GetFilter()
+    var
+        Q: Query "NCF Count";
+    begin
+        Seed();
+        Q.SetRange(Qty);
+        Same('', Q.GetFilter(Qty));
+    end;
+
+    [Test]
+    procedure Assumed_IntegerColumn_BlankAfterRemoval()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 1, 9);
+        Q.SetFilter(Kind, '4');
+        Q.SetRange(Kind);
+        Q.SetFilter(Kind, '');
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_LeftJoinChild_SetRangeTwice()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2|C3');
+        Q.SetRange(Weight);
+        Q.SetRange(Weight);
+        Same('1/1 2/1 3/2 4/0 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_SetRangeTwice()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Q.SetRange(Contact);
+        Q.SetRange(Contact);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_SetFilterThenBlankThenSetRange()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Q.SetFilter(Contact, '');
+        Q.SetRange(Contact);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_SetRangeAlone()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetRange(Contact);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_BlankAlone()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetFilter(Contact, '');
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_SetFilterThenBlank()
+    var
+        Q: Query "NCF Code Const";
+    begin
+        Seed();
+        Q.SetFilter(Contact, 'C1|C2');
+        Q.SetFilter(Contact, '');
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_Decimal()
+    var
+        Q: Query "NCF Decimal Filter";
+    begin
+        Seed();
+        Q.SetFilter(Amount, '>0');
+        Q.SetRange(Amount);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_Text()
+    var
+        Q: Query "NCF Text Const";
+    begin
+        Seed();
+        Q.SetFilter(Descr, 'two');
+        Q.SetRange(Descr);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_Sum()
+    var
+        Q: Query "NCF Sum";
+    begin
+        Seed();
+        Q.SetFilter(Total, '>0');
+        Q.SetRange(Total);
+        Same('C1 C2 C3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_Sum_GetFilter()
+    var
+        Q: Query "NCF Sum";
+    begin
+        Seed();
+        Q.SetFilter(Total, '>0');
+        Q.SetRange(Total);
+        Same('', Q.GetFilter(Total));
+    end;
+
+    [Test]
+    procedure Assumed_DecimalWithTableFilter()
+    var
+        Q: Query "NCF Decimal Table Filter";
+    begin
+        Seed();
+        Q.SetRange(Amount);
+        Same('2 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_SumFlowField()
+    var
+        Q: Query "NCF Sum FlowField";
+    begin
+        Seed();
+        Q.SetRange(Weight);
+        Same('1 2 3 4 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_ElementBlank()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetFilter(IdF, '');
+        Same('2 3 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_InnerJoinChild()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(Weight);
+        Same('1/1 2/1 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_InnerJoinParent()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetFilter(Contact, '');
+        Same('3/2 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_LeftJoinChild_ParentsWithoutAChildReturn()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetRange(Contact, 'C3');
+        Q.SetRange(Weight);
+        Same('4/0 ', Rows(Q));
+    end;
+
+    [Test]
+    procedure Assumed_LeftJoinChild_FilterAgain()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Q.SetRange(Weight);
+        Q.SetRange(Contact);
+        Q.SetFilter(Weight, '>1');
+        Same('1/1 2/1 3/2 ', Rows(Q));
+    end;
+
+    [Test]
     procedure Getter_FreshCode()
     var
         Q: Query "NCF Code Const";
@@ -574,39 +749,6 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure Kept_CountNextToSum()
-    var
-        Q: Query "NCF Count And Sum";
-    begin
-        Seed();
-        Q.SetFilter(Qty, '>0');
-        Q.SetRange(Qty);
-        Same('C1 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_TwoStaticColumns()
-    var
-        Q: Query "NCF Two Columns";
-    begin
-        Seed();
-        Q.SetFilter(Contact, 'C1|C2');
-        Q.SetRange(Contact);
-        Same('1 2 ', Rows(Q));
-    end;
-
-    [Test]
-    procedure Kept_IntegerFilterWithoutTheElement()
-    var
-        Q: Query "NCF Integer Filter Alone";
-    begin
-        Seed();
-        Q.SetFilter(Kind, '4');
-        Q.SetRange(Kind);
-        Same('2 3 ', Rows(Q));
-    end;
-
-    [Test]
     procedure Getter_ColumnThenElementSet()
     var
         Q: Query "NCF Integer Filter";
@@ -619,17 +761,17 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure RefusedGetter_AfterSetRangeAlone()
+    procedure AssumedGetter_AfterSetRangeAlone()
     var
         Q: Query "NCF Code Const";
     begin
         Seed();
         Q.SetRange(Contact);
-        Same('C1', Q.GetFilter(Contact));
+        Same('', Q.GetFilter(Contact));
     end;
 
     [Test]
-    procedure RefusedGetter_AfterFilterThenBlank()
+    procedure AssumedGetter_AfterFilterThenBlank()
     var
         Q: Query "NCF Code Const";
     begin
@@ -637,6 +779,98 @@ codeunit 50100 "NCF Tests"
         Q.SetFilter(Contact, 'C1|C2');
         Q.SetFilter(Contact, '');
         Same('', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ElementAlone()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind, 2);
+        Q.SetRange(Kind);
+        Same('Id: 2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ElementSetColumnStatic()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(IdF, 3);
+        Same('Id: 3, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_Decimal()
+    var
+        Q: Query "NCF Decimal Filter";
+    begin
+        Seed();
+        Same('Amount: >15', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_Text()
+    var
+        Q: Query "NCF Text Const";
+    begin
+        Seed();
+        Same('one', Q.GetFilter(Descr));
+    end;
+
+    [Test]
+    procedure AssumedGetter_LeftJoin()
+    var
+        Q: Query "NCF Left Join";
+    begin
+        Seed();
+        Same('Contact: C1, Weight: >5', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_JoinChildRemoved()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Q.SetRange(Weight);
+        Same('Id: 1, Contact: C1', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_FirstColumnThenElement()
+    var
+        Q: Query "NCF Integer Filter Group";
+    begin
+        Seed();
+        Q.SetRange(Kind);
+        Q.SetRange(Id, 2);
+        Same('Grp: 0, Id: 2', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_ElementRemoved()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Id, 2);
+        Q.SetRange(IdF);
+        Same('Id: 2, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_OneFieldTwice()
+    var
+        Q: Query "NCF Integer Filter";
+    begin
+        Seed();
+        Q.SetRange(Kind);
+        Q.SetRange(Id, 2);
+        Same('Id: 2, Id: 2', Q.GetFilters());
     end;
 
     [Test]
@@ -678,27 +912,6 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
-    procedure RefusedGetter_ElementAlone()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(Kind, 2);
-        Q.SetRange(Kind);
-        Same('Id: 2', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure RefusedGetter_ElementSetColumnStatic()
-    var
-        Q: Query "NCF Integer Filter";
-    begin
-        Seed();
-        Q.SetRange(IdF, 3);
-        Same('Id: 3, Kind: >1&<4', Q.GetFilters());
-    end;
-
-    [Test]
     procedure RefusedGetter_ElementThenColumnSet()
     var
         Q: Query "NCF Integer Filter";
@@ -718,6 +931,27 @@ codeunit 50100 "NCF Tests"
         Q.SetFilter(Kind, '4');
         Q.SetFilter(Kind, '3');
         Same('Id: 2, Kind: 3', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_JoinThreeFilters()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(Id, 1);
+        Same('Id: 1, Contact: C1, Weight: >5', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure RefusedGetter_JoinColumnBetween()
+    var
+        Q: Query "NCF Inner Join";
+    begin
+        Seed();
+        Q.SetRange(LinkId, 1);
+        Q.SetRange(Weight);
+        Same('Contact: C1, Id: 1', Q.GetFilters());
     end;
 
     local procedure RemoveContact(var Q: Query "NCF Code Const")

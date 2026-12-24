@@ -9,6 +9,8 @@ table 50100 "NCF Row"
         field(4; Amount; Decimal) { }
         field(5; Descr; Text[20]) { }
         field(6; Links; Integer) { FieldClass = FlowField; CalcFormula = count("NCF Link" where(Contact = field(Contact))); }
+        field(8; Grp; Integer) { }
+        field(7; Weight; Decimal) { FieldClass = FlowField; CalcFormula = sum("NCF Link".Weight where(Contact = field(Contact))); }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -19,6 +21,7 @@ table 50101 "NCF Link"
     {
         field(1; Id; Integer) { }
         field(2; Contact; Code[10]) { }
+        field(3; Weight; Decimal) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -274,6 +277,92 @@ query 50116 "NCF Integer Filter Alone"
         {
             column(Id; Id) { }
             column(Kind; Kind) { ColumnFilter = Kind = filter(> 1 & < 4); }
+        }
+    }
+}
+
+query 50117 "NCF Decimal Table Filter"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            DataItemTableFilter = Kind = const(2);
+            column(Id; Id) { }
+            column(Amount; Amount) { ColumnFilter = Amount = filter(> 25); }
+        }
+    }
+}
+
+query 50118 "NCF Sum FlowField"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Weight; Weight) { ColumnFilter = Weight = filter(> 5); }
+        }
+    }
+}
+
+query 50119 "NCF Inner Join"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Contact; Contact) { ColumnFilter = Contact = const('C1'); }
+            dataitem(L; "NCF Link")
+            {
+                DataItemLink = Contact = R.Contact;
+                SqlJoinType = InnerJoin;
+                column(LinkId; Id) { }
+                column(Weight; Weight) { ColumnFilter = Weight = filter(> 5); }
+            }
+        }
+    }
+}
+
+query 50120 "NCF Left Join"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Contact; Contact) { ColumnFilter = Contact = const('C1'); }
+            dataitem(L; "NCF Link")
+            {
+                DataItemLink = Contact = R.Contact;
+                SqlJoinType = LeftOuterJoin;
+                column(LinkId; Id) { }
+                column(Weight; Weight) { ColumnFilter = Weight = filter(> 5); }
+            }
+        }
+    }
+}
+
+query 50121 "NCF Integer Filter Group"
+{
+    QueryType = Normal;
+    OrderBy = ascending(Id);
+    elements
+    {
+        dataitem(R; "NCF Row")
+        {
+            column(Id; Id) { }
+            column(Kind; Kind) { ColumnFilter = Kind = filter(> 1 & < 4); }
+            filter(GrpF; Grp) { ColumnFilter = GrpF = const(0); }
         }
     }
 }

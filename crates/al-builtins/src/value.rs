@@ -323,11 +323,9 @@ impl std::fmt::Debug for DotNetObject {
 pub enum ColumnFilterState {
     /// The run-time filter; it replaces the static ColumnFilter.
     Set(crate::filter::FilterExpr),
-    /// A run-time filter was removed again: neither it nor the static ColumnFilter applies
+    /// A call without a filter took the static ColumnFilter away, and a run-time filter with it
     /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved).
     Removed,
-    /// A call without a filter that no corpus test measures on a column with a static ColumnFilter: the ColumnFilter applies.
-    Unmeasured,
 }
 
 /// What a query variable carries (corpus query/). The definition is in the IR; the VM
