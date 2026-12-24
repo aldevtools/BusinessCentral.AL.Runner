@@ -197,10 +197,9 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`), with the placeholder's mark and the number type of
-    /// the slot that holds it: a number known only to be greater than 0, so only a comparison with 0 is answered
-    /// (`crate::placeholder_output::size`).
-    PlaceholderSize(std::sync::Arc<str>, SqlType),
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
+    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
 /// A counter value (`Value::SqlCount`, see `crate::sqlcount`).
@@ -282,6 +281,9 @@ pub enum DotNetKind {
 /// queue; `Drop` never calls the host (ADR-014 section 2).
 pub struct DotNetObject {
     pub kind: DotNetKind,
+    /// What an `Internal` object keeps outside its `state` because no `Value` holds it (al-vm `dotnet/gzip_read.rs`: a
+    /// decoder in the middle of a stream). A change of it also changes `state`, which every comparison of the object reads.
+    pub native: RefCell<Option<Box<dyn std::any::Any>>>,
     release: Option<Rc<RefCell<Vec<u64>>>>,
 }
 
@@ -290,12 +292,17 @@ impl DotNetObject {
     pub fn host(handle: u64, clr_type: String, release: Rc<RefCell<Vec<u64>>>) -> DotNetObject {
         DotNetObject {
             kind: DotNetKind::Host { handle, clr_type },
+            native: RefCell::default(),
             release: Some(release),
         }
     }
 
     pub fn new(kind: DotNetKind) -> DotNetObject {
-        DotNetObject { kind, release: None }
+        DotNetObject {
+            kind,
+            native: RefCell::default(),
+            release: None,
+        }
     }
 }
 
@@ -323,12 +330,15 @@ impl std::fmt::Debug for DotNetObject {
 pub struct QueryState {
     /// Object index of the query.
     pub object: u32,
-    /// `SetRange` / `SetFilter` per column (position in `ir::Query::columns`); a later call on the
+    /// What `SetRange` / `SetFilter` did per column (position in `ir::Query::columns`); a later call on the
     /// same column replaces the earlier one.
-    pub filters: Vec<(usize, crate::filter::FilterExpr)>,
+    pub filters: Vec<(usize, crate::query_column_filter::ColumnFilterState)>,
     /// A `SetRange` or `SetFilter` replaced or removed a filter set before, so `filters` no longer
     /// holds the order in which each filter was first set.
     pub filter_replaced: bool,
+    /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
+    /// getter in (al-vm `query_getter_pins`).
+    pub filter_calls: Vec<(usize, crate::query_column_filter::ColumnFilterCall)>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
@@ -355,6 +365,7 @@ impl QueryState {
             object,
             filters: Vec::new(),
             filter_replaced: false,
+            filter_calls: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,
@@ -385,6 +396,9 @@ pub struct QueryRun {
     pub returned: usize,
     /// Version of each table the query reads (table object, stamp) when `rows` were read.
     pub stamps: Vec<(u32, u64)>,
+    /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
+    /// marks it.
+    pub removal_assumed: bool,
 }
 
 impl QueryRun {
@@ -399,6 +413,7 @@ impl QueryRun {
             last_key: None,
             returned: 0,
             stamps: Vec::new(),
+            removal_assumed: false,
         }
     }
 }
@@ -2305,6 +2320,8 @@ pub enum EmptiedRef {
     ClearedOpenRecordRef,
     /// A RecordRef never opened, after an `Open(0)` that raised nothing.
     ZeroOpenedRecordRef,
+    /// The same after an `Open` of table 0 in another form (temporary, a company, a number in a Variant), which no probe used.
+    ZeroOpenedOtherForm,
     /// A KeyRef that held a key, after `Clear`.
     ClearedAssignedKeyRef,
     /// A RecordRef that holds nothing after another sequence: `Clear` of one that was not open, or an `Open` or a `Get` that left
@@ -2325,9 +2342,9 @@ pub enum LibraryValue {
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,
-    /// A RecordRef after `Close`: not open, as one never opened (`Empty`), but the corpus measured fewer of its members
-    /// (al-vm `unopened_refs.rs`). `recordref_closed::not_open` tells both apart from an open one.
-    ClosedRecordRef,
+    /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
+    /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
+    ClosedRecordRef(crate::recordref_closed::ClosedBy),
     /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),
@@ -2672,8 +2689,8 @@ impl Value {
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(_, ty) => {
-                k == match ty {
+            Value::PlaceholderSize(n) => {
+                k == match n.ty {
                     SqlType::Integer => "integer",
                     SqlType::BigInteger => "biginteger",
                     SqlType::Decimal => "decimal",

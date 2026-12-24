@@ -1214,6 +1214,8 @@ impl Session {
         if let Some(prev) = before {
             self.set_xrec_fields(st, prev);
         }
+        // The page has read the row it arrives on: a write under the page before this is no longer under it.
+        Self::drop_row_written_under_page(st);
         let r = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
         self.set_xrec(st);
         r?;
@@ -1232,6 +1234,9 @@ impl Session {
         }
         if !self.has_source(st) {
             return self.no_source_move(st, how, result_used);
+        }
+        if self.provider_keeps_no_row(st, how)? {
+            return Ok(Value::Boolean(false));
         }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
@@ -2035,6 +2040,9 @@ impl Session {
                 ));
             }
         }
+        if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
+            return self.go_to_key_miss(st, result_used);
+        }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
@@ -2808,7 +2816,8 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
-        let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
+        let handled =
+            self.watch_handler(|s| s.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)])));
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
             let mut raised = e;

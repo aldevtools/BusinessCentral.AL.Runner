@@ -1,6 +1,7 @@
 //! Export of a Format = Xml port: elements, containers, field text.
 
 use super::*;
+use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 
 impl Session {
     pub(super) fn xp_export(&mut self, inst: &Inst, schema: &Schema, guarded: bool) -> Result<Value, Signal> {
@@ -83,7 +84,10 @@ impl Session {
     pub(super) fn xp_export_declaration_only(&mut self, inst: &Inst, schema: &Schema) -> Result<Value, Signal> {
         let blob = match inst.borrow().globals[schema.xp().destination_slot].clone() {
             Value::Library(_, h) => match &*h.borrow() {
-                LibraryValue::OutStream(blob, ..) => blob.clone(),
+                LibraryValue::OutStream(blob, ..) => {
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    blob.clone()
+                }
                 // An OutStream variable that no stream was set into.
                 _ => al_builtins::stream::new_blob(),
             },
@@ -93,7 +97,11 @@ impl Session {
             Value::Null => al_builtins::stream::new_blob(),
             _ => return unsupported("XmlPort export without SetDestination (a download is not supported)"),
         };
-        al_builtins::stream::write_bytes(&blob, br#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#);
+        write_routed(
+            &blob,
+            br#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,
+            Route::Unmeasured,
+        );
         Ok(Value::Boolean(true))
     }
 
@@ -102,7 +110,10 @@ impl Session {
         // The document is written in its own encoding whatever the stream's own.
         let blob = match inst.borrow().globals[xp.destination_slot].clone() {
             Value::Library(_, h) => match &*h.borrow() {
-                LibraryValue::OutStream(blob, ..) => blob.clone(),
+                LibraryValue::OutStream(blob, ..) => {
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    blob.clone()
+                }
                 // An OutStream variable that no stream was set into.
                 _ => al_builtins::stream::new_blob(),
             },
@@ -205,12 +216,12 @@ impl Session {
                 } else {
                     al_builtins::xmlport::utf16_bom_bytes(&text)
                 };
-                al_builtins::stream::write_bytes(&blob, &bytes);
+                write_routed(&blob, &bytes, Route::Unmeasured);
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if xp.inline_schema {
                 let text = self.xp_export_inline(inst, schema, top)?;
-                al_builtins::stream::write_bytes(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text));
+                write_routed(&blob, &al_builtins::xmlport::utf16_bom_bytes(&text), Route::Unmeasured);
                 return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
             }
             if root_triggers {
@@ -254,7 +265,13 @@ impl Session {
         } else {
             self.xp_export_text(inst, schema, top)?
         };
-        al_builtins::stream::write_bytes(&blob, &bytes);
+        let measured = xp.format == ir::XmlFormat::Xml && !xp.xml_utf8;
+        let bytes = if measured {
+            unmarked_behind_bytes(&blob, &bytes)
+        } else {
+            &bytes
+        };
+        write_routed(&blob, bytes, if measured { Route::ToTheEnd } else { Route::Unmeasured });
         Ok(if guarded { Value::Boolean(true) } else { Value::Null })
     }
 
@@ -828,6 +845,7 @@ impl Session {
                 "a text variable an XmlPort exports",
             ));
         }
+        al_builtins::placeholder_output::size_text_seen(&text, "a text variable an XmlPort exports")?;
         Ok(text)
     }
 

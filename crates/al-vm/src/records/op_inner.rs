@@ -63,7 +63,12 @@ impl Session {
         {
             return false;
         }
-        let r = rec.borrow();
+        Self::unfiltered_in_own_company(&rec.borrow()) && !self.install_scope
+    }
+
+    /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
+    /// MarkedOnly.
+    pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
         !r.temporary
             && r.company.is_none()
             && !r.change_company_called
@@ -72,11 +77,10 @@ impl Session {
             && r.run_page_link.is_none()
             && !r.marked_only
             && r.view_assumptions.is_empty()
-            && !self.install_scope
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
-    fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
+    pub(super) fn read_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         if matches!(
             method,
             RecordOp::Find
@@ -142,7 +146,11 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
-        let done = self.record_op_checked(t, method, rec, args);
+        let start = self.tx_call_begins();
+        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+            s.record_op_checked(t, method, rec, args)
+        });
+        self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
         }
@@ -177,8 +185,7 @@ impl Session {
         if !rec.borrow().temporary {
             self.note_watch_site(t.object);
         }
-        self.note_row_code_record_op(method, rec);
-        self.read_checks(method, rec, &t)?;
+        self.read_checks_noted(method, rec, &t)?;
         let cx = self.cx_for(rec, &t)?;
         // A Count or IsEmpty of a table whose demo rows the corpus database holds, before the session's own code wrote to it:
         // BC counts 1 Company Information row and 36 Accounting Period rows (session-system/company/
@@ -373,18 +380,18 @@ impl Session {
             self.user_bulk_refusal(&t, rec.borrow().temporary, method)?;
             // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
             self.moment_db_call(method, true);
+            self.note_tx_call(method, &t, rec, args);
             // A write call starts the transaction, also a DeleteAll that finds no row
             // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
             // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
             self.tx.phase = crate::transactions::TxPhase::Write;
-        } else if self.tx.phase == crate::transactions::TxPhase::Fresh
-            && !rec.borrow().temporary
-            && Self::is_read_call(method)
-        {
-            // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
-            self.tx.phase = crate::transactions::TxPhase::Read;
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
+            self.note_tx_call(method, &t, rec, args);
+            if self.tx.phase == crate::transactions::TxPhase::Fresh {
+                // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
+                self.tx.phase = crate::transactions::TxPhase::Read;
+            }
             // A read call is a step of the moment an Update report is measured at (`OpenTx::moment`).
             self.moment_db_call(method, false);
             // What LastUsedRowVersion reports after a read of a table the open transaction inserted into.
@@ -1404,6 +1411,7 @@ impl Session {
                     n
                 };
                 let n = self.cached_count(rec, &cx, &t, method, flow_field_filters.is_empty(), n)?;
+                self.note_row_code_not_empty(method, n as usize);
                 Ok(if method == RecordOp::Count {
                     Value::Integer(n as i32)
                 } else {

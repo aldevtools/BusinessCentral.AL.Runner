@@ -105,6 +105,7 @@ mod crm;
 mod data_file_types;
 mod dataset;
 mod datatransfer;
+mod delete_mask;
 mod dev_endpoint_ui;
 mod dispatch;
 pub mod dotnet;
@@ -138,6 +139,7 @@ mod install_left;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
+pub mod setup_ask_left;
 pub mod stop_left;
 pub use login_image::{
     BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
@@ -166,6 +168,7 @@ mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
+mod query_getter_pins;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
