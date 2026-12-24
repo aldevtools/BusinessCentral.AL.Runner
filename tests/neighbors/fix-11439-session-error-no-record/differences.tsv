@@ -1,0 +1,13 @@
+# key	entry
+SE Session Tests::Company_Literal	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2618)	27
+SE Session Tests::Company_Literal	ASSUMED failed-session-rolls-back (corpus PR 2618)	28
+SE Session Tests::Company_Literal	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2618)	29
+SE Session Tests::NoRecord_Literal	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2618)	27
+SE Session Tests::NoRecord_Literal	ASSUMED failed-session-rolls-back (corpus PR 2618)	28
+SE Session Tests::NoRecord_Literal	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2618)	29
+SE Session Tests::NoRecord_NumberStaysTaken	ASSUMED failed-session-rolls-back,failed-session-number-stays,version-inherits-nearest-measured (corpus PR 2618)	27
+SE Session Tests::NoRecord_NumberStaysTaken	ASSUMED failed-session-rolls-back,failed-session-number-stays (corpus PR 2618)	28
+SE Session Tests::NoRecord_NumberStaysTaken	ASSUMED failed-session-rolls-back,failed-session-number-stays,version-inherits-nearest-measured (corpus PR 2618)	29
+SE Session Tests::NoRecord_XmlPortLiteralError	ASSUMED failed-session-rolls-back,xmlport-root-once-zero-lines,version-inherits-nearest-measured (corpus PR 2618)	27
+SE Session Tests::NoRecord_XmlPortLiteralError	ASSUMED failed-session-rolls-back,xmlport-root-once-zero-lines (corpus PR 2618)	28
+SE Session Tests::NoRecord_XmlPortLiteralError	ASSUMED failed-session-rolls-back,xmlport-root-once-zero-lines,version-inherits-nearest-measured (corpus PR 2618)	29
