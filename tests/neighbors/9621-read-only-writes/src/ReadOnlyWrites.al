@@ -262,6 +262,17 @@ codeunit 77212 "NB RO Table Subscriber"
     begin
     end;
 
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RO Helper", 'OnRaisedIsolated', '', false, false)]
+    local procedure RaisedIsolated()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        Commit();
+        Row.Id := 9;
+        Row.Insert();
+        Error('undone');
+    end;
+
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB RO Helper", 'OnRaised', '', false, false)]
     local procedure Raised()
     var
@@ -283,6 +294,16 @@ codeunit 77213 "NB RO Helper"
     begin
         Row.Id := Id;
         Row.Insert();
+    end;
+
+    procedure RaiseIsolated()
+    begin
+        OnRaisedIsolated();
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    local procedure OnRaisedIsolated()
+    begin
     end;
 
     procedure Raise()
@@ -316,6 +337,16 @@ page 77214 "NB RO Page"
     }
     var
         Entry: Text;
+}
+query 77216 "NB RO Rows"
+{
+    elements
+    {
+        dataitem(Plain; "NB RO Plain")
+        {
+            column(Id; Id) { }
+        }
+    }
 }
 codeunit 77215 "NB RO Tests"
 {
@@ -699,6 +730,126 @@ codeunit 77215 "NB RO Tests"
         CurrentTransactionType(TransactionType::Report);
         if CurrentTransactionType() <> TransactionType::Report then
             Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateTwoInserts()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        Row.Id := 3;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateFindFirstThenInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.FindFirst();
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateLockTableThenInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.LockTable();
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateInsertThenLockTable()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Id := 2;
+        Row.Insert();
+        Row.LockTable();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateIsolatedStorageContainsThenInsert()
+    var
+        Row: Record "NB RO Plain";
+    begin
+        StartAt(Row, TransactionType::Update);
+        if IsolatedStorage.Contains('NB') then;
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    [Test]
+    procedure SetsAfterUpdateQueryThenInsert()
+    var
+        Row: Record "NB RO Plain";
+        Rows: Query "NB RO Rows";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Rows.Open();
+        Rows.Read();
+        Rows.Close();
+        Row.Id := 2;
+        Row.Insert();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+        CurrentTransactionType(TransactionType::Browse);
+        CurrentTransactionType(TransactionType::Report);
+        if CurrentTransactionType() <> TransactionType::Update then
+            Error('the type is %1', CurrentTransactionType());
+        Done();
+    end;
+
+    // The isolated subscriber commits, inserts and raises. Its Insert is undone, and the caller's phase, of a Get, comes back.
+    [Test]
+    procedure SetSameAfterUpdateGetThenIsolatedSubscriber()
+    var
+        Row: Record "NB RO Plain";
+        Helper: Codeunit "NB RO Helper";
+    begin
+        StartAt(Row, TransactionType::Update);
+        Row.Get(1);
+        Helper.RaiseIsolated();
+        CurrentTransactionType(TransactionType::Update);
         Done();
     end;
 

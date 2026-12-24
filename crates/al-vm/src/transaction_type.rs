@@ -54,17 +54,17 @@ pub(crate) struct TypeOrigin {
 }
 
 /// Which database calls ran in the open transaction (`OpenTx::calls`): whether a CurrentTransactionType set after them is the
-/// cell of corpus:"TxS Set After Call". A phase that outlives the rest of `OpenTx` (`Session::undo_isolated_subscriber`) finds the
-/// default, which is not that cell.
+/// cell of corpus:"TxS Set After Call".
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum TxCalls {
-    /// None that was noted.
+    /// None that was noted: a Record call (`Session::note_tx_call`), any IsolatedStorage call, a Query Open, Read or SaveAs. A lock is
+    /// read from `OpenTx::locks`.
     #[default]
     Unknown,
-    /// Only the calls the cells write and read with: Insert and FindFirst statements without RunTrigger on a record variable of
+    /// The one call the cells write or read with: an Insert or a FindFirst statement without RunTrigger on a record variable of
     /// the session's company (corpus:"TxS Set After Call"/SetAfterCall).
     Cell,
-    /// Another call too.
+    /// Another call, or more than one.
     Other,
 }
 
@@ -78,7 +78,6 @@ impl Session {
             && rec.borrow().company.is_none();
         self.tx.open.calls = match self.tx.open.calls {
             TxCalls::Unknown if cell && self.tx.phase == TxPhase::Fresh => TxCalls::Cell,
-            TxCalls::Cell if cell => TxCalls::Cell,
             _ => TxCalls::Other,
         };
     }
@@ -277,7 +276,7 @@ impl Session {
         } else {
             new == from
         };
-        if probed && self.tx.open.calls != TxCalls::Cell {
+        if probed && (self.tx.open.calls != TxCalls::Cell || self.tx.open.locks.any()) {
             al_builtins::assumptions::assume(Assumption::TransactionTypeSetAfterStart);
             let origin = &mut self.tx.type_origin;
             origin.marks = origin.marks.with(Assumption::TransactionTypeSetAfterStart);

@@ -649,6 +649,7 @@ impl Session {
         if writes(Kind::Storage, logged) {
             self.note_hub_key_written(&slot);
         }
+        self.tx.open.calls = crate::transaction_type::TxCalls::Other;
         let found = self.ret_used;
         match method {
             "Set" | "SetEncrypted" => {
@@ -713,7 +714,6 @@ impl Session {
                 {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::IsolatedStorageOverwriteTx);
                 }
-                self.tx.open.calls = crate::transaction_type::TxCalls::Other;
                 self.tx.phase = crate::transactions::TxPhase::Write;
                 // Not a Record write: no cell of the failed-Insert check measures it (`version_entry.rs`).
                 self.tx.write_counts.note_unmeasured();
@@ -759,7 +759,6 @@ impl Session {
                 match self.isolated_storage.remove(&slot) {
                     Some(_) => {
                         // A Delete opens the write transaction (corpus:"LT CN Iso WriteTx"/IsoSet_OpensWriteTransaction).
-                        self.tx.open.calls = crate::transaction_type::TxCalls::Other;
                         self.tx.phase = crate::transactions::TxPhase::Write;
                         self.tx.write_counts.note_unmeasured();
                         Ok(Value::Boolean(true))
@@ -767,7 +766,6 @@ impl Session {
                     // A Delete of a missing key answers false and still opens the write transaction (misc/lt-y76-assumptions/
                     // corpus:"LT Y76 Iso Storage" Y76_PlainStorage_Transactions `delete_missing`: ret=No tx=Yes).
                     None if found => {
-                        self.tx.open.calls = crate::transaction_type::TxCalls::Other;
                         self.tx.phase = crate::transactions::TxPhase::Write;
                         Ok(Value::Boolean(false))
                     }
