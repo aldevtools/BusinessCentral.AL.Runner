@@ -1,4 +1,12 @@
-T2::T4	PINNED corpus:"LT Y80 RX Tests" a request page control names a request page variable (name lookup only): every type, an array element, property expressions
+T2::T4	ASSUMED report-request-page-own-variable-controls a report request page control binds its own variable: every type, an array element, property expressions
 T2::T5	PINNED corpus:"LT Y80 RX Tests" flagged on main only because it ran after the refused test before it
-T::T2	PINNED corpus:"LT Y80 RX Tests" a control sees the request page variable, here with no report variable of that name
+T::T2	ASSUMED report-request-page-own-variable-controls a control sees the request page variable, here with no report variable of that name
 T::T3	PINNED corpus:"LT Y80 RX Tests" flagged on main only because it ran after the refused test before it
+NR Tests::AfterOneSetAllShow	ASSUMED report-request-page-own-variable-controls after one SetValue every variable control shows its value
+NR Tests::ExtensionSeesProtected	ASSUMED report-request-page-own-variable-controls an extension control binds a protected request page variable
+NR Tests::OneRowShowsAndFieldWins	ASSUMED report-request-page-own-variable-controls with a row the values show and the source field wins over a variable
+NR Tests::ReportGlobalOnNoRow	ASSUMED report-request-page-own-variable-controls a report variable control reads blank without a row
+NR Tests::SecondOpenReadsBlankAgain	ASSUMED report-request-page-own-variable-controls the written mark of one open does not reach the next
+NR Tests::StoredNoRowReadsBlank	ASSUMED report-request-page-own-variable-controls the source table is not temporary and holds no row
+NR Tests::TempNoRowReadsBlank	ASSUMED report-request-page-own-variable-controls variable, expression and record field controls read blank on an empty temporary source
+NR Tests::PlainPageShows	PINNED corpus:"LT Y80 RX Tests" flagged on main only because it ran after a refused test
