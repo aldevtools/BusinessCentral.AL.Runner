@@ -10,7 +10,7 @@
 //!
 //! Not judged, as alc gives another error there and none of these: a value that is no boolean literal under a plain name
 //! (AL0220, must-not-compile 5417 and 5426 of corpus pull request 2640) and a `modify` of a field it cannot change (AL0295,
-//! AL0356, AL0433, AL0699 or AL0797, 5427) or of a base table the workspace lacks (AL0247, 5428). The runner reports none of
+//! AL0356, AL0433, AL0699 or AL0797, 5427 and 5430) or of a base table the workspace lacks (AL0247, 5428). The runner reports none of
 //! these errors, so it still compiles such an extension. Beside such a property the others keep their diagnostic, where alc
 //! gives only the other error: the app compiles in neither. An added key or field keeps its AL0404 without the base table
 //! too, where alc gives only the AL0247: the workspace may lack a table that exists (1415 extends Customer).
@@ -111,8 +111,9 @@ pub(super) fn is_decided_al0246(text: &str) -> bool {
 }
 
 /// Whether the `modify` of table extension `oi` around property `p` names a field that it can change: a field of the table
-/// `base`, of an extension of `base` in an app that `oi`'s app depends on, or of one in its own app with an id not above
-/// its own; neither Removed nor Moved; and named by no other `modify` of `oi`.
+/// `base` or of an extension of `base`, declared in an app that `oi`'s app names as a dependency (5422 and 5429; one it only
+/// reaches through another app has the AL0295 of an unknown field, 5430) or in its own app, there by an extension with an id
+/// not above its own; neither Removed nor Moved; and named by no other `modify` of `oi`.
 fn modifies_a_field(ws: &Workspace, oi: usize, base: usize, p: &ast::Property) -> bool {
     let modify = p.syntax().ancestors().find_map(ast::Section::cast);
     let Some(name) = modify.and_then(|m| m.args().into_iter().next()) else {
@@ -123,16 +124,17 @@ fn modifies_a_field(ws: &Workspace, oi: usize, base: usize, p: &ast::Property) -
         .filter(|(n, _)| n.eq_ignore_ascii_case(&name))
         .count();
     let own = &ws.objects[oi];
-    let extensions = ws.extensions_of(base).iter().copied().filter(|&e| {
-        let e = &ws.objects[e];
-        if e.app == own.app {
-            e.id <= own.id
+    let reached = |o: &usize| {
+        let other = &ws.objects[*o];
+        if other.app == own.app {
+            *o == base || other.id <= own.id
         } else {
-            ws.app_sees(own.app, e.app)
+            ws.declares_dependency(own.app, &ws.apps[other.app].id)
         }
-    });
+    };
     let field = std::iter::once(base)
-        .chain(extensions)
+        .chain(ws.extensions_of(base).iter().copied())
+        .filter(reached)
         .find_map(|o| own_field(ws, o, &name));
     let gone = |f: &crate::members::FieldInfo| {
         f.properties.iter().any(|(k, v)| {

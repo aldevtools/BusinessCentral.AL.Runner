@@ -115,3 +115,31 @@ fn without_the_base_table_only_the_added_field_is_judged() {
     assert_eq!(codes(&[added]), vec!["AL0404"]);
     assert_eq!(codes(&[modified]), Vec::<String>::new());
 }
+
+/// A field that app `third` adds to a table of app `base` is one the `modify` changes when the app names `third` as a
+/// dependency (must-not-compile 5429), and an unknown one when it reaches `third` only through `middle` (5430, AL0295).
+#[test]
+fn al0246_needs_the_app_of_the_field_among_the_named_dependencies() {
+    let own = "tableextension 50001 E extends T { fields { modify(X) { AutoIncrement = true; } } }";
+    let third = "tableextension 50000 X extends T { fields { field(50000; X; Integer) { } } }";
+    let compile = |named: &str| {
+        let app = |id: &str, dependencies: &[&str], src: &str| AppSource {
+            id: id.into(),
+            name: id.into(),
+            dependencies: dependencies.iter().map(|d| d.to_string()).collect(),
+            files: vec![(format!("{id}.al"), src.to_string())],
+        };
+        let apps = vec![
+            app("own", &["base", named], own),
+            app("base", &[], TABLE),
+            app("third", &["base"], third),
+            app("middle", &["base", "third"], "codeunit 50002 M { }"),
+        ];
+        let mut kinds = vec![crate::workspace::AppKind::Dependency; apps.len()];
+        kinds[0] = crate::workspace::AppKind::Workspace;
+        let ws = Workspace::load_apps(apps, kinds, &Default::default());
+        check_workspace(&ws).into_iter().map(|d| d.code).collect::<Vec<_>>()
+    };
+    assert_eq!(compile("third"), vec!["AL0246"]);
+    assert!(compile("middle").is_empty());
+}
