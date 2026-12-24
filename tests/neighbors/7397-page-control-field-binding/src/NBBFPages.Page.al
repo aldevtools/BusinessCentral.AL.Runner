@@ -426,4 +426,87 @@ pageextension 77332 "NB BF Ext Base Var Ext" extends "NB BF Ext Base Var"
         }
     }
 }
+page 77338 "NB BF Table Ext Proc"
+{
+    PageType = Card;
+    SourceTable = "NB BF Proc Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(AmountCtl; Amount) { }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
+page 77339 "NB BF Page Ext Proc"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(AmountCtl; Amount) { }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
+page 77340 "NB BF Other Ext Proc"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(G) { }
+        }
+    }
+
+    protected var
+        Amount: Decimal;
+}
+
+pageextension 77341 "NB BF Page Ext Proc Ext" extends "NB BF Page Ext Proc"
+{
+    procedure Amount(): Decimal
+    begin
+        exit(1);
+    end;
+}
+
+pageextension 77342 "NB BF Other Ext Proc Ctl" extends "NB BF Other Ext Proc"
+{
+    layout
+    {
+        addlast(G)
+        {
+            field(AmountCtl; Amount) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 77343 "NB BF Other Ext Proc Ext" extends "NB BF Other Ext Proc"
+{
+    procedure Amount(): Decimal
+    begin
+        exit(1);
+    end;
+}
 #pragma warning restore AL0604

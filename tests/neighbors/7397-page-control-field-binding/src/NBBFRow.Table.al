@@ -41,3 +41,27 @@ tableextension 77311 "NB BF Row Ext" extends "NB BF Row"
         field(77310; "Ext Amount"; Decimal) { InitValue = 7; }
     }
 }
+
+table 77344 "NB BF Proc Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Amount; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+tableextension 77345 "NB BF Proc Row Ext" extends "NB BF Proc Row"
+{
+    procedure Amount(): Decimal
+    begin
+        exit(1);
+    end;
+}

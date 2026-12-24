@@ -109,6 +109,39 @@ codeunit 77318 "NB BF Unmeasured"
     end;
 
     [Test]
+    procedure Refused_TableExtensionProcedure()
+    var
+        Card: TestPage "NB BF Table Ext Proc";
+    begin
+        Seed();
+        Card.OpenView();
+        Check('100.00', Card.AmountCtl.Value());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure Refused_PageExtensionProcedure()
+    var
+        Card: TestPage "NB BF Page Ext Proc";
+    begin
+        Seed();
+        Card.OpenView();
+        Check('100.00', Card.AmountCtl.Value());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure Refused_ProcedureOfAnotherPageExtension()
+    var
+        Card: TestPage "NB BF Other Ext Proc";
+    begin
+        Seed();
+        Card.OpenView();
+        Check('100.00', Card.AmountCtl.Value());
+        Card.Close();
+    end;
+
+    [Test]
     [HandlerFunctions('RequestHandler')]
     procedure Refused_RequestPage()
     begin

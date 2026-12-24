@@ -35,6 +35,15 @@ enum Declares {
 }
 
 impl Lowerer<'_> {
+    /// Whether a procedure or trigger named `name` is declared on page `oi`, on table `t` or on any extension of either. What a
+    /// bare name binds beside one is not measured, wherever it is declared.
+    fn routine_beside_field(&self, oi: usize, t: usize, name: &str) -> bool {
+        let extensions = self.page_extensions.get(&oi).into_iter().flatten();
+        [oi, t].iter().chain(extensions).any(|o| self.has_routine(*o, name))
+            // The members of a table hold the procedures of its extensions too.
+            || !self.members[t].procedures_named(name).is_empty()
+    }
+
     /// Whether control `raw` of page `oi` is bound to field `p` of the source table `t` although a variable has the field's
     /// name: `Some(None)` where the pinned corpus measured it, `Some(Some(_))` where the open probe did
     /// (`page-control-bare-name-binds-field`), `None` where nothing did. `owner` is the object that declares the control.
@@ -50,7 +59,7 @@ impl Lowerer<'_> {
         if self.ws.objects[oi].kind != ObjKind::Page
             || app(owner) != app(oi)
             || !self.table_types(t).is_empty()
-            || [oi, owner, t].iter().any(|o| self.has_routine(*o, &field.name))
+            || self.routine_beside_field(oi, t, &field.name)
         {
             return None;
         }
