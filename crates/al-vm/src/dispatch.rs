@@ -341,7 +341,13 @@ impl Session {
         args: &mut [Value],
     ) {
         let finals = self.error_finals.take().unwrap_or_default();
-        self.take_back(&finals, params, crate::caught_errors::subscriber_write_kept, marks, args);
+        self.take_back(
+            &finals,
+            params,
+            crate::caught_errors::subscriber_write_kept,
+            marks,
+            args,
+        );
     }
 
     fn raise_to_subscribers(&mut self, ev: &EventCall, from_publisher: bool, args: &mut [Value]) -> Result<(), Signal> {

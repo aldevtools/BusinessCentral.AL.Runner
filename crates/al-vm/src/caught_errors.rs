@@ -61,7 +61,10 @@ pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
         (Value::Dictionary(a), Value::Dictionary(b)) => !Rc::ptr_eq(a, b),
         (Value::Codeunit(a), Value::Codeunit(b)) => !Rc::ptr_eq(a, b),
         (
-            Value::Library(Kind::RecordId | Kind::RecordRef | Kind::JsonObject | Kind::TextBuilder | Kind::XmlDocument, a),
+            Value::Library(
+                Kind::RecordId | Kind::RecordRef | Kind::JsonObject | Kind::TextBuilder | Kind::XmlDocument,
+                a,
+            ),
             Value::Library(_, b),
         ) => !Rc::ptr_eq(a, b),
         _ => false,
