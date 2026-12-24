@@ -1,7 +1,7 @@
 //! GetUrl of a service client type (SOAP, OData, ODataV4, Api) with five arguments: an object and a record, no UseFilters
 //! (al-runner issue 7586 item 5). The pinned shapes answer the empty text (corpus:"SS UrlSvc Record Tests"/ClientCases); their
-//! neighbors refuse. An object a Web Service or Tenant Web Service row names refuses with every argument list: BC gives an
-//! address with the service name there (corpus:"SS UrlSvc Record Tests"/GetUrl_ServiceClients_PagePublishedAsTenantWebService), which is not built.
+//! neighbors refuse. An object a Web Service or Tenant Web Service row names is not answered here: the pinned record form of a published
+//! page is served by `al-vm` geturl/published.rs, the other shapes of a named object with a record are refused.
 
 use super::y48_platform_probes::outcomes;
 use al_test_cli::report::Outcome;
@@ -43,7 +43,7 @@ codeunit 50000 T { Subtype = Test;
   [Test] procedure ClosedRecordRef() var RR: RecordRef; begin
     if GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Page, Page::"U List", RR) <> '' then Error('not empty'); end;
   [Test] procedure PublishedSeedPage() begin
-    if GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Page, 42) <> '' then Error('not empty'); end;
+    if not GetUrl(ClientType::ODataV4, CompanyName(), ObjectType::Page, 42).EndsWith('/SalesOrder') then Error('no service address'); end;
 }
 "#;
 
@@ -77,8 +77,7 @@ fn five_argument_service_forms() {
     // A RecordRef that is not open gives the empty text for the 11 client types, ODataV4 too (assumption `geturl-closed-recordref`; cells
     // `Closed_5Args_SOAP_To_Api` of tests/al-language-https-geturl-shapes-a and `LT SO Closed RecordRef`, corpus PR 2402; the Web error: corpus:"LT P109 GetUrl"/P109_GetUrl_Overload3_ClosedRecordRef).
     assert_eq!(get("ClosedRecordRef"), Outcome::Pass);
-    match get("PublishedSeedPage") {
-        Outcome::NotRun(why) => assert!(why.contains("published as a web service"), "{why}"),
-        other => panic!("PublishedSeedPage: {other:?}"),
-    }
+    // A fresh tenant's published page gives its service address (GetUrlServiceObjects `P42Published_NoRecord` on the corpus
+    // default branch, assumption `geturl-published-service`).
+    assert_eq!(get("PublishedSeedPage"), Outcome::Pass);
 }

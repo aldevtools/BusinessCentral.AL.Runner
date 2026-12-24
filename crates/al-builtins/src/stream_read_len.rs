@@ -121,11 +121,11 @@ pub(crate) fn single_byte(s: &mut InState, n: i32) -> Result<LenRead, Signal> {
     let rest = s.rest();
     let i = rest.iter().take(n).position(|b| *b == 0).unwrap_or(n.min(rest.len()));
     let taken = &rest[..i];
-    if !s.enc.decode_pinned(taken) {
+    if !s.decode_pinned(taken) {
         return unsupported("InStream.Read(Text, Length) of MS-DOS bytes whose character is not pinned");
     }
     let consumed = i + usize::from(rest.get(i) == Some(&0));
-    let text = s.enc.decode(taken);
+    let text = s.decode(taken);
     s.pos.advance(consumed);
     debug_assert!(matches!(s.enc, Encoding::Windows | Encoding::MsDos));
     Ok(LenRead { text, count: consumed })

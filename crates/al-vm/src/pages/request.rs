@@ -383,6 +383,10 @@ impl Session {
             s.call(hobject, hroutine, hinst, vec![page_value(&st)])
         });
         self.ui_state.page_handler_depth -= 1;
+        if let Err(refused) = self.page_save_cancel_caught(&handled) {
+            self.mark_closed(&st);
+            return Err(refused);
+        }
         if let Err(e) = handled {
             let open = st.borrow().open;
             if let (Signal::Error(err), true) = (&e, open) {
@@ -571,6 +575,8 @@ impl Session {
         if schema.report().transaction_type.is_some() {
             return unsupported("SaveAsXml of a report that declares a TransactionType (not pinned)");
         }
+        // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
+        self.dataset_limit_refuses_output(&schema)?;
         let (written, run) = self.request_page_report_run(st, object, &inst, &schema)?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
@@ -687,12 +693,7 @@ impl Session {
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => {
-                return unsupported(format!(
-                    "an error in a SaveAsXml run (what the handler sees is not pinned): {}",
-                    e.message
-                ));
-            }
+            Err(Signal::Error(e)) => return Err(self.page_save_error(e)),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))
@@ -1299,7 +1300,7 @@ impl Session {
                 "VERSION" => {}
                 "SORTING" => {
                     let wanted: Option<Vec<usize>> = inner.split(',').map(by_id).collect();
-                    key = wanted.and_then(|w| t.keys.iter().position(|k| k.len() >= w.len() && k[..w.len()] == w[..]));
+                    key = wanted.and_then(|w| self.first_key_starting_with(t.object, &t.keys, &w));
                     if key.is_none() {
                         return unsupported(format!("a view with a sorting no key has: {view}"));
                     }

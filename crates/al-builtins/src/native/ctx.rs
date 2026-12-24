@@ -233,10 +233,9 @@ pub trait Ctx: FormatCtx {
     fn supported_major(&self) -> bool {
         true
     }
-    /// `al_version::http_probe_1424_measured` for the run's target (`crate::assumptions::measured_in`: a minor that inherits
-    /// the answer marks this read). Without a target nothing is measured.
-    fn http_probe_1424_measured(&self) -> bool {
-        false
+    /// `al_version::http_handler_response_measured` for the run's target.
+    fn http_handler_response_measured(&self) -> bool {
+        true
     }
     /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
     /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other

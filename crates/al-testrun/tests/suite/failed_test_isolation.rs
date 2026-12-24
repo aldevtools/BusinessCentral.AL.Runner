@@ -527,7 +527,7 @@ fn session_builtins_of_microsofts_subscribers_count_with_the_record_call() {
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let app = |id: &str, deps: &[&str], src: String| AppSource {

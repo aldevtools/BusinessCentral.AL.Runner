@@ -1,4 +1,4 @@
-//! The picture check of `Media.ImportStream` and `MediaSet.ImportStream` with three arguments (al-runner issue 10777).
+//! The picture check of `Media.ImportStream` and `MediaSet.ImportStream` (al-runner issue 10777).
 //!
 //! On major 27 and 28 a MIME type that is one of the picture types makes BC load the bytes as a picture, and bytes that are none
 //! raise "The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG." (code
@@ -6,7 +6,9 @@
 //! (corpus-pr2216:"LT MV Import Mime", corpus PR 2216, tests/al-language/streams/media/MediaImportMimeValidation.al,
 //! `Media_ImportStream_ImageMime_NotAPicture_Raises` and `MediaSet_ImportStream_ImageMime_NotAPicture_Raises`, `#if not BC29PLUS`;
 //! assumption `media-image-mime-validated`; the signature, source and state cells are in corpus PR 2531,
-//! MediaImportMimeSignatures.al). Every other call keeps the import `media::import_object` makes.
+//! MediaImportMimeSignatures.al). The 3- and 4-argument forms check under a picture MIME type; `Media.ImportStream` with four
+//! arguments and an empty MIME type takes the type from the file name's extension (corpus-pr2577:"LT MSP Position"). Every other
+//! call keeps the import `media::import_object` makes.
 //!
 //! Entry point: `check`.
 
@@ -48,6 +50,18 @@ const PICTURE_SIGNATURES: [&[u8]; 9] = [
 /// Bytes that start with a signature and BC does not load, each by equality.
 const SIGNATURE_ONLY_NOT_A_PICTURE: [&[u8]; 3] = [&[0xFF, 0xD8, 0xFF], b"BM", b"GIF89a"];
 
+/// The file name extensions under which an empty MIME type makes BC check the bytes, in any case
+/// (corpus-pr2577:"LT MSP Position"). `svg`, `pdf`, a name without a dot and a name that ends in a space were measured not to.
+const PICTURE_EXTENSIONS: [&str; 14] = [
+    "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "webp", "ico", "emf", "wmf",
+];
+
+fn has_picture_extension(file_name: &str) -> bool {
+    file_name
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| PICTURE_EXTENSIONS.iter().any(|p| p.eq_ignore_ascii_case(ext)))
+}
+
 /// The bytes BC did not load as a picture: none of [`PICTURE_SIGNATURES`] starts them, or they are one of
 /// [`SIGNATURE_ONLY_NOT_A_PICTURE`]. The start of a longer signature raises too, alone or followed by other bytes
 /// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). An empty stream stays with `import_object`.
@@ -57,10 +71,11 @@ fn measured_not_a_picture(bytes: &[u8]) -> bool {
 }
 
 /// Whether the import goes on: `false` for bytes that are no picture under a picture MIME type, on a major that validates
-/// (3 arguments are the caller's check), when the call's result is used. BC then raises nothing, answers the null Guid and keeps
+/// (`file_name` counts only when `mime` is empty), when the call's result is used. BC then raises nothing, answers the null Guid and keeps
 /// the error text (corpus:"LT Y51 DotNet Builtin Args"/DotNetMemoryStream_MediaImportStream_Png). Without the result it raises.
-pub(crate) fn check(c: &mut dyn Ctx, bytes: &[u8], mime: &str) -> Result<bool, Signal> {
-    if MEASURED_PICTURE_MIMES.contains(&mime) && measured_not_a_picture(bytes) && c.media_image_mime_validated() {
+pub(crate) fn check(c: &mut dyn Ctx, bytes: &[u8], mime: &str, file_name: &str) -> Result<bool, Signal> {
+    let picture = MEASURED_PICTURE_MIMES.contains(&mime) || (mime.is_empty() && has_picture_extension(file_name));
+    if picture && measured_not_a_picture(bytes) && c.media_image_mime_validated() {
         assume(Assumption::MediaImageMimeValidated);
         return match raise(NOT_AN_IMAGE, NOT_AN_IMAGE_CODE) {
             Err(Signal::Error(e)) if c.ret_used() => {

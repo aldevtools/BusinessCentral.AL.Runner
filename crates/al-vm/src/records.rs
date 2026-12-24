@@ -25,6 +25,8 @@ use std::sync::Arc;
 mod blob_filter;
 pub(crate) mod blob_saves;
 mod boolean_filter_error;
+mod caption;
+mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
@@ -47,7 +49,7 @@ mod setrange_filter;
 mod sql_range;
 mod sql_range_code;
 use delete_all_media::StatementMedia;
-pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches};
+pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQueue, RestoredBatches, lone_insert};
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
@@ -75,7 +77,9 @@ pub(crate) use running_call_xrec::{WriteTriggerRun, XREC_CHANGED_UNDER_NESTED_VA
 mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
-pub(crate) use by_value_view::{ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, primary_view};
+pub(crate) use by_value_view::{
+    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+};
 mod appended_key;
 mod op_inner;
 mod other_company_stale;
@@ -140,6 +144,21 @@ fn reads_table_metadata(method: RecordOp) -> bool {
     )
 }
 
+/// Whether `method` only asks about the record and changes nothing: run on Rec, it leaves the xRec of a running `Insert`
+/// as it was (standalone probe on a local BC, the corpus probe cited by assumption `xrec-insert-delete-call`). Apart from
+/// [`reads_table_metadata`], whose callers decide which methods run on an unmeasured xRec itself.
+pub(crate) fn asks_about_record_only(method: RecordOp) -> bool {
+    reads_table_metadata(method)
+        || matches!(
+            method,
+            RecordOp::FieldName
+                | RecordOp::IsTemporary
+                | RecordOp::RecordId
+                | RecordOp::HasFilter
+                | RecordOp::GetPosition
+        )
+}
+
 /// Whether `why` marks an xRec that stands for an xRec the corpus does not measure: the blank xRec of a table procedure called
 /// on a running call's record ([`XREC_OF_RUNNING_CALL`]) and the xRec of `ext_trigger_xrec.rs`. A copy from it refuses
 /// ([`copy_refused_mark`]), and a Validate in that procedure hands its field triggers the mark (`validate_before_image`).
@@ -148,12 +167,15 @@ pub(crate) fn unmeasured_xrec_mark(why: &str) -> bool {
 }
 
 /// A field write on a record whose buffer is `why`: on Rec of a held part it runs and marks the assumption (not measured); on
-/// a mark of [`every_method_refuses`] and on [`XREC_OF_INSERT_DELETE_CALL`] (no cell writes a field of that xRec) it refuses.
-/// Every other buffer writes as before.
+/// a mark of [`every_method_refuses`] it refuses; on [`XREC_OF_INSERT_DELETE_CALL`] it runs and flags the test as a read
+/// of that xRec does (`insert_delete_xrec::served_xrec_read`; the later triggers read the value, `write_call_xrec.rs`
+/// `XrecBuffer`). Every other buffer writes as before.
 pub(crate) fn held_part_field_write(why: &str) -> Result<(), Signal> {
     if why == HELD_PART_REC {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HeldPagePartAfterTestPageClose);
-    } else if every_method_refuses(why) || why == XREC_OF_INSERT_DELETE_CALL {
+    } else if why == XREC_OF_INSERT_DELETE_CALL {
+        insert_delete_xrec::served_xrec_read();
+    } else if every_method_refuses(why) {
         return Err(Signal::unsupported(why));
     }
     Ok(())
@@ -467,6 +489,7 @@ impl Session {
     /// The store that holds the rows of `rec`'s table. Refused for a temporary table whose rows the corpus does not measure
     /// (`TempId::rows_unmeasured`, set in `variant_copy.rs`): every read of its rows and every write comes here.
     pub(crate) fn store_for(&mut self, rec: &Rec) -> Result<&mut MemStore, crate::variant_copy::RowsUnmeasured> {
+        self.mark_key_order(rec.borrow().table, false);
         match self.store_of(rec) {
             (_, true) => Err(crate::variant_copy::RowsUnmeasured),
             (store, false) => Ok(store),
@@ -481,11 +504,10 @@ impl Session {
     /// The store of `rec`'s table, and whether that table's rows are marked not measured (read with the table's id, so a
     /// record of no temporary table pays nothing for the mark).
     fn store_of(&mut self, rec: &Rec) -> (&mut MemStore, bool) {
-        // A CRM table's rows are its default table connection's (crm.rs).
-        if let Some(name) = self.crm_store_of(rec)
-            && let Some(s) = self.crm_stores.get_mut(&name)
-        {
-            return (&mut s.store, false);
+        // A CRM table's rows are those of a table connection (crm.rs).
+        if let Some(id) = self.crm_registration_of(rec) {
+            let store = self.crm_stores.store_mut(id);
+            return (store.expect("a registration a record holds has a store"), false);
         }
         let id = rec.borrow().temp_id.as_ref().map(|t| (t.id(), t.rows_unmeasured()));
         match id {
@@ -500,130 +522,6 @@ impl Session {
             }
             None => (&mut self.store, false),
         }
-    }
-
-    /// The table's caption for an error text. Where the caption is refused (`al_ir::CAPTION_REFUSED`) the text holds the
-    /// unpinned-error mark, so a read of the error's text or code refuses (`al_builtins::native::text_unpinned`).
-    pub(crate) fn caption(&self, t: &TableDef) -> String {
-        if self.caption_refused(t.object as usize).is_some() {
-            return al_builtins::native::UNPINNED_ERROR.to_string();
-        }
-        self.source_caption(t)
-    }
-
-    /// The table's caption as its source declares it: a tableextension's Caption over its own, its Caption, or its name.
-    pub(crate) fn source_caption(&self, t: &TableDef) -> String {
-        let o = &self.engine.program.objects[t.object as usize];
-        if let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
-            return v.trim().trim_matches('\'').to_string();
-        }
-        o.properties
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-            .map(|(_, v)| v.trim().trim_matches('\'').to_string())
-            .unwrap_or_else(|| t.name.clone())
-    }
-
-    /// The related table's caption in the TableRelation error of a Validate: [`Self::caption`] (a table one tableextension gives a
-    /// Caption over its own is named by the extension's caption: al-runner issue 5955; corpus writer Y5, branch
-    /// al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986).
-    pub(crate) fn relation_error_caption(&self, t: &TableDef) -> String {
-        self.caption(t)
-    }
-
-    /// The caption a read of it gives (TableCaption, RecordRef.Caption; `Format(RecordId, 0, 1)` reads
-    /// `Self::record_id_caption`): refused where a tableextension sets it over another caption (`al_ir::CAPTION_REFUSED`).
-    pub(crate) fn caption_checked(&self, t: &TableDef) -> Result<String, Signal> {
-        let Some(why) = self.caption_refused(t.object as usize) else {
-            return Ok(self.caption(t));
-        };
-        // A caption a translation file of its app gives in the language in force (ADR-053 step 2).
-        match self.table_caption_translation(t.object as usize, why) {
-            Ok(Some(text)) => Ok(text),
-            Ok(None) => Ok(self.source_caption(t)),
-            Err(why) => Err(Signal::unsupported(why)),
-        }
-    }
-
-    /// The key values of `Get(RecordId)` on table `t` (`args`), or the answer of `Get` when the RecordId names no row of `t`;
-    /// `Continue(None)` when `args` is no RecordId. `Get(RecordId)`: the row the RecordId names, as RecordRef.Get(RecordId)
-    /// does (corpus:"Test RecordRef Keys"/RecordRef_Get_ByPrimaryKey_FindsRecord). The Record form is pinned for a row that exists
-    /// (corpus:"Test SetAutoCalcFields On Get"/SetAutoCalcFields_ThenGetByRecordId_Calculates; Base Application's Item Category Management does
-    /// `ItemCategory.Get(RecId)`).
-    pub(crate) fn get_record_id_key(
-        &mut self,
-        t: &TableDef,
-        args: &[Value],
-    ) -> std::ops::ControlFlow<Result<Value, Signal>, Option<Vec<Value>>> {
-        use al_builtins::value::LibraryValue as L;
-        use std::ops::ControlFlow::{Break, Continue};
-        let [Value::Library(_, l)] = args else {
-            return Continue(None);
-        };
-        match &*l.borrow() {
-            L::RecordId { table, key, .. } if *table == t.object => Continue(Some(key.clone())),
-            L::RecordId { table, .. } => Break(self.get_other_tables_record_id(t, *table as usize)),
-            // A RecordId of a table number no table has names no row of `t`: with the result used false with no last error, as
-            // a statement the error of a RecordId of another table with the empty name for the missing table
-            // (format-evaluate/EvaluateRecordIdTableNumberReaders.al:137-138, corpus PR 1863; assumption
-            // `evaluate-record-id-unknown-table-number`).
-            L::RecordIdNoTable(_) => {
-                al_builtins::assumptions::assume(
-                    al_builtins::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber,
-                );
-                if self.ret_used {
-                    return Break(Ok(Value::Boolean(false)));
-                }
-                Break(Err(match self.caption_checked(t) {
-                    Ok(own) => record_id_of_other_table("", &own),
-                    Err(e) => e,
-                }))
-            }
-            // An empty RecordId finds no row: false, no error (record/lt-record-conversion-assumptions/
-            // corpus:"LT P98 GetRecordId": P98_Get_RecordId_Empty). With the result unused the outcome is not pinned.
-            L::Empty if self.ret_used => Break(Ok(Value::Boolean(false))),
-            _ => Continue(None),
-        }
-    }
-
-    /// `Get` with the RecordId of table `other` (corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable, corpus:"LT P98 GetRecordId"/P98_Get_RecordId_OtherTable_ResultUsed, al-runner
-    /// issue 5795): with the result used it answers false and raises nothing (P98_Get_RecordId_OtherTable_ResultUsed) and
-    /// sets no last error: after ClearLastError both texts stay empty, an earlier error stays the last one
-    /// (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Used_LastError). Unused, also in a TryFunction, it raises the error below with code `DB:Ok`
-    /// (P98_Get_RecordId_OtherTable), naming both tables by their captions (corpus:"LT Y8 Get RecordId Caption"/Y8_Get_OtherTable_Unused_WithCaptions).
-    fn get_other_tables_record_id(&mut self, t: &TableDef, other: usize) -> Result<Value, Signal> {
-        if self.ret_used {
-            return Ok(Value::Boolean(false));
-        }
-        let Some(o) = self.engine.tables.get(other).cloned().flatten() else {
-            return unsupported("Get of a RecordId of a table that was not compiled");
-        };
-        let other = self.caption_checked(&o)?;
-        Err(record_id_of_other_table(&other, &self.caption_checked(t)?))
-    }
-
-    pub(crate) fn caption_refused(&self, object: usize) -> Option<String> {
-        let o = &self.engine.program.objects[object];
-        // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
-        // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
-        // al-runtime-rs-staging-y5, corpus:"LT Y5 MC Caption Tests", codeunit 90986, measured on Base
-        // Application's Machine Center). AllObjWithCaption of such a table is not measured and stays refused there.
-        let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
-        if !ext_over_own && let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::CAPTION_REFUSED) {
-            return Some(v.clone());
-        }
-        // A declared caption a translation file of its app could change in the language in force (ADR-053 step 1).
-        if al_builtins::format::FormatCtx::language(self) == 1033 {
-            return None;
-        }
-        let captioned = o
-            .properties
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"));
-        if !captioned {
-            return None;
-        }
-        self.translated_read_refusal(object, || format!("the caption of {} {}", o.kind.label(), o.name))
     }
 
     /// `No.='A'` style identification of a row's primary key. A key value whose format is not
@@ -1918,6 +1816,7 @@ impl Session {
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
+        let row_id = crate::version_entry::held_row(&t, &row);
         let own_read = self.own_read_after_load(&t, rec, &row, via_get && !via_sysid && !via_find && passes);
         let temporary = rec.borrow().temporary;
         let company = rec.borrow().company.clone();
@@ -1936,6 +1835,7 @@ impl Session {
             self.relation_field_no_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
+            r.row_id = row_id;
             r.own_read = own_read;
         }
         self.note_replayed_load(rec);
@@ -2101,23 +2001,24 @@ impl Session {
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
-            let (bytes, pending, inserted) = match stored.as_ref().map(|row| row[pos].clone()) {
+            let (bytes, pending, (inserted, call_stack_text)) = match stored.as_ref().map(|row| row[pos].clone()) {
                 // A row whose Blob is still the one an Insert or a Rename stored from a Blob never loaded
                 // (`records/blob_saves.rs`) loads empty: a temporary row keeps the record's buffer (T12, T13, I1, T1,
                 // T2) or the renamed copy (`renamed_row_blob`); a database row holds an empty Blob with the mark. Each
                 // read of it is flagged. Once another variable wrote and saved the row's Blob, the row is read.
                 Some(Value::Blob(src)) if src.borrow().never_loaded_insert => {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::BlobNeverLoadedNotStored);
-                    (Vec::new(), None, false)
+                    (Vec::new(), None, (false, false))
                 }
                 Some(Value::Blob(src)) => {
                     let src = src.borrow();
-                    (src.bytes.clone(), src.render_pending.clone(), src.inserted)
+                    let marks = (src.inserted, src.call_stack_text);
+                    (src.bytes.clone(), src.render_pending.clone(), marks)
                 }
-                _ => (Vec::new(), None, false),
+                _ => (Vec::new(), None, (false, false)),
             };
             let mut b = buf.borrow_mut();
-            b.inserted = inserted;
+            (b.inserted, b.call_stack_text) = (inserted, call_stack_text);
             al_builtins::stream_live_view::load_bytes(&mut b, bytes);
             b.content_edits = b.content_edits.wrapping_add(1);
             b.written = false;
@@ -2481,6 +2382,7 @@ impl Session {
             }
         }
         self.appended_key_record_op(method, rec)?;
+        self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
@@ -2670,7 +2572,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2730,7 +2632,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2774,7 +2676,7 @@ impl Session {
                 && !s.crm
                 && s.company.is_none()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2825,7 +2727,7 @@ impl Session {
                 && s.company.is_none()
                 && s.filters.is_empty()
                 && !s.marked_only
-                && s.read_isolation == 0
+                && s.read_isolation.assigned() == 0
                 && s.security_filtering == 0
                 && s.key == 0
                 && s.adhoc.is_none()
@@ -2956,14 +2858,4 @@ fn redact_error(s: Signal, redacted: String) -> Signal {
         }
         other => other,
     }
-}
-
-/// The error of `Get` with the RecordId of the table captioned `other` on a record of the table captioned `own`
-/// (record/crud/GetRecordId.al:123-164, Y8GetRecordIdCaption.al:48-63).
-fn record_id_of_other_table(other: &str, own: &str) -> Signal {
-    Signal::Error(Box::new(AlError {
-        message: format!("A RecordID from table '{other}' cannot be used with a record from table '{own}'."),
-        code: "DB:Ok".into(),
-        ..Default::default()
-    }))
 }

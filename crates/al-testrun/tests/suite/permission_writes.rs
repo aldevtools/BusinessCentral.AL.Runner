@@ -801,7 +801,7 @@ pub(super) fn run_apps_on_target(
         translation_source: None,
         runtime: None,
         app_json_keys: Vec::new(),
-        platform_internals_visible_to: Vec::new(),
+        internals_visible_to: Vec::new(),
         symbols: vec![],
     };
     let manifests: Vec<Manifest> = apps

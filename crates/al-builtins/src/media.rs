@@ -395,7 +395,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         Some(_) => text_arg(a, 3)?,
     };
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
-    if pending.is_none() && a.len() == 3 && !crate::media_image_mime::check(c, &bytes, &mime)? {
+    if pending.is_none() && !crate::media_image_mime::check(c, &bytes, &mime, &file_name)? {
         return Ok(None);
     }
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));

@@ -844,6 +844,81 @@ codeunit 50100 "NB10777 Mime"
             Error('nothing copied');
     end;
 
+    // The 4-argument form of Media checks the bytes too (corpus-pr2577:"LT MSP Position").
+    local procedure FourFails(Mime: Text; FileName: Text)
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        Id := Row.Pic.ImportStream(InS, 'd', Mime, FileName);
+        if not IsNullGuid(Id) then
+            Error('media %1 made', Id);
+        AssertAt(InS, 1);
+    end;
+
+    local procedure FourImports(Mime: Text; FileName: Text)
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+        Id: Guid;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        Id := Row.Pic.ImportStream(InS, 'd', Mime, FileName);
+        if IsNullGuid(Id) then
+            Error('no media');
+        AssertAt(InS, 1);
+    end;
+
+    [Test]
+    procedure F_Four_ImagePng()
+    begin
+        FourFails('image/png', 'a.png');
+    end;
+
+    [Test]
+    procedure F_Four_ImageJpeg_TextName()
+    begin
+        FourFails('image/jpeg', 'a.txt');
+    end;
+
+    [Test]
+    procedure F_Four_Statement()
+    var
+        Row: Record "NB Row";
+        TempBlob: Codeunit "Temp Blob";
+        InS: InStream;
+    begin
+        NewRow(Row);
+        Stream(Ptext, TempBlob, InS);
+        asserterror Row.Pic.ImportStream(InS, 'd', 'image/png', 'a.png');
+        AssertNotAnImage();
+        AssertAt(InS, 1);
+    end;
+
+    [Test]
+    procedure F_Four_Octet()
+    begin
+        FourImports('application/octet-stream', 'a.png');
+    end;
+
+    [Test]
+    procedure F_Four_NoMime_PngName()
+    begin
+        FourFails('', 'a.png');
+    end;
+
+    [Test]
+    procedure F_Four_NoMime_TextName()
+    begin
+        FourImports('', 'a.txt');
+    end;
+
     [Test]
     procedure K_Reader_DotNetArgument()
     var
