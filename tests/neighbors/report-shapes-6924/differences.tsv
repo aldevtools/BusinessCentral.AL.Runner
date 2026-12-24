@@ -169,7 +169,6 @@ RX Cnt Selection Tests::Word_NONE_Pdf	ASSUMED ran-after-refused-step,report-colu
 RX Cnt Selection Tests::Word_NONE_RequestPdf	ASSUMED ran-after-refused-step,report-column-format-procedure,report-pdf-placeholder (corpus PR 2670; measured on a local BC 28.5 only)
 RX Cnt Selection Tests::Word_TENANT_Pdf	ASSUMED ran-after-refused-step,report-column-format-procedure,report-pdf-placeholder (corpus PR 2670; measured on a local BC 28.5 only)
 RX Cnt Selection Tests::Word_TENANT_RequestPdf	ASSUMED ran-after-refused-step,report-column-format-procedure,report-pdf-placeholder (corpus PR 2670; measured on a local BC 28.5 only)
-RX Cnt Selection Tests::Word_USER_Html	ASSUMED ran-after-refused-step,report-column-format-procedure,report-html-placeholder,report-layout-temp-selection (corpus PR 2670; measured on a local BC 28.5 only)
 RX Cnt Tests::Request_HandlerCatchesColumnError	REFUSED a request page handler
 RX Cnt Tests::Request_None_Xml_FMTDMY_Fails	ASSUMED report-column-format-procedure,report-column-source-error (corpus PR 2670; measured on a local BC 28.5 only)
 RX Cnt Tests::Request_None_Xml_SRC_Fails	ASSUMED report-column-source-error (corpus PR 2670; measured on a local BC 28.5 only)
