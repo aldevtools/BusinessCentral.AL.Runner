@@ -1,23 +1,11 @@
-# key	entry
-# Copies of the corpus cells (PartRefillCardAction.al, PartRefillCurrRec.al) under their own or neighbor names: each passes as on real BC,
-# and the flag goes with its assumption.
-LT PFU Tests::CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_FilterBeforeActionOpenEdit_FirstFindsFilteredRow
-LT PFU Tests::CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_FilterBeforeActionOpenView_FirstFindsFilteredRow
-LT PFU Tests::CardPartRefill_HeldRowFirstInViewOpenEdit_FirstFindsFilteredRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_HeldRowFirstInViewOpenEdit_FirstFindsFilteredRow
-LT PFU Tests::CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_RoundsFilterBeforeActionOpenEdit_FirstFindsRefilledRow
-LT PFU Tests::CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_RoundsFilterBeforeActionOpenView_FirstFindsRefilledRow
-LT PFU Tests::CardPartRefill_RoundsHeldRowFirstInView_FirstFindsRefilledRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_RoundsHeldRowFirstInView_FirstFindsRefilledRow
-LT PFU Tests::CardPartRefill_SelectedBeforeActionOpenEdit_FirstFindsRefilledRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_SelectedBeforeActionOpenEdit_FirstFindsRefilledRow
-LT PFU Tests::CardPartRefill_SelectedBeforeActionOpenView_SetValue	PINNED corpus:"LT PFU Tests"/CardPartRefill_SelectedBeforeActionOpenView_SetValue
-LT PFU Tests::CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_SetValueBeforeActionOpenEdit_FirstFindsFilteredRow
-LT PFU Tests::CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow	PINNED corpus:"LT PFU Tests"/CardPartRefill_SetValueBeforeActionOpenView_FirstFindsFilteredRow
-LT PFU Controls::CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst	PINNED corpus:"LT PFU Tests"/CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst
+# Cells the pinned corpus covers, and the shapes corpus PR 2673 measured that the pin does not hold yet (flagged).
 NKV Tests::ActionCard_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_ActionCard_RefillOnI1_PartFindsNoRow
 NKV Tests::Card_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_CurrRecCard_RefillOnI1_PartFindsNoRow
 NKV Tests::Card_RefillOnI1_GoToRecordI2_PartNextFalse	PINNED corpus:"PG PRC Tests"/GoToRecord_CurrRecCard_RefillOnI1_PartNextFalse
 NKV Tests::Card_RefillOnI2_Previous_NoRow	PINNED corpus:"PG PRC Tests"/Previous_CurrRecCard_RefillOnI2_PartFindsNoRow
 NKV Tests::SaveCard_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_SaveCard_RefillOnI1_PartFindsNoRow
 NKV Tests::WideCard_RefillOnI1_GoToRecordI2_NoRow	PINNED corpus:"PG PRC Tests"/GoToRecord_WideCard_RefillOnI1_PartFindsNoRow
-# A third host row: refused on both binaries (main also flagged the move).
-PSR Move Neighbors::GoToRecordAgain_SecondOfThree	REFUSED a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on
-PSR Move Neighbors::GoToRecordAgain_ThirdOfThree	REFUSED a GoToRecord onto the row a host with OnAfterGetCurrRecord stands on
+LT PFU Controls::CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst	ASSUMED part-left-view-test-filter (corpus PR 2673)
+PSR Move Neighbors::GoToRecordAgain_SecondOfThree	ASSUMED part-view-kept-at-host-move (corpus PR 2673)
+PSR Move Neighbors::GoToRecordAgain_ThirdOfThree	ASSUMED part-view-kept-at-host-move (corpus PR 2673)
+PSR Read Neighbors::OpenView_AssertEqualsFirstAfterAction	ASSUMED part-left-view-test-filter,host-open-read-part-finds-again (corpus PR 2673)
