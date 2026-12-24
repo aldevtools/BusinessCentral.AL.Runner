@@ -7,7 +7,7 @@ use crate::Value;
 /// The marked rows after an action turned MarkedOnly on, and the row the server read last.
 #[derive(Debug, Clone, Default)]
 pub struct MarkedAction {
-    /// The primary key of the row the server read last on a list (`Session::populate_current`). It is no row the page keeps
+    /// The primary key of the row the server read last on a list (`Session::page_trigger`). It is no row the page keeps
     /// elsewhere: xRec is also set by moves that read nothing.
     pub read_last: Option<Vec<Value>>,
     /// The marked rows the client holds then are not built: every call but Close is refused (`marked_only_unshown_call`).
