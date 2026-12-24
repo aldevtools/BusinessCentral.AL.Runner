@@ -290,7 +290,7 @@ fn an_instance_nothing_shares_keeps_main_with_no_mark() {
 }
 
 // The shapes the probe does not measure refuse when another holder shares the instance: Clear of a by-value parameter
-// nothing used yet, Clear or ClearAll of an array whose unused element is shared, ClearAll of a shared instance of a codeunit
+// nothing used yet, ClearAll of an array whose unused element is shared, ClearAll of a shared instance of a codeunit
 // with two globals, ClearAll while a routine of X runs. A used by-value parameter
 // keeps main's fresh instance.
 #[test]
@@ -300,11 +300,6 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
             "ClearValueParam",
             "Clear of a codeunit variable that nothing used yet and another variable shares",
         ),
-        (
-            "ClearElementShared",
-            "Clear of a codeunit variable that nothing used yet and another variable shares",
-        ),
-        ("ClearArrayShared", "Clear of an array whose unused codeunit element"),
         (
             "ClearAllArrayShared",
             "ClearAll of a global array whose codeunit element",
@@ -322,6 +317,11 @@ fn a_shared_instance_in_a_shape_the_probe_does_not_measure_refuses() {
         assert!(got.starts_with("refused: ") && got.contains(why), "{cell}: {got}");
     }
     assert_eq!(shape("ClearValueParamUsed", false), ("0".to_string(), false));
+    // Clear of an unused array element, or of a whole array, that an interface variable shares raises nothing: BC 28.5,
+    // probe cells `Ifc_Unused_Elem` (local array) and `Ifc_Unused_Whole_G` (global array of a codeunit), both `n/n/`.
+    for cell in ["ClearElementShared", "ClearArrayShared"] {
+        assert_eq!(shape(cell, false).0, "done", "{cell}");
+    }
     // The Integer store under a SingleInstance owner runs since corpus PR 1564 (ClearSharedCodeunitOwnerKinds.al
     // SICLX_ClearAll_UnusedAlias :1472, shared through a second variable; the sharer's kind is not read).
     assert_eq!(shape("ClearAllSiOwnerShared", false), ("done".to_string(), true));
