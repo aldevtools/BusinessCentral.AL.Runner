@@ -155,6 +155,38 @@ pub fn print_notes(label: &str, notes: &[String], quiet: bool) {
     }
 }
 
+/// Says once per run that its test sessions logged in later than the run's clock, because the install code ran longer than
+/// its lead (`al_vm::Engine::tests_start_late_ms`, ADR-045 amendment 2026-12-24).
+pub(crate) fn say_late_start(engine: &Engine, quiet: bool) {
+    let late = engine.tests_start_late_ms.load(std::sync::atomic::Ordering::Relaxed);
+    if let Some(line) = late_start_line(late).filter(|_| !quiet) {
+        eprintln!("{line}");
+    }
+}
+
+/// The line of [`say_late_start`] for a start `late` milliseconds after the run's clock; none when it is not late.
+fn late_start_line(late: i64) -> Option<String> {
+    (late > 0).then(|| {
+        format!(
+            "baseline: the install code ran longer than {} minutes on the session clock; the test sessions start {} minutes later",
+            al_vm::INSTALL_LEAD_MS / 60_000,
+            late / 60_000
+        )
+    })
+}
+
+#[cfg(test)]
+mod late_start_tests {
+    #[test]
+    fn the_run_says_how_much_later_its_test_sessions_start() {
+        assert_eq!(super::late_start_line(0), None);
+        assert_eq!(
+            super::late_start_line(2 * al_vm::INSTALL_LEAD_MS).unwrap(),
+            "baseline: the install code ran longer than 60 minutes on the session clock; the test sessions start 120 minutes later"
+        );
+    }
+}
+
 /// The assumption ids named by the notes of a baseline run (they survive the baseline cache as text).
 pub fn assumption_ids(notes: &[String]) -> Vec<String> {
     notes

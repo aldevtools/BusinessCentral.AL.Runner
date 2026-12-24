@@ -48,6 +48,7 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use hostvalues::INSTALL_LEAD_MS;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
@@ -295,6 +296,9 @@ pub struct Engine {
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
     /// A session read the resource files of an app (`NavApp.GetResourceAsText` and the like).
     pub resources_read: std::sync::atomic::AtomicBool,
+    /// The most milliseconds a session of the run logged in later than it was made, because the install code it started from
+    /// ran longer than its lead (`Session::log_in_after_install`); the run says so. Set back to 0 for a kept engine's next run.
+    pub tests_start_late_ms: std::sync::atomic::AtomicI64,
     /// A session made a `DotNet` call that may answer from more than its arguments (`dotnet::pure`): files,
     /// environment variables, the machine's clock, the assemblies of `--dotnet-assembly-dir`. That is outside the
     /// program, so an install baseline whose code made one is not kept on disk (al-testrun `baseline_cache`).
@@ -386,10 +390,13 @@ pub struct InstallFacts {
     /// The tables of the apps under test (ADR-046 decision 5): under the opt-in, the only per-company tables answered in
     /// a declared company other than the session company.
     pub under_test_tables: std::collections::HashSet<usize>,
-    /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
+    /// Table object -> why the row versions of its install rows are not known: tables an app with two or more install
+    /// routines in one part writes (A2 item d). A read of `SystemRowVersion` of a row install code wrote is refused.
     pub row_order: std::collections::HashMap<usize, String>,
+    /// Table object -> why `SystemCreatedAt` and `SystemModifiedAt` of its install rows are not known: tables written by
+    /// an install routine whose order against another one of its app and part is not pinned. A read of one of them of a
+    /// row install code wrote is refused.
+    pub stamp_order: std::collections::HashMap<usize, String>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
     /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
@@ -648,6 +655,7 @@ impl Engine {
             skipped_apps: Vec::new(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -702,6 +710,7 @@ impl Engine {
             skipped_apps: Vec::new(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -772,6 +781,7 @@ impl Engine {
             skipped_apps,
             resource_overrides,
             resources_read,
+            tests_start_late_ms,
             dotnet_called,
             test_data,
             license,
@@ -824,6 +834,7 @@ impl Engine {
             Err(e) => e.into_inner().clear(),
         }
         *resources_read.get_mut() = false;
+        *tests_start_late_ms.get_mut() = 0;
         *dotnet_called.get_mut() = false;
         *test_data = None;
         *license = None;
@@ -1554,6 +1565,10 @@ impl Session {
         let companies = ident.companies.clone();
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
+        event_stats.login.set(hostvalues::LoginTime {
+            start: host.clock.now_utc_millis(),
+            ..Default::default()
+        });
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = restored_sequences(&engine, &company);
@@ -1989,6 +2004,9 @@ impl Session {
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
+        if on != self.install_scope {
+            self.move_install_clock(on);
+        }
         self.install_scope = on;
         self.store.record_restored_changes(on);
     }

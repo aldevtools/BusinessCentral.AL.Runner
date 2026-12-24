@@ -315,6 +315,18 @@ impl RunOptions {
             .and_then(|m| m.get(&id).copied())
             .map_or(run, |at| crate::host::RunClock::At(crate::host::run_clock_start(at)))
     }
+
+    /// The clock of the install baseline in a run whose clock is `run`: the earliest instant a codeunit of `clock_starts` or
+    /// the run starts at, so the install code ends before the login of every codeunit (ADR-045 amendment 2026-12-24). A
+    /// selection of codeunits does not change it: `clock_starts` names every codeunit.
+    pub(crate) fn install_clock(&self, run: crate::host::RunClock) -> crate::host::RunClock {
+        match (run, &self.clock_starts) {
+            (crate::host::RunClock::At(at), Some(starts)) => {
+                crate::host::RunClock::At(starts.values().copied().fold(at, i64::min))
+            }
+            _ => run,
+        }
+    }
 }
 
 /// One entry of a run (`RunOptions::entries`).

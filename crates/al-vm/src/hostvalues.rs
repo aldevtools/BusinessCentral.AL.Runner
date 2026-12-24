@@ -18,6 +18,34 @@ use al_builtins::value::Value;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
+/// How far before the tests the install code of a run logs in (ADR-045 amendment 2026-12-24): on Business Central an app is
+/// installed before the session that runs its tests logs in (assumption `install-logs-in-before-tests`).
+/// Measured on the session clock (2026-12-24, BC 29): the install phase of the corpus app takes 21.3 s, of Microsoft's
+/// Tests-SCM and Tests-ERM 2.3 s, and of the Legacy lane, which builds the demo company, 289.0 s. 1 hour leaves room above
+/// the longest of them, and keeps the login on the day of the session for a run that starts at 12:34:56 or at the earliest
+/// start of the corpus runs on Business Central (08:03).
+pub const INSTALL_LEAD_MS: i64 = 60 * 60_000;
+
+/// When a session logged in, its one owner ([`Session::set_login_offset`]): the Session, Active Session and Server Instance
+/// rows show it (`platform/identity.rs`).
+#[derive(Default, Clone, Copy)]
+pub(crate) struct LoginTime {
+    /// The host's clock when the session was made, in milliseconds since the Unix epoch.
+    pub start: i64,
+    /// How much later than `start` it logged in: less than 0 while install code runs in it, more than 0 when the install
+    /// code it starts from ended after `start`.
+    pub offset: i64,
+    /// The end of the install code whose data the session holds (`Baseline::install_end`); `None`: none ran.
+    pub install_end: Option<i64>,
+}
+
+impl LoginTime {
+    /// The login, in milliseconds since the Unix epoch.
+    pub(crate) fn millis(self) -> i64 {
+        self.start + self.offset
+    }
+}
+
 /// Day number (1 = 0001-01-01) of 1970-01-01.
 fn unix_epoch_day() -> i64 {
     i64::from(day_from_civil(1970, 1, 1))
@@ -44,6 +72,40 @@ impl Session {
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
         self.host.clock.now_utc_millis() + self.waited_ms
+    }
+
+    /// Install code begins (`on`) or ends in this session (`Session::set_install_scope`, its one caller; ADR-045 amendment
+    /// 2026-12-24). It logs in [`INSTALL_LEAD_MS`] before the session was made, but not before a stamp the data holds. At its
+    /// end the session becomes the one that runs the tests ([`Session::log_in_after_install`]), its clock at its login.
+    pub(crate) fn move_install_clock(&mut self, on: bool) {
+        let login = self.events.event_stats.login.get();
+        if on {
+            let at = (login.start - INSTALL_LEAD_MS).max(self.last_stamp + 1);
+            self.set_login_offset(at - login.start);
+        } else {
+            let end = self.now_millis().max(self.last_stamp);
+            self.last_stamp = end;
+            self.waited_ms = login.offset;
+            self.log_in_after_install(Some(end));
+        }
+    }
+
+    /// The session logs in after `install_end`, the end of the install code whose data it starts from: where it was made, or
+    /// as many whole [`INSTALL_LEAD_MS`] later as that takes (install code that ran longer than the lead).
+    pub(crate) fn log_in_after_install(&mut self, install_end: Option<i64>) {
+        let stats = self.events.event_stats.clone();
+        let login = stats.login.get();
+        stats.login.set(crate::hostvalues::LoginTime { install_end, ..login });
+        let steps = install_end.map_or(0, |end| ((end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0));
+        self.set_login_offset(steps * INSTALL_LEAD_MS);
+        (self.engine.tests_start_late_ms).fetch_max(steps * INSTALL_LEAD_MS, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Moves the login to `offset` after the session was made, and the clock with it.
+    fn set_login_offset(&mut self, offset: i64) {
+        let login = self.events.event_stats.login.get();
+        self.events.event_stats.login.set(LoginTime { offset, ..login });
+        self.waited_ms += offset - login.offset;
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.

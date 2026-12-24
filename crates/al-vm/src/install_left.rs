@@ -32,9 +32,7 @@ pub struct InstallLeft {
     /// object that raised it (`Session::error_raised_in`, which a failed save of a page close reads): AL code reads both.
     last_error: al_builtins::native::AlError,
     error_raised_in: Option<usize>,
-    /// How far the install code moved the session's clock (`Sleep`, clock readings, stamps: `waited_ms`), and how many
-    /// stamp draws it made (`clock_draws`).
-    clock_ms: i64,
+    /// How many stamp draws the install code made (`clock_draws`).
     clock_draws: u64,
     /// The isolated storage keys it set (`Session::isolated_written_in_codeunit`, isolated_storage_reads.rs).
     isolated_written: std::collections::HashSet<(String, String)>,
@@ -357,7 +355,6 @@ impl Session {
             },
             last_error: self.last_error.clone(),
             error_raised_in: self.error_raised_in,
-            clock_ms: self.waited_ms,
             clock_draws: self.clock_draws,
             isolated_written: self.isolated_written_in_codeunit.clone(),
             last_commit_wrote: self.tx.last_commit_wrote,
@@ -406,11 +403,10 @@ impl Session {
         rows
     }
 
-    /// Starts this new session from what install code left in a session of its own: the clock first (the restore keeps
-    /// no row stamp ahead of it), the data, then [`InstallLeft`]. Like the session in which the install code ran, it has
+    /// Starts this new session from what install code left in a session of its own: the data, with the end of the
+    /// install code (`Baseline::install_end`), then [`InstallLeft`]. Like the session in which the install code ran, it has
     /// no baseline origin (`Session::baseline_origin`).
     pub fn restore_install_left(&mut self, data: &crate::Baseline, left: &InstallLeft) {
-        self.waited_ms += left.clock_ms;
         self.restore_baseline(data);
         self.baseline_origin = None;
         self.restore_carried(left.carried);

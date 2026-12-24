@@ -56,6 +56,8 @@ struct EventsPart {
     calls: HashMap<(usize, usize), i64>,
     active: HashMap<usize, i64>,
     language: i32,
+    /// Its `start` is the target session's own.
+    login: crate::hostvalues::LoginTime,
 }
 
 /// The session's media, the four maps copied out of their shared cells, and what a rollback brings back.
@@ -176,6 +178,7 @@ impl EventsPart {
             calls: e.event_stats.calls.borrow().clone(),
             active: e.event_stats.active.borrow().clone(),
             language: e.event_stats.language.get(),
+            login: e.event_stats.login.get(),
         }
     }
 
@@ -189,6 +192,10 @@ impl EventsPart {
         e.event_stats.calls.borrow_mut().clone_from(&self.calls);
         e.event_stats.active.borrow_mut().clone_from(&self.active);
         e.event_stats.language.set(self.language);
+        let start = e.event_stats.login.get().start;
+        e.event_stats
+            .login
+            .set(crate::hostvalues::LoginTime { start, ..self.login });
     }
 }
 

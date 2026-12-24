@@ -57,13 +57,13 @@ fn session_unique_id(session_id: i32) -> [u8; 16] {
     g
 }
 
-pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn session_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     r[pos(t, 1)] = Value::Integer(i.session_id);
     r[pos(t, 2)] = Value::Text(i.user_id.clone().into());
     r[pos(t, 3)] = Value::Boolean(true);
-    r[pos(t, 5)] = Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1);
-    r[pos(t, 6)] = Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false);
+    r[pos(t, 5)] = Value::Time(login_millis.rem_euclid(MS_PER_DAY) + 1);
+    r[pos(t, 6)] = Value::Date((login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false);
     r[pos(t, 16)] = Value::Text(DATABASE_NAME.into());
     r[pos(t, 17)] = Value::Text(client_type_ordinal(i.client_type).1.into());
     // "Login Type": the web client session of the tests logs in by user name and password (session/
@@ -76,7 +76,7 @@ pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     r
 }
 
-pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn active_session_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     r[pos(t, 1)] = Value::Guid(i.user_sid);
     r[pos(t, 2)] = Value::Integer(i.instance_id);
@@ -86,7 +86,7 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
     r[pos(t, 5)] = Value::Text(i.host_name.clone().into());
     r[pos(t, 6)] = Value::Text(i.user_id.clone().into());
     r[pos(t, 7)] = option(t, 7, client_type_ordinal(i.client_type).0);
-    r[pos(t, 9)] = crate::hostvalues::datetime_of_unix_millis(i.login_millis);
+    r[pos(t, 9)] = crate::hostvalues::datetime_of_unix_millis(login_millis);
     r[pos(t, 10)] = Value::Text(DATABASE_NAME.into());
     r[pos(t, 11)] = Value::Guid(session_unique_id(i.session_id));
     r
@@ -98,13 +98,13 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
 /// Active Session row, server port 7085, management port 7086, Status 0 (Started), "Last Tenant Config Version" 0 and
 /// a "Last Active" that is set and not after the current time. Its value is the session's start here: only that rule is
 /// pinned, so a test that compares it with another time can differ from BC (docs/probes-needed.md).
-pub(super) fn server_instance_row(t: &TableDef, i: &Ident) -> Row {
+pub(super) fn server_instance_row(t: &TableDef, i: &Ident, login_millis: i64) -> Row {
     let mut r = blank(t);
     r[pos(t, 1)] = Value::Integer(i.instance_id);
     r[pos(t, 2)] = Value::Text("MicrosoftDynamicsNavServer".into());
     // The texts of `active_session_row` columns 5 and 4.
     r[pos(t, 3)] = Value::Text(i.host_name.clone().into());
-    r[pos(t, 4)] = crate::hostvalues::datetime_of_unix_millis(i.login_millis);
+    r[pos(t, 4)] = crate::hostvalues::datetime_of_unix_millis(login_millis);
     r[pos(t, 5)] = Value::Text(SERVER_INSTANCE_NAME.into());
     r[pos(t, 6)] = Value::Integer(7085);
     r[pos(t, 7)] = Value::Integer(7086);

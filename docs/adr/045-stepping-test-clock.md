@@ -217,3 +217,54 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    replay off and on. BC 27, 28 and 29: 0 differ against the reports of main's CI run (main app). Check mode on BC 29
    (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 5,605 replays compared with their run, 0 differ. On `--area record` (590 sessions):
    750.5 G off, 398.4 G on (-47 %). Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.
+
+## Amendment: install code logs in before the test session (2026-12-24, issue 11009)
+
+### Status: Accepted (2026-12-24)
+
+### What changed
+
+1. Install code logs in 1 hour (`INSTALL_LEAD_MS`) before the session that runs the tests. It does not log in before a
+   stamp that the data already holds.
+2. After the install code, the test session logs in where it was made: at the run clock's start.
+3. Install code that runs longer than the lead moves the login and the clock of the tests later, by whole steps of 1 hour.
+   The run prints one line that says so. A baseline records when its install code ended (`Baseline::install_end`), so a
+   restored session and a codeunit that starts from what another codeunit left shift the same way.
+4. The run clock of the baseline is the earliest of the run clock and all per-codeunit clock starts, so install rows are
+   older than every test session.
+5. `SystemCreatedAt` and `SystemModifiedAt` of a row that install code wrote are refused only where the run order of the
+   install routines is not pinned (unknown, or resting on an assumption). `SystemRowVersion` keeps the earlier rule:
+   refused for every app with two or more install routines in one part.
+6. This replaces one sentence of the amendment of 2026-12-11: a baseline that install code left keeps the clamp on its
+   last stamp, but it now moves the start of the next session when the install code ran longer than the lead.
+
+### Why
+
+On Business Central an app is installed before the session that runs its tests logs in (assumption `install-logs-in-before-tests`, corpus PR 2395). Before this change, install rows could be as new as the test session or newer. Tests that compare the stamps of
+install rows with their own session were refused or failed.
+
+### Measured install times
+
+Time on the session clock, BC 29.0.54011.56262, 2026-12-24:
+
+| Run | Install phase |
+|---|---|
+| Corpus app | 21.3 s |
+| Microsoft Tests-SCM | 2.3 s |
+| Microsoft Tests-ERM | 2.3 s |
+| Legacy lane, which builds the demo company | 289.0 s |
+
+If a later run measures an install phase above 30 minutes, look at the 1 hour lead again.
+
+1 hour leaves room above the longest run. It also stays on the day of the session for a start at 12:34:56 and for the
+earliest start of the corpus runs on Business Central (08:03).
+
+### Price
+
+A run whose install code takes longer than 1 hour on the session clock (in practice: long `Sleep` calls) does not start
+its tests at 12:34:56.789.
+
+### Rejected
+
+Running the install code again with a longer lead: it doubles the install time, and a session that runs the install code
+itself cannot do it.

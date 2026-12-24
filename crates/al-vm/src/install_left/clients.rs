@@ -230,6 +230,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.
         no_client_test_session: _,
+        // Set by the session itself at the end of install code, and by the restore from `Baseline::install_end`.
+        login: _,
         // `Session::set_own_login`: set by al-testrun on a test codeunit's session after it is made, never on install code's.
         own_login: _,
         // `Session::mark_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.

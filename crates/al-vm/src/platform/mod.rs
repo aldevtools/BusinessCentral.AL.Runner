@@ -100,6 +100,8 @@ pub(crate) struct EventStats {
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).
     pub no_client_test_session: std::cell::Cell<bool>,
+    /// When the session logged in (hostvalues.rs, `LoginTime`).
+    pub login: std::cell::Cell<crate::hostvalues::LoginTime>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
     /// The marks a read of the session's identity adds (`Session::mark_identity_reads`, its one writer; held_login.rs).
@@ -138,8 +140,6 @@ pub(crate) struct Ident {
     pub instance_id: i32,
     pub host_name: String,
     pub client_type: al_host::ClientType,
-    /// When the session started: milliseconds since the Unix epoch.
-    pub login_millis: i64,
     /// The host's time zones, in `No.` order.
     pub time_zones: Vec<al_host::TimeZoneInfo>,
     /// The Windows name of the session's time zone.
@@ -165,7 +165,6 @@ impl Ident {
             instance_id: id.service_instance_id(),
             host_name: id.host_name(),
             client_type: id.current_client_type(),
-            login_millis: host.clock.now_utc_millis(),
             time_zones: id.time_zones(),
             companies: Vec::new(),
             environment: id.environment(),
@@ -767,8 +766,18 @@ impl Providers {
         // Published Application follows that setting too, but the setting does not change while a session lives (it is
         // set on the engine before its sessions start, `Engine::dependencies_published_global`), so the session keeps its
         // listing as for every other table.
-        if kind == Virtual::NavAppInstalledApp
-            && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
+        // So are the tables that show the login while it is not where the session was made: install code logs in earlier than
+        // the tests that may follow it in one session.
+        let login_moved = matches!(
+            kind,
+            Virtual::Session | Virtual::ActiveSession | Virtual::ServerInstance
+        ) && self.events.login.get().offset != 0;
+        if login_moved {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::InstallLogsInBeforeTests);
+        }
+        if login_moved
+            || kind == Virtual::NavAppInstalledApp
+                && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
         {
             return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
         }
@@ -892,9 +901,21 @@ impl Providers {
             Virtual::InstalledApplication => apps::installed_application_rows(self, t),
             Virtual::PublishedApplication => apps::published_application_rows(self, t),
             Virtual::TimeZone => host_tables::time_zone_rows(t, &self.ident),
-            Virtual::Session => vec![mat::Entry::ok(identity::session_row(t, &self.ident))],
-            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(t, &self.ident))],
-            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(t, &self.ident))],
+            Virtual::Session => vec![mat::Entry::ok(identity::session_row(
+                t,
+                &self.ident,
+                self.events.login.get().millis(),
+            ))],
+            Virtual::ActiveSession => vec![mat::Entry::ok(identity::active_session_row(
+                t,
+                &self.ident,
+                self.events.login.get().millis(),
+            ))],
+            Virtual::ServerInstance => vec![mat::Entry::ok(identity::server_instance_row(
+                t,
+                &self.ident,
+                self.events.login.get().millis(),
+            ))],
             Virtual::AllObj => objects::all_obj_rows(self, t),
             Virtual::AllObjWithCaption => objects::all_obj_with_caption_rows(self, t),
             Virtual::CodeunitMetadata => objects::codeunit_metadata_rows(self, t),

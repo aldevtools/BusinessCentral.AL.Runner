@@ -352,6 +352,22 @@ pub fn facts_of(
                                 map.unknown.entry(t as usize).or_insert(why);
                             }
                         };
+                        // The stamps of the rows follow the run order, so they are pinned only where the order is
+                        // (an install row's stamps are the clock of its insert, corpus:"Probe System Field Stamps").
+                        let stamps = match known {
+                            Order::Pinned => None,
+                            Order::Unknown => Some(order(i, j)),
+                            Order::Assumed(_) => Some(format!(
+                                "the order of {} and {} of {name} rests on an assumption, so the order of the stamps of their rows is not pinned (ADR-046 amendment 3)",
+                                label(lowered, routines[i].0, routines[i].1),
+                                label(lowered, routines[j].0, routines[j].1),
+                            )),
+                        };
+                        if let Some(why) = stamps {
+                            for &t in &c.written {
+                                add(&mut out.stamp_order, t, why.clone());
+                            }
+                        }
                         // A2 a: two routines write one table.
                         for t in c.written.intersection(&d.written) {
                             hit(
@@ -587,8 +603,10 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     for (what, map) in [
         ("unknown", &f.unknown),
         ("row order", &f.row_order),
+        ("stamp order", &f.stamp_order),
         ("dependency apps, not applied: unknown", &d.unknown),
         ("dependency apps, not applied: row order", &d.row_order),
+        ("dependency apps, not applied: stamp order", &d.stamp_order),
     ] {
         let mut rows: Vec<(String, &String)> = map.iter().map(|(t, w)| (name(*t), w)).collect();
         rows.sort();

@@ -19,6 +19,7 @@ pub struct SharedBaseline {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
+    install_end: Option<i64>,
     workspace_installs: Option<Vec<super::SkippedInstall>>,
     company_built: bool,
     held_logins: crate::HeldLogins,
@@ -75,6 +76,7 @@ impl Baseline {
             isolated_storage: copy.isolated_storage,
             sequences: copy.sequences,
             last_stamp: copy.last_stamp,
+            install_end: copy.install_end,
             workspace_installs: copy.workspace_installs,
             company_built: copy.company_built,
             // Not part of the bytes (`Baseline::held_logins`).
@@ -106,6 +108,7 @@ impl SharedBaseline {
             isolated_storage: self.isolated_storage.clone(),
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
+            install_end: self.install_end,
             workspace_installs: self.workspace_installs.clone(),
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
