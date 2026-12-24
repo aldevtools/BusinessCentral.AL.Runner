@@ -539,6 +539,311 @@ codeunit 50140 "OVN R5 Empty Import Tests"
         Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
     end;
 
+    [Test]
+    procedure MediaUsedLastError2()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorDocx()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorPng()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', 'image/png');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorText()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', 'text/plain');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorBlank()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', '');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastError2Filled()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Seeded: Codeunit "Temp Blob";
+        SeededStr: InStream;
+        Id: Guid;
+    begin
+        Src(Seeded, SeededStr);
+        Item.Pic.ImportStream(SeededStr, 'seed');
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorDocxFilled()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Seeded: Codeunit "Temp Blob";
+        SeededStr: InStream;
+        Id: Guid;
+    begin
+        Src(Seeded, SeededStr);
+        Item.Pic.ImportStream(SeededStr, 'seed');
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorOverEarlier()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        asserterror Error('earlier');
+        Id := Item.Pic.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastError2()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorDocx()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorPng()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a', 'image/png');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorText()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a', 'text/plain');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorBlank()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a', '');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastError2Filled()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Seeded: Codeunit "Temp Blob";
+        SeededStr: InStream;
+        Id: Guid;
+    begin
+        Src(Seeded, SeededStr);
+        Item.Pics.ImportStream(SeededStr, 'seed');
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorDocxFilled()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Seeded: Codeunit "Temp Blob";
+        SeededStr: InStream;
+        Id: Guid;
+    begin
+        Src(Seeded, SeededStr);
+        Item.Pics.ImportStream(SeededStr, 'seed');
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pics.ImportStream(IStr, 'a', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MSetUsedLastErrorOverEarlier()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        asserterror Error('earlier');
+        Id := Item.Pics.ImportStream(IStr, 'a');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
+    [Test]
+    procedure MediaUsedLastErrorFourArgs()
+    var
+        Item: Record "OVN R4 Item";
+        TB: Codeunit "Temp Blob";
+        IStr: InStream;
+        Id: Guid;
+    begin
+        TB.CreateInStream(IStr);
+        ClearLastError();
+        Id := Item.Pic.ImportStream(IStr, 'a', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'a.docx');
+        Check(Format(IsNullGuid(Id)), Format(true));
+        Check(GetLastErrorText(), 'Media object cannot be imported because the InStream object is empty.');
+        Check(GetLastErrorCode(), 'EmptyMediaStream');
+        Check(GetLastErrorText(true), 'Media object cannot be imported because the InStream object is empty.');
+    end;
+
     [TryFunction]
     local procedure TryMedia(var Item: Record "OVN R4 Item"; var IStr: InStream)
     begin

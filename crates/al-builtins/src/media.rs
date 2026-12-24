@@ -467,25 +467,31 @@ fn source_is(a: &[Value], of: fn(&crate::stream::InState) -> bool) -> Result<boo
 const EMPTY_IMPORT: &str = "Media object cannot be imported because the InStream object is empty.";
 
 /// The answer of an `ImportStream` from a stream that holds no bytes, for a Media and a MediaSet field, empty or filled, with any
-/// argument count: a call whose result is used answers the null Guid, a statement raises, and the field stays as it is
-/// (assumption `media-import-empty-stream`). `None` for a stream with bytes, also one read to its end (BC imports that one).
+/// argument count and MIME type: a statement raises the empty stream error; a call whose result is used answers the null Guid and
+/// leaves that error as the last one. The field stays as it is (assumption `media-import-empty-stream`). `None` for a stream with
+/// bytes, also one read to its end (BC imports that one).
 fn empty_import(c: &mut dyn Ctx, a: &[Value], into_empty_media: bool) -> Result<Option<Value>, Signal> {
+    use crate::assumptions::{Assumption, HitBits, assume};
     if !source_is(a, |s| s.is_empty())? {
         return Ok(None);
     }
-    // corpus:"LT StT Media"/MediaImportEmptyStream pins the call into an empty Media with its result used: no error, no value.
-    if !(into_empty_media && c.ret_used()) {
-        crate::assumptions::assume(crate::assumptions::Assumption::MediaImportEmptyStream);
-    }
-    if c.ret_used() {
-        return Ok(Some(Value::Guid([0; 16])));
-    }
-    Err(Signal::Error(Box::new(crate::native::AlError {
+    let mut error = crate::native::AlError {
         message: EMPTY_IMPORT.into(),
         code: "EmptyMediaStream".into(),
         origin: crate::native::ErrorOrigin::SameText,
         ..Default::default()
-    })))
+    };
+    // corpus:"LT StT Media"/MediaImportEmptyStream pins the call into an empty Media with its result used: no error, no value.
+    if !(into_empty_media && c.ret_used()) {
+        assume(Assumption::MediaImportEmptyStream);
+    }
+    if c.ret_used() {
+        // The pinned call does not read the last error: the assumption counts for a reader of it.
+        error.read_hits = HitBits::EMPTY.with(Assumption::MediaImportEmptyStream);
+        c.set_last_error(error);
+        return Ok(Some(Value::Guid([0; 16])));
+    }
+    Err(Signal::Error(Box::new(error)))
 }
 
 /// `Media.ImportStream` gives the field a new media. `MediaSet.ImportStream` fills an empty set only;

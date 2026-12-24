@@ -1152,13 +1152,7 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::DbgHit { p: *p });
                 }
             }
-            S::Assign(p, e) => {
-                self.assign(p, e)?;
-                // `assign` notes the write to a Decimal parameter itself.
-                if !matches!(p, ir::Place::Local(i) if self.var_decimal_param(*i)) {
-                    self.note_param_write(p)?;
-                }
-            }
+            S::Assign(p, e) => self.assign(p, e)?,
             S::Expr(e) => {
                 let d = self.alloc()?;
                 self.expr_into(e, d)?;
@@ -1418,7 +1412,17 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// `p := e`. The one place that notes a parameter write of an assignment: `store_assigned` does it for a Decimal parameter
+    /// (checked before the store), `note_param_write` for every other.
     fn assign(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
+        self.store_assigned(p, e)?;
+        if !matches!(p, ir::Place::Local(i) if self.var_decimal_param(*i)) {
+            self.note_param_write(p)?;
+        }
+        Ok(())
+    }
+
+    fn store_assigned(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
         self.mark_measured(e);
         // `S += x` and `S := S + x` on a text variable append in place: the append routine does it.
         if let (ir::Place::Local(_) | ir::Place::Global(_), ir::Expr::Convert(RtType::Text(_), inner)) = (p, e) {
