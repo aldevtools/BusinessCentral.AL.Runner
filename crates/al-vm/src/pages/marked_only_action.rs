@@ -212,6 +212,22 @@ impl Session {
         self.read_shown_row(st)
     }
 
+    /// Cancel of a lookup on marked rows reads the row shown once more (`agr3 agr3 qc:LookupCancel`), as an action does.
+    pub(super) fn marked_view_cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
+        if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row {
+            self.populate_current(st)?;
+        }
+        Ok(())
+    }
+
+    /// SetValue on a marked view without rows: the control's OnValidate ran on the blank Rec, then the call raises.
+    pub(super) fn set_value_on_no_marked_row(&mut self, st: &St) -> Result<(), Signal> {
+        if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::None {
+            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        }
+        Ok(())
+    }
+
     /// Reads the row the client shows when the server read another row last.
     fn read_shown_row(&mut self, st: &St) -> Result<(), Signal> {
         let key = self.row_key(&self.page_rec(st))?;

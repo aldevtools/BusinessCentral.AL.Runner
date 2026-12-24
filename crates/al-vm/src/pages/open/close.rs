@@ -563,6 +563,10 @@ impl Session {
         if !modal || !lookup || self.is_request_page(st) || !self.has_source(st) {
             return Ok(false);
         }
+        // The client still shows the marked row an OnValidate unmarked, so OK is there (`marked_only_action.rs`).
+        if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row {
+            return Ok(false);
+        }
         let page_type = {
             let engine = self.engine();
             engine.object_facts[st.borrow().object as usize]

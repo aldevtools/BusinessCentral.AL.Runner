@@ -1808,6 +1808,7 @@ impl Session {
             PageMethod::SetValue => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.set_value_reading_held_row(st, idx, args)?;
+                self.set_value_on_no_marked_row(st)?;
                 self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
                 self.resync_parts_after_set_value(st, idx, before.as_deref())?;
                 self.refresh_host_after_part_edit(st)?;
@@ -2332,6 +2333,7 @@ impl Session {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
         self.static_lookup_list_cancel_reads(st)?;
+        self.marked_view_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 
