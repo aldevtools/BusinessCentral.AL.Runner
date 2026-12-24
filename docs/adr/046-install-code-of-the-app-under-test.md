@@ -1417,6 +1417,6 @@ Subscription row) when `install_left` accepts the run; a subscriber that writes 
 entries (ADR-028 decision 11) the install code runs again only for an entry whose texts of the resource files it read
 (al-vm `resource_reads.rs`) differ. The decision 7 argument above holds for both paths.
 
-Note 2026-12-24 (issue 11009, ADR-045 amendment of 2026-12-24, Proposed): a record's own field read of `SystemCreatedAt` of
+Note 2026-12-24 (issue 11009, ADR-045 amendment of 2026-12-24): a record's own field read of `SystemCreatedAt` of
 the rows of A2 item d answers a time before the login, through assumption `install-row-created-at`. It stays refused where two
 routines of one codeunit are among them, and in a table `NavApp.LoadPackageData` added rows to. The other two fields stay refused.

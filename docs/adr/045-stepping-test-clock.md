@@ -220,7 +220,7 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
 
 ## Amendment: a test reads SystemCreatedAt of an install row as older than its login (2026-12-24, issue 11009)
 
-### Status: Proposed (2026-12-24)
+### Status: Accepted (2026-12-24)
 
 On BC install code ran before the test session logged in, so a row it added is older than the Login Datetime. Here install code
 and the login start on the run clock. One reader changes: a record's own field read of `SystemCreatedAt`, of a stored row that
