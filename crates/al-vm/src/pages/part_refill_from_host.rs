@@ -236,6 +236,13 @@ pub enum RefillFrom {
     /// as it stood where its major reads nothing of it. The move's own reads of its parts leave the part alone (`parts.rs`
     /// `sync_parts_with`), and its end makes it `OpenHostMoves` again (`end_host_move_refills`).
     HostMoveRunning,
+    /// The open of a part on the row its OnOpenPage left Rec on, and its second read there (`open/part_rec_row.rs`
+    /// `open_part_on_moved_rec`, `part_refill_at_open.rs` `reread_moved_rec_part`).
+    MovedRec,
+    /// `MovedRec`, served by the host's read of the move running now (`part_refill_at_open.rs`
+    /// `moved_rec_part_after_host_read`): read again, or left as it stood. As `HostMoveRunning`, the move's own reads
+    /// of its parts leave it alone and its end makes it `MovedRec` again.
+    MovedRecHostMove,
 }
 
 /// What a host's OnAfterGetRecord did to the rows of a part's temporary table (`part_rows_since`).
@@ -249,10 +256,20 @@ enum PartRows {
     Written,
 }
 
+impl RefillFrom {
+    /// The refill is the open or a read of a part on the row its OnOpenPage left Rec on, not one the host asked.
+    fn moved_rec(self) -> bool {
+        matches!(self, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)
+    }
+}
+
 impl HostRefill {
     /// The host's read of the move running now served the part (`RefillFrom::HostMoveRunning`).
     pub(super) fn refilled_in_running_move(self) -> bool {
-        matches!(self, HostRefill::Done(RefillFrom::HostMoveRunning, _))
+        matches!(
+            self,
+            HostRefill::Done(RefillFrom::HostMoveRunning | RefillFrom::MovedRecHostMove, _)
+        )
     }
 }
 
@@ -591,6 +608,9 @@ impl Session {
         let parts = Self::parts_served_by_host_moves(host);
         let asked = host.borrow_mut().open_read_asks.take_from_host_move_read();
         let moving = host.borrow().calls_after_open.last_is_host_move();
+        if moving {
+            self.moved_rec_part_after_host_read(host, &asked)?;
+        }
         if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
             return Ok(());
         }
@@ -702,9 +722,17 @@ impl Session {
     pub(super) fn end_host_move_refills(host: &St) {
         for (_, part) in &host.borrow().parts {
             let mut p = part.borrow_mut();
-            if p.host_refill.refilled_in_running_move() {
-                p.host_refill = HostRefill::Done(RefillFrom::OpenHostMoves, AsksInHostCall::default());
-            }
+            p.host_refill = match p.host_refill {
+                HostRefill::Done(RefillFrom::HostMoveRunning, _) => {
+                    HostRefill::Done(RefillFrom::OpenHostMoves, AsksInHostCall::default())
+                }
+                HostRefill::Done(RefillFrom::MovedRecHostMove, _) => {
+                    HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default())
+                }
+                other => other,
+            };
+            // A read the move asked and no refresh answered (a move that stayed) is no read of a later move.
+            p.moved_reread_pending = false;
         }
     }
 
@@ -853,7 +881,8 @@ impl Session {
     pub(super) fn refuse_action_after_extension_refill(&self, host: &St) -> Result<(), Signal> {
         let engine = self.engine();
         let refilled = host.borrow().parts.iter().any(|(_, part)| {
-            matches!(part.borrow().host_refill, HostRefill::Done(..)) && !page_of(&engine, part).extensions.is_empty()
+            matches!(part.borrow().host_refill, HostRefill::Done(from, _) if !from.moved_rec())
+                && !page_of(&engine, part).extensions.is_empty()
         });
         if refilled {
             return unsupported(
@@ -892,29 +921,83 @@ impl Session {
     }
 
     fn read_refilled_parts(&mut self, host: &St, at: ReadsAt) -> Result<(), Signal> {
-        let parts = host.borrow().parts.clone();
+        let mut parts = host.borrow().parts.clone();
+        // Parts opened on the row their OnOpenPage left Rec on read from the last part to the first (probe PR 2173
+        // pages/parts/PartOpenOnMovedRecCalls.al `OpenEdit_TwoParts_NoAsk_HostNext_ThenClose` `close` `Q2;P2;`; probe
+        // PR 2186 pages/parts/PartOpenMovedRecPartCounts.al `OpenEdit_ListPlus_{3,4}ListParts_NoAsk_HostNext` `close`
+        // `S2;Q2;P2;` and `V2;S2;Q2;P2;`, `OpenEdit_{Card,Document,Worksheet}_2ListParts_NoAsk_HostNext` `Q2;P2;`, the
+        // same on each supported major); the sets of parts of `moved_rec_parts.rs` only, and then only after nothing
+        // but one host Next.
+        let refilled = |p: &St| match p.borrow().host_refill {
+            HostRefill::Done(from, _) => Some(from),
+            _ => None,
+        };
+        let moved: Vec<(usize, St)> = parts
+            .iter()
+            .filter(|(_, p)| refilled(p).is_some_and(RefillFrom::moved_rec))
+            .cloned()
+            .collect();
+        let moved_rec_parts = moved.len();
+        let multi_calls_measured = moved_rec_parts < 2
+            || Self::moved_rec_set_calls_measured(host)
+            || self.moved_rec_steps_measured(host, &moved);
+        if parts.iter().filter_map(|(_, p)| refilled(p)).all(RefillFrom::moved_rec) {
+            parts.reverse();
+        }
+        // A Worksheet host with one or two such parts reads its own row after theirs at the close, and asks their
+        // Update again there (probe PR 2186 `OpenEdit_Worksheet_2ListParts_AskUpdateFalse_HostNext` `close`
+        // `Q2;P2;U(G1);U(G2);`; probe PR 2173 `OpenEdit_SheetHost_UpdateFalse_HostNext_ThenClose` `close` `P2;U(G);`);
+        // it asks nothing when the host asks nothing (`..._NoAsk_HostNext` `close` `Q2;P2;`, the host's read logs
+        // nothing), after one host Next and nothing else (`moved_rec_set_calls_measured`). Measured at a close only,
+        // not after a modal handler's error: there a moved-Rec part reads nothing.
+        let worksheet_reads_its_row = at == ReadsAt::CloseRead
+            && matches!(moved_rec_parts, 1 | 2)
+            && Self::moved_rec_set_calls_measured(host)
+            && matches!(
+                self.engine.object_facts[host.borrow().object as usize].page_type,
+                Some(al_ir::PageType::Worksheet)
+            );
         for (_, part) in parts {
             let HostRefill::Done(from, _) = std::mem::take(&mut part.borrow_mut().host_refill) else {
                 continue;
             };
-            let extension_reads = !page_of(&self.engine(), &part).extensions.is_empty();
+            // The watched reads of an extension are the host control's refill's rules, not a moved-Rec part's.
+            let moved_rec = from.moved_rec();
+            let extension_reads = !moved_rec && !page_of(&self.engine(), &part).extensions.is_empty();
             // After a modal handler's error a part without an extension keeps main's path: it reads nothing.
             if at == ReadsAt::AfterHandlerError && !extension_reads {
                 continue;
             }
-            // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5, and
-            // round 3: probe PR 2118).
+            // After the second read at the open, only the calls the cells made (review of runner PR 10509, round 2, H5,
+            // and round 3: probe PR 2118). A part opened on the row its OnOpenPage left Rec on reads nothing more after
+            // any other call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no
+            // refusal main did not have).
+            if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
+                continue;
+            }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
                 return unsupported(
                     "the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)",
                 );
             }
+            // The part the host's OnValidate moved Rec of reads the row the client stands on (`PageState::client_row`).
+            let client_row = part.borrow_mut().client_row.take();
+            if moved_rec && client_row.is_none() && self.moved_rec_on_row_one(&part)? {
+                continue;
+            }
+            let moved_shown = client_row.is_some();
+            if let Some(row) = client_row {
+                self.page_rec(&part).borrow_mut().fields = row.into();
+            }
             let stands_on = self.row_key(&self.page_rec(&part))?;
-            if part
-                .borrow()
-                .agr_row
-                .as_ref()
-                .is_none_or(|k| Self::same_key(k, &stands_on))
+            // The row the OnValidate's move left showing is read also when it was the row read last (row 1: probe PR
+            // 2516 pages/parts/PartOpenOnMovedRecCalls.al:50).
+            if !moved_shown
+                && part
+                    .borrow()
+                    .agr_row
+                    .as_ref()
+                    .is_none_or(|k| Self::same_key(k, &stands_on))
             {
                 continue;
             }
@@ -924,6 +1007,9 @@ impl Session {
             } else {
                 read(self)?;
             }
+        }
+        if worksheet_reads_its_row {
+            self.page_trigger(host, "onaftergetrecord", vec![])?;
         }
         Ok(())
     }

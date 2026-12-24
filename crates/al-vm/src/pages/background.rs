@@ -183,6 +183,8 @@ impl Session {
         self.bg_leave_child_session(parked);
         let worker = self.pages.bg_worker.take().expect("the worker is still set");
         self.sync_no_client_test_session();
+        // A `Signal::Uncatchable` is no error of the task: no OnPageBackgroundTaskError, the caller gets it, through a
+        // TryFunction too (assumption `module-info-read-after-failed-lookup`).
         match ran {
             Ok(_) => Ok(Ok(worker.result.unwrap_or_else(|| V::Dictionary(Default::default())))),
             Err(Signal::Error(e)) => Ok(Err(*e)),
