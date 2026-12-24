@@ -1544,6 +1544,7 @@ impl Session {
                         }
                     }
                 }
+                self.at_member_check(fieldref, rec, &text, &t, pos)?;
                 let expr = match parsed {
                     Ok(e) => e,
                     // corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid, corpus:"LT W Pt Observe"/Bad_Int,
@@ -1604,11 +1605,9 @@ impl Session {
                             .setfilter_empty_or_side(from_al, &t, pos, rec, args)
                             .unwrap_or_else(|| Signal::unsupported(format!("SetFilter: {e}"))));
                     }
-                    Err(e) if e.starts_with(al_builtins::filter::OPTION_NEGATIVE) => {
-                        return Err(self.option_negative_error(shape.as_ref(), &t, pos, &e));
-                    }
-                    Err(e) if e.starts_with(al_builtins::filter::OPTION_NOT_MEMBER) => {
-                        return Err(self.option_non_member_error(shape.as_ref(), fieldref, &text, &t, pos, &e));
+                    Err(e) if matches!(ty, RtType::Option(_) | RtType::Enum(_)) => {
+                        let call = super::non_member_filter::NonMemberCall::of(shape.as_ref(), fieldref, rec, &text);
+                        return Err(self.non_member_filter_error(&call, &t, pos, &e));
                     }
                     Err(e) => return Err(Signal::unsupported(format!("SetFilter: {e}"))),
                 };
