@@ -217,14 +217,13 @@ impl Session {
 
     /// What the properties of the report decide in the session as it is now, for a use or a start of it. Nothing (`Absent`) without
     /// lowered permissions: the session checks no permission of any object, so a report with the text `X` in either property runs as
-    /// its twin without them (corpus PR 2136 and PR 2582: X, E and B equal N in every start form, test codeunit and trigger body).
-    /// A method whose own `[TestPermissions]` changes the codeunit's keeps the refusal (`test_method_adds_no_permissions`).
+    /// its twin without them (corpus PR 2136 and PR 2582: X, E and B equal N in every start form and trigger body, and for every
+    /// `TestPermissions` value of the test codeunit and of the test method).
     /// The one site of the assumption for a session without lowered permissions.
     pub(super) fn report_inherent_in_force(&self, object: usize) -> ReportInherent {
         let inherent = self.report_inherent(object);
-        let decides_nothing = matches!(inherent, ReportInherent::X | ReportInherent::Entitlements)
-            && !self.report_restricted()
-            && self.test_method_adds_no_permissions();
+        let decides_nothing =
+            matches!(inherent, ReportInherent::X | ReportInherent::Entitlements) && !self.report_restricted();
         if !decides_nothing {
             return inherent;
         }
