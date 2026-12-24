@@ -409,7 +409,7 @@ pub fn past_the_copy(blob: &BlobRef) {
 
 /// Whether a `CopyStream` of the whole InStream `src` into `out` ends the Blob behind the copied bytes: after a `CopyTo(OutStream)` into it
 /// (corpus PR 2641, GZipDotNet_CopyToOutStream_ThenCopyStreamAndBase64) and into a Blob a `GZipStream` reads (.._AfterAWriteOfNothing,
-/// .._AfterAShortCopyStream). Any other copy keeps main's answer, also one from a stream of the same Blob: no cell has it.
+/// .._AfterAShortCopyStream). `stream_copy_cut` decides about any other copy; one from a stream of the same Blob is not measured.
 pub fn copy_cuts(out: &BlobRef, src: &InState) -> bool {
     if src.live_blob().is_some_and(|b| Arc::ptr_eq(b, out)) {
         return false;
