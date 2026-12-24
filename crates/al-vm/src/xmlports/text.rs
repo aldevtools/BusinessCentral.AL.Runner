@@ -374,9 +374,12 @@ impl Session {
                 if no_lines {
                     parts.pop();
                 } else if !no_header && !header_skipped && parts.iter().any(|(_, empty)| *empty) {
-                    return unsupported(
-                        "a VariableText export of two table elements where one has no record (not pinned)",
-                    );
+                    // A port with a text element column names the column in its refusal.
+                    return unsupported(if tables.iter().any(|(_, fields)| fields.iter().any(text_column)) {
+                        "a VariableText export of a text element column beside a second or nested table element (not pinned)"
+                    } else {
+                        "a VariableText export of two table elements where one has no record (not pinned)"
+                    });
                 }
                 let tsep = assigned::separator(inst, 3, xp.table_separator.as_deref(), "\r\n\r\n")?;
                 parts.into_iter().map(|(t, _)| t).collect::<Vec<_>>().join(&tsep)
