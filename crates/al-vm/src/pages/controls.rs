@@ -669,10 +669,11 @@ impl Session {
             return Err(refuse_bound(format!("{caption} must be filled in. Enter a value.")));
         }
         let refusals = Refusals {
+            measured,
             bound: &refuse_bound,
             held: &refuse_held,
         };
-        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, measured, &refusals)? {
+        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, &refusals)? {
             Some(cut) => cut.into(),
             None => text,
         };
@@ -845,7 +846,7 @@ impl Session {
         if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
             return Err(row_not_found());
         }
-        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, measured, &refusals) {
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refusals) {
             return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;

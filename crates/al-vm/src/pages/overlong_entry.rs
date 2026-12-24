@@ -36,8 +36,10 @@ pub struct HeldEntries {
     host_row: Option<Vec<Value>>,
 }
 
-/// How [`overlong_set_value`] raises a length message: `bound` for the control's own entry, `held` for one the page holds.
+/// What [`overlong_set_value`] knows of one SetValue: how it raises a length message (`bound` for the control's own entry,
+/// `held` for one the page holds) and `measured`, the answer of `measured_position` for the entry.
 pub(super) struct Refusals<'a> {
+    pub measured: bool,
     pub bound: &'a dyn Fn(String) -> Signal,
     pub held: &'a dyn Fn(String) -> Signal,
 }
@@ -617,7 +619,6 @@ impl Session {
         ty: &RtType,
         parsed: &Value,
         from_text: bool,
-        measured: bool,
         refusals: &Refusals<'_>,
     ) -> Option<Result<Value, Signal>> {
         let validated = self.entry_is_validated(st, idx);
@@ -643,8 +644,8 @@ impl Session {
         if flow_filter && matches!(ty, RtType::Code(_)) {
             return None;
         }
-        let (message, text) = self.overlong_entry(st, idx, ty, parsed, measured)?;
-        if validated || flow_filter || !measured || (from_text && self.is_request_page(st)) {
+        let (message, text) = self.overlong_entry(st, idx, ty, parsed, refusals.measured)?;
+        if validated || flow_filter || !refusals.measured || (from_text && self.is_request_page(st)) {
             return Some(Err((refusals.bound)(message)));
         }
         let key = self.key_field_control(st, idx);
@@ -714,7 +715,6 @@ impl Session {
         ty: &RtType,
         text: &str,
         caption: &str,
-        measured: bool,
         refusals: &Refusals<'_>,
     ) -> Result<Option<String>, Signal> {
         if matches!(ty, RtType::Text(_) | RtType::Code(_))
@@ -728,7 +728,7 @@ impl Session {
             }
             return Err((refusals.bound)(not_numeric_message(text, caption)));
         }
-        match self.overlong_numeric_entry(st, idx, ty, text, measured) {
+        match self.overlong_numeric_entry(st, idx, ty, text, refusals.measured) {
             Some(None) => Err((refusals.held)(not_numeric_message(text, caption))),
             Some(cut) => Ok(cut),
             None => Ok(None),
