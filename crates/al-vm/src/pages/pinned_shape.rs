@@ -23,9 +23,10 @@
 //! `post_left_new_line.rs`, `end_move_no_read.rs`, `hidden_part_journal.rs` and
 //! `list_factbox_new_line.rs`.
 
+use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
 use super::*;
-use crate::pages::state::PreviousOnTopRow;
+use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -77,7 +78,7 @@ pub enum PartStep {
 /// What a page lets through after a rule pinned for one scenario ran (`PageState::pinned_end`): with `close` Close of the page, with
 /// `reads` a read of a control's value or an `AssertEquals`, with `part_reads` a value read of a part's control, with
 /// `one_action` one action's Invoke, with `first_ends` a `First`, which ends the limit, with `part_visible` the `Visible` of a
-/// part, with `part_moves` the moves of a part and with `next` one `Next`, as the scenario makes them. With `no_writes` every
+/// part, and with `next` one `Next`, as the scenario makes them. With `no_writes` every
 /// call is refused once the calls no longer tell what the page shows (`PageState::tree_calls_unknown`: the test wrote to the
 /// store between two calls, or made more calls than are kept).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,8 +96,6 @@ pub struct PinnedEnd {
     pub first_ends: bool,
     /// `Visible` of a part of the page (`P.Part.Visible()`) is let through.
     pub part_visible: bool,
-    /// `First`, `Last` and `Next` of a part of the page are let through.
-    pub part_moves: bool,
     pub no_writes: bool,
     pub next: NextEnd,
     /// `Close` of the page is let through; with `part_steps`, after calls that are the start of one of its lists.
@@ -128,7 +127,6 @@ impl PinnedEnd {
             one_action: true,
             first_ends: false,
             part_visible: false,
-            part_moves: false,
             no_writes: false,
             next: NextEnd::Refused,
             close: false,
@@ -332,9 +330,6 @@ impl Session {
             Some(TestCall::Other(PageMethod::GetFilter)) if end.walk => part.is_none(),
             Some(TestCall::Page(PageMethod::Caption)) => end.caption && part.is_none(),
             Some(TestCall::Page(PageMethod::Visible)) => end.part_visible && part.is_some(),
-            Some(TestCall::Page(PageMethod::First | PageMethod::Last | PageMethod::Next)) if end.part_moves => {
-                part.is_some()
-            }
             Some(TestCall::Read) => self.read_let_through(st, end.reads, control) || (end.part_reads && part.is_some()),
             Some(TestCall::Other(PageMethod::Invoke)) if end.one_action && part.is_none() => {
                 root.borrow_mut().pinned_end = Some(PinnedEnd {
@@ -469,6 +464,7 @@ impl Session {
         };
         self.note_tree_call(st, call, on);
         let mut s = st.borrow_mut();
+        listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {
@@ -494,7 +490,22 @@ impl Session {
     /// test between two calls: no pin does that, so the calls no longer tell what the page shows.
     fn note_tree_call(&self, st: &St, call: TestCall, control: Option<usize>) {
         let (root, part) = Self::tree_root(st);
+        self.moved_rec_unmark_row_one(st, &root, call, control);
         let nested = root.borrow().host.is_some();
+        let validated = match call {
+            TestCall::Write(i) => self.moved_rec_validated_write(st, i),
+            _ => None,
+        };
+        let plain_write = match call {
+            TestCall::Write(i) => self.runs_only_the_write(st, i) || validated.is_some(),
+            _ => false,
+        };
+        let served = match (call, control) {
+            (TestCall::Write(_), _) if validated.is_some_and(WriteCode::calls_part) => Served::PartCall,
+            (TestCall::Other(PageMethod::Invoke), Some(i)) if self.moved_rec_action_served(st, i) => Served::Action,
+            (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
+            _ => Served::No,
+        };
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -503,7 +514,7 @@ impl Session {
             r.tree_calls_eventful = true;
         }
         let written = r.tree_calls_mark.is_some_and(|m| m != mark);
-        r.tree_call_set.started(part, call, written);
+        r.tree_call_set.started(part, call, control.is_some(), written);
         if r.tree_calls_mark.is_some_and(|m| m != mark) {
             r.calls_after_open.mark_unmeasured();
             let inserts_only = r
@@ -518,8 +529,18 @@ impl Session {
         if nested || r.tree_calls.len() >= KEPT_TREE_CALLS {
             r.tree_calls_unknown = true;
         }
-        r.calls_after_open
-            .started(Self::after_open_call(part.is_some(), call), stepped_up);
+        let kind = Self::after_open_call(part.is_some(), call, control, plain_write, served);
+        // A part the host's OnValidate moved Rec of shows its client row until a call that is no value read or Close
+        // (`moved_rec_actions.rs` `moved_rec_after_part_call`).
+        if !matches!(kind, AfterOpenCall::Read | AfterOpenCall::Close) {
+            for (_, p) in &r.parts {
+                p.borrow_mut().client_row = None;
+            }
+        }
+        if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
+            r.calls_after_open.leave_steps();
+        }
+        r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {

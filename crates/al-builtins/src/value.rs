@@ -197,10 +197,9 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`), with the placeholder's mark and the number type of
-    /// the slot that holds it: a number known only to be greater than 0, so only a comparison with 0 is answered
-    /// (`crate::placeholder_output::size`).
-    PlaceholderSize(std::sync::Arc<str>, SqlType),
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
+    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
 /// A counter value (`Value::SqlCount`, see `crate::sqlcount`).
@@ -282,6 +281,9 @@ pub enum DotNetKind {
 /// queue; `Drop` never calls the host (ADR-014 section 2).
 pub struct DotNetObject {
     pub kind: DotNetKind,
+    /// What an `Internal` object keeps outside its `state` because no `Value` holds it (al-vm `dotnet/gzip_read.rs`: a
+    /// decoder in the middle of a stream). A change of it also changes `state`, which every comparison of the object reads.
+    pub native: RefCell<Option<Box<dyn std::any::Any>>>,
     release: Option<Rc<RefCell<Vec<u64>>>>,
 }
 
@@ -290,12 +292,17 @@ impl DotNetObject {
     pub fn host(handle: u64, clr_type: String, release: Rc<RefCell<Vec<u64>>>) -> DotNetObject {
         DotNetObject {
             kind: DotNetKind::Host { handle, clr_type },
+            native: RefCell::default(),
             release: Some(release),
         }
     }
 
     pub fn new(kind: DotNetKind) -> DotNetObject {
-        DotNetObject { kind, release: None }
+        DotNetObject {
+            kind,
+            native: RefCell::default(),
+            release: None,
+        }
     }
 }
 
@@ -653,19 +660,33 @@ impl std::fmt::Debug for TempId {
 /// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
 /// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
 /// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
-/// leaves the record as declared.
+/// leaves the record as declared. The second number names the last write of the key or direction the same way
+/// ([`FilterGeneration::bump_order`]; al-vm `pages/open/part_rec_row.rs` `restore_part_order`).
 #[derive(Clone, Copy, Default)]
-pub struct FilterGeneration(u32);
+pub struct FilterGeneration(u32, u32);
 
 impl FilterGeneration {
     /// Marks a write of the filters: a value never given before.
     pub fn bump(&mut self) {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-        self.0 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0 = Self::next();
     }
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    /// Marks a write of the key or direction.
+    pub fn bump_order(&mut self) {
+        self.1 = Self::next();
+    }
+
+    pub fn order(self) -> u32 {
+        self.1
+    }
+
+    fn next() -> u32 {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -2291,6 +2312,8 @@ pub enum EmptiedRef {
     ClearedOpenRecordRef,
     /// A RecordRef never opened, after an `Open(0)` that raised nothing.
     ZeroOpenedRecordRef,
+    /// The same after an `Open` of table 0 in another form (temporary, a company, a number in a Variant), which no probe used.
+    ZeroOpenedOtherForm,
     /// A KeyRef that held a key, after `Clear`.
     ClearedAssignedKeyRef,
     /// A RecordRef that holds nothing after another sequence: `Clear` of one that was not open, or an `Open` or a `Get` that left
@@ -2311,9 +2334,9 @@ pub enum LibraryValue {
     /// The XmlNode that `AsXmlNode` of an unassigned XmlElement returns (al-builtins `xml/unassigned_element.rs`): only
     /// `IsXmlElement` and `WriteTo(Text)` are admitted on it (`is_node_of_unassigned_element`); every other use refuses.
     XmlNodeOfUnassignedElement,
-    /// A RecordRef after `Close`: not open, as one never opened (`Empty`), but the corpus measured fewer of its members
-    /// (al-vm `unopened_refs.rs`). `recordref_closed::not_open` tells both apart from an open one.
-    ClosedRecordRef,
+    /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
+    /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
+    ClosedRecordRef(crate::recordref_closed::ClosedBy),
     /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),
@@ -2658,8 +2681,8 @@ impl Value {
             // its own type. An Integer expression in a BigInteger variable answers BigInteger (types/decimal-integer/
             // corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours; corpus:"LT ScT Mixed Defaults"/Variant_Types); a whole number of another
             // type in a Decimal variable answers Decimal (corpus:"LT Y66 BigInt Into Int"/Y66_BigIntIntoInt_Neighbours).
-            Value::PlaceholderSize(_, ty) => {
-                k == match ty {
+            Value::PlaceholderSize(n) => {
+                k == match n.ty {
                     SqlType::Integer => "integer",
                     SqlType::BigInteger => "biginteger",
                     SqlType::Decimal => "decimal",

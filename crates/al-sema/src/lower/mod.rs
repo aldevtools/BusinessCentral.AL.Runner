@@ -641,6 +641,7 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 }
 
 mod assemble;
+mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
 mod call;

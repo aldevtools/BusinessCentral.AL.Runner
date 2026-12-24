@@ -941,10 +941,16 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
 /// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
 /// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
 fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
-    ws.has_moved_table_stub_beyond_pin()
-        .then_some(al_builtins::assumptions::Assumption::MovedTableStubOfDependency)
-        .into_iter()
-        .collect()
+    use al_builtins::assumptions::Assumption;
+    [
+        ws.has_moved_table_stub_beyond_pin()
+            .then_some(Assumption::MovedTableStubOfDependency),
+        ws.binds_moved_table_over_unseen()
+            .then_some(Assumption::MovedTableWithoutLiveApp),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 pub(crate) fn lower_core(

@@ -40,6 +40,7 @@
 
 use super::*;
 use al_builtins::builtin_id::ids;
+use al_builtins::stream_borrowed::{Route, write_routed};
 use ir::{Arg, BinOp, Expr, Place, Stmt};
 
 /// Whose text element an assignment sets.
@@ -623,7 +624,7 @@ impl Session {
         } else {
             al_builtins::xmlport::utf16_bom_bytes(&text)
         };
-        al_builtins::stream::write_bytes(blob, &bytes);
+        write_routed(blob, &bytes, Route::Unmeasured);
     }
 
     /// Whether a trigger of the export on `inst` ended in an error that `xp_export_node_failed` answers.
