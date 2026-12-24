@@ -238,8 +238,9 @@ fn a_number_reads_alike_for_any_number_of_members_and_any_names() {
 #[test]
 fn a_text_that_is_no_measured_number_is_refused() {
     use al_builtins::value::Value;
-    for t in ["-00", "1.5", "+", "\t99"] {
+    for t in ["-00", " -1 ", " 2147483648", "1.5", "+", "\t99"] {
         let r = run("Trio", vec![Value::Text(t.into())]);
         assert!(refusal(r).contains("neither an ordinal nor a member name"), "[{t}]");
     }
+    assert!(refusal(statement(1, " -1 ")).contains("neither an ordinal nor a member name"));
 }

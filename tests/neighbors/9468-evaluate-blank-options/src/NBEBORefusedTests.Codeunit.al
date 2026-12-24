@@ -206,4 +206,17 @@ codeunit 77421 "NB EBO Refused Tests"
         Ord := Row.Trio;
         Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
     end;
+
+    [Test]
+    procedure Refused_Trio_RejectedNumberWithBlanks()
+    var
+        Row: Record "NB EBO Row" temporary;
+        Ok: Boolean;
+        Ord: Integer;
+    begin
+        Row.Trio := 0;
+        Ok := Evaluate(Row.Trio, ' -1 ');
+        Ord := Row.Trio;
+        Check(Format(Ok, 0, 9) + '|' + Format(Ord), 'refused');
+    end;
 }

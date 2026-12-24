@@ -178,7 +178,9 @@ pub(super) fn same_as_names_number(c: &dyn Ctx, a: &[Value], direct: bool) -> bo
     // `-0` stores 0; the same with more zeros is not measured.
     let minus_zeros = t.starts_with('-') && t != "-0" && digits.bytes().all(|b| b == b'0');
     let call = direct && matches!(a.get(2), Some(Value::Integer(0))) && c.language() == 1033;
-    if !call || !integer || minus_zeros {
+    // A number that is rejected is measured without blanks around it only.
+    let rejected = (t.starts_with('-') && t != "-0") || digits.parse::<i32>().is_err();
+    if !call || !integer || minus_zeros || (rejected && text.as_str() != t) {
         return false;
     }
     let below_count = t.parse::<usize>().is_ok_and(|n| n < members.len());
