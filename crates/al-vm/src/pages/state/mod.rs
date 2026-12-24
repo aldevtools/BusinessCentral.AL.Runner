@@ -1041,7 +1041,7 @@ pub struct PageState {
     /// `SetSelectionFilter` on the empty modal Worksheet answered once since the page opened
     /// (`empty_modal_worksheet_selection`); its pin makes one call.
     pub empty_selection_given: bool,
-    /// `LookupMode(..)` ran in OnInit or OnOpenPage of this open (`closed_on_no_row.rs`).
+    /// `LookupMode(..)` ran in OnOpenPage, or changed it in OnInit, which runs once per variable (`closed_on_no_row.rs`).
     pub lookup_set_in_open: bool,
     /// `SetRecord` ran on the page variable after its page closed (`closed_on_no_row.rs`).
     pub set_record_after_close: bool,
