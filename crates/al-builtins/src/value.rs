@@ -768,6 +768,12 @@ pub struct RecordState {
     /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
     /// `committed_find_served`.
     pub holds_own_insert: bool,
+    /// The row version the buffer holds and the SystemId of that row, `None` when it holds none (al-vm `version_entry.rs`
+    /// `held_row`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` and an `Insert`
+    /// that stores no row end it, `Init` keeps it and empties the version field. It does not count while that field holds
+    /// another version: a page that puts another row's fields into the buffer brings that row's version. Read only by al-vm
+    /// `changed_system_id.rs`.
+    pub row_id: Option<(i64, [u8; 16])>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -1406,9 +1412,10 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
+        self.row_id = src.row_id;
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
