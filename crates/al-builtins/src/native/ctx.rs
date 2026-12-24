@@ -19,8 +19,12 @@ pub enum CodeunitShape {
     Missing,
     /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
     Normal { on_run: bool },
-    /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
-    /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
+    /// A compiled codeunit that declares no `Subtype`, with `OnRun` or `TableNo` and not the other.
+    OnRunOrTableNo,
+    /// A compiled codeunit that declares `Subtype = Test`.
+    Test,
+    /// Any other codeunit, and why it is not `Normal`: it declares another `Subtype` (also `Normal`), or it is a
+    /// dependency shell that was not compiled.
     Other(&'static str),
 }
 
@@ -34,6 +38,15 @@ pub enum ProcedureLookup {
     Declared,
     /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
     NotDeclared { own_app: bool },
+}
+
+/// A procedure of a codeunit as declared, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DeclaredProcedure {
+    pub name: String,
+    pub local: bool,
+    /// The parameter types; `None` for a procedure that was not compiled.
+    pub parameters: Option<Vec<crate::value::RtType>>,
 }
 
 impl CodeunitShape {
@@ -526,6 +539,11 @@ pub trait Ctx: FormatCtx {
     /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
     fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
         ProcedureLookup::Unknown
+    }
+    /// The procedures of codeunit `id` whose name `named` accepts, in source order. `None`: no compiled codeunit has this id,
+    /// or the session knows no program.
+    fn procedures_named(&self, _id: u32, _named: &dyn Fn(&str) -> bool) -> Option<Vec<DeclaredProcedure>> {
+        None
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {

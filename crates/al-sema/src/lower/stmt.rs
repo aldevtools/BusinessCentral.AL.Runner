@@ -94,7 +94,10 @@ impl Lowerer<'_> {
             Err(e) => {
                 lw.reasons.push(format!("`{name}`: {e}"));
                 lw.locals.insert(name.to_lowercase(), locals.len());
-                locals.push(ir::Slot::new(name, RtType::Variant));
+                locals.push(ir::Slot {
+                    type_not_lowered: true,
+                    ..ir::Slot::new(name, RtType::Variant)
+                });
             }
         };
         for p in r.params() {

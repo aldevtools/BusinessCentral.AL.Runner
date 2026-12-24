@@ -1,0 +1,39 @@
+# key	entry
+NB AddAction Tests::LongerName_Glued	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_NoTableNo_AssertError
+NB AddAction Tests::LongerName_Space	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_CompareToLocalPublisher	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_CompareToText	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_LowerCase	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_OnRunCodeunit	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_ToStringOwn	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_ToStringPublisher	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Members_WithDescription	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Names_None	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_NoSuchMethod
+NB AddAction Tests::Names_OptionParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod
+NB AddAction Tests::Names_OptionWithVerbosityMembers	REFUSED ErrorInfo.AddAction with the method 'OfUserVerbosity' on codeunit 78632
+NB AddAction Tests::Names_OrdinalOrder	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Names_TextParameter	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_RecordParameterMethod
+NB AddAction Tests::Names_VerbosityParameter	REFUSED ErrorInfo.AddAction with the method 'OfVerbosity' on codeunit 78632
+NB AddAction Tests::Overloads_ArrayThenErrorInfo	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Overloads_ErrorInfoThenArray	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Overloads_TextThenErrorInfo	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_Internal	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_Local	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_LowerCaseVariant	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_OtherMethod	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_AfterProperAction
+NB AddAction Tests::OwnRun_OtherTypes	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_TestRunner	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_TwoParameters	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_UpperCase	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::OwnRun_WithDescription	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Reported_SecondActionNamedRun	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Run_Bare	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_NoTableNo_AssertError
+NB AddAction Tests::Run_IdZero	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_CodeunitZero
+NB AddAction Tests::Run_MissingId	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunAction_CodeunitMissing
+NB AddAction Tests::Run_NegativeId	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Run_OnRunCodeunit	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunCell_OnRunWithoutTableNo
+NB AddAction Tests::Run_SubtypeNormal	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Run_TestRunner	ASSUMED errorinfo-add-action-own-procedure (corpus PR 2753)
+NB AddAction Tests::Run_TrailingSpace	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunCell_TrailingSpace
+NB AddAction Tests::Run_UpperCase	PINNED corpus:"LT EnT ErrorInfo Run Action"/RunCell_UpperCase

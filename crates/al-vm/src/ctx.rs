@@ -648,22 +648,43 @@ impl al_builtins::native::Ctx for Session {
         let Some(o) = self.engine.compiled_codeunit(Some(id)).filter(|&o| o == any) else {
             return CodeunitShape::Other("a codeunit of a dependency app that was not compiled");
         };
-        // Corpus PR 1601 (EnTErrorInfoRunAction.al) measures a codeunit of no Subtype with neither OnRun nor TableNo
-        // (73027) and with both (75840); no other shape (assumption errorinfo-add-action-run).
         let obj = &self.engine.program.objects[o];
         let on_run = obj
             .routines
             .iter()
             .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
         let table_no = obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("TableNo"));
-        match (
-            crate::transactions::declared_subtype(&obj.properties),
-            on_run == table_no,
-        ) {
-            (None, true) => CodeunitShape::Normal { on_run },
-            (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
-            (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
+        match crate::transactions::declared_subtype(&obj.properties) {
+            None if on_run == table_no => CodeunitShape::Normal { on_run },
+            None => CodeunitShape::OnRunOrTableNo,
+            Some(s) if s.eq_ignore_ascii_case("Test") => CodeunitShape::Test,
+            Some(_) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
+    }
+    fn procedures_named(
+        &self,
+        id: u32,
+        named: &dyn Fn(&str) -> bool,
+    ) -> Option<Vec<al_builtins::native::DeclaredProcedure>> {
+        let o = self.engine.compiled_codeunit(Some(id))?;
+        let routines = self.engine.program.objects[o].routines.iter();
+        let declared = |r: &al_ir::Routine| al_builtins::native::DeclaredProcedure {
+            name: r.name.clone(),
+            local: r.local,
+            // A routine that nothing reached or that was refused is lowered without parameters and position.
+            parameters: (r.params > 0 || r.pos != al_ir::NO_POS)
+                .then(|| {
+                    let one = |s: &al_ir::Slot| (!s.type_not_lowered).then(|| s.ty.clone());
+                    r.locals[..r.params].iter().map(one).collect()
+                })
+                .flatten(),
+        };
+        Some(
+            routines
+                .filter(|r| !r.is_trigger && named(&r.name))
+                .map(declared)
+                .collect(),
+        )
     }
     fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
         use al_builtins::native::ProcedureLookup;

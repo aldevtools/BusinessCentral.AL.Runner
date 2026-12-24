@@ -88,7 +88,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `datefns/numbers.rs`: Formula that is only a number above 9999. Entry: `too_large`.
 - `datefns/range.rs`: CalcDate at the ends of the date range. Entry: `low_base`.
 - `autoformat11.rs`: `Format` in code of an AutoFormatType 11 field… Entry: `format`.
-- `errorinfo.rs`: ErrorInfo: the property bag, Error, collected errors. Entry: `raise`.
+- `errorinfo.rs`: ErrorInfo, collected errors. Entry: `raise`.
+- `errorinfo/add_action.rs`: AddAction. Entry: `check`.
 - `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.

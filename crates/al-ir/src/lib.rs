@@ -2175,6 +2175,10 @@ pub struct Slot {
     /// `temp_blob_impl_field` (the repro of al-runner issue 9322 declares the record without it).
     #[serde(default)]
     pub declared_temporary: bool,
+    /// The declared type could not be lowered: `ty` is only a placeholder. Read by al-vm `procedures_named`, for which such
+    /// a parameter is not a Variant.
+    #[serde(default)]
+    pub type_not_lowered: bool,
 }
 
 impl Slot {
@@ -2190,6 +2194,7 @@ impl Slot {
             locked_label: false,
             label: false,
             declared_temporary: false,
+            type_not_lowered: false,
         }
     }
 }
