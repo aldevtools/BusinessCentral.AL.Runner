@@ -62,6 +62,269 @@ codeunit 50132 "OVN R3 Tests"
         
     end;
 
+    // These answer on main as on head. They run first: after a test main refuses, main flags them.
+    [Test]
+    procedure BlobHasValue_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        if Item.Data.HasValue() then;
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure BlobLength_NF()
+    var
+        Item: Record "OVN R3 Item";
+        N: Integer; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        N := Item.Data.Length();
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure BlobInStr_NF()
+    var
+        Item: Record "OVN R3 Item";
+        IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Data.CreateInStream(IStr);
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure BlobOutNoWrite_NF()
+    var
+        Item: Record "OVN R3 Item";
+        OStr: OutStream; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Data.CreateOutStream(OStr);
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure BlobOutWrite_NF()
+    var
+        Item: Record "OVN R3 Item";
+        OStr: OutStream; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Data.CreateOutStream(OStr); OStr.WriteText('abc');
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure EnumNames_FC()
+    var
+        Item: Record "OVN R3 Item";
+        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        L := Item.Kind.Names();
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EnumNames_NF()
+    var
+        Item: Record "OVN R3 Item";
+        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        L := Item.Kind.Names();
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EnumNames_VarFC()
+    var
+        Item: Record "OVN R3 Item";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        ActEnumNames(Item);
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EnumOrdinals_FC()
+    var
+        Item: Record "OVN R3 Item";
+        L: List of [Integer]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        L := Item.Kind.Ordinals();
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EnumOrdinals_NF()
+    var
+        Item: Record "OVN R3 Item";
+        L: List of [Integer]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        L := Item.Kind.Ordinals();
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EnumOrdinals_VarFC()
+    var
+        Item: Record "OVN R3 Item";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        ActEnumOrdinals(Item);
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure MediaImport_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Src: Record "OVN R3 Item" temporary; OStr: OutStream; IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Src.Data.CreateOutStream(OStr); OStr.WriteText('abc'); Src.Data.CreateInStream(IStr); Item.Pic.ImportStream(IStr, 'x', 'text/plain');
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure MediaSetImport_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Src: Record "OVN R3 Item" temporary; OStr: OutStream; IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Src.Data.CreateOutStream(OStr); OStr.WriteText('abc'); Src.Data.CreateInStream(IStr); Item.Pics.ImportStream(IStr, 'x', 'text/plain');
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure PlainArgs_FC()
+    var
+        Item: Record "OVN R3 Item";
+        T: Text; N: Integer; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        N := StrLen(Item.Description); T := CopyStr(Item.Description, 1, 3); T := Format(Item.Amount); T := UpperCase(Item.Tag); T := StrSubstNo(Item.Description, Item.Amount);
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure PlainArgs_NF()
+    var
+        Item: Record "OVN R3 Item";
+        T: Text; N: Integer; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        N := StrLen(Item.Description); T := CopyStr(Item.Description, 1, 3); T := Format(Item.Amount); T := UpperCase(Item.Tag); T := StrSubstNo(Item.Description, Item.Amount);
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure PlainArgs_VarFC()
+    var
+        Item: Record "OVN R3 Item";
+    begin
+        Seed();
+        Item.Get('A');
+        Clear(Item);
+        ActPlainArgs(Item);
+        Expect(Item, false);
+    end;
+
+    [Test]
+    procedure EvalSame_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        if Evaluate(Item.Amount, '0') then;
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure EvalOther_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        if Evaluate(Item.Amount, '5') then;
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure EvalTextSame_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        if Evaluate(Item.Description, '') then;
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure ClearSame_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Clear(Item.Amount);
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure ClearBlob_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Clear(Item.Data);
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure ListGetOk_NF()
+    var
+        Item: Record "OVN R3 Item";
+        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        L.Add(''); if L.Get(1, Item.Description) then;
+        Expect(Item, true);
+    end;
+
+    [Test]
+    procedure DictGetOk_NF()
+    var
+        Item: Record "OVN R3 Item";
+        Di: Dictionary of [Integer, Text]; Helpers: Codeunit "OVN R3 Helpers";
+    begin
+        Seed();
+        Di.Add(1, ''); if Di.Get(1, Item.Description) then;
+        Expect(Item, true);
+    end;
+
     [Test]
     procedure None_FC()
     var
@@ -284,17 +547,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure BlobHasValue_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        if Item.Data.HasValue() then;
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure BlobHasValue_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -321,17 +573,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        N := Item.Data.Length();
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure BlobLength_NF()
-    var
-        Item: Record "OVN R3 Item";
-        N: Integer; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         N := Item.Data.Length();
         Expect(Item, true);
     end;
@@ -368,17 +609,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure BlobInStr_NF()
-    var
-        Item: Record "OVN R3 Item";
-        IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Item.Data.CreateInStream(IStr);
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure BlobInStr_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -410,17 +640,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure BlobOutNoWrite_NF()
-    var
-        Item: Record "OVN R3 Item";
-        OStr: OutStream; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Item.Data.CreateOutStream(OStr);
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure BlobOutNoWrite_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -447,17 +666,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        Item.Data.CreateOutStream(OStr); OStr.WriteText('abc');
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure BlobOutWrite_NF()
-    var
-        Item: Record "OVN R3 Item";
-        OStr: OutStream; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         Item.Data.CreateOutStream(OStr); OStr.WriteText('abc');
         Expect(Item, true);
     end;
@@ -522,82 +730,10 @@ codeunit 50132 "OVN R3 Tests"
         L := Item.Kind.Names();
     end;
 
-    [Test]
-    procedure EnumNames_FC()
-    var
-        Item: Record "OVN R3 Item";
-        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        L := Item.Kind.Names();
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure EnumNames_NF()
-    var
-        Item: Record "OVN R3 Item";
-        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        L := Item.Kind.Names();
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure EnumNames_VarFC()
-    var
-        Item: Record "OVN R3 Item";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        ActEnumNames(Item);
-        Expect(Item, false);
-    end;
-
     local procedure ActEnumOrdinals(var Item: Record "OVN R3 Item")
     var L: List of [Integer]; Helpers: Codeunit "OVN R3 Helpers";
     begin
         L := Item.Kind.Ordinals();
-    end;
-
-    [Test]
-    procedure EnumOrdinals_FC()
-    var
-        Item: Record "OVN R3 Item";
-        L: List of [Integer]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        L := Item.Kind.Ordinals();
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure EnumOrdinals_NF()
-    var
-        Item: Record "OVN R3 Item";
-        L: List of [Integer]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        L := Item.Kind.Ordinals();
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure EnumOrdinals_VarFC()
-    var
-        Item: Record "OVN R3 Item";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        ActEnumOrdinals(Item);
-        Expect(Item, false);
     end;
 
     local procedure ActMediaHasValue(var Item: Record "OVN R3 Item")
@@ -788,17 +924,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure MediaImport_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Src: Record "OVN R3 Item" temporary; OStr: OutStream; IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Src.Data.CreateOutStream(OStr); OStr.WriteText('abc'); Src.Data.CreateInStream(IStr); Item.Pic.ImportStream(IStr, 'x', 'text/plain');
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure MediaImport_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -825,17 +950,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        Src.Data.CreateOutStream(OStr); OStr.WriteText('abc'); Src.Data.CreateInStream(IStr); Item.Pics.ImportStream(IStr, 'x', 'text/plain');
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure MediaSetImport_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Src: Record "OVN R3 Item" temporary; OStr: OutStream; IStr: InStream; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         Src.Data.CreateOutStream(OStr); OStr.WriteText('abc'); Src.Data.CreateInStream(IStr); Item.Pics.ImportStream(IStr, 'x', 'text/plain');
         Expect(Item, true);
     end;
@@ -1278,42 +1392,6 @@ codeunit 50132 "OVN R3 Tests"
         N := StrLen(Item.Description); T := CopyStr(Item.Description, 1, 3); T := Format(Item.Amount); T := UpperCase(Item.Tag); T := StrSubstNo(Item.Description, Item.Amount);
     end;
 
-    [Test]
-    procedure PlainArgs_FC()
-    var
-        Item: Record "OVN R3 Item";
-        T: Text; N: Integer; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        N := StrLen(Item.Description); T := CopyStr(Item.Description, 1, 3); T := Format(Item.Amount); T := UpperCase(Item.Tag); T := StrSubstNo(Item.Description, Item.Amount);
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure PlainArgs_NF()
-    var
-        Item: Record "OVN R3 Item";
-        T: Text; N: Integer; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        N := StrLen(Item.Description); T := CopyStr(Item.Description, 1, 3); T := Format(Item.Amount); T := UpperCase(Item.Tag); T := StrSubstNo(Item.Description, Item.Amount);
-        Expect(Item, false);
-    end;
-
-    [Test]
-    procedure PlainArgs_VarFC()
-    var
-        Item: Record "OVN R3 Item";
-    begin
-        Seed();
-        Item.Get('A');
-        Clear(Item);
-        ActPlainArgs(Item);
-        Expect(Item, false);
-    end;
-
     local procedure ActEvalSame(var Item: Record "OVN R3 Item")
     var Helpers: Codeunit "OVN R3 Helpers";
     begin
@@ -1329,17 +1407,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        if Evaluate(Item.Amount, '0') then;
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure EvalSame_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         if Evaluate(Item.Amount, '0') then;
         Expect(Item, true);
     end;
@@ -1371,17 +1438,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        if Evaluate(Item.Amount, '5') then;
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure EvalOther_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         if Evaluate(Item.Amount, '5') then;
         Expect(Item, true);
     end;
@@ -1460,17 +1516,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure EvalTextSame_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        if Evaluate(Item.Description, '') then;
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure EvalTextSame_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -1497,17 +1542,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        Clear(Item.Amount);
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure ClearSame_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         Clear(Item.Amount);
         Expect(Item, true);
     end;
@@ -1544,17 +1578,6 @@ codeunit 50132 "OVN R3 Tests"
     end;
 
     [Test]
-    procedure ClearBlob_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
-        Clear(Item.Data);
-        Expect(Item, true);
-    end;
-
-    [Test]
     procedure ClearBlob_VarFC()
     var
         Item: Record "OVN R3 Item";
@@ -1581,17 +1604,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        L.Add(''); if L.Get(1, Item.Description) then;
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure ListGetOk_NF()
-    var
-        Item: Record "OVN R3 Item";
-        L: List of [Text]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         L.Add(''); if L.Get(1, Item.Description) then;
         Expect(Item, true);
     end;
@@ -1665,17 +1677,6 @@ codeunit 50132 "OVN R3 Tests"
         Seed();
         Item.Get('A');
         Clear(Item);
-        Di.Add(1, ''); if Di.Get(1, Item.Description) then;
-        Expect(Item, true);
-    end;
-
-    [Test]
-    procedure DictGetOk_NF()
-    var
-        Item: Record "OVN R3 Item";
-        Di: Dictionary of [Integer, Text]; Helpers: Codeunit "OVN R3 Helpers";
-    begin
-        Seed();
         Di.Add(1, ''); if Di.Get(1, Item.Description) then;
         Expect(Item, true);
     end;
