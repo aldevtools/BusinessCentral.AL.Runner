@@ -167,6 +167,29 @@ codeunit 50155 "GCS Outer Try"
     end;
 }
 
+// Marks GCS X, then calls a TryFunction as a statement that runs GCS Inner N guarded.
+codeunit 50156 "GCS Outer Stmt"
+{
+    trigger OnRun()
+    var
+        L: Codeunit "GCS Log";
+        X: Record "GCS X";
+    begin
+        L.Log('outer');
+        X.Consistent(false);
+        TryInner();
+        L.Log('after-try');
+    end;
+
+    [TryFunction]
+    local procedure TryInner()
+    var
+        Ok: Boolean;
+    begin
+        Ok := Codeunit.Run(Codeunit::"GCS Inner N");
+    end;
+}
+
 codeunit 50150 "GCS Tests"
 {
     Subtype = Test;
@@ -637,6 +660,70 @@ codeunit 50150 "GCS Tests"
     begin
         Init(false);
         asserterror Ok := Codeunit.Run(Codeunit::"GCS Outer Try");
+        Msg := Outcome();
+        Error(Msg);
+    end;
+
+    // The statement form of a TryFunction around the start, inside a guarded run.
+    [Test]
+    procedure OuterRun_InnerStmtTryRaises()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        Ok := Codeunit.Run(Codeunit::"GCS Outer Stmt");
+        Msg := 'ok=' + Format(Ok) + ' ' + Outcome();
+        asserterror
+        begin
+            Commit();
+            Error('COMMITTED');
+        end;
+        Msg += ' | commit ' + GetLastErrorCode() + ' ' + CopyStr(GetLastErrorText(), 1, 80);
+        Error(Msg);
+    end;
+
+    // The statement form inside a TryFunction whose result is used.
+    [Test]
+    procedure NoRec_StmtTryInUsedTry_ThenCommit()
+    var
+        X: Record "GCS X";
+        Ok: Boolean;
+    begin
+        Init(false);
+        X.Consistent(false);
+        Ok := TryStmtRunN();
+        Msg := 'try=' + Format(Ok) + ' ' + Outcome();
+        asserterror
+        begin
+            Commit();
+            Error('COMMITTED');
+        end;
+        Msg += ' | commit ' + GetLastErrorCode() + ' ' + CopyStr(GetLastErrorText(), 1, 80);
+        Error(Msg);
+    end;
+
+    [TryFunction]
+    local procedure TryStmtRunN()
+    begin
+        TryRunN();
+    end;
+
+    // The first mark is released by another variable after a second variable marked again; a second table is held.
+    [Test]
+    procedure NoRec_FirstReleased_SecondTableHeld()
+    var
+        XA: Record "GCS X";
+        XB: Record "GCS X";
+        Z: Record "GCS Z";
+        Ok: Boolean;
+    begin
+        Init(false);
+        XA.Consistent(false);
+        XB.Consistent(false);
+        XB.Consistent(true);
+        Z.Consistent(false);
+        asserterror Ok := Codeunit.Run(Codeunit::"GCS Inner N");
         Msg := Outcome();
         Error(Msg);
     end;

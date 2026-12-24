@@ -27,3 +27,6 @@ GCS Tests::NoRec_InTryFunction_ThenCommit_Ends	ASSUMED guarded-run-consistent-st
 GCS Tests::NoRec_UnusedTryFunction_ThenCommit_Ends	ASSUMED guarded-run-consistent-start the error leaves the TryFunction, the rollback clears the mark
 GCS Tests::NoRec_InTryFunction_ThenRun_Ends	ASSUMED guarded-run-consistent-start a second run after the start inside a TryFunction
 GCS Tests::OuterRun_InnerTryRaises_Ends	ASSUMED guarded-run-consistent-start the outer run ends after its inner start inside a TryFunction
+GCS Tests::OuterRun_InnerStmtTryRaises	ASSUMED guarded-run-consistent-start the statement form of a TryFunction inside a guarded run leaves no mark
+GCS Tests::NoRec_StmtTryInUsedTry_ThenCommit	ASSUMED guarded-run-consistent-start the statement form inside a TryFunction whose result is used
+GCS Tests::NoRec_FirstReleased_SecondTableHeld	ASSUMED guarded-run-consistent-start the first mark released once by the variable that marked it again stays held

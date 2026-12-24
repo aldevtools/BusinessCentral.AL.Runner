@@ -1,7 +1,7 @@
 //! What a Consistent(false) mark that is still held does to a guarded `Codeunit.Run` as it starts, and to a Commit.
 //!
 //! A guarded run raises DB:TableInConsistent before OnRun, naming the table marked first; no mark is left, except
-//! inside a TryFunction on the versions `al_version::try_used_run_keeps_held_mark` gives, where it stays held
+//! while a TryFunction whose result is used is running (not one called as a statement), on the versions `al_version::try_used_run_keeps_held_mark` gives, where it stays held
 //! (errors/ConsistentGuardedRunRecArg.al, codeunit 99574 "GRA Tests": NoRec_CallerMarks_Ends :3378,
 //! RecZTwo_CallerMarks_Fails :1944; assumption `guarded-run-consistent-start` for the starts only corpus PR 2622 measures).
 //! Keeps main's answer (the end check of `guarded_run_end_marks`): a page background worker, install and upgrade code, and a
@@ -19,6 +19,7 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, Value};
 use al_ir::BuiltinId;
+use std::rc::Weak;
 
 /// The one caller mark of the pinned starts: held as set by a database or a temporary variable, or set by a database variable
 /// and released by another database variable.
@@ -28,6 +29,15 @@ fn pinned_mark(m: &ConsistentMark) -> bool {
         MarkState::ReleasedByAnother => m.by_database,
         MarkState::MarkedAgainByAnother | MarkState::Unmeasured => false,
     }
+}
+
+/// Whether mark `m` is held for certain: no variable that marked it released it, or the one release is by the variable that
+/// marked it again, on a mark no third variable touched (corpus PR 2622, GCMStart.Codeunit.al M_ffrelb_y).
+fn held_for_certain(m: &ConsistentMark) -> bool {
+    let second_marker_released = m.state == MarkState::MarkedAgainByAnother
+        && m.released_by.ptr_eq(&Weak::new())
+        && matches!(m.after_again.as_slice(), [(false, _)]);
+    !m.marker_released || second_marker_released
 }
 
 /// The record argument of the pinned starts ("GRA Tests" `RunRec`, :921): a database record of a table no mark names, holding
@@ -51,10 +61,11 @@ fn pinned_arg(r: &RecordState, marked: u32, fields: &ArgFields) -> bool {
 }
 
 impl Session {
-    /// The mark marked first that is held for certain: only Consistent(true) by the variable that set a mark lifts it
-    /// (`lift_mark`). `None` without a mark, or when a variable that marked it released it and no probe measured what stays.
+    /// The mark marked first, when it is held for certain (`held_for_certain`): only Consistent(true) by the variable that set
+    /// a mark lifts it (`lift_mark`). `None` without a mark, or when no probe measured what stays of the first one. Only the
+    /// first mark is read: a later held mark is not looked at when the first is not held for certain.
     pub(crate) fn held_mark(&self) -> Option<&ConsistentMark> {
-        self.tx.open.inconsistent.first().filter(|m| !m.marker_released)
+        self.tx.open.inconsistent.first().filter(|m| held_for_certain(m))
     }
 
     /// Whether the merged corpus pins this start, which then passes clean ("GRA Tests"): a run by id, not inside a guarded
@@ -108,11 +119,11 @@ impl Session {
         Err(error)
     }
 
-    /// Whether the marks stay held after that error: inside a TryFunction, on the versions whose BC keeps them (corpus PR 2622,
-    /// GCMStart.Codeunit.al T_tryused_*; assumption `guarded-run-consistent-start`, which every such start runs through).
+    /// Whether the marks stay held after that error: while a TryFunction whose result is used is running, on the versions whose
+    /// BC keeps them (corpus PR 2622, GCMStart.Codeunit.al T_tryused_*; assumption `guarded-run-consistent-start`, which every such start runs through).
     fn start_error_keeps_marks(&self) -> bool {
         let target = self.engine.target.as_ref();
-        self.tx.try_depth > 0 && inherited_in(target, al_version::try_used_run_keeps_held_mark(target))
+        self.used_try_running() && inherited_in(target, al_version::try_used_run_keeps_held_mark(target))
     }
 
     /// The error of a Commit while a mark is set, `None` without one (corpus:"LT CU Commit Tests"/Consistent_False_ThenCommit). After
