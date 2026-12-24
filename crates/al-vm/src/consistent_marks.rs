@@ -135,21 +135,24 @@ pub(crate) enum RunArg {
 
 impl RunArg {
     /// The argument of a run whose record argument is `v`; `field_facts` are the facts of each table's fields, `tables` the
-    /// schema of each table.
+    /// schema of each table. `view_apart` is `Session::item_view_apart`: the cells hold filters that code or a page set, not
+    /// those of a DataItemTableView.
     pub(crate) fn of(
         v: Option<&Value>,
+        view_apart: impl Fn(&Rec) -> Option<RecordState>,
         field_facts: &[Vec<FieldFacts>],
         tables: &[Option<std::sync::Arc<al_data::TableDef>>],
     ) -> RunArg {
         match v {
             None => RunArg::None,
-            Some(Value::Record(r)) => {
-                let r = r.borrow();
+            Some(Value::Record(rec)) => {
+                let (held, apart) = (rec.borrow(), view_apart(rec));
+                let r = apart.as_ref().unwrap_or(&held);
                 let fields = page_args::ArgFields::of(r.table, field_facts, tables);
                 RunArg::Record {
                     table: r.table,
                     temporary: r.temporary,
-                    filter: ArgFilter::of(&r, &fields),
+                    filter: ArgFilter::of(r, &fields),
                 }
             }
             Some(_) => RunArg::Other,

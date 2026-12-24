@@ -1286,7 +1286,9 @@ impl Session {
         } else {
             self.call_site_miss(kind, table)?;
         }
-        outer_record_miss(kind, &caller.borrow(), delete_all, statement)
+        // The cells of `caller_group_2_measured` hold a filter that code set, not one of a DataItemTableView.
+        let apart = self.item_view_apart(caller);
+        outer_record_miss(kind, apart.as_ref().unwrap_or(&caller.borrow()), delete_all, statement)
     }
 
     /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`

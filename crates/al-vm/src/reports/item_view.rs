@@ -10,7 +10,8 @@
 //!
 //! Entry points: `apply_item_view` (by `report_prepare`), `own_item_view_handed` (by
 //! `records/by_value_view.rs` `by_value_view` and `item_row_handed`), `item_view_key` (by `item_row_handed`),
-//! `item_view_gave` (by `pages/request.rs` `parameter_view`).
+//! `item_view_apart` (by every gate that names filter group 2 and can get a data item's record), `item_view_gave` (by
+//! `pages/request.rs` `parameter_view`).
 
 use super::*;
 use al_builtins::filter::FieldFilter;
@@ -29,8 +30,9 @@ const ITEM_VIEW_GROUP: i32 = 2;
 /// - The view filters a field on which the item already holds a filter in [`ITEM_VIEW_GROUP`] (a SetTableView or a procedure
 ///   of the report set it). Whether BC keeps one of the two or both is not measured: the view stands in this group, both
 ///   count, and only the item's own filter shows in group 2.
-/// - The gates of a by-value hand-off read the view in this group ([`Session::item_view_apart`]), so that a cell measured for
-///   a filter that code set in group 2 does not serve the view.
+/// - The gates that name filter group 2 and read a data item's record see the view in this group
+///   ([`Session::item_view_apart`]), so that a cell measured for a filter that code or a page set in group 2 does not serve
+///   the view.
 pub(crate) const ITEM_VIEW_APART_GROUP: i32 = 5;
 
 /// The `DataItemTableView` filters one run gave the record of a data item (`ReportState::item_views`).

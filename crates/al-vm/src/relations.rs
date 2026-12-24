@@ -538,7 +538,9 @@ impl Session {
         site: Option<ValidateSite>,
     ) -> Result<Option<Option<Value>>, Signal> {
         let default = Value::default_for(&table.fields[field].ty);
-        let source = rec.borrow();
+        // The group 2 cells below hold a filter that code or a page set, not one of a DataItemTableView.
+        let (held, apart) = (rec.borrow(), self.item_view_apart(rec));
+        let source = apart.as_ref().unwrap_or(&held);
         let default_buffer = ops::compare(&source.fields[field], &default)?.is_eq();
         let mut filters = source.filters.iter().filter(|filter| filter.field == field);
         // Corpus PR 1797 measures Record.Validate called directly by the saved Card buffer's table field trigger.
@@ -575,7 +577,7 @@ impl Session {
                 if default_buffer
                     && source.filter_group == 0
                     && filter.group == 2
-                    && (local_trapped || self.group_two_enum_pinned(&source, &table.fields[field].ty, site)) =>
+                    && (local_trapped || self.group_two_enum_pinned(source, &table.fields[field].ty, site)) =>
             {
                 match &filter.expr {
                     FilterExpr::Range(Some(lower), Some(upper)) if ops::compare(lower, upper)?.is_eq() => {

@@ -412,9 +412,14 @@ impl Session {
         if !run_shape {
             return false;
         }
+        // The view cells hold a filter that a page set in group 2, not one of a DataItemTableView.
+        let apart = self.item_view_apart(&record.rec);
         let r = record.rec.borrow();
         let fields = ArgFields::of(r.table, &self.engine.field_facts, &self.engine.tables);
-        let (Some(arg), Some(caller)) = (PreviewArg::of(&r, &fields), self.run_caller(start)) else {
+        let (Some(arg), Some(caller)) = (
+            PreviewArg::of(apart.as_ref().unwrap_or(&r), &fields),
+            self.run_caller(start),
+        ) else {
             return false;
         };
         drop(r);
