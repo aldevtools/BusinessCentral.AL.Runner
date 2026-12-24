@@ -31,6 +31,18 @@ codeunit 50150 "NB RFF Tests"
     end;
 
     [Test]
+    procedure Rule_Gives_If_ABAB()
+    begin
+        Check(Database::"NBO Shelf", 24, 0);
+    end;
+
+    [Test]
+    procedure Rule_Gives_IfWhere_AAAB()
+    begin
+        Check(Database::"NBO Shelf", 25, 0);
+    end;
+
+    [Test]
     procedure Flow_Code2048_Own()
     begin
         Check(Database::"NBF Source", 101, Database::"NBF Bin");
@@ -220,18 +232,6 @@ codeunit 50150 "NB RFF Tests"
     procedure Rule_Gives_TwoConsts_AAAB()
     begin
         Check(Database::"NBO Shelf", 23, Database::"NBO Bin");
-    end;
-
-    [Test]
-    procedure Rule_Gives_If_ABAB()
-    begin
-        Check(Database::"NBO Shelf", 24, 0);
-    end;
-
-    [Test]
-    procedure Rule_Gives_IfWhere_AAAB()
-    begin
-        Check(Database::"NBO Shelf", 25, 0);
     end;
 
     [Test]
