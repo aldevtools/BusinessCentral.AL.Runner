@@ -2079,6 +2079,7 @@ impl Session {
                         d.rolled_read = Default::default();
                         d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
                         d.buffer_assumption = None;
+                        d.innermost_xrec_assumed = false;
                         d.is_dirty_base = dirty_base;
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;

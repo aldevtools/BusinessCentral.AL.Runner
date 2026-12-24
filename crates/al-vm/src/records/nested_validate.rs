@@ -233,7 +233,7 @@ impl Session {
     ) -> (Rec, bool) {
         let xrec = self
             .card_insert_validate_xrec(rec, site, with_value, owner)
-            .or_else(|| self.nested_validate_xrec(rec))
+            .or_else(|| self.nested_validate_xrec(rec, &before.0))
             .or_else(|| self.write_call_validate_xrec(rec))
             .unwrap_or_else(|| Self::validate_xrec_handle(rec, before));
         let nest = self.enter_nested_validate(rec, &xrec, &before.0);

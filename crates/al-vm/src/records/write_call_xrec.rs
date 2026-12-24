@@ -1204,9 +1204,13 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
 /// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
 /// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
 pub(crate) fn note_buffer_read(rec: &Rec) {
-    if let Some(a) = rec.borrow().buffer_assumption {
-        al_builtins::assumptions::assume(a);
+    let r = rec.borrow();
+    if let Some(a) = r.buffer_assumption {
+        assume(a);
         super::page_insert_xrec::note_lent_read(a);
+    }
+    if r.innermost_xrec_assumed {
+        assume(Assumption::XrecInnermostOperation);
     }
 }
 
