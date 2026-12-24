@@ -3,7 +3,9 @@
 //!
 //! The writers corpus PRs 2704 and 2742 (through a new OutStream) measured next go on from there ([`measured`], assumption
 //! `xml-write-to-after-stop`): their bytes go over the held ones from the position, a copy of another Blob replaces them. Every
-//! other writer keeps main's result: main wrote the whole document, and what measured writers added since after it.
+//! other writer keeps main's result: main wrote the whole document, and what measured writers added since after it. So does any
+//! writer once an older OutStream, or a copy of one, was used beside the newest: BC gives each its own position
+//! (`stream_copy_cut`), and no cell uses two in turn.
 //!
 //! When main's bytes come back: for an AL writer right before its first byte ([`write_start`]), not for a call that writes
 //! nothing. Before that, for three callers that look at the bytes or the position first ([`before_other_writer`]): a DotNet
@@ -61,7 +63,8 @@ pub(crate) fn note(buf: &mut BlobBuf, whole: &[u8], shares: bool) {
 }
 
 /// Runs `write`, a writer 2704 measured through an OutStream of the default encoding: it goes on from the stop. `on_main`: what the same call writes on main, and whether it carries the shared position; `None` ends the
-/// state, for a call main refuses or that leaves a Blob like any other. Through another encoding main's state comes back first.
+/// state, for a call main refuses or that leaves a Blob like any other. Through another encoding, or after an older OutStream was
+/// used, main's state comes back first.
 pub(crate) fn measured<T>(
     b: &BlobRef,
     enc: Encoding,
@@ -71,7 +74,7 @@ pub(crate) fn measured<T>(
     if on_main.is_some_and(|(bytes, _)| bytes.is_empty()) {
         return write();
     }
-    if enc != Encoding::MsDos {
+    if !measured_stream(&b.borrow(), enc) {
         put_main_back(&mut b.borrow_mut());
         return write();
     }
@@ -108,6 +111,11 @@ pub(crate) fn write_text(
             run()
         }
     })
+}
+
+/// A copy with nothing left to write cut `buf` at the position after a stop (`stream_copy_cut`): the Blob is one like any other.
+pub(crate) fn forget(buf: &mut BlobBuf) {
+    buf.line_breaks.after_stop = None;
 }
 
 /// Before a writer that is not [`measured`] looks at the position: main's state.
@@ -147,6 +155,11 @@ pub(crate) fn reopened(buf: &mut BlobBuf) {
     }
 }
 
+/// Whether the writes since the last `CreateOutStream` all went through that OutStream, of the default encoding.
+fn measured_stream(buf: &BlobBuf, enc: Encoding) -> bool {
+    enc == Encoding::MsDos && !crate::stream_copy_cut::older_used(buf)
+}
+
 /// Whether the next XML write through an OutStream of `enc` goes on from the stop: over the held bytes from the stream's
 /// position, which it does not move, the byte order mark first only at position 0.
 pub(crate) fn goes_on(buf: &BlobBuf, enc: Encoding) -> bool {
@@ -155,7 +168,7 @@ pub(crate) fn goes_on(buf: &BlobBuf, enc: Encoding) -> bool {
         .after_stop
         .as_ref()
         .is_some_and(|s| s.edits == buf.content_edits);
-    live && enc == Encoding::MsDos
+    live && measured_stream(buf, enc)
 }
 
 /// Whether `buf` holds just what a stop kept, `kept`, the position at 0: the same `WriteTo` stops there again.
@@ -165,7 +178,8 @@ pub(crate) fn holds_stop(buf: &BlobBuf, enc: Encoding, kept: &str) -> bool {
 }
 
 /// `CopyStream` without a count from `src` into `out`. From the start of another Blob its bytes replace what a stop kept, also
-/// when there are none; from the same Blob it reads from the position they share. A source read before is not measured, nor is
+/// when there are none; from the same Blob it reads from the position they share. A source read before is not measured (one with
+/// nothing left cuts the Blob at the position, as `stream_copy_cut` measured it), nor is
 /// a copy after another writer went on from the stop.
 pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {
     let Some(from) = src.live_blob() else {

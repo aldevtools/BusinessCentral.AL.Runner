@@ -54,7 +54,7 @@ codeunit 78621 "NB XI Lib"
     end;
 
     [TryFunction]
-    procedure TryStream(Doc: XmlDocument; OutS: OutStream)
+    procedure TryStream(Doc: XmlDocument; var OutS: OutStream)
     var
         Opt: XmlWriteOptions;
     begin
@@ -63,7 +63,7 @@ codeunit 78621 "NB XI Lib"
     end;
 
     [TryFunction]
-    procedure TryPlainStream(Doc: XmlDocument; OutS: OutStream)
+    procedure TryPlainStream(Doc: XmlDocument; var OutS: OutStream)
     begin
         Doc.WriteTo(OutS);
     end;
@@ -1038,7 +1038,8 @@ codeunit 78624 "NB XI AfterStop"
         L.Same(Head8 + '<a>x#1;y</a>t' + Head8 + '<a>x#1;y</a>', L.Bytes(Row));
     end;
 
-    // The first copy has nothing left to write and changes nothing, the second starts in the middle.
+    // The first copy has nothing left to write and cuts the Blob at byte 0 (assumption copystream-cuts-blob), the second starts in the
+    // middle.
     [Test]
     procedure Kept_CopyFromReadStream()
     var
@@ -1051,7 +1052,9 @@ codeunit 78624 "NB XI AfterStop"
             Source('copy', InS);
             InS.ReadText(Part);
             CopyStream(OutS, InS);
-            L.Same(Held(OptionsStop), L.Bytes(Row));
+            L.Same('', L.Bytes(Row));
+            OutS.WriteText('t');
+            L.Same('t', L.Bytes(Row));
         end;
         Stop(true);
         Source('copy', InS);
@@ -1099,14 +1102,17 @@ codeunit 78626 "NB XI NextWrite"
         Head: Label '<?xml version="1.0" encoding="utf-8"?>', Locked = true;
         Line: Label '#13;#10;', Locked = true;
 
-    // 1 and 2: a document with options, U+0001 in the text and in the namespace; 3: a document without options, 4 and 5: an element, without
-    // and with options, all in the namespace.
+    // 1 and 2: a document with options, U+0001 in the text and in the namespace; 3: a document without options, 4 and 5: the root
+    // element of a document, without and with options, 6: an element in no document (not measured on its own), with options; all
+    // in the namespace.
     [TryFunction]
-    local procedure TryStop(Kind: Integer; Target: OutStream)
+    local procedure TryStop(Kind: Integer; var Target: OutStream)
     var
+        Root: XmlElement;
         Opt: XmlWriteOptions;
     begin
         Opt.PreserveWhitespace(true);
+        L.InDoc(XmlElement.Create('a', L.Bad(1))).GetRoot(Root);
         case Kind of
             1:
                 L.InDoc(XmlElement.Create('a', '', L.Bad(1))).WriteTo(Opt, Target);
@@ -1115,13 +1121,15 @@ codeunit 78626 "NB XI NextWrite"
             3:
                 L.InDoc(XmlElement.Create('a', L.Bad(1))).WriteTo(Target);
             4:
-                XmlElement.Create('a', L.Bad(1)).WriteTo(Target);
+                Root.WriteTo(Target);
             5:
+                Root.WriteTo(Opt, Target);
+            6:
                 XmlElement.Create('a', L.Bad(1)).WriteTo(Opt, Target);
         end;
     end;
 
-    local procedure Stop(Kind: Integer; Target: OutStream)
+    local procedure Stop(Kind: Integer; var Target: OutStream)
     begin
         if TryStop(Kind, Target) then
             Error('stop %1 raised nothing', Kind);
@@ -1149,7 +1157,7 @@ codeunit 78626 "NB XI NextWrite"
                 exit(Mark + Head + '<a xmlns="');
             3:
                 exit(Mark + Head + Line + '<a xmlns="');
-            4, 5:
+            4, 5, 6:
                 exit(Mark + '<a xmlns="');
         end;
     end;
@@ -1258,7 +1266,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 5 do
+        for Kind := 1 to 6 do
             XmlWrites(Kind, true);
     end;
 
@@ -1267,7 +1275,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 5 do
+        for Kind := 1 to 6 do
             Copies(Kind, true);
     end;
 
@@ -1276,7 +1284,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 5 do
+        for Kind := 1 to 6 do
             OtherWrites(Kind, true);
     end;
 
@@ -1285,7 +1293,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 4 to 5 do begin
+        for Kind := 4 to 6 do begin
             XmlWrites(Kind, false);
             After(Kind, false);
             OutS.WriteText('t');
@@ -1300,7 +1308,7 @@ codeunit 78626 "NB XI NextWrite"
         InS: InStream;
         Kind: Integer;
     begin
-        for Kind := 4 to 5 do begin
+        for Kind := 4 to 6 do begin
             Copies(Kind, false);
             After(Kind, false);
             Source('', InS);
@@ -1318,7 +1326,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 4 to 5 do begin
+        for Kind := 4 to 6 do begin
             OtherWrites(Kind, false);
             After(Kind, false);
             OutS.WriteText('t');
@@ -1327,6 +1335,32 @@ codeunit 78626 "NB XI NextWrite"
             After(Kind, false);
             OutS.WriteText('');
             Over(Kind, '');
+        end;
+    end;
+
+    // Two OutStreams used in turn: no cell measures it. Main's result: the whole element, and one position for both streams.
+    [Test]
+    procedure Kept_OlderOutStream()
+    var
+        Newer: OutStream;
+        InS: InStream;
+        Kind: Integer;
+    begin
+        for Kind := 4 to 5 do begin
+            After(Kind, false);
+            Row.Body.CreateOutStream(Newer);
+            Newer.WriteText('t');
+            OutS.WriteText('u');
+            L.Same('tu#191;<a xmlns="x#1;y" />', L.Bytes(Row));
+            After(Kind, false);
+            Row.Body.CreateOutStream(Newer);
+            OutS.WriteText('u');
+            L.Same('u#187;#191;<a xmlns="x#1;y" />', L.Bytes(Row));
+            After(Kind, false);
+            Row.Body.CreateOutStream(Newer);
+            Source('copy', InS);
+            CopyStream(OutS, InS);
+            L.Same('copya xmlns="x#1;y" />', L.Bytes(Row));
         end;
     end;
 

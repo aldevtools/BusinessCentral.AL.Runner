@@ -61,6 +61,11 @@ pub(crate) fn stamp_here(stamp: Option<u32>, view: &View) -> Option<u32> {
     stamp.filter(|_| !view.moved())
 }
 
+/// Whether an OutStream was used that is not known to be the newest of `buf`, since that one was opened ([`used`]).
+pub(crate) fn older_used(buf: &BlobBuf) -> bool {
+    buf.live_view.outs.older_used
+}
+
 /// Whether the OutStream `stream` is the newest of its Blob and no older one was used since it was opened.
 fn only_newest_used(stream: &LibraryValue) -> bool {
     let LibraryValue::OutStream(b, _, _, stamp, view) = stream else {
@@ -146,6 +151,7 @@ pub fn cut(out: &BlobRef, stream: &Value, end: End) {
     }
     buf.bytes.truncate(end);
     buf.live_view.shortened();
+    crate::stream_after_stop::forget(&mut buf);
     if buf.render_pending.is_some() {
         // The rest of the row's content the record never loaded is gone: what the Blob holds is all known.
         buf.render_pending = None;
