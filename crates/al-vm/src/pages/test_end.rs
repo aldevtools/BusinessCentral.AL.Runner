@@ -5,8 +5,8 @@
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
 //! (corpus:"LT Y86 Close Order"). A host of an unlinked part served at its open on no row does not close; its part reads the
 //! row it stands on as `open/unlinked_part.rs` says (`unlinked_parts_read_at_test_end`).
-//! A page whose part holds an unsaved line below a typed row, its link not applied, closes also after an error of the test
-//! (`holds_typed_line_below_without_link`).
+//! After an error of the test, a page whose part holds an unsaved line below a typed row, its link not applied, closes too,
+//! and the error of the save takes the place of the test's (`holds_typed_line_below_without_link`).
 
 use super::*;
 
@@ -25,7 +25,7 @@ impl Session {
         {
             return outcome;
         }
-        if matches!(outcome, Ok(()) | Err(Signal::Error(_))) {
+        if matches!(outcome, Err(Signal::Error(_))) {
             for v in frame.locals.iter().take(routine.locals.len()) {
                 if let Value::TestPage(st) = v
                     && self.holds_typed_line_below_without_link(st_of(st))?

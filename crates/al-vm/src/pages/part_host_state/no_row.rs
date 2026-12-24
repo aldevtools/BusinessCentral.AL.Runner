@@ -306,8 +306,9 @@ impl Session {
     }
 
     /// Whether the open page `host` has a ListPart whose link is not applied, on a line typed below a typed row and not saved:
-    /// the page closes as the test method ends, and the error of a save that fails is the test's, also after an error of the
-    /// test itself (`S_KL_E_SetNextSet`, `S_DL_E_SetNextSet`, `T_KL_NewSetNextSet`; `Close()`: `T_KL_SetNextSetClose`).
+    /// when the test method ends with an error, the page closes and the error of a save that fails takes the place of the
+    /// test's (`S_KL_E_SetNextSet`, `S_DL_E_SetNextSet`, `T_KL_NewSetNextSet`). A test that ends without an error passes
+    /// (`End_KL_SetNextSet`, `End_DL_SetNextSet`); `Close()` raises (`T_KL_SetNextSetClose`).
     pub(in crate::pages) fn holds_typed_line_below_without_link(&mut self, host: &St) -> Result<bool, Signal> {
         if !host.borrow().open {
             return Ok(false);
