@@ -31,7 +31,6 @@ EA List Tests::LD_t36	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, Filter
 EA List Tests::LD_t43	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA List Tests::LD_t44	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA List Tests::LD_t46	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
-EA Next Tests::HostFindTrigger_EqSecondAtom	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::HostFindTrigger_LowerCase	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::PartWithTrigger_LowerCase	ASSUMED testfilter-enum-text-atoms (corpus PR 2406, FilterFactsTests.al Text_*)
 EA Next Tests::PartWithoutTrigger_EqAtom	PINNED corpus:"WOE Tests"/HistPlain_EqText_OpenEdit
