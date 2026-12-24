@@ -1110,7 +1110,11 @@ impl Session {
         }
         for (i, item) in def.items.iter().enumerate() {
             let columns = def.columns.iter().filter(|c| c.item == i).filter_map(|c| c.field);
-            let conditions = item.table_filter.iter().map(|c| c.field).chain(item.link.iter().map(|l| l.0));
+            let conditions = item
+                .table_filter
+                .iter()
+                .map(|c| c.field)
+                .chain(item.link.iter().map(|l| l.0));
             let t = self.engine.tables[item.table].as_ref().expect("table");
             self.note_install_stamps_read(&self.cx, t, columns.chain(conditions));
         }

@@ -52,6 +52,17 @@ pub struct InstallFacts {
     pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
 }
 
+impl InstallFacts {
+    /// The tables of [`InstallFacts::copied_into`].
+    pub fn copied_tables(&self) -> std::collections::BTreeSet<u32> {
+        self.copied_into.lock().expect("one thread").clone()
+    }
+
+    pub fn add_copied_tables(&self, objects: impl IntoIterator<Item = u32>) {
+        self.copied_into.lock().expect("one thread").extend(objects);
+    }
+}
+
 /// Whether field `pos` of `t` is SystemCreatedAt or SystemModifiedAt.
 fn is_stamp(t: &TableDef, pos: usize) -> bool {
     (t.fields.get(pos)).is_some_and(|f| [SYSTEM_CREATED_AT, SYSTEM_MODIFIED_AT].contains(&f.id))
@@ -96,7 +107,7 @@ impl Session {
     /// `DataTransfer.CopyRows` wrote rows of table object `object` in install code.
     pub(crate) fn note_copied_rows(&self, object: u32) {
         if let Some(facts) = self.engine.install_facts.get() {
-            facts.copied_into.lock().expect("one thread").insert(object);
+            facts.add_copied_tables([object]);
         }
     }
 
@@ -136,7 +147,12 @@ impl Session {
     }
 
     /// The same for a read of `fields` of the rows of `t` that passes no record: a query, a FlowField.
-    pub(crate) fn note_install_stamps_read(&self, cx: &AccessContext, t: &TableDef, fields: impl Iterator<Item = usize>) {
+    pub(crate) fn note_install_stamps_read(
+        &self,
+        cx: &AccessContext,
+        t: &TableDef,
+        fields: impl Iterator<Item = usize>,
+    ) {
         let Some(run) = self.install_run_before() else {
             return;
         };

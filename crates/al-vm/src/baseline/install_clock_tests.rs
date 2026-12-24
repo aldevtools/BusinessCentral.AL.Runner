@@ -55,7 +55,10 @@ fn a_session_restored_from_a_longer_install_starts_whole_leads_later() {
     ] {
         let mut s = session_at(START);
         let mut b = super::tests::sample();
-        b.install_run = Some(InstallRun { from: START - INSTALL_LEAD_MS, end: install_end });
+        b.install_run = Some(InstallRun {
+            from: START - INSTALL_LEAD_MS,
+            end: install_end,
+        });
         s.restore_baseline(&b);
         assert_eq!(late(&s), (expected, expected), "{}", install_end - START);
     }

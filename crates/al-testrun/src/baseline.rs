@@ -567,7 +567,11 @@ pub fn run_traced_halting(
         entered,
         login: Vec::new(),
         company_triggers_marks,
-        copied_into: crate::company_open_marks::OtherOpens::copied_into(engine),
+        copied_into: engine
+            .install_facts
+            .get()
+            .map(al_vm::InstallFacts::copied_tables)
+            .unwrap_or_default(),
         read_resources: session.engine.resources_read.load(std::sync::atomic::Ordering::Relaxed),
     })
 }

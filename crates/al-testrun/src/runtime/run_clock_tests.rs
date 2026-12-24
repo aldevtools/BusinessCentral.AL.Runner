@@ -158,7 +158,11 @@ fn install_code_runs_on_the_earliest_start_and_a_codeunit_without_an_entry_start
         let start = |clock: crate::host::RunClock| clock.start().expect("a set clock");
         assert_eq!(start(opts.install_clock(run)), start(first), "install code: {what}");
         assert_eq!(start(opts.codeunit_clock(60167, run)), start(first), "22:00: {what}");
-        assert_eq!(start(opts.codeunit_clock(60168, run)), start(other_starts), "the other: {what}");
+        assert_eq!(
+            start(opts.codeunit_clock(60168, run)),
+            start(other_starts),
+            "the other: {what}"
+        );
         assert_eq!(start(opts.codeunit_clock(60169, run)), start(first), "no entry: {what}");
     }
     // Without an oracle all of them have the run's clock.

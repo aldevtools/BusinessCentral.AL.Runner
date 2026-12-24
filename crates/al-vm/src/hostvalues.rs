@@ -114,7 +114,9 @@ impl Session {
         let stats = self.events.event_stats.clone();
         let login = stats.login.get();
         stats.login.set(crate::hostvalues::LoginTime { install_run, ..login });
-        let steps = install_run.map_or(0, |run| ((run.end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0));
+        let steps = install_run.map_or(0, |run| {
+            ((run.end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0)
+        });
         self.set_login_offset(steps * INSTALL_LEAD_MS);
         (self.engine.tests_start_late_ms).fetch_max(steps * INSTALL_LEAD_MS, std::sync::atomic::Ordering::Relaxed);
     }
@@ -517,7 +519,11 @@ fn write_fields(t: &al_data::TableDef, row: &mut [Value], values: &[(u32, Value)
 /// `SystemCreatedAt` and `SystemModifiedAt` of a row `DataTransfer.CopyRows` writes: the time of the call, one value for
 /// the rows of one call (assumption `install-stamps-at-the-statement`). The user fields are not measured and stay blank.
 pub(crate) fn stamp_copied_row(t: &al_data::TableDef, row: &mut [Value], at: &Value) {
-    write_fields(t, row, &[(SYSTEM_CREATED_AT, at.clone()), (SYSTEM_MODIFIED_AT, at.clone())]);
+    write_fields(
+        t,
+        row,
+        &[(SYSTEM_CREATED_AT, at.clone()), (SYSTEM_MODIFIED_AT, at.clone())],
+    );
 }
 
 impl Session {
