@@ -633,21 +633,15 @@ fn install_routines_with_ids_above_99999_run_in_ascending_id_as_an_assumption() 
 // `install-order-in-one-codeunit` (corpus PR 2614), so a table both write is a flagged pass.
 #[test]
 fn a_table_two_install_subscribers_of_one_codeunit_write_is_a_flagged_pass() {
-    let (o, hits) = outcomes_and_hits_of_apps(
-        &[(
-            "main",
-            &[],
-        "table 60900 Both { fields { field(1; K; Code[10]) { } } }
+    let main = "table 60900 Both { fields { field(1; K; Code[10]) { } } }
             codeunit 70905 Subs {
                 [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
                 local procedure One() var B: Record Both; begin B.K := 'A'; B.Insert(); end;
                 [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
                 local procedure Two() var B: Record Both; begin B.K := 'B'; B.Insert(); end; }
             codeunit 60102 T { Subtype = Test;
-                [Test] procedure ReadsBoth() var R: Record Both; begin if R.Count() <> 2 then Error('rows'); end; }",
-        )],
-        "T",
-    );
+                [Test] procedure ReadsBoth() var R: Record Both; begin if R.Count() <> 2 then Error('rows'); end; }";
+    let (o, hits) = outcomes_and_hits_of_apps(&[("main", &[], main)], "T");
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
     assert!(hits[0].1.contains(&"install-order-in-one-codeunit"), "{hits:?}");
 }
