@@ -2387,6 +2387,47 @@ impl Session {
         }
     }
 
+    /// Whether `frame`, which just ended, holds the last variable of `page`: no other variable, no `var` parameter's caller and
+    /// no instance but the page's own. `page` is the caller's copy of an entry of one of the two lists below.
+    pub(in crate::pages) fn last_variable_leaves(
+        &self,
+        page: &St,
+        frame: &crate::Frame,
+        params: usize,
+        by_var: &[bool],
+    ) -> bool {
+        let mut local_holders = 0;
+        let mut handed_back = false;
+        for (i, v) in frame.locals.iter().enumerate() {
+            if let Value::TestPage(st) = v {
+                if Rc::ptr_eq(st_of(st), page) {
+                    local_holders += 1;
+                    if i < params && by_var.get(i).copied().unwrap_or(false) {
+                        handed_back = true;
+                    }
+                }
+            }
+        }
+        if local_holders == 0 || handed_back {
+            return false;
+        }
+        let listed = [&self.pages.scope_unpinned, &self.pages.scope_saved];
+        let lists = listed.iter().filter(|l| l.iter().any(|p| Rc::ptr_eq(p, page))).count();
+        // The lists and the caller's copy hold one reference each, and the page's own instances hold it as CurrPage.
+        let own = {
+            let s = page.borrow();
+            let held = |i: &Rc<RefCell<al_builtins::value::Instance>>| {
+                i.borrow()
+                    .globals
+                    .iter()
+                    .filter(|v| matches!(v, Value::TestPage(p) if Rc::ptr_eq(st_of(p), page)))
+                    .count()
+            };
+            s.instance.iter().map(held).sum::<usize>() + s.ext_instances.iter().map(|(_, i)| held(i)).sum::<usize>()
+        };
+        Rc::strong_count(page).saturating_sub(1 + lists + local_holders + own) == 0
+    }
+
     /// A routine ends while one of its locals holds the last reference to an open TestPage whose end of scope is not pinned
     /// (see `PageClients::scope_unpinned`): the reason to refuse the call.
     pub(crate) fn end_unpinned_page_scope(
@@ -2400,34 +2441,7 @@ impl Session {
         }
         self.pages.scope_unpinned.retain(|p| p.borrow().open);
         for page in self.pages.scope_unpinned.clone() {
-            let mut local_holders = 0;
-            let mut handed_back = false;
-            for (i, v) in frame.locals.iter().enumerate() {
-                if let Value::TestPage(st) = v {
-                    if Rc::ptr_eq(st_of(st), &page) {
-                        local_holders += 1;
-                        if i < params && by_var.get(i).copied().unwrap_or(false) {
-                            handed_back = true;
-                        }
-                    }
-                }
-            }
-            if local_holders == 0 || handed_back {
-                continue;
-            }
-            // The list and the clone above hold one reference each, and the page's own instances hold it as CurrPage.
-            let own = {
-                let s = page.borrow();
-                let held = |i: &Rc<RefCell<al_builtins::value::Instance>>| {
-                    i.borrow()
-                        .globals
-                        .iter()
-                        .filter(|v| matches!(v, Value::TestPage(p) if Rc::ptr_eq(st_of(p), &page)))
-                        .count()
-                };
-                s.instance.iter().map(held).sum::<usize>() + s.ext_instances.iter().map(|(_, i)| held(i)).sum::<usize>()
-            };
-            if Rc::strong_count(&page).saturating_sub(2 + local_holders + own) == 0 {
+            if self.last_variable_leaves(&page, frame, params, by_var) {
                 self.pages.scope_unpinned.retain(|p| !Rc::ptr_eq(p, &page));
                 let why = page.borrow().unpinned_state.clone().unwrap_or_else(|| {
                     if page.borrow().marked_refill_in_key.is_some() {

@@ -74,11 +74,33 @@ impl Session {
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
                 Err(Signal::Error(_)) => {
-                    return Err(Signal::Unsupported(
-                        "an error while an open TestPage closes at the end of the test (not pinned)".into(),
-                    ));
+                    return Err(unsaved_at_test_end());
                 }
                 Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
+    /// The last variable of an open page goes away as `frame` ends, the test method's or a procedure's: BC saves what was typed on
+    /// a part whose link is not applied (`Read_*` and `Proc_*` cells, assumption const-part-shows-no-row).
+    pub(crate) fn save_typed_lines_at_scope_end(
+        &mut self,
+        frame: &crate::Frame,
+        params: usize,
+        by_var: &[bool],
+    ) -> Result<(), Signal> {
+        if self.pages.scope_saved.is_empty() {
+            return Ok(());
+        }
+        self.pages.scope_saved.retain(|p| p.borrow().open);
+        for page in self.pages.scope_saved.clone() {
+            if self.last_variable_leaves(&page, frame, params, by_var) {
+                self.pages.scope_saved.retain(|p| !Rc::ptr_eq(p, &page));
+                match self.save_lines_without_link(&page) {
+                    Err(Signal::Error(_)) => return Err(unsaved_at_test_end()),
+                    other => other?,
+                }
             }
         }
         Ok(())
@@ -136,4 +158,9 @@ impl Session {
             Value::Boolean(true)
         ))
     }
+}
+
+/// The refusal of an error that ends the save of an open TestPage nobody closed.
+fn unsaved_at_test_end() -> Signal {
+    Signal::Unsupported("an error while an open TestPage closes at the end of the test (not pinned)".into())
 }

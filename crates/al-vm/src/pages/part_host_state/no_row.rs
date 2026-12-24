@@ -239,9 +239,15 @@ impl Session {
     }
 
     /// The one blank line a ListPart whose link is not applied opens on, or shows after `CurrPage.Update` of its host (`updated`).
-    pub(in crate::pages) fn hold_open_line_without_link(&self, st: &St, updated: bool) {
-        let list_part = self.part_without_link(st).is_some_and(|pc| pc.list_part);
-        st.borrow_mut().held_lines = list_part.then(|| HeldLines::open(updated));
+    pub(in crate::pages) fn hold_open_line_without_link(&mut self, st: &St, updated: bool) {
+        let Some(pc) = self.part_without_link(st) else {
+            st.borrow_mut().held_lines = None;
+            return;
+        };
+        st.borrow_mut().held_lines = pc.list_part.then(|| HeldLines::open(updated));
+        if !self.pages.scope_saved.iter().any(|p| Rc::ptr_eq(p, &pc.host)) {
+            self.pages.scope_saved.push(pc.host);
+        }
     }
 
     /// `New()` on part `st`, after the save: one more line where the link is not applied.
@@ -390,6 +396,17 @@ impl Session {
         }
         self.note_saved_line(st)?;
         Ok(true)
+    }
+
+    /// Saves what was typed on the parts of `host` whose link is not applied, as the last variable of the page goes away. A line
+    /// that cannot be saved is lost without an error (`Read_KL_SetNextSet`, `Proc_KL_SetNextSet`).
+    pub(in crate::pages) fn save_lines_without_link(&mut self, host: &St) -> Result<(), Signal> {
+        for (_, child) in Self::open_parts_with_hidden(host) {
+            if self.link_not_applied(&child) && !child.borrow().refused {
+                self.leave_row(&child, PageMethod::Last)?;
+            }
+        }
+        Ok(())
     }
 
     /// The lines the client holds of the ListPart `st`.

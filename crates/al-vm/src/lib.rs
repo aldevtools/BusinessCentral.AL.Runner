@@ -2790,6 +2790,9 @@ impl Session {
             self.fault_site_lost = true;
             outcome = Err(Signal::unsupported(why));
         }
+        if outcome.is_ok() {
+            outcome = self.save_typed_lines_at_scope_end(&frame, r.params, &r.by_var);
+        }
         outcome =
             al_builtins::placeholder_output::refuse_unanswered(self.close_test_pages_at_test_end(&frame, r, outcome));
         let ret = match outcome {
