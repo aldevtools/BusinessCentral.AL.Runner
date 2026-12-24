@@ -450,18 +450,12 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Guid(id_of(&r)?))
 }
 
-/// The InStream an import reads; `None` for a source with a pending mark, or one that is no InStream.
-fn import_source(a: &[Value]) -> Option<&std::cell::RefCell<LibraryValue>> {
-    match a.first() {
-        Some(Value::Library(_, h)) if pending_of(a.first()).is_none() => Some(h),
-        _ => None,
-    }
-}
-
-/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `drain`.
+/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `drain`;
+/// false for a source with a pending mark and for one that is no InStream.
 fn source_is(a: &[Value], of: fn(&crate::stream::InState) -> bool) -> Result<bool, Signal> {
-    let Some(h) = import_source(a) else {
-        return Ok(false);
+    let h = match a.first() {
+        Some(Value::Library(_, h)) if pending_of(a.first()).is_none() => h,
+        _ => return Ok(false),
     };
     let LibraryValue::InStream(s) = &mut *h.borrow_mut() else {
         return Ok(false);
