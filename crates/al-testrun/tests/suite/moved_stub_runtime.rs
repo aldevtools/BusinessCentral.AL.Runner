@@ -441,6 +441,52 @@ codeunit 50620 "NB Mark Single Fill"
     [Test]
     procedure SingleRead() var S: Codeunit "NB Mark Single"; begin if S.Held() <> 'held' then Error('held'); end;
 }
+codeunit 50621 "NB Mark Global"
+{
+    Subtype = Test;
+    var Row: Record "NB Mark Row"; Rows: array[2] of Record "NB Mark Row"; TempRow: Record "NB Mark Row" temporary;
+    [Test]
+    procedure GlobalReadFirst() begin if Row.Name + Rows[2].Name + TempRow.Name <> '' then Error('name'); end;
+}
+codeunit 50622 "NB Mark Global OnRun"
+{
+    Subtype = Test;
+    var Row: Record "NB Mark Row";
+    trigger OnRun() begin end;
+    [Test]
+    procedure GlobalReadAfterOnRun() begin if Row.Name <> '' then Error('name'); end;
+}
+codeunit 50623 "NB Mark Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB Mark Row", 'OnAfterInsertEvent', '', false, false)]
+    local procedure OnInsert() begin end;
+}
+permissionset 50624 "NB Mark Set" { Assignable = true; Permissions = tabledata "NB Mark Row" = R; }
+codeunit 50625 "NB Mark Lists"
+{
+    Subtype = Test;
+    [Test]
+    procedure SubscriptionRows()
+    var Sub: Record "Event Subscription";
+    begin
+        Sub.SetRange("Publisher Object ID", 50600);
+        if not Sub.FindFirst() then Error('no subscription');
+    end;
+    [Test]
+    procedure MetadataPermissionRows()
+    var Perm: Record "Metadata Permission";
+    begin
+        Perm.SetRange("Role ID", 'NB MARK SET');
+        if not Perm.FindFirst() then Error('no permission');
+    end;
+    [Test]
+    procedure ExpandedPermissionRows()
+    var Perm: Record "Expanded Permission";
+    begin
+        Perm.SetRange("Role ID", 'NB MARK SET');
+        if not Perm.FindFirst() then Error('no permission');
+    end;
+}
 codeunit 50630 "NB Mark After"
 {
     Subtype = Test;
@@ -504,7 +550,77 @@ fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
         app("stub", &["live"], MARK_STUB),
         app("main", &["live", "stub", platform], MARK_OBJECTS),
     ]);
-    assert_marks(&rt, "moved-table-stub-of-dependency", 15);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 20);
+}
+
+/// A plain table, and the test that reads the row `writer` of [`assert_left_marks`] left there.
+const LEFT_PLAIN: &str = r#"
+table 50602 "NB Mark Plain"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+codeunit 50641 "NB Left Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsWhatWasLeft()
+    var Plain: Record "NB Mark Plain";
+    begin
+        if not Plain.Get(1) then Error('no row');
+    end;
+}
+"#;
+
+const LEFT_BY_INSTALL: &str = r#"
+codeunit 50640 "NB Left Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Row: Record "NB Mark Row"; Plain: Record "NB Mark Plain";
+    begin
+        Row.Insert();
+        Plain.Id := Row.Count();
+        Plain.Insert();
+    end;
+}
+"#;
+
+const LEFT_BY_DISABLED: &str = r#"
+codeunit 50640 "NB Left Disabled"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test]
+    procedure Leaves()
+    var Row: Record "NB Mark Row"; Plain: Record "NB Mark Plain";
+    begin
+        Plain.Id := Row.Count() + 1;
+        Plain.Insert();
+    end;
+}
+"#;
+
+fn assert_left_marks(writer: &str, tests: usize) {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let rt = run_marks(vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], &format!("{writer}{LEFT_PLAIN}")),
+    ]);
+    assert_marks(&rt, "moved-table-stub-of-dependency", tests);
+}
+
+/// What install code worked out from a moved table and left in a plain table marks the test that reads the plain one.
+#[test]
+fn rows_install_code_left_carry_the_assumption_of_the_moved_table_it_read() {
+    assert_left_marks(LEFT_BY_INSTALL, 1);
+}
+
+/// The same for the rows a codeunit with RequiredTestIsolation = Disabled left for the next one.
+#[test]
+fn rows_a_disabled_codeunit_left_carry_the_assumption_of_the_moved_table_it_read() {
+    assert_left_marks(LEFT_BY_DISABLED, 2);
 }
 
 /// A table of the name in an app that `main` does not see: `mid` does not propagate it.
@@ -542,7 +658,6 @@ table 50710 "NB Far Holder"
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
     procedure Number(): Integer begin exit(Database::"NB Far Row"); end;
-    procedure Other(): Integer begin exit(Database::"NB Far Plain"); end;
 }
 table 50711 "NB Far Plain"
 {
@@ -582,7 +697,37 @@ table 50711 "NB Far Plain"
             MovedTo = 'elsewhere';
             TableRelation = if (Id = filter(Database::"NB Far Row" | Database::"NB Far Plain")) "NB Far Plain"."By Const";
         }
+        field(6; "Where Const"; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            TableRelation = "NB Far Plain"."By Const" where(Id = const(Database::"NB Far Row"));
+        }
+        field(7; "Where Filter"; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            TableRelation = "NB Far Plain"."By Const" where(Id = filter(Database::"NB Far Row" | Database::"NB Far Plain"));
+        }
+        field(8; "To Moved"; Integer)
+        {
+            ObsoleteState = Moved;
+            ObsoleteReason = 'Moved away';
+            ObsoleteTag = '1.0';
+            MovedTo = 'elsewhere';
+            TableRelation = NB.Far."NB Far Row";
+        }
     }
+    keys { key(PK; Id) { Clustered = true; } }
+    procedure ToMoved(): Integer begin exit(Rec.Relation("To Moved")); end;
+}
+table 50712 "NB Far Other"
+{
+    fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
 codeunit 50720 "NB Far Before"
@@ -590,7 +735,7 @@ codeunit 50720 "NB Far Before"
     Subtype = Test;
     [Test]
     procedure CleanBefore()
-    var Plain: Record "NB Far Plain";
+    var Plain: Record "NB Far Other";
     begin
         if Plain.Count() <> 0 then Error('count');
     end;
@@ -650,6 +795,23 @@ codeunit 50727 "NB Far Relation"
     procedure NumberInRelationConst() begin Refused(4); end;
     [Test]
     procedure NumberInRelationFilter() begin Refused(5); end;
+    [Test]
+    procedure NumberInWhereConst() begin Refused(6); end;
+    [Test]
+    procedure NumberInWhereFilter() begin Refused(7); end;
+    [Test]
+    procedure FieldRefRelation()
+    var Ref: RecordRef;
+    begin
+        Ref.Open(50711);
+        if Ref.Field(8).Relation <> 50701 then Error('number');
+    end;
+    [Test]
+    procedure RecordRelation()
+    var Plain: Record "NB Far Plain";
+    begin
+        if Plain.ToMoved() <> 50701 then Error('number');
+    end;
     local procedure Refused(FieldNo: Integer)
     var Ref: RecordRef;
     begin
@@ -670,9 +832,8 @@ codeunit 50725 "NB Far Unseen"
     end;
     [Test]
     procedure CleanNumberOfAnotherTable()
-    var Holder: Record NB.Far."NB Far Holder";
     begin
-        if Holder.Other() <> 50711 then Error('number');
+        if Database::"NB Far Other" <> 50712 then Error('number');
     end;
 }
 "#;
@@ -687,5 +848,5 @@ fn only_a_test_that_uses_a_moved_table_without_its_live_app_carries_its_assumpti
         app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
         app("main", &["lib", "mid", platform], FAR_OBJECTS),
     ]);
-    assert_marks(&rt, "moved-table-without-live-app", 9);
+    assert_marks(&rt, "moved-table-without-live-app", 13);
 }
