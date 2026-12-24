@@ -122,7 +122,7 @@ class CrateProgramRule(unittest.TestCase):
 
 
 class Programs(unittest.TestCase):
-    """A selection builds only what today's step 4 builds; any other test program runs only when it is already built."""
+    """Which programs of a selection are built, which run only when already built, and which tests of one run."""
 
     def test_only_the_three_programs_of_step_4_are_built(self):
         want = {("al-test-cli", "lib"): ({"a::one"}, set()), ("al-test-cli", "suite"): (set(), {"citations::"}),
@@ -477,7 +477,10 @@ class RefusalTexts(Repo):
 
     def named(self, new_src):
         self.commit({"crates/al-vm/src/gate.rs": self.SRC, "crates/al-vm/tests/language/shapes.rs": self.TESTS})
-        self.commit({"crates/al-vm/src/gate.rs": new_src})
+        return self.named_after("crates/al-vm/src/gate.rs", new_src)
+
+    def named_after(self, name, new_src):
+        self.commit({name: new_src})
         return {n for p, t, n in cs.changed(self.repo, "HEAD~1", "HEAD")["named"] if (p, t) == ("al-vm", "language")}
 
     def test_a_changed_condition_selects_the_tests_that_name_its_refusal(self):
@@ -492,6 +495,56 @@ class RefusalTexts(Repo):
         fns, last = cs.rust_fns(src), len(src.splitlines()) - 1
         self.assertEqual(cs.changed_texts(src, fns, {last}), set())
         self.assertEqual(cs.changed_texts(src, fns, {3}), {"a refusal text far from the change"})
+
+    def test_a_text_that_goes_on_over_lines_is_one_text(self):
+        src = 'fn gate() -> R {\n    no("a refusal text that goes \\\n        over two source lines")\n}\n'
+        test = '#[test]\nfn wrapped() {\n    refused("that goes over \\\n              two source lines");\n}\n' \
+            '#[test]\nfn whole() {\n    refused("a refusal text that goes over two source lines");\n}\n'
+        self.commit({"crates/al-vm/src/gate.rs": src, "crates/al-vm/tests/language/shapes.rs": test})
+        self.assertEqual(self.named_after("crates/al-vm/src/gate.rs", src.replace("-> R", "-> Q")),
+                         {"shapes::wrapped", "shapes::whole"})
+
+    def test_an_escaped_backslash_at_a_line_end_is_no_continuation(self):
+        code = cs.part(cs.literal_lines('a("twenty characters and more \\\\\n second line");'))
+        self.assertEqual(cs.named_in(code), {"twenty characters and more \\\\"})
+
+    def test_a_changed_line_of_a_constant_takes_the_whole_item(self):
+        src = 'const WHY: &str =\n    "a constant refusal text \\\n     that wraps to line three";\n'
+        self.assertEqual(cs.changed_texts(src, [], {3}), {"a constant refusal text that wraps to line three"})
+        src = 'static LIST: &[&str] = &[\n    "the first entry of this list",\n' + "    //\n" * 30 + '    "the last",\n];\n'
+        self.assertEqual(cs.changed_texts(src, [], {33}), {"the first entry of this list"})
+
+    def test_the_unit_tests_under_src_are_searched(self):
+        lib = 'const WHY: &str = "no probe has measured yet";\n' + self.SRC + \
+            '#[cfg(test)]\nmod tests {\n    fn helper() {\n        refused(super::WHY);\n    }\n' \
+            '    #[test]\n    fn through_a_helper() {\n        helper();\n    }\n' \
+            '    #[test]\n    fn calls_the_code_only() {\n        super::gate(2);\n    }\n}\n' \
+            '#[cfg(test)]\n#[path = "gate_more.rs"]\nmod more_tests;\n'
+        more = '#[test]\nfn by_path() {\n    refused("no probe has measured yet");\n}\n'
+        self.commit({"crates/al-vm/src/exec/gate.rs": lib, "crates/al-vm/src/exec/gate_more.rs": more})
+        self.commit({"crates/al-vm/src/exec/gate.rs": lib.replace("x > 1", "x > 2")})
+        named = cs.changed(self.repo, "HEAD~1", "HEAD")["named"]
+        self.assertEqual(named, {("al-vm", "lib", "exec::gate::tests::through_a_helper"),
+                                 ("al-vm", "lib", "exec::gate::more_tests::by_path")})
+
+    def test_a_test_of_an_inline_module_of_a_test_file_has_the_module_in_its_name(self):
+        test = 'mod inner {\n    mod deeper {\n        #[test]\n        fn nested() {\n' \
+            '            refused("no probe has measured yet");\n        }\n    }\n}\n'
+        self.commit({"crates/al-vm/src/gate.rs": self.SRC, "crates/al-vm/tests/language/shapes.rs": test})
+        self.assertEqual(self.named_after("crates/al-vm/src/gate.rs", self.SRC.replace("x > 1", "x > 2")),
+                         {"shapes::inner::deeper::nested"})
+
+    def test_a_picked_name_that_no_program_lists_is_named(self):
+        exe = os.path.join(self.repo, "fake")
+        write(exe, '#!/bin/sh\nif [ "$1" = --list ]; then echo "a::one: test"; fi\n')
+        os.chmod(exe, 0o755)
+        os.makedirs(os.path.join(self.repo, "crates/al-test-cli"), exist_ok=True)
+        line = ('{"reason":"compiler-artifact","package_id":"path+file:///r/crates/al-test-cli#0.1.0","executable":"%s",'
+                '"target":{"kind":["test"],"name":"suite"},"profile":{"test":true}}' % exe)
+        with mock.patch.object(cs, "build_command", lambda want: ["printf", "%s\\n", line]):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                cs.run_selection(self.repo, {("al-test-cli", "suite"): ({"a::one", "b::gone"}, set())})
+        self.assertIn("left to CI: al-test-cli suite b::gone (lists no test)", out.getvalue())
 
     def test_a_program_of_a_touched_crate_is_ranked_with_its_own_budget(self):
         with tempfile.TemporaryDirectory() as d:
