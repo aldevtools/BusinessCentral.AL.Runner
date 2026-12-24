@@ -175,6 +175,11 @@ impl Session {
             child.borrow().dirty,
             self.page_xrec_fields(child),
         );
+        // OnAfterGetRecord sees the stored row, not what was typed since (corpus pull request 2724, `CardNC_1Rows_VAL_UpdateTrue`
+        // `close log = L.AGR(20000 NEW q=0 x=10000) L.MODR(20000 NEW q=7) T.MOD(20000 NEW q=7)`).
+        if let Some(stored) = self.stored_row(&rec)? {
+            rec.borrow_mut().fields = stored.into();
+        }
         self.populate_current(child)?;
         rec.borrow_mut().fields = typed;
         child.borrow_mut().dirty = dirty;

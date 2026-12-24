@@ -2643,8 +2643,7 @@ impl Session {
             if child.borrow().open {
                 self.close_denied_modify(&child)?;
                 self.reread_part_at_close(&child)?;
-                self.close_modifies_blank_line(&child);
-                self.save_row(&child)?;
+                self.save_part_line_at_close(&child)?;
             }
         }
         Ok(())

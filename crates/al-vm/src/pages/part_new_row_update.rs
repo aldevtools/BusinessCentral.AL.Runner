@@ -77,7 +77,7 @@ impl Session {
     }
 
     /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
-    /// Business Central then takes the line for a stored one (`close_modifies_blank_line`).
+    /// Business Central then takes the line for a stored one (`save_part_line_at_close`).
     pub(super) fn note_blank_line_update_true(&self, st: &St, method: PageOp) {
         let measured = method != PageOp::PageSaveRecord
             && matches!(&*st.borrow(), s if s.draft && !s.dirty && s.cursor == Cursor::NewLine)
@@ -88,20 +88,31 @@ impl Session {
         }
     }
 
-    /// The host's close saves the part's line after `note_blank_line_update_true`: Business Central modifies the line instead of
+    /// The host's close saves the part's line. After `note_blank_line_update_true` Business Central modifies the line instead of
     /// inserting it (OnModifyRecord, the table's OnModify), and the close fails, because the row does not exist (corpus pull request
-    /// 2724, `CardPlain_3Rows_On2_PartAGCR_UpdateTrue` and `CardNew_3Rows_On2_PartAGCR_UpdateTrue` `close|text`). The mark is kept only
-    /// for that save; another save inserts the line (not measured).
-    pub(super) fn close_modifies_blank_line(&self, st: &St) {
+    /// 2724, `CardPlain_3Rows_On2_PartAGCR_UpdateTrue` `close|text`, `close|code`). Another save inserts the line (not measured).
+    pub(super) fn save_part_line_at_close(&mut self, st: &St) -> Result<(), Signal> {
         let modifies = {
             let s = st.borrow();
             s.blank_line_update_true && s.draft && s.dirty
         } && Self::only_typed_since_new(st, true);
-        let mut s = st.borrow_mut();
-        s.blank_line_update_true = modifies;
-        if modifies {
-            assume(Assumption::NewPartRowUpdate);
-            (s.draft, s.cursor) = (false, Cursor::Row);
+        if !modifies {
+            st.borrow_mut().blank_line_update_true = false;
+            return self.save_row(st);
+        }
+        assume(Assumption::NewPartRowUpdate);
+        {
+            let mut s = st.borrow_mut();
+            (s.draft, s.cursor, s.close.saving) = (false, Cursor::Row, true);
+        }
+        let saved = self.save_row(st);
+        {
+            let mut s = st.borrow_mut();
+            (s.close.saving, s.blank_line_update_true) = (false, false);
+        }
+        match saved {
+            Err(Signal::Error(e)) if e.code == "DB:RecordNotFound" => Err(error_code(e.message.clone(), "TestWrapped")),
+            saved => saved,
         }
     }
 
@@ -244,8 +255,9 @@ impl Session {
             }
             match (reads_current, u.stored) {
                 (true, _) => self.read_part_rows_around(st, &rows, at)?,
-                (false, true) => self.read_part_rows_unsettled(st, &rows, at)?,
-                (false, false) => self.read_part_rows_unsettled_walk(st, &rows, at)?,
+                // The only row: nothing is left for the close (`NC_0Rows_UpdateTrue_HostChanged` `close log`).
+                (false, true) if at > 0 => self.read_part_rows_unsettled(st, &rows, at)?,
+                (false, _) => self.read_part_rows_unsettled_walk(st, &rows, at)?,
             }
             if !u.stored {
                 // The blank line stands below the last row: AutoSplitKey numbers it after that row, and OnNewRecord sees the row
@@ -270,8 +282,10 @@ impl Session {
 
     /// A part without OnAfterGetCurrRecord after its control's `CurrPage.Update` on the new row (corpus pull request 2724, `NPX NoAGCR
     /// Tests`): it reads the rows as a part with the trigger, without the reads of the current row. The first of these comes at the
-    /// host's close when the update stored the row and the part holds others (`CardNC_1Rows_VAL_UpdateTrue` `close log`). `false`: the
-    /// caller goes on with main's rules (the only stored row; the pinned pages of corpus:"PG NV New Row Page Variable").
+    /// host's close when the update stored the row below another one (`CardNC_1Rows_VAL_UpdateTrue` `close log`). Both and a changed
+    /// host row change nothing for the part (measured on a local BC 28.5, `NCBoth_1Rows_*`, `NC_1Rows_UpdateTrue_HostChanged`).
+    /// `false`: the caller goes on with main's rules (the part's first row, corpus:"PG NV New Row Page Variable"/Plain_NewRow_VariableWithUpdateFirst;
+    /// the pinned pages of that codeunit).
     fn settles_without_current_read(
         &self,
         st: &St,
@@ -286,9 +300,8 @@ impl Session {
         if !u.stored {
             return Ok(!observes_new);
         }
-        Ok(rows.len() > 1
-            && !u.both
-            && !u.host_changed
+        let only_row = rows.len() == 1 && !u.both && u.host_changed;
+        Ok((at > 0 || only_row)
             && Self::only_typed_since_new(st, false)
             && !self.part_update_unsettled(st, rows, at)?)
     }
