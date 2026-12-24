@@ -16,3 +16,7 @@ NB PR Tests::Chain_ArrayOfRecordRef	ASSUMED page-run-unopened-ref-into-variant (
 NB PR Tests::Chain_ArrayOfVariant	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_VariantCopied	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_ClosedOnOtherTable	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_Ternary	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_RecordRefCopied	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_PassedAsRecordRef	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_GetMissingOnOtherTable	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)

@@ -57,7 +57,7 @@ fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], u
             | Emptied(
                 EmptiedRef::ZeroOpenedRecordRef | EmptiedRef::ZeroOpenedOtherForm | EmptiedRef::ClearedOpenRecordRef
             )
-            | ClosedRecordRef(ClosedBy::OpenOfMissingTable | ClosedBy::GetOfMissingRow)
+            | ClosedRecordRef(ClosedBy::OpenOfMissingTable | ClosedBy::GetOfMissingRow { .. })
     );
     let closed = matches!(lib, Empty | ClosedRecordRef(_));
     let other_zero = matches!(lib, Emptied(EmptiedRef::ZeroOpenedOtherForm));
@@ -103,7 +103,7 @@ fn probe_state(lib: &LibraryValue) -> bool {
         LibraryValue::Empty
             | LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef)
             | LibraryValue::ClosedRecordRef(
-                ClosedBy::Close { .. } | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow
+                ClosedBy::Close { .. } | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow { .. }
             )
     )
 }
@@ -318,8 +318,9 @@ impl Session {
     /// - in a test method not under `TransactionModel::None`, with no handler function and no pending `TestPage.Trap`; install code has no test method,
     /// - page `id` declares `PageType = Card` and a SourceTable, neither the page nor the table temporary.
     ///
-    /// ASSUMED page-run-unopened-ref-into-variant: a RecordRef that came into the Variant another way than `V := R`, and one
-    /// closed on another table than the page's (the cells above close it on the page's own). Refused: one bound to a `var`
+    /// ASSUMED page-run-unopened-ref-into-variant: a RecordRef that came into the Variant another way than `V := R`, one that is a
+    /// copy of the RecordRef that came to be not open, and one closed on, or not found in, another table than the page's (the
+    /// cells above take the page's own). Refused: one bound to a `var`
     /// Variant parameter ([`IntoVariant::BoundToVar`]).
     pub(crate) fn page_run_of_unopened_ref(
         &self,
@@ -338,8 +339,8 @@ impl Session {
             && self.pages.traps.is_empty()
             && self.is_card_on_a_stored_table(id);
         if served
-            && (self.variant_refs.came_by(lib, IntoVariant::Converted)
-                || matches!(state, LibraryValue::ClosedRecordRef(ClosedBy::Close { table }) if !self.is_source_table(id, *table)))
+            && (self.variant_refs.came_by(lib, IntoVariant::Copied)
+                || matches!(state, LibraryValue::ClosedRecordRef(ClosedBy::Close { table } | ClosedBy::GetOfMissingRow { table }) if !self.is_source_table(id, *table)))
         {
             assume(Assumption::PageRunUnopenedRefIntoVariant);
         }
@@ -417,7 +418,7 @@ fn attempt_on_new_ref(method: &str, args: &[Value], r: &Result<Value, Signal>) -
         }
         ("Get", [Value::Library(_, id)], Ok(Value::Boolean(false))) => match &*id.borrow() {
             LibraryValue::Empty => ClosedBy::GetOfBlankRecordId,
-            LibraryValue::RecordId { .. } => ClosedBy::GetOfMissingRow,
+            LibraryValue::RecordId { table, .. } => ClosedBy::GetOfMissingRow { table: *table },
             _ => ClosedBy::Other,
         },
         _ => ClosedBy::Other,

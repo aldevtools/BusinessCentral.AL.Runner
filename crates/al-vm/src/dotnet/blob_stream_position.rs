@@ -80,7 +80,7 @@ impl Session {
         match (ty, &v) {
             (RtType::DotNet(i), Value::Library(..)) => self.al_stream_into_dotnet(v, *i),
             (RtType::Variant, Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)) => {
-                self.variant_refs.note_not_open(h, IntoVariant::Converted);
+                self.variant_refs.note_not_open(h, IntoVariant::Copied);
                 Ok(v)
             }
             _ => match self.blob_stream_into_instream(&v, ty) {

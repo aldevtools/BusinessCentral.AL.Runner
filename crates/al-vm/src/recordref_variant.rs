@@ -51,11 +51,13 @@ pub(crate) struct VariantRefs {
     handed_back: Vec<HandedBack>,
 }
 
-/// How a RecordRef that is not open came into a Variant, other than by `V := R` with `R` a variable (`VariantRefs::note_not_open`).
+/// How a RecordRef that is not open came into a Variant, other than by `V := R` with `R` the variable that came to be not open
+/// (`VariantRefs::note_not_open`).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum IntoVariant {
-    /// By a conversion (`Op::Convert`): a by-value argument, an `exit`, a call result, an array element or another Variant.
-    Converted,
+    /// By a conversion (`Op::Convert`: a by-value argument, an `exit`, a call result, an array element or another Variant), or
+    /// from a copy of the RecordRef (`R2 := R`, a by-value RecordRef parameter).
+    Copied,
     /// Bound to a `var` Variant parameter. BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the
     /// checker lets it through.
     BoundToVar,
@@ -231,7 +233,10 @@ impl VariantRefs {
             }
             RtType::Variant => self.variant_copy(&handle),
             _ if is_subscriber => self.copy_typed_alias(&handle, PairMade::EventArgument),
-            _ => own_copy(&handle),
+            _ => {
+                self.note_not_open(&handle, IntoVariant::Copied);
+                own_copy(&handle)
+            }
         }
     }
 
@@ -335,6 +340,7 @@ impl VariantRefs {
     /// kept as a typed alias (an assigned RecordRef, a by-value event argument: corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow,
     /// corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
     pub(crate) fn copy_typed_alias(&mut self, source: &Lib, made: PairMade) -> Value {
+        self.note_not_open(source, IntoVariant::Copied);
         if self.is_variant_held(source) {
             return own_copy(source);
         }

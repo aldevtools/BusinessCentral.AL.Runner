@@ -26,8 +26,9 @@ pub enum ClosedBy {
     OpenOfMissingTable,
     /// A `Get` of a blank RecordId that answered false, on a RecordRef never opened.
     GetOfBlankRecordId,
-    /// A `Get` of a RecordId whose row does not exist that answered false, on a RecordRef never opened.
-    GetOfMissingRow,
+    /// A `Get` of a RecordId whose row does not exist that answered false, on a RecordRef never opened. `table`: the object
+    /// index of the RecordId's table, for the same use as in `Close`.
+    GetOfMissingRow { table: u32 },
     /// Any other sequence.
     Other,
 }

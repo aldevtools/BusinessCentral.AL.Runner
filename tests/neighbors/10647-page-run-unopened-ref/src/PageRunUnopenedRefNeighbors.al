@@ -190,6 +190,14 @@ codeunit 70701 "NB PR Tests"
         exit(R);
     end;
 
+    local procedure AssignAndRun(R: RecordRef)
+    var
+        V: Variant;
+    begin
+        V := R;
+        Page.Run(Page::"NB PR Card", V);
+    end;
+
     local procedure RefOf(var R: RecordRef): RecordRef
     begin
         exit(R);
@@ -433,6 +441,57 @@ codeunit 70701 "NB PR Tests"
         V2 := V;
         asserterror Page.Run(Page::"NB PR Card", V2);
         IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_Ternary()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := Seen = '' ? R : R;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_RecordRefCopied()
+    var
+        R: RecordRef;
+        R2: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        R2 := R;
+        V := R2;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_PassedAsRecordRef()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        asserterror AssignAndRun(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_GetMissingOnOtherTable()
+    var
+        R: RecordRef;
+        Other: Record "NB PR Other";
+        Id: RecordId;
+    begin
+        Seed();
+        Other.Id := 1;
+        Id := Other.RecordId();
+        if R.Get(Id) then
+            Error('found');
+        RunOn(Page::"NB PR Card", R);
     end;
 
     [Test]
