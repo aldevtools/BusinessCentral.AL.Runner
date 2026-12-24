@@ -43,8 +43,17 @@ pub(super) enum ModifyCaller {
     Statement,
     /// ModifyAll(.., true) of AL code on a Record variable, for one row.
     ModifyAllRow,
-    /// RecordRef.Modify, a page save, ModifyAll(.., false) row by row, the platform's own Modify.
+    /// The Modify statement of AL code on a RecordRef.
+    RecordRefStatement,
+    /// A page save, ModifyAll(.., false) row by row, the platform's own Modify.
     Other,
+}
+
+impl ModifyCaller {
+    /// Whether a Modify statement of AL code runs this write, on a Record variable or a RecordRef.
+    pub(super) fn is_al_statement(self) -> bool {
+        matches!(self, ModifyCaller::Statement | ModifyCaller::RecordRefStatement)
+    }
 }
 
 impl ModifyCaller {
@@ -148,6 +157,8 @@ impl Session {
             ModifyCaller::Statement
         } else if self.take_write_of_al(WriteOfAl::ModifyAllRow) {
             ModifyCaller::ModifyAllRow
+        } else if self.take_write_of_al(WriteOfAl::RecordRefModify) {
+            ModifyCaller::RecordRefStatement
         } else {
             ModifyCaller::Other
         }

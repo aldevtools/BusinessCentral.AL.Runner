@@ -1203,10 +1203,13 @@ fn an_option_spelling_no_cell_sent_keeps_mains_text() {
 
 #[test]
 fn a_filter_oninit_copyfilter_or_setrecfilter_wrote_reads_as_main_reads_it() {
-    // No cell sets a filter in OnInit, copies one into Rec, or calls SetRecFilter: Open reads Yes, not 1. CopyFilter counts the
-    // record that receives the filter, and the write is told apart though the filter stays the same.
+    // No cell copies a filter into Rec or calls SetRecFilter: Open reads Yes, not 1. CopyFilter counts the record that
+    // receives the filter, and the write is told apart though the filter stays the same. A group 0 filter set in OnInit is
+    // gone when the page opens: GetFilter reads '' (BC 28.5, probe cells "NB R8 Cells".InitOpenView and InitOpenEdit:
+    // `GetFilter=[]`; assumption page-open-drops-oninit-view, corpus PR 2568).
     take_hits();
-    for which in ["oninit", "copyfilter into rec", "setrecfilter", "recordref round trip"] {
+    assert_eq!(run_text("OtherWriters", "oninit"), "", "oninit");
+    for which in ["copyfilter into rec", "setrecfilter", "recordref round trip"] {
         assert_eq!(run_text("OtherWriters", which), "Yes", "{which}");
     }
     assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));

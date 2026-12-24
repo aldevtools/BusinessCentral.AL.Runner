@@ -83,7 +83,9 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                let v = rec.borrow().fields[pos].clone();
+                // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
+                let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
+                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
@@ -1518,7 +1520,6 @@ impl Session {
     /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
     /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
     pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
-        let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
             (s.cursor, s.draft || s.mode == PageMode::New)
@@ -1526,6 +1527,13 @@ impl Session {
         if cursor == Cursor::None {
             return Ok(base);
         }
+        let caption = self.row_caption(st, base)?;
+        Ok(if draft { format!("New - {caption}") } else { caption })
+    }
+
+    /// `card_caption` without its `New - `: `base`, then the values of the data caption fields of the page's record.
+    pub(super) fn row_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
+        let engine = self.engine();
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let names_of = |props: &[(String, String)]| -> Option<String> {
@@ -1569,9 +1577,6 @@ impl Session {
         let mut caption = base;
         if !parts.is_empty() {
             caption = format!("{caption} - {}", parts.join(" \u{2219} "));
-        }
-        if draft {
-            caption = format!("New - {caption}");
         }
         Ok(caption)
     }

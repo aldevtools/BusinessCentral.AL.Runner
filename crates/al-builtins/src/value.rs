@@ -653,19 +653,33 @@ impl std::fmt::Debug for TempId {
 /// record has had, and a copy of the record carries it. A page reads whether its filters are still the ones a measured writer
 /// put there by comparing it (al-vm `pages/filter_reading.rs`). Runtime bookkeeping AL cannot see: it is no part of the
 /// record's Debug text, which `untouched_temp` and the login's `left_fp` compare, so a login that sets and resets a filter
-/// leaves the record as declared.
+/// leaves the record as declared. The second number names the last write of the key or direction the same way
+/// ([`FilterGeneration::bump_order`]; al-vm `pages/open/part_rec_row.rs` `restore_part_order`).
 #[derive(Clone, Copy, Default)]
-pub struct FilterGeneration(u32);
+pub struct FilterGeneration(u32, u32);
 
 impl FilterGeneration {
     /// Marks a write of the filters: a value never given before.
     pub fn bump(&mut self) {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
-        self.0 = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0 = Self::next();
     }
 
     pub fn get(self) -> u32 {
         self.0
+    }
+
+    /// Marks a write of the key or direction.
+    pub fn bump_order(&mut self) {
+        self.1 = Self::next();
+    }
+
+    pub fn order(self) -> u32 {
+        self.1
+    }
+
+    fn next() -> u32 {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -715,8 +729,8 @@ pub struct RecordState {
     /// Primary keys marked with `Mark(true)`, and whether `MarkedOnly` restricts the set to them.
     pub marks: Vec<Vec<Value>>,
     pub marked_only: bool,
-    /// `ReadIsolation` and `SecurityFiltering` as member indexes of their platform option types.
-    pub read_isolation: i32,
+    pub read_isolation: crate::read_isolation::ReadIsolation,
+    /// `SecurityFiltering` as a member index of its platform option type.
     pub security_filtering: i32,
     /// The SecurityFiltering value the variable was declared with (`[SecurityFiltering(x)]`, else Validated): `Clear` sets
     /// `security_filtering` back to it. An assignment and `Copy` change neither (al-vm `Session::slot_default`). A copy that is a
@@ -768,6 +782,12 @@ pub struct RecordState {
     /// it, and `:=`, `Copy`, RecordRef.SetTable and every clone carry it. Read only by al-vm `records/restamped.rs`
     /// `committed_find_served`.
     pub holds_own_insert: bool,
+    /// The row version the buffer holds and the SystemId of that row, `None` when it holds none (al-vm `version_entry.rs`
+    /// `held_row`). A read or write of a row sets it, a copy of the buffer brings the source's, `Clear` and an `Insert`
+    /// that stores no row end it, `Init` keeps it and empties the version field. It does not count while that field holds
+    /// another version: a page that puts another row's fields into the buffer brings that row's version. Read only by al-vm
+    /// `changed_system_id.rs`.
+    pub row_id: Option<(i64, [u8; 16])>,
     /// Another record's fields went into the buffer since the last `Clear` (al-vm `Session::note_fields_from_other_record`:
     /// `:=`, TransferFields, RecordRef.SetTable, Page.GetRecord, Page.SetSelectionFilter). Read only by the fresh record of
     /// corpus:"XTC XRec Through Cu Tests" (al-vm `records/running_call_xrec.rs` `never_read_record`).
@@ -1406,9 +1426,10 @@ impl RecordState {
         self.take_buffer_marks(src);
     }
 
-    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`).
+    /// The marks that travel with the row version of `src`'s buffer (`holds_own_insert`, `row_id`).
     pub fn take_buffer_marks(&mut self, src: &RecordState) {
         self.holds_own_insert = src.holds_own_insert;
+        self.row_id = src.row_id;
     }
 
     /// `take_buffer` between two record variables, which may be one and the same (`CurrPage.SetRecord(Rec)`).
@@ -1883,12 +1904,9 @@ pub struct HeaderBag {
     pub items: Vec<Header>,
     /// `HttpRequestMessage.SetCookie` wrote the `Cookie` header of these request headers (http::request_cookies).
     pub set_cookies: bool,
-    /// Something other than the measured calls changed this collection: Add of a text value, TryAddWithoutValidation,
-    /// Remove, Clear, a second WriteFrom(Text), a WriteFrom(InStream) or a SecretText of its content, any ReadAs of its content, or the collection
-    /// came from `HttpContent.Clear`, a content copy (`HttpContentState::deep_copy`) or a client rebuild.
-    /// `HttpHeaders.Contains('')` is measured only on collections without it (`http::headers::contains_empty_measured`).
-    /// Nothing clears it: a collection keeps it while it lives.
-    pub edited: bool,
+    /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
+    /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
+    pub contains_empty_unmeasured: bool,
 }
 
 impl Header {
@@ -1963,8 +1981,6 @@ pub struct HttpContentState {
     pub uninitialized: bool,
     /// The bytes were handed out as an `InStream`: a second `ReadAs(InStream)` gets an empty stream.
     pub stream_taken: bool,
-    /// A `WriteFrom` has put a body here (a second one may add a Content-Length, see `write_body`).
-    pub written: bool,
     /// The value is a copy an assignment or a by-value parameter made (`deep_copy`), not the content a request handed out.
     /// On an uninitialized content it decides what is not pinned for a copy: `ReadAs(InStream)` as a statement and
     /// `GetHeaders` with the result used refuse (`ReadAs(Text)` answers the same for both). It is also part of the rule
@@ -1977,15 +1993,12 @@ pub struct HttpContentState {
     /// The calls made on the content so far, as far as the evidence for `ReadAs(SecretText)` follows them
     /// (`http::SecretReadShape`).
     pub secret_read: crate::http::SecretReadShape,
+    /// The content of a response a test handler filled, on a major whose handler cases assert nothing
+    /// (`Ctx::http_handler_response_measured`). It stays on the content, also after `Clear`.
+    pub handler_unmeasured: bool,
     /// No method was called on this content yet; it was only assigned, passed by value or handed on otherwise
     /// (`http::content_handed_on`). It stands for the variable main keeps as `LibraryValue::Empty` (`http::content_unused`).
     pub untouched: bool,
-    /// A `ReadAs` ran since the last `WriteFrom` or `Clear`. A stream write after a changed Content-Type is measured only
-    /// without it (`http::content::keep_stream_content_type`).
-    pub read_since_write: bool,
-    /// The content of a response a test handler filled (`http::send`). A stream write after a changed Content-Type is
-    /// measured only on a content the test made (`http::content::keep_stream_content_type`).
-    pub handler_filled: bool,
 }
 
 impl Default for HttpContentState {
@@ -1997,14 +2010,12 @@ impl Default for HttpContentState {
             headers,
             uninitialized: false,
             stream_taken: false,
-            written: false,
             copied: false,
             from_stream: false,
             secret: false,
             secret_read: crate::http::SecretReadShape::Other,
             untouched: false,
-            read_since_write: false,
-            handler_filled: false,
+            handler_unmeasured: false,
         }
     }
 }
@@ -2372,6 +2383,9 @@ pub enum LibraryValue {
     Notification(NotificationState),
     /// A `ModuleInfo`: what one app reports about itself.
     ModuleInfo(ModuleInfoState),
+    /// A `ModuleInfo` a `GetModuleInfo` that found no module left behind: every member read ends the run
+    /// ([`crate::moduleinfo`]).
+    ModuleInfoNotFound,
     /// A `DataTransfer` that `SetTables` staged: (source table, destination table).
     DataTransfer(Option<(i32, i32)>),
     /// A `DataTransfer` staged inside install code: what its copy will do (al-vm `datatransfer`).

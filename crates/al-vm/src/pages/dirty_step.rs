@@ -408,6 +408,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let st = &c.page;
         self.end_test_filter_steps_elsewhere(st, method);
+        let validated = self.moved_rec_write_before(st, method, &c.target, args.len());
         let call = self.note_test_call(st, method, Some(&c.target), args.len());
         self.end_read_at_test_call(st, call);
         self.served_part_read(st);
@@ -429,12 +430,17 @@ impl Session {
         self.refuse_joined_visible_true(st, call)?;
         self.refuse_rec_control_after_open(st, control)?;
         Self::refuse_ws_trigger_order_step(st, call)?;
+        self.moved_rec_before_validated_write(st, validated)?;
         // An Invoke of an action of a part that shows no row may be a read of its Rec a List-host cell measured.
+        st.borrow_mut().moved_rec_write = validated;
         let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        st.borrow_mut().moved_rec_write = None;
         if let Some(next) = scan {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
-        result
+        let r = result?;
+        self.moved_rec_after_validated_write(st, validated)?;
+        Ok(r)
     }
 
     /// `test_control_op_held` after the call is noted.
