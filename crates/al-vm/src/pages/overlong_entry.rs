@@ -154,7 +154,7 @@ impl Session {
 
     /// Whether page `st` stands where it holds an overlong entry: a page with no source table, a row, a new line, the line below the
     /// rows of a list and the blank line of an empty list (corpus-pr2633:"LT OVN List Tests"/T1_LEmpty_PT_Txt, T1_LEmpty_No_Txt,
-    /// T1_LNext_No_Txt). A page without a repeater opened over an empty view raises instead (T1_CEmpty_PT_Txt).
+    /// T1_LNext_No_Txt). A page without a repeater opened over an empty view raises instead (T1_Empty_PT_Txt).
     /// `false` also while `text` fits the field: the view is counted for a too long entry only.
     pub(super) fn measured_position(&mut self, st: &St, ty: &RtType, text: &str) -> Result<bool, Signal> {
         let (RtType::Text(Some(max)) | RtType::Code(Some(max))) = ty else {
