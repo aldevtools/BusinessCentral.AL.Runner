@@ -11,9 +11,22 @@
 use super::*;
 
 impl Session {
+    /// The page variables of `frame` as `routine` ends with `outcome`: the save of typed lines, then the close at a test's end.
+    pub(crate) fn end_page_variables(
+        &mut self,
+        frame: &crate::Frame,
+        routine: &al_ir::Routine,
+        mut outcome: Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        if outcome.is_ok() {
+            outcome = self.save_typed_lines_at_scope_end(frame, routine.params, &routine.by_var);
+        }
+        self.close_test_pages_at_test_end(frame, routine, outcome)
+    }
+
     /// Closes the open TestPages among the declared locals of `frame`, the frame of `routine` that just returned with
     /// `outcome`, when it is the outermost frame of a `[Test]` method that passed so far.
-    pub(crate) fn close_test_pages_at_test_end(
+    fn close_test_pages_at_test_end(
         &mut self,
         frame: &crate::Frame,
         routine: &al_ir::Routine,
@@ -84,7 +97,7 @@ impl Session {
 
     /// The last variable of an open page goes away as `frame` ends, the test method's or a procedure's: BC saves what was typed on
     /// a part whose link is not applied (`Read_*` and `Proc_*` cells, assumption const-part-shows-no-row).
-    pub(crate) fn save_typed_lines_at_scope_end(
+    fn save_typed_lines_at_scope_end(
         &mut self,
         frame: &crate::Frame,
         params: usize,

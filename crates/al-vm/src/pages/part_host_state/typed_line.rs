@@ -154,24 +154,15 @@ impl Session {
 
     /// Runs action `idx` of page `st`, a host or a part of its own. On a part whose link is not applied the line typed is saved
     /// before it (`save_before_action`). One that cannot be saved stays as it was typed, without an error (`RL_2Q6_A`, `RL_2Q6_H`);
-    /// else the part opens again on its blank line, also after an empty OnAction (`GL_Ql2_A`, `XC_0Qn2_H`). A line that was not
-    /// typed on since a step reached it is not measured: it stays.
+    /// else the part opens again on its blank line, also after an empty OnAction (`GL_Ql2_A`, `XC_0Qn2_H`), and also where only a
+    /// step reached the row (`C_N_P`, `C_N_H`). What the action wrote to a line that stays is gone (`L_Ref_Qty`, `L_Ref_Key`).
     pub(in crate::pages) fn action_with_lines_without_link(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        let own = self.link_not_applied(st);
-        let fields = own.then(|| self.page_rec(st).borrow().fields.clone());
-        let host = if own {
-            st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())
-        } else {
-            Some(st.clone())
-        };
-        // The parts typed on, before the action saves their lines.
-        let typed: Vec<(usize, St)> = host
-            .iter()
-            .flat_map(Self::open_parts_with_hidden)
-            .filter(|(_, child)| child.borrow().dirty && (!own || Rc::ptr_eq(child, st)))
-            .collect();
+        let typed = self
+            .link_not_applied(st)
+            .then(|| self.page_rec(st).borrow().fields.clone());
         let result = self.action_invoke_body(st, idx);
-        if let Some(fields) = fields {
+        let own = typed.is_some();
+        if let Some(fields) = typed {
             let refused = st.borrow().refused;
             if refused {
                 self.page_rec(st).borrow_mut().fields = fields;
@@ -179,15 +170,20 @@ impl Session {
             }
         }
         let result = result?;
+        let host = if own {
+            st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())
+        } else {
+            Some(st.clone())
+        };
         let Some(host) = host.filter(|h| h.borrow().open) else {
             return Ok(result);
         };
-        for (i, child) in typed {
+        for (i, child) in Self::open_parts_with_hidden(&host) {
             let stored = {
                 let c = child.borrow();
                 c.open && c.cursor == Cursor::Row && !c.draft && !c.refused
             };
-            if stored && self.link_not_applied(&child) {
+            if stored && (!own || Rc::ptr_eq(&child, st)) && self.link_not_applied(&child) {
                 self.open_part_without_link_again(&host, i, &child)?;
             }
         }
