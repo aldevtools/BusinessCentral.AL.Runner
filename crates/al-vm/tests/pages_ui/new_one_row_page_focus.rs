@@ -183,6 +183,15 @@ codeunit 52825 C
         P.Name.SetValue('N1');
         P.Lines.Note.Value := 'x';
     end;
+    procedure PartNoteAfterSecondField()
+    var P: TestPage "NRF Card Lines";
+    begin
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        P.Code2.SetValue('C1');
+        P.Lines.Note.SetValue('x');
+    end;
     procedure PartTypedGetterAfterEnabled(): Integer
     var P: TestPage "NRF Card Lines"; b: Boolean;
     begin
@@ -764,6 +773,12 @@ fn an_unmeasured_typed_getter_or_restore_is_not_refused() {
             assert!(!format!("{e:?}").contains("Unsupported"), "{routine}: {e:?}");
         }
     }
+}
+
+/// Main has inserted the row when a second field took the focus: the part write runs as there.
+#[test]
+fn a_part_write_after_a_second_field_is_not_refused() {
+    al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
 }
 
 /// A part write keeps main's answer for a new row with a field typed before its key.

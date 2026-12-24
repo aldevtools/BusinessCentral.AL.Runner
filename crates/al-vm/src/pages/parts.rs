@@ -936,7 +936,7 @@ impl Session {
         let (unsaved, typed_new_row) = {
             let h = host.borrow();
             let draft = h.draft && !h.draft_stored && h.dirty;
-            let typed_new_row = h.typed_new_row != TypedRow::None;
+            let typed_new_row = h.typed_new_row != TypedRow::None && !h.typed_row_inserted_on_main;
             (
                 h.open && h.host.is_none() && (draft || typed_new_row) && h.cursor != Cursor::None,
                 typed_new_row,

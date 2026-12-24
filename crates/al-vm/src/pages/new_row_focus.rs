@@ -116,6 +116,16 @@ impl Session {
         // control's Caption, Visible() or Editable(), and an Activate, a SetValue or a Value write of a field outside the
         // key store nothing. The `TestFilter` calls are judged by their page method (`note_page_call_before_new`).
         let filter = matches!(target, Some((ControlTarget::Filter, _)));
+        // Main has not inserted the row yet: it does when the focus moves to another control outside the key.
+        let moves = |args: &[Value]| {
+            m == PageMethod::Activate || m == PageMethod::SetValue || m == PageMethod::Value && !args.is_empty()
+        };
+        if let Some((i, args)) = control {
+            let elsewhere = host.borrow().focus != Some(i);
+            if after != TypedRow::None && moves(args) && elsewhere && self.control_outside_key(&host, i) {
+                host.borrow_mut().typed_row_inserted_on_main = true;
+            }
+        }
         let pending = matches!(after, TypedRow::Typed | TypedRow::Measured);
         if target.is_some() && !filter && Rc::ptr_eq(&host, st) && !read && pending {
             // The cells ask the control the insert typed into, and assert it or the key.
@@ -161,6 +171,7 @@ impl Session {
         let mut s = host.borrow_mut();
         s.new_row_focus_was = None;
         s.typed_new_control = typed.map(|(i, _)| i);
+        s.typed_row_inserted_on_main = false;
         s.typed_new_row = match typed {
             Some((i, _)) if s.focus != Some(i) => TypedRow::Typed,
             _ => TypedRow::None,
