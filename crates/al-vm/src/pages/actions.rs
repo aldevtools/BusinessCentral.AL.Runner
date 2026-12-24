@@ -2060,7 +2060,7 @@ impl Session {
             let s = st.borrow();
             s.open && !s.dirty && (!s.draft || s.cursor == Cursor::NewLine) && s.host.is_none()
         };
-        let shape = shape && self.validate_refresh_offers_line(st, &start);
+        let shape = shape && (self.validate_refresh_offers_line(st, &start) || self.get_record_only_cell(st)?);
         if !shape || !self.has_source(st) || !self.is_list(st) {
             return Ok(false);
         }
@@ -2123,7 +2123,7 @@ impl Session {
             self.finish_validate_refresh(st, without_curr, without_parts)?;
             return Ok(true);
         }
-        if !on_row && !self.row_from_blank_row(st, &rec)? {
+        if !on_row && (self.get_record_only_line_stays(st)? || !self.row_from_blank_row(st, &rec)?) {
             return Ok(false);
         }
         self.reread_view_after_filter(st, without_curr, without_parts)?;

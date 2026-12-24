@@ -8,18 +8,19 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// Whether page `st` is the page of the WR cells of corpus pull request 2571 (WrTests.al, variants W, X, L and LX), every
     /// fact by equality with the probe:
     /// - the page: OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or from
     ///   an extension), no part, no subscriber; run modally over a temporary record;
-    /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field, and
-    ///   no more rows in the table than one load of the client.
+    /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field;
+    /// - the page type: Worksheet or List, or a Card or ListPlus whose record holds no filter. A Card or ListPlus with a filter
+    ///   reads the first row of the table once more before its rows, so it keeps main's answer.
     ///
-    /// The page type (Worksheet or List), a page extension with its own header field and LookupMode give the same result in
-    /// every cell and are not read.
+    /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
+    /// in every cell and are not read here; what a page that offers the new line shows from the blank row is
+    /// `get_record_only_line_stays`.
     pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
         let triggers = [
             "onaftergetrecord",
@@ -34,7 +35,12 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let object = st.borrow().object as usize;
-        let page = {
+        let page_type = match self.engine().object_facts[object].page_type {
+            Some(al_ir::PageType::Worksheet | al_ir::PageType::List) => true,
+            Some(al_ir::PageType::Card | al_ir::PageType::ListPlus) => rec.borrow().filters.is_empty(),
+            _ => false,
+        };
+        let page = page_type && {
             let s = st.borrow();
             s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary
         };
@@ -53,16 +59,7 @@ impl Session {
                 && r.filter_group == 0
                 && Self::group_0_on_stored_fields(&table, &r.filters)
         };
-        if !view {
-            return Ok(false);
-        }
-        let all = Rc::new(RefCell::new(rec.borrow().clone()));
-        all.borrow_mut().filters.clear();
-        self.ret_used = true;
-        let Value::Integer(rows) = self.record_op(RecordOp::Count, &all, &mut [])? else {
-            return Ok(false);
-        };
-        Ok(usize::try_from(i64::from(rows)).is_ok_and(|n| !crate::pages::state::row_block::exceeds_a_load(n)))
+        Ok(view)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
@@ -71,8 +68,8 @@ impl Session {
     }
 
     /// The page reads the row it shows (one OnAfterGetRecord) when it holds no edit, stands on a stored row and its last
-    /// OnAfterGetRecord ran for another row; `true` when it read. The one owner of that rule. Its callers say on which page and
-    /// before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
+    /// OnAfterGetRecord ran for another row, or a Last went over the new line (`last_over_new_line`); `true` when it read. The
+    /// one owner of that rule. Its callers say on which page and before which call: `validate_view_read_row` (ListValidateFilterRefresh.al:832, :1003, :1037, :1381, :1397, :1413) and
     /// `get_record_only_read_row`.
     pub(super) fn read_unread_row(&mut self, st: &St) -> Result<bool, Signal> {
         let shape = {
@@ -84,11 +81,23 @@ impl Session {
             return Ok(false);
         }
         let key = self.row_key(&rec)?;
-        if st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key)) {
+        let held = st.borrow().agr_row.as_ref().is_some_and(|k| Self::same_key(k, &key));
+        if held && !self.last_over_new_line(st) {
             return Ok(false);
         }
         self.populate_current(st)?;
         Ok(true)
+    }
+
+    /// Whether the test called Last on a list that shows the new line: the page opened by the test for edit, neither
+    /// `Editable = false` nor `InsertAllowed = false`. Last goes over the new line there (OnAfterGetCurrRecord runs for it
+    /// first), and the client then holds no row it read, also not the first one. A list opened for view and a modal list with
+    /// `InsertAllowed = false` show no new line, and their Close reads nothing.
+    fn last_over_new_line(&self, st: &St) -> bool {
+        st.borrow().test_open_edit()
+            && !self.page_property_is(st, "Editable", "false")
+            && !self.page_property_is(st, "InsertAllowed", "false")
+            && self.called_last_before(st)
     }
 
     /// `read_unread_row` on the page of `get_record_only_cell`, before the calls the WR cells measure it at: a SetValue (of a
@@ -144,6 +153,13 @@ impl Session {
             s.cursor == Cursor::None && s.window.is_empty() && !s.dirty && !s.draft
         };
         Ok(blank && self.get_record_only_rereads(st)?)
+    }
+
+    /// Whether the page of `get_record_only_cell` offers the new line (no `InsertAllowed = false`): from the blank row of a view left without rows BC keeps
+    /// that line when the view has rows again (value blank, Next No), which the runner does not build, so the refresh keeps
+    /// main's answer there.
+    pub(super) fn get_record_only_line_stays(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(!self.page_property_is(st, "InsertAllowed", "false") && self.get_record_only_cell(st)?)
     }
 
     /// Whether the refresh after the header OnValidate leaves the next refresh its reads: on the page of

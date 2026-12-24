@@ -118,13 +118,14 @@ impl LeftRow {
 /// What a list shows after `refresh_left_row_empty`, by assumption `list-left-row-settle-any-view`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum EmptiedList {
-    /// Not that state, or opened with OpenView: every control of Rec reads blank (RP_DateEmpty_View, RD_DateEmpty_View).
+    /// Not that state, or a list without a blank line (opened with OpenView, or `Editable` or `InsertAllowed` false): every
+    /// control of Rec reads blank (RP_DateEmpty_View, RD_DateEmpty_View).
     #[default]
     Off,
-    /// Opened with OpenEdit: a Decimal control reads `0.00` (RP_DateEmpty_Edit, RD_DateEmpty_Edit).
+    /// Opened with OpenEdit, the page's properties leave the blank line: a Decimal control reads `0.00` (RP_DateEmpty_Edit,
+    /// RD_DateEmpty_Edit) and an Integer control `0`, one with `BlankZero = true` nothing. A `CurrPage.Editable(false)` at run
+    /// time keeps the line.
     BlankLine,
-    /// Opened with OpenEdit, InsertAllowed or Editable false: what a Decimal control reads is not measured.
-    NoBlankLine,
 }
 
 /// What `settles_left_row` found: the page declares no row trigger (main's refresh), or it is in a left-row cell.
@@ -286,7 +287,7 @@ impl Session {
     }
 
     /// Whether the test called `Last` on page `st` before the running call.
-    fn called_last_before(&self, st: &St) -> bool {
+    pub(super) fn called_last_before(&self, st: &St) -> bool {
         st.borrow()
             .tree_calls
             .iter()
@@ -670,10 +671,10 @@ impl Session {
         };
         cell.assume(true);
         self.show_no_row(st, rec);
-        st.borrow_mut().emptied_list = match (open_edit, reads) {
-            (false, _) => EmptiedList::Off,
-            (true, 2) => EmptiedList::BlankLine,
-            _ => EmptiedList::NoBlankLine,
+        st.borrow_mut().emptied_list = if reads == 2 {
+            EmptiedList::BlankLine
+        } else {
+            EmptiedList::Off
         };
         if reads > 0 {
             let r = (|| {
@@ -689,36 +690,23 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether control `idx` shows Rec's value although the page shows no row: a Decimal field on the blank line of
+    /// Whether control `idx` shows Rec's value although the page shows no row: a Decimal or Integer field on the blank line of
     /// `EmptiedList`, also after First and Next answered No. A Text or Code field is blank either way; the other types are not
     /// measured and read blank, as before.
-    pub(super) fn emptied_list_shows_value(&self, st: &St, idx: usize) -> Result<bool, Signal> {
-        let list = {
+    pub(super) fn emptied_list_shows_value(&self, st: &St, idx: usize) -> bool {
+        let on_line = {
             let s = st.borrow();
-            if s.cursor == Cursor::None {
-                s.emptied_list
-            } else {
-                EmptiedList::Off
-            }
+            s.cursor == Cursor::None && s.emptied_list == EmptiedList::BlankLine
         };
-        let decimal = || {
-            self.control_field(st, idx)
-                .is_some_and(|f| matches!(f.ty, RtType::Decimal))
-        };
-        match list {
-            EmptiedList::BlankLine => {
-                let shows = decimal();
-                if shows {
-                    // No merged corpus test reads this value, for the pinned cells either (RP_DateEmpty, RD_DateEmpty).
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
-                }
-                Ok(shows)
-            }
-            EmptiedList::NoBlankLine if decimal() => unsupported(
-                "the value of a Decimal control on a list without a new line that a header field's filter left without rows (not pinned)",
-            ),
-            EmptiedList::Off | EmptiedList::NoBlankLine => Ok(false),
+        let shows = on_line
+            && self
+                .control_field(st, idx)
+                .is_some_and(|f| matches!(f.ty, RtType::Decimal | RtType::Integer));
+        if shows {
+            // No merged corpus test reads this value, for the pinned cells either (RP_DateEmpty, RD_DateEmpty).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
         }
+        shows
     }
 
     /// The rows the client holds after the refresh settled the list on a neighbor row: that row alone when nothing comes before

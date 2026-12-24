@@ -566,6 +566,8 @@ impl Session {
                 PageMethod::Invoke => keep(st, left),
                 // corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ThenOK, corpus:"LT QG GoToKey Next Call"/Plain_LookupHandler_GoToKey_ValueRead_ThenOK _ValueRead_ThenOK (lookup-mode modal only).
                 PageMethod::OK if st.borrow().lookup => keep(st, left),
+                // The Invoke of the OK action reads the row (`get_record_only_read_row`).
+                PageMethod::OK if self.get_record_only_cell(st)? => {}
                 PageMethod::Previous => keep(st, left.after_previous()),
                 PageMethod::Close if left.prev() => {
                     return unsupported(

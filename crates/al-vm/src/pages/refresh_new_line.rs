@@ -103,7 +103,9 @@ const FOUND_ROW_CALLEES: [&str; 6] = [
 ];
 
 impl Session {
-    /// `Some(true)` on a stored row, `Some(false)` on no row (`Cursor::None`), `None` for a start that is not pinned.
+    /// `Some(true)` on a stored row, `Some(false)` on no row (`Cursor::None`), `None` for a start that is not pinned. On the
+    /// page of `get_record_only_cell` also `Some(true)` on a row the OnValidate deleted: the refresh reads the view as from a
+    /// row its filters left, from the next row after the old key.
     ///
     /// From the untouched new-row line of an empty view, to a view with rows, the page leaves the line and refreshes as from a
     /// stored row: it stands on the row Rec is on, else the next row of the view after Rec's key, else the one before
@@ -117,7 +119,8 @@ impl Session {
         match cursor {
             Cursor::Row => {
                 let rec = self.page_rec(st);
-                Ok(self.stored_row(&rec)?.is_some().then_some(true))
+                let on_row = self.stored_row(&rec)?.is_some() || self.get_record_only_cell(st)?;
+                Ok(on_row.then_some(true))
             }
             Cursor::None => Ok(Some(false)),
             Cursor::NewLine => {
