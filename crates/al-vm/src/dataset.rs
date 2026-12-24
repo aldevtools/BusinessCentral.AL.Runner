@@ -491,9 +491,9 @@ pub(crate) struct Dataset {
     /// Why the dataset cannot be written in a language that is pinned only with a region a trigger sets after it (cleared by
     /// that `CurrReport.FormatRegion :=`, `reports/format_region.rs`).
     pub language_wants_region: Option<String>,
-    /// A column's AutoFormatExpression runs twice for each value: only the dataset of a request page's `SaveAsXml`
-    /// (`reports/column_source_error.rs` `evaluate_column_format`, the one reader).
-    pub format_evaluated_twice: bool,
+    /// How often a column's AutoFormatExpression runs for each Decimal value (`reports::format_evaluations`; one reader,
+    /// `reports/column_source_error.rs` `evaluate_column_format`).
+    pub format_evaluations: u8,
     /// Every row, in the order written, for a .NET DataSet (`finish_data_set`).
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
@@ -501,10 +501,10 @@ pub(crate) struct Dataset {
 }
 
 impl Dataset {
-    /// The dataset a request page save builds; `format_evaluated_twice`: `reports::format_evaluated_twice`.
-    pub(crate) fn for_request_page(format_evaluated_twice: bool) -> Self {
+    /// The dataset a request page save builds; `format_evaluations`: `reports::format_evaluations`.
+    pub(crate) fn for_request_page(format_evaluations: u8) -> Self {
         Dataset {
-            format_evaluated_twice,
+            format_evaluations,
             ..Default::default()
         }
     }

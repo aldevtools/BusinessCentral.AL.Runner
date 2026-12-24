@@ -122,11 +122,11 @@ codeunit 98773 "RX Gate Tests"
         exit(Report.SaveAs(Id, '', F, O));
     end;
 
-    local procedure ColumnError(Id: Integer; Row: Text; F: ReportFormat)
+    local procedure SaveFails(Id: Integer; Row: Text; F: ReportFormat; Expected: Text)
     begin
         Seed(Id, Row, 'SRC');
         Assert.IsTrue(not Save(Id, F), 'saved');
-        Assert.AreEqual('ReportSourceExpression', GetLastErrorCode(), 'code');
+        Assert.AreEqual(Expected, GetLastErrorCode(), 'code');
     end;
 
     [Test]
@@ -148,31 +148,31 @@ codeunit 98773 "RX Gate Tests"
     [Test]
     procedure ExcelDefault_WordRow_ColumnError()
     begin
-        ColumnError(98769, 'CW', ReportFormat::Pdf);
+        SaveFails(98769, 'CW', ReportFormat::Pdf, 'ReportSourceExpression');
     end;
 
     [Test]
     procedure ExcelDefault_WordRow_Html_ColumnError()
     begin
-        ColumnError(98769, 'CW', ReportFormat::Html);
+        SaveFails(98769, 'CW', ReportFormat::Html, 'ReportSourceExpression');
     end;
 
     [Test]
     procedure Custom_WordRow_Pdf_ColumnError()
     begin
-        ColumnError(98770, 'CW', ReportFormat::Pdf);
+        SaveFails(98770, 'CW', ReportFormat::Pdf, 'ReportSourceExpression');
     end;
 
     [Test]
     procedure Custom_WordRow_Excel_ColumnError()
     begin
-        ColumnError(98770, 'CW', ReportFormat::Excel);
+        SaveFails(98770, 'CW', ReportFormat::Excel, 'ReportUnsupportedFormat');
     end;
 
     [Test]
     procedure Custom_RdlcRow_Html_ColumnError()
     begin
-        ColumnError(98770, 'CR', ReportFormat::Html);
+        SaveFails(98770, 'CR', ReportFormat::Html, 'ReportUnsupportedFormat');
     end;
 
     [Test]
