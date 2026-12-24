@@ -1,5 +1,5 @@
 //! `Clear` of an element of an array of codeunits empties the instance the element shares, for every holder; `Clear` of a
-//! variable or a `var` parameter gives only that one a fresh instance (al-runner issue 9891). Measured on the 28 series,
+//! variable, a `var` parameter or a `Variant` element gives only that one up (al-runner issue 9891). Measured on the 28 series,
 //! minor 5, with a standalone app: each expectation is the cell of the same name. `ClearAll` of the global arrays in
 //! `CuClearAllDst` empties both on BC too; the runner still refuses it.
 
@@ -74,6 +74,11 @@ const CELLS: &[(&str, &str, &str)] = &[
         "//",
     ),
     (
+        "Var_Clr",
+        "Use(); VA[1] := A[1]; CopyArray(VB, VA, 1); Clear(VB[1]); C := VA[1]; R(C); R(A[1]);",
+        "a/a/",
+    ),
+    (
         "CuClearAllDst",
         "A[1].SetVal('a'); CopyArray(B, A, 1); ClearAll(); Clear(B); S := ''; R(A[1]); R(B[1]);",
         "//",
@@ -81,7 +86,8 @@ const CELLS: &[(&str, &str, &str)] = &[
 ];
 
 const VARS: &str = r#"A: array[3] of Codeunit "X Box"; B: array[3] of Codeunit "X Box"; E: array[3] of Codeunit "X Box";
-    P: array[2] of Codeunit "X Box"; M: array[2, 3] of Codeunit "X Box"; C: Codeunit "X Box";"#;
+    P: array[2] of Codeunit "X Box"; M: array[2, 3] of Codeunit "X Box"; C: Codeunit "X Box";
+    VA: array[3] of Variant; VB: array[3] of Variant;"#;
 
 fn source(body: &str, global: bool) -> String {
     let body = body.replace("Use();", "A[1].SetVal('a'); A[2].SetVal('b'); A[3].SetVal('d');");

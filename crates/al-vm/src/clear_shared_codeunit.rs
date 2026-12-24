@@ -1162,9 +1162,14 @@ impl Session {
         if !matches!(v, Value::Codeunit(_) | Value::Array(_)) {
             return Ok(());
         }
-        let elements = match (p, &*v) {
-            (ir::Place::Index(..), Value::Codeunit(_)) => vec![v.clone()],
-            (_, Value::Array(items)) => items.borrow().clone(),
+        // A Variant element only drops its hold: the instance stays as the other holders see it (cell Var_Clr).
+        let elements = match (p, &*v, self.place_type(p, f)) {
+            (ir::Place::Index(..), Value::Codeunit(_), RtType::Codeunit(_) | RtType::Interface(_)) => vec![v.clone()],
+            (_, Value::Array(items), RtType::Array(_, el))
+                if matches!(*el, RtType::Codeunit(_) | RtType::Interface(_)) =>
+            {
+                items.borrow().clone()
+            }
             _ => Vec::new(),
         };
         if !elements.is_empty() {
