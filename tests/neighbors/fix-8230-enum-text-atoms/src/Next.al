@@ -28,8 +28,9 @@ codeunit 50151 "EA Next Tests"
         P.OpenEdit();
         P.FillAction.Invoke();
         P.Filter.SetFilter(DocType, 'Order|=Quote');
-        // '=' with another member than Order is not measured: main's answer stays.
-        Check(P.Filter.GetFilter(DocType), 'Order|Quote');
+        // '=' before a caption is dropped: BC 28.5 reads 'Quote|=Released' as Quote (standalone app, cell EA 'Quote|=Released',
+        // 2026-12-24). main read this text as 'Order|Quote'.
+        Check(P.Filter.GetFilter(DocType), 'Order');
         P.First();
         Check(P.IdCtl.Value(), '1');
     end;

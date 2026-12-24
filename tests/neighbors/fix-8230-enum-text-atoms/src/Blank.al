@@ -252,20 +252,6 @@ codeunit 50160 "EB Tests"
         P.Close();
     end;
 
-    // '<>Released'
-    [Test]
-    procedure WT_EB_07()
-    var
-        P: TestPage "EB WT";
-    begin
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(EB, '<>Released');
-        Check(P.Filter.GetFilter(EB), '<>2');
-        Check(WalkWT(P), '1,2,4,5,6,8');
-        P.Close();
-    end;
-
     // 'Released| |Open'
     [Test]
     procedure WT_EB_08()
@@ -277,48 +263,6 @@ codeunit 50160 "EB Tests"
         P.Filter.SetFilter(EB, 'Released| |Open');
         Check(P.Filter.GetFilter(EB), 'Released|'' ''|Open');
         Check(WalkWT(P), '1,2,3,5,6,7');
-        P.Close();
-    end;
-
-    // '<>'''''
-    [Test]
-    procedure WT_EB_09()
-    var
-        P: TestPage "EB WT";
-    begin
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(EB, '<>''''');
-        Check(P.Filter.GetFilter(EB), '<>0');
-        Check(WalkWT(P), '2,3,4,6,7,8');
-        P.Close();
-    end;
-
-    // ''
-    [Test]
-    procedure WT_EC_10()
-    var
-        P: TestPage "EB WT";
-    begin
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(EC, '');
-        Check(P.Filter.GetFilter(EC), '');
-        Check(WalkWT(P), '1,2,3,4,5,6,7,8');
-        P.Close();
-    end;
-
-    // ' '
-    [Test]
-    procedure WT_EC_11()
-    var
-        P: TestPage "EB WT";
-    begin
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(EC, ' ');
-        Check(P.Filter.GetFilter(EC), '');
-        Check(WalkWT(P), '1,2,3,4,5,6,7,8');
         P.Close();
     end;
 
@@ -434,20 +378,6 @@ codeunit 50160 "EB Tests"
         P.Close();
     end;
 
-    // '<>Released'
-    [Test]
-    procedure WT_EC_20()
-    var
-        P: TestPage "EB WT";
-    begin
-        P.OpenEdit();
-        P.FillAction.Invoke();
-        P.Filter.SetFilter(EC, '<>Released');
-        Check(P.Filter.GetFilter(EC), '<>2');
-        Check(WalkWT(P), '1,2,4,5,6,8');
-        P.Close();
-    end;
-
     // ' '
     [Test]
     procedure LD_EB_00()
@@ -461,22 +391,6 @@ codeunit 50160 "EB Tests"
         P.Filter.SetFilter(EB, ' ');
         Check(P.Filter.GetFilter(EB), ''' ''');
         Check(WalkLD(P), '1,5');
-        P.Close();
-    end;
-
-    // ''
-    [Test]
-    procedure LD_EB_01()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EB, '');
-        Check(P.Filter.GetFilter(EB), '');
-        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
         P.Close();
     end;
 
@@ -560,22 +474,6 @@ codeunit 50160 "EB Tests"
         P.Close();
     end;
 
-    // '<>Released'
-    [Test]
-    procedure LD_EB_07()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EB, '<>Released');
-        Check(P.Filter.GetFilter(EB), '<>2');
-        Check(WalkLD(P), '1,2,4,5,6,8');
-        P.Close();
-    end;
-
     // 'Released| |Open'
     [Test]
     procedure LD_EB_08()
@@ -589,54 +487,6 @@ codeunit 50160 "EB Tests"
         P.Filter.SetFilter(EB, 'Released| |Open');
         Check(P.Filter.GetFilter(EB), 'Released|'' ''|Open');
         Check(WalkLD(P), '1,2,3,5,6,7');
-        P.Close();
-    end;
-
-    // '<>'''''
-    [Test]
-    procedure LD_EB_09()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EB, '<>''''');
-        Check(P.Filter.GetFilter(EB), '<>0');
-        Check(WalkLD(P), '2,3,4,6,7,8');
-        P.Close();
-    end;
-
-    // ''
-    [Test]
-    procedure LD_EC_10()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EC, '');
-        Check(P.Filter.GetFilter(EC), '');
-        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
-        P.Close();
-    end;
-
-    // ' '
-    [Test]
-    procedure LD_EC_11()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EC, ' ');
-        Check(P.Filter.GetFilter(EC), '');
-        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
         P.Close();
     end;
 
@@ -768,22 +618,6 @@ codeunit 50160 "EB Tests"
         P.Close();
     end;
 
-    // '<>Released'
-    [Test]
-    procedure LD_EC_20()
-    var
-        Line: Record "EB Line";
-        P: TestPage "EB LD";
-    begin
-        Line.Fill();
-        Commit();
-        P.OpenEdit();
-        P.Filter.SetFilter(EC, '<>Released');
-        Check(P.Filter.GetFilter(EC), '<>2');
-        Check(WalkLD(P), '1,2,4,5,6,8');
-        P.Close();
-    end;
-
     [Test]
     procedure Hist_EqCaption()
     var
@@ -865,6 +699,208 @@ codeunit 50160 "EB Tests"
         P.Filter.SetFilter(EB, 'Open');
         Got += '[' + P.Filter.GetFilter(EB) + ']';
         Check(Got, '[][<>1][1]');
+        P.Close();
+    end;
+
+    local procedure WalkWT(var P: TestPage "EB WT") Ids: Text
+    begin
+        if P.First() then
+            repeat
+                if P.IdCtl.AsInteger() <> 0 then begin
+                    if Ids <> '' then
+                        Ids += ',';
+                    Ids += P.IdCtl.Value();
+                end;
+            until not P.Next();
+    end;
+
+    local procedure WalkLD(var P: TestPage "EB LD") Ids: Text
+    begin
+        if P.First() then
+            repeat
+                if P.IdCtl.AsInteger() <> 0 then begin
+                    if Ids <> '' then
+                        Ids += ',';
+                    Ids += P.IdCtl.Value();
+                end;
+            until not P.Next();
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('Expected <%1>, got <%2>', Expected, Actual);
+    end;
+}
+
+// Cells that main answers: a codeunit of their own, so that no refused test of main runs before them.
+codeunit 50162 "EB Main Tests"
+{
+    Subtype = Test;
+
+    // ''
+    [Test]
+    procedure LD_EB_01()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EB, '');
+        Check(P.Filter.GetFilter(EB), '');
+        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
+        P.Close();
+    end;
+
+    // '<>Released'
+    [Test]
+    procedure LD_EB_07()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EB, '<>Released');
+        Check(P.Filter.GetFilter(EB), '<>2');
+        Check(WalkLD(P), '1,2,4,5,6,8');
+        P.Close();
+    end;
+
+    // '<>'''''
+    [Test]
+    procedure LD_EB_09()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EB, '<>''''');
+        Check(P.Filter.GetFilter(EB), '<>0');
+        Check(WalkLD(P), '2,3,4,6,7,8');
+        P.Close();
+    end;
+
+    // ''
+    [Test]
+    procedure LD_EC_10()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EC, '');
+        Check(P.Filter.GetFilter(EC), '');
+        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
+        P.Close();
+    end;
+
+    // ' '
+    [Test]
+    procedure LD_EC_11()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EC, ' ');
+        Check(P.Filter.GetFilter(EC), '');
+        Check(WalkLD(P), '1,2,3,4,5,6,7,8');
+        P.Close();
+    end;
+
+    // '<>Released'
+    [Test]
+    procedure LD_EC_20()
+    var
+        Line: Record "EB Line";
+        P: TestPage "EB LD";
+    begin
+        Line.Fill();
+        Commit();
+        P.OpenEdit();
+        P.Filter.SetFilter(EC, '<>Released');
+        Check(P.Filter.GetFilter(EC), '<>2');
+        Check(WalkLD(P), '1,2,4,5,6,8');
+        P.Close();
+    end;
+
+    // '<>Released'
+    [Test]
+    procedure WT_EB_07()
+    var
+        P: TestPage "EB WT";
+    begin
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(EB, '<>Released');
+        Check(P.Filter.GetFilter(EB), '<>2');
+        Check(WalkWT(P), '1,2,4,5,6,8');
+        P.Close();
+    end;
+
+    // '<>'''''
+    [Test]
+    procedure WT_EB_09()
+    var
+        P: TestPage "EB WT";
+    begin
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(EB, '<>''''');
+        Check(P.Filter.GetFilter(EB), '<>0');
+        Check(WalkWT(P), '2,3,4,6,7,8');
+        P.Close();
+    end;
+
+    // ''
+    [Test]
+    procedure WT_EC_10()
+    var
+        P: TestPage "EB WT";
+    begin
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(EC, '');
+        Check(P.Filter.GetFilter(EC), '');
+        Check(WalkWT(P), '1,2,3,4,5,6,7,8');
+        P.Close();
+    end;
+
+    // ' '
+    [Test]
+    procedure WT_EC_11()
+    var
+        P: TestPage "EB WT";
+    begin
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(EC, ' ');
+        Check(P.Filter.GetFilter(EC), '');
+        Check(WalkWT(P), '1,2,3,4,5,6,7,8');
+        P.Close();
+    end;
+
+    // '<>Released'
+    [Test]
+    procedure WT_EC_20()
+    var
+        P: TestPage "EB WT";
+    begin
+        P.OpenEdit();
+        P.FillAction.Invoke();
+        P.Filter.SetFilter(EC, '<>Released');
+        Check(P.Filter.GetFilter(EC), '<>2');
+        Check(WalkWT(P), '1,2,4,5,6,8');
         P.Close();
     end;
 
