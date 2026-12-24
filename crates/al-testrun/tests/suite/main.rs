@@ -80,6 +80,7 @@ mod permission_abp_actionref;
 mod permission_abp_shapes;
 mod permission_bulk_no_match_probed;
 mod permission_bulk_no_match_repro;
+mod permission_delete_mask;
 mod permission_execute;
 mod permission_execute_triggers;
 mod permission_license;
