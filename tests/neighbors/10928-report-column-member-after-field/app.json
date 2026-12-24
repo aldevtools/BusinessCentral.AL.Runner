@@ -1,0 +1,9 @@
+{
+  "id": "5b0c9a1e-7d3f-4c58-9a2b-1092800a0001",
+  "name": "Neighbor 10928 Report Column Member",
+  "publisher": "al-runner",
+  "version": "1.0.0.0",
+  "idRanges": [{ "from": 50100, "to": 50149 }],
+  "platform": "27.0.0.0",
+  "runtime": "16.0"
+}

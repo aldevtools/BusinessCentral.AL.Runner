@@ -16,6 +16,11 @@ use al_syntax::{SyntaxKind, ast};
 mod column_source;
 use column_source::ColumnSource;
 
+/// AL0132 of report or reportextension `obj` (`column_source::unknown_field_members`), for `alcodes.rs`.
+pub(crate) fn column_source_members(ws: &Workspace, oi: usize, obj: &ast::Object) -> Vec<column_source::UnknownMember> {
+    column_source::unknown_field_members(ws, oi, obj)
+}
+
 /// Report properties that change nothing a processing run can observe.
 const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "caption",
@@ -51,6 +56,12 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     // triggers in the same order with it true and false (corpus:"LT Y13 SP Tests", corpus master,
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
+    // `EnableExternalImages`: served as inert, assumption report-enable-external-images-inert. Measured the same with it true
+    // and unset on Run, RunModal, Execute and SaveAs (cell "LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
+    // corpus pull requests 2510 and 2674). On an RDLC layout with an external image item BC fails without the property; the
+    // runner renders no layout (al-runner issue 11517). Report
+    // Metadata shows the declared value (al-vm platform/reports.rs).
+    "enableexternalimages",
 ];
 
 /// Data item properties that change nothing a processing run can observe: they steer the request
@@ -853,6 +864,44 @@ pub struct ExtLayout {
     /// The `Type` of each layout of its `rendering` section, lower-case, and the name of each layout section of another
     /// kind (`ir::Report::extension_layouts`).
     pub layouts: Vec<String>,
+    /// The kinds (`rdlc`, `word`, `excel`) of its `RDLCLayout`, `WordLayout` and `ExcelLayout` properties
+    /// (`al_ir::report_layouts::layout_property_files`); `ext_layouts_served` says whether the report takes them.
+    pub layout_properties: Vec<&'static str>,
+}
+
+/// Whether report `base` takes the layout properties `exts` of its reportextensions (one entry per extension that has any)
+/// as its own, once `al_ir::report_layouts::extension_layouts_measured` holds: the shapes measured on BC 27.5, 28.5 and 29.0 (cell
+/// "LT RLP Render Tests", corpus master, not in the pinned corpus yet):
+/// - a base report with no layout and one or two extensions with only `RDLCLayout`: the report has an RDLC layout, runs and
+///   saves, the extensions' triggers in order (ReportExtension_RdlcLayoutOnly_RunsAndSavesAndTriggerOrder,
+///   ReportExtension_TwoRdlcExtensions_BothTriggersRun);
+/// - a base report with no layout and one extension with only `WordLayout`, or only `ExcelLayout`: the report still has no layout
+///   (ReportExtension_WordLayoutOnly_NoLayoutExceptXml, ReportExtension_ExcelLayoutOnly_NoLayoutExceptXml);
+/// - a base report with only `RDLCLayout` and one extension with only `RDLCLayout` (ReportExtension_RdlcLayoutOverBaseRdlc_RunsAndSaves).
+///
+/// Every cell has a trigger in each extension with a layout property (the caller, al-sema `lower/assemble.rs`, serves the
+/// shapes only then). Any other shape keeps main's answer: the extension's properties are not supported where it has a
+/// trigger, and ignored where it has nothing else.
+pub fn ext_layouts_served(base: &Layout, exts: &[Vec<&'static str>]) -> bool {
+    let none = base.default_layout == ir::ReportLayout::None;
+    let rdlc_only = base.layout_properties == ["rdlc"]
+        && base.rendering.is_empty()
+        && base.default_rendering.is_none()
+        && base.default_layout_kind == "rdlc"
+        && !base.layout_file_missing;
+    match exts {
+        [one] if one == &["rdlc"] => none || rdlc_only,
+        [one] if one == &["word"] || one == &["excel"] => none,
+        [a, b] if a == &["rdlc"] && b == &["rdlc"] => none,
+        _ => false,
+    }
+}
+
+/// The value as written of property `name` of `obj`.
+pub(crate) fn object_property(obj: &ast::Object, name: &str) -> Option<String> {
+    obj.properties()
+        .find(|p| p.name().eq_ignore_ascii_case(name))
+        .map(|p| p.value_text().trim().to_string())
 }
 
 /// Whether a reportextension changes the run: a routine or trigger of its own, or a section other than `requestpage`. The
@@ -883,10 +932,17 @@ pub fn ext_layout(obj: &ast::Object) -> ExtLayout {
         labels: Vec::new(),
         output: Vec::new(),
         layouts: Vec::new(),
+        layout_properties: al_ir::report_layouts::layout_property_files(|n| object_property(obj, n))
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect(),
     };
     for p in obj.properties() {
         let name = p.name().to_ascii_lowercase();
-        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str()) {
+        // The layout properties are the report's to take or refuse (`ext_layouts_served`).
+        if !INERT_OBJECT_PROPERTIES.contains(&name.as_str())
+            && !["rdlclayout", "wordlayout", "excellayout"].contains(&name.as_str())
+        {
             out.reasons
                 .push(format!("reportextension property {name} is not supported yet"));
         }
@@ -2124,6 +2180,50 @@ mod tests {
         );
         assert_eq!(l.default_rendering.as_deref(), Some("Two"));
         assert_eq!(resolve_layout_path("./src/../src/b.x"), "src/b.x");
+    }
+
+    #[test]
+    fn an_extension_layout_property_is_served_in_the_measured_shapes_only() {
+        let base = |props: &str| {
+            layout_of(&format!(
+                "report 1 R {{ UseRequestPage = false; {props} dataset {{ }} }}"
+            ))
+        };
+        let none = base("");
+        let rdlc = base("RDLCLayout = './a.rdlc';");
+        let rdlc_one = vec![vec!["rdlc"]];
+        // The shapes of the cells.
+        assert!(ext_layouts_served(&none, &rdlc_one));
+        assert!(ext_layouts_served(&none, &[vec!["rdlc"], vec!["rdlc"]]));
+        assert!(ext_layouts_served(&none, &[vec!["word"]]));
+        assert!(ext_layouts_served(&none, &[vec!["excel"]]));
+        assert!(ext_layouts_served(&rdlc, &rdlc_one));
+        // The neighbors keep main's answer: another kind over a base layout, two properties in one extension, two extensions of
+        // different kinds, a request page that is not false, ProcessingOnly, a rendering section.
+        assert!(!ext_layouts_served(&rdlc, &[vec!["word"]]));
+        assert!(!ext_layouts_served(&base("WordLayout = './a.docx';"), &rdlc_one));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc", "word"]]));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc"], vec!["word"]]));
+        assert!(!ext_layouts_served(&none, &[vec!["rdlc"], vec!["rdlc"], vec!["rdlc"]]));
+        assert!(!ext_layouts_served(&none, &[]));
+        let rendering = base("rendering { layout(One) { Type = RDLC; LayoutFile = 'a.rdlc'; } }");
+        assert!(!ext_layouts_served(&rendering, &rdlc_one));
+    }
+
+    #[test]
+    fn the_layout_properties_of_an_extension_are_listed_in_the_order_rdlc_word_excel() {
+        let parse = al_syntax::parse(
+            "reportextension 2 X extends R { ExcelLayout = 'a.xlsx'; RDLCLayout = 'a.rdlc'; }",
+            &Default::default(),
+        );
+        let root = ast::SourceFile::cast(parse.syntax()).unwrap();
+        let ext = root.objects().next().unwrap();
+        let files = al_ir::report_layouts::layout_property_files(|n| object_property(&ext, n));
+        assert_eq!(
+            files,
+            vec![("rdlc", "'a.rdlc'".to_string()), ("excel", "'a.xlsx'".to_string())]
+        );
+        assert!(ext_layout(&ext).reasons.is_empty());
     }
 
     #[test]
