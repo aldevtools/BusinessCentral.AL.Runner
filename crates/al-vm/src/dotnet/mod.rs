@@ -814,19 +814,8 @@ impl Session {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }
                 if let Some((path, blob)) = save_to {
-                    let bytes = blob.borrow().bytes.clone();
-                    self.placeholder_files.written(&path);
-                    // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
-                    // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
-                    let wrote = if self.company_build && holds_carried_text(&bytes) {
-                        al_builtins::native::Ctx::fs_write_unproduced(self, &path, al_builtins::stream::PACKAGE_CARRIED)
-                    } else {
-                        self.render_pending_files.remove(&crate::ctx::pending_key(&path));
-                        self.host.files.write(&path, &bytes)
-                    };
-                    if let Err(why) = wrote {
-                        return unsupported(format!("DotNet {shown}: {why}"));
-                    }
+                    self.write_saved_document(&path, &blob)
+                        .or_else(|why| unsupported(format!("DotNet {shown}: {why}")))?;
                 }
                 Ok(v)
             }
@@ -1698,6 +1687,20 @@ impl Session {
             self.write(place, v, f)?;
         }
         Ok(value)
+    }
+
+    /// The file at `path` gets what a .NET call wrote into `blob` instead of it (`in_memory_file_argument`).
+    fn write_saved_document(&mut self, path: &str, blob: &BlobRef) -> Result<(), String> {
+        let bytes = blob.borrow().bytes.clone();
+        self.placeholder_files.written(path);
+        // A document holding content carried unread (owner decision 2026-10-23 "Carry bytes unread": the
+        // DemoTool's RapidStart package with a re-encoded or re-zipped media) is saved as a marked file.
+        if self.company_build && holds_carried_text(&bytes) {
+            al_builtins::native::Ctx::fs_write_unproduced(self, path, al_builtins::stream::PACKAGE_CARRIED)
+        } else {
+            self.render_pending_files.remove(&crate::ctx::pending_key(path));
+            self.host.files.write(path, &bytes)
+        }
     }
 
     /// Writes the `var` arguments of a registry member back to their places, after noting each
