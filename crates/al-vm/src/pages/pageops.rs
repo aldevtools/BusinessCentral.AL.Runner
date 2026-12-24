@@ -1081,13 +1081,13 @@ impl Session {
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
+                    let closed = !st.borrow().open && st.borrow().closed_by.is_some();
+                    st.borrow_mut().set_record_after_close |= closed;
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
                         al_builtins::value::RecordState::copy_buffer(&view, r);
                         return Ok(Value::Null);
                     }
-                    let closed = !st.borrow().open && st.borrow().closed_by.is_some();
-                    st.borrow_mut().set_record_after_close |= closed;
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
                     copy.borrow_mut().crm_opened.into_new_record();
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows

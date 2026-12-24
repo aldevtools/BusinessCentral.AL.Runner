@@ -41,23 +41,24 @@ impl Session {
                 && s.host.is_none()
                 // Invoked by the TestPage handler, or left open by it. A Page-typed handler's page never opened.
                 && matches!(s.closed_by, Some(ClosedBy::Action | ClosedBy::Platform))
-                && s.cursor == Cursor::None;
+                // A page that allows an insert stands on its new line when it shows no row.
+                && matches!(s.cursor, Cursor::None | Cursor::NewLine);
             (closed, s.set_record.clone().filter(|_| s.set_record_after_close))
         };
         let object = st.borrow().object as usize;
-        let measured_type = matches!(
-            self.engine.object_facts[object].page_type,
+        let measured_type = match &self.engine.object_facts[object].page_type {
             Some(
                 ir::PageType::Worksheet
-                    | ir::PageType::List
-                    | ir::PageType::Card
-                    | ir::PageType::Document
-                    | ir::PageType::ListPlus
-                    | ir::PageType::StandardDialog
-                    | ir::PageType::ListPart
-                    | ir::PageType::NavigatePage
-            )
-        );
+                | ir::PageType::List
+                | ir::PageType::Card
+                | ir::PageType::Document
+                | ir::PageType::ListPlus
+                | ir::PageType::StandardDialog
+                | ir::PageType::NavigatePage,
+            ) => true,
+            Some(ir::PageType::Other(other)) => other == "listpart",
+            _ => false,
+        };
         // A destination with marks, or left in a filter group, has no cell.
         let measured_dst = {
             let d = dst.borrow();
