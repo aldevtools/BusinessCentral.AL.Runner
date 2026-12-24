@@ -558,7 +558,7 @@ impl Session {
     pub(in crate::pages) fn lookup_ok_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
         let (modal, lookup, static_lookup) = {
             let s = st.borrow();
-            (s.modal, s.offers_as_lookup(), s.lookup_kind == LookupKind::StaticRunModal)
+            (s.modal, s.lookup, s.lookup_kind == LookupKind::StaticRunModal)
         };
         if !modal || !lookup || self.is_request_page(st) || !self.has_source(st) {
             return Ok(false);
@@ -590,8 +590,7 @@ impl Session {
         // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
         // corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card, corpus master 0d01b0cc).
-        // A page without a PageType is a Card (corpus:"PGA BX Builtin Lookup Shapes").
-        if !self.is_list_page(st) && !matches!(page_type.as_str(), "card" | "") {
+        if !self.is_list_page(st) && page_type != "card" {
             return Err(Signal::unsupported(format!(
                 "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
             )));
@@ -710,7 +709,7 @@ impl Session {
         );
         // A lookup-mode modal offers OK and Cancel whatever its type (corpus
         // corpus:"MQC Tests" (b2) and (d)).
-        if !dialog && matches!(which, "OK" | "Cancel") && st.borrow().modal && st.borrow().offers_as_lookup() {
+        if !dialog && matches!(which, "OK" | "Cancel") && st.borrow().modal && st.borrow().lookup {
             return !(which == "Cancel" && self.lookup_part_without_cancel(st));
         }
         match (page_type.as_str(), which) {
@@ -730,8 +729,10 @@ impl Session {
     }
 
     /// `Enabled` of a built-in action the page offers: OK and Cancel of a modal List, Card or Worksheet, run by the static
-    /// `Page.RunModal` or a Page variable's `RunModal`, are enabled wherever they are offered (`builtin_offered` and
-    /// `lookup_ok_on_no_row` own that). The shapes `pinned_builtin_enabled` does not name run under an assumption.
+    /// `Page.RunModal` or a Page variable's `RunModal`, are enabled. BC offers them by the lookup mode at the open, so where
+    /// OnOpenPage switched it the action it does not offer is not found: Cancel of a page that was no lookup, and OK of a
+    /// List or Card lookup without a row (corpus:"PGA BX L Tests", corpus:"PGA BX C Tests"). The shapes
+    /// `pinned_builtin_enabled` does not name run under an assumption.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         let object = st.borrow().object as usize;
         let engine = self.engine();
@@ -749,6 +750,17 @@ impl Session {
         }
         if !self.pinned_builtin_enabled(st, page_type) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
+        }
+        let missing = match s.lookup_before_open_trigger {
+            Some(false) => which == "Cancel",
+            Some(true) => which == "OK" && page_type != "worksheet" && s.cursor != Cursor::Row,
+            None => false,
+        };
+        if missing {
+            return Err(error_code(
+                format!("The built-in action = {which} is not found on the page."),
+                "TestActionNotFound",
+            ));
         }
         Ok(Value::Boolean(true))
     }
