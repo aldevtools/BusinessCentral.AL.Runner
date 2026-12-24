@@ -428,7 +428,11 @@ impl Session {
                 "a VariableText export of a text element column with a FieldDelimiter of two or more characters (not pinned)",
             );
         }
-        let trigger = if text { "onbeforepassvariable" } else { "onbeforepassfield" };
+        let trigger = if text {
+            "onbeforepassvariable"
+        } else {
+            "onbeforepassfield"
+        };
         let flow = self.xp_site(inst, schema, node, trigger);
         if text && (matches!(flow, Ok(Some(_))) || Self::xp_quit(inst)) {
             if matches!(flow, Ok(Some(Flow::Unbound))) {
