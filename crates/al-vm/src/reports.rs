@@ -1557,7 +1557,7 @@ impl Session {
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if save_as.is_none()
-            && let Some(e) = self.company_row_without_layout(schema)?
+            && let Some(e) = self.company_row_without_layout(schema, None)?
         {
             return Err(Signal::Error(e));
         }
@@ -2396,7 +2396,7 @@ impl Session {
         // Word, Excel and Html siblings, the call in a TryFunction).
         if matches!(format.as_str(), "Pdf" | "Html" | "Word" | "Excel") {
             if let Some(e) = self.no_valid_layout(&schema)? {
-                let e = self.company_row_without_layout(&schema)?.map_or(e, |row| *row);
+                let e = self.company_row_without_layout(&schema, None)?.map_or(e, |row| *row);
                 if self.report_init(&inst)? {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }

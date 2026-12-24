@@ -132,7 +132,7 @@ codeunit 51064 "RS Tests"
         exit(Saved(Report::"RS Word Rdlc", ReportFormat::Html));
     end;
 
-    // A report without an RDLC layout: main's refusal.
+    // The row selects a layout kind the report does not declare.
     procedure RdlcRowWordOnly(): Text
     var S: Record "Report Layout Selection";
     begin
@@ -313,12 +313,21 @@ fn stored_selection_a_custom_layout_code_that_names_nothing_answers_no_layout() 
     );
 }
 
+/// The company's RDLC row of a report that declares a Word layout only: false with ReportNoLayout, no bytes, no trigger. Measured
+/// on the 28 series, minor 5, for exactly this report, row and call: standalone app "HR Held selection over row", cell
+/// LW_RdlcRow_None UHtml; the rule is corpus pull request 2670, "RX Row Company Tests".
+#[test]
+fn stored_selection_an_rdlc_row_of_a_word_only_report_answers_no_layout() {
+    assumptions::clear_hits();
+    assert_eq!(text("RdlcRowWordOnly"), "No|No|ReportNoLayout|");
+    let hits = assumptions::take_hits();
+    assert!(hits.contains(&Assumption::ReportCompanyRowWithoutLayout), "{hits:?}");
+}
+
 /// Neighbors of the two cells keep main's refusal of a selection.
 #[test]
 fn stored_selection_neighbors_keep_mains_refusal() {
-    for p in ["KnownCode", "RdlcRowWordOnly"] {
-        refused(p, "not measured on BC");
-    }
+    refused("KnownCode", "not measured on BC");
     // A Custom Layout row of a report without an RDLC layout: the selection is no measured value.
     refused(
         "UnknownCodeWordOnly",

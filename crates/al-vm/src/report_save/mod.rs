@@ -235,7 +235,7 @@ impl Session {
         // Before every row of the table: no layout of the kind the company's row selects. A static save whose result is used runs
         // OnInitReport first on BC, which this answer does not, so a report with that trigger keeps the table's answer.
         if schema.report().on_init.is_none()
-            && let Some(e) = self.company_row_without_layout(schema)?
+            && let Some(e) = self.company_row_without_layout(schema, Some(&plan))?
         {
             return Ok(BeforeRun::False(e));
         }
