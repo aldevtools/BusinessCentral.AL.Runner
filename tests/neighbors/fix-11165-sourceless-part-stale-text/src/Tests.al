@@ -452,4 +452,5 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.Shown.Value(), 'R3');
     end;
+
 }

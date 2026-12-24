@@ -15,6 +15,7 @@ use super::no_source_part_pins::parts_of;
 use super::pinned_body::page_table;
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
@@ -170,7 +171,7 @@ impl Session {
         !set("editable", "false") && !set("sourcetabletemporary", "true") && !engine.events.any_subscriber_of(object)
     }
 
-    /// A SetValue of a field of the record on a Document whose save runs no code (`Doc_GoTo_HostSetValue_GoTo`).
+    /// A SetValue of a non-key field of a stored row on a Document whose save runs no code (`Doc_GoTo_HostSetValue_GoTo`).
     fn plain_document_write(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let object = host.borrow().object as usize;
@@ -181,12 +182,18 @@ impl Session {
         let ir::Binding::Field(pos) = c.binding else {
             return false;
         };
+        // The write modifies a stored row: an insert or a rename is another step.
+        let modifies = {
+            let h = host.borrow();
+            h.open && !h.draft && h.cursor == Cursor::Row
+        } && self.control_outside_key(host, control);
         let plain_table = page_table(&engine.program, object).is_some_and(|t| {
             let table = &engine.program.objects[t];
             !table.routines.iter().any(|r| r.is_trigger)
                 && (table.table.iter().flat_map(|d| &d.extensions))
                     .all(|&e| !engine.program.objects[e].routines.iter().any(|r| r.is_trigger))
                 && !engine.events.any_subscriber_of(t)
+                && (self.engine.tables[t].as_ref()).is_some_and(|d| self.global_known_off(d, GlobalOp::Modify))
                 && (table.table.as_ref()).and_then(|d| d.fields.get(pos)).is_some_and(|f| {
                     f.on_validate.is_none() && f.ext_before_validate.is_empty() && f.ext_after_validate.is_empty()
                 })
@@ -195,6 +202,7 @@ impl Session {
             && c.trigger("onvalidate").is_none()
             && c.ext_triggers.is_empty()
             && !self.declares_or_ext_declares(host, "onmodifyrecord")
+            && modifies
             && plain_table
     }
 
