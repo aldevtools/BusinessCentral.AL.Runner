@@ -34,7 +34,8 @@
 //! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
 //! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
-//! or Get is no cell: BC's first read asks `=>` there, main's `=><`.
+//! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
+//! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any

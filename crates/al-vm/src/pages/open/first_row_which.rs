@@ -8,6 +8,10 @@
 //!   e5f2752), 2141 (merged as 9a79f35) and 2156 (merged as 342302b); assumed until the last three are in the corpus
 //!   pin (`onopenpage-first-row-find-forward`; `onopenpage_left_rec_on_the_first_row`).
 //!
+//! A part that is a measured cell of its host's open asks `=>` too, whatever row its OnOpenPage left Rec on: its host's
+//! read deletes the rows before the read, so the cell's text tells (`part_open_pins.rs`
+//! `open_cell_first_read_forward`).
+//!
 //! Every other shape with Rec on the first row keeps `=><`, main's answer, until a probe measures it. On the first row, only
 //! OnFindRecord code whose every outcome the cells measure is served, read before it runs (`first_find_measured`,
 //! `first_find_body.rs`); every other code keeps `=><`. Entry point: `Session::onopenpage_row_asks_forward`.
@@ -36,7 +40,9 @@ impl Session {
         if st.borrow().lookup || !self.is_list(st) {
             return Ok(false);
         }
-        Ok(self.onopenpage_left_rec_past_the_first_row(st)? || self.onopenpage_left_rec_on_the_first_row(st)?)
+        Ok(self.onopenpage_left_rec_past_the_first_row(st)?
+            || self.onopenpage_left_rec_on_the_first_row(st)?
+            || self.open_cell_first_read_forward(st)?)
     }
 
     /// Whether the OnOpenPage of a page of its own left Rec on a row of its view, with a primary key that is not blank, other than

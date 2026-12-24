@@ -10,10 +10,10 @@
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
-//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) are no cell: their first read asks `=>`, which main does not
-//! serve (`open/first_row_which.rs`, runner PR 10506); issue 10660 adds them once it lands.
+//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`Cell::first_forward`).
 //!
-//! Entry point: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`).
+//! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
+//! (by `open/first_row_which.rs`, before the part's open read).
 
 use super::pinned_body::{Callees, Names, callees_deep_are, page_is, table_is};
 use super::*;
@@ -55,6 +55,8 @@ struct Cell {
     callees: &'static [&'static str],
     opens: &'static [Open],
     read: OpenRead,
+    /// BC's first OnFindRecord of the part's open read asks `=>` there, where a page is asked `=><` (`open/first_row_which.rs`).
+    first_forward: bool,
 }
 
 const OPEN_EDIT: Open = Open {
@@ -73,7 +75,8 @@ const OPEN_VIEW: Open = Open {
 /// `OpenEdit_UpdateTrue_PartReadsTwice`, `OpenEdit_TwoUpdates_PartReadsTwice`, `OpenEdit_TwoHostRows_HostNextRefillsThePart`
 /// (two host rows), `OpenEdit_CardHost_PartReadsTwice`, `OpenView_CardHost_PartReadsTwice`, the plain part's
 /// `OpenEdit_PlainPart_ReadsAgainFromFirstRow` and `OpenView_PlainPart_ReadsAgainFromFirstRow`. Probe PR 2071:
-/// `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_HostOwnUpdateAfterPart` and `OpenEdit_HostOwnUpdateBeforePart`. Probe
+/// `OpenEdit_ListPlus_PartEmptyOnOpenPage`, `OpenEdit_HostOwnUpdateAfterPart`, `OpenEdit_HostOwnUpdateBeforePart`,
+/// `OpenView_CardHost_PartFindFirst`, `OpenEdit_ListPlus_PartFindFirst` and `OpenView_CardHost_PartGetDay29`. Probe
 /// PR 2118 (pages/parts/PartOpenReadsTwiceAfterCalls.al, codeunit 69929): the ListPlus host by OpenEdit with one
 /// `Update(false)` and one, two or three host rows, then the host's and the part's moves (`SecondHostMoves`).
 const CELLS: &[Cell] = &[
@@ -83,6 +86,7 @@ const CELLS: &[Cell] = &[
         callees: RH_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
+        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -102,6 +106,7 @@ const CELLS: &[Cell] = &[
             },
         ],
         read: OpenRead::SecondHostMoves,
+        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -121,6 +126,7 @@ const CELLS: &[Cell] = &[
             },
         ],
         read: OpenRead::Second,
+        first_forward: false,
     },
     Cell {
         host: CARD_HOST,
@@ -128,6 +134,7 @@ const CELLS: &[Cell] = &[
         callees: FIND_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Second,
+        first_forward: false,
     },
     Cell {
         host: PLAIN_HOST,
@@ -135,6 +142,7 @@ const CELLS: &[Cell] = &[
         callees: PLAIN_CALLEES,
         opens: &[OPEN_EDIT, OPEN_VIEW],
         read: OpenRead::Plain,
+        first_forward: false,
     },
     Cell {
         host: LIST_PLUS_HOST,
@@ -142,6 +150,7 @@ const CELLS: &[Cell] = &[
         callees: EMPTY_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::Second,
+        first_forward: false,
     },
     Cell {
         host: OWN_AFTER_HOST,
@@ -149,6 +158,7 @@ const CELLS: &[Cell] = &[
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
+        first_forward: false,
     },
     Cell {
         host: OWN_BEFORE_HOST,
@@ -156,15 +166,39 @@ const CELLS: &[Cell] = &[
         callees: OWN_CALLEES,
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
+        first_forward: false,
+    },
+    Cell {
+        host: CARD_HOST,
+        part: FIRST_PART,
+        callees: EMPTY_CALLEES,
+        opens: &[OPEN_VIEW],
+        read: OpenRead::Second,
+        first_forward: true,
+    },
+    Cell {
+        host: LIST_PLUS_HOST,
+        part: FIRST_PART,
+        callees: EMPTY_CALLEES,
+        opens: &[OPEN_EDIT],
+        read: OpenRead::Second,
+        first_forward: true,
+    },
+    Cell {
+        host: CARD_HOST,
+        part: GET_PART,
+        callees: EMPTY_CALLEES,
+        opens: &[OPEN_VIEW],
+        read: OpenRead::Second,
+        first_forward: true,
     },
 ];
 
 impl Session {
     /// The cell top-level host `host` and its part `part` are, opened on the route and asked `asks` at the open read, with
     /// `host_own` when the host asked its own Update there: how the part reads; `None` for any other host, part, route, asks,
-    /// row count or view. The host is unextended and unsubscribed, still as the test opened it, on a stored row in its plain
-    /// view it holds no edit of; the part is open on a stored row it holds no edit of. Names are free through the slots; every
-    /// line of the pages, the tables and the procedures is compared with equality.
+    /// row count or view. The part has read its open read and stands on a stored row it holds no edit of; the rest is
+    /// `cell_opened`.
     pub(super) fn open_cell(
         &mut self,
         host: &St,
@@ -172,6 +206,54 @@ impl Session {
         asks: &[bool],
         host_own: bool,
     ) -> Result<Option<OpenRead>, Signal> {
+        if part.borrow().cursor != Cursor::Row {
+            return Ok(None);
+        }
+        Ok(self.cell_opened(host, part, asks, host_own)?.map(|c| c.read))
+    }
+
+    /// Whether the part's open read of `part`, about to start, asks `OnFindRecord('=>')` as its cell measured: the part is
+    /// at its first fill, its host's only part, and the host's first OnAfterGetRecord asked its Update as in the cell, the
+    /// host asking none of its own (`cell_opened`). The part's OnOpenPage left Rec on a row and the ask's procedure then
+    /// deleted the rows, so the cell's text is what tells, not Rec (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
+    /// `OpenEdit_ListPlus_PartFindFirst` `O28;U(G);F(=>)=Y:30;...`, `OpenView_CardHost_PartGetDay29` `O29;...`). Under
+    /// `openedit-part-second-read` until the probe is pinned.
+    pub(super) fn open_cell_first_read_forward(&mut self, part: &St) -> Result<bool, Signal> {
+        let Some((host, idx)) = (part.borrow().host.as_ref()).and_then(|(h, i)| h.upgrade().map(|h| (h, *i))) else {
+            return Ok(false);
+        };
+        if part.borrow().part_first_fill.is_none() {
+            return Ok(false);
+        }
+        let asks: Vec<bool> = {
+            let h = host.borrow();
+            let only_part = matches!(&h.parts[..], [(i, _)] if *i == idx) && h.hidden_parts.is_empty();
+            match h.open_read_asks.from_host_read() {
+                Some((asks, false)) if only_part && asks.iter().all(|(a, _)| *a == idx) => {
+                    asks.iter().map(|(_, save)| *save).collect()
+                }
+                _ => return Ok(false),
+            }
+        };
+        let forward = self
+            .cell_opened(&host, part, &asks, false)?
+            .is_some_and(|c| c.first_forward);
+        if forward {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
+        }
+        Ok(forward)
+    }
+
+    /// The cell of `host` and `part` whatever the part has read. The host is unextended and unsubscribed, still as the test
+    /// opened it, on a stored row in its plain view it holds no edit of; the part is open and holds no edit. Names are free
+    /// through the slots; every line of the pages, the tables and the procedures is compared with equality.
+    fn cell_opened(
+        &mut self,
+        host: &St,
+        part: &St,
+        asks: &[bool],
+        host_own: bool,
+    ) -> Result<Option<&'static Cell>, Signal> {
         let route = {
             let h = host.borrow();
             let p = part.borrow();
@@ -180,7 +262,6 @@ impl Session {
                 && !h.draft
                 && !h.dirty
                 && p.open
-                && p.cursor == Cursor::Row
                 && !p.draft
                 && !p.dirty;
             match (state, h.test_open_edit(), h.test_open_view()) {
@@ -194,16 +275,13 @@ impl Session {
         }
         let host_rec = self.page_rec(host);
         let rows = self.stored_rows_passing(&host_rec, Vec::new())?;
-        let Some(cell) = CELLS.iter().find(|c| {
+        Ok(CELLS.iter().find(|c| {
             (c.read == OpenRead::HostOwn) == host_own
                 && c.opens
                     .iter()
                     .any(|o| o.route == route && o.asks == asks && o.rows == rows)
                 && self.cell_objects_are(host, part, c)
-        }) else {
-            return Ok(None);
-        };
-        Ok(Some(cell.read))
+        }))
     }
 
     /// Whether the host's and the part's pages, their tables and the procedures they call read as `cell`'s.
@@ -367,6 +445,44 @@ const EMPTY_PART: &[&str] = &[
     "repeater Rows in - {}",
     "field Day No. in Rows = Day No. {applicationarea=All}",
     "trigger onopenpage: begin end",
+    "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end",
+    "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end",
+    "trigger onaftergetrecord: begin Pos := Rec.\"Day\"; Walker.Add(('R' + Format(Walker.DayNo(Rec.\"Day\")))); \
+     end",
+];
+
+/// Probe PR 2071 page 69910 "PAG OP First Part": the find part whose OnOpenPage fills days 28 to 32 and ends with FindFirst.
+const FIRST_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    "trigger onopenpage: var No: Integer; begin for No := 28 to 32 do begin Rec.Init(); Rec.\"Day\" := \
+     Walker.DayOf(No); Rec.\"Day No.\" := No; Rec.Insert(); end; Rec.FindFirst(); \
+     Walker.Add(('O' + Format(Walker.DayNo(Rec.\"Day\")))); end",
+    "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end",
+    "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end",
+    "trigger onaftergetrecord: begin Pos := Rec.\"Day\"; Walker.Add(('R' + Format(Walker.DayNo(Rec.\"Day\")))); \
+     end",
+];
+
+/// Probe PR 2071 page 69911 "PAG OP Get Part": the same, its OnOpenPage ending with Get on day 29.
+const GET_PART: &[&str] = &[
+    "PageType = ListPart",
+    "SourceTable = \"«L»\"",
+    "SourceTableTemporary = true",
+    "Editable = false",
+    "InsertAllowed = false",
+    "DeleteAllowed = false",
+    "repeater Rows in - {}",
+    "field Day No. in Rows = Day No. {applicationarea=All}",
+    "trigger onopenpage: var No: Integer; begin for No := 28 to 32 do begin Rec.Init(); Rec.\"Day\" := \
+     Walker.DayOf(No); Rec.\"Day No.\" := No; Rec.Insert(); end; Rec.Get(Walker.DayOf(29)); \
+     Walker.Add(('O' + Format(Walker.DayNo(Rec.\"Day\")))); end",
     "trigger onfindrecord: begin exit(Walker.Find(Rec, Pos, Which)); end",
     "trigger onnextrecord: begin exit(Walker.Next(Rec, Pos, Steps)); end",
     "trigger onaftergetrecord: begin Pos := Rec.\"Day\"; Walker.Add(('R' + Format(Walker.DayNo(Rec.\"Day\")))); \
