@@ -218,6 +218,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lib.rs`: Typed IR: Program, Object, Routine, Stmt, Expr; app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
 - `sym.rs`: Symbolic form of an object: the keys. Entry: `ObjKey`.
 - `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.
+- `report_layouts.rs`: the facts a run and Report Layout List share on extension layout properties. Entry: `extension_layouts_measured`.
 
 ### al-link
 
