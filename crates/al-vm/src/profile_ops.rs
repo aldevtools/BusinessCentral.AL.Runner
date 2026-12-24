@@ -70,7 +70,7 @@ pub struct OpStat {
     pub for_update: bool,
     /// The record's `ReadIsolation`: `Default`, `ReadUncommitted`, `ReadCommitted`, `RepeatableRead` or `UpdLock`.
     pub read_isolation: &'static str,
-    /// The `RunTrigger` argument of Insert, Modify, Delete and ModifyAll (false when not given).
+    /// The `RunTrigger` argument of Insert, Modify, Delete, ModifyAll and DeleteAll (false when not given).
     pub run_trigger: Option<bool>,
     /// The field `ModifyAll` sets.
     pub modify_all_field: Option<FieldName>,
@@ -236,7 +236,9 @@ impl Session {
             for_update: op == RecordOp::FindSet && flag(0) == Some(true),
             isolation: r.read_isolation.assigned(),
             run_trigger: match op {
-                RecordOp::Insert | RecordOp::Modify | RecordOp::Delete => Some(flag(0).unwrap_or(false)),
+                RecordOp::Insert | RecordOp::Modify | RecordOp::Delete | RecordOp::DeleteAll => {
+                    Some(flag(0).unwrap_or(false))
+                }
                 RecordOp::ModifyAll => Some(flag(2).unwrap_or(false)),
                 _ => None,
             },
