@@ -402,8 +402,8 @@ fn a_query_object_with_one_other_fact_runs_on_the_assumption_or_refuses() {
     let names: Vec<String> = variants.iter().map(|(v, _)| format!("Query{v}")).collect();
     let cases: Vec<_> = (variants.iter().zip(&names))
         .map(|((v, _), name)| {
-            let check = format!("V{v}.Read(); if V{v}.Id <> 1 then Error('%1', V{v}.Id);");
-            let body = format!("Seed(); V{v}.Open(); V{v}.Read(); V{v}.Open(); {check}");
+            let again = format!("V{v}.Open(); V{v}.Read(); if V{v}.Id <> I then Error('%1', V{v}.Id);");
+            let body = format!("Seed(); V{v}.Open(); V{v}.Read(); I := V{v}.Id; {again}");
             let want = if unmeasured.contains(v) {
                 Want::Refused
             } else {

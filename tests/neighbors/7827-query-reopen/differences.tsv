@@ -54,3 +54,4 @@ NRO Probed Tests::Probed_SaveAsCsvBetween	ASSUMED query-reopen-rows-left corpus 
 NRO Probed Tests::Probed_ReadStateProperty	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_ReverseSign	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::MainRuns_PinnedOrderWithAWriteBeforeTheFirstRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ModifyThenRead	ASSUMED query-reopen-rows-left corpus pull request 2750
