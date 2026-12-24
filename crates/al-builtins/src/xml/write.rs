@@ -406,6 +406,7 @@ impl Writer {
         children: &[Handle],
         open: bool,
     ) -> Result<(), Signal> {
+        attrs.iter().try_for_each(check_xml_space)?;
         let mark = self.scope.len();
         // A generated prefix is only pinned for the outermost element (corpus:"LT TF Xml Ns Prefixes"/Attribute_PrefixNumbering).
         let outermost = self.level == 0;
@@ -423,7 +424,6 @@ impl Writer {
                 })
             })
             .collect();
-        attrs.iter().try_for_each(check_xml_space)?;
         self.guard(ns, false, &[], None)?;
         let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {
