@@ -1453,13 +1453,14 @@ impl Session {
             // validated it into a field): CurrPage.Update() inserts the line (corpus:"PG NV New Row Page Variable"/Plain_NewRow_VariableWithUpdateFirst
             // Plain_NewRow_VariableWithUpdateFirst `V-UPD 0 | T-V 0 1 | INS 0 1 | T-I 0 1`, corpus:"PG NV New Row Page Variable"/Delayed_NewRow_VariableWithUpdateFirst DelayedInsert, corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst AutoSplitKey
             // `INS 20000 1`, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst).
-            let new_line_changed =
-                {
-                    let s = st.borrow();
-                    s.cursor == Cursor::NewLine && s.draft
-                } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st))
-                    && (self.new_row_part_pinned(st)
-                        || method != PageOp::PageSaveRecord && self.update_saves_code_changed_line(st));
+            let new_line_changed = {
+                let s = st.borrow();
+                s.cursor == Cursor::NewLine && s.draft
+            } && !Self::same_values(
+                &self.page_rec(st).borrow().fields,
+                &self.page_xrec_fields(st),
+            ) && (self.new_row_part_pinned(st)
+                || method != PageOp::PageSaveRecord && !st.borrow().dirty && self.update_saves_code_changed_line(st));
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }

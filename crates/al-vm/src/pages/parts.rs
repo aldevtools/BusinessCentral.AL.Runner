@@ -1796,13 +1796,7 @@ impl Session {
         both: bool,
         part_stored: bool,
     ) -> Result<bool, Signal> {
-        let o = host.borrow().object as usize;
-        let page_type = self.engine.object_facts[o].page_type.clone();
-        let host_type_pinned = matches!(
-            page_type,
-            Some(al_ir::PageType::Document | al_ir::PageType::Card | al_ir::PageType::ListPlus)
-        );
-        if !host_type_pinned || !part_stored || host.borrow().dirty || self.is_list(host) {
+        if !self.pinned_part_host(host) || !part_stored || host.borrow().dirty {
             return unsupported(
                 "a part's CurrPage.Update when the host row did not change, other than on a Document, Card or ListPlus host without an unsaved edit (not pinned)",
             );

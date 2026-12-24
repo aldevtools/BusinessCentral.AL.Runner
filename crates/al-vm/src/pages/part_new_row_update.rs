@@ -90,6 +90,15 @@ impl Session {
         measured
     }
 
+    /// The hosts whose reads after a part's update are pinned: a Card, Document or ListPlus page that is no list.
+    pub(super) fn pinned_part_host(&self, host: &St) -> bool {
+        let object = host.borrow().object as usize;
+        matches!(
+            self.engine.object_facts[object].page_type,
+            Some(PageType::Card | PageType::Document | PageType::ListPlus)
+        ) && !self.is_list(host)
+    }
+
     /// The host reads its row before the part with Both, and after it without Both when its stored row changed. The part stays on a
     /// row the update stored, keeps a typed row that is not stored with Both (it reads nothing), and drops it without Both: it reads
     /// its rows from the row `New()` was called on and comes back to a blank line. The host page type (Card, Document, ListPlus) changes nothing.
@@ -102,10 +111,7 @@ impl Session {
         let page_type = self.engine.object_facts[host.borrow().object as usize]
             .page_type
             .clone();
-        let host_ok = matches!(
-            page_type,
-            Some(PageType::Card | PageType::Document | PageType::ListPlus)
-        ) && !self.is_list(host);
+        let host_ok = self.pinned_part_host(host);
         if u.both && !u.stored {
             if !host_ok && !u.host_changed {
                 return Ok(None);
