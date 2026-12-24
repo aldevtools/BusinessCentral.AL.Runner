@@ -1,0 +1,990 @@
+table 50700 "NB Code"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50701 "NB Int"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50702 "NB Pair"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id, Other) { Clustered = true; }
+    }
+}
+
+table 50703 "NB Relation"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[10]) { TableRelation = "NB Code".Id; ValidateTableRelation = false; }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50704 "NB Listened"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50705 "NB Text"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Text[10]) { }
+        field(2; Name; Text[30]) { }
+        field(3; Other; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+page 50706 "NB Code Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50707 "NB Int Card"
+{
+    PageType = Card;
+    SourceTable = "NB Int";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50708 "NB Pair Card"
+{
+    PageType = Card;
+    SourceTable = "NB Pair";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50709 "NB Relation Card"
+{
+    PageType = Card;
+    SourceTable = "NB Relation";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50710 "NB Listened Card"
+{
+    PageType = Card;
+    SourceTable = "NB Listened";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50711 "NB Text Card"
+{
+    PageType = Card;
+    SourceTable = "NB Text";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50712 "NB Trigger Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    Error('page trigger ran');
+                end;
+            }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50713 "NB Editable Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; Editable = true; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 50714 "NB Subscriber"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB Listened", OnAfterValidateEvent, Id, false, false)]
+    local procedure OnAfterId(var Rec: Record "NB Listened")
+    begin
+        Error('subscriber ran');
+    end;
+}
+
+page 50714 "NB Closed Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(false);
+    end;
+}
+
+page 50716 "NB Code List"
+{
+    PageType = List;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50717 "NB Temp Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50718 "NB Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50719 "NB Doc Host"
+{
+    PageType = Document;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50720 "NB Modify Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    begin
+        exit(true);
+    end;
+}
+
+page 50721 "NB New Trigger Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+}
+
+page 50722 "NB NoModify Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ModifyAllowed = false;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50723 "NB Init Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnInit()
+    begin
+        CurrPage.Editable(true);
+    end;
+}
+
+page 50724 "NB Temp Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50725 "NB Temp Filter Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+        Rec.SetRange(Id, 'H');
+    end;
+}
+
+page 50726 "NB Temp Changed Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Rec.Name := 'unsaved';
+    end;
+}
+
+page 50727 "NB Temp Host With Part"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50728 "NB Extended Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 50729 "NB Extended Card Ext" extends "NB Extended Card"
+{
+    ModifyAllowed = false;
+}
+
+codeunit 50715 "NB Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CodeKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure CodeKeyTooLongServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenView();
+        P.IdCtl.SetValue('ABCDEFGHIJK');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure IntegerKey()
+    var
+        R: Record "NB Int";
+        P: TestPage "NB Int Card";
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue(2);
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TextKey()
+    var
+        R: Record "NB Text";
+        P: TestPage "NB Text Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure CompositeKey()
+    var
+        R: Record "NB Pair";
+        P: TestPage "NB Pair Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure RelationKey()
+    var
+        R: Record "NB Relation";
+        P: TestPage "NB Relation Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure SubscribedKey()
+    var
+        R: Record "NB Listened";
+        P: TestPage "NB Listened Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure PageTriggerKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Trigger Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure EditablePropertyKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Editable Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ValueAssignmentKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.Value := 'K';
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure NewRowKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenNew();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'K' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure NonKeyField()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.NameCtl.SetValue('typed');
+        P.Close();
+        R.Get('H');
+        if R.Name <> 'typed' then
+            Error('name %1', R.Name);
+    end;
+
+    [Test]
+    procedure NewRowSavedThenKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenNew();
+        P.IdCtl.SetValue('K');
+        P.NameCtl.SetValue('typed');
+        P.IdCtl.SetValue('L');
+        Error('value %1, rows %2', P.IdCtl.Value(), R.Count());
+    end;
+
+    [Test]
+    procedure EmptyViewKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        P.OpenView();
+        P.IdCtl.SetValue('K');
+    end;
+
+    [Test]
+    procedure EditableCallKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Closed Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ListKeyServed()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code List";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure TempPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Part Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'H' then
+            Error('value %1', P.Lines.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ModifyTriggerKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Modify Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure InitEditableKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Init Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure DocumentHostPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Doc Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'H' then
+            Error('value %1', P.Lines.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure NewRecordTriggerKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB New Trigger Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure PagePropertyKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB NoModify Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure PendingEditKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.NameCtl.SetValue('n');
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure ViewActionKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.View().Invoke();
+        P.Edit().Invoke();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure TempCardKeyServed()
+    var
+        P: TestPage "NB Temp Card";
+    begin
+        P.OpenView();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempHostWithPartKeyServed()
+    var
+        P: TestPage "NB Temp Host With Part";
+    begin
+        P.OpenView();
+        P.IdCtl.SetValue('ABCDEFGHIJK');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempHostWithPartOpenEditKey()
+    var
+        P: TestPage "NB Temp Host With Part";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempFilterLeftKey()
+    var
+        P: TestPage "NB Temp Filter Card";
+    begin
+        P.OpenView();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempChangedRecKey()
+    var
+        P: TestPage "NB Temp Changed Card";
+    begin
+        P.OpenView();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure ExtensionPropertyKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Extended Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> 'H' then
+            Error('value %1', P.IdCtl.Value());
+    end;
+}
