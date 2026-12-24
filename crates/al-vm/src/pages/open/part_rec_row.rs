@@ -4,6 +4,7 @@
 //! `open_part_on_moved_rec`, al-runner issue 10534; any other state keeps main's read from the first row, review of
 //! runner PR 10543, round 3, HIGH 6). Its second read at the open: `part_refill_at_open.rs` `reread_moved_rec_part`.
 
+use super::super::host_moves_quiet_parts::sorted_by_primary_key;
 use super::super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -215,7 +216,8 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let mut r = rec.borrow_mut();
-        if Self::in_primary_key_ascending(&r) && r.filter_generation.order() == written {
+        // The order alone: MarkedOnly writes no key or direction, so the host's order still comes back over it.
+        if sorted_by_primary_key(&r) && r.filter_generation.order() == written {
             r.key = key;
             r.ascending = ascending;
         }
@@ -516,7 +518,7 @@ impl Session {
 
     /// Rec is in the primary key ascending without marks.
     pub(in crate::pages) fn in_primary_key_ascending(r: &RecordState) -> bool {
-        r.key == 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0 && !r.marked_only
+        sorted_by_primary_key(r) && !r.marked_only
     }
 
     /// Whether `rec` stands on the blank primary key of its table.

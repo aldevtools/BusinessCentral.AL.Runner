@@ -446,6 +446,150 @@ page 70909 "NB534R13 View Host"
     end;
 }
 
+page 70917 "NB534R13 Marked Card Part"
+{
+    PageType = CardPart;
+    SourceTable = "NB534N Seq Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 7 downto 1 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Seq := No;
+            Rec.Insert();
+            if No in [2, 4] then
+                Rec.Mark(true);
+        end;
+        Rec.MarkedOnly(true);
+        Walker.Add('O' + Format(Rec."No."));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('P' + Format(Rec."No."));
+    end;
+
+    procedure Prepare()
+    begin
+        Rec.SetCurrentKey(Seq);
+        Rec.Ascending(false);
+    end;
+
+    var
+        Walker: Codeunit "NB534N Walker";
+}
+
+page 70918 "NB534R13 Marked Card Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB534N Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB534R13 Marked Card Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Lines.Page.Prepare();
+    end;
+}
+
+page 70919 "NB534R13 Marked Pk Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB534N Seq Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 7 downto 1 do begin
+            Rec.Init();
+            Rec."No." := No;
+            Rec.Seq := No;
+            Rec.Insert();
+            if No in [2, 4] then
+                Rec.Mark(true);
+        end;
+        Rec.MarkedOnly(true);
+        Walker.Add('O' + Format(Rec."No."));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Walker.Add('P' + Format(Rec."No."));
+    end;
+
+    procedure Prepare()
+    begin
+        Rec.Ascending(false);
+    end;
+
+    var
+        Walker: Codeunit "NB534N Walker";
+}
+
+page 70924 "NB534R13 Marked Pk Host"
+{
+    PageType = ListPlus;
+    SourceTable = "NB534N Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB534R13 Marked Pk Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Lines.Page.Prepare();
+    end;
+}
+
 codeunit 70989 "NB534R13 Order Tests"
 {
     Subtype = Test;
@@ -581,6 +725,44 @@ codeunit 70989 "NB534R13 Order Tests"
         Observer.Observe('close', Walker.Take());
         Cleanup();
         Observer.Expect('open', '1|O1;P1;P2;P3;P4;P5;P6;P7;P1;');
+        Observer.Expect('close', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure CardPart_HostSeqDesc_MarkedOnly()
+    var
+        Host: TestPage "NB534R13 Marked Card Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Expect('open', '4|O1;P4;');
+        Observer.Expect('close', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure ListPart_HostPkDesc_MarkedOnly()
+    var
+        Host: TestPage "NB534R13 Marked Pk Host";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Observer.Observe('open', Host.Lines."No.".Value() + '|' + Walker.Take());
+        Host.Close();
+        Observer.Observe('close', Walker.Take());
+        Cleanup();
+        Observer.Expect('open', '4|O1;P4;P2;P4;');
         Observer.Expect('close', '');
         Observer.Verify();
     end;
