@@ -260,13 +260,7 @@ impl Session {
                 }
             }
         }
-        if st.borrow().refused {
-            // The refused line was reported when it was left; closing drops it.
-            let mut s = st.borrow_mut();
-            s.refused = false;
-            s.draft = false;
-            s.dirty = false;
-        }
+        st.borrow_mut().drop_refused_line();
         // A page that still holds a refused entry drops its unsaved row when it closes (corpus:"LT AA Field Tests":
         // AA_CharAllowed_PageField `stored` and AA_CharAllowed_TableField `stored-after-page`: entries accepted before the refused one
         // are not stored either).

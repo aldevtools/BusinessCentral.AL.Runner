@@ -33,8 +33,10 @@ enum Reached {
     Read,
     /// The client read it: a blank line below the first one.
     Below,
-    /// `New()` started it, or it took the place of a typed line (see `go_to_key`, `last`).
+    /// `New()` started it, or `Last()` read it after CurrPage.Update (see `last`).
     Started,
+    /// GoToKey found no line and read it in the place of the typed line the test stood on, which is gone.
+    Replaces,
 }
 
 /// A step the test takes. GoToKey is [`HeldLines::go_to_key`].
@@ -100,7 +102,12 @@ impl<R> HeldLines<R> {
     /// Whether a line that has its key waits for the next step also when the test types a field outside the key on it. Any other
     /// line is stored at that second control.
     pub(in crate::pages) fn waits_for_a_step(&self) -> bool {
-        self.reached == Reached::Started
+        matches!(self.reached, Reached::Started | Reached::Replaces)
+    }
+
+    /// Whether the line took the place of a typed line (`T_KL_SetKeyM1Set`).
+    pub(in crate::pages) fn replaces_typed_line(&self) -> bool {
+        self.reached == Reached::Replaces
     }
 
     /// Whether the line stands below a line the test typed and left with Next().
@@ -206,7 +213,7 @@ impl<R> HeldLines<R> {
         };
         runs += self.read(back, rereads);
         if typed && rereads && back == 0 {
-            self.reached = Reached::Started;
+            self.reached = Reached::Replaces;
         }
         Moved::new(false, runs)
     }

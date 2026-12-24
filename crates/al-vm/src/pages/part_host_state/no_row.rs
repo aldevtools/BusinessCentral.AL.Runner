@@ -296,13 +296,33 @@ impl Session {
     pub(in crate::pages) fn holds_typed_line_below_without_link(&self, host: &St) -> bool {
         host.borrow().open
             && Self::open_parts_with_hidden(host).into_iter().any(|(_, child)| {
-                let s = child.borrow();
                 // A step that could not save it left it `refused`: then the page closes without a word (`T_KL_SetNextSetPrev`).
-                !s.refused
-                    && (s.dirty || s.cursor == Cursor::Row)
-                    && s.held_lines.as_ref().is_some_and(HeldLines::below_typed_line)
-                    && self.link_not_applied(&child)
+                !child.borrow().refused && self.typed_line_below_without_link(&child)
             })
+    }
+
+    /// Whether part `st`, whose link is not applied, stands on a line typed below a typed row, or in the place of one.
+    fn typed_line_below_without_link(&self, st: &St) -> bool {
+        let s = st.borrow();
+        (s.dirty || s.cursor == Cursor::Row)
+            && s.held_lines
+                .as_ref()
+                .is_some_and(|held| held.below_typed_line() || held.replaces_typed_line())
+            && self.link_not_applied(st)
+    }
+
+    /// Whether the typed line of part `st` stays unsaved, without an error, before an action of its host: the line below a typed
+    /// row that cannot be saved (`T_KL_SetNextSetUpd`, `V6_SetNextSetUpd`). Saves it where it can be saved.
+    pub(in crate::pages) fn line_stays_before_host_action(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.typed_line_below_without_link(st) && matches!(self.leave_row(st, PageMethod::Next)?, Left::Stay))
+    }
+
+    /// Drops the line of part `st` that a step could not save, as its host closes: `Close()` ends without an error
+    /// (`T_KL_SetNextSetFirstClose`, `V6_SetNextSetFirstClose`).
+    pub(in crate::pages) fn drop_refused_line_without_link(&self, st: &St) {
+        if self.link_not_applied(st) {
+            st.borrow_mut().drop_refused_line();
+        }
     }
 
     /// Whether the client reads a typed line of part `st` again: OnAfterGetCurrRecord runs on the page, its own (also an empty

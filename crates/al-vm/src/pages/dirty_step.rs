@@ -43,6 +43,9 @@ impl Session {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for part in parts {
             if part.borrow().open && part.borrow().dirty {
+                if self.line_stays_before_host_action(&part)? {
+                    continue;
+                }
                 let new_line = part.borrow().draft;
                 self.save_row(&part)?;
                 let inserted = new_line && !part.borrow().draft && part.borrow().cursor == Cursor::Row;

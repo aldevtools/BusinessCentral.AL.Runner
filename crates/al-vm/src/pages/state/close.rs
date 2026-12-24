@@ -45,6 +45,17 @@ pub struct CloseOutcome {
     test_closed_in_handler: bool,
 }
 
+impl super::PageState {
+    /// Closing drops the refused line: it was reported when the test left it.
+    pub fn drop_refused_line(&mut self) {
+        if self.refused {
+            self.refused = false;
+            self.draft = false;
+            self.dirty = false;
+        }
+    }
+}
+
 impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
