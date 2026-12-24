@@ -43,6 +43,7 @@ const AFTER_MOVE: PinnedEnd = PinnedEnd {
     close: false,
     ok: true,
     walk: false,
+    set_filter: false,
     part_steps: &[],
     reopen: false,
     steps_assumption: None,

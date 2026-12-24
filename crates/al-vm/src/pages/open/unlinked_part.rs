@@ -567,6 +567,7 @@ const AFTER_SERVED_OPEN: PinnedEnd = PinnedEnd {
     close: true,
     ok: true,
     walk: false,
+    set_filter: false,
     part_steps: OPEN_ENDS,
     reopen: true,
     steps_assumption: Some(Assumption::NoRowHostUnlinkedPartCalls),

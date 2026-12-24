@@ -20,7 +20,7 @@ use al_data::TableDef;
 const MEASURED_LANGUAGE: i32 = 1033;
 
 /// A new row the test started with New() or typed into.
-fn new_row_of_the_test(st: &St) -> bool {
+pub(super) fn new_row_of_the_test(st: &St) -> bool {
     let s = st.borrow();
     s.draft && (s.draft_from_new || s.dirty)
 }

@@ -3,13 +3,16 @@
 //! page or not (corpus:"TP TmpFilter Tests"; al-runner issue 6924). Enum fields are `filter_enum_text.rs`'s.
 //!
 //! Only the measured cells take this path: a List or Worksheet the test opened with OpenView, or a temporary Worksheet it opened
-//! with OpenEdit with `=0` or `=1` on a Boolean field (corpus:"WOE Tests") whose reads after the filter nothing observes
-//! (`rereads_unseen`); a Boolean word, an Option member or a measured ordinal after the `=` (corpus:"TP TmpFilter Tests" and
+//! with OpenEdit with `=0` or `=1` on a Boolean field after the calls of one measured scenario (`eq_text_open_edit_cell`,
+//! corpus:"WOE Tests"); a Boolean word, an Option member or a measured ordinal after the `=` (corpus:"TP TmpFilter Tests" and
 //! corpus:"WEQ Tests"), with no filter on the field. Another `=` text on a Boolean, Enum or Option field of a List or
 //! Worksheet refuses; other page and field types keep the parsed filter. Entry point: `eq_text_sets_no_filter` (by
 //! `filter.rs`).
 
+use super::filter_enum_text::new_row_of_the_test;
+use super::pinned_shape::{NextEnd, PinnedEnd, Reads, TestCall};
 use super::*;
+use al_builtins::page_op::PageMethod;
 use al_builtins::value::RtType;
 use al_data::TableDef;
 
@@ -25,6 +28,38 @@ const DATABASE_WORKSHEET_BOOLEAN_WORDS: [&str; 1] = ["1"];
 
 /// The position of the Option member corpus:"WEQ Tests" measured on the database Worksheet: Order (corpus:"WEQ Tests"/PhysWorksheet_Texts).
 const DATABASE_WORKSHEET_OPTION_POSITION: usize = 1;
+
+/// What a page lets through after the OpenEdit cell of corpus:"WOE Tests": the filter's GetFilter, First, Next and GoToKey
+/// (WalkEq corpus:"WOE Tests"/WalkEq, GoToEq corpus:"WOE Tests"/GoToEq), the control reads of the walk, the Fill action's Invoke when it did not come before the
+/// filter (BeforeEq corpus:"WOE Tests"/BeforeEq), and Close (corpus:"WOE Tests"/AfterEq, corpus:"WOE Tests"/BeforeEq, corpus:"WOE Tests"/GoToEq).
+const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
+    reason: "a call of the test on a temporary Worksheet it opened with OpenEdit, after the '=0' or '=1' filter, other than \
+             GetFilter, First, Next, GoToKey, a control's value read, one action Invoke or Close (not measured; al-runner issue \
+             6924)",
+    reads: Reads::Any,
+    caption: false,
+    part_reads: false,
+    one_action: false,
+    first_ends: false,
+    part_visible: false,
+    part_moves: false,
+    no_writes: false,
+    next: NextEnd::Refused,
+    close: true,
+    ok: false,
+    walk: true,
+    set_filter: false,
+    part_steps: &[],
+    reopen: false,
+    steps_assumption: None,
+};
+
+/// The calls after the filter in the `Hist*` walks of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:881-915): those of
+/// `OPEN_EDIT_END` without the action, and the next `SetFilter` (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit).
+const OPEN_EDIT_HIST_END: PinnedEnd = PinnedEnd {
+    set_filter: true,
+    ..OPEN_EDIT_END
+};
 
 /// The member count of the Option WorksheetEnumEqFilter.al measured (:25-46: Quote, Order, Invoice). An Option of another size is
 /// not measured.
@@ -139,7 +174,7 @@ impl Session {
         let temporary = rec.borrow().temporary;
         let unfiltered = rec.borrow().filters.iter().all(|f| !(f.field == pos && f.group == 0));
         if open_edit {
-            return self.eq_text_open_edit_cell(st, list, temporary, unfiltered, kind);
+            return self.eq_text_open_edit_cell(st, rec, list, temporary, unfiltered, kind);
         }
         if unfiltered {
             return Self::eq_text_cell(list, temporary, kind);
@@ -147,10 +182,20 @@ impl Session {
         EqCell::Unmeasured("after a filter on the field (measured for an Enum member name only, `filter_enum_text.rs`)")
     }
 
-    /// The cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`: a Worksheet over a temporary table,
-    /// the Boolean field IsHist, no earlier filter on the field, the text `=0` or `=1`, and reads after the filter that nothing
-    /// observes (`rereads_unseen`). The pins vary the page's properties, controls, parts, OnOpenPage and the calls before the filter.
-    fn eq_text_open_edit_cell(&self, st: &St, list: bool, temporary: bool, unfiltered: bool, kind: EqText) -> EqCell {
+    /// The cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`: a Worksheet over a temporary
+    /// table, the Boolean field IsHist, no earlier filter on the field, the text `=0` or `=1`, not on a new row of the test, and
+    /// one of two scenarios, whose later calls are the only ones let through:
+    /// - the `Hist*` sequence: the calls of `eq_text_hist_calls` on a page of `eq_text_hist_page` (`OPEN_EDIT_HIST_END`);
+    /// - the walks: no call before the filter or one action Invoke, on a page of `eq_text_open_edit_page` (`OPEN_EDIT_END`).
+    fn eq_text_open_edit_cell(
+        &self,
+        st: &St,
+        rec: &Rec,
+        list: bool,
+        temporary: bool,
+        unfiltered: bool,
+        kind: EqText,
+    ) -> EqCell {
         let word = matches!(kind, EqText::Boolean(w) if TEMP_WORKSHEET_BOOLEAN_WORDS.contains(&w));
         if list || !temporary || !unfiltered || !word {
             return EqCell::Unmeasured(
@@ -158,13 +203,161 @@ impl Session {
                  filter on the field, are measured there)",
             );
         }
-        if !self.rereads_unseen(st) {
-            return EqCell::Unmeasured(
-                "that the test opened with OpenEdit, on a page that reads its rows again where a trigger, a subscriber or an \
-                 extension sees it (not measured)",
-            );
+        let new_row = new_row_of_the_test(st);
+        if !new_row && self.eq_text_hist_calls(st) && self.eq_text_hist_page(st, rec) {
+            st.borrow_mut().pinned_end = Some(OPEN_EDIT_HIST_END);
+            return EqCell::Pinned;
         }
+        let Some(action) = self.eq_text_open_edit_page(st, rec) else {
+            return EqCell::Unmeasured(
+                "that the test opened with OpenEdit, on a page whose triggers, properties, controls or source table no cell of \
+                 WorksheetOpenEditTemp.al has",
+            );
+        };
+        let Some(action_before) = Self::eq_text_open_edit_calls(st, action) else {
+            return EqCell::Unmeasured(
+                "that the test opened with OpenEdit, after test calls on the page no cell of WorksheetOpenEditTemp.al makes \
+                 before the filter (only none, or one action Invoke)",
+            );
+        };
+        if new_row {
+            return EqCell::Unmeasured("that the test opened with OpenEdit, on a new row of the test (not measured)");
+        }
+        st.borrow_mut().pinned_end = Some(PinnedEnd {
+            one_action: action && !action_before,
+            ..OPEN_EDIT_END
+        });
         EqCell::Pinned
+    }
+
+    /// Whether the test's calls before the filter are those of the `Hist*` tests (WorksheetOpenEditTemp.al:881-915,
+    /// :1104-1141): values set on controls bound to page variables, one action Invoke, First, then reads of values only.
+    fn eq_text_hist_calls(&self, st: &St) -> bool {
+        let Some(calls) = Self::test_calls_all_succeeded(st) else {
+            return false;
+        };
+        let [
+            before @ ..,
+            TestCall::Page(PageMethod::Filter),
+            TestCall::Other(PageMethod::SetFilter),
+        ] = calls.as_slice()
+        else {
+            return false;
+        };
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        // A page variable, or an element of a page array (`DocFilter[2]`, :1565), which lowers to an expression.
+        let variable = |c: &&TestCall| {
+            let TestCall::Write(i) = c else { return false };
+            matches!(
+                controls.get(*i).map(|c| &c.binding),
+                Some(ir::Binding::Var(_) | ir::Binding::Expr(_))
+            )
+        };
+        let writes = before.iter().take_while(variable).count();
+        matches!(&before[writes..], [TestCall::Other(PageMethod::Invoke), TestCall::Page(PageMethod::First), reads @ ..]
+            if reads.iter().all(|c| *c == TestCall::Read))
+    }
+
+    /// Whether page `st` with Rec `rec` is as the five `Hist*` pages of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:1467-1900),
+    /// which vary properties, controls, parts, actions and OnOpenPage:
+    /// - no page trigger but OnOpenPage; no property but the plain ones, SourceTableTemporary = true, and of InsertAllowed,
+    ///   ModifyAllowed, DeleteAllowed and SaveValues only the values of those pages; no extension, no subscriber;
+    /// - nothing sees the reads after the filter (`rereads_unseen`), and no TestPage rule ran before (no `pinned_end`);
+    /// - the source table a normal table without triggers, extensions or subscribers.
+    fn eq_text_hist_page(&self, st: &St, rec: &Rec) -> bool {
+        const PROPERTIES: [(&str, &str); 5] = [
+            ("sourcetabletemporary", "true"),
+            ("insertallowed", "false"),
+            ("modifyallowed", "true"),
+            ("deleteallowed", "false"),
+            ("savevalues", "true"),
+        ];
+        let names = PROPERTIES.map(|(n, _)| n);
+        if st.borrow().pinned_end.is_some()
+            || !self.page_declares_within(st, &["onopenpage"], &names)
+            || !self.rereads_unseen(st)
+        {
+            return false;
+        }
+        let engine = self.engine();
+        let object = &engine.program.objects[st.borrow().object as usize];
+        let value = |name: &str| {
+            let found = object.properties.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
+            found.map(|(_, v)| v.trim().to_ascii_lowercase())
+        };
+        let as_measured = PROPERTIES.iter().all(|(n, v)| value(n).is_none_or(|set| set == *v));
+        let temporary_source = value("sourcetabletemporary").is_some();
+        let table = rec.borrow().table as usize;
+        let normal = matches!(
+            engine.object_facts[table].table_type,
+            None | Some(al_ir::TableType::Normal)
+        );
+        drop(engine);
+        as_measured && temporary_source && normal && self.table_runs_no_trigger(table)
+    }
+
+    /// Whether page `st` with Rec `rec` is a page of corpus:"WOE Tests", and `Some(true)` when it has the Fill action:
+    /// - no page trigger and one action whose only trigger is OnAction (WEQ Temp Worksheet, WorksheetEnumEqFilter.al:79-125;
+    ///   WOE Temp WS Act and WOE Temp WS Shown, :20-59, :90-129), or OnOpenPage and no action (WOE Temp WS Open, :61-88);
+    /// - no property but the plain ones, SourceTableTemporary = true and Editable = false or not set (:24;
+    ///   corpus:page:"WEQ Temp Worksheet"); no extension, no subscriber (`page_declares_within`);
+    /// - controls that are repeaters, groups, fields of Rec without a trigger, and that action (`controls_are_rec_fields`);
+    /// - no TestPage rule ran before (no `pinned_end`);
+    /// - the source table a normal table (WEQ Row has no TableType) without triggers, extensions or subscribers.
+    fn eq_text_open_edit_page(&self, st: &St, rec: &Rec) -> Option<bool> {
+        if st.borrow().pinned_end.is_some()
+            || !self.page_declares_within(st, &["onopenpage"], &["sourcetabletemporary", "editable"])
+            || !self.controls_are_rec_fields(st, true)
+        {
+            return None;
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let page = page_of(&engine, st);
+        let actions = page
+            .controls
+            .iter()
+            .filter(|c| c.kind == ir::ControlKind::Action)
+            .count();
+        let open_page = matches!(page.triggers.as_slice(), [(n, _)] if n == "onopenpage");
+        let shape = match (page.triggers.is_empty(), open_page, actions) {
+            (true, false, 1) => true,
+            (false, true, 0) => false,
+            _ => return None,
+        };
+        let prop = |name: &str| {
+            engine.program.objects[object]
+                .properties
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.trim().to_ascii_lowercase())
+        };
+        let props = prop("SourceTableTemporary").as_deref() == Some("true")
+            && prop("Editable").as_deref().is_none_or(|v| v == "false");
+        let table = rec.borrow().table as usize;
+        let normal = matches!(
+            engine.object_facts[table].table_type,
+            None | Some(al_ir::TableType::Normal)
+        );
+        drop(engine);
+        (props && normal && self.table_runs_no_trigger(table)).then_some(shape)
+    }
+
+    /// The test's calls on page `st` before this SetFilter, as WorksheetOpenEditTemp.al makes them, read with their outcomes
+    /// (`test_calls_all_succeeded`): none (BeforeEq :198-203, and the page that fills in OnOpenPage), or one `Invoke` of the
+    /// Fill action (`action`; AfterEq :179-184, GoToEq :219-225). `Some(true)`: the Invoke came before.
+    fn eq_text_open_edit_calls(st: &St, action: bool) -> Option<bool> {
+        // `P.Filter` is a call of the page, then `SetFilter` one of the filter.
+        let filter_set = |filter: &TestCall, set: &TestCall| {
+            *filter == TestCall::Page(PageMethod::Filter) && *set == TestCall::Other(PageMethod::SetFilter)
+        };
+        let calls = Self::test_calls_all_succeeded(st)?;
+        match calls.as_slice() {
+            [filter, set] if filter_set(filter, set) => Some(false),
+            [TestCall::Other(PageMethod::Invoke), filter, set] if action && filter_set(filter, set) => Some(true),
+            _ => None,
+        }
     }
 
     /// Whether nothing sees the reads of page `st` after a filter: neither the page nor a part of it declares a record-read

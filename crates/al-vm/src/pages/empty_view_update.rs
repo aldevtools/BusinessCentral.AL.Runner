@@ -123,6 +123,7 @@ impl Session {
                 close: true,
                 ok: false,
                 walk: false,
+                set_filter: false,
                 part_steps: &[],
                 reopen: false,
                 steps_assumption: None,
