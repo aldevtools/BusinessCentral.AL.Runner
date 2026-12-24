@@ -1,12 +1,12 @@
 # Code map
 
-Read this before you open a source file. One line per module: the path, what it owns, the entry point.
-The full description of a module is the `//!` header at the top of its file. Read that header before you
-change the file. Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
+Read this before a source file. One line per module: the path, what it owns, the entry point.
+The full description of a module is the `//!` header of its file. Read it before you change the file.
+Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 `docs/agents/workflow.md`.
 
-A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or directory no longer
-exists, and when this file passes 40,000 bytes. A new module gets one line here, short; detail goes in its
+A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
+exists, and when this file passes 40,000 bytes. A new module gets a short line here; detail goes in its
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
@@ -143,6 +143,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
+- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
@@ -414,7 +416,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (189 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.

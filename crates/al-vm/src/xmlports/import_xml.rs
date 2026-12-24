@@ -493,6 +493,7 @@ impl Session {
         } else {
             st.drain()
         };
+        al_builtins::stream_borrowed::left_in(st);
         Ok(bytes)
     }
 
