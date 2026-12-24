@@ -183,6 +183,13 @@ impl ExtXrecMiss {
         }
     }
 
+    /// Whether `why` names a fact that is none of the xRec a procedure called on Rec in an extension's insert trigger reads, or a
+    /// Validate its code nests: an `Insert(true)` on a key that is not declared, and a record method on Rec since the call (BC
+    /// 28.5, OnAfterInsert: a procedure, one a codeunit calls, a nested Validate; assumption `xrec-innermost-operation`).
+    pub(super) fn operation_measured(why: &str) -> bool {
+        [Self::KeyOrder, Self::RecTouched].iter().any(|m| m.mark() == why)
+    }
+
     /// Whether `why` is the mark of one of the facts.
     pub(crate) fn is_mark(why: &str) -> bool {
         Self::ALL.iter().any(|m| m.mark() == why)

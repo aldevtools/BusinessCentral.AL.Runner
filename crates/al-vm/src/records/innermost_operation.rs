@@ -16,6 +16,7 @@
 //! Entry points: [`Session::innermost_operation_xrec`] (by `table_proc_xrec`), `nested_validate_xrec` and
 //! `enter_nested_validate` (by the Validate in `op_inner.rs`), `enter_shared_proc` and `leave_shared_xrec` (by `call_site` in `interp.rs`).
 
+use super::ext_trigger_xrec::ExtXrecMiss;
 use super::nested_validate::ProcXrec;
 use crate::Session;
 use crate::records::Rec;
@@ -23,6 +24,7 @@ use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{ReadBy, RecordState, RtType, Value};
 use al_ir::{ObjKind, Routine};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A use of an operation's xRec by a running table procedure or by a Validate nested in the operation (`Session::shared_xrecs`).
@@ -420,6 +422,8 @@ impl Session {
 
     /// A trigger or an event of the write operation that runs on `rec` at this depth gets `xrec`: it is the operation's xRec from
     /// now on. Called for every trigger and table event (`run_trigger`, `table_event`); those of a Validate have their own.
+    /// An extension's trigger whose own reads refuse for a fact that is none of this rule ([`ExtXrecMiss::operation_measured`])
+    /// leaves an Insert its xRec, flagged.
     #[inline]
     pub(crate) fn note_operation_xrec(&self, rec: &Rec, xrec: Option<&Rec>) {
         let (Some(x), handle, depth) = (xrec, Rc::as_ptr(rec) as usize, self.frames.len()) else {
@@ -434,7 +438,15 @@ impl Session {
             && op.depth == depth
             && op.xrec_measured()
         {
-            *op.xrec.borrow_mut() = Some(x.clone());
+            let mark = x.borrow().unpinned_buffer;
+            let keeps = op.facts.method == RecordOp::Insert && mark.is_some_and(ExtXrecMiss::operation_measured);
+            let mut of_op = op.xrec.borrow_mut();
+            let kept = of_op.as_ref().filter(|_| keeps).map(|at_call| {
+                let mut kept = at_call.borrow().clone();
+                kept.innermost_xrec_assumed = true;
+                Rc::new(RefCell::new(kept))
+            });
+            *of_op = Some(kept.unwrap_or_else(|| x.clone()));
         }
     }
 

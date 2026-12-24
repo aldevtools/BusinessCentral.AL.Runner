@@ -109,16 +109,38 @@ const MARK: &str = "xRec in a table extension's insert or delete trigger";
 
 #[test]
 fn every_reader_of_the_ext_trigger_xrec_refuses() {
-    for codeunit in ["Z Read", "Z Proc", "Z Copy", "Z Write", "Z Delete", "Z Get", "Z Count"] {
+    for codeunit in ["Z Read", "Z Copy", "Z Write", "Z Delete", "Z Get", "Z Count"] {
         let o = run_unmeasured(codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::NotRun(why))] if why.contains(MARK)),
             "{codeunit}: {o:?}"
         );
     }
-    // A Validate in a procedure the trigger calls gets that procedure's xRec, also in an unmeasured call (BC 28.5: 42).
-    let o = run_unmeasured("Z Validate");
-    assert!(matches!(o.as_slice(), [(_, Outcome::Pass)]), "Z Validate: {o:?}");
+}
+
+/// `SRC` with test codeunits that check the value: the xRec of the running Insert, 42, on a key that is not declared and after a
+/// record method on Rec (`touched`), for a procedure called on Rec, one a codeunit calls, and a Validate its code nests (BC 28.5,
+/// standalone cells "ZT Values"/Ext_key_proc, Ext_key_cuproc, Ext_key_validate, Ext_touched_proc, Ext_touched_cuproc, Ext_touched_validate).
+#[test]
+fn a_procedure_reads_the_insert_xrec_where_the_ext_trigger_itself_refuses() {
+    let key = SRC.replace("Row.Insert(true);", "Row.SetCurrentKey(Serial); Row.Insert(true);");
+    let touched = SRC.replace(
+        "trigger OnInsert() begin end;",
+        "trigger OnInsert() begin if Rec.IsEmpty() then; end;",
+    );
+    for src in [key, touched] {
+        for how in ["proc", "cuproc", "validate"] {
+            let test = format!(
+                "codeunit 50440 \"Z Value\" {{ Subtype = Test; [Test] procedure T() var S: Codeunit \"Z Steps\"; \
+                 begin if S.Run('{how}') <> '42' then Error('got ' + S.Run('{how}')); end; }}"
+            );
+            let o = al_testkit::outcomes_and_marks_in(&format!("{src}{test}"), "Z Value");
+            assert!(
+                matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks == &[Assumption::XrecInnermostOperation]),
+                "{how}: {o:?}"
+            );
+        }
+    }
 }
 
 /// The measured call (corpus PR 1794): a field read (:595), `Delete(true)` (:513), `Get` (:284) and `Count` (:262) of the extension
