@@ -337,7 +337,12 @@ fn bad_datetime(v: i64) -> Result<Option<Shown>, Signal> {
             }));
         }
         _ if inserted_into_blob_table(day, in_day) => {
-            return Ok(Some(shown_datetime(day, in_day, BadKind::DateTimeEarly, InsertEvidence::EarlyBlob)));
+            return Ok(Some(shown_datetime(
+                day,
+                in_day,
+                BadKind::DateTimeEarly,
+                InsertEvidence::EarlyBlob,
+            )));
         }
         (d, _) if d < d1700 => return Err(refuse()),
         _ => {}
