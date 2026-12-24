@@ -911,6 +911,19 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure AssumedGetter_ElementSetAfterTheFirstColumn()
+    var
+        Q: Query "NCF Integer Filter Group";
+    begin
+        Seed();
+        Q.SetRange(Id, 2);
+        Q.SetRange(GrpF, 1);
+        Same('Id: 2, Grp: 1, Kind: >1&<4', Q.GetFilters());
+        Q.SetRange(Id, 3);
+        Same('Grp: 1, Id: 3, Kind: >1&<4', Q.GetFilters());
+    end;
+
+    [Test]
     procedure AssumedGetter_ElementWithAnotherFilter()
     var
         Q: Query "NCF Integer Filter";

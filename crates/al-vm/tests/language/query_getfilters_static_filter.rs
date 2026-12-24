@@ -257,7 +257,7 @@ fn the_static_filter_of_a_query_no_corpus_test_measures_stays() {
     assert_eq!(run("GetFilterAfterRemovalOnTheSameColumn"), GET_FILTER);
 }
 
-// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_InnerJoin_ListsParentColumnsThenChildColumns prints declaration order.
+// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnDeclaredAfterColumnFilter_ListsInDeclarationOrder.
 #[test]
 fn the_filters_print_in_declaration_order() {
     assert_eq!(code("CodeGetters", "K"), "[Code: A, Kind: 0]");

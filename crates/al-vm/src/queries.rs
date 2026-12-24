@@ -945,6 +945,11 @@ impl Session {
         if items.len() > 2 {
             return refuse("filters on more than two dataitems");
         }
+        Ok(Self::placed_in_text_order(def, filters))
+    }
+
+    /// `filters`, in the order they were set, placed one by one as `filters_in_text_order` describes.
+    fn placed_in_text_order(def: &ir::Query, filters: &[(usize, FilterExpr)]) -> Vec<(usize, FilterExpr)> {
         let first_column = def.columns.iter().position(|c| !c.filter_element);
         // Positions in `filters` (set order), placed one by one.
         let mut placed: Vec<usize> = Vec::with_capacity(filters.len());
@@ -962,7 +967,7 @@ impl Session {
             });
             placed.insert(at.unwrap_or(placed.len()), i);
         }
-        Ok(placed.into_iter().map(|i| filters[i].clone()).collect())
+        placed.into_iter().map(|i| filters[i].clone()).collect()
     }
 
     /// `Open` on a query that was read from. After a filter changed mid-read it runs again with the new filters
@@ -1472,6 +1477,7 @@ impl Session {
     /// normal field, unless the kind says FlowField; a column without a ColumnFilter is a plain one. `Assumed` is
     /// - `filter` on an Integer column beside `const` on a filter() element over the same field,
     /// - `filter` on a Decimal column, alone or beside a DataItemTableFilter of one `const` on an Integer field,
+    /// - `const` on an Integer and on a Code filter() element,
     /// - `const` on a Text column,
     /// - `filter` on the Sum of a Decimal field,
     /// - `filter` on a Decimal column without a Caption over a sum FlowField, or
@@ -1526,7 +1532,12 @@ impl Session {
                 }
             }
             [(Some(ir::QueryMethod::Count), false, _, Some(Filter(_)), _)] => ColumnFilterShape::Count,
-            [(None, false, RtType::Text(_), Some(Const(_)), true)]
+            // Two filter() elements (corpus-pr2645:query:"LT QCF Two Elements").
+            [
+                (None, true, RtType::Integer, Some(Const(_)), true),
+                (None, true, RtType::Code(_), Some(Const(_)), true),
+            ]
+            | [(None, false, RtType::Text(_), Some(Const(_)), true)]
             | [(Some(ir::QueryMethod::Sum), false, RtType::Decimal, Some(Filter(_)), true)] => {
                 ColumnFilterShape::Assumed
             }
@@ -1624,7 +1635,8 @@ impl Session {
             }
         }
         if plain_static {
-            return Ok(Self::plain_static_in_text_order(def, out, filter_replaced));
+            let applying = out.len() - runtime;
+            return Ok(Self::plain_static_in_text_order(def, out, applying, filter_replaced));
         }
         if out.len() > runtime && out.len() > 1 {
             return unsupported(
@@ -1635,30 +1647,34 @@ impl Session {
     }
 
     /// The print order of the filters of a query with a static ColumnFilter on a column or filter element that is not
-    /// aggregated: the filter element first, then the columns in the order the query declares them, whatever the order of
-    /// the calls. `filters` holds the runtime filters in the order they were set, then the static ones that still apply. The query is one `column_filter_shape` names.
+    /// aggregated: the static filters that still apply count as set first, in the order the query declares them, and a filter
+    /// set again counts as set last; then each is placed as in every other query (`placed_in_text_order`). `filters` holds the
+    /// runtime filters in the order they were set last, then the `applying` static ones. The query is one
+    /// `column_filter_shape` names.
     ///
     /// Pinned are the states of corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilters and
     /// corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement (`print_order_pinned`). The rest is assumption
-    /// `query-column-filter-removal` (corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ThreeColumns_ListsInDeclarationOrder,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_InnerJoin_ListsParentColumnsThenChildColumns,
-    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnAndFilterElement_ListsFilterElementFirst).
+    /// `query-column-filter-removal`: corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_ColumnDeclaredAfterColumnFilter_ListsInDeclarationOrder,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_LeftJoin_ListsParentColumnsThenChildColumns,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FilterElementBesideFirstColumn_LastSetComesAfterTheOther,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_FilterElementOrFirstColumnSetAgain_MovesBehindTheOther,
+    /// corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_GetFilters_TwoFilterElementsBesideTwoColumns_ListsLaterColumnLast.
     fn plain_static_in_text_order(
         def: &ir::Query,
         mut filters: Vec<(usize, FilterExpr)>,
+        applying: usize,
         filter_replaced: bool,
     ) -> Vec<(usize, FilterExpr)> {
         let order: Vec<usize> = filters.iter().map(|(c, _)| *c).collect();
-        let element = |c: usize| def.columns[c].filter_element;
-        filters.sort_by_key(|(c, _)| (!element(*c), *c));
         if !Self::print_order_pinned(def, &order, filter_replaced) {
             assume_column_filter_removal();
         }
-        filters
+        filters.rotate_right(applying);
+        Self::placed_in_text_order(def, &filters)
     }
 
-    /// Whether codeunit 75102 reads `GetFilters` of the pinned corpus in this state (`order` as in
-    /// `plain_static_in_text_order`): nothing to print; without a filter element, one filter, or the query's first column
+    /// Whether codeunit 75102 reads `GetFilters` of the pinned corpus in this state (`order`: the runtime
+    /// filters in the order they were set, then the static ones): nothing to print; without a filter element, one filter, or the query's first column
     /// set before the one with the ColumnFilter; with one, the column that is not the query's first, set or static, before
     /// the element, each filter set once.
     fn print_order_pinned(def: &ir::Query, order: &[usize], filter_replaced: bool) -> bool {

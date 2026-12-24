@@ -67,3 +67,4 @@ NCF Tests::AssumedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corp
 NCF Tests::Assumed_Holder_4_OpensARestoredJoin	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Assumed_Holder_5_ALaterTestReadsOn	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ColumnAndElement	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
+NCF Tests::AssumedGetter_ElementSetAfterTheFirstColumn	ASSUMED query-column-filter-removal (corpus PR 2645)
