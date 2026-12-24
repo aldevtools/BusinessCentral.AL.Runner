@@ -27,6 +27,7 @@
 //! `ABSENT_ENUM_MEMBERS`).
 
 use crate::workspace::{AppKind, Diagnostic, ObjKind, Resolution, Workspace};
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast::NodeText;
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
@@ -126,7 +127,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0132",
-        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974); a member a Decimal field lacks in a report column source `\"Dq. Row\".Qty.Foo` (case 3840)",
+        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974); a member a Decimal or Integer field lacks in a report column source `\"Dq. Row\".Qty.Foo` (case 3840; assumption `report-column-field-member`)",
     ),
     (
         "AL0383",
@@ -699,7 +700,10 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
                 extension_procedures(ws, oi, &obj, ObjKind::Page, &mut out);
                 ambiguous_bare_calls(ws, oi, &obj, &mut out);
             }
-            ObjKind::ReportExtension => extension_procedures(ws, oi, &obj, ObjKind::Report, &mut out),
+            ObjKind::ReportExtension => {
+                extension_procedures(ws, oi, &obj, ObjKind::Report, &mut out);
+                report_column_members(ws, oi, &obj, &mut out);
+            }
             ObjKind::Codeunit => {
                 duplicate_procedures(ws, oi, &obj, &mut out);
                 client_events_outside_pages(ws, oi, &decls, &mut out);
@@ -717,11 +721,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             ObjKind::Report => {
                 let globals = report_variable_columns(ws, o.file, &obj);
                 report_columns(ws, o.file, obj.sections(), &globals, &mut out);
-                for (column, member) in crate::reports::column_source_members(ws, o.file, &obj) {
-                    let at = column.arg_offset(1).unwrap_or_else(|| offset_of(column.syntax()));
-                    let message = format!("'Decimal' does not contain a definition for '{member}'");
-                    push(&mut out, ws, o.file, at, "AL0132", message);
-                }
+                report_column_members(ws, oi, &obj, &mut out);
             }
             _ => {}
         }
@@ -2250,6 +2250,22 @@ fn report_variable_columns(ws: &Workspace, file: usize, obj: &ast::Object) -> Ve
     }
     globals.retain(|g| !field_names.contains(g));
     globals
+}
+
+/// AL0132. A report column source with a member its field's type does not have (assumption `report-column-field-member`).
+fn report_column_members(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    let _rests_on = Assumption::ReportColumnFieldMember;
+    for found in crate::reports::column_source_members(ws, oi, obj) {
+        let at = found
+            .column
+            .arg_offset(1)
+            .unwrap_or_else(|| offset_of(found.column.syntax()));
+        let message = format!(
+            "'{}' does not contain a definition for '{}'",
+            found.type_name, found.member
+        );
+        push(out, ws, ws.objects[oi].file, at, "AL0132", message);
+    }
 }
 
 /// AL0385. `IncludeCaption = true` on a report column whose source is an expression, not a named
