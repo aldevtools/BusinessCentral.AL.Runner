@@ -16,6 +16,11 @@ use al_syntax::{SyntaxKind, ast};
 mod column_source;
 use column_source::ColumnSource;
 
+/// AL0132 of report or reportextension `obj` (`column_source::unknown_field_members`), for `alcodes.rs`.
+pub(crate) fn column_source_members(ws: &Workspace, oi: usize, obj: &ast::Object) -> Vec<column_source::UnknownMember> {
+    column_source::unknown_field_members(ws, oi, obj)
+}
+
 /// Report properties that change nothing a processing run can observe.
 const INERT_OBJECT_PROPERTIES: &[&str] = &[
     "caption",
