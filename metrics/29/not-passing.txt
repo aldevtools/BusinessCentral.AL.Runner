@@ -7271,6 +7271,7 @@
 96010 Trigger_ValidateChain
 96010 Trigger_ValidateOther
 96073 R7169_Test_ReadsPublishedAsOfDependency
+96205 WcPageOpen_UndisplayedFieldOfTheSameTable
 96249 WF3_Card_Line2_Action
 96249 WF3_Card_Line3_Action
 96249 WF3_Doc_Line2_Action

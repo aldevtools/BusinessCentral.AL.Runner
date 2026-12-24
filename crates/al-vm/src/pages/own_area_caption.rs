@@ -88,9 +88,10 @@ impl Session {
             st.borrow().literal_classes_at_open,
             LiteralClassesAtOpen::PinnedCard { .. }
         );
-        // BC translates a literal at the open of every page type the local probe of runner PR 11326 measured (BC 28.5), but no
-        // corpus case pins one beyond the pinned Card. Elsewhere the literal keeps the first `Caption()`: its event at the open
-        // would flag passes that are clean without it. Issue 11452 raises it here once the cells are pinned.
+        // BC translates a literal at the open of every page type the local probe of runner PR 11326 measured (BC 28.5).
+        // Outside the pinned Card the literal keeps the first `Caption()`: its event at the open would flag passes that are
+        // clean without it. Issue 11452 raises it here once the cells are pinned, also for the Card of
+        // corpus:"LT WC Ext Caption Resolve"/WcPageOpen_UndisplayedFieldOfTheSameTable, which this does not serve yet.
         if pos.is_some() && !on_pinned_card {
             return Ok(());
         }
