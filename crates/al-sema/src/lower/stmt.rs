@@ -2558,7 +2558,8 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
 /// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
 /// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
 /// statements, so only the id tells al-vm `fieldref_value_into::lone_write` the two forms apart
-/// (`Lowerer::fieldref_value_written_id`).
+/// (`Lowerer::fieldref_local_value_id`). `FieldRef.ValueBoolean#1` stays: its answer does not depend on the error frame (al-vm
+/// `typed_boolean_write`).
 fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
