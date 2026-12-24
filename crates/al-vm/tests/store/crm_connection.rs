@@ -285,10 +285,10 @@ fn insert_assigns_a_guid_to_a_null_primary_key() {
     assert_eq!(text("AssignsGuid"), "No/No/first/2");
 }
 
-// Whether a CRM table's own triggers run through the test connection is not pinned.
+// corpus:"SES CRM Triggered Tests"/Crm_InsertTrue_EmptyGuid_RunsOnInsert; the other shapes: crm_triggers.rs.
 #[test]
-fn a_crm_insert_trigger_is_refused() {
-    refused("TriggerInsert", "TableType = CRM");
+fn a_crm_insert_trigger_runs() {
+    assert_eq!(text("TriggerInsert"), "trig");
 }
 
 #[test]

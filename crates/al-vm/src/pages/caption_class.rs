@@ -8,6 +8,7 @@ impl Session {
     /// is parsed by its characters (the area before the first comma decides the resolver and the event), and the characters
     /// of rendered content are not known; table A3 of ADR-040 amendment 2026-11-12 has no CaptionClass row (loss mode L22).
     pub(crate) fn refuse_rendered_caption_class(v: &Value) -> Result<(), Signal> {
+        al_builtins::placeholder_output::size_read(v, "a CaptionClass text")?;
         match v {
             Value::Text(t) | Value::Code(t) if t.has_marker() && al_builtins::rendered_text::holds(t.audited_str()) => {
                 Err(al_builtins::rendered_text::refusal(

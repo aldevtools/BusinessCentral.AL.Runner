@@ -37,6 +37,7 @@ const DOTNET_REWRITTEN: u32 = 1 << 15;
 const NEVER_LOADED_INSERT: u32 = 1 << 16;
 const TEMP_READ: u32 = 1 << 17;
 const CALL_STACK_TEXT: u32 = 1 << 18;
+const DOTNET_AHEAD: u32 = 1 << 19;
 
 /// Appends every field of `b`.
 pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
@@ -52,6 +53,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         written,
         written_base,
         render_pending,
+        saved_output: _,
         inserted,
         temp_inserted,
         db_row,
@@ -59,6 +61,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         file,
         dotnet_view,
         dotnet_rewritten,
+        dotnet_ahead,
         assigned_unsaved,
         assigned_write,
         unread_content,
@@ -97,6 +100,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         (*utf16_binary, UTF16_BINARY),
         (*call_stack_text, CALL_STACK_TEXT),
         (*dotnet_rewritten, DOTNET_REWRITTEN),
+        (*dotnet_ahead, DOTNET_AHEAD),
     ];
     put_u32(out, flags.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum());
     match written_base {
@@ -113,6 +117,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
             put_str(out, mark);
         }
     }
+    put_u8(out, u8::from(b.saved_mark().is_some()));
     put_u32(out, *dotnet_view);
     put_u8(out, assigned_write_byte(*assigned_write));
     put_u8(out, unicode_read.map_or(0, |e| 1 + encoding_byte(e)));
@@ -146,6 +151,12 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         1 => Some(r.str()?.into()),
         _ => return None,
     };
+    // Whether the content is what the save that left the mark wrote (`BlobBuf::saved_mark`).
+    let saved_output = match r.u8()? {
+        0 => None,
+        1 => render_pending.clone(),
+        _ => return None,
+    };
     let dotnet_view = r.u32()?;
     let assigned_write = assigned_write_of(r.u8()?)?;
     let unicode_read = match r.u8()? {
@@ -164,6 +175,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         written: on(WRITTEN),
         written_base,
         render_pending,
+        saved_output,
         inserted: on(INSERTED),
         temp_inserted: on(TEMP_INSERTED),
         db_row: on(DB_ROW),
@@ -171,6 +183,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         file: on(FILE),
         dotnet_view,
         dotnet_rewritten: on(DOTNET_REWRITTEN),
+        dotnet_ahead: on(DOTNET_AHEAD),
         assigned_unsaved: on(ASSIGNED_UNSAVED),
         assigned_write,
         unread_content: on(UNREAD_CONTENT),
@@ -247,6 +260,7 @@ impl BlobBuf {
             written,
             written_base,
             render_pending,
+            saved_output: _,
             inserted,
             temp_inserted,
             db_row,
@@ -254,6 +268,7 @@ impl BlobBuf {
             file,
             dotnet_view,
             dotnet_rewritten,
+            dotnet_ahead,
             assigned_unsaved,
             assigned_write,
             unread_content,
@@ -281,6 +296,7 @@ impl BlobBuf {
             ("written", *written == other.written),
             ("written_base", *written_base == other.written_base),
             ("render_pending", *render_pending == other.render_pending),
+            ("saved_output", self.saved_mark() == other.saved_mark()),
             ("inserted", *inserted == other.inserted),
             ("temp_inserted", *temp_inserted == other.temp_inserted),
             ("db_row", *db_row == other.db_row),
@@ -291,6 +307,7 @@ impl BlobBuf {
             ("file", *file == other.file),
             ("dotnet_view", *dotnet_view == other.dotnet_view),
             ("dotnet_rewritten", *dotnet_rewritten == other.dotnet_rewritten),
+            ("dotnet_ahead", *dotnet_ahead == other.dotnet_ahead),
             ("assigned_unsaved", *assigned_unsaved == other.assigned_unsaved),
             ("assigned_write", *assigned_write == other.assigned_write),
             ("unread_content", *unread_content == other.unread_content),
@@ -328,6 +345,7 @@ mod tests {
         line_breaks.note_text_write(Encoding::MsDos);
         line_breaks.in_creates = 2;
         line_breaks.in_uses = 4;
+        let mark: std::sync::Arc<str> = "a report".into();
         BlobBuf {
             bytes: vec![1, 2, 3],
             write_pos: 2,
@@ -339,7 +357,8 @@ mod tests {
             uncompressed: true,
             written: true,
             written_base: Some(Vec::new()),
-            render_pending: Some("a report".into()),
+            render_pending: Some(mark.clone()),
+            saved_output: Some(mark),
             inserted: true,
             temp_inserted: true,
             db_row: true,
@@ -347,6 +366,7 @@ mod tests {
             file: true,
             dotnet_view: 9,
             dotnet_rewritten: true,
+            dotnet_ahead: true,
             assigned_unsaved: true,
             assigned_write: AssignedWrite::NeverInsertedEmpties,
             unread_content: true,
@@ -405,6 +425,7 @@ mod tests {
                 "file",
                 "dotnet_view",
                 "dotnet_rewritten",
+                "dotnet_ahead",
                 "assigned_unsaved",
                 "assigned_write",
                 "unread_content",
@@ -430,7 +451,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            29,
+            31,
             "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }

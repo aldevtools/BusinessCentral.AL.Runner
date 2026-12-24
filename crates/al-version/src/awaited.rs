@@ -7,7 +7,7 @@
 //! A must-not-compile difference is the exception: its cases carry `@from`/`@until`, not `#if` guards, so no gate can
 //! hold it and its function stays here after the bump, citing the pinned cases (`section_order_al0926`).
 //!
-//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `http_probe_1424_measured`.
+//! Entry points: one function per probe, e.g. `journal_temp_part_reads_after_refresh`, `runner_function_storage_measured`.
 
 use crate::Target;
 use crate::inherit::{Key, Resolved, Span, resolve, resolve_for};
@@ -50,6 +50,15 @@ pub fn xrec_leading_params_measured(target: Option<&Target>) -> bool {
 /// refusal. Any other major, and no target, serve it.
 pub fn xrec_clear_in_cursor_row_goes_on(target: Option<&Target>) -> bool {
     target.is_none_or(|t| t.bc.major != 27)
+}
+
+/// Whether the pinned cases of what an `[HttpClientHandler]` leaves on the response assert their values on the target's major:
+/// the Content-Type of a content it did not touch, `HttpHeaders.Contains('')` on its headers and content
+/// (corpus:"LT HtT Handler Response Shapes", under `#if BC29PLUS`). On 27 and 28 the cases discard what they observe, because
+/// the Linux images of those majors never call the handler, so they keep the default Content-Type and the refusals the
+/// runner had before the cases were pinned. No target runs as the newest major.
+pub fn http_handler_response_measured(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major >= 29)
 }
 
 /// Whether a Text or Code inside a Variant, written into a Media or MediaSet field through a FieldRef, raises the Evaluate error
@@ -192,7 +201,7 @@ pub fn web_service_client_type_measured(target: Option<&Target>) -> Resolved<()>
 /// Whether `Base64Convert.ToBase64(InStream, true)` of a temporary table's own Blob field is measured on the target's major:
 /// the line breaks of corpus:"STR B64 Blob Holders"/ToBase64_TempTableLocalNotInserted_LineBreaks (a CR LF at position 77,
 /// 138 characters) are the same on BC 27.5, 28.5 and 29.0. Another major inherits the nearest one ([`measured_on`]); no target is `None`
-/// (assumption `base-convert-line-breaks-temporary-table-blob`, al-builtins `stream_line_breaks`).
+/// (al-builtins `Ctx::temporary_table_blob_line_breaks_measured`, which has no reader today).
 pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(
         &[(Span::major(27), ()), (Span::major(28), ()), (Span::major(29), ())],
@@ -200,26 +209,23 @@ pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Opt
     )
 }
 
+/// Whether .NET stands after `Base64Convert.ToBase64(InStream ...)` where the stream stood before the call (`true` on 28 and 29) or
+/// at its end (27): what a DotNet `GZipStream` on the same Blob reads next. Open corpus PR 2641, GZipDotNetBadTrailer.al
+/// `GZipDotNet_CopyToOutStream_AfterToBase64`, the `#if BC28PLUS` guard (assumption `gzip-read-content`, al-builtins `stream_borrowed`).
+pub fn to_base64_leaves_dotnet_in_place(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the end of a test under al-runner's own runner with TestIsolation = Function is measured on the target's major:
 /// open corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`, al-vm `storage_checkpoint.rs`). Measured
 /// on 28; another major inherits it ([`measured_on`]); no target is `None`.
 pub fn runner_function_storage_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ())], target)
-}
-
-/// Whether `target` is a minor the HTTP probe of corpus PR 1424 measured: `HttpHeaders.Contains('')`
-/// (tests/al-language/http/HttpHeaders.al:531, :558, :579) and `HttpContent.WriteFrom(InStream)` after the Content-Type
-/// changed (tests/al-language/http/content/HttpContent.al:717-793). The writer ran it on local 27.5, 28.5 and 29.1 hosts
-/// and corpus CI on 29.0; the PR is merged, not yet pinned (runner PR 7870). Another minor inherits the nearest measured one
-/// ([`measured_on`]); no target is `None`.
-pub fn http_probe_1424_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    const MEASURED: &[(Span, ())] = &[
-        (Span::minor(27, 5), ()),
-        (Span::minor(28, 5), ()),
-        (Span::minor(29, 0), ()),
-        (Span::minor(29, 1), ()),
-    ];
-    measured_on(MEASURED, target)
 }
 
 /// Whether `target` is a major on which open corpus PR 1594 (tests/al-language-onprem/session-system/UsAppLogoJpegSizes.al,
@@ -428,18 +434,6 @@ mod tests {
     /// is older than all); no target is `None` where main refused it.
     fn is(r: Option<Resolved<()>>) -> Option<bool> {
         r.map(|r| r.source.is_inherited())
-    }
-
-    #[test]
-    fn the_http_probe_1424_minors_are_measured_and_others_inherit() {
-        let at = |v: &str| is(http_probe_1424_measured(Some(&target(v))));
-        for v in ["27.5", "28.5", "29.0", "29.1"] {
-            assert_eq!(at(v), Some(false), "{v}");
-        }
-        for v in ["27.4", "28.0", "28.6", "29.2", "30.0"] {
-            assert_eq!(at(v), Some(true), "{v}");
-        }
-        assert_eq!(is(http_probe_1424_measured(None)), None);
     }
 
     #[test]

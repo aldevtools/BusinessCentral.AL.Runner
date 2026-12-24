@@ -177,9 +177,8 @@ impl al_builtins::native::Ctx for Session {
     fn supported_major(&self) -> bool {
         Session::supported_major(self)
     }
-    fn http_probe_1424_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
+    fn http_handler_response_measured(&self) -> bool {
+        al_version::http_handler_response_measured(self.engine.target.as_ref())
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
@@ -427,9 +426,16 @@ impl al_builtins::native::Ctx for Session {
     fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.test_local_blob_fields.holds(b)
     }
+    fn is_temporary_table(&self, table: u32) -> bool {
+        self.engine.object_facts[table as usize].table_type == Some(ir::TableType::Temporary)
+    }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.engine.target.as_ref();
         al_builtins::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
+    }
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::to_base64_leaves_dotnet_in_place(target))
     }
     fn calling_object(&self) -> Option<(String, String)> {
         let obj = *self.frames.last()?;
@@ -731,6 +737,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn enum_members(&self, id: u32) -> Option<Vec<(i32, String)>> {
         Some(self.read_enum(id).enum_values.clone())
+    }
+    fn enum_extended(&self, id: u32) -> bool {
+        self.engine.program.objects.enum_extended(id as usize)
     }
     fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
         let mut members = self.enum_members(id)?;

@@ -1,0 +1,35 @@
+# key	entry
+NB EBO Tests::Reporter_PlainCaption	PINNED corpus:"LT OBC Evaluate"/OBC_Option_Reporter
+NB EBO Tests::NamedEmptyCap_PlainCaption	PINNED corpus:"LT OBC Evaluate"/OBC_Option_NamedEmptyCap
+NB EBO Tests::NamedSpaceCap_PlainCaption	PINNED corpus:"LT OBC Evaluate"/OBC_Option_NamedSpaceCapMid
+NB EBO Tests::MixNoneEmpty_PlainCaption	PINNED corpus:"LT OBC Evaluate More"/OBC_More_MixNoneEmpty
+NB EBO Tests::MixEmptyNone_PlainCaption	PINNED corpus:"LT OBC Evaluate More"/OBC_More_MixEmptyNone
+NB EBO Tests::Reporter_CaptionML	PINNED corpus:"LT OBC Evaluate More"/OBC_More_ReporterCaptionML
+NB EBO Tests::Reporter_ByFieldRef	PINNED corpus:"LT OBC Evaluate More"/OBC_More_ReporterFieldRef
+NB EBO Tests::Pair_NumbersPastTheMembers	PINNED corpus:"LT OBC Evaluate More"/OBC_More_OneTwoOrdinals
+NB EBO Tests::Trio_NumbersPastTheMembers	PINNED corpus:"LT OBC Evaluate More"/OBC_More_TrioOrdinals
+NB EBO Tests::EnumField_SpaceMid	PINNED corpus:"LT OBC Evaluate More"/OBC_More_EnumFieldSpaceMid
+NB EBO Tests::EnumField_TwoBlank	PINNED corpus:"LT OBC Evaluate More"/OBC_More_EnumFieldTwoBlank
+NB EBO Tests::EnumField_Last	PINNED corpus:"LT OBC Evaluate"/OBC_Enum_Field
+NB EBO Tests::EnumVariable_TwoBlank	PINNED corpus:"LT OBC Evaluate"/OBC_Enum_TwoBlank
+NB EBO Tests::EnumVariable_FirstMember_1034	PINNED corpus:"LT NB Evaluate"/NB_Space_ES_1034
+NB EBO Tests::Option_FirstMember_1034	PINNED corpus:"LT NB Evaluate"/NB_Option_ES_1034
+NB EBO Tests::Option_FirstMember_Format9	PINNED corpus:"LT NB Evaluate"/NB_Option_ENU_1033
+NB EBO Tests::EnumVariable_FirstMember_Format9	PINNED corpus:"LT NB Evaluate"/NB_Space_ENU_1033
+NB EBO Tests::Mix_EmptyNone_OtherOrder	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_NoNames	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_ThreeKinds	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Mix_WithANamedMember	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::SpaceCap_ThenEmptyMember	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::NamedEmptyCap_CaptionML	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::NamedSpaceCap_CaptionML	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::NamedEmptyCap_ByFieldRef	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::NamedSpaceCap_ByFieldRef	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Reporter_ByFieldRef_Statement	ASSUMED option-blank-text-blank-captions (corpus PR 2649)
+NB EBO Tests::Solo_NumberPastTheMembers	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::Quad_NumberPastTheMembers	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::Coded_NumberPastTheMembers	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::Pair_OtherNumber	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::NumberNames_NameBeforeOrdinal	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::Twelve_NumberPastTheMembers	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)
+NB EBO Tests::BlankFirst_NumberPastTheMembers	ASSUMED option-caption-same-as-names-ordinal (corpus PR 2649)

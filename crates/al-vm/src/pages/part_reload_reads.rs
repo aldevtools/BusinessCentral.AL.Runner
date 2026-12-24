@@ -84,6 +84,10 @@ impl Session {
                     rec.borrow_mut().fields = row.into();
                     self.populate_current(child)?;
                 }
+                // A part that does not stand on the row read keeps what it holds of its own row, and the mark with it.
+                if stands {
+                    Self::drop_row_written_under_page(child);
+                }
                 self.part_current_record_triggers(child)?;
                 let read_shown = rec.borrow().fields.to_vec();
                 if !stands {
@@ -97,6 +101,7 @@ impl Session {
                 self.populate_current(child)?;
                 rec.borrow_mut().fields = row.into();
                 self.populate_current(child)?;
+                Self::drop_row_written_under_page(child);
                 self.part_current_record_triggers(child)?;
                 let shown = rec.borrow().fields.to_vec();
                 self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
@@ -238,6 +243,7 @@ impl Session {
             c.window.eof = true;
             c.dirty = false;
         }
+        Self::drop_row_written_under_page(child);
         self.part_current_record_triggers(child)?;
         Ok(())
     }

@@ -47,8 +47,8 @@ impl Lowerer<'_> {
             return "System.EvaluateDateVariable#1";
         }
         // An Enum variable of the routine's `var` section, and an Enum record field named directly: the blank-text readers of
-        // al-builtins `evaluate::enum_text` were measured on these targets only (corpus PR 1306, EvalNamedBlankCaption.al:81-107;
-        // corpus PR 1577, EvalOptionBlankCaptions.al OBC_Enum_*; al-runner issue 8356). A global, a parameter, a return value and
+        // al-builtins `evaluate::enum_text` were measured on these targets only (corpus:"LT NB Evaluate",
+        // corpus:"LT OBC Evaluate"/OBC_Enum_Last; al-runner issue 8356). A global, a parameter, a return value and
         // an array element keep the plain id.
         if matches!(self.ty_of(a), Ty::Enum(_)) {
             if self.declared_local(a) {
