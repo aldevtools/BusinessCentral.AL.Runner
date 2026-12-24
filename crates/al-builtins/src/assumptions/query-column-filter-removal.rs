@@ -2,9 +2,9 @@ QueryColumnFilterRemoval => {
     id: "query-column-filter-removal",
     assumed: "`SetRange(Column)` and `SetFilter(Column, '')` take a query column's static ColumnFilter away, on a fresh query variable and directly after a runtime filter on that column, and a second such call leaves it away: its rows come back, `GetFilter` is blank and `GetFilters` no longer lists it. A left outer join whose child loses its ColumnFilter keeps the parents without a child again. Measured on a ColumnFilter that is `const` on a Code column; `filter` on an Integer column beside `const` on an Integer `filter()` element; `filter` on a Count column; `filter` on a Decimal column, also beside a DataItemTableFilter of one `const` on an Integer field; `const` on a Text column; `filter` on a Sum of a Decimal field; `filter` on a Decimal column without a Caption over a sum FlowField, which `GetFilters` names by the caption of the summed field; and `const` on a Code column of the parent with `filter` on a Decimal column of the child in an inner or left outer join. Flagged: either call in these queries, except what codeunit 75102 pins (`SetRange(Column)` after a runtime filter in the first three, `SetFilter(Column, '')` after that in the first), and both getters where only the probe measures them. In every other query the ColumnFilter applies again after the call, and the getters refuse, as before.",
     tests: "No Microsoft test.",
-    probe: "Corpus PR 2645 (open, draft), objects/query/properties/columnfilter/LTQCFColumnFilterGetFilter.Codeunit.al, \"LT QCF ColumnFilter GetFilter\" (26 new tests; written against a local BC 28.5).",
+    probe: "Corpus PR 2645 (open, draft), objects/query/properties/columnfilter/LTQCFColumnFilterGetFilter.Codeunit.al, \"LT QCF ColumnFilter GetFilter\" (26 new tests; measured on a local BC so far, its CI is open).",
     awaiting: Awaiting {
-        issues: &[11363],
+        issues: &[5199, 11363],
         cases: &[
             r#"corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrBlankSetFilter_CodeColumn_RemovesColumnFilter"#,
             r#"corpus-pr2645:"LT QCF ColumnFilter GetFilter"/Query_SetRangeOrBlankSetFilter_IntegerColumn_RemovesColumnFilter"#,
