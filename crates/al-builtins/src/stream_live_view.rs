@@ -38,6 +38,12 @@ pub struct LiveView {
     detached: Option<BlobRef>,
     /// How often a `CalcFields` loaded other bytes into this buffer in place.
     reloads: u32,
+    /// Where the DotNet `GZipStream`s made on this Blob stand. No part of a stored form: they end with their session.
+    pub(crate) dotnet: Option<crate::stream_borrowed::Stand>,
+    /// The furthest byte written since the first DotNet `GZipStream.CopyTo` that left the position in front of its bytes
+    /// (`stream_borrowed::write_in_place`), while `BlobBuf::dotnet_ahead` holds; 0 in a Blob
+    /// loaded from its stored form.
+    pub(crate) copied_end: usize,
 }
 
 /// A copy of a buffer stands in no view: it replaced nothing and nothing replaced it.
@@ -48,6 +54,11 @@ impl Clone for LiveView {
 }
 
 impl LiveView {
+    /// Whether another buffer took the place of this one for some stream.
+    pub(crate) fn has_replacement(&self) -> bool {
+        !self.successors.is_empty() || self.detached.is_some()
+    }
+
     /// Whether `other` links to the same buffers and counts the same reloads (`BlobBuf::differing_fields`).
     pub(crate) fn same_as(&self, other: &LiveView) -> bool {
         self.reloads == other.reloads
@@ -138,7 +149,7 @@ impl View {
     /// The buffer that replaced `buf` for this stream, if one did: the buffer its field holds now when `buf` leads there
     /// through assignments, else the buffer a `Clear` of the Temp Blob left.
     fn replacement(&self, buf: &BlobRef) -> Option<Replacement> {
-        if buf.borrow().live_view.successors.is_empty() && buf.borrow().live_view.detached.is_none() {
+        if !buf.borrow().live_view.has_replacement() {
             return None;
         }
         if let Some(held) = self.held()
@@ -203,13 +214,20 @@ fn reaches(from: &BlobRef, to: &BlobRef) -> bool {
 /// field on `old` read `new` (corpus PR 2077, InStreamBeforeBlobWrite.al:511 Rec.Data := Other.Data, :154 FromFieldRef).
 pub fn assigned_over(old: &BlobRef, new: &BlobRef) {
     if !Arc::ptr_eq(old, new) {
-        old.borrow_mut().live_view.successors.push(new.clone());
+        let mut old = old.borrow_mut();
+        old.live_view.successors.push(new.clone());
+        if let Some(stand) = &old.live_view.dotnet {
+            new.borrow_mut().live_view.dotnet.get_or_insert_with(|| stand.clone());
+        }
     }
 }
 
 /// `Clear` of the Temp Blob that holds `old` (InStreamBeforeBlobWrite.al:330): the streams on it read nothing from now on.
 pub fn detached(old: &BlobRef) {
-    old.borrow_mut().live_view.detached = Some(new_blob());
+    let empty = new_blob();
+    let mut old = old.borrow_mut();
+    empty.borrow_mut().live_view.dotnet = old.live_view.dotnet.clone();
+    old.live_view.detached = Some(empty);
 }
 
 /// `CalcFields` loaded `bytes` into `buf` in place (InStreamBeforeBlobWrite.al:670): a stream past their end reads freed
@@ -224,6 +242,12 @@ pub fn load_bytes(buf: &mut BlobBuf, bytes: Vec<u8>) {
 /// Before a use of `s`: moves it to the buffer that replaced the one it reads, keeping its position (assumption
 /// `instream-live-view`).
 pub fn follow(s: &mut InState) {
+    settle(s);
+    crate::stream_borrowed::used_by_al(s);
+}
+
+/// [`follow`] without a use of the stream.
+pub(crate) fn settle(s: &mut InState) {
     let Some(buf) = s.live_blob().cloned() else {
         return;
     };
@@ -263,6 +287,8 @@ pub(crate) fn follow_out(b: &mut BlobRef, view: &mut View) -> Result<(), Signal>
             new.bytes.extend_from_slice(stale);
         }
         new.write_pos = at;
+        new.dotnet_ahead = old.dotnet_ahead;
+        new.live_view.copied_end = old.live_view.copied_end;
     }
     *b = next;
     Ok(())
