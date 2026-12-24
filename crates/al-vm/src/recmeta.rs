@@ -1598,7 +1598,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1670,9 +1670,9 @@ impl Session {
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
-                // (`relation_field_no_readers::transferred`, below).
+                // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                    crate::platform::assumed_value::assumed_value_read(&src_fields, sp);
                 }
                 updates.push((dp, v));
             }
@@ -1717,7 +1717,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::relation_field_no_readers::transferred(
+        crate::platform::assumed_value::transferred(
             &engine,
             t.object as usize,
             &mut r.fields,
@@ -2096,7 +2096,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, *p, v.clone());
+            crate::platform::assumed_value::al_write(&mut r.fields, *p, v.clone());
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         Some(crate::transactions::al_error_code(
@@ -2139,7 +2139,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (p, v) in updates {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         let (to, src) = (&t.fields[dp].name, &from.fields[sp].name);
         // `Type: Text5 <-- Code10` for a Code source (corpus:"LT Y38 TF XApp Tests"/SA_TF_Pairs_NoSkip_2 p41_long).

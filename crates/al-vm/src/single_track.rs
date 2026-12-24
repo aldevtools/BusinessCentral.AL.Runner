@@ -534,8 +534,8 @@ fn snapshot(t: &mut Track, object: usize, inst: &Rc<RefCell<Instance>>) {
 pub struct MovedSingles {
     singletons: HashMap<usize, Rc<RefCell<Instance>>>,
     temps: HashMap<u64, al_data::memory::MemStore>,
-    /// The marks of the rows of `temps` (`relation_field_no_readers::StoredMarks`).
-    relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
+    /// The marks of the rows of `temps` (`assumed_value::StoredMarks`).
+    assumed_values_stored: crate::platform::assumed_value::StoredMarks,
     next_temp: u64,
     temp_release: Rc<RefCell<Vec<u64>>>,
     /// The manual bindings of single instances (and of codeunits they hold), oldest first.
@@ -599,7 +599,7 @@ impl Session {
             login_bindings,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
-            relation_field_no_stored: std::mem::take(&mut self.relation_field_no_stored),
+            assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
@@ -622,7 +622,7 @@ impl Session {
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
-        self.relation_field_no_stored.adopt(moved.relation_field_no_stored);
+        self.assumed_values_stored.adopt(moved.assumed_values_stored);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {
