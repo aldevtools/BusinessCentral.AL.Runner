@@ -85,6 +85,22 @@ fn error(message: impl Into<String>, code: &str) -> Signal {
     }))
 }
 
+const RENDERING_PAYLOAD_CODE: &str = "ReportRendering:Json";
+
+/// A report's rendering payload that Business Central cannot read
+/// (corpus:"LT AB Tests"/RenderSaveAsPdf).
+pub fn rendering_payload_unreadable() -> Signal {
+    error(
+        "Unable to deserialize report rendering payload.",
+        RENDERING_PAYLOAD_CODE,
+    )
+}
+
+/// Whether `e` is [`rendering_payload_unreadable`].
+pub fn is_rendering_payload_unreadable(e: &crate::native::AlError) -> bool {
+    e.code == RENDERING_PAYLOAD_CODE
+}
+
 /// A failed conversion, as .NET words it (corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode).
 fn conversion(from: &str, to: &str) -> Signal {
     error(format!("Unable to convert from {from} to {to}."), "Conversion")
