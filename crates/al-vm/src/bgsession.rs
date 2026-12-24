@@ -33,7 +33,8 @@ pub(crate) enum BgWrite {
     ModifyAll,
     DeleteAll,
     Truncate,
-    CreateTask,
+    /// The row of a scheduled task: `TaskScheduler.CreateTask` and `CancelTask`.
+    Task,
 }
 
 /// The written table, as far as the cells tell tables apart.
@@ -66,7 +67,7 @@ impl BgWrite {
     fn measured_on(self, table: BgTable) -> bool {
         use BgTable::{App, Other, RecordLink};
         match (self, table) {
-            (Self::CreateTask, App | RecordLink | Other) => true,
+            (Self::Task, App | RecordLink | Other) => true,
             (Self::Insert | Self::Modify | Self::Delete | Self::ModifyAll | Self::DeleteAll, App | RecordLink) => true,
             (Self::Rename | Self::Truncate, App) => true,
             (Self::Rename | Self::Truncate, RecordLink) => false,
@@ -317,12 +318,12 @@ impl Session {
     /// sees no error. `no_record` is a call that hands no Record over. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
-    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
+    /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask, CancelTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
     /// error of the kinds below (with no Record, for an `uncatchable` one only). A number NumberSequence.Next took stays taken
     /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
-    /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
-    /// its own, which depends on the writes before it) keeps main's answer.
+    /// any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of its own, which depends on the
+    /// writes before it) keeps main's answer.
     fn failed_session_served(
         &mut self,
         e: &AlError,
@@ -417,9 +418,10 @@ impl Session {
         self.bg_write_check();
     }
 
-    /// `TaskScheduler.CreateTask`'s row, a system table's, before it is written.
+    /// The row of `TaskScheduler.CreateTask` or `CancelTask`, a system table's, before it is written or deleted (cells K01-K05
+    /// and K05c of BgSessionMatrix.al, corpus-pr2471:"SES BgMx Tests").
     pub(crate) fn bg_task_row_write(&mut self) {
-        self.bg_note_write(BgWrite::CreateTask, BgTable::Other);
+        self.bg_note_write(BgWrite::Task, BgTable::Other);
         self.bg_write_check();
     }
 

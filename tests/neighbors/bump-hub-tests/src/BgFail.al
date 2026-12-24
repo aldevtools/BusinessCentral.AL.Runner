@@ -202,6 +202,29 @@ codeunit 50103 "BHT Tests"
         Check('tasks', '0', Format(Tasks()));
     end;
 
+    // The same rollback in the test's own session (corpus file TestTaskInstallLifetime.al, CheckRollback).
+    [Test]
+    procedure OwnSession_CancelRolledBack_TaskCanBeCancelledAgain()
+    var
+        Task: Record "Scheduled Task";
+    begin
+        Clean();
+        NewTask();
+        Task.SetRange("Run Codeunit", Codeunit::"BHT Noop");
+        Task.FindFirst();
+        asserterror CancelThenFail(Task.ID);
+        Check('exists', Format(true), Format(TaskScheduler.TaskExists(Task.ID)));
+        Check('cancelled', Format(true), Format(TaskScheduler.CancelTask(Task.ID)));
+        Check('tasks', '0', Format(Tasks()));
+        Commit();
+    end;
+
+    local procedure CancelThenFail(Id: Guid)
+    begin
+        TaskScheduler.CancelTask(Id);
+        Error('the cancellation is rolled back');
+    end;
+
     [Test]
     procedure Q01_InsertWithMedia()
     var

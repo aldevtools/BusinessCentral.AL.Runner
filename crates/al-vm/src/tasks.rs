@@ -23,7 +23,7 @@
 //! column is refused when read (`platform::unknown`).
 //!
 //! `TaskScheduler.CreateTask`, `TaskExists`, `CancelTask`, `SetTaskReady`: the tasks of the running
-//! transaction (a rollback drops them; a committed task stays until cancelled and never runs). Entry
+//! transaction (a rollback takes creations and cancellations back; a committed task never runs). Entry
 //! points: `Session::task_scheduler_op`, `Tasks`.
 
 use crate::Session;
@@ -32,36 +32,48 @@ use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::Value;
 
-/// The tasks this session created.
+/// The tasks this session created and did not cancel. A rollback takes a creation and a cancellation back alike: a task whose
+/// cancellation is rolled back exists again and can be cancelled again (cells K05 and K05c of BgSessionMatrix.al,
+/// corpus-pr2471:"SES BgMx Tests": K05c starts by cancelling the task K05 left).
 #[derive(Default, Clone)]
 pub(crate) struct Tasks {
-    /// Created in the running transaction: a rollback drops them.
-    open: std::collections::BTreeSet<[u8; 16]>,
-    /// Created in a transaction that was committed: they stay until cancelled.
+    /// As the running transaction sees them.
+    now: std::collections::BTreeSet<[u8; 16]>,
+    /// As they were at the last Commit.
     committed: std::collections::BTreeSet<[u8; 16]>,
+    /// The tasks whose cancellation a rollback took back (assumption `task-cancel-rolled-back`).
+    restored: std::collections::BTreeSet<[u8; 16]>,
 }
 
 impl Tasks {
     /// Holds what a new session holds (`install_left.rs`). Every field is named: a new one does not compile here until
     /// it is decided.
     pub(crate) fn as_new(&self) -> bool {
-        let Tasks { open, committed } = self;
-        open.is_empty() && committed.is_empty()
+        let Tasks {
+            now,
+            committed,
+            restored,
+        } = self;
+        now.is_empty() && committed.is_empty() && restored.is_empty()
     }
 
     /// The tasks by value, for stopped Company Triggers (`stop_left.rs`): those [`Tasks::as_new`] names.
     pub(crate) fn stop_form(&self) -> String {
-        let Tasks { open, committed } = self;
-        crate::state_render::content(&(open, committed))
+        let Tasks {
+            now,
+            committed,
+            restored,
+        } = self;
+        crate::state_render::content(&(now, committed, restored))
     }
 
     pub(crate) fn commit(&mut self) {
-        let open = std::mem::take(&mut self.open);
-        self.committed.extend(open);
+        self.committed.clone_from(&self.now);
     }
 
     pub(crate) fn rollback(&mut self) {
-        self.open.clear();
+        self.restored.extend(self.committed.difference(&self.now));
+        self.now.clone_from(&self.committed);
     }
 }
 
@@ -77,13 +89,9 @@ impl Session {
                 .task_id(args, "TaskExists")
                 .map(|t| Value::Boolean(self.task_exists(t))),
             ids::TASKSCHEDULER_CANCELTASK_1 => self.task_id(args, "CancelTask").and_then(|t| {
-                // A cancel followed by a Commit in a failed background session reads differently in the runner than on BC
-                // (cell K05c of BgSessionMatrix.al: BC 0 tasks, the runner 1): such a session keeps main's refusal.
-                self.note_background_unmeasured();
                 let removed = self.task_exists(t);
                 if removed {
-                    self.tasks.open.remove(&t);
-                    self.tasks.committed.remove(&t);
+                    self.tasks.now.remove(&t);
                     self.remove_task_row(t)?;
                 }
                 Ok(Value::Boolean(removed))
@@ -105,8 +113,11 @@ impl Session {
     /// Whether the session created the task and it was not cancelled. Where the program has the Scheduled Task table its
     /// row decides, so a task whose row a rollback of the test runner took back is gone with it.
     fn task_exists(&self, t: [u8; 16]) -> bool {
-        if !(self.tasks.open.contains(&t) || self.tasks.committed.contains(&t)) {
+        if !self.tasks.now.contains(&t) {
             return false;
+        }
+        if self.tasks.restored.contains(&t) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TaskCancelRolledBack);
         }
         let Some(def) = self.table_def(SCHEDULED_TASK) else {
             return true;
@@ -233,8 +244,10 @@ impl Session {
         let Some(t) = self.table_def(SCHEDULED_TASK) else {
             return Ok(());
         };
+        self.bg_task_row_write();
         let cx = self.cx.clone();
         al_data::Store::delete(&mut self.store, &cx, &t, &[Value::Guid(id)])?;
+        self.bg_write_done();
         Ok(())
     }
 
@@ -248,7 +261,7 @@ impl Session {
             }
         }
         let id = self.fresh_guid();
-        self.tasks.open.insert(id);
+        self.tasks.now.insert(id);
         self.write_task_row(id, args)?;
         Ok(Value::Guid(id))
     }
