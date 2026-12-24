@@ -114,18 +114,22 @@ fn new_content() -> Value {
     lib("HttpContent", LibraryValue::HttpContent(HttpContentState::default()))
 }
 
-fn fresh_response() -> HttpResponseState {
-    // The content of a response nobody filled has no Content-Type yet (corpus:"LT P87 Content Headers"/ResponseContentHeaders,
-    // `freshKeys` is `0:`); the first WriteFrom gives it one.
+/// The content of a response nobody wrote to. It has no Content-Type yet (corpus:"LT P87 Content Headers"/ResponseContentHeaders,
+/// `freshKeys` is `0:`); the first `WriteFrom(Text)` gives it one.
+fn new_response_content() -> Value {
     let content = HttpContentState {
         headers: new_header_list(HeaderKind::Content),
         ..HttpContentState::default()
     };
+    lib("HttpContent", LibraryValue::HttpContent(content))
+}
+
+fn fresh_response() -> HttpResponseState {
     HttpResponseState {
         status: 200,
         reason: "OK".into(),
         reason_unpinned: false,
-        content: lib("HttpContent", LibraryValue::HttpContent(content)),
+        content: new_response_content(),
         headers: new_header_list(HeaderKind::Response),
         blocked: false,
     }
@@ -144,8 +148,10 @@ fn with_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut HttpResponseState
 }
 
 /// What a handler is given to fill: 200 OK, successful, nothing blocked, an empty body
-/// (corpus:"LT HtT Test Messages"/FreshTestResponse).
-pub fn fresh_test_response() -> TestHttpResponseState {
+/// (corpus:"LT HtT Test Messages"/FreshTestResponse). The content has no Content-Type, as in any new response
+/// (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing). A major that case does not assert (`measured` false,
+/// `Ctx::http_handler_response_measured`) keeps the default Content-Type of a new content.
+pub fn fresh_test_response(measured: bool) -> TestHttpResponseState {
     TestHttpResponseState {
         failed: None,
         status: 200,
@@ -154,16 +160,24 @@ pub fn fresh_test_response() -> TestHttpResponseState {
         reason_unpinned: false,
         success: true,
         blocked: false,
-        content: new_content(),
+        content: if measured {
+            new_response_content()
+        } else {
+            new_content()
+        },
         headers: new_header_list(HeaderKind::Response),
     }
 }
 
-fn with_test_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut TestHttpResponseState) -> R) -> Result<R, Signal> {
+fn with_test_response<R>(
+    c: &dyn Ctx,
+    r: Option<&mut Value>,
+    f: impl FnOnce(&mut TestHttpResponseState) -> R,
+) -> Result<R, Signal> {
     let cell = receiver_cell(r, "TestHttpResponseMessage")?;
     let mut lib = cell.borrow_mut();
     if matches!(&*lib, LibraryValue::Empty) {
-        *lib = LibraryValue::TestHttpResponse(fresh_test_response());
+        *lib = LibraryValue::TestHttpResponse(fresh_test_response(c.http_handler_response_measured()));
     }
     match &mut *lib {
         LibraryValue::TestHttpResponse(s) => Ok(f(s)),
@@ -349,15 +363,19 @@ mod tests {
     #[test]
     fn refused_stream_write_leaves_the_input_stream_untouched() {
         let mut ctx = crate::native::tests::TestCtx::default();
-        ctx.target = Some(al_version::Target::for_bc(al_version::BcVersion::new(28, 5)));
         let mut content = new_content();
+        // A second Content-Type value: not measured.
         with_content(Some(&mut content), |state| {
-            let mut headers = state.headers.borrow_mut();
-            headers.items.clear();
-            headers::push_value(&mut headers.items, "X-Unmeasured", "v".into(), false);
+            headers::push_value(
+                &mut state.headers.borrow_mut().items,
+                "Content-Type",
+                "text/xml".into(),
+                false,
+            );
         })
         .unwrap();
-        let stream = crate::stream::InState::of_blob_field(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
+        // Not on a Blob field: a write that took it would mark it.
+        let stream = crate::stream::InState::live(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
         let mut args = [lib("InStream", LibraryValue::InStream(stream))];
         assert!(matches!(
             content::write_from_stream(&mut ctx, Some(&mut content), &mut args),
@@ -367,26 +385,6 @@ mod tests {
             panic!("expected an InStream");
         };
         assert!(matches!(&*cell.borrow(), LibraryValue::InStream(s) if !s.handed_to_content));
-    }
-
-    #[test]
-    fn a_partly_read_stream_after_a_removed_type_is_refused_and_left_untouched() {
-        let mut ctx = crate::native::tests::TestCtx::default();
-        ctx.target = Some(al_version::Target::for_bc(al_version::BcVersion::new(28, 5)));
-        let mut content = new_content();
-        with_content(Some(&mut content), |state| state.headers.borrow_mut().items.clear()).unwrap();
-        let mut stream =
-            crate::stream::InState::of_blob_field(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
-        stream.pos = 3;
-        let mut args = [lib("InStream", LibraryValue::InStream(stream))];
-        assert!(matches!(
-            content::write_from_stream(&mut ctx, Some(&mut content), &mut args),
-            Err(Signal::Unsupported(_))
-        ));
-        let Value::Library(_, cell) = &args[0] else {
-            panic!("expected an InStream");
-        };
-        assert!(matches!(&*cell.borrow(), LibraryValue::InStream(s) if !s.handed_to_content && s.pos == 3));
     }
 
     #[test]

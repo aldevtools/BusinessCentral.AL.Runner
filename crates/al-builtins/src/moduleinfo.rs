@@ -6,6 +6,7 @@
 //!
 //! Entry points: `native_for`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{AlError, Ctx, ModuleLookup, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
@@ -125,7 +126,11 @@ fn is_unlicensed(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out
 }
 
 fn module_value(m: ModuleInfoState) -> Value {
-    Value::Library("ModuleInfo".into(), Rc::new(RefCell::new(LibraryValue::ModuleInfo(m))))
+    library_value(LibraryValue::ModuleInfo(m))
+}
+
+fn library_value(v: LibraryValue) -> Value {
+    Value::Library("ModuleInfo".into(), Rc::new(RefCell::new(v)))
 }
 
 fn set_info(args: &mut [Value], m: ModuleInfoState) -> Out {
@@ -173,8 +178,8 @@ fn plain_guid(g: &[u8; 16]) -> String {
     )
 }
 
-/// `GetModuleInfo(AppId, var Info)`: an installed app, else false when the result is used, else an
-/// error that names the id (corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNamingTheId, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNotInstalledMessage, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_BooleanForm_ReturnsFalseWithoutRaising: "No installed extension was
+/// `GetModuleInfo(AppId, var Info)`: an installed app, else `Info` becomes unreadable ([`not_found_read`]) and the
+/// answer is false when the result is used, else an error that names the id (corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNamingTheId, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_StatementForm_RaisesNotInstalledMessage, corpus:"Test NavApp Extended"/NavApp_GetModuleInfo_UnknownId_BooleanForm_ReturnsFalseWithoutRaising: "No installed extension was
 /// found with ID" and the id). The null id answers with a Microsoft module there: refused.
 fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
     let Some(id) = a.first().and_then(guid_arg) else {
@@ -200,14 +205,41 @@ fn get_module(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
         ModuleLookup::OutsideWorkspace => {
             unsupported("GetModuleInfo of an app outside the workspace (Microsoft apps, ADR-013)")
         }
-        ModuleLookup::NotInstalled if c.ret_used() => Ok(Value::Boolean(false)),
-        ModuleLookup::NotInstalled => Err(Signal::Error(Box::new(AlError {
-            message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
-            code: "App".into(),
-            call_stack: String::new(),
-            ..Default::default()
-        }))),
+        ModuleLookup::NotInstalled => {
+            if let Some(info) = a.get_mut(1) {
+                *info = library_value(LibraryValue::ModuleInfoNotFound);
+            }
+            if c.ret_used() {
+                return Ok(Value::Boolean(false));
+            }
+            Err(Signal::Error(Box::new(AlError {
+                message: format!("No installed extension was found with ID '{}'.", plain_guid(&id)),
+                code: "App".into(),
+                call_stack: String::new(),
+                ..Default::default()
+            })))
+        }
     }
+}
+
+/// Whether builtin `id` leaves what it wrote into a `var` argument there although it raised: the statement form of a failed
+/// `GetModuleInfo` ([`get_module`]; corpus PR 1945, ModuleInfoEmpty.al:171-173, :237-241).
+pub fn writes_var_on_error(id: crate::builtin_id::BuiltinId) -> bool {
+    id.name() == "NavApp.GetModuleInfo#1"
+}
+
+/// A member read of the `ModuleInfo` a failed lookup left: BC raises a .NET exception that neither `asserterror` nor
+/// `Codeunit.Run` catches. Both lookup forms, also into a variable that held a module, and every copy of the variable
+/// (corpus PR 1945, ModuleInfoEmpty.al:19-23 and the procedures from :831, which cannot be tests for that reason).
+fn not_found_read() -> Signal {
+    assume(Assumption::ModuleInfoReadAfterFailedLookup);
+    Signal::Uncatchable(Box::new(AlError {
+        message:
+            "Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance \
+                  of an object."
+                .into(),
+        ..Default::default()
+    }))
 }
 
 /// The apps on the call stack, each once, innermost first
@@ -227,6 +259,7 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
     match r {
         Some(Value::Library(_, cell)) => match &*cell.borrow() {
             LibraryValue::ModuleInfo(m) => Ok(m.clone()),
+            LibraryValue::ModuleInfoNotFound => Err(not_found_read()),
             // A ModuleInfo nobody filled, or one cleared: the null id, empty texts, versions 0.0.0.0, the null package
             // id and no dependencies (corpus:"LT PlT NavApp"/ModuleInfo_Uninitialized,
             // corpus:"LT PlT NavApp"/CurrentModuleInfo_RepeatableAndIndependent after Clear).

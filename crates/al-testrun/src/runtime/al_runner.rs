@@ -426,7 +426,7 @@ fn trigger_failed(session: &Session, runner: usize, which: &str, e: Signal) -> S
     let name = runner_name(session, runner);
     match e {
         Signal::Unsupported(r) => format!("the test runner codeunit {name}'s {which} trigger was refused: {r}"),
-        Signal::Error(e) => format!(
+        Signal::Error(e) | Signal::Uncatchable(e) => format!(
             "the test runner codeunit {name}'s {which} trigger failed (what the platform does then is not probed): {}",
             e.message
         ),
@@ -582,7 +582,7 @@ pub(crate) fn drive<R>(
             "the test runner codeunit {name} did not run this test codeunit"
         )),
         (Err(Signal::Unsupported(r)), _) => Err(format!("the test runner codeunit {name} was refused: {r}")),
-        (Err(Signal::Error(e)), _) => Err(format!(
+        (Err(Signal::Error(e) | Signal::Uncatchable(e)), _) => Err(format!(
             "the test runner codeunit {name} failed (what BC reports then is not pinned): {}",
             e.message
         )),

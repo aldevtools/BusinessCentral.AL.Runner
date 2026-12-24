@@ -255,7 +255,7 @@ impl Session {
         }
         let (temporary, isolation, table) = {
             let s = rec.borrow();
-            (s.temporary, s.read_isolation, s.table)
+            (s.temporary, s.read_isolation.assigned(), s.table)
         };
         if temporary {
             return Ok(());

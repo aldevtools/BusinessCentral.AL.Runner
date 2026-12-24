@@ -56,9 +56,9 @@ pub(super) fn test_request_secret(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mu
     with_test_request(r, |s| Value::Boolean(s.has_secret_uri))
 }
 
-pub(super) fn test_response_status(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(super) fn test_response_status(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     match a.first() {
-        None => with_test_response(r, |s| Value::Integer(s.status)),
+        None => with_test_response(c, r, |s| Value::Integer(s.status)),
         Some(Value::Integer(n)) => {
             let n = *n;
             // corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (al-language-onprem/http/client, corpus:"LT AY Http Handler"/PY_ReasonPhrase_1, corpus:"LT AY Http Handler"/PY_ReasonPhrase_2, corpus:"LT AY Http Handler"/PY_ReasonPhrase_3, corpus:"LT AY Http Handler"/Join, BC 29; Windows
@@ -80,52 +80,52 @@ pub(super) fn test_response_status(_: &mut dyn Ctx, r: Option<&mut Value>, a: &m
                 }
                 _ => {}
             }
-            with_test_response(r, |s| s.status = n).map(|()| Value::Null)
+            with_test_response(c, r, |s| s.status = n).map(|()| Value::Null)
         }
         Some(other) => unsupported(format!("HttpStatusCode set from {}", other.describe())),
     }
 }
 
-pub(super) fn test_response_reason(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(super) fn test_response_reason(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     if a.is_empty() {
-        return with_test_response(r, |s| Value::Text(s.reason.clone().into()));
+        return with_test_response(c, r, |s| Value::Text(s.reason.clone().into()));
     }
     let t = text(a, 0)?;
-    with_test_response(r, |s| {
+    with_test_response(c, r, |s| {
         s.reason = t;
         s.reason_set = true;
     })
     .map(|()| Value::Null)
 }
 
-pub(super) fn test_response_blocked(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(super) fn test_response_blocked(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     match a.first() {
-        None => with_test_response(r, |s| Value::Boolean(s.blocked)),
+        None => with_test_response(c, r, |s| Value::Boolean(s.blocked)),
         Some(Value::Boolean(b)) => {
             let b = *b;
-            with_test_response(r, |s| s.blocked = b).map(|()| Value::Null)
+            with_test_response(c, r, |s| s.blocked = b).map(|()| Value::Null)
         }
         Some(other) => unsupported(format!("IsBlockedByEnvironment set from {}", other.describe())),
     }
 }
 
-pub(super) fn test_response_success(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
+pub(super) fn test_response_success(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     match a.first() {
-        None => with_test_response(r, |s| Value::Boolean(s.success)),
+        None => with_test_response(c, r, |s| Value::Boolean(s.success)),
         Some(Value::Boolean(b)) => {
             let b = *b;
-            with_test_response(r, |s| s.success = b).map(|()| Value::Null)
+            with_test_response(c, r, |s| s.success = b).map(|()| Value::Null)
         }
         Some(other) => unsupported(format!("IsSuccessfulRequest set from {}", other.describe())),
     }
 }
 
-pub(super) fn test_response_content(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    with_test_response(r, |s| s.content.clone())
+pub(super) fn test_response_content(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
+    with_test_response(c, r, |s| s.content.clone())
 }
 
-pub(super) fn test_response_headers(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
-    with_test_response(r, |s| headers_value(&s.headers))
+pub(super) fn test_response_headers(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
+    with_test_response(c, r, |s| headers_value(&s.headers))
 }
 
 // ------------------------------------------------------------------------------------------------ misc

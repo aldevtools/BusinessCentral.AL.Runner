@@ -120,11 +120,15 @@ impl CellReads {
     ///   `OnInsert` (Sales Header's, SalesHeader_Insert_True, :109; the gate reads Rec's view at the extensions' triggers apart)
     ///   and `FieldNo` and `FieldCaption` in `OnDelete` (Item_Delete_True, :296).
     ///
+    /// - anywhere in an `Insert`, a method that only asks about Rec (`asks_about_record_only`).
+    ///
     /// Every other method (`Modify`, :1233, :1259, raises in `OnInsert`; `SetRange` changes Rec's view, which the gate reads
     /// apart) keeps the call unmeasured.
     pub(crate) fn measured(self, method: Option<RecordOp>) -> bool {
         let identity = matches!(method, Some(RecordOp::IsTemporary | RecordOp::RecordId));
+        let asked = self.kind == CallKind::Insert && method.is_some_and(super::asks_about_record_only);
         identity
+            || asked
             || super::write_call_xrec::measured_act(method)
             || (self.own_trigger && self.own_trigger_method(method))
     }

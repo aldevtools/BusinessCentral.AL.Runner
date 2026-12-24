@@ -159,6 +159,8 @@ impl Session {
             RowLoad::Whole => crate::partial::note_full_fetch(&mut cursor.borrow_mut()),
         }
         let mut c = cursor.borrow_mut();
+        c.row_id =
+            (self.engine.tables[c.table as usize].as_deref()).and_then(|t| crate::version_entry::held_row(t, &row));
         c.fields = row.into();
         c.fields_from_other = cr.at_start.fields_from_other;
         Ok(())

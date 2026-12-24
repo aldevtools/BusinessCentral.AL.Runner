@@ -77,7 +77,7 @@ impl DatabaseHookBuffer {
             && before.security_filtering == rec.security_filtering
             && before.security_filtering_unpinned == rec.security_filtering_unpinned
             && before.security_filtering_array == rec.security_filtering_array
-            && before.read_isolation == rec.read_isolation
+            && before.read_isolation.assigned() == rec.read_isolation.assigned()
             && before.auto_calc == rec.auto_calc
             && before.load.list == rec.load.list
             && before.load.partial == rec.load.partial

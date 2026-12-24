@@ -137,7 +137,7 @@ impl Session {
         result: &Result<Value, Signal>,
     ) {
         if matches!(
-            rec.borrow().read_isolation,
+            rec.borrow().read_isolation.assigned(),
             ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
         ) {
             self.note_locking_read_cold(method, rec, args, result);
@@ -188,7 +188,7 @@ impl Session {
         let note = LockingReadNote {
             table: r.table,
             company: r.company.clone(),
-            level: r.read_isolation,
+            level: r.read_isolation.assigned(),
             form,
             key,
             unfiltered: r.filters.is_empty() && !r.marked_only,

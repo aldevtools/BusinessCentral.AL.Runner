@@ -752,7 +752,7 @@ fn json_value_read_from_a_stream_that_holds_one_whole_string() {
         "T := Format(V.ReadFrom(I)); exit(T + '|' + V.AsText());",
     );
     assert_eq!(t, "Yes|hello");
-    // A raw U+0015 inside it: assumption `json-readfrom-raw-control` (corpus pull request 1582, `val_stream_21`).
+    // A raw U+0015 inside it: corpus:"LT JsT ReadFrom CtlChars"/Value_ReadFromStream_DoubleQuotedValue_Codes16To31.
     let t = json_stream_text(
         "V: JsonValue;",
         "\"x#y\"",
@@ -782,7 +782,7 @@ fn json_token_read_from_a_stream_that_holds_a_string_and_more_text() {
 
 #[test]
 fn json_token_read_from_a_stream_keeps_a_raw_control_in_a_member_value() {
-    // Assumption `json-readfrom-raw-control` (corpus pull request 1582, `tok_stream_21`, result used).
+    // corpus:"LT JsT ReadFrom CtlChars"/Token_ReadFromStream_DoubleQuotedValue_Codes16To31, result used.
     let t = json_stream_text(
         "K: JsonToken; R: JsonToken;",
         "{\"a\":\"x#y\"}",

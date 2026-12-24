@@ -422,7 +422,7 @@ impl Session {
                         // The defaults of every fact the G5_21 cells did not vary.
                         && !rec.change_company_called
                         && !rec.crm
-                        && rec.read_isolation == 0
+                        && rec.read_isolation.assigned() == 0
                         && rec.security_filtering == 0
                         && rec.auto_calc.is_empty()
                         && rec.load.list.request().is_none();

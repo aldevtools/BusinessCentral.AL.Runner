@@ -304,7 +304,7 @@ pub(crate) fn list(session: &mut Session, lowered: &Lowered, object: usize, rout
                 al_builtins::describe::Describe::describe(&other)
             )));
         }
-        Err(Signal::Error(_)) => {
+        Err(Signal::Error(_) | Signal::Uncatchable(_)) => {
             session.rollback_transaction();
             return Listed::SessionEnds;
         }

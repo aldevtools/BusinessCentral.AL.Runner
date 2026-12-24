@@ -1958,7 +1958,7 @@ pub(crate) fn call_before_first_test(
                 ..NotOpened::default()
             })
         }
-        Err(Signal::Error(e)) => Err(NotOpened {
+        Err(Signal::Error(e) | Signal::Uncatchable(e)) => Err(NotOpened {
             why: format!(
                 "{who} failed before the first test (behaviour not pinned): {}",
                 e.message
@@ -2193,7 +2193,7 @@ fn finish(
         }
         Ok((other, _)) => Err(why(format!("GetDefaultWorkDate answered {}", other.describe()))),
         Err(Signal::Unsupported(r)) => Err(why(r.into_reason())),
-        Err(Signal::Error(e)) => Err(why(format!("failed (not pinned): {}", e.message))),
+        Err(Signal::Error(e) | Signal::Uncatchable(e)) => Err(why(format!("failed (not pinned): {}", e.message))),
         Err(_) => Err(why("stopped (not pinned)".into())),
     }
 }
@@ -2620,7 +2620,7 @@ fn guarded(
             let at = crate::explain::site_suffix(&lowered.program, session.refusal_site().unwrap_or_default());
             Err(stopped(format!("{}{at}", r.into_reason()), true))
         }
-        Err(Signal::Error(e)) => {
+        Err(Signal::Error(e) | Signal::Uncatchable(e)) => {
             session.forget_uncaught_raise();
             Err(stopped(format!("failed (behaviour not pinned): {}", e.message), false))
         }

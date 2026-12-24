@@ -592,6 +592,7 @@ impl Render<'_> {
             | L::SessionSettings(_)
             | L::Notification(_)
             | L::ModuleInfo(_)
+            | L::ModuleInfoNotFound
             | L::DataTransfer(_)
             | L::DataTransferPlan(_)
             | L::Cookie(_)

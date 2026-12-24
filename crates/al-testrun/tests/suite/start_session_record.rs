@@ -69,6 +69,51 @@ codeunit 50784 "SR Quick"
         Res.Insert();
     end;
 }
+codeunit 50786 "SR Same Text"
+{
+    trigger OnRun()
+    begin
+        Error('Unexpected CLR exception thrown.: System.NullReferenceException: Object reference not set to an instance of an object.');
+    end;
+}
+codeunit 50787 "SR Read"
+{
+    trigger OnRun()
+    var
+        Info: ModuleInfo;
+    begin
+        if NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info) then;
+        if Info.Name() = '' then;
+    end;
+}
+codeunit 50790 "SR Number Then Error"
+{
+    TableNo = "SR Row";
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+    begin
+        Res.Name := 'number';
+        Res.Insert();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        Error('plain');
+    end;
+}
+codeunit 50791 "SR Number Then Read"
+{
+    TableNo = "SR Row";
+    trigger OnRun()
+    var
+        Res: Record "SR Result";
+        Info: ModuleInfo;
+    begin
+        Res.Name := 'number';
+        Res.Insert();
+        if NumberSequence.Next('SR-NUMBERS') = 0 then;
+        if NavApp.GetModuleInfo('{0D6F1E2A-0000-4000-8000-0000000000AB}', Info) then;
+        if Info.Name() = '' then;
+    end;
+}
 codeunit 50785 "SR Tests"
 {
     Subtype = Test;
@@ -170,6 +215,46 @@ codeunit 50785 "SR Tests"
         Row.Get(10);
         StartSession(Sid, Codeunit::"SR Sleeper", CompanyName(), Row);
     end;
+    local procedure Sequence()
+    begin
+        Seed();
+        if NumberSequence.Exists('SR-NUMBERS') then
+            NumberSequence.Delete('SR-NUMBERS');
+        NumberSequence.Insert('SR-NUMBERS', 1, 1);
+        Commit();
+    end;
+    [Test] procedure NumberThenError()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Sequence();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Number Then Error", CompanyName(), Row) then Error('not started');
+    end;
+    [Test] procedure NumberThenRead()
+    var
+        Row: Record "SR Row";
+        Sid: Integer;
+    begin
+        Sequence();
+        Row.Get(10);
+        if not StartSession(Sid, Codeunit::"SR Number Then Read", CompanyName(), Row) then Error('not started');
+    end;
+    [Test] procedure ReadAfterFailedLookup()
+    var
+        Sid: Integer;
+    begin
+        Seed();
+        if not StartSession(Sid, Codeunit::"SR Read") then Error('not started');
+    end;
+    [Test] procedure ErrorWithTheReadsText()
+    var
+        Sid: Integer;
+    begin
+        Seed();
+        StartSession(Sid, Codeunit::"SR Same Text");
+    end;
     [Test] procedure TimeoutPassed()
     var
         Row: Record "SR Row";
@@ -187,6 +272,8 @@ fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
         isolation: Some(TestIsolation::Disabled),
         ..Default::default()
     };
+    // A target of the 28 series, where a failed session's rollback is measured (assumption `failed-session-rolls-back`).
+    let target = al_version::Target::for_bc(al_version::BcVersion::new(28, 5));
     let rt = CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "a".into(),
@@ -197,7 +284,7 @@ fn results() -> Vec<(String, Outcome, Vec<&'static str>)> {
         vec![al_sema::AppKind::Workspace],
         &[],
         &Default::default(),
-        None,
+        Some(&target),
         Default::default(),
         &[SuiteRun::everything()],
         &opts,
@@ -253,4 +340,30 @@ fn a_session_that_sleeps_is_refused() {
         matches!(&of(&r, "SleepsWithoutTimeout").1, Outcome::NotRun(m) if m.contains("Sleep")),
         "{r:?}"
     );
+}
+
+/// An `Error` of AL code with the text of the `ModuleInfo` read's exception is not that exception: with no Record handed over
+/// only the read's error is measured, and the text never decides (assumption `failed-session-rolls-back`).
+#[test]
+fn an_al_error_with_the_text_of_the_module_info_read_is_not_that_error() {
+    let r = results();
+    let read = of(&r, "ReadAfterFailedLookup");
+    assert_eq!(read.1, Outcome::Pass, "{r:?}");
+    assert!(read.2.contains(&"failed-session-rolls-back"), "{read:?}");
+    assert!(
+        matches!(&of(&r, "ErrorWithTheReadsText").1, Outcome::NotRun(m) if m.contains("an error in the new session")),
+        "{r:?}"
+    );
+}
+
+/// A number taken in a session stays taken whether the session ends with `Error` or with the `ModuleInfo` read's error
+/// (assumption `failed-session-number-stays`).
+#[test]
+fn a_number_taken_in_a_session_stays_taken_for_both_endings() {
+    let r = results();
+    for test in ["NumberThenError", "NumberThenRead"] {
+        let run = of(&r, test);
+        assert_eq!(run.1, Outcome::Pass, "{r:?}");
+        assert!(run.2.contains(&"failed-session-number-stays"), "{run:?}");
+    }
 }

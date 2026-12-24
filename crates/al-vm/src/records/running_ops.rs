@@ -216,7 +216,7 @@ impl Session {
         };
         let miss = |touched_ok| {
             self.test_method_below(depth)
-                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok))
+                .and_then(|test| self.nested_statement_miss(test, table as usize, rec, touched_ok, false))
                 .is_ok()
         };
         let ext_host = self.extended_table_trigger_at(host);

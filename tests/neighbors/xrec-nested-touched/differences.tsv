@@ -1,0 +1,153 @@
+# key	entry
+XNT Tests::Touch_FieldNo_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldName_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldCaption_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_TableCaption_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_TableName_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_IsTemporary_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_RecordId_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_HasFilter_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_GetPosition_ExtOnInsertReadsXRec	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_None_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldNo_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Touch_FieldCaption_ValidateInExtOnInsert	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_DIR_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CU_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_TAB_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_TABREC_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_EXT_StoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+XNT Tests::Nest_SUB_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CHAIN_StoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+XNT Tests::Nest_XBV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_XAV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_XFV_StoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CU_UnstoredOuter	ASSUMED xrec-insert-delete-call corpus PR 2469
+XNT Tests::Nest_CHAIN_UnstoredOuter	ASSUMED xrec-insert-delete-call,xrec-sites-composed corpus PR 2469
+LT XNM Tests::InsertTrue_BeforeSub_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_LaterTriggersReadCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_TableProcReadsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ValidateXRecIsCallBuffer	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_TableProcReadsCallBuffer	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ValidateXRecIsRec	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyTrueAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_AfterSub_ModifyTrueAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertFalse_BeforeSub_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyTrueAfterGetSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_AfterSub_ModifyTrueAfterOwnInsertSucceeds	ASSUMED xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_BeforeSub_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtBefore_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_ExtTrg_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_IntegrSub_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyTrueAfterGetRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+LT XNM Tests::InsertTrue_TableTrg_ModifyTrueAfterOwnInsertRaisesSystemId	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteFalse_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualIntegration_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::DeleteTrue_ManualIntegration_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertFalse_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualAfter_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualAfter_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualBefore_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualBefore_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualIntegration_Unwritten	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMR Tests::InsertTrue_ManualIntegration_Written	ASSUMED xrec-insert-delete-call corpus PR 2483
+XNK Tests::IntegrSub_Delete_Proc	ASSUMED xrec-insert-delete-call corpus PR 2483
+XNK Tests::IntegrSub_ManualBinding_Proc	ASSUMED xrec-insert-delete-call,ran-after-refused-step corpus PR 2483
+XMA Tests::GetMissing_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
+XMA Tests::ManualBeforeSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
+XMA Tests::ManualIntegrationSubscriber_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
+XMA Tests::DeleteMovedKeyAfterInsert	ASSUMED xrec-insert-delete-call corpus PR 2483
+XMA Tests::KeyOnly_SystemId	ASSUMED xrec-copy-at-call corpus PR 2483
+XMA Tests::GetExSidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::InitSidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::IntegrationSidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::PresetFreeId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::PresetTakenId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SidNew_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SidClearOwnInsert_DoesNotExist	PINNED corpus:"LT XSM Tests"/Own_Modify_Insert the Modify takes the normal write path; corpus PR 2555 measures Clear(SystemId)
+XMA Tests::SourceAssignReplacedId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceFindNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceOwnModifyNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceOwnRenameReplacedId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceOwnInsertKeptId_DoesNotExist	PINNED corpus:"LT XSM Tests"/Own_Modify_Insert the Modify takes the normal write path; corpus PR 2555 measures the kept id of an own Insert
+XMA Tests::SourceByValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceSubscriberValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceInterfaceValueNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceSetTableNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceGetBySystemIdNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XMA Tests::SourceRecordRefReadNewId_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555
+XWP Tests::OuterRecordRefInsert_ModifyTrue_SystemId	ASSUMED xrec-copy-at-call corpus PR 2555 SidHeld_RefTab
+LT XN7T Tests::SidTriggerActs_Fresh_AsgSrcSid	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Fresh_GetNewSid	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_AsgSrcSid	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_DeleteIf	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_DeleteTrueIf	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_FindNone	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_GetNewSid	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_None	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_RenameExisting	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_RenameExistingIf	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_RenameIf	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_RenameSameKey	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_Reset	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_SetCurrentKey	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_SetRange	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_SetRecFilter	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_TfSrc	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Get_TfSrcNoKey	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Subscriber_RenameIf	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_Subscriber_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555
+LT XN7T Tests::SidTriggerActs_CalledFresh_GetNewSid	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+LT XN7T Tests::SidTriggerActs_CalledGet_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+LT XN7T Tests::SidTriggerActs_SubscriberCalledGet_RenameRaw	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: where the statement stands is no fact
+XNK Tests::Keep_TableProc_Modify	ASSUMED xrec-copy-at-call corpus PR 2555 SidMatrix_*: a table procedure is a place like any other
+XWP Tests::Keep_RecordRef_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_RefPlain, SidMatrix_*: GetTable keeps the held row, the place is no fact
+XWP Tests::Keep_VariantCopy_ModifyTrue	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_Variant, SidMatrix_*: a Variant copy keeps the held row, the place is no fact
+XSP Tests::RecordRefModify_RaisesSystemId	ASSUMED xrec-copy-at-call corpus PR 2555 SidBuffer_RefPlain: a Modify statement on a RecordRef raises it too
+R13 Tests::Modify_Cur_Trigger_assign	ASSUMED xrec-copy-at-call corpus PR 2555 SidRestored_*: a Modify() runs no OnModify, so nothing puts the id back and the SystemId error comes

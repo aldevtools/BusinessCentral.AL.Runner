@@ -1172,39 +1172,98 @@ fn set_cookie_max_age_past_the_integer_range_is_refused() {
     }
 }
 
-// A handler-filled response content is not a state corpus PR 1424 measured for a stream write
-// (tests/al-language/http/content/HttpContent.al:717-793 measures only contents the test made): the write refuses.
+// The content of a response a handler filled takes a stream like one the test made: its Content-Type stays what the handler
+// left (corpus:"LT HtT Handler Response Shapes"/CellD_HandlerSetNothing, corpus:"LT HtT Handler Response Shapes"/Cell9_HandlerWrote_Content),
+// and after a Clear it is the default (corpus:"LT P87 Content Headers"/ClearAfterAdd).
+// BC 27 and 28 do not assert what a handler leaves: there an untouched content keeps the default type and the write refuses.
 #[test]
-fn a_stream_write_on_a_handler_filled_response_content_is_refused() {
+fn a_stream_write_on_a_handler_filled_response_content_leaves_its_content_type() {
     let tests = r#"
+        var
+            Body: Text;
+
         [HttpClientHandler]
         procedure Plain(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
         begin
-            Response.HttpStatusCode := 200;
+            if Body <> '' then
+                Response.Content.WriteFrom(Body);
             exit(false);
         end;
-        [Test]
-        [HandlerFunctions('Plain')]
-        procedure StreamWrite()
-        var Client: HttpClient; Resp: HttpResponseMessage; Data: Record B temporary; OutS: OutStream; InS: InStream;
+
+        local procedure Check(HandlerBody: Text; ClearFirst: Boolean; Expected: Text)
+        var
+            Client: HttpClient;
+            Resp: HttpResponseMessage;
+            H: HttpHeaders;
+            Data: Record B temporary;
+            Values: List of [Text];
+            OutS: OutStream;
+            InS: InStream;
+            T: Text;
         begin
+            Body := HandlerBody;
             Client.Get('http://localhost/a', Resp);
+            if ClearFirst then
+                Resp.Content.Clear();
             Data.Data.CreateOutStream(OutS);
-            OutS.WriteText('body');
+            OutS.WriteText('stream');
             Data.Data.CreateInStream(InS);
             Resp.Content.WriteFrom(InS);
+            Resp.Content.GetHeaders(H);
+            if H.GetValues('Content-Type', Values) then
+                T := Values.Get(1);
+            if T <> Expected then
+                Error('type <%1>', T);
+            Resp.Content.ReadAs(T);
+            if T <> 'stream' then
+                Error('body <%1>', T);
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure Untouched()
+        begin
+            Check('', false, '');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure TypeOfAnUntouchedContent()
+        var
+            Client: HttpClient;
+            Resp: HttpResponseMessage;
+            H: HttpHeaders;
+        begin
+            Client.Get('http://localhost/a', Resp);
+            Resp.Content.GetHeaders(H);
+            if H.Contains('Content-Type') then
+                Error('a type');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure WrittenByTheHandler()
+        begin
+            Check('body', false, 'text/plain; charset=utf-8');
+        end;
+
+        [Test]
+        [HandlerFunctions('Plain')]
+        procedure Cleared()
+        begin
+            Check('body', true, 'text/plain; charset=utf-8');
         end;
     "#;
     let table = "table 69401 B { fields { field(1; Id; Integer) { } field(2; Data; Blob) { } } }";
-    for bc in ["27.5", "28.5", "29.1"] {
-        let outcome = run_on_with(bc, "TestHttpRequestPolicy = AllowOutboundFromHandler;", tests, table)
-            .into_iter()
-            .find(|(name, _)| name == "StreamWrite")
-            .unwrap()
-            .1;
-        assert!(
-            matches!(&outcome, Outcome::NotRun(why) if why.contains("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
-            "{bc}: {outcome:?}"
-        );
+    for bc in ["27.5", "28.5", "29.0"] {
+        for (name, outcome) in run_on_with(bc, "TestHttpRequestPolicy = AllowOutboundFromHandler;", tests, table) {
+            let expected = match (bc, name.as_str()) {
+                ("29.0", _) => matches!(outcome, Outcome::Pass),
+                (_, "TypeOfAnUntouchedContent") => !matches!(outcome, Outcome::Pass | Outcome::NotRun(_)),
+                _ => matches!(&outcome, Outcome::NotRun(why)
+                    if why.contains("HttpContent.WriteFrom(InStream) with a changed Content-Type")),
+            };
+            assert!(expected, "{bc} {name}: {outcome:?}");
+        }
     }
 }
