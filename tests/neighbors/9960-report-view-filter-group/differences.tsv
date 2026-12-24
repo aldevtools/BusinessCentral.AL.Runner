@@ -19,16 +19,16 @@ NFG Tests::SetTableViewGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Pl
 NFG Tests::RunTwicePlain	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
 NFG Tests::RunTwiceOther	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the second run starts without the filter code set, as on main
 NFG Tests::LinkedChildAndFlowFilter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the link stays in group 4
-NFG Tests::TemporaryItem	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view of a temporary data item
+NFG Tests::TemporaryItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_TemporaryItem_IsInFilterGroup2)
 NFG Tests::RequestRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
 NFG Tests::RequestParametersThenRun	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view is in force once; main holds it twice
-NFG Tests::AddedItem	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain a data item of a report extension
+NFG Tests::AddedItem	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ItemOfReportExtension_IsInFilterGroup2)
 NFG Tests::Page	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
 NFG Tests::Pagevar	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain page without a view of its own
-NFG Tests::Second	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the first report; in the second the filter it hands over and the view on the same field both count, as on main
+NFG Tests::Second	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ViewHandedFromAnotherReport_IsReplacedOnTheSameField)
 NFG Tests::Narrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain and corpus:"LT RcA FilterInfo"/FilterGroup_Values_And_Isolation: SetRange in the group replaces its filter on the field
 NFG Tests::Clear	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange without a value clears the filter of the current group
-NFG Tests::RunTwiceNarrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange in the group replaces its filter on the field
+NFG Tests::RunTwiceNarrow	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRange in the group replaces its filter on the field; the second run starts without it, as on main
 NFG Tests::Reset	PINNED corpus:"LT RcA FilterInfo"/FilterGroup_Reset_Clears_All_Groups the view is in group 2 before the Reset
 NFG Tests::Copy	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups Copy hands all groups, as CopyFilters
 NFG Tests::Copyfilters	PINNED corpus:"Test Filter Contracts"/CopyFilters_TransfersAllFilterGroups
@@ -36,7 +36,7 @@ NFG Tests::Ref	PINNED corpus:"LT PnE Record Misc"/RecordRef_FilterGroup_ThroughG
 NFG Tests::Viewpage	PINNED corpus:"LT PRG2 Page Run Filters"/P197_RunGrpView_Group2SameField_Overlapping the page's view on the same field replaces the group 2 filter of the record
 NFG Tests::Other	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey two filters in group 2 on different fields
 NFG Tests::SetTableViewGroup2OtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
-NFG Tests::ProcedureGroup2OtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
+NFG Tests::ProcedureGroup2OtherField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
 NFG By Value Tests::Value	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
 NFG By Value Tests::OtherValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
 NFG By Value Tests::SetTableViewGroup2OtherFieldByValue	ASSUMED by-value-report-procedure (corpus PR 1450: ByValue_ReportProcedure_DataItemViewToCodeunit)
@@ -44,3 +44,47 @@ NFG By Value Tests::NarrowValue	PINNED corpus:"BVV By Value View Tests"/ByValue_
 NFG By Value Tests::ClearValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the view is gone: the record holds no filter
 NFG Gate Tests::ModifyUnderGroup0AndView	ASSUMED xrec-rec-one-view (corpus PR 1938) group 2 holds the view; the fields of xRec are main's
 NFG Gate Tests::CopyFilterByValue	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain CopyFilter in group 2 finds the filter of the view; what the callee gets is main's
+NFG Tests::ProcedureGroup2SameField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Tests::SetTableViewGroup2SameField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Tests::SetTableViewGroup2SameFieldSameValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG By Value Tests::SetTableViewGroup2SameFieldByValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG By Value Tests::SetTableViewGroup2SameFieldSameValueByValue	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Gate Tests::RequestParametersOfHandedView	ASSUMED report-item-view-filters (corpus PR 2708: Report_RunRequestPage_ItemView_PageAndParametersLeaveOutGroup2)
+NFG Matrix Tests::SetTableViewNoOverlap	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView
+NFG Matrix Tests::SetTableViewNoOverlapThenWrite	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView
+NFG Matrix Tests::SetTableViewOtherField	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
+NFG Matrix Tests::SetTableViewOtherFieldThenWrite	PINNED corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey
+NFG Matrix Tests::SetTableViewSameFieldGroup0	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
+NFG Matrix Tests::SetTableViewSameFieldGroup5	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the filter of group 5 stays beside it
+NFG Matrix Tests::SetTableViewIdenticalFilter	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Matrix Tests::SetTableViewDifferentFilter	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Matrix Tests::SetTableViewNarrowerFilterThenWrite	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Matrix Tests::SetTableViewTwoOverlapsAndOtherField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameAndOtherField_OtherStays)
+NFG Matrix Tests::SetTableViewEveryFieldOverlaps	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter)
+NFG Matrix Tests::ReportProcedureOtherField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureOtherFieldThenWrite	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureIdenticalFilter	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureDifferentFilter	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureNarrowerFilterThenWrite	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureTwoOverlapsAndOtherField	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureEveryFieldOverlaps	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteBeforeRun_IsGone)
+NFG Matrix Tests::ReportProcedureSameFieldGroup0	PINNED corpus:"BTB Report Event Tests"/Sender_NoTableViewFilter_SetRecFilterSetTableView main drops a filter of a procedure in group 0
+NFG Matrix Tests::ViewHandedFromAnotherReport	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ViewHandedFromAnotherReport_IsReplacedOnTheSameField)
+NFG Matrix Tests::SetTableViewThenReportProcedure	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ProcedureWriteAfterSetTableView_TheCallersFilterCounts)
+NFG Matrix Tests::RunTwiceIdenticalSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_Run_Twice_ItemViewIsSetAgain)
+NFG Matrix Tests::RunTwiceDifferentSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_Run_Twice_ItemViewIsSetAgain)
+NFG Matrix Tests::RunTwiceReportProcedure	ASSUMED report-item-view-filters (corpus PR 2708: Report_Run_Twice_ItemViewIsSetAgain)
+NFG Matrix Tests::TemporaryItemSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_TemporaryItem_IsInFilterGroup2)
+NFG Matrix Tests::TemporaryItemReportProcedure	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_TemporaryItem_IsInFilterGroup2)
+NFG Matrix Tests::AddedItemSetTableView	ASSUMED report-item-view-filters (corpus PR 2708: Report_ItemView_ItemOfReportExtension_IsInFilterGroup2)
+NFG Origin Tests::SetViewSameByValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter SetView put a filter of code in the place of the view's
+NFG Origin Tests::SetViewOtherByValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter SetView put a filter of code in the place of the view's
+NFG Origin Tests::SetRecFilterSameByValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter SetRecFilter put a filter of code in the place of the view's
+NFG Origin Tests::SetRecFilterOtherByValue	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter SetRecFilter put a filter of code in the place of the view's
+NFG Origin Tests::PageSourceTableViewSame	PINNED corpus:"BVV By Value View Tests"/ByValue_Group2Filter the filter of the page's own view took the place of the handed one
+NFG Origin Tests::SetViewOtherXmlPort	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetView in group 2 replaces the view there; the XmlPort reads the rows of the one filter left
+NFG Origin Tests::SetRecFilterOtherXmlPort	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain SetRecFilter in group 2 replaces the view there; the XmlPort reads the rows of the one filter left
+NFG Origin Request Tests::RequestPageTwiceIdenticalSetTableView	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::RequestPageTwiceDifferentSetTableView	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::RequestPageTwiceReportProcedure	REFUSED a data item filter in a filter group other than 0 in the request page parameters
+NFG Origin Request Tests::RequestPageTwiceReportProcedureIdentical	REFUSED a data item filter in a filter group other than 0 in the request page parameters

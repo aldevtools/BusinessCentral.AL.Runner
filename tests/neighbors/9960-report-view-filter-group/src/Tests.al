@@ -249,9 +249,9 @@ codeunit 70976 "NFG Tests"
         Seed();
         Rep.SetMode('second');
         Rep.Run();
-        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; ' +
-            'second 2={Status: Released} 5={Status: Open|Released, Amt: <40} n=2 key=Id; second row 1; second row 3; ' +
-            'row 3; row 1; post 2={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; second 2={Status: Open|Released, Amt: <40} n=' +
+            '3 key=Id; second row 1; second row 2; second row 3; row 3; row 1; post 2={Status: Released} n=3 key=' +
+            'Kind,Id; ');
     end;
 
     [Test]
@@ -410,8 +410,8 @@ codeunit 70976 "NFG Tests"
         Rep.SetTableView(Row);
         Rep.SetMode('');
         Rep.Run();
-        Verify('prereport 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; ' +
-            'post 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; post 2={Status: Released} n=3 k' +
+            'ey=Kind,Id; ');
     end;
 
     [Test]
@@ -427,8 +427,8 @@ codeunit 70976 "NFG Tests"
         Rep.SetTableView(Row);
         Rep.SetMode('');
         Rep.Run();
-        Verify('prereport 2={Status: Released} 5={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; ' +
-            'post 2={Status: Released} 5={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; post 2={Status: Released} n=3 k' +
+            'ey=Kind,Id; ');
     end;
 
     [Test]
@@ -538,8 +538,8 @@ codeunit 70976 "NFG Tests"
         Seed();
         Rep.FilterItem(4, '>20');
         Rep.Run();
-        Verify('prereport 2={Status: Released, Amt: >20} n=2 key=Kind,Id; row 5; row 3; ' +
-            'post 2={Status: Released, Amt: >20} n=2 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; post 2={Status: Released} n=3 k' +
+            'ey=Kind,Id; ');
     end;
 
     [Test]
@@ -550,8 +550,8 @@ codeunit 70976 "NFG Tests"
         Seed();
         Rep.FilterItem(3, '0|1');
         Rep.Run();
-        Verify('prereport 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; ' +
-            'post 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; row 3; row 1; post 2={Status: Released} n=3 k' +
+            'ey=Kind,Id; ');
     end;
 
     [Test]
@@ -722,8 +722,8 @@ codeunit 70980 "NFG By Value Tests"
         Rep.SetTableView(Row);
         Rep.SetMode('value');
         Rep.Run();
-        Verify('prereport 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; row 5; callee n=5 key=Id; row 3; ' +
-            'row 1; post 2={Status: Open|Released} 5={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; callee n=5 key=Id; row 3; row 1; post 2={Stat' +
+            'us: Released} n=3 key=Kind,Id; ');
     end;
 
     [Test]
@@ -739,8 +739,8 @@ codeunit 70980 "NFG By Value Tests"
         Rep.SetTableView(Row);
         Rep.SetMode('value');
         Rep.Run();
-        Verify('prereport 2={Status: Released} 5={Status: Released} n=3 key=Kind,Id; row 5; callee n=5 key=Id; row 3; row 1; ' +
-            'post 2={Status: Released} 5={Status: Released} n=3 key=Kind,Id; ');
+        Verify('prereport 2={Status: Released} n=3 key=Kind,Id; row 5; callee n=5 key=Id; row 3; row 1; post 2={Stat' +
+            'us: Released} n=3 key=Kind,Id; ');
     end;
 
     [Test]

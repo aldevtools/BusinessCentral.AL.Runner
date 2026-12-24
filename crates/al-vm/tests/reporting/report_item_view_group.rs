@@ -1,7 +1,7 @@
-//! What no corpus test measures of a `DataItemTableView` filter in filter group 2 (al-runner issue 9960) and keeps its earlier
-//! result: the view filters a field on which the item already holds a filter in group 2. Both filters count, and group 2 shows
-//! the item's own. The measured facts are corpus
-//! cells: corpus:"BTS Scope Page Tests"/Report_Run_Plain, corpus:"BVH Hand On Tests"/B_ReportSender_HandOn_Group2AndKey.
+//! A `DataItemTableView` filter in filter group 2 on a field on which a SetTableView filters in group 2 too (al-runner issue
+//! 9960): the item starts with the view's filter alone (corpus PR 2708,
+//! Report_ItemView_SetTableViewGroup2SameField_ViewReplacesFilter, assumption `report-item-view-filters`). A Rust test until
+//! that corpus test is pinned.
 
 use al_testkit::text;
 
@@ -46,8 +46,8 @@ codeunit 69983 C
 "#;
 
 #[test]
-fn a_view_on_a_field_the_item_filters_in_group_2_applies_beside_that_filter() {
-    assert_eq!(text(al_testkit::run_in(SRC, "C", "Same")), "G: 2|3;2;");
+fn a_view_on_a_field_the_item_filters_in_group_2_replaces_that_filter() {
+    assert_eq!(text(al_testkit::run_in(SRC, "C", "Same")), "G: 1|2;1;2;");
 }
 
 #[test]
