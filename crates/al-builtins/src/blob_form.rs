@@ -52,6 +52,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         written,
         written_base,
         render_pending,
+        saved_output: _,
         inserted,
         temp_inserted,
         db_row,
@@ -113,6 +114,7 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
             put_str(out, mark);
         }
     }
+    put_u8(out, u8::from(b.saved_mark().is_some()));
     put_u32(out, *dotnet_view);
     put_u8(out, assigned_write_byte(*assigned_write));
     put_u8(out, unicode_read.map_or(0, |e| 1 + encoding_byte(e)));
@@ -146,6 +148,12 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         1 => Some(r.str()?.into()),
         _ => return None,
     };
+    // Whether the content is what the save that left the mark wrote (`BlobBuf::saved_mark`).
+    let saved_output = match r.u8()? {
+        0 => None,
+        1 => render_pending.clone(),
+        _ => return None,
+    };
     let dotnet_view = r.u32()?;
     let assigned_write = assigned_write_of(r.u8()?)?;
     let unicode_read = match r.u8()? {
@@ -164,6 +172,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         written: on(WRITTEN),
         written_base,
         render_pending,
+        saved_output,
         inserted: on(INSERTED),
         temp_inserted: on(TEMP_INSERTED),
         db_row: on(DB_ROW),
@@ -247,6 +256,7 @@ impl BlobBuf {
             written,
             written_base,
             render_pending,
+            saved_output: _,
             inserted,
             temp_inserted,
             db_row,
@@ -281,6 +291,7 @@ impl BlobBuf {
             ("written", *written == other.written),
             ("written_base", *written_base == other.written_base),
             ("render_pending", *render_pending == other.render_pending),
+            ("saved_output", self.saved_mark() == other.saved_mark()),
             ("inserted", *inserted == other.inserted),
             ("temp_inserted", *temp_inserted == other.temp_inserted),
             ("db_row", *db_row == other.db_row),
@@ -328,6 +339,7 @@ mod tests {
         line_breaks.note_text_write(Encoding::MsDos);
         line_breaks.in_creates = 2;
         line_breaks.in_uses = 4;
+        let mark: std::sync::Arc<str> = "a report".into();
         BlobBuf {
             bytes: vec![1, 2, 3],
             write_pos: 2,
@@ -339,7 +351,8 @@ mod tests {
             uncompressed: true,
             written: true,
             written_base: Some(Vec::new()),
-            render_pending: Some("a report".into()),
+            render_pending: Some(mark.clone()),
+            saved_output: Some(mark),
             inserted: true,
             temp_inserted: true,
             db_row: true,
@@ -430,7 +443,7 @@ mod tests {
         let all = a.differing_fields(&crate::stream::new_blob().borrow());
         assert_eq!(
             all.len(),
-            29,
+            30,
             "every field of the set buffer but `live_view` and the `File` stream state is apart from a new one's: {all:?}"
         );
     }
