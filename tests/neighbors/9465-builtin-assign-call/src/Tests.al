@@ -1,0 +1,515 @@
+// The shapes next to the assignment forms that corpus:"Probe Property Assign Forms" (AssignCall_*, Y29_*) and
+// corpus:"REC GetFewer Tests"/Get_AssignmentForm_OneValueOfTwo measure.
+codeunit 50110 "NB AC Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        GlobalRow: Record "NB AC Row";
+        Assert: Codeunit "NB AC Assert";
+
+    local procedure Seed()
+    var
+        Row: Record "NB AC Row";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Txt := 'row' + Format(I);
+            Row.Insert();
+        end;
+    end;
+
+    // --- served: the measured form, another way of writing the variable or the value
+
+    [Test]
+    procedure Get_GlobalRecord_FieldValue()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Id := 2;
+        GlobalRow.Get := Row.Id;
+        Assert.Same('row2', GlobalRow.Txt);
+    end;
+
+    [Test]
+    procedure Get_TemporaryRecord()
+    var
+        Temp: Record "NB AC Row" temporary;
+    begin
+        Temp.Id := 5;
+        Temp.Txt := 'temp';
+        Temp.Insert();
+        Clear(Temp);
+        Temp.Get := 5;
+        Assert.Same('temp', Temp.Txt);
+    end;
+
+    [Test]
+    procedure FindSet_BooleanExpression()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.SetFilter(Id, '>1');
+        Row.FindSet := 1 = 2;
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure Split_TextVariable()
+    var
+        Txt: Text;
+        Separator: Text;
+    begin
+        Txt := 'a,b';
+        Separator := ',';
+        Txt.Split := Separator;
+        Assert.Same('a,b', Txt);
+    end;
+
+    [Test]
+    procedure FieldError_TextVariable()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Why: Text;
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        Why := 'is wrong';
+        asserterror FR.FieldError := Why;
+        Assert.Same('Txt is wrong in NB AC Row Id=''0''.', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Bind_Twice_Raises()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        BindSubscription(Sub);
+        asserterror BindSubscription := Sub;
+        Assert.Same('raised', Raised());
+    end;
+
+    [Test]
+    procedure Bind_Twice_Raises_CallForm()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        BindSubscription(Sub);
+        asserterror BindSubscription(Sub);
+        Assert.Same('raised', Raised());
+    end;
+
+    [Test]
+    procedure Update_InControlTrigger()
+    var
+        Card: TestPage "NB AC Card";
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(1);
+        Card.Txt.SetValue('typed');
+        Row.Get(1);
+        Assert.Same('typed', Row.Txt);
+    end;
+
+    [Test]
+    procedure Update_CurrPageInPageExtension()
+    var
+        Card: TestPage "NB AC Card";
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(1);
+        Card.ExtCurrPageUpdate.Invoke();
+        Row.Get(1);
+        Assert.Same('ext', Row.Txt);
+    end;
+
+    [Test]
+    procedure Get_MissingRow_AssertError()
+    var
+        Row: Record "NB AC Row";
+        Assigned: Text;
+    begin
+        Seed();
+        asserterror Row.Get := 9;
+        Assigned := GetLastErrorText();
+        ClearLastError();
+        asserterror Row.Get(9);
+        Assert.Same(GetLastErrorText(), Assigned);
+    end;
+
+    [Test]
+    procedure Get_InBranchesAndLoop()
+    var
+        Row: Record "NB AC Row";
+        I: Integer;
+        Seen: Text;
+    begin
+        Seed();
+        if Seen = '' then
+            Row.Get := 1
+        else
+            Row.Get := 2;
+        Seen += Row.Txt;
+        case Row.Id of
+            1:
+                Row.Get := 3;
+        end;
+        Seen += Row.Txt;
+        for I := 1 to 2 do begin
+            Row.Get := I;
+            Seen += Row.Txt;
+        end;
+        Assert.Same('row1row3row1row2', Seen);
+    end;
+
+    [Test]
+    procedure Get_TextOnIntegerKey()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get := '2';
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure Get_TextOnIntegerKey_CallForm()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get('2');
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure FieldError_Literal_ExcludeCustomerContent()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Assigned: Text;
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        asserterror FR.FieldError := 'is wrong';
+        Assigned := GetLastErrorText(true);
+        ClearLastError();
+        asserterror FR.FieldError('is wrong');
+        Assert.Same(GetLastErrorText(true), Assigned);
+    end;
+
+    [Test]
+    procedure FieldError_Variable_ExcludeCustomerContent()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Why: Text;
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        Why := 'is wrong';
+        asserterror FR.FieldError := Why;
+        Assert.Same('x', GetLastErrorText(true));
+    end;
+
+    [Test]
+    procedure FieldError_Variable_ExcludeCustomerContent_CallForm()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Why: Text;
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        Why := 'is wrong';
+        asserterror FR.FieldError(Why);
+        Assert.Same('x', GetLastErrorText(true));
+    end;
+
+    [Test]
+    procedure GetRoot_EmptyDocument_CallForm()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        asserterror Doc.GetRoot(Root);
+        Assert.Same('The XML node is not set.', GetLastErrorText());
+    end;
+
+    // --- main's result stays
+
+    [Test]
+    procedure GetRoot_DocumentWithOnlyAComment()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.Add(XmlComment.Create('c'));
+        asserterror Doc.GetRoot := Root;
+    end;
+
+    [Test]
+    procedure GetRoot_DocumentWithOnlyADeclaration()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        Doc.SetDeclaration(XmlDeclaration.Create('1.0', 'utf-8', 'yes'));
+        asserterror Doc.GetRoot(Root);
+    end;
+
+    [Test]
+    procedure Run_RecordOfAnotherTable()
+    var
+        Row: Record "NB AC Own Get Row";
+        Runner: Codeunit "NB AC Runner";
+    begin
+        Runner.Run := Row;
+    end;
+
+    [Test]
+    procedure Get_RecordId()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get(2);
+        GlobalRow.Get := Row.RecordId();
+    end;
+
+    [Test]
+    procedure Get_Guid()
+    var
+        Row: Record "NB AC Guid Row";
+        G: Guid;
+    begin
+        G := CreateGuid();
+        Row.Id := G;
+        Row.Insert();
+        Row.Get := G;
+    end;
+
+    [Test]
+    procedure Get_Variant()
+    var
+        Row: Record "NB AC Row";
+        V: Variant;
+    begin
+        Seed();
+        V := 2;
+        Row.Get := V;
+    end;
+
+    [Test]
+    procedure Get_ArrayElement()
+    var
+        Rows: array[2] of Record "NB AC Row";
+    begin
+        Seed();
+        Rows[1].Get := 2;
+    end;
+
+    [Test]
+    procedure FindSet_BareInTable()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.BareFindSet();
+    end;
+
+    [Test]
+    procedure FindSet_Variant()
+    var
+        Row: Record "NB AC Row";
+        V: Variant;
+    begin
+        Seed();
+        V := true;
+        Row.FindSet := V;
+    end;
+
+    [Test]
+    procedure FindSet_RecordRef()
+    var
+        RR: RecordRef;
+    begin
+        Seed();
+        RR.Open(Database::"NB AC Row");
+        RR.FindSet := true;
+    end;
+
+    [Test]
+    procedure FindSet_OwnProcedureOfThatName()
+    var
+        Row: Record "NB AC Own Get Row";
+    begin
+        Row.FindSet := true;
+    end;
+
+    [Test]
+    procedure Insert_Boolean()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Id := 9;
+        Row.Insert := true;
+    end;
+
+    [Test]
+    procedure FieldError_Label()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Why: Label 'is wrong';
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        asserterror FR.FieldError := Why;
+    end;
+
+    [Test]
+    procedure Split_ListOfChar()
+    var
+        Txt: Text;
+        Separators: List of [Char];
+    begin
+        Txt := 'a,b';
+        Separators.Add(',');
+        Txt.Split := Separators;
+    end;
+
+    [Test]
+    procedure Run_This()
+    var
+        Row: Record "NB AC Row";
+        Runner: Codeunit "NB AC Bare Runner";
+    begin
+        Runner.RunThis(Row);
+    end;
+
+    [Test]
+    procedure Run_Bare()
+    var
+        Row: Record "NB AC Row";
+        Runner: Codeunit "NB AC Bare Runner";
+    begin
+        Runner.RunBare(Row);
+    end;
+
+    [Test]
+    procedure Run_ArrayElement()
+    var
+        Rows: array[2] of Record "NB AC Row";
+        Runner: Codeunit "NB AC Runner";
+    begin
+        Runner.Run := Rows[1];
+    end;
+
+    [Test]
+    procedure Bind_This()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        Sub.BindThis();
+    end;
+
+    [Test]
+    procedure Update_PartPage()
+    var
+        Card: TestPage "NB AC Part Host";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.UpdatePart.Invoke();
+    end;
+
+    [Test]
+    procedure Update_Variant()
+    var
+        Card: TestPage "NB AC Variant Card";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.UpdateVariant.Invoke();
+    end;
+
+    [Test]
+    procedure Update_BareInPageExtension()
+    var
+        Card: TestPage "NB AC Bare Ext Base";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.ExtBareUpdate.Invoke();
+    end;
+
+    [Test]
+    procedure Get_ParenthesizedValue()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get := (2);
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure Run_ParenthesizedRecord()
+    var
+        Row: Record "NB AC Row";
+        Runner: Codeunit "NB AC Runner";
+    begin
+        Runner.Run := (Row);
+    end;
+
+    [Test]
+    procedure Update_OwnProcedureOfThatName()
+    var
+        Card: TestPage "NB AC Own Update";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.OwnUpdate.Invoke();
+        Assert.Same('own update', Card.Txt.Value());
+    end;
+
+    [Test]
+    procedure Unbind_NotBound_IsNoError()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        Session.UnbindSubscription := Sub;
+        UnbindSubscription := Sub;
+    end;
+
+    local procedure Raised(): Text
+    begin
+        if GetLastErrorText() = '' then
+            exit('nothing');
+        exit('raised');
+    end;
+}
+
+codeunit 50111 "NB AC Assert"
+{
+    procedure Same(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected <%1>, got <%2>', Expected, Actual);
+    end;
+}

@@ -254,13 +254,16 @@ pub enum Res {
         assumption: al_builtins::assumptions::Assumption,
         inner: Box<Res>,
     },
+    /// The target of `X.M := v` that is the call `X.M(v)` of the method inside (`check/assign_call.rs`).
+    AssignCall(Box<Res>),
 }
 
 impl Res {
-    /// What the name resolved to, without the `with` statement that supplied it and the assumption it rests on.
+    /// What the name resolved to, without the `with` statement that supplied it, the assumption it rests on and the mark of
+    /// an assignment that is a call.
     pub fn inner(&self) -> &Res {
         match self {
-            Res::With { inner, .. } | Res::Assumed { inner, .. } => inner.inner(),
+            Res::With { inner, .. } | Res::Assumed { inner, .. } | Res::AssignCall(inner) => inner.inner(),
             r => r,
         }
     }
@@ -1614,6 +1617,7 @@ fn system_option_of_property(base: &SyntaxNode, member: &str) -> Option<(&'stati
     Some((enum_name, i))
 }
 
+mod assign_call;
 mod blank_member;
 mod calls;
 pub(crate) use calls::BARE_REPORT_MEMBERS;

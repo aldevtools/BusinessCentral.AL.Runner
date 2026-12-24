@@ -598,7 +598,7 @@ pub(crate) fn is_property_setter(receiver: &str, name: &str) -> bool {
 /// XmlElement.Add, HttpClient.SetBaseAddress, HttpRequestMessage.SetRequestUri, RecordRef.CurrentKeyIndex and
 /// Dialog.HideSubsequentDialogs (tests Y29_TextBuilder_AssignForms, Y29_Collections_Text_Sleep_AssignForms,
 /// Y29_XmlNodes_AssignForms, Y29_HttpClient_AssignForms, Y29_HttpRequestMessage_AssignForms,
-/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members stay refused ("is not assignable").
+/// Y29_RecordRef_FilterPage_Session_AssignForms). Other members are not added here: `check/assign_call.rs` decides them.
 pub(crate) fn is_assign_call(receiver: &str, name: &str) -> bool {
     matches!(
         (receiver, name),
@@ -641,6 +641,7 @@ fn is_compound_assign(n: &SyntaxNode) -> bool {
 }
 
 mod assemble;
+mod assign_call;
 mod bare_control_name;
 mod bare_report_name;
 mod blob_length_sign;
