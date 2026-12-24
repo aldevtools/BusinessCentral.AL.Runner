@@ -728,6 +728,30 @@ impl Session {
         }
     }
 
+    /// `Enabled` of a built-in action the page offers. Pinned: OK and Cancel are enabled in the handler of a modal List,
+    /// Card or Worksheet on a row, run by the static `Page.RunModal` or by a Page variable's `RunModal`, with and without
+    /// lookup mode (corpus:"PGA BA Builtin Action Enabled", pages/run-modal/BuiltinActionEnabled.al:201-367). Yes and No
+    /// are not offered by these pages. Every other shape is refused.
+    pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        let object = st.borrow().object as usize;
+        let engine = self.engine();
+        let page_type = engine.object_facts[object].page_type_lower();
+        let s = st.borrow();
+        let pinned = matches!(which, "OK" | "Cancel")
+            // A page without a PageType is a Card.
+            && matches!(page_type, "list" | "card" | "worksheet" | "")
+            && !self.is_request_page(st)
+            && s.modal
+            && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable)
+            && s.cursor == Cursor::Row;
+        if pinned {
+            return Ok(Value::Boolean(true));
+        }
+        unsupported(format!(
+            "Enabled of the built-in action {which} on this page (pinned for OK and Cancel of a modal List, Card or Worksheet that shows a row)"
+        ))
+    }
+
     /// Whether closing part page `st` runs AL code: its or a page extension's OnQueryClosePage or OnClosePage, or a subscriber
     /// of their events.
     pub(in crate::pages) fn runs_close_code(&self, st: &St) -> bool {

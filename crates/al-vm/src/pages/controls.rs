@@ -1504,6 +1504,7 @@ impl Session {
             }
             // The built-in OK and Cancel are visible (corpus:"PA Report Contracts"/RequestPage_InvokeActionNotFound).
             ControlTarget::BuiltIn(name) if m == PageMethod::Visible => return self.builtin_visible(st, name),
+            ControlTarget::BuiltIn(name) if m == PageMethod::Enabled => return self.builtin_enabled(st, name),
             _ => return unsupported(format!("{method} on a built-in control")),
         };
         // The data items and actions of a report's request page.
