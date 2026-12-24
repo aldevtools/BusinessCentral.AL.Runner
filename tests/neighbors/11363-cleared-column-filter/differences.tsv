@@ -1,11 +1,11 @@
 # key	entry
 # The Kept_ and RefusedGetter_ tests are shapes neither the corpus nor corpus PR 2645 measures: head answers or refuses them as main does.
 NCF Tests::Removed_AfterSetFilter	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
-NCF Tests::Removed_AfterSetRangeValue	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SetRange(col, value) leaves the state SetFilter leaves (ColumnFilterConst_RuntimeFilters)
+NCF Tests::Removed_AfterSetRangeValue	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ThenBlank	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved
 NCF Tests::Removed_AfterReadAndClose	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement the rows are read and the query closed before each removal
 NCF Tests::Removed_WhileOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SetRange while open, then Open reads with the filters set then (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead)
-NCF Tests::Removed_InOnBeforeOpen	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the same calls in OnBeforeOpen apply to this read (corpus:"Probe Query Open Variables")
+NCF Tests::Removed_InOnBeforeOpen	ASSUMED query-column-filter-removal (corpus PR 2645)
 NCF Tests::Removed_ByACalledProcedure	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved the same calls through a var parameter
 NCF Tests::Removed_ReadBySaveAsCsv	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved SaveAsCsv reads the rows with the filters set then
 NCF Tests::Removed_IntegerColumn	PINNED corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement
@@ -50,3 +50,6 @@ NCF Tests::RefusedGetter_JoinColumnBetween	ASSUMED query-column-filter-removal (
 NCF Tests::RefusedGetter_JoinThreeFilters	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::RefusedGetter_OneFieldTwice	ASSUMED query-column-filter-removal (corpus PR 2645) the test is flagged, GetFilters still refuses
 NCF Tests::AssumedGetter_FlowFieldNamedByTheSummedField	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_Holder_1_RemovesAndOpens	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::Assumed_Holder_2_ALaterTestReads	ASSUMED query-column-filter-removal (corpus PR 2645)
+NCF Tests::AssumedGetter_HeldQuery	ASSUMED query-column-filter-removal (corpus PR 2645)

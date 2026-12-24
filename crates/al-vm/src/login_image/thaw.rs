@@ -493,7 +493,8 @@ fn fill(m: &mut Maker<'_>) {
                             expr: expr.clone(),
                             group: 0,
                         };
-                        (*field, al_builtins::value::ColumnFilterState::Set(f.filter().expr))
+                        let by = al_builtins::value::FilterSetter::Unknown;
+                        (*field, al_builtins::value::ColumnFilterState::Set(f.filter().expr, by))
                     })
                     .collect();
                 s.filter_replaced = q.filter_replaced;

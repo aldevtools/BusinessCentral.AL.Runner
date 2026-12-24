@@ -63,7 +63,7 @@ impl Session {
                     Some(stamps) => {
                         t.stamps = stamps;
                         let mut q = qs.borrow_mut();
-                        q.run = Some(QueryRun::opened());
+                        q.run = Some(QueryRun::opened(crate::queries::removal_assumed(&q.filters)));
                         q.reopen = ReopenStep::Reopened(t);
                         return Ok(true);
                     }

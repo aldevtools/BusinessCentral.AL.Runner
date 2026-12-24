@@ -695,6 +695,34 @@ codeunit 50100 "NCF Tests"
     end;
 
     [Test]
+    procedure Assumed_Holder_1_RemovesAndOpens()
+    var
+        Holder: Codeunit "NCF Holder";
+    begin
+        Seed();
+        Same('1 2 3 4 ', Holder.RemoveOpenAndRead());
+    end;
+
+    [Test]
+    procedure Assumed_Holder_2_ALaterTestReads()
+    var
+        Holder: Codeunit "NCF Holder";
+    begin
+        Seed();
+        Same('1 2 3 4 ', Holder.OpenAndRead());
+    end;
+
+    [Test]
+    procedure Kept_Holder_3_ClearedThenRead()
+    var
+        Holder: Codeunit "NCF Holder";
+    begin
+        Seed();
+        Holder.Reset();
+        Same('1 2 ', Holder.OpenAndRead());
+    end;
+
+    [Test]
     procedure Getter_FreshCode()
     var
         Q: Query "NCF Code Const";
@@ -758,6 +786,15 @@ codeunit 50100 "NCF Tests"
         Same('Id: 2, Kind: 4', Q.GetFilters());
         Q.SetRange(IdF, 3);
         Same('Id: 3, Kind: 4', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure AssumedGetter_HeldQuery()
+    var
+        Holder: Codeunit "NCF Holder";
+    begin
+        Holder.Remove();
+        Same('', Holder.Filter());
     end;
 
     [Test]
@@ -967,6 +1004,43 @@ codeunit 50100 "NCF Tests"
     begin
         Q.SetFilter(Contact, 'C3');
         Q.SetRange(Contact);
+    end;
+}
+
+codeunit 50102 "NCF Holder"
+{
+    SingleInstance = true;
+
+    var
+        Q: Query "NCF Code Const";
+
+    procedure Remove()
+    begin
+        Q.SetRange(Contact);
+    end;
+
+    procedure RemoveOpenAndRead(): Text
+    begin
+        Remove();
+        exit(OpenAndRead());
+    end;
+
+    procedure OpenAndRead() Result: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Result += Format(Q.Id) + ' ';
+        Q.Close();
+    end;
+
+    procedure Filter(): Text
+    begin
+        exit(Q.GetFilter(Contact));
+    end;
+
+    procedure Reset()
+    begin
+        Clear(Q);
     end;
 }
 

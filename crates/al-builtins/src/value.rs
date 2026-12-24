@@ -321,11 +321,24 @@ impl std::fmt::Debug for DotNetObject {
 /// ColumnFilter, if any, applies.
 #[derive(Debug, Clone)]
 pub enum ColumnFilterState {
-    /// The run-time filter; it replaces the static ColumnFilter.
-    Set(crate::filter::FilterExpr),
+    /// The run-time filter and the call that set it; it replaces the static ColumnFilter.
+    Set(crate::filter::FilterExpr, FilterSetter),
     /// A call without a filter took the static ColumnFilter away, and a run-time filter with it
-    /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved).
-    Removed,
+    /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved). `assumed`: the removal rests on
+    /// assumption `query-column-filter-removal`, so every reader of the state marks it, in a later test too.
+    Removed { assumed: bool },
+}
+
+/// The call that set a run-time filter on a query column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterSetter {
+    SetFilter,
+    /// `SetRange(Column, Value)`.
+    SetRangeValue,
+    /// `SetRange(Column, From, To)`.
+    SetRangeFromTo,
+    /// Not kept: the state came out of the login image.
+    Unknown,
 }
 
 /// What a query variable carries (corpus query/). The definition is in the IR; the VM
@@ -396,11 +409,13 @@ pub struct QueryRun {
     pub returned: usize,
     /// Version of each table the query reads (table object, stamp) when `rows` were read.
     pub stamps: Vec<(u32, u64)>,
+    /// The filters `Open` found rest on assumption `query-column-filter-removal`: each row and column value read marks it.
+    pub removal_assumed: bool,
 }
 
 impl QueryRun {
     /// What `Open` leaves: opened, not run yet.
-    pub fn opened() -> QueryRun {
+    pub fn opened(removal_assumed: bool) -> QueryRun {
         QueryRun {
             started: false,
             filters_changed: false,
@@ -410,6 +425,7 @@ impl QueryRun {
             last_key: None,
             returned: 0,
             stamps: Vec::new(),
+            removal_assumed,
         }
     }
 }

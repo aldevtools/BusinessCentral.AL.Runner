@@ -17,7 +17,7 @@ use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{ColumnFilterState, QueryRow, QueryRun, QueryState, RtType, Value};
+use al_builtins::value::{ColumnFilterState, FilterSetter, QueryRow, QueryRun, QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
 
@@ -76,6 +76,20 @@ enum ColumnFilterShape {
     Count,
     /// Assumption `query-column-filter-removal`: the queries only corpus PR 2645 measures.
     Assumed,
+}
+
+/// Whether a filter state in `filters` rests on assumption `query-column-filter-removal`.
+pub(crate) fn removal_assumed(filters: &[(usize, ColumnFilterState)]) -> bool {
+    let assumed = |s: &ColumnFilterState| matches!(s, ColumnFilterState::Removed { assumed: true });
+    filters.iter().any(|(_, s)| assumed(s))
+}
+
+/// Marks a read of the rows of `run` when the filters they were read with rest on the assumption. The removal may have run
+/// in an earlier test (a SingleInstance codeunit keeps the query).
+fn mark_removal(run: Option<&QueryRun>) {
+    if run.is_some_and(|r| r.removal_assumed) {
+        assume_column_filter_removal();
+    }
 }
 
 fn assume_column_filter_removal() {
@@ -295,8 +309,9 @@ impl Session {
                     r?;
                 }
                 // Open does not run the query; the first Read does.
-                qs.borrow_mut().closed = false;
-                qs.borrow_mut().run = Some(QueryRun::opened());
+                let mut q = qs.borrow_mut();
+                q.closed = false;
+                q.run = Some(QueryRun::opened(removal_assumed(&q.filters)));
                 Ok(Value::Boolean(true))
             }
             "Read" => self.query_read(def, &qs),
@@ -363,9 +378,16 @@ impl Session {
                 }
                 let before = q.filters.iter().position(|(c, _)| *c == col);
                 let before = before.map(|i| q.filters.remove(i).1);
-                q.filter_replaced |= matches!(before, Some(ColumnFilterState::Set(_)));
+                q.filter_replaced |= before.is_some();
                 let state = match expr {
-                    Some(e) => Some(ColumnFilterState::Set(e)),
+                    Some(e) => Some(ColumnFilterState::Set(
+                        e,
+                        match (method, args.len()) {
+                            ("SetFilter", _) => FilterSetter::SetFilter,
+                            (_, 2) => FilterSetter::SetRangeValue,
+                            _ => FilterSetter::SetRangeFromTo,
+                        },
+                    )),
                     None => self.column_filter_after_removal(def, col, before, method == "SetRange"),
                 };
                 q.filters.extend(state.map(|s| (col, s)));
@@ -747,6 +769,7 @@ impl Session {
             .expect("a query object");
         self.query_reopen_step(def, &qs, ReopenCall::Column(column), global)?;
         let qs = qs.borrow();
+        mark_removal(qs.run.as_ref());
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a
             // row does (corpus branch al-runtime-rs-staging-uh ab6c6eb2, PR 799: errors/lt-ms-refusals-131/
@@ -966,6 +989,7 @@ impl Session {
                 ..Default::default()
             })));
         }
+        mark_removal(qs.borrow().run.as_ref());
         if !qs.borrow().run.as_ref().expect("open").started {
             let filters = qs.borrow().filters.clone();
             let (rows, stamps) = self.query_rows(QueryReader::instance(qs.borrow().object as usize), def, &filters)?;
@@ -1339,8 +1363,13 @@ impl Session {
         state: Option<&ColumnFilterState>,
     ) -> Result<Option<FilterExpr>, Signal> {
         match state {
-            Some(ColumnFilterState::Set(e)) => Ok(Some(e.clone())),
-            Some(ColumnFilterState::Removed) => Ok(None),
+            Some(ColumnFilterState::Set(e, _)) => Ok(Some(e.clone())),
+            Some(ColumnFilterState::Removed { assumed }) => {
+                if *assumed {
+                    assume_column_filter_removal();
+                }
+                Ok(None)
+            }
             None => self.static_column_filter(c),
         }
     }
@@ -1348,7 +1377,8 @@ impl Session {
     /// What `SetRange(Column)` (`set_range`) or `SetFilter(Column, '')` leaves on column `col`, whose state was `before`: in
     /// a measured query (`column_filter_shape`) either call takes the static ColumnFilter away, and it stays away.
     ///
-    /// Pinned are `SetRange(Column)` after a run-time filter, and on a Code column `SetFilter(Column, '')` after that
+    /// Pinned are `SetRange(Column)` after a SetFilter with a value (after `SetRange(Element, Value)` for the filter
+    /// element), and on a Code column `SetFilter(Column, '')` after that removal
     /// (corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterConst_RuntimeFilterRemoved,
     /// corpus:"LT QCF ColumnFilter GetFilter"/ColumnFilterExpression_AndFilterElement, corpus:"LT QCF ColumnFilter GetFilter"/CountColumnFilter_GetFilter);
     /// the rest is assumption `query-column-filter-removal`. In a query nothing measures the ColumnFilter applies again
@@ -1362,15 +1392,18 @@ impl Session {
     ) -> Option<ColumnFilterState> {
         def.columns[col].static_filter.as_ref()?;
         let shape = self.column_filter_shape(def)?;
-        let pinned = match before {
-            Some(ColumnFilterState::Set(_)) => set_range && shape != ColumnFilterShape::Assumed,
-            Some(ColumnFilterState::Removed) => !set_range && shape == ColumnFilterShape::Code,
-            None => false,
+        let element = def.columns[col].filter_element;
+        let pinned = match (before, shape) {
+            (_, ColumnFilterShape::Assumed) => false,
+            (Some(ColumnFilterState::Set(_, FilterSetter::SetRangeValue)), _) => set_range && element,
+            (Some(ColumnFilterState::Set(_, FilterSetter::SetFilter)), _) => set_range && !element,
+            (Some(ColumnFilterState::Removed { assumed: false }), ColumnFilterShape::Code) => !set_range,
+            _ => false,
         };
         if !pinned {
             assume_column_filter_removal();
         }
-        Some(ColumnFilterState::Removed)
+        Some(ColumnFilterState::Removed { assumed: !pinned })
     }
 
     /// The measured kind of a query with static ColumnFilters; `None` for every other query. A column but the Count reads a
@@ -1385,7 +1418,15 @@ impl Session {
         let normal = |c: &ir::QueryColumn| self.query_source_field(def, c).is_some_and(|f| f.stored);
         let sum_flow = |c: &ir::QueryColumn| {
             let calc = self.query_source_field(def, c).and_then(|f| f.calc.as_ref());
-            c.caption.is_none() && calc.is_some_and(|k| k.method == ir::CalcMethod::Sum && !k.negate)
+            let decimal = |k: &ir::CalcFormula| {
+                let source = self.engine.program.objects[k.table].table.as_ref();
+                let field = source.zip(k.field).and_then(|(t, f)| t.fields.get(f));
+                field.is_some_and(|f| f.stored && f.ty == RtType::Decimal)
+            };
+            let one_field =
+                |k: &ir::CalcFormula| matches!(k.conds.as_slice(), [c] if matches!(c.value, ir::CalcValue::Field(_)));
+            c.caption.is_none()
+                && calc.is_some_and(|k| k.method == ir::CalcMethod::Sum && !k.negate && decimal(k) && one_field(k))
         };
         let (with, without): (Vec<_>, Vec<_>) = def.columns.iter().partition(|c| c.static_filter.is_some());
         let plain = |c: &&ir::QueryColumn| c.method.is_none() && !c.filter_element && normal(c);
@@ -1400,7 +1441,7 @@ impl Session {
             let joined = top.table_filter.is_empty()
                 && child.table_filter.is_empty()
                 && !child.right_outer
-                && !child.link.is_empty()
+                && child.link.len() == 1
                 && matches!(
                     columns.as_slice(),
                     [
@@ -1415,7 +1456,7 @@ impl Session {
             return None;
         };
         let fields = &self.engine.program.objects[item.table].table.as_ref()?.fields;
-        let integer = |f: usize| fields.get(f).is_some_and(|f| f.ty == RtType::Integer);
+        let integer = |f: usize| fields.get(f).is_some_and(|f| f.stored && f.ty == RtType::Integer);
         let table_filter = match item.table_filter.as_slice() {
             [] => false,
             [c] if matches!(c.value, Const(_)) && integer(c.field) => true,
@@ -1427,7 +1468,7 @@ impl Session {
             [
                 (None, false, RtType::Integer, Some(Filter(_)), true),
                 (None, true, RtType::Integer, Some(Const(_)), true),
-            ] => ColumnFilterShape::ColumnAndElement,
+            ] if with[0].field != with[1].field => ColumnFilterShape::ColumnAndElement,
             [(Some(ir::QueryMethod::Count), false, _, Some(Filter(_)), _)] => ColumnFilterShape::Count,
             [(None, false, RtType::Text(_), Some(Const(_)), true)]
             | [(Some(ir::QueryMethod::Sum), false, RtType::Decimal, Some(Filter(_)), true)] => {
@@ -1501,8 +1542,8 @@ impl Session {
         let mut out: Vec<(usize, FilterExpr)> = filters
             .iter()
             .filter_map(|(c, s)| match s {
-                ColumnFilterState::Set(e) => Some((*c, e.clone())),
-                ColumnFilterState::Removed => None,
+                ColumnFilterState::Set(e, _) => Some((*c, e.clone())),
+                ColumnFilterState::Removed { .. } => None,
             })
             .collect();
         let runtime = out.len();
@@ -1511,7 +1552,7 @@ impl Session {
             let state = column_state(filters, ci);
             self.refuse_plain_static_filter(def, ci, "GetFilters")?;
             plain_static |= c.method.is_none() && c.static_filter.is_some();
-            if matches!(state, Some(ColumnFilterState::Set(_))) {
+            if matches!(state, Some(ColumnFilterState::Set(..))) {
                 continue;
             }
             if let Some(e) = self.column_filter_in_force(c, state)? {
@@ -2049,7 +2090,7 @@ impl Session {
 /// nothing. A parent without a child comes back (assumption `query-column-filter-removal`).
 fn outer_join_restored(def: &ir::Query, runtime: &[(usize, ColumnFilterState)]) -> Option<ir::Query> {
     let restored = |i: usize| {
-        let removed = |ci: usize| matches!(column_state(runtime, ci), Some(ColumnFilterState::Removed));
+        let removed = |ci: usize| matches!(column_state(runtime, ci), Some(ColumnFilterState::Removed { .. }));
         def.items[i].inner_by_column_filter
             && def
                 .columns
@@ -2107,7 +2148,7 @@ fn aggregated_reread_cell(
 ) -> bool {
     use al_builtins::filter::FilterExpr;
     let one_value = |f: &ColumnFilterState| {
-        matches!(f, ColumnFilterState::Set(FilterExpr::Range(Some(a), Some(b)))
+        matches!(f, ColumnFilterState::Set(FilterExpr::Range(Some(a), Some(b)), _)
             if al_builtins::ops::compare_key_value(a, b).is_ok_and(|o| o == Ordering::Equal))
     };
     if !filters.iter().all(|(c, f)| groups.contains(c) && one_value(f)) {
