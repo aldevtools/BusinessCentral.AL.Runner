@@ -415,9 +415,9 @@ codeunit 70430 "NB PF Tests"
         Host.OpenView();
         Walker.Take();
         Host.OK().Invoke();
+        // OK closes the host: its log is the close's.
         CallLog := Walker.Take();
-        Host.Close();
-        ExpectLogs(CallLog, '', Walker.Take());
+        ExpectLogs(CallLog, '', '');
     end;
 
     [Test]
