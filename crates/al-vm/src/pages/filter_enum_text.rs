@@ -150,11 +150,11 @@ impl Session {
             return EnumText::Unchanged;
         };
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let (open_view, open_edit) = {
+        let opened = {
             let s = st.borrow();
-            (s.test_open_view(), s.test_open_edit())
+            s.test_open_view() || s.test_open_edit()
         };
-        if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)) || !(open_view || open_edit) {
+        if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)) || !opened {
             return EnumText::Unchanged;
         }
         let list = page_type == Some(al_ir::PageType::List);
@@ -185,24 +185,22 @@ impl Session {
         if forms.contains(&Atom::Unmeasured) {
             return EnumText::Unchanged;
         }
-        // A blank caption that stays is written in quotes, which the filter parser reads as that value.
-        let kept: Vec<String> = atoms
-            .iter()
-            .zip(&forms)
-            .filter(|(_, f)| **f == Atom::Kept)
-            .map(|(a, _)| match a.trim().is_empty() {
-                true => format!("'{a}'"),
-                false => (*a).to_owned(),
-            })
-            .collect();
-        // GetFilter reads a kept `''` caption as typed, not as its ordinal (corpus PR 2713 `WS_EC_*`, `LD_EC_*`).
         let written: Vec<&str> = atoms
             .iter()
             .zip(&forms)
             .filter(|(_, f)| **f == Atom::Kept)
             .map(|(a, _)| *a)
             .collect();
+        // GetFilter reads a kept `''` caption as typed, not as its ordinal (corpus PR 2713 `WS_EC_*`, `LD_EC_*`).
         let typed = (written.contains(&"") && written.iter().all(|a| members.caption(a))).then(|| written.join("|"));
+        // A blank caption that stays is written in quotes, which the filter parser reads as that value.
+        let kept: Vec<String> = written
+            .iter()
+            .map(|a| match a.trim().is_empty() {
+                true => format!("'{a}'"),
+                false => (*a).to_owned(),
+            })
+            .collect();
         let joined = kept.join("|");
         if (!kept.is_empty() && joined == text)
             || (kept.is_empty() && text.trim().is_empty())
