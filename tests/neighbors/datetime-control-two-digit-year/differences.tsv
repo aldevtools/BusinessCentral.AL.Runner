@@ -33,7 +33,7 @@ NB DT Tests::VariantHoldingText_Date	REFUSED SetValue of a Text in a Variant on 
 NB DT Tests::Language1031_Reads	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Language1030_TwoDigitYear	REFUSED SetValue of this date text on a Date or DateTime control under another language
 NB DT Tests::Language1030_DateYear31	REFUSED SetValue of this date text on a Date or DateTime control under another language
-NB DT Tests::Language1031_Refused	REFUSED a refused text on a DateTime control under another language than 1033
+NB DT Tests::Language1031_Refused	REFUSED a refused text or a date word on a DateTime control under another language than 1033
 NB DT Tests::Date_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Date_Year49	ASSUMED testpage-typed-date-text (corpus PR 2681)
 NB DT Tests::Date_TableField_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
@@ -48,3 +48,28 @@ NB DT Tests::NotModelled_LetterP	REFUSED SetValue of a DateTime control: its spe
 NB DT Tests::NotModelled_MixedSeparators	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
 NB DT Tests::ThreeBlanksBeforeTime_TwoDigitYear	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
 NB DT Tests::Read_ZeroDateTime	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_BadDayAndPmHour13	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_PmHour13AndMinute60	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_Entry20_IsShortened	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_Entry24_IsShortened	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_PmHour13_Entry22_IsShortened	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_OneDigitYear_Dashes	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_ThreeDigitYear_Dots	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::NotModelled_NoYear_Dash	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_NoYear_Dot	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_LongMonth_Dashes	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_LongDay_Dots	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_HourAlone_Dashes	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_HourAlone_Iso	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_TimeAfterT_Dashes	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_LetterPWithoutDate	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_HourPWithoutDate	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_DayAlone	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_HourAlone_WordT	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Language1031_Iso	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Language1031_Dots	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Language1031_FourDigitsTime	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Language1031_Word_t	REFUSED a refused text or a date word on a DateTime control under another language than 1033
+NB DT Tests::Language1031_Word_today	REFUSED a refused text or a date word on a DateTime control under another language than 1033
+NB DT Tests::Language1031_Word_w	REFUSED a refused text or a date word on a DateTime control under another language than 1033
+NB DT Tests::Language1031_Word_workdate	REFUSED a refused text or a date word on a DateTime control under another language than 1033

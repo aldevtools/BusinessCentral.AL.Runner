@@ -47,6 +47,9 @@ pub fn refusal(text: &str, f: &ControlFormat) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssumedDateText {
     Read,
+    /// A date word, which belongs to the session language: under 1031 BC refuses the four words
+    /// (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_DateWords_Refused).
+    ReadWord,
     Refused,
 }
 
@@ -55,13 +58,10 @@ pub fn assumed(text: &str, ty: &crate::value::RtType, f: &ControlFormat) -> Opti
     use crate::value::RtType as T;
     let t = text.trim();
     match ty {
-        T::Date => {
-            let year = t.split('/').nth(2)?;
-            let turned = digits(year, 1..=2) && year.parse().is_ok_and(century_is_assumed);
-            turned.then_some(AssumedDateText::Read)
-        }
+        T::Date => super::month_first_date(t)?.1.then_some(AssumedDateText::Read),
         T::DateTime => match classify(t, f) {
-            (Typed::Value(_), false) => Some(AssumedDateText::Read),
+            (Typed::Value(_), false) if t.starts_with(|c: char| c.is_ascii_digit()) => Some(AssumedDateText::Read),
+            (Typed::Value(_), false) => Some(AssumedDateText::ReadWord),
             (Typed::NotEvaluated | Typed::NotValid, _) => Some(AssumedDateText::Refused),
             _ => None,
         },
@@ -69,12 +69,15 @@ pub fn assumed(text: &str, ty: &crate::value::RtType, f: &ControlFormat) -> Opti
     }
 }
 
-/// How the error names a refused entry of 20 to 24 characters: its first and last 8 (`02/04/12...05:06 PM`). `None` when the
+/// How the error names a refused entry of 20 to 25 characters: its first and last 8 (`02/04/12...05:06 PM`). `None` when the
 /// length or the reason of the refusal is not measured.
 pub(super) fn shortened(text: &str, f: &ControlFormat) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
     let measured = matches!(classify(text.trim(), f).0, Typed::NotEvaluated | Typed::NotValid);
-    if !measured || !(20..=24).contains(&chars.len()) {
+    // 20: corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValue_YearOfFourDigitsAsWritten_OfFiveRefused; 21 to 24:
+    // corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValue_RefusedEntryOf21To24_NamedShortened; 25:
+    // corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValue_PmHour13LongEntry_NamedShortened.
+    if !measured || !(20..=25).contains(&chars.len()) {
         return None;
     }
     assume(Assumption::TestPageTypedDateText);
@@ -111,11 +114,12 @@ fn classify(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (Some((day, year_as_shown)), Some((clock, clock_as_shown))) = (day(date, f), clock) else {
         return match shown_form_with_other_blanks(date, rest, f) {
             Some(v) => (Typed::Value(v), true),
-            None if not_modelled(date, rest) => (Typed::NotModelled, false),
+            None if not_modelled(date, rest, f) => (Typed::NotModelled, false),
             None => (Typed::Other, false),
         };
     };
     let typed = match (day, clock) {
+        // A day that does not exist wins over 13 to 23 PM (corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValue_TwoFaultsDayAndPmHour13_NotEvaluated).
         (Day::DoesNotExist, _) | (_, Clock::DoesNotExist) => Typed::NotEvaluated,
         (_, Clock::AfternoonTwice) => Typed::NotValid,
         // The first moment of the calendar is the undefined DateTime (`1/1/0001 12:00 AM`).
@@ -140,25 +144,45 @@ fn shown_form_with_other_blanks(date: &str, time: &str, f: &ControlFormat) -> Op
     }
 }
 
-/// Whether BC reads the text in a way that is not modelled (corpus-pr2681:"TP DateTime Text More Tests"):
+/// Whether BC reads the text, or words its refusal, in a way that is not modelled (corpus-pr2681:"TP DateTime Text More Tests"):
 /// - three or more digits for the month, the day, the hour or a later part of the time, or seven or more for the year: the digits are
 ///   grouped in another way (`02/004/27` is 27 February of the year 4);
-/// - an hour alone (`5`, `5 PM`), or A or P for AM or PM; a time after T, which is dropped (`02/04/27T17:06`);
-/// - six digits, two different separators or no year in the date.
+/// - an hour alone (`02/04/27 5 PM`), or A or P for AM or PM; a time after T, which is dropped (`02/04/27T17:06`);
+/// - six digits, two different separators, no year, or only a day (`5` is the 5th of this month);
+/// - a time alone with P (`5:06 P`), which is refused with the other text.
 ///
-/// And a two-digit year with blanks of `shown_form_with_other_blanks`, which no cell measures.
-fn not_modelled(date: &str, time: &str) -> bool {
-    let date = date.split_once(['T', 't']).map_or(date, |(d, _)| d);
-    let parts: Vec<&str> = date.split(['/', '-', '.']).collect();
-    let mut separators = date.chars().filter(|c| !c.is_ascii_digit());
-    let first = separators.next();
-    let slashes_or_mixed = first == Some('/') || separators.any(|c| Some(c) != first);
-    let names_a_day = match parts.as_slice() {
-        [ymd] => ymd.len() == 6,
-        [m, d] | [m, d, _] => slashes_or_mixed && in_range(m, 1..=12) && in_range(d, 1..=31),
-        _ => false,
+/// And a two-digit year with blanks of `shown_form_with_other_blanks`.
+fn not_modelled(date: &str, time: &str, f: &ControlFormat) -> bool {
+    if time.eq_ignore_ascii_case("P") && names_a_time(date) {
+        return true;
+    }
+    let (before_t, has_t) = match date.split_once(['T', 't']) {
+        Some((d, _)) if !d.is_empty() => (d, true),
+        _ => (date, false),
     };
-    names_a_day && parts.iter().all(|p| digits(p, 1..=usize::MAX)) && (time.is_empty() || names_a_time(time.trim()))
+    let names_a_day = if !has_t && matches!(day(date, f), Some((Day::Is(_), _))) {
+        true
+    } else {
+        names_a_day_in_another_form(before_t, has_t, time.is_empty())
+    };
+    names_a_day && (time.is_empty() || names_a_time(time.trim()))
+}
+
+/// A date of digits only that BC reads although `day` does not, in one of the forms `not_modelled` lists.
+fn names_a_day_in_another_form(date: &str, before_t: bool, alone: bool) -> bool {
+    let parts: Vec<&str> = date.split(['/', '-', '.']).collect();
+    let month_and_day = |m: &str, d: &str| in_range(m, 1..=12) && in_range(d, 1..=31);
+    parts.iter().all(|p| digits(p, 1..=usize::MAX))
+        && match parts.as_slice() {
+            [d] if alone && !before_t && d.len() <= 2 => in_range(d, 1..=31),
+            [ymd] => ymd.len() == 6,
+            [m, d] => month_and_day(m, d),
+            // `2-4-02027` is refused with the plain text, as other texts are.
+            [m, d, y] => {
+                month_and_day(m, d) && (m.len() > 2 || d.len() > 2 || !(5..=6).contains(&y.len()) || date.contains('/'))
+            }
+            _ => false,
+        }
 }
 
 /// Zeros in front do not count.
@@ -203,7 +227,7 @@ fn day(date: &str, f: &ControlFormat) -> Option<(Day, bool)> {
     };
     let (y, m, d) = if sep == '-' && digits(a, 4..=4) && digits(b, 2..=2) && digits(c, 2..=2) {
         (*a, *b, *c)
-    } else if digits(a, 1..=2) && digits(b, 1..=2) && digits(c, 1..=6) && (sep == '/' || matches!(c.len(), 2 | 4)) {
+    } else if digits(a, 1..=2) && digits(b, 1..=2) && digits(c, 1..=if sep == '/' { 6 } else { 4 }) {
         (*c, *a, *b)
     } else {
         return None;
@@ -264,8 +288,8 @@ fn clock(time: &str) -> Option<(Clock, bool)> {
     };
     let sixty = m > 59 || s > 59;
     let hour = match pm {
-        // Which of the two errors wins with a minute or second from 60 is not measured.
-        Some(true) if (13..24).contains(&h) => return (!sixty).then_some((Clock::AfternoonTwice, false)),
+        // A minute or second from 60 wins (corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValue_PmHour13AndMinuteOrSecond60_Refused).
+        Some(true) if (13..24).contains(&h) && !sixty => return Some((Clock::AfternoonTwice, false)),
         Some(false) if h > 12 => return Some((Clock::DoesNotExist, false)),
         Some(pm) => h % 12 + if pm { 12 } else { 0 },
         None => h,
@@ -287,15 +311,9 @@ pub(super) fn shown_year(y: i32, f: &ControlFormat) -> String {
     format!("{y:04}")
 }
 
-/// The two-digit years of a Date control whose century only the probe measures.
-fn century_is_assumed(yy: i32) -> bool {
-    (31..50).contains(&yy)
-}
-
-pub(super) fn note_date_century(yy: i32) {
-    if century_is_assumed(yy) {
-        assume(Assumption::TestPageTypedDateText);
-    }
+/// The century of a Date control's year 31 to 49, which only the probe measures.
+pub(super) fn note_date_century() {
+    assume(Assumption::TestPageTypedDateText);
 }
 
 #[cfg(test)]
@@ -349,6 +367,20 @@ mod tests {
             "02/04/27T17:06",
             "02/04/27   5:06 PM",
             "2/4/27 5:06\u{202f}PM",
+            "5",
+            "17",
+            "5 P",
+            "5:06 P",
+            "02-04",
+            "02.04 05:06 PM",
+            "002-04",
+            "002-04-27",
+            "02.004.27 05:06 PM",
+            "02-04-1202700",
+            "02-04-27 5 PM",
+            "2027-02-04 5:06 P",
+            "02-04-27T17:06",
+            "t 5 PM",
         ] {
             assert_eq!(stored(text), "NotModelled", "{text}");
         }
@@ -358,8 +390,12 @@ mod tests {
             "2026-03-04T17:06:00Z",
             "02 04 27 05:06 PM",
             "05:06 PM",
-            "2-4-7 5:06 PM",
-            "02/04/27 13:60 PM",
+            "2-4-02027 5:06 PM",
+            "2027-02/04",
+            "2027-02-04T17:06",
+            "5 PM",
+            "5:06 A",
+            "45",
             "02/04/27 5:06:07.12 PM",
             "+2/4/27 5:06 PM",
             "02/04/27 noon",
@@ -427,7 +463,9 @@ mod tests {
             ("2/4/2027 5:06 PM", T::DateTime, None),
             ("noon", T::DateTime, None),
             ("", T::DateTime, None),
+            ("t 17:06", T::DateTime, Some(AssumedDateText::ReadWord)),
             ("02/04/31", T::Date, Some(AssumedDateText::Read)),
+            ("02/30/31", T::Date, None),
             ("02/04/30", T::Date, None),
             ("02/04/2031", T::Date, None),
             ("02/04/31", T::Time, None),

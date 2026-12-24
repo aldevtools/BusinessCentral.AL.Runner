@@ -344,7 +344,7 @@ pub enum ParseError {
 
 /// The entry as the refusal names it: up to 19 characters whole (corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Card,
 /// corpus:"W2 Value Tests"/Duration_MoreOtherSpellings); an Enum entry of 25 keeps its first and last 8 around `...`
-/// (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`), and so does a DateTime entry of 20 to 24
+/// (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`), and so does a DateTime entry of 20 to 25
 /// (`typed_datetime.rs`). `None`: how the message shortens it is not pinned.
 pub fn refused_entry_name(text: &str, ty: &crate::value::RtType, f: &ControlFormat) -> Option<String> {
     use crate::value::RtType as T;
@@ -364,6 +364,33 @@ fn first_and_last_8(chars: &[char]) -> String {
         first.iter().collect::<String>(),
         last.iter().collect::<String>()
     )
+}
+
+/// The day of `M/D/Y` as a Date control shows it, and whether its century is the assumption `testpage-typed-date-text` (31 to 49).
+/// A two-digit year has the century of Evaluate (corpus:"W2 Value Tests"/Date_SessionFormatTwoDigitYear_Later, `06/15/30` is
+/// 2030-06-15, and corpus:"W2 Value Tests"/Date_SessionFormatTwoDigitYear_Earlier, `06/15/99` is 1999-06-15).
+fn month_first_date(t: &str) -> Option<(i32, bool)> {
+    let mut p = t.split('/');
+    let (m, d, y) = (p.next()?, p.next()?, p.next()?);
+    let (m, d, typed): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
+    let two_digits = y.len() <= 2;
+    let year = if two_digits {
+        crate::evaluate::two_digit_year(typed)
+    } else {
+        typed
+    };
+    if p.next().is_some()
+        || !(1..=12).contains(&m)
+        || !(1..=9999).contains(&year)
+        || d < 1
+        || d > crate::iso::days_in_month(year, m)
+    {
+        return None;
+    }
+    Some((
+        crate::format::day_from_civil(year, m, d),
+        two_digits && (31..50).contains(&typed),
+    ))
 }
 
 fn parse_typed(
@@ -435,28 +462,11 @@ fn parse_typed(
                 if let Some(d) = crate::iso::parse_date(t).filter(|_| t.len() == 10) {
                     return Some(Value::Date(d, false));
                 }
-                let mut p = t.split('/');
-                let (m, d, y) = (p.next()?, p.next()?, p.next()?);
-                let (m, d, typed): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
-                let mut yy = typed;
-                if y.len() <= 2 {
-                    // The century of Evaluate (corpus:"W2 Value Tests"/Date_SessionFormatTwoDigitYear_Later, `06/15/30` is
-                    // 2030-06-15, and Date_SessionFormatTwoDigitYear_Earlier, `06/15/99` is 1999-06-15); 31 to 49 are the
-                    // assumption `testpage-typed-date-text`.
-                    yy = crate::evaluate::two_digit_year(yy);
+                let (day, century_assumed) = month_first_date(t)?;
+                if century_assumed {
+                    typed_datetime::note_date_century();
                 }
-                if p.next().is_some()
-                    || !(1..=12).contains(&m)
-                    || !(1..=9999).contains(&yy)
-                    || d < 1
-                    || d > crate::iso::days_in_month(yy, m)
-                {
-                    return None;
-                }
-                if yy != typed {
-                    typed_datetime::note_date_century(typed);
-                }
-                Value::Date(crate::format::day_from_civil(yy, m, d), false)
+                Value::Date(day, false)
             }
         }
         T::Duration => Value::Duration(parse_duration(t)?),

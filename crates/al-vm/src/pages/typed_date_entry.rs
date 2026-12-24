@@ -12,8 +12,10 @@ impl Session {
     /// A Variant that holds a Text or a Code is no typed text: BC refuses every one tried with `Evaluate:Conversion`, also one it reads
     /// when it is typed (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueOfVariantHoldingText_Refused and
     /// corpus-pr2681:"TP DateTime Text More Tests"/DateControl_SetValueOfVariantHoldingText_Refused).
-    /// GlobalLanguage 1031 reads the assumed texts as 1033 does and words the refusal in German
-    /// (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_MonthFirst); no other language is
+    /// GlobalLanguage 1031 reads the assumed texts as 1033 does, except the date words, and words the refusal in German
+    /// (corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_MonthFirst,
+    /// corpus-pr2681:"TP DateTime Text Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_DateForms_AsUnder1033 and
+    /// corpus-pr2681:"TP DateTime Text More Tests"/DateTimeControl_SetValueUnderGlobalLanguage1031_DateWords_Refused); no other language is
     /// measured.
     pub(super) fn typed_date_entry(
         &self,
@@ -33,8 +35,8 @@ impl Session {
         }
         let language = self.global_language();
         match assumed_date_text(text, ty, fmt) {
-            Some(AssumedDateText::Refused) if language != 1033 => {
-                unsupported("a refused text on a DateTime control under another language than 1033")
+            Some(AssumedDateText::Refused | AssumedDateText::ReadWord) if language != 1033 => {
+                unsupported("a refused text or a date word on a DateTime control under another language than 1033")
             }
             Some(AssumedDateText::Read) if !MEASURED_LANGUAGES.contains(&language) => unsupported(
                 "SetValue of this date text on a Date or DateTime control under another language than 1033 and 1031 (not pinned)",
