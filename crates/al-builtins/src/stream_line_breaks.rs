@@ -150,7 +150,7 @@ pub(crate) fn put_main_back(buf: &mut BlobBuf) {
         && edits == buf.content_edits
     {
         buf.write_pos = bytes.len();
-        buf.bytes = bytes;
+        crate::stream_self_copy::put_bytes(buf, bytes);
     }
 }
 

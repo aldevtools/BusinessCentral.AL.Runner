@@ -26,3 +26,4 @@ NB XI Inside::AttributeBesideProcessingInstruction	ASSUMED xml-innerxml-char-ref
 # Same value as main; the error of the first write carries the entry of every WriteTo without options.
 NB XI AfterStop::Namespace_Element_WriteText	ASSUMED xml-invalid-chars
 NB XI AfterStop::Namespace_ValidDocumentWithoutOptions	ASSUMED xml-invalid-chars
+NB XI AfterStop::Namespace_CopyStreamSameBlob	ASSUMED xml-invalid-chars

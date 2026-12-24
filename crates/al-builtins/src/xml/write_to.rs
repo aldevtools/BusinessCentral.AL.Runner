@@ -295,7 +295,15 @@ fn write_node_to_outstream(
     };
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
-        super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
+        if main_text.is_some() && resets_shared {
+            // Main's write puts the position the streams of the Blob share back to 0, and main's state comes back.
+            let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
+            crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+                super::write_to_position::write_kept(&h, &mut a[stream], &text)
+            })?;
+        } else {
+            super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
+        }
         // With options only a pinned shape gets here (`raises_with_options`).
         return Err(if with_options {
             nav_argument()

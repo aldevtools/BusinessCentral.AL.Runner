@@ -840,6 +840,40 @@ codeunit 78624 "NB XI AfterStop"
         L.Same('ok ' + PlainHead8 + '<a xmlns="x#1;y" />' + PlainHead8 + '<b />', L.Answer(Ok, Row));
     end;
 
+    // The two streams are of one Blob. After a WriteTo without options main copies from the position they share, after one with
+    // options from where InS stands.
+    [Test]
+    procedure Namespace_CopyStreamSameBlob()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        InS: InStream;
+        Start: Text;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        if L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS) then;
+        Row.Body.CreateInStream(InS);
+        InS.ReadText(Start, 5);
+        CopyStream(OutS, InS);
+        L.Same(PlainHead8 + '<a xmlns="x#1;y" />' + PlainHead8 + '<a xmlns="x#1;y" />', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure Options_CopyStreamSameBlob()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        InS: InStream;
+        Start: Text;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        Row.Body.CreateInStream(InS);
+        InS.ReadText(Start, 5);
+        CopyStream(OutS, InS);
+        L.Same(Head8 + '<a>x#1;y</a>xml version="1.0" encoding="utf-8"?><a>x#1;y</a>', L.Bytes(Row));
+    end;
+
     [Test]
     procedure Namespace_Element_WriteText()
     var
