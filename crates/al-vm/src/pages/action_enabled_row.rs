@@ -23,6 +23,7 @@ const CODE: PinnedCode = PinnedCode {
     triggers: &["onaftergetrecord"],
     control_triggers: &["onaction"],
     properties: &["editable"],
+    control_props: None,
     action_props: Some(&["enabled"]),
     part_props: None,
     table_triggers: &[],

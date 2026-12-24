@@ -1,5 +1,6 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
 use super::empty_after_action::SettledRow;
+use super::relation_lookup::{table_page, table_property};
 use super::validate_left_row::LeftSettle;
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -649,26 +650,14 @@ impl Session {
         // The page is the related table's LookupPageId, else its DrillDownPageId; a table with
         // neither still shows a form, which nobody can answer (testpage/TestPageFieldRelationLookup_Tests.al:253).
         let table_obj = &engine.program.objects[table];
-        let page_of_table = ["LookupPageId", "DrillDownPageId"].iter().find_map(|prop| {
-            let name = table_obj
-                .properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(prop))
-                .map(|(_, v)| v.trim().trim_matches('"').to_string())?;
-            engine.program.objects.heads().iter().position(|o| {
-                o.is_kind(al_ir::ObjKind::Page)
-                    && (o.name.eq_ignore_ascii_case(&name) || o.id.is_some_and(|i| i.to_string() == name))
-            })
-        });
+        let page_of_table = ["LookupPageId", "DrillDownPageId"]
+            .iter()
+            .find_map(|prop| table_page(&engine, table, prop));
         // A page of a dependency app that nothing reached is not compiled (ADR-013); BC has it, and
         // it would open.
         if page_of_table.is_none() {
             for prop in ["LookupPageId", "DrillDownPageId"] {
-                let named = table_obj
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(prop))
-                    .map(|(_, v)| v.trim().trim_matches('"').to_string());
+                let named = table_property(&engine, table, prop);
                 if let Some(name) = named.filter(|n| names_uncompiled_page(&engine, n)) {
                     return unsupported(format!(
                         "the {prop} of table {} is page {name}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)",

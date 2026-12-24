@@ -1,0 +1,281 @@
+codeunit 51231 "LWN Tests Two"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure CardWithoutAPageType()
+    var
+        P: TestPage "LWN Card No Page Type";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByConst.Lookup();
+        Check(P.CByConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure ValueLongerThanTheRelatedField()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByLong.Lookup();
+        Check(P.CByLong.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure ConstantLongerThanTheRelatedField()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CLongConst.Lookup();
+        Check(P.CLongConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure NoMatchingRowOK()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CNoMatch.Lookup();
+        Check(P.CNoMatch.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickCancel')]
+    procedure NoMatchingRowCancel()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CNoMatch.Lookup();
+        Check(P.CNoMatch.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure ControlNotEditable()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CNotEditable.Lookup();
+        Check(P.CNotEditable.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure TableFieldNotEditable()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CLockedField.Lookup();
+        Check(P.CLockedField.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure ControlNotEnabled()
+    var
+        P: TestPage "LWN Card Disabled";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByConst.Lookup();
+        Check(P.CByConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure PageNotEditable()
+    var
+        P: TestPage "LWN Card Read Only";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByConst.Lookup();
+        Check(P.CByConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickDrillDown')]
+    procedure RelatedListIsDrillDown()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByDrillDown.Lookup();
+        Check(P.CByDrillDown.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickHiddenColumn')]
+    procedure RelatedListIsHiddenColumn()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByHiddenColumn.Lookup();
+        Check(P.CByHiddenColumn.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickSystemPart')]
+    procedure RelatedListIsSystemPart()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CBySystemPart.Lookup();
+        Check(P.CBySystemPart.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickCaption')]
+    procedure RelatedListIsCaption()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByCaption.Lookup();
+        Check(P.CByCaption.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickAction')]
+    procedure RelatedListIsAction()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByAction.Lookup();
+        Check(P.CByAction.Value());
+    end;
+
+    [ModalPageHandler]
+    procedure Pick(var L: TestPage "LWN Child List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickCancel(var L: TestPage "LWN Child List")
+    begin
+        L.First();
+        L.Cancel().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickDrillDown(var L: TestPage "LWN DrillDown List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickHiddenColumn(var L: TestPage "LWN HiddenColumn List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickSystemPart(var L: TestPage "LWN SystemPart List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickCaption(var L: TestPage "LWN Caption List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickAction(var L: TestPage "LWN Action List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    local procedure Check(Value: Text)
+    begin
+        if Value <> '' then
+            Error('picked %1', Value);
+    end;
+
+    local procedure Prepare()
+    var
+        Host: Record "LWN Host Two";
+        Child: Record "LWN Child";
+        DrillDown: Record "LWN DrillDown";
+        HiddenColumn: Record "LWN HiddenColumn";
+        SystemPart: Record "LWN SystemPart";
+        Caption: Record "LWN Caption";
+        Action: Record "LWN Action";
+    begin
+        Child.DeleteAll();
+        Child."Parent Code" := 'P2';
+        Child."Code" := 'B1';
+        Child.Insert();
+        DrillDown.DeleteAll();
+        HiddenColumn.DeleteAll();
+        SystemPart.DeleteAll();
+        Caption.DeleteAll();
+        Action.DeleteAll();
+        DrillDown."Parent Code" := 'P2';
+        DrillDown."Code" := 'B1';
+        DrillDown.Insert();
+        HiddenColumn."Parent Code" := 'P2';
+        HiddenColumn."Code" := 'B1';
+        HiddenColumn.Insert();
+        SystemPart."Parent Code" := 'P2';
+        SystemPart."Code" := 'B1';
+        SystemPart.Insert();
+        Caption."Parent Code" := 'P2';
+        Caption."Code" := 'B1';
+        Caption.Insert();
+        Action."Parent Code" := 'P2';
+        Action."Code" := 'B1';
+        Action.Insert();
+        Host.DeleteAll();
+        Host."No." := 'H1';
+        Host."Long Parent" := 'ABCDEFGHIJKL';
+        Host.Insert();
+    end;
+}
