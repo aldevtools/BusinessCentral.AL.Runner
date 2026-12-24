@@ -1964,6 +1964,14 @@ impl Session {
                 "storing the formatted value in a record field",
             ));
         }
+        if let Value::PlaceholderSize(n) = v
+            && n.computed
+        {
+            return Err(al_builtins::placeholder_output::size_refusal(
+                &n.mark,
+                "storing in a record field a number computed",
+            ));
+        }
         if al_builtins::placeholder_output::is_size_text(v) {
             return Err(al_builtins::placeholder_output::size_text_refusal(
                 "storing in a record field",
