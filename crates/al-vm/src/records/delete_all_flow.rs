@@ -76,7 +76,7 @@ impl Session {
         run: bool,
     ) -> Result<(), Signal> {
         let row = super::delete_all::row_record(t, rec, row, shared);
-        self.delete_row(RecordOp::DeleteAll, t, &row, run, None, None)?;
+        self.delete_row(t, &row, run, None, None)?;
         Ok(())
     }
 }

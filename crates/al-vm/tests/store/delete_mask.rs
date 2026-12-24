@@ -1,6 +1,6 @@
 //! What the corpus does not reach next to corpus:"DRO Probe" (record/crud/DeleteAllRowCodeOrder.al, al-runner issue
-//! 10811): the writes and setups that stay refused under the global trigger mask 4 (globaltriggers.rs
-//! `GlobalSetup::delete_mask`), and the reads that stay refused in the row code of a descending DeleteAll
+//! 10811): the writes and setups that stay refused under the global trigger mask 4
+//! (delete_mask.rs), and the reads that stay refused in the row code of a descending DeleteAll
 //! (records/delete_all_order.rs `webhook_is_empty_in_database_delete`).
 
 use al_builtins::native::Signal;
@@ -41,6 +41,7 @@ codeunit 69806 "DM Ctl"
     procedure Take() T: Text begin T := Seen; Seen := ''; end;
     procedure Mode(): Text begin exit(M); end;
     procedure SetMode(T: Text) begin M := T; end;
+    procedure RefInsert(TableNo: Integer) var RR: RecordRef; begin RR.Open(TableNo); RR.Field(1).Value := 7; RR.Insert(false); end;
     procedure AskWebhook() var W: Record "API Webhook Subscription"; begin if W.IsEmpty() then; end;
 }
 codeunit 69807 "DM Subs"
@@ -51,7 +52,7 @@ codeunit 69807 "DM Subs"
     begin
         case TableId of
             Database::"DM Row", Database::"DM Alone", Database::"DM Insert Too": TableTriggerMask := 4;
-            Database::"API Webhook Subscription": if Ctl.Mode() = 'platform' then TableTriggerMask := 4;
+            Database::"API Webhook Subscription": if Ctl.Mode() in ['platform', 'platform raises'] then TableTriggerMask := 4;
             Database::"DM Mask 20": TableTriggerMask := 20;
         end;
     end;
@@ -60,6 +61,8 @@ codeunit 69807 "DM Subs"
     local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     var Ctl: Codeunit "DM Ctl";
     begin
+        if Ctl.Mode() = 'setup writes' then begin Ctl.SetMode(''); Ctl.RefInsert(TableId); end;
+        if (TableId in [Database::"DM Row", Database::"API Webhook Subscription"]) and (Ctl.Mode() in ['raises', 'platform raises']) then Error('stopped');
         OnDatabaseDelete := TableId in [Database::"DM Row", Database::"DM Insert Too", Database::"DM Mask 20", Database::"DM No Mask"];
         if (TableId = Database::"API Webhook Subscription") and (Ctl.Mode() = 'platform') then OnDatabaseDelete := true;
         OnDatabaseInsert := TableId = Database::"DM Insert Too";
@@ -132,6 +135,21 @@ codeunit 69808 C
     procedure StoppedModify() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('modify'); R.Get(1); asserterror R.Modify(true); end;
     procedure StoppedModifyAll() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('modify'); asserterror R.ModifyAll(Info, 'x', true); end;
     procedure StoppedRename() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); Ctl.SetMode('rename'); R.Get(1); asserterror R.Rename(2); end;
+    // The first write of the table: a setup subscriber that raises, or that writes the table it is asked about.
+    procedure FirstRaises() var RR: RecordRef; begin Ctl.SetMode('raises'); RR.Open(Database::"DM Row"); asserterror RR.DeleteAll(false); end;
+    procedure FirstRaisesRefused() var RR: RecordRef; begin Ctl.SetMode('raises'); RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; asserterror RR.Insert(true); end;
+    procedure FirstRaisesPlatform() var RR: RecordRef; begin Ctl.SetMode('platform raises'); RR.Open(Database::"API Webhook Subscription"); asserterror RR.DeleteAll(false); end;
+    procedure FirstSetupWrites() var RR: RecordRef; begin Ctl.SetMode('setup writes'); RR.Open(Database::"DM Row"); RR.DeleteAll(false); end;
+    // The keys and forms of the measured writes.
+    procedure DeleteMissing() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Id := 9; asserterror R.Delete(false); end;
+    procedure DeleteMissingUsed() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Id := 9; if R.Delete(false) then; end;
+    procedure DeleteUsed() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Get(1); if R.Delete(false) then; end;
+    procedure InsertDuplicate() begin Seed(Database::"DM Row", 1); Again(); end;
+    local procedure Again() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; asserterror RR.Insert(false); end;
+    procedure InsertUsed() var RR: RecordRef; begin RR.Open(Database::"DM Row"); RR.Field(1).Value := 1; if RR.Insert(false) then; end;
+    procedure DeleteAllNoMatch() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.SetRange(Id, 9); R.DeleteAll(true); end;
+    [TryFunction] local procedure TryDeleteAll() var R: Record "DM Row"; begin R.DeleteAll(true); end;
+    procedure InTry() begin Seed(Database::"DM Row", 1); if TryDeleteAll() then; end;
     procedure Truncate() var R: Record "DM Row"; begin Seed(Database::"DM Row", 1); R.Truncate(); end;
     procedure Alone() var R: Record "DM Alone"; begin R.DeleteAll(true); end;
     procedure InsertToo() var R: Record "DM Insert Too"; begin R.DeleteAll(true); end;
@@ -205,6 +223,17 @@ fn other_writes_and_setups_under_the_mask_4_are_refused() {
         "StoppedModify",
         "StoppedModifyAll",
         "StoppedRename",
+        "FirstRaises",
+        "FirstRaisesRefused",
+        "FirstRaisesPlatform",
+        "FirstSetupWrites",
+        "DeleteMissing",
+        "DeleteMissingUsed",
+        "DeleteUsed",
+        "InsertDuplicate",
+        "InsertUsed",
+        "DeleteAllNoMatch",
+        "InTry",
     ];
     let wrong = not_refused(&writes, "Global Triggers: table trigger mask 4 for ");
     assert!(wrong.is_empty(), "{wrong:#?}");

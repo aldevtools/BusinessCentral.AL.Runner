@@ -5,3 +5,4 @@ DN Served::Mask4_DeleteAllTrue_Ascending	PINNED corpus:"DRO Probe"/AllRowCode_Pr
 DN Served::Mask4_DeleteAllTrue_Descending	ASSUMED delete-all-row-code-scan-order
 DN Served::Mask4_RecordRefDeleteAllTrue_Descending	ASSUMED delete-all-row-code-scan-order
 DN Served::DatabaseDelete_ReadsWebhookIsEmpty	ASSUMED delete-all-row-code-scan-order,delete-all-webhook-is-empty
+DN First 1::Mask4_First_NormalSetupReturns_DeleteAll	PINNED corpus:"DRO Probe"/AllRowCode_PrimaryKey_Order

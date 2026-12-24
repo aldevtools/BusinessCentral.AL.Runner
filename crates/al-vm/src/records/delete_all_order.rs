@@ -119,7 +119,7 @@ impl Session {
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         self.row_code_unmeasured.borrow_mut().push(RunningRow::default());
-        let deleted = self.delete_row(RecordOp::DeleteAll, t, row, run, delete_all, set_rule);
+        let deleted = self.delete_row(t, row, run, delete_all, set_rule);
         let ran = self.row_code_unmeasured.borrow_mut().pop().unwrap_or_default();
         match deleted {
             Err(Signal::Error(_)) => return unsupported(UNMEASURED),

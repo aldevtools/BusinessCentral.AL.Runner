@@ -25,9 +25,14 @@ table 50101 "DN Mask Row"
     trigger OnDelete()
     var
         Mode: Codeunit "DN Mode";
+        Other: Record "DN Mask Row";
     begin
         if Mode.Get() = 'error in trigger' then
             Error('stopped');
+        if (Mode.Get() = 'delete other row') and (Id = 1) then begin
+            Other.Get(2);
+            Other.Delete(false);
+        end;
         Mode.Add('T' + Format(Id));
     end;
 }
@@ -108,7 +113,7 @@ codeunit 50107 "DN Subs"
     begin
         case TableId of
             Database::"API Webhook Subscription":
-                if Mode.Get() = 'platform' then
+                if Mode.Get() in ['platform', 'platform setup raises'] then
                     TableTriggerMask := 4;
             Database::"DN Mask Row", Database::"DN Mask Alone Row", Database::"DN Mask Insert Row":
                 TableTriggerMask := 4;
@@ -120,6 +125,8 @@ codeunit 50107 "DN Subs"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure OnGetSetup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
     begin
+        if (TableId in [Database::"DN Mask Row", Database::"API Webhook Subscription"]) and (Mode.Get() in ['setup raises', 'platform setup raises']) then
+            Error('stopped in the setup');
         if TableId in [Database::"DN Db Row", Database::"DN Mask Row", Database::"DN Mask Insert Row", Database::"DN Mask 20 Row"] then
             OnDatabaseDelete := true;
         if (TableId = Database::"API Webhook Subscription") and (Mode.Get() = 'platform') then

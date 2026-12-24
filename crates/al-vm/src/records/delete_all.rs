@@ -29,7 +29,7 @@ impl Session {
         run: bool,
     ) -> Result<Value, Signal> {
         let cascade = self.tenant_set_delete_one(cx, t, rec)?;
-        let deleted = self.delete_row(RecordOp::Delete, t, rec, run, None, None)?;
+        let deleted = self.delete_row(t, rec, run, None, None)?;
         if let Some(c) = cascade {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
@@ -109,14 +109,7 @@ impl Session {
             if keep_filters {
                 row.borrow_mut().filters = rec.borrow().filters.clone();
             }
-            self.delete_row(
-                RecordOp::DeleteAll,
-                t,
-                &row,
-                run,
-                rows_of_al.then_some(RowOf::Snapshot(rec)),
-                set_rule,
-            )?;
+            self.delete_row(t, &row, run, rows_of_al.then_some(RowOf::Snapshot(rec)), set_rule)?;
         }
         Ok(())
     }
@@ -186,7 +179,6 @@ impl Session {
         // empty table). A temporary record is not pinned and stays as it was.
         if !temporary {
             self.global_setup_asked(t)?;
-            self.refuse_under_delete_mask(RecordOp::DeleteAll, t, rec, [false; 2])?;
         }
         let n = self
             .store_for(rec)?

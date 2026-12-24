@@ -251,8 +251,7 @@ impl Session {
         .then(|| self.failed_insert_hook_buffer(rec, 0))
         .flatten();
         self.observe_failed_insert_hook(t, rec, before, |session| {
-            session.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)?;
-            session.refuse_under_delete_mask(al_builtins::record_op::RecordOp::Insert, t, rec, [run, keep_id])
+            session.global_trigger_of(t, GlobalOp::Insert, rec, None, of_al && statement && !run && !keep_id)
         })
     }
 

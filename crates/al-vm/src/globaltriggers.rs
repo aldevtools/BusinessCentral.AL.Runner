@@ -31,7 +31,6 @@ use crate::dispatch::EventCall;
 use crate::records::Rec;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
-use al_builtins::record_op::RecordOp;
 use al_builtins::value::Value;
 use al_data::TableDef;
 
@@ -41,10 +40,7 @@ pub(crate) struct GlobalSetup {
     /// `GetGlobalTableTriggerMask` has the Rename bit.
     pub global_rename: bool,
     /// `GetGlobalTableTriggerMask` answered 4 and OnDatabaseDelete is the one database event on, for a normal table of an
-    /// app. The corpus writes such a table by DeleteAll, by `Record.Delete` and by `RecordRef.Insert(false)`, which raises
-    /// no OnGlobalInsert under any measured mask (:125-165 above), all in the session's company (corpus:"DRO Probe"/Seed,
-    /// corpus:"DRO Probe"/AllRowCode_SingleDelete_Control); every other write refuses
-    /// (`Session::refuse_under_delete_mask`).
+    /// app. Only the writes delete_mask.rs names run on such a table.
     pub delete_mask: bool,
     pub insert: bool,
     pub modify: bool,
@@ -201,6 +197,9 @@ impl Session {
                 ));
             }
             setup.global_rename = low & MASK_RENAME != 0;
+            if setup.delete_mask {
+                self.delete_mask_answered(t, &setup)?;
+            }
         }
         if !no_company && self.engine.events.is_subscribed(key, SETUP_ASK) {
             let mut args = [
@@ -228,7 +227,11 @@ impl Session {
             let outer = self.events.db_setup_ask.replace(self.frames.len());
             let raised = self.raise_global(&call, &mut args);
             self.events.db_setup_ask = outer;
-            raised?;
+            match raised {
+                // The subscribers of corpus:"DRO Probe" raise no error: what the write does with one is not measured.
+                Err(Signal::Error(_)) if setup.delete_mask => return Err(Self::unmeasured_delete_mask(t)),
+                other => other?,
+            }
             let on = |v: &Value| matches!(v, Value::Boolean(true));
             setup.insert = on(&args[1]);
             setup.modify = on(&args[2]);
@@ -236,7 +239,7 @@ impl Session {
             setup.rename = on(&args[4]);
         }
         let delete_only = [setup.insert, setup.modify, setup.delete, setup.rename] == [false, false, true, false];
-        if setup.delete_mask && !(delete_only && self.normal_table_of_an_app(t)) {
+        if setup.delete_mask && !delete_only {
             return Err(Self::unmeasured_delete_mask(t));
         }
         Ok(setup)
@@ -247,80 +250,6 @@ impl Session {
         let of_an_app = (self.engine.program.objects[t.object as usize].id).is_some_and(|id| id < 2_000_000_000);
         let table_type = &self.engine.object_facts[t.object as usize].table_type;
         of_an_app && matches!(table_type, None | Some(al_ir::TableType::Normal))
-    }
-
-    fn unmeasured_delete_mask(t: &TableDef) -> Signal {
-        Signal::unsupported(format!(
-            "Global Triggers: table trigger mask 4 for {} (pinned only for a normal table of an app with OnDatabaseDelete as the one database event on, for DeleteAll, Record.Delete and RecordRef.Insert(false) in the session's company)",
-            t.name
-        ))
-    }
-
-    /// Whether the corpus writes a table under the mask 4 like this ([`GlobalSetup::delete_mask`]): `method` on `rec`, for an
-    /// Insert with `options` its RunTrigger and InsertWithSystemId. Every write there is on a record of the session's company
-    /// that did not call ChangeCompany.
-    fn delete_mask_write_measured(&self, method: RecordOp, rec: &Rec, options: [bool; 2]) -> bool {
-        let own_company = {
-            let r = rec.borrow();
-            r.company.is_none() && !r.change_company_called
-        };
-        own_company
-            && match method {
-                RecordOp::DeleteAll => true,
-                RecordOp::Delete => self.is_al_record_call(method, rec),
-                RecordOp::Insert => {
-                    self.through_recordref && options == [false; 2] && !self.is_al_record_call(method, rec)
-                }
-                _ => false,
-            }
-    }
-
-    /// Refuses the write `method` of `rec` on `t` when the table answered the mask 4 and the corpus makes no such write
-    /// ([`Self::delete_mask_write_measured`]). It asks nothing: it is called when the write begins, so that no trigger or
-    /// subscriber of a refused write runs (an error of theirs would hide the refusal from an `asserterror`), and where the
-    /// first write of the table has asked the setup, before the event is raised.
-    pub(crate) fn refuse_under_delete_mask(
-        &self,
-        method: RecordOp,
-        t: &TableDef,
-        rec: &Rec,
-        options: [bool; 2],
-    ) -> Result<(), Signal> {
-        let setup = self.events.global_setups.get(&(t.object as usize));
-        if setup.is_some_and(|s| s.delete_mask)
-            && !rec.borrow().temporary
-            && !self.delete_mask_write_measured(method, rec, options)
-        {
-            return Err(Self::unmeasured_delete_mask(t));
-        }
-        Ok(())
-    }
-
-    /// [`Self::refuse_under_delete_mask`] when the record method `method` begins.
-    pub(crate) fn refuse_write_under_delete_mask(
-        &self,
-        method: RecordOp,
-        t: &TableDef,
-        rec: &Rec,
-        args: &[Value],
-    ) -> Result<(), Signal> {
-        if !method.writes() {
-            return Ok(());
-        }
-        let on = |i: usize| {
-            args.get(i)
-                .is_some_and(|v| !matches!(al_builtins::ops::truthy(v), Ok(false)))
-        };
-        self.refuse_under_delete_mask(method, t, rec, [on(0), on(1)])
-    }
-
-    /// The database event of a Delete of the row `rec` by `method`: `Delete`, or `DeleteAll` for one of its rows.
-    pub(crate) fn global_delete_trigger(&mut self, method: RecordOp, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
-        if !rec.borrow().temporary {
-            self.global_setup_asked(t)?;
-            self.refuse_under_delete_mask(method, t, rec, [false; 2])?;
-        }
-        self.global_trigger(t, GlobalOp::Delete, rec, None)
     }
 
     /// The first write to `t` asks the subscribers for its setup even when no event follows.
@@ -349,26 +278,10 @@ impl Session {
             return Ok(false);
         }
         let s = self.global_setup(t)?;
-        let unmeasured = match op {
-            GlobalOp::Modify | GlobalOp::Rename => true,
-            GlobalOp::Insert => !self.through_recordref,
-            GlobalOp::Delete => false,
-        };
-        if s.delete_mask && unmeasured {
+        if s.delete_mask && !self.in_measured_delete_mask_write(t) {
             return Err(Self::unmeasured_delete_mask(t));
         }
         Ok(s.raises(op))
-    }
-
-    /// [`Self::global_enabled`] for a write that the permissions deny: no corpus test denies a write of a table under the
-    /// mask 4.
-    pub(crate) fn global_enabled_for_denied(&mut self, t: &TableDef, op: GlobalOp) -> Result<bool, Signal> {
-        let on = self.global_enabled(t, op)?;
-        let setup = self.events.global_setups.get(&(t.object as usize));
-        if setup.is_some_and(|s| s.delete_mask) {
-            return Err(Self::unmeasured_delete_mask(t));
-        }
-        Ok(on)
     }
 
     /// Whether a write of table object `object` raises no `Global Triggers` event in this session: no app subscribes, or
@@ -431,9 +344,6 @@ impl Session {
             GlobalOp::Insert => self.insert_setup(t, plain_insert)?,
             _ => self.global_setup(t)?,
         };
-        if setup.delete_mask && matches!(op, GlobalOp::Modify | GlobalOp::Rename) {
-            return Err(Self::unmeasured_delete_mask(t));
-        }
         if !setup.raises(op) {
             return Ok(());
         }
