@@ -455,9 +455,9 @@ impl Session {
             }
             st.borrow_mut().marked_only_read_unbuilt = false;
         }
-        if st.borrow().marked_only_by_action {
+        if st.borrow().marked_action.unbuilt {
             if method == PageOp::TestPageClose {
-                st.borrow_mut().marked_only_by_action = false;
+                st.borrow_mut().marked_action.unbuilt = false;
                 return f(self);
             }
             return unsupported(format!(
@@ -789,6 +789,7 @@ impl Session {
         let pending_before = self.tx.open.deferred_insert.is_some();
         let raised_before = self.tx.deferred_raised;
         let marked_only_before = !self.has_source(st) || self.page_rec(st).borrow().marked_only;
+        self.marked_only_action_starts(st, marked_only_before);
         // A second marking action, with MarkedOnly already on, on a list with a part: the refresh holds the marked rows it read
         // as after the first (corpus writer UD, branch al-runtime-rs-staging-ud, pages/onopenpage-moves-rec/SuRefillKey.al:661
         // UD_NameKeyWithPart_ActionAfterRowLostFlag, :753 UD_IdKeyWithPart_ActionAfterRowLostFlag `second marking` `1`,
@@ -838,7 +839,15 @@ impl Session {
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
         // CurrPage.Update(false) the refresh holds the marked rows it read (`read_list_again_from_row_as`); in any other shape the
         // client rows kept here still hold every row, so every call but Close after it is refused.
+        let (refreshed, had_view) = {
+            let s = st.borrow();
+            (s.marked_action.refreshed, s.marked_action.had_view)
+        };
+        if had_view && !refreshed && st.borrow().open {
+            st.borrow_mut().marked_action.unbuilt = true;
+        }
         if r.is_ok()
+            && !refreshed
             && !held
             && !marked_only_before
             && st.borrow().open
@@ -846,7 +855,7 @@ impl Session {
             && self.is_list(st)
             && (self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"))
         {
-            st.borrow_mut().marked_only_by_action = true;
+            st.borrow_mut().marked_action.unbuilt = true;
         }
         self.action_save_captions_done(st);
         match r {
@@ -1010,6 +1019,7 @@ impl Session {
                 if read_after_goto {
                     self.populate_current(st)?;
                 }
+                self.sync_marked_row(st)?;
                 self.populate_current(st)?;
             }
         }
@@ -1352,6 +1362,8 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
+            } else if self.refresh_marked_only_action(st)? {
+                // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
             } else if !find_page {
                 self.refuse_first_row_left_view_after_action(st)?;
                 // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
@@ -2228,17 +2240,7 @@ impl Session {
             // The forward reads start with `=>` (pages/currpage/UpdateOnFindRecord.al:P168_List_UpdateFalse).
             self.nav_find(st, "=>")?;
         }
-        let row = |this: &mut Self| -> Result<crate::pages::WindowRow, Signal> {
-            let key = this.row_key(rec)?;
-            let stored = rec.borrow().fields.to_vec();
-            this.populate_current(st)?;
-            Ok(crate::pages::WindowRow {
-                key,
-                stored,
-                shown: rec.borrow().fields.to_vec(),
-            })
-        };
-        rows.push(row(self)?);
+        rows.push(self.read_row_held(st, rec)?);
         if once_more && read_first {
             self.populate_current(st)?;
         }
@@ -2248,7 +2250,7 @@ impl Session {
                 break;
             }
             moved = true;
-            rows.push(row(self)?);
+            rows.push(self.read_row_held(st, rec)?);
         }
         self.read_start_after_full_window(st, rows.len(), read_first && !find && !with_current)?;
         if moved {
@@ -2280,14 +2282,7 @@ impl Session {
             // `G100;G30;...;G11;G100;G11;G10;...;G1;G100;G100;C100`).
             let mut block = 0;
             while self.nav_next(st, -1)? {
-                let key = self.row_key(rec)?;
-                let stored = rec.borrow().fields.to_vec();
-                self.populate_current(st)?;
-                back.push(crate::pages::WindowRow {
-                    key,
-                    stored,
-                    shown: rec.borrow().fields.to_vec(),
-                });
+                back.push(self.read_row_held(st, rec)?);
                 block += 1;
                 if is_a_load(block) && !find {
                     let stop = rec.borrow().fields.clone();

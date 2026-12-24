@@ -653,6 +653,7 @@ impl Session {
         if name == PageMethod::GoToKey
             && moved
             && st.borrow().open
+            && !Self::shows_marked_view(st)
             && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")

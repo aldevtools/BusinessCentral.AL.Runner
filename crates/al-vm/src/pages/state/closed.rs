@@ -170,7 +170,7 @@ closed_check! {
     marked_only_unpinned: !*marked_only_unpinned,
     lookup_setting_value: !*lookup_setting_value,
     lookup_left: untouched(lookup_left),
-    marked_only_by_action: !*marked_only_by_action,
+    marked_action: marked_action.is_untouched(),
     marking_action: !*marking_action,
     marked_rows_held: !*marked_rows_held,
     empty_after_action: !*empty_after_action,

@@ -547,6 +547,9 @@ impl Session {
             return Ok(r);
         }
         st.borrow_mut().stay_answered = false;
+        if let Some(moved) = self.marked_view_move(st, method.method())? {
+            return Ok(Value::Boolean(moved));
+        }
         if let Some(answer) = self.stay_answer(st, method.method(), before, waiting)? {
             st.borrow_mut().stay_answered = true;
             return Ok(answer);

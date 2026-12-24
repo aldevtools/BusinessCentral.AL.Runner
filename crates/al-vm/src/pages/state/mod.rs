@@ -23,6 +23,7 @@ mod closed;
 mod control_onvalidate;
 mod list_view;
 mod lookup_left;
+mod marked_action;
 mod mode_actions;
 mod open_read_asks;
 mod part_kept_view;
@@ -40,6 +41,7 @@ pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
+pub use marked_action::{MarkedAction, MarkedView};
 pub use mode_actions::{EarlierOpen, ModeActions};
 pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
@@ -784,8 +786,8 @@ pub struct PageState {
     pub lookup_setting_value: bool,
     /// What a TestField.Lookup left for the next calls (`lookup_left.rs`).
     pub lookup_left: LookupLeft,
-    /// An action turned MarkedOnly on for a list with row triggers: the later moves are refused (not built).
-    pub marked_only_by_action: bool,
+    /// The marked rows a list shows after an action turned MarkedOnly on, and the row the server read last (`marked_action.rs`).
+    pub marked_action: MarkedAction,
     /// An action runs on a list whose Rec had MarkedOnly off: a refresh after it that finds MarkedOnly on holds the marked rows it
     /// read (`marked_rows_held`).
     pub marking_action: bool,

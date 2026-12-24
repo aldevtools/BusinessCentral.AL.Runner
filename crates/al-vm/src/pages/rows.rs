@@ -348,6 +348,7 @@ impl Session {
     /// Populates the current row: the control expressions, then OnAfterGetRecord.
     pub(super) fn populate_current(&mut self, st: &St) -> Result<(), Signal> {
         st.borrow_mut().dirty = false;
+        self.note_row_read(st)?;
         self.apply_data_caption_globals(st);
         self.calc_row_flowfields(st)?;
         if !st.borrow().refresh.keeps_xrec() {
@@ -2137,6 +2138,11 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        match self.marked_view_go_to_key(st, &want)? {
+            Some(true) => return Ok(Value::Boolean(true)),
+            Some(false) => return self.go_to_key_miss(st, result_used),
+            None => {}
+        }
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
         }

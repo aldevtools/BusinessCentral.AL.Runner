@@ -347,6 +347,7 @@ mod lookup_next;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
+mod marked_only_action;
 mod marked_refill_goto;
 mod modal_answer;
 mod modify_denied;

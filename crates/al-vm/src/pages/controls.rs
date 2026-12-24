@@ -1385,6 +1385,9 @@ impl Session {
         // tests). The other field reads (properties, `As*`) read nothing more either (not pinned; kept for baseline cases 78862
         // Paging_GoToKey_Nav and 68164 TestPage_Control_Texts_GuidDurationAndBlankNumbers), and an action after them is refused
         // (`actions.rs`). Any other control call is refused.
+        if let (PageMethod::SetValue, ControlTarget::Control(i)) = (m, &c.target) {
+            self.sync_row_at_set_value(st, *i)?;
+        }
         if m != PageMethod::Invoke && st.borrow().after_goto.active() {
             // AsBoolean and AsInteger of a field, Visible, Editable and Caption of a field and Enabled of an action read
             // nothing either, and the action after them reads the row twice as after a Value read (pages/lt-wd/
@@ -1482,6 +1485,7 @@ impl Session {
                         self.populate_current(st)?;
                     }
                 }
+                self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
                 if name == "Cancel" {
