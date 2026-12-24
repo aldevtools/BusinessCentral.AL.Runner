@@ -1171,7 +1171,6 @@
 68271 TextOrder_PairsOfDifferentAccentsAndOtherLetters
 68310 UserPermissions_And_AzureAdUserManagement_Answers
 68392 Rename_TakesTheData_AndDeleteDropsIt
-68511 Open_AfterTheFirstRead
 68511 SaveAsCsv_NonIntegerColumns
 68511 WriteWhileAnAggregatedQueryIsOpen_InsertAfterFirstRead
 68512 Average_Decimal_QuotientsWhereCutAndRoundDiffer
@@ -1569,16 +1568,6 @@
 71944 Excel_ProcessingOnly
 71944 Html_ProcessingOnly
 71944 Word_ProcessingOnly
-71971 OnBeforeOpen_RowsLeft_Reopen
-71971 RowsLeft_OpenResultUsed_ThenReadAll
-71971 RowsLeft_OpenStatement_ThenReadAll
-71971 RowsLeft_OpenTwice_ThenReadAll
-71971 RowsLeft_Open_ThenClose_ThenReadAll
-71971 RowsLeft_Open_ThenColumnRead
-71971 RowsLeft_Open_ThenSetFilter_ThenOpenAndReadAll
-71971 RowsLeft_WriteThenOpen_ThenReadAll
-71971 SumQuery_FilterBeforeOpen_ReopenAndRead
-71971 TwoRowsRead_OpenStatement_ThenReadAll
 71973 RecallHandler_SendsNotification
 71973 SendHandler_RaisesMessage
 71973 SendHandler_SendsSecond_Directly
@@ -1848,7 +1837,6 @@
 73500 Export_SpecialChars
 73506 Static_ExportWrongId
 73506 Static_ImportWrongId
-73510 Open_TwiceAfterRead
 73520 SetTables_UnknownTable
 73535 SetView_IntegerPlaces
 73535 SetView_Malformed

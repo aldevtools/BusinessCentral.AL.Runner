@@ -85,6 +85,11 @@ codeunit 50101 "NRO Holder"
     var
         Q: Query "NRO Rows";
 
+    procedure Reset()
+    begin
+        Clear(Q);
+    end;
+
     procedure OpenAndReadOne(): Integer
     begin
         Q.Open();

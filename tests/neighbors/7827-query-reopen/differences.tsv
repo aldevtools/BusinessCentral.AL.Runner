@@ -1,0 +1,24 @@
+# key	entry
+# The Kept_ tests hold one fact the corpus does not measure: head refuses them as main does.
+NRO Tests::Served_Statement	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll
+NRO Tests::Served_ResultUsed	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenResultUsed_ThenReadAll
+NRO Tests::Served_InATryFunction	PINNED corpus:"W7 Query Lifecycle"/Open_AfterTheFirstRead
+NRO Tests::Served_ThroughAVarParameter	PINNED corpus:"W7 Query Lifecycle"/Open_AfterTheFirstRead
+NRO Tests::Served_Global	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll
+NRO Tests::Served_SingleInstanceGlobal	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll a global of a codeunit
+NRO Tests::Served_InASubscriber	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll a global of a codeunit
+NRO Tests::Served_TwoRowsRead	PINNED corpus:"QRY Reopen Rows Left Tests"/TwoRowsRead_OpenStatement_ThenReadAll
+NRO Tests::Served_ReadOpenReadOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the same step twice
+NRO Tests::Served_ReadToTheEndThenOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then corpus:"LT Query Read To End"/Open_Twice_AfterLastRow
+NRO Tests::Served_GettersBetween	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the getters change nothing
+NRO Tests::Served_ClearAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the Clear of Seed in the test after it
+NRO Tests::Served_CloseAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_Open_ThenClose_ThenReadAll
+NRO Tests::Served_TopNumberOfRowsAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then corpus:"LT PnA Q OpenRead"/PX_TopNumberOfRows_AroundOpen
+NRO Tests::Served_SetRangeAfter	PINNED corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange
+NRO Tests::Served_CommitAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then the Commit after an Open, which main runs
+NRO Tests::Served_OneInsert	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll
+NRO Tests::Served_OneInsertBeforeTheRowsRead	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll
+NRO Tests::Served_ReportedQuery	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead
+NRO Tests::Served_SumWithoutFilter	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead
+NRO Tests::Served_ColumnTypes	PINNED corpus:"LT XpT Query Basic"/Open_TwiceAfterRead
+NRO Tests::Served_OnBeforeOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen

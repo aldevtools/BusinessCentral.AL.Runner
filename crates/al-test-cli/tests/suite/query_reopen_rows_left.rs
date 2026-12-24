@@ -379,3 +379,45 @@ fn the_next_test_refuses_to_open_the_query_again() {
         ],
     );
 }
+
+/// A page background task's codeunit reads by rules of its own (al-vm `query_cache`): its second Open keeps the refusal.
+#[test]
+fn a_page_background_task_refuses_the_second_open() {
+    let src = format!(
+        r#"{OBJECTS}
+page 62852 "QR Card" {{ PageType = Card; SourceTable = "QR Row"; layout {{ area(Content) {{ field(Id; Rec.Id) {{ }} }} }} }}
+codeunit 62853 "QR Worker"
+{{
+    trigger OnRun()
+    var Q: Query "QR Rows"; Result: Dictionary of [Text, Text];
+    begin
+        Q.Open(); Q.Read();
+        if Page.GetBackgroundParameters().ContainsKey('again') then Q.Open();
+        Result.Add('id', Format(Q.Id));
+        Page.SetBackgroundTaskResult(Result);
+    end;
+}}
+codeunit 62812 T
+{{
+    Subtype = Test;
+    local procedure Run(Key: Text)
+    var R: Record "QR Row"; Card: TestPage "QR Card"; Parameters: Dictionary of [Text, Text]; Results: Dictionary of [Text, Text];
+    begin
+        if R.IsEmpty() then begin R.Id := 1; R.Insert(); R.Id := 2; R.Insert(); Commit(); end;
+        Parameters.Add(Key, '');
+        Card.OpenView();
+        Results := Card.RunPageBackgroundTask(Codeunit::"QR Worker", Parameters, true);
+        if Results.Get('id') <> '1' then Error('%1', Results.Get('id'));
+    end;
+    [Test] procedure Once() begin Run('once'); end;
+    [Test] procedure Again() begin Run('again'); end;
+}}"#
+    );
+    let outcomes = outcomes_in(&src, "T");
+    assert_eq!(outcomes[0].1, Outcome::Pass, "the task itself runs");
+    let again = &outcomes[1].1;
+    assert!(
+        matches!(again, Outcome::NotRun(why) if why.contains("already open and was read from")),
+        "{again:?}"
+    );
+}
