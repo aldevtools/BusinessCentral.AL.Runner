@@ -1,0 +1,292 @@
+//! A number this runtime does not know: the byte size of a placeholder report output and every number computed from it
+//! ([`Value::PlaceholderSize`], al-runner issue 11423). The one owner of which operations keep such a number unknown and which
+//! refuse; every arithmetic, conversion, comparison and builtin site asks it.
+//!
+//! It carries only what is certain: the two ends of a range that holds every value Business Central could have ([`size`] says
+//! where the first range comes from). An operation runs on the ends (`ends_of`): all of them give a number, then every value
+//! between them does, because the operations served here are monotone in each operand and rounding a result keeps the order. One
+//! end that raises (an overflow, a zero divisor) means that Business Central could raise too, and the operation refuses.
+//!
+//! The length of a stream is the one size that is not carried on ([`only_against_zero`]): every operation here refuses it.
+//!
+//! What sees the number refuses: a comparison other than a certain one with 0 ([`order`]), a computed number in a record field, a
+//! control, a file, a message (`placeholder_output::size_guard`, `size_read`). A comparison without an answer decides a branch only
+//! when each branch just assigns variables (al-vm `exec/open_branch.rs`); [`either`] is the value such a variable has afterwards.
+
+use std::cmp::Ordering;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
+
+use crate::native::{Ctx, Signal};
+use crate::ops::{self, Arith};
+use crate::placeholder_output::{is_size_text, size_refusal, size_text};
+use crate::value::{RtType, SqlType, Value};
+
+/// The facts of one unknown number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownNumber {
+    /// The mark of the placeholder output it was read or computed from (`placeholder_output::mark`).
+    pub mark: Arc<str>,
+    /// The number type of the slot or the result that holds it.
+    pub ty: SqlType,
+    /// No value Business Central could have is less than `low` or greater than `high`.
+    low: Decimal,
+    high: Decimal,
+    /// Whether every value in the range is certainly whole. Only then does it go into an Integer or a BigInteger: BC raises on a
+    /// fraction (`conv/engine.rs`).
+    whole: bool,
+    /// Whether it was computed from a size: a record field takes the size itself and no computed number.
+    pub computed: bool,
+    /// Whether only a comparison with 0 answers it ([`only_against_zero`]).
+    only_against_zero: bool,
+}
+
+impl UnknownNumber {
+    /// The two ends as values of the number's type.
+    fn ends(&self) -> [Value; 2] {
+        [self.low, self.high].map(|n| match self.ty {
+            SqlType::Integer => Value::Integer(n.to_i32().expect("an Integer end")),
+            SqlType::BigInteger => Value::BigInteger(n.to_i64().expect("a BigInteger end")),
+            SqlType::Decimal => Value::Decimal(n),
+        })
+    }
+}
+
+/// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): at least 1, because BC's rendering is not empty
+/// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. The upper end is
+/// used only to know that a computation on the size cannot overflow. `ty` is the type of the method that asks: the length of a
+/// stream on the same content is a BigInteger, and [`only_against_zero`].
+pub fn size(mark: &Arc<str>, ty: SqlType, only_against_zero: bool) -> Value {
+    Value::PlaceholderSize(Rc::new(UnknownNumber {
+        mark: mark.clone(),
+        ty,
+        low: Decimal::ONE,
+        high: Decimal::from(i32::MAX),
+        whole: true,
+        computed: false,
+        only_against_zero,
+    }))
+}
+
+/// A number computed from a size of `mark`.
+fn computed(mark: &Arc<str>, ty: SqlType, (low, high): (Decimal, Decimal), whole: bool) -> Value {
+    Value::PlaceholderSize(Rc::new(UnknownNumber {
+        mark: mark.clone(),
+        ty,
+        low,
+        high,
+        whole,
+        computed: true,
+        only_against_zero: false,
+    }))
+}
+
+/// Whether `v` is the length of a stream (`InStream.Length`), which is not carried on as unknown: a slot holds it, a comparison
+/// with 0 answers, and every computation and undecided branch refuses (ADR-040 amendment 2026-12-23).
+pub fn only_against_zero(v: &Value) -> bool {
+    matches!(v, Value::PlaceholderSize(n) if n.only_against_zero)
+}
+
+fn mark_of(v: &Value) -> Option<&Arc<str>> {
+    match v {
+        Value::PlaceholderSize(n) => Some(&n.mark),
+        _ => None,
+    }
+}
+
+/// The values an operation runs on for operand `v`: both ends of an unknown number, any other value itself.
+fn ends_of(v: &Value) -> [Value; 2] {
+    match v {
+        Value::PlaceholderSize(n) => n.ends(),
+        v => [v.clone(), v.clone()],
+    }
+}
+
+fn number(v: &Value) -> Option<(SqlType, Decimal)> {
+    match v {
+        Value::Integer(n) => Some((SqlType::Integer, Decimal::from(*n))),
+        Value::BigInteger(n) => Some((SqlType::BigInteger, Decimal::from(*n))),
+        Value::Decimal(n) => Some((SqlType::Decimal, *n)),
+        _ => None,
+    }
+}
+
+/// Whether every value `v` can have is certainly whole.
+fn whole(v: &Value) -> bool {
+    match v {
+        Value::PlaceholderSize(n) => n.whole,
+        v => number(v).is_some_and(|(_, n)| n.fract().is_zero()),
+    }
+}
+
+/// The unknown number between the smallest and the largest of `results`; `None` when one of them raised or refused, or when
+/// they are not numbers of one type. `whole`: whether every value between them is certainly whole.
+fn between(mark: &Arc<str>, whole: bool, results: impl IntoIterator<Item = Result<Value, Signal>>) -> Option<Value> {
+    let numbers: Option<Vec<_>> = results.into_iter().map(|r| number(&r.ok()?)).collect();
+    let numbers = numbers?;
+    let ty = numbers.first()?.0;
+    if numbers.iter().any(|(t, _)| *t != ty) {
+        return None;
+    }
+    let low = numbers.iter().map(|(_, n)| *n).min()?;
+    let high = numbers.iter().map(|(_, n)| *n).max()?;
+    Some(computed(mark, ty, (low, high), whole))
+}
+
+/// `l op r` where either is unknown.
+pub fn arith(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
+    let mark = mark_of(l)
+        .or(mark_of(r))
+        .expect("arith is called with an unknown number");
+    let refused = || size_refusal(mark, "arithmetic");
+    if only_against_zero(l) || only_against_zero(r) {
+        return Err(refused());
+    }
+    // A quotient by an unknown number is not monotone where the divisor can be 0, and `mod` never is.
+    if matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) && mark_of(r).is_some() {
+        return Err(refused());
+    }
+    let (left, right) = (ends_of(l), ends_of(r));
+    let corners = left
+        .iter()
+        .flat_map(|a| right.iter().map(move |b| ops::arith(op, a, b)));
+    // A quotient can have a fraction, `div` cuts it off, and the other operators keep two whole numbers whole.
+    let kept_whole = match op {
+        Arith::Div => false,
+        Arith::IntDiv => true,
+        _ => whole(l) && whole(r),
+    };
+    let result = between(mark, kept_whole, corners).ok_or_else(refused)?;
+    match (op, l, &result) {
+        (Arith::Mod, Value::PlaceholderSize(n), Value::PlaceholderSize(ends)) => {
+            // The remainder has the sign of the dividend and is not greater than the dividend or the divisor.
+            let divisor = number(r).ok_or_else(refused)?.1.abs();
+            let most = divisor.min(n.low.abs().max(n.high.abs()));
+            let low = if n.low < Decimal::ZERO { -most } else { Decimal::ZERO };
+            let high = if n.high > Decimal::ZERO { most } else { Decimal::ZERO };
+            Ok(computed(mark, ends.ty, (low, high), ends.whole))
+        }
+        _ => Ok(result),
+    }
+}
+
+/// `v` held in a slot of type `t`: a number type keeps it with the slot's type. A Variant keeps the size itself (`Value::is_kind`
+/// answers its type) and no computed number; any other type would read it.
+pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
+    let Value::PlaceholderSize(n) = &v else {
+        return Ok(v);
+    };
+    let to_whole = match t {
+        RtType::Variant if !n.computed => return Ok(v),
+        RtType::Variant => return Err(size_refusal(&n.mark, "storing in a Variant a number computed from")),
+        RtType::Integer | RtType::BigInteger => true,
+        RtType::Decimal => false,
+        _ => return Err(size_refusal(&n.mark, "a conversion to another type")),
+    };
+    // The ends say nothing about a fraction between them.
+    if to_whole && !n.whole {
+        return Err(size_refusal(
+            &n.mark,
+            "a conversion to a whole number of a value computed, maybe with a fraction, from",
+        ));
+    }
+    match between(&n.mark, n.whole, n.ends().into_iter().map(|e| ops::convert(e, t))) {
+        Some(Value::PlaceholderSize(held)) => Ok(Value::PlaceholderSize(Rc::new(UnknownNumber {
+            ty: held.ty,
+            low: held.low,
+            high: held.high,
+            ..(**n).clone()
+        }))),
+        _ => Err(size_refusal(&n.mark, "a conversion to another number type")),
+    }
+}
+
+/// The order of `l` and `r` where either is unknown, when it is certain: against 0 only. `None`: it has no answer.
+pub fn order(l: &Value, r: &Value) -> Option<Ordering> {
+    let against_zero = |n: &UnknownNumber, o: &Value| match number(o) {
+        Some((_, z)) if z.is_zero() && n.low > z => Some(Ordering::Greater),
+        Some((_, z)) if z.is_zero() && n.high < z => Some(Ordering::Less),
+        Some((_, z)) if z.is_zero() && n.low == z && n.high == z => Some(Ordering::Equal),
+        _ => None,
+    };
+    match (l, r) {
+        (Value::PlaceholderSize(n), o) => against_zero(n, o),
+        (o, Value::PlaceholderSize(n)) => against_zero(n, o).map(Ordering::reverse),
+        _ => None,
+    }
+}
+
+/// Whether a comparison of `l` with `r` fails only because one of them is unknown: a number, or a text made of one.
+pub fn undecided(l: &Value, r: &Value) -> Option<Arc<str>> {
+    let text = || (is_size_text(l) || is_size_text(r)).then(|| Arc::from("a placeholder output"));
+    mark_of(l).or(mark_of(r)).cloned().or_else(text)
+}
+
+/// The value a variable has after a branch nobody can decide: `values` are the ones it can have. Numbers give an unknown number
+/// between them, texts the unknown text; `None` for any other value, which has no unknown form, and for the length of a stream.
+pub fn either(mark: &Arc<str>, values: &[Value]) -> Option<Value> {
+    if values.iter().any(only_against_zero) {
+        return None;
+    }
+    if values.iter().all(|v| matches!(v, Value::Text(_))) {
+        return size_text(mark, "").ok();
+    }
+    between(mark, values.iter().all(whole), values.iter().flat_map(ends_of).map(Ok))
+}
+
+/// The answer of a builtin (`name`) given an unknown number or a text made of one, where the answer is unknown too; `None` for every
+/// other builtin or argument, which `placeholder_output::size_guard` refuses.
+pub fn builtin(ctx: &mut dyn Ctx, name: &str, args: &[Value]) -> Option<Value> {
+    let first = args.first()?;
+    if name == "System.Format#1" && args.len() == 1 && is_size_text(first) {
+        return Some(first.clone());
+    }
+    let Value::PlaceholderSize(n) = first else {
+        return None;
+    };
+    if n.only_against_zero || args[1..].iter().any(|a| undecided(a, a).is_some()) {
+        return None;
+    }
+    let native = crate::native::lookup(name)?;
+    let mut at = |e: Value| {
+        let mut args = args.to_vec();
+        args[0] = e;
+        native(ctx, None, &mut args)
+    };
+    match name {
+        // Rounding to a whole precision gives a whole number; so does the default precision of a whole number.
+        "System.Round#1" => {
+            let kept_whole = match args.get(1) {
+                Some(p) => number(p).is_some_and(|(_, p)| p >= Decimal::ONE && p.fract().is_zero()),
+                None => n.whole,
+            };
+            between(&n.mark, kept_whole, n.ends().map(&mut at))
+        }
+        "System.Abs#1" => {
+            // Between the ends the sign can change: then 0 is the least.
+            let crosses = n.low < Decimal::ZERO && n.high > Decimal::ZERO;
+            let zero = crosses.then(|| ops::arith(Arith::Sub, &n.ends()[0], &n.ends()[0]));
+            between(&n.mark, n.whole, n.ends().map(&mut at).into_iter().chain(zero))
+        }
+        // Monotone for a base that is not negative. A double gives the power of a fraction or a negative exponent, so an end can be
+        // off in its last digits: the range is a thousandth wider on both sides.
+        "System.Power#1" if n.low >= Decimal::ZERO => {
+            let thousandth = |by: i64| Value::Decimal(Decimal::new(by, 3));
+            let [low, high] = n.ends().map(&mut at);
+            let (a, b) = (low.ok()?, high.ok()?);
+            let wider = [&a, &b]
+                .into_iter()
+                .flat_map(|v| [999, 1001].map(|by| ops::arith(Arith::Mul, v, &thousandth(by))));
+            between(&n.mark, false, wider)
+        }
+        // Both ends have a text in this format, so the format itself is accepted.
+        "System.Format#1" | "System.Format#2" => {
+            n.ends().map(&mut at).into_iter().collect::<Result<Vec<_>, _>>().ok()?;
+            size_text(&n.mark, "").ok()
+        }
+        _ => None,
+    }
+}

@@ -170,7 +170,7 @@ impl FilterExpr {
     pub fn placeholder_size(&self) -> Option<&std::sync::Arc<str>> {
         fn held(v: &Value) -> Option<&std::sync::Arc<str>> {
             match v {
-                Value::PlaceholderSize(m, _) => Some(m),
+                Value::PlaceholderSize(n) => Some(&n.mark),
                 _ => None,
             }
         }

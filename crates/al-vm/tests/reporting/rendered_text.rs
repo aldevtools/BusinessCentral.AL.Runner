@@ -392,7 +392,11 @@ fn rendered_text_a_list_searched_by_value_and_an_index_refuse() {
 
 #[test]
 fn rendered_text_the_length_of_a_written_buffer_answers_only_against_0() {
-    refused("WrittenLengthAsANumber", "byte size");
+    // `Format` of the size gives the size text, not the placeholder's digits (al-runner issue 11423).
+    match run("WrittenLengthAsANumber") {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "\u{fdd5}"),
+        other => panic!("expected the size text, got {other:?}"),
+    }
 }
 
 #[test]

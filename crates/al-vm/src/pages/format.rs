@@ -83,7 +83,9 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
-                let v = rec.borrow().fields[pos].clone();
+                // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
+                let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
+                let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
                 // A column the platform row leaves unknown is not shown.
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
@@ -146,6 +148,30 @@ impl Session {
 
     pub(super) fn control_as(&mut self, st: &St, idx: usize, to: &RtType) -> Result<Value, Signal> {
         if self.shows_no_row(st, idx) {
+            // On a page with no row AsDateTime raises what no AL code catches, a Date or Time field included: the note on
+            // AsDateTime in corpus-pr2624:"LT ASC More Tests" (and in corpus-pr2502:"LT ASC Shape Tests" for Text and Integer).
+            // A DateTime, Char or Byte field is not measured and reads blank.
+            let measured = self.control_field(st, idx).is_some_and(|f| {
+                matches!(
+                    f.ty,
+                    RtType::Text(_)
+                        | RtType::Code(_)
+                        | RtType::Integer
+                        | RtType::BigInteger
+                        | RtType::Decimal
+                        | RtType::Boolean
+                        | RtType::Option(_)
+                        | RtType::Enum(_)
+                        | RtType::Date
+                        | RtType::Time
+                        | RtType::Duration
+                        | RtType::Guid
+                        | RtType::DateFormula
+                )
+            });
+            if matches!(to, RtType::DateTime) && measured {
+                return Err(super::control_as::uncatchable("AsDateTime"));
+            }
             return Ok(Value::default_for(to));
         }
         if let Some(answer) = self.failed_step_as(st, idx, to) {
@@ -156,22 +182,12 @@ impl Session {
             _ => rfn::ControlRead::Other,
         };
         let v = self.control_value_read(st, idx, read)?;
-        // AsDecimal of a Text control that holds no number: '', ' ' and a word raise AL:Format naming the text
-        // (corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_BlankZeroControlAndEmptyText, corpus:"LT CA TestPage Tests"/Ca01_AsDecimal_TextControlWithNumberAndNonNumber). A text with digits that does not convert is not pinned.
-        if let (RtType::Decimal, Value::Text(t)) = (to, &v) {
-            let t = t.to_string();
-            return match ops::convert(v, to) {
-                Ok(d) => Ok(d),
-                Err(_) if !t.chars().any(|c| c.is_ascii_digit()) => Err(error_code(
-                    format!("The input string '{t}' was not in a correct format."),
-                    "AL:Format",
-                )),
-                Err(_) => {
-                    unsupported("AsDecimal of a Text control whose text has digits but is no number (not pinned)")
-                }
-            };
+        // No label control is measured: its caption converts as any Text does.
+        let engine = self.engine();
+        if matches!(page_of(&engine, st).controls[idx].binding, ir::Binding::Caption) {
+            return super::control_as::unmeasured_as(v, to);
         }
-        ops::convert(v, to)
+        super::control_as::control_value_as(v, to)
     }
 
     /// A control bound to the page's record reads blank when the page shows no row: whatever its
@@ -1503,7 +1519,6 @@ impl Session {
     /// The caption of a page that is no list (`test_page_caption`): `base`, then ` - ` and the values of the data caption fields
     /// of the row, joined by ` ∙ `, empty ones left out; a new record has `New - ` in front.
     pub(super) fn card_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
-        let engine = self.engine();
         let (cursor, draft) = {
             let s = st.borrow();
             (s.cursor, s.draft || s.mode == PageMode::New)
@@ -1511,6 +1526,13 @@ impl Session {
         if cursor == Cursor::None {
             return Ok(base);
         }
+        let caption = self.row_caption(st, base)?;
+        Ok(if draft { format!("New - {caption}") } else { caption })
+    }
+
+    /// `card_caption` without its `New - `: `base`, then the values of the data caption fields of the page's record.
+    pub(super) fn row_caption(&mut self, st: &St, base: String) -> Result<String, Signal> {
+        let engine = self.engine();
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
         let names_of = |props: &[(String, String)]| -> Option<String> {
@@ -1554,9 +1576,6 @@ impl Session {
         let mut caption = base;
         if !parts.is_empty() {
             caption = format!("{caption} - {}", parts.join(" \u{2219} "));
-        }
-        if draft {
-            caption = format!("New - {caption}");
         }
         Ok(caption)
     }
