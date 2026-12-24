@@ -34,11 +34,14 @@ pub struct NameTable {
     /// or a manager's own table that a manager has, `Add` put a name into the table of a document or a manager, its manager
     /// removed a declaration or opened a scope, or its variable was cleared.
     probed: bool,
-    /// Whether `NameTable()` of a document or a manager just gave it back. The first `:=` after that is no copy of a variable
+    /// Whether `Clear`, or `NameTable()` of a document or a manager, just gave it back. The first `:=` after that is no copy of a variable
     /// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`).
     fresh: bool,
-    /// Whether it, or a manager that has it, was put into a List or a Dictionary: no test reads a table after that.
+    /// Whether it went where no test reads it: into a List or a Dictionary, itself or with a manager that has it, or through a
+    /// parameter, a `CopyArray` or a `Clear` of the array it is in.
     collected: bool,
+    /// Whether it is the table of array elements nobody assigned (`array_elements`), which only `Get` reads.
+    element: bool,
 }
 
 impl NameTable {
@@ -50,6 +53,7 @@ impl NameTable {
             probed: false,
             fresh: false,
             collected: false,
+            element: false,
         }
     }
 
@@ -107,6 +111,7 @@ pub(super) fn managers_own() -> Handle {
 pub(crate) fn cleared() -> Handle {
     let mut table = NameTable::new([""], true);
     table.probed = true;
+    table.fresh = true;
     cell_of(table)
 }
 
@@ -122,9 +127,26 @@ fn with_table<R>(h: &Handle, f: impl FnOnce(&mut NameTable) -> R) -> Result<R, S
     }
 }
 
-/// `:=` stores `v`: unless `NameTable()` just gave it back, a variable has the table already, and the two share it.
-pub fn note_assigned(v: &Value) {
-    mark_shared(v, true);
+/// `v` is stored, by `:=` (`assign`) or as what a builtin leaves in its argument. `:=`: unless `NameTable()` just gave it back, a
+/// variable has the table already, and the two share it. No test reads an array element (`element`) after its `Clear`.
+pub fn note_stored(v: &Value, assign: bool, element: bool) {
+    if assign {
+        mark_shared(v, true);
+    } else if let (true, Value::Library(LibraryKind::XmlNameTable, h)) = (element, v) {
+        let _ = with_table(h, |t| t.collected |= t.fresh);
+    }
+}
+
+/// The elements of a new array of XmlNameTable have one table. Whether BC shares it as it does the managers of an array is not
+/// measured, so `Add` on it refuses, and it stays without a name for every element whichever way it is. The probe reads such an
+/// element beside an assigned one (corpus PR 2676, XmlNameTable_Copy_SharesTheTable `ArrayElement`).
+pub fn share_array_elements(cells: &mut [Value]) {
+    if let Some(Value::Library(LibraryKind::XmlNameTable, _)) = cells.first() {
+        let mut table = NameTable::new([""], true);
+        table.element = true;
+        table.probed = true;
+        cells.fill(Value::Library(LibraryKind::XmlNameTable, cell_of(table)));
+    }
 }
 
 /// `v` goes into a parameter or comes back from a procedure: it is the caller's own table or manager.
@@ -135,6 +157,7 @@ pub fn note_handed(v: &Value) {
 /// `v` goes into a List or a Dictionary, which keeps the variable's own table or manager. A manager is read through the open
 /// probe (corpus PR 2739, XmlNamespaceManager_InList_IsTheVariablesManager, XmlNamespaceManager_InDictionary_IsTheVariablesManager);
 /// `Get` and `Add` on a table refuse.
+/// The same for an element of an array that is handed over, copied or cleared as a whole.
 pub(crate) fn note_collected(v: &Value) {
     match v {
         Value::Library(LibraryKind::XmlNameTable, h) => mark_collected(h),
@@ -164,7 +187,7 @@ fn mark_shared(v: &Value, fresh_is_pinned: bool) {
         Value::Array(items) => {
             let items = items.borrow();
             if matches!(items.first(), Some(Value::Library(..) | Value::Array(_))) {
-                items.iter().for_each(|item| mark_shared(item, false));
+                items.iter().for_each(note_collected);
             }
         }
         _ => {}
@@ -187,7 +210,7 @@ fn receiver(v: Option<&Value>) -> Result<Handle, Signal> {
     })?;
     if collected {
         return unsupported(
-            "XmlNameTable.Get and Add on a table that was put into a List or a Dictionary (not pinned)",
+            "XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole (not pinned)",
         );
     }
     Ok(h)
@@ -205,6 +228,7 @@ pub(super) fn take(v: &Value) -> Result<Handle, Signal> {
     with_table(&h, |t| {
         t.fresh = false;
         t.probed |= t.initial == [""];
+        t.collected |= t.element;
         for name in MANAGER_NAMES {
             if t.holds(name) != Some(true) {
                 t.initial.push(name.to_string());
@@ -253,6 +277,9 @@ pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
 pub(super) fn table_add(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let name = arg_text(a, 0)?;
     let h = receiver(r.as_deref())?;
+    if matches!(with_table(&h, |t| t.element), Ok(true)) {
+        return unsupported("XmlNameTable.Add on an array element nobody assigned (not pinned)");
+    }
     with_table(&h, |t| {
         if t.initial != [""] {
             assume(Assumption::XmlNameTableNames);

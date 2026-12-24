@@ -147,12 +147,11 @@ impl Session {
                     }
                     copy
                 }
-                other => {
-                    al_builtins::xml::note_handed(other);
-                    other.clone()
-                }
+                other => other.clone(),
             })
             .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
+        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        al_builtins::xml::note_handed(&copy);
+        copy
     }
 }

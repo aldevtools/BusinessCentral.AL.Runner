@@ -103,9 +103,8 @@ XNT Served::Copy_ManagersTableReadTwice	ASSUMED xml-name-table-names (corpus PR 
 XNT Served::Copy_ManagersTableAsArgument	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Copy_DocumentTableAsArgument	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Copy_ResultOfAProcedure	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ArrayElementNobodyAssigned	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Copy_ArrayElement	ASSUMED xml-name-table-names (corpus PR 2676)
-XNT Served::Copy_ManagersTableInVarArray	ASSUMED xml-name-table-names (corpus PR 2676)
-XNT Served::Copy_ManagersTableInArray	ASSUMED xml-name-table-names (corpus PR 2676)
 XNT Served::Copy_ManagerTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::Copy_ManagerCopyTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
 XNT Served::Copy_ManagerTakesTable_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676)
@@ -152,3 +151,5 @@ XNT Refused::SetAttribute_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAtt
 XNT Refused::CollectionSet_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
 XNT Refused::SetAttribute_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
 XNT Refused::CollectionSet_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectedTable_Array_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole

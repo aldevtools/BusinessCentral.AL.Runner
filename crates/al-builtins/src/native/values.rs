@@ -235,6 +235,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             }
             for e in a.borrow_mut().iter_mut() {
                 clear(ctx, None, std::slice::from_mut(e))?;
+                crate::xml::note_collected(e);
             }
             return Ok(Value::Null);
         }

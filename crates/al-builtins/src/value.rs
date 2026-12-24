@@ -2587,7 +2587,9 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new((0..n).map(|_| Value::default_for(el)).collect())))
+                let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
+                crate::xml::share_array_elements(&mut cells);
+                Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,

@@ -25,11 +25,12 @@ impl Session {
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
                 // An element that is a plain value (no shared state behind it) is built once and copied.
-                let cells: Vec<Value> = if plain_default(el) {
+                let mut cells: Vec<Value> = if plain_default(el) {
                     vec![Value::default_for(el); n]
                 } else {
                     (0..n).map(|_| self.default_value(el)).collect()
                 };
+                al_builtins::xml::share_array_elements(&mut cells);
                 for c in &cells {
                     if let Value::Record(rc) = c {
                         rc.borrow_mut().array_element = true;

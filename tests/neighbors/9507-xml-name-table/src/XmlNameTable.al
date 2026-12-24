@@ -1760,6 +1760,21 @@ codeunit 50101 "XNT Served"
     end;
 
     [Test]
+    procedure Copy_ArrayElementNobodyAssigned()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Tables[1] := NT;
+        NT.Add('abc');
+        Got := Format(Tables[2].Get('abc', Txt)) + '|' + Txt;
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
     procedure Copy_ArrayElement()
     var
         NT: XmlNameTable;
@@ -1771,44 +1786,6 @@ codeunit 50101 "XNT Served"
         Tables[1] := NT;
         Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
         if Got <> 'Yes|abc' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
-    procedure Copy_ManagersTableInVarArray()
-    var
-        Doc: XmlDocument;
-        Mgr: XmlNamespaceManager;
-        Held: Codeunit "XNT Held";
-        Tables: array[2] of XmlNameTable;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a/>', Doc);
-        Mgr.NameTable(Doc.NameTable());
-        Mgr.AddNamespace('q', 'urn:q');
-        Tables[1] := Mgr.NameTable();
-        Got := Held.ReadVarArray(Tables, 'urn:q');
-        if Got <> 'Yes|urn:q' then
-            Error('got [%1]', Got);
-    end;
-
-    [Test]
-    procedure Copy_ManagersTableInArray()
-    var
-        Doc: XmlDocument;
-        Mgr: XmlNamespaceManager;
-        Held: Codeunit "XNT Held";
-        Tables: array[2] of XmlNameTable;
-        Txt: Text;
-        Got: Text;
-    begin
-        XmlDocument.ReadFrom('<a/>', Doc);
-        Mgr.NameTable(Doc.NameTable());
-        Mgr.AddNamespace('q', 'urn:q');
-        Tables[1] := Mgr.NameTable();
-        Got := Held.ReadArray(Tables, 'urn:q');
-        if Got <> 'Yes|urn:q' then
             Error('got [%1]', Got);
     end;
 
@@ -3315,6 +3292,119 @@ codeunit 50102 "XNT Refused"
         E.GetChildElements().Get(1, N);
         N.AsXmlElement().Add(A);
         Got := A.Name();
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayElement_AddThenGetOther()
+    var
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Tables[1].Add('abc');
+        Got := Format(Tables[2].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayElement_AddThroughACopy()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT := Tables[1];
+        NT.Add('abc');
+        Got := Format(Tables[2].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayElement_TakenByAManager()
+    var
+        Mgr: XmlNamespaceManager;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        Mgr.NameTable(Tables[1]);
+        Got := Format(Tables[2].Get('xml', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayElement_Cleared()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Clear(Tables[1]);
+        Got := Format(Tables[1].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_Array_Cleared()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Clear(Tables);
+        Got := Format(Tables[1].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_CopyArray()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Others: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        CopyArray(Others, Tables, 1);
+        Got := Format(Others[1].Get('abc', Txt)) + '|' + Txt;
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayAsArgument()
+    var
+        Held: Codeunit "XNT Held";
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Got := Held.ReadArray(Tables, 'abc');
+        Error('no measured answer, got [%1]', Got);
+    end;
+
+    [Test]
+    procedure CollectedTable_ArrayAsVarArgument()
+    var
+        Held: Codeunit "XNT Held";
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Got := Held.ReadVarArray(Tables, 'abc');
         Error('no measured answer, got [%1]', Got);
     end;
 
