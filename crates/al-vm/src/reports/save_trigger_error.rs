@@ -697,7 +697,8 @@ impl Session {
     }
 
     /// The output of a SaveAs that the error `e` left in OnPostReport, of the report or of an extension: the stream holds the
-    /// whole output before the error is answered, as after a save without an error (assumption `saveas-init-and-post-report-error`). An error
+    /// output of the save before the error is answered (assumption `saveas-init-and-post-report-error`: the rows of the Xml, and
+    /// that the other formats are not empty). An error
     /// in an earlier trigger or in a column leaves the stream alone. `standard`: no Custom layout and no OnDocumentReady.
     /// Where the content has no cell, or cannot be written, the stream keeps main's answer, nothing. A file is never written
     /// after an error.
