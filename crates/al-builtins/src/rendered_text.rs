@@ -1006,7 +1006,7 @@ pub fn written_over(written: &str) -> std::sync::Arc<str> {
 /// already changed by `stream::write_bytes` when the write was no append, and any other mark refuses more reads than this one.
 pub fn mark_written(buf: &mut crate::stream::BlobBuf, written: std::sync::Arc<str>, appended: bool) {
     if buf.render_pending.is_none() {
-        buf.render_pending = Some(if appended { written } else { written_over(&written) });
+        buf.put_mark(if appended { written } else { written_over(&written) });
     }
 }
 

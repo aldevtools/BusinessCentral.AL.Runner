@@ -328,7 +328,7 @@ none of them yet (a later change raises them in the pinned order).
   SectionBreaks_WordMergeDataItem_Pdf). So `EOS` before byte 5, `Read` into a Byte (or a Char on a single-byte encoding) of
   bytes 0-4, and `ReadText(Text, Length)` on a single-byte encoding that ends by byte 5 answer, and only while the buffer
   starts with those bytes (not a copy taken part way, not bytes AL wrote over them). Everything else is refused: a read past
-  byte 5, a line read, a UTF-8 or UTF-16 text read (the tier may decode ahead), `InStream.Length`, the exact size (the size
+  byte 5, a line read, a UTF-8 or UTF-16 text read (the tier may decode ahead), `InStream.Length` (it answers against 0 since the amendment of 2026-12-23), the exact size (the size
   answers only against 0, as for the other placeholders), page counts, Base64 and hashes. The version after the signature is
   not BC's ('%PDF-1.3' in corpus:"LT REV More Forms"/REV_Execute_WithRecordRef_SubstituteArgsAndEvents, the placeholder's '1.4').
 - Five corpus cases had passed on the readable placeholder's made-up bytes and are listed as not passing (owner OK
@@ -1317,3 +1317,47 @@ hash cell covers (Part A applies), and every save the save table does not answer
   four-column dataset is measured with two rows as well. A field column over a field that states any property keeps Part A
   (it rendered before this widening; no cell measured such a field); BlankZero_IntegerZero (:664) binds another namespace
   than its report's, so it measures no render of a `BlankZero` field and that field keeps Part A as well.
+
+## Amendment 2026-12-23: the length of a stream on a placeholder answers against 0 (Accepted)
+
+Status: Accepted (2026-12-24). Changes one clause of the amendment of 2026-11-12, which lists `InStream.Length` of a
+placeholder among the refused reads.
+
+### The problem
+
+`Blob.Length` and `File.Len` of a placeholder answer a comparison with 0; `InStream.Length` of a stream on the same Blob
+refuses. Base Application's table "Document Attachment" asks the stream: `ImportFromStream` raises an error when
+`AttachmentInStream.Length = 0` and else imports the stream into its Media field. So every test that attaches a saved report to
+a document is not run, though nothing in that path looks at the content.
+
+### Decision
+
+`InStream.Length` of a stream made on the content a report save itself wrote into a Blob is the same `Value::PlaceholderSize` as
+`Blob.Length`, with the type BigInteger. It answers where `Blob.Length`'s size does and nowhere else (the uses of the
+amendments of 2026-11-12b and issue 10446). It rests on two pins: BC's output is not empty
+(corpus:"LT AM Report Output Tests"/Probe), and the length of a stream is that of its whole content, wherever the stream
+stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State, `whole-length` after a read to the end).
+
+The buffer carries that fact as `BlobBuf::saved_output`, set by the save and dropped by every `CopyStream` into the buffer;
+every other writer that puts a mark on the buffer drops it too (`Media.ExportStream`); copies of the whole buffer (a record
+assignment, `Insert` and `CalcFields`) keep it. A stream remembers the content it was made on, and answers only for that one
+while nothing writes to the buffer.
+
+The runner has no byte count of BC's output, so only the question "is it zero or not" is answered. The length as a number stays
+refused: a comparison with any other number or with `Blob.Length`, arithmetic, `Format` and a text made of it (neighbor app
+`report-output-instream-length`, codeunit "NB SL Refused Tests"; `StreamLengthAsANumber` and `StreamLengthOverAThousand` in
+`report_pdf_placeholder.rs`).
+
+Refused: a stream made before the save wrote the content (corpus PR 2077, InStreamBeforeBlobWrite.al:812, measures such a
+reader empty), a stream made before the last write, `CreateOutStream` or `CalcFields` load of the Blob, a stream that moved to
+another buffer, a Blob that was the target of a `CopyStream`, a File stream and a Blob that holds a file's content, a stream that shows no bytes
+(a record read without CalcFields), and a stream whose record's Blob field holds another buffer by now or whose record is
+gone. After `Clear` of a `Temp Blob` the stream reads the empty content, and its length is 0 (`instream-live-view`).
+
+A `CopyStream` from a source that shows nothing from its position on (at its end, not read with CalcFields, cleared) copies
+nothing and leaves no mark on the target, so the target's `Blob.Length` is 0 and `HasValue` is No; before this amendment the
+empty target carried the mark and its `Blob.Length` answered greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
+corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). `Media.ImportStream` leaves the stream's
+position where it was (assumption `media-import-keeps-position`), so a `CopyStream` after it takes the content and its mark.
+
+Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (corpus PR 2600).

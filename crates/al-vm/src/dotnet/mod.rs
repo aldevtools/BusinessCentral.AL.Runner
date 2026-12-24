@@ -2164,7 +2164,8 @@ pub(crate) fn fit(v: Value, t: &RtType) -> Result<Value, Signal> {
 /// Marks `blob` as holding bytes a .NET call wrote over after its bridge had handed them back: reading it is refused, as what it
 /// holds then is not pinned (al-runner issue 7947).
 fn mark_overwritten(blob: &BlobRef) {
-    blob.borrow_mut().render_pending = Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
+    blob.borrow_mut()
+        .put_mark(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN.into());
 }
 
 /// Whether saved bytes hold `CARRIED_TEXT_MARK` (U+FDD1) in UTF-8, UTF-16 little endian or UTF-16 big endian.

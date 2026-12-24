@@ -566,7 +566,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             return unsupported("Media.ExportStream to a value that is not an OutStream");
         };
         crate::stream::write_bytes(blob, &obj.bytes);
-        blob.borrow_mut().render_pending = Some(mark.clone());
+        blob.borrow_mut().put_mark(mark.clone());
         return Ok(Value::Boolean(true));
     }
     if let Some(report) = obj.pending.as_ref().filter(|_| !docx_mark) {
@@ -581,7 +581,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             buf.bytes.clear();
             buf.loaded = true;
             buf.written = true;
-            buf.render_pending = Some(crate::stream::MEDIA_DOCX_REZIPPED.into());
+            buf.put_mark(crate::stream::MEDIA_DOCX_REZIPPED.into());
         }
         // A Word package imported as application/zip comes back unchanged (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::zip_package_exports_unchanged(&obj) => {
@@ -615,7 +615,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
             buf.bytes.clear();
             buf.loaded = true;
             buf.written = true;
-            buf.render_pending = Some(crate::stream::MEDIA_REENCODED.into());
+            buf.put_mark(crate::stream::MEDIA_REENCODED.into());
         }
         other => return unsupported(format!("an OutStream was expected, got {}", other.describe())),
     }
