@@ -1013,7 +1013,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_marks = session.keep_table_marks(al_builtins::assumptions::take_hit_bits());
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1143,6 +1143,7 @@ fn run_codeunit_inner(
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
+                        al_builtins::assumptions::add_hit_bits(session.kept_table_marks());
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1495,7 +1496,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = al_builtins::assumptions::take_hits();
+            let marks = session.take_test_marks();
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }

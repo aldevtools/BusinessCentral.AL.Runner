@@ -439,7 +439,7 @@ pub fn canonical_dump(lowered: &Lowered) -> String {
     let _ = writeln!(out, "uncompiled_subscribers {}", json(uncompiled_subscribers));
     let _ = writeln!(out, "tdd_stubs {tdd_stubs:?}");
     let _ = writeln!(out, "assumes {assumes:?}");
-    let _ = writeln!(out, "assumed_tables {assumed_tables:?}");
+    let _ = writeln!(out, "assumed_tables {}", json(assumed_tables));
     let _ = writeln!(out, "implied_compile_apps {}", json(implied_compile_apps));
     let _ = writeln!(out, "table_extension_order {}", json(table_extension_order));
     let _ = writeln!(out, "enum_value_order {}", json(enum_value_order));

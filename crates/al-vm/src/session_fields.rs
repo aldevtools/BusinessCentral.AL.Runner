@@ -156,6 +156,7 @@ macro_rules! session_fields {
                 // A record's own read is current against it (state_render.rs `own_read`).
                 commits: u64,
                 blob_sources: crate::blob_transfer::Sources,
+                table_marks: al_builtins::assumptions::HitBits,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,

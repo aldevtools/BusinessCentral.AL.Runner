@@ -430,7 +430,7 @@ pub(crate) struct TestBacking {
     /// baseline over test data for its next request, and the engine stays free to be set for that request
     /// (al-runtime issue 5856).
     program: Arc<al_ir::Program>,
-    tables: Arc<[Option<Arc<TableDef>>]>,
+    tables: crate::tables::Tables,
     /// `Engine::uid` of the engine whose program and tables these are.
     engine_uid: u64,
     data: TestData,
@@ -862,6 +862,14 @@ impl Backing for TestBacking {
     fn identity(&self) -> Option<(u64, u64)> {
         Some((self.data.id, self.engine_uid))
     }
+}
+
+/// A restored database hands out row versions after its own: every row a session writes sorts after the restored rows, as
+/// on BC, where the counter is database wide (`TableProvider::last_row_version`).
+pub(crate) fn restored_row_version(engine: &crate::Engine) -> i64 {
+    (engine.test_data.as_ref())
+        .and_then(|td| td.provider.last_row_version())
+        .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX))
 }
 
 /// The database a new session works on: virtual tables from the platform providers, backed by the restored test data

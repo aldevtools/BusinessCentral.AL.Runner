@@ -196,6 +196,7 @@ pub(super) fn field_key_rows(p: &Providers, t: &TableDef, pk: &[Value]) -> Optio
         al_builtins::filter::key_cmp(&key, pk) == std::cmp::Ordering::Equal
     });
     super::mark_unpinned(t, &mut out);
+    super::table_marks::tag(&engine, t, &mut out);
     Some(out)
 }
 

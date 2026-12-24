@@ -139,7 +139,7 @@ impl RunArg {
     pub(crate) fn of(
         v: Option<&Value>,
         field_facts: &[Vec<FieldFacts>],
-        tables: &[Option<std::sync::Arc<al_data::TableDef>>],
+        tables: &crate::tables::Tables,
     ) -> RunArg {
         match v {
             None => RunArg::None,

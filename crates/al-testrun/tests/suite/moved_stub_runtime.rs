@@ -408,7 +408,7 @@ codeunit 50617 "NB Mark Field Rows"
     Subtype = Test;
     [Test]
     procedure FieldRows()
-    var F: Record 2000000041;
+    var F: Record "Field";
     begin
         F.SetRange(TableNo, 50600);
         if not F.FindFirst() then Error('no field');
@@ -419,9 +419,9 @@ codeunit 50618 "NB Mark Object Rows"
     Subtype = Test;
     [Test]
     procedure ObjectRows()
-    var Obj: Record 2000000038;
+    var Obj: Record AllObj;
     begin
-        if not Obj.Get(Obj."Object Type"::Table, '', 50600) then Error('no object');
+        if not Obj.Get(Obj."Object Type"::Table, 50600) then Error('no object');
     end;
 }
 codeunit 50619 "NB Mark Held"
@@ -456,14 +456,29 @@ codeunit 50630 "NB Mark After"
 const STUB_ID: &str = "moved-table-stub-of-dependency";
 
 fn run_marks() -> CorpusRuntime {
+    let system = al_deps::package::read_package(&std::fs::read(al_testfiles::system_app()).unwrap())
+        .expect("System.app reads")
+        .1;
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
     CorpusRuntime::try_run_suites_with(
         vec![
             app("live", &[], MARK_LIVE),
             app("stub", &["live"], MARK_STUB),
-            app("main", &["live", "stub"], MARK_OBJECTS),
+            app("main", &["live", "stub", platform], MARK_OBJECTS),
+            AppSource {
+                id: platform.into(),
+                name: "System".into(),
+                dependencies: Vec::new(),
+                files: system,
+            },
         ],
-        vec![al_sema::AppKind::Workspace; 3],
-        &[manifest(), manifest(), manifest()],
+        vec![
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Workspace,
+            al_sema::AppKind::Dependency,
+        ],
+        &[manifest(), manifest(), manifest(), manifest()],
         &Default::default(),
         None,
         Default::default(),

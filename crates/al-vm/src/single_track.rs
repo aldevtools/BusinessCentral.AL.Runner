@@ -548,6 +548,8 @@ pub struct MovedSingles {
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The marks of assumed tables whose records the instances may hold (`Session::keep_table_marks`).
+    table_marks: al_builtins::assumptions::HitBits,
 }
 
 impl MovedSingles {
@@ -604,6 +606,7 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
+            table_marks: self.table_marks,
         }
     }
 
@@ -628,6 +631,7 @@ impl Session {
         if !moved.singletons.is_empty() {
             self.blob_sources.records_marked();
             self.blob_sources.table_copy_made();
+            self.table_marks = self.table_marks | moved.table_marks;
         }
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);

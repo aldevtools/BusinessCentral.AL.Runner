@@ -52,6 +52,7 @@ pub(crate) mod profiles;
 pub(crate) mod ranges;
 mod reports;
 pub(crate) mod seed;
+mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
 mod windows_language_rows;
@@ -852,6 +853,7 @@ impl Providers {
     fn list_rows(&self, t: &TableDef, kind: Virtual) -> Vec<mat::Entry> {
         let mut rows = self.provided_rows(t, kind);
         mark_unpinned(t, &mut rows);
+        table_marks::tag(&self.engine(), t, &mut rows);
         rows
     }
 
