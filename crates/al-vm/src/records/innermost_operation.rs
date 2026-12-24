@@ -5,9 +5,9 @@
 //! procedure shares the xRec, so what it writes there stays for later reads and for the running trigger. No list of callers,
 //! frames, subscribers or record states: the cells show none of them is a fact.
 //!
-//! Two operations on one variable: a Validate that the table's or an extension's own code nests has the outer xRec; one that
-//! a codeunit or a subscriber nests, and every nested Modify, has its own. Not measured, a read refuses: a nested Insert,
-//! Delete or Rename, a Validate nested by the code of an extension field's OnValidate, three operations.
+//! Two operations on one variable: a Validate that code of the table or of an extension running on that same variable nests has
+//! the outer xRec; one that other code nests (a codeunit, a subscriber, the table's code on another variable), and every nested
+//! Modify, has its own. Not measured, a read refuses: a nested Insert, Delete or Rename, three operations.
 //!
 //! The operations are the two lists that exist: `Session::validate_sites` and `Session::running_ops`. A write operation's xRec
 //! is the handle its newest trigger or event got ([`Session::note_operation_xrec`]), the buffer at the call before that.
@@ -79,12 +79,9 @@ impl Session {
             [one] => (&one.xrec, false),
             [outer, inner] => match inner.method {
                 RecordOp::Modify => (&inner.xrec, false),
-                RecordOp::Validate => match self.nesting_trigger(rc, outer.depth, inner.depth) {
-                    // The two xRecs are two copies here, so a write would show in one of them only.
-                    Some(NestingTrigger::Measured) => (&outer.xrec, true),
-                    Some(NestingTrigger::ExtensionField) => return unmeasured,
-                    None => (&inner.xrec, false),
-                },
+                // The two xRecs are two copies here, so a write would show in one of them only.
+                RecordOp::Validate if self.nested_by_own_code(rc, outer.depth, inner.depth) => (&outer.xrec, true),
+                RecordOp::Validate => (&inner.xrec, false),
                 _ => return unmeasured,
             },
             _ => return unmeasured,
@@ -251,23 +248,17 @@ impl Session {
                 .all(|i| self.validate_sites.iter().any(|v| v.depth == i))
     }
 
-    /// The own code of the table of `rc` or of one of its extensions that nested the operation at `inner` in the one at `outer`;
-    /// `None` when other code did.
-    fn nesting_trigger(&self, rc: &Rec, outer: usize, inner: usize) -> Option<NestingTrigger> {
-        let caller = inner.checked_sub(1).filter(|c| *c >= outer)?;
-        let table = rc.borrow().table as usize;
-        if !self.table_or_its_extension(self.frames[caller], table) {
-            return None;
-        }
-        let (o, r) = self.routine_at(self.caller_on_instance(caller, outer));
-        let own_field = o.kind == ObjKind::TableExtension
-            && r.field.is_some()
-            && !r.container.as_ref().is_some_and(|(section, _)| section == "modify");
-        Some(if own_field {
-            NestingTrigger::ExtensionField
-        } else {
-            NestingTrigger::Measured
-        })
+    /// Whether frame `d` runs on the record variable `rc` itself: its instance (ADR-021) is one of that variable. Code of the same
+    /// table on another variable that has `rc` as a `var` parameter does not (standalone cells of corpus PR 2671: `Peer.Proc(Rec)`).
+    pub(super) fn runs_on_variable(&self, d: usize, rc: &Rec) -> bool {
+        let instance = self.call_stack[d].instance;
+        (rc.borrow().globals.instances().iter()).any(|(_, i)| std::ptr::eq(Rc::as_ptr(i), instance))
+    }
+
+    /// Whether code of the table of `rc` or of one of its extensions that runs on `rc` itself nested the operation at `inner` in
+    /// the one at `outer`.
+    fn nested_by_own_code(&self, rc: &Rec, outer: usize, inner: usize) -> bool {
+        (inner.checked_sub(1).filter(|c| *c >= outer)).is_some_and(|c| self.runs_on_variable(c, rc))
     }
 
     /// A trigger or an event of the write operation that runs on `rec` at this depth gets `xrec`: it is the operation's xRec from
@@ -336,12 +327,4 @@ impl Session {
             xs.buffer_assumption = None;
         }
     }
-}
-
-/// The own code that nested a Validate (`Session::nesting_trigger`).
-enum NestingTrigger {
-    /// A trigger of the table or a table-level or `modify` trigger of an extension, or a procedure it called.
-    Measured,
-    /// The OnValidate of an extension's own field: no cell.
-    ExtensionField,
 }

@@ -16,6 +16,7 @@ codeunit 50110 "XN Tests"
 
     // Two operations on the variable, the inner one nested by a codeunit.
     [Test] procedure Nested_Validate() begin ValidateName('qty', 'Q=b/1;N=a/1;'); end;
+    [Test] procedure Nested_ValidateByOtherVariable() begin ValidateName('other variable', 'Q=b/1;N=a/1;'); end;
     [Test] procedure Nested_Modify() begin ValidateName('modify', 'M=b/1;N=a/1;'); end;
     [Test] procedure Nested_Delete() begin ValidateName('delete', ''); end;
     [Test] procedure Nested_Rename() begin ValidateName('rename', ''); end;

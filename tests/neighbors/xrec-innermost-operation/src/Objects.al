@@ -24,6 +24,11 @@ table 50100 "XN Row"
         Log.Add(Tag + '=' + xRec.Name + '/' + Format(xRec.Qty));
     end;
 
+    procedure ValidateQtyOn(var Target: Record "XN Row")
+    begin
+        Target.Validate(Qty, 2);
+    end;
+
     procedure Assign()
     begin
         xRec.Name := 'w';
@@ -106,6 +111,7 @@ codeunit 50106 "XN Step"
             'delete': Row.Delete(true);
             'rename': Row.Rename('R');
             'qty', 'three': begin Row.Validate(Qty, 7); Row.Read('N'); end;
+            'other variable': begin Other.ValidateQtyOn(Row); Row.Read('N'); end;
             'other': begin Other."No." := 'O'; Other.Name := 'o'; Other.Insert(true); Row.Read('N'); end;
         end;
     end;
@@ -115,7 +121,7 @@ codeunit 50106 "XN Step"
         Log: Codeunit "XN Log";
     begin
         case Log.GetMode() of
-            'qty', 'extension field': Row.Read('Q');
+            'qty', 'other variable', 'extension field': Row.Read('Q');
             'three': Row.Validate(Note, 'n');
         end;
     end;

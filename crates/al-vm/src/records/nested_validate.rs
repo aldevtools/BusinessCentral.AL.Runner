@@ -676,20 +676,18 @@ impl Session {
     }
 
     /// The before-image of the innermost running Validate of the record at `handle`, when the Validate about to start is
-    /// nested in it by the table's own code: it then sees that before-image as xRec (record/TestXRecContracts.al:133, a
+    /// nested in it by the table's own code on that record variable (`Session::runs_on_variable`): it then sees that before-image as xRec (record/TestXRecContracts.al:133, a
     /// Validate that the table's OnValidate trigger nests). `None` when no Validate of the record runs, or when other code
-    /// nests it (an event subscriber of the validate events, a codeunit that OnValidate calls): that Validate sees the
+    /// nests it (an event subscriber of the validate events, a codeunit that OnValidate calls, the table's code on another variable): that Validate sees the
     /// record as it is when it starts, as an unnested one does (corpus:"LT VS Validate In Subscriber"
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
     /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
-    pub(crate) fn outer_validate_before(&self, handle: usize, table_object: usize) -> Option<BeforeImage> {
+    pub(crate) fn outer_validate_before(&self, rec: &Rec) -> Option<BeforeImage> {
+        let handle = Rc::as_ptr(rec) as usize;
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
-        let own = self
-            .frames
-            .last()
-            .is_some_and(|&o| self.table_or_its_extension(o, table_object));
+        let own = (self.call_stack.len().checked_sub(1)).is_some_and(|d| self.runs_on_variable(d, rec));
         (own || self.stamp_validating.contains(&handle)).then(|| before.clone())
     }
 
