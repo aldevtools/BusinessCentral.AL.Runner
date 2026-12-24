@@ -318,6 +318,7 @@ impl<'a> Walker<'a> {
             object,
             filters,
             filter_replaced,
+            filter_calls,
             top,
             security_filtering,
             run,
@@ -330,7 +331,10 @@ impl<'a> Walker<'a> {
             return Err(deferred(path, "Query with an open result set"));
         }
         let mut plain = Vec::with_capacity(filters.len());
-        for (field, expr) in filters {
+        for (field, state) in filters {
+            let al_builtins::query_column_filter::ColumnFilterState::Set(expr, call) = state else {
+                return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
+            };
             let f = al_builtins::filter::FieldFilter {
                 equal_ends: None,
                 lang: 0,
@@ -339,13 +343,14 @@ impl<'a> Walker<'a> {
                 group: 0,
             };
             let p = PlainFilter::of(&f).ok_or_else(|| no_form(path, "query filter"))?;
-            plain.push((*field, p.expr));
+            plain.push((*field, p.expr, *call));
         }
         let instance = (instance.as_ref()).map(|i| self.handle(Holder::Instance(i.clone()), 1, format!("{path} code")));
         Ok(QueryNode {
             object: *object,
             filters: plain,
             filter_replaced: *filter_replaced,
+            filter_calls: filter_calls.clone(),
             top: *top,
             security_filtering: *security_filtering,
             instance,

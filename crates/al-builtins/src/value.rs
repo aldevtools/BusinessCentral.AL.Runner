@@ -341,12 +341,15 @@ impl std::fmt::Debug for DotNetObject {
 pub struct QueryState {
     /// Object index of the query.
     pub object: u32,
-    /// `SetRange` / `SetFilter` per column (position in `ir::Query::columns`); a later call on the
+    /// What `SetRange` / `SetFilter` did per column (position in `ir::Query::columns`); a later call on the
     /// same column replaces the earlier one.
-    pub filters: Vec<(usize, crate::filter::FilterExpr)>,
+    pub filters: Vec<(usize, crate::query_column_filter::ColumnFilterState)>,
     /// A `SetRange` or `SetFilter` replaced or removed a filter set before, so `filters` no longer
     /// holds the order in which each filter was first set.
     pub filter_replaced: bool,
+    /// The first `SetRange` and `SetFilter` calls on the variable, one more than any state the corpus reads a filter
+    /// getter in (al-vm `query_getter_pins`).
+    pub filter_calls: Vec<(usize, crate::query_column_filter::ColumnFilterCall)>,
     /// `TopNumberOfRows(n)`; `None` leaves the property in force.
     pub top: Option<i32>,
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
@@ -373,6 +376,7 @@ impl QueryState {
             object,
             filters: Vec::new(),
             filter_replaced: false,
+            filter_calls: Vec::new(),
             top: None,
             security_filtering: None,
             run: None,
@@ -403,6 +407,9 @@ pub struct QueryRun {
     pub returned: usize,
     /// Version of each table the query reads (table object, stamp) when `rows` were read.
     pub stamps: Vec<(u32, u64)>,
+    /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
+    /// marks it.
+    pub removal_assumed: bool,
 }
 
 impl QueryRun {
@@ -417,6 +424,7 @@ impl QueryRun {
             last_key: None,
             returned: 0,
             stamps: Vec::new(),
+            removal_assumed: false,
         }
     }
 }

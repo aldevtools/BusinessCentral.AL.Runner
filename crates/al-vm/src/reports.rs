@@ -58,6 +58,8 @@ pub(crate) enum TrigKind {
     PreItem,
     PostItem,
     PostReport,
+    /// `OnPreRendering` (`reports/pre_rendering.rs`).
+    PreRendering,
     /// Every other trigger: what the calls do there is not pinned.
     Other,
 }
@@ -1024,6 +1026,8 @@ impl Session {
                 }
                 // The getter outside a run (a procedure of a report variable never run) reads No
                 // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable `onlyifdetail=No/No`).
+                // In OnPreRendering it reads back what OnPreReport set (`report-rendering-payload`, `pre_rendering.rs`).
+                ("PrintOnlyIfDetail", Some(TrigKind::PreRendering)) => args.is_empty(),
                 ("PrintOnlyIfDetail", None) => args.is_empty() && self.report.report_trigger.is_none(),
                 _ => false,
             }
@@ -1048,7 +1052,10 @@ impl Session {
                     self.report.print_only_if_detail = *b;
                     Value::Null
                 }
-                _ => Value::Boolean(self.report.print_only_if_detail),
+                _ => {
+                    self.assume_in_pre_rendering(kind);
+                    Value::Boolean(self.report.print_only_if_detail)
+                }
             },
             _ => Value::Null,
         })
@@ -1657,6 +1664,7 @@ impl Session {
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
     pub(crate) fn report_triggers_and_items(&mut self, run: &Run, schema: &Schema) -> Result<bool, Signal> {
+        self.report.quit_at_pre_rendering = None;
         let report = schema.report();
         // A report that renders and declares no layout at all stops after OnInitReport and the request page with an error: no
         // OnPreReport, no data item (corpus:"LT RptPreRender Run": P195_ReportRun_PreRenderingOrder,
@@ -1710,15 +1718,9 @@ impl Session {
                 return Ok(false);
             }
         }
-        // OnPreRendering runs once the data items are done and before OnPostReport, with an empty payload, in a run that writes the dataset
-        // (corpus:"LT RptPreRender Xml": P195_SaveAsXml_PreRenderingOrder `OnPreRendering keys=0`). A
-        // run that renders is refused above or stops on its missing layout; the trigger of such a run is not pinned.
-        if let Some(r) = report.on_pre_rendering {
-            let payload = Value::Library(
-                "JsonObject".into(),
-                std::rc::Rc::new(std::cell::RefCell::new(al_builtins::value::LibraryValue::Empty)),
-            );
-            self.call(run.object, r, run.base.clone(), vec![payload])?;
+        if self.report_pre_rendering(run, report.on_pre_rendering)? {
+            self.report.quit_at_pre_rendering = Some(Rc::downgrade(&run.base));
+            return Ok(false);
         }
         if let Some(r) = report.on_post {
             self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::PostReport)?;
@@ -2241,7 +2243,10 @@ impl Session {
         };
         let (blob, encoding) = match args.get(at + 2) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
-                al_builtins::value::LibraryValue::OutStream(blob, encoding, ..) => (blob.clone(), *encoding),
+                al_builtins::value::LibraryValue::OutStream(blob, encoding, ..) => {
+                    al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
+                    (blob.clone(), *encoding)
+                }
                 other => return unsupported(format!("{id} to {}, which is not an OutStream", other.describe())),
             },
             other => return unsupported(format!("{id} to {}", other.describe())),
@@ -2532,7 +2537,7 @@ impl Session {
                 let saved = self.write_save_output(target, output, &schema, &bytes, rows, render)?;
                 Ok(Value::Boolean(saved))
             }
-            Ok(false) => unsupported("CurrReport.Quit during a SaveAs (what the dataset holds is not pinned)"),
+            Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
                 let call =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
@@ -3624,6 +3629,7 @@ mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
 mod permission_gates;
+mod pre_rendering;
 mod property_gates;
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
