@@ -258,19 +258,6 @@ codeunit 79871 "PNE Tests"
     end;
 
     [Test]
-    procedure PartNew_ErrorInfo()
-    var
-        P: TestPage "PNE List";
-    begin
-        Seed(1, 1);
-        P.OpenEdit();
-        Fire.Arm(4);
-        P.Lines.New();
-        P.Lines.HC.Value();
-        P.Close();
-    end;
-
-    [Test]
     procedure PartNew_FailingGet()
     var
         P: TestPage "PNE List";
@@ -292,6 +279,19 @@ codeunit 79871 "PNE Tests"
         Fire.Arm(1);
         P.OpenEdit();
         Error('text=%1', P.GetValidationError(1));
+        P.Close();
+    end;
+
+    [Test]
+    procedure PartNew_ErrorInfo()
+    var
+        P: TestPage "PNE List";
+    begin
+        Seed(1, 1);
+        P.OpenEdit();
+        Fire.Arm(4);
+        P.Lines.New();
+        P.Lines.HC.Value();
         P.Close();
     end;
 }
