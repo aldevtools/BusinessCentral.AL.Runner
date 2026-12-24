@@ -69,7 +69,7 @@ pub struct Baseline {
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
     /// Table object -> the marks of the assumed tables (`ir::Program::assumed_tables`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
-    marked_tables: MarkedTables,
+    marked_tables: crate::tables::RowMarks,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
     /// number of its own; [`Baseline::with_origin`] gives a copy read from another's bytes that one's.
     origin: u64,
@@ -97,9 +97,6 @@ impl SkippedInstall {
         }
     }
 }
-
-/// Table object -> marks ([`Baseline::marked_tables`]).
-type MarkedTables = std::collections::BTreeMap<u32, al_builtins::assumptions::HitBits>;
 
 static NEXT_ORIGIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -389,7 +386,7 @@ impl Baseline {
                 .collect::<Option<Vec<_>>>()?;
             followed.push(((table, company), batches));
         }
-        let mut marked_tables = MarkedTables::new();
+        let mut marked_tables = crate::tables::RowMarks::new();
         for _ in 0..r.u32()? {
             let table = r.u32()?;
             let mut marks = al_builtins::assumptions::HitBits::EMPTY;
@@ -840,7 +837,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
-        self.row_marks = crate::tables::RowMarks::restored(b.marked_tables.clone(), self.store.change_counter());
+        self.row_marks = b.marked_tables.clone();
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();
@@ -936,7 +933,7 @@ mod tests {
                 ((50000, Some("B".into())), vec![(1_000_000_011, 1_000_000_012)]),
             ]
             .into(),
-            marked_tables: MarkedTables::from([(
+            marked_tables: crate::tables::RowMarks::from([(
                 50001,
                 al_builtins::assumptions::HitBits::EMPTY
                     .with(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp),

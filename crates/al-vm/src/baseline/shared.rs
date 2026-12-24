@@ -29,7 +29,7 @@ pub struct SharedBaseline {
     full_copies: Vec<String>,
     restamped_rows: Vec<crate::state::RestampedRows>,
     followed: std::sync::Arc<crate::records::RestoredBatches>,
-    marked_tables: super::MarkedTables,
+    marked_tables: crate::tables::RowMarks,
     origin: u64,
     /// `Baseline::to_bytes` of the frozen baseline, to check at the end of a run that nothing wrote to it.
     bytes: Vec<u8>,

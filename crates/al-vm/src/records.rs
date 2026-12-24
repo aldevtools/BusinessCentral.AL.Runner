@@ -577,7 +577,7 @@ impl Session {
     pub(crate) fn install_assumed(&self, object: u32) {
         let facts = self.engine.install_facts.get().filter(|_| !self.install_scope);
         let by_install = facts.into_iter().flat_map(|f| f.assumed_for(object));
-        for a in by_install.chain(self.row_marks.of(object)) {
+        for a in by_install.chain(self.row_marks_of(object)) {
             match self.opening_company {
                 true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
                 false => al_builtins::assumptions::assume(a),

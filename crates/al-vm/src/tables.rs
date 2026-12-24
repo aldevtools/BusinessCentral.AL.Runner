@@ -65,30 +65,12 @@ impl Tables {
 
 /// Table object -> the marks of the assumed tables its rows rest on: code that used such a table, or rows marked so, wrote
 /// it. A read of the table marks the reader ([`Session::install_assumed`]).
-#[derive(Debug, Clone, Default)]
-pub(crate) struct RowMarks {
-    tables: BTreeMap<u32, HitBits>,
-    /// The store's change counter when the session took its data: what changed later the session itself wrote.
-    since: u64,
-}
+pub(crate) type RowMarks = BTreeMap<u32, HitBits>;
 
-impl RowMarks {
-    /// Those of a baseline a session starts from; `since`: its store's change counter.
-    pub(crate) fn restored(tables: BTreeMap<u32, HitBits>, since: u64) -> RowMarks {
-        RowMarks { tables, since }
-    }
-
-    /// The marks on table `object`.
-    pub(crate) fn of(&self, object: u32) -> impl Iterator<Item = Assumption> + use<> {
-        let marks = self.tables.get(&object).copied();
-        marks.into_iter().flat_map(al_builtins::assumptions::listed)
-    }
-
-    fn add(&mut self, tables: BTreeSet<u32>, marks: HitBits) {
-        for t in tables {
-            let on = self.tables.entry(t).or_insert(HitBits::EMPTY);
-            *on = *on | marks;
-        }
+fn add_marks(on: &mut RowMarks, tables: BTreeSet<u32>, marks: HitBits) {
+    for t in tables {
+        let of = on.entry(t).or_insert(HitBits::EMPTY);
+        *of = *of | marks;
     }
 }
 
@@ -101,7 +83,7 @@ impl Session {
         let out = routine(self);
         let marks = self.engine.tables.own(hit_bits());
         if marks != HitBits::EMPTY {
-            self.row_marks.add(self.store.tables_changed_since(counter), marks);
+            add_marks(&mut self.row_marks, self.store.tables_changed_since(counter), marks);
         }
         add_hit_bits(before);
         out
@@ -109,19 +91,27 @@ impl Session {
 
     /// What the rows of the session's data rest on now: what it started from, and on each table it changed since the marks of
     /// every assumed table it used.
-    pub(crate) fn marked_tables_now(&self) -> BTreeMap<u32, HitBits> {
+    pub(crate) fn marked_tables_now(&self) -> RowMarks {
         let mut now = self.row_marks.clone();
         let marks = self.table_marks_now();
         if marks != HitBits::EMPTY {
-            now.add(self.store.tables_changed_since(now.since), marks);
+            // Without a baseline's origin every change of the store counts.
+            let start = self.baseline_origin.map_or(0, |(_, counter)| counter);
+            add_marks(&mut now, self.store.tables_changed_since(start), marks);
         }
-        now.tables
+        now
+    }
+
+    /// The marks on the rows of table `object`.
+    pub(crate) fn row_marks_of(&self, object: u32) -> impl Iterator<Item = Assumption> + use<> {
+        let marks = self.row_marks.get(&object).copied();
+        marks.into_iter().flat_map(al_builtins::assumptions::listed)
     }
 
     /// Whether a read of some table can mark its reader ([`Session::install_assumed`]).
     pub fn rows_are_assumed(&self) -> bool {
         let facts = self.engine.install_facts.get();
-        facts.is_some_and(|f| !f.assumed.is_empty()) || !self.row_marks.tables.is_empty()
+        facts.is_some_and(|f| !f.assumed.is_empty()) || !self.row_marks.is_empty()
     }
 
     /// The hits of the part of the run that ended ([`take_hit_bits`]), those of an assumed table kept: the runner takes its
