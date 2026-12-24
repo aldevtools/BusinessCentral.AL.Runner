@@ -121,6 +121,17 @@ pub(crate) fn note_inserted(t: &TableDef, r: &mut al_builtins::value::RecordStat
 /// (`Session::row_cache_get`). Cleared at each test method's start, by `SelectLatestVersion` and by `restore_baseline`.
 pub(crate) type FullGetRows = std::collections::HashSet<(u32, i64, u64, u64)>;
 
+/// A partial buffer becomes a fully loaded one that holds the default of its type in each stored field it had not loaded:
+/// the by-value copy that moves into the session company (`Session::by_value_session_company`).
+pub(crate) fn default_unloaded_fields(t: &TableDef, r: &mut al_builtins::value::RecordState) {
+    for (p, f) in t.fields.iter().enumerate() {
+        if f.stored && !holds_field(r, p) {
+            r.fields[p] = Value::default_for(&f.ty);
+        }
+    }
+    note_full_fetch(r);
+}
+
 /// The primary key of a row, as a comparable text.
 pub(crate) fn row_id(t: &TableDef, row: &[Value]) -> String {
     format!("{:?}", t.primary_key(row))
