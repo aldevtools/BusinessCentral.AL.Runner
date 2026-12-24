@@ -5,6 +5,11 @@ table 79700 "NB FOA Row"
         field(1; "No."; Code[10]) { }
         field(2; Name; Text[30]) { }
         field(3; "Date Filter"; Date) { FieldClass = FlowFilter; }
+        field(4; KeyLines; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NB FOA Other" where("Row No." = field("No.")));
+        }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -2302,6 +2307,123 @@ page 79767 "NB FOA SysId Db Get Host"
     end;
 }
 
+page 79770 "NB FOA Key Count Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.CalcFields(KeyLines);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79771 "NB FOA Key Assigned Set"
+{
+    PageType = List;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoCtl; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Fill(Rec);
+        Rec.KeyLines := 7;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add(Which);
+        if Which = '=>' then
+            exit(Rec.FindSet());
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB FOA Log";
+    begin
+        Log.Add('R:' + Rec."No.");
+    end;
+}
+
+page 79772 "NB FOA Key Count Host"
+{
+    PageType = Card;
+    SourceTable = "NB FOA Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(HostNoCtl; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB FOA Key Count Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Init();
+        Rec."No." := 'H';
+        Rec.Insert();
+    end;
+}
+
 codeunit 79790 "NB FOA Tests"
 {
     Subtype = Test;
@@ -2879,6 +3001,40 @@ codeunit 79790 "NB FOA Tests"
         Log.InsertRows(Row);
         P.OpenView();
         CheckFirst('=><;', 'R2', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    local procedure CountFirstRow()
+    var
+        Other: Record "NB FOA Other";
+    begin
+        Other.DeleteAll();
+        Other."Row No." := 'R1';
+        Other."Line No." := 1;
+        Other.Insert();
+    end;
+
+    [Test]
+    procedure KeyCountPart_Plain_Served()
+    var
+        P: TestPage "NB FOA Key Count Host";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=>;', 'R1', P.Lines.NoCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure KeyCountAssigned_FindSet_KeepsMain()
+    var
+        P: TestPage "NB FOA Key Assigned Set";
+    begin
+        Initialize();
+        CountFirstRow();
+        P.OpenView();
+        CheckFirst('=><;', 'R1', P.NoCtl.Value());
         P.Close();
     end;
 }

@@ -331,12 +331,7 @@ impl Session {
         if !rec.borrow().temporary {
             return self.page_calc_fields(&rec, &positions);
         }
-        let probe = {
-            let mut p = rec.borrow().clone();
-            p.temporary = false;
-            p.auto_calc.clear();
-            Rc::new(RefCell::new(p))
-        };
+        let probe = crate::permissions::calc_probe(&rec);
         for p in positions {
             self.check_calc_field(table, p)?;
             let v = self.page_calc_value(&probe, p)?;
@@ -987,7 +982,7 @@ impl Session {
         self.ret_used = true;
         Ok(matches!(
             self.record_op(al_builtins::record_op::RecordOp::Count, &probe, &mut [])?,
-            Value::Integer(n) if !fills_a_load((n as usize).saturating_sub(1))
+            Value::Integer(n) if !step_back_fills_a_load((n as usize).saturating_sub(2), 1)
         ))
     }
 
@@ -1031,7 +1026,7 @@ impl Session {
         let mut before = Vec::new();
         let mut stopped = false;
         loop {
-            if !full && !refill && fills_a_load(before.len() + forward.len()) {
+            if !full && !refill && step_back_fills_a_load(before.len(), forward.len()) {
                 return unsupported(
                     "the open read of a list that steps back over more rows than a window holds (not pinned)",
                 );

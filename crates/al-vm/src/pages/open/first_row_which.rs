@@ -77,8 +77,10 @@ const ADD_PROCEDURE: &str = "procedure Add(Entry: Text): begin Entries := (Entri
 /// The kind of the one field Rec's buffer holds apart from its stored row.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Changed {
-    /// A count over the counted table's first key field.
+    /// A count over the counted table's first key field, holding what a recount gives.
     CountOverKey,
+    /// Such a count holding something else: assigned.
+    AssignedCountOverKey,
     /// A count over a field outside the counted table's key (`LinesAlt` of corpus PRs 2249 and 2505).
     CountOutsideKey,
     DateFilter,
@@ -237,7 +239,7 @@ impl Session {
         };
         // The routes the cells measure a buffer that differs from its stored row on (`rec_holds_its_stored_row`): a List the
         // test opened with OpenView, and the only part of a Card over a temporary source, unfiltered (corpus PR 2630
-        // OpenFirstRowSecondAsk.al:554, the `Part_*` cells).
+        // OpenFirstRowSecondAsk.al:557, the `Part_*` cells).
         let list_open_view = {
             let s = st.borrow();
             s.host.is_none() && s.opened_by_test && !s.caught_by_trap && s.mode == PageMode::View
@@ -254,7 +256,7 @@ impl Session {
         }
         let other = self.other_answers_measured(st, held, list_open_view);
         let Some(Served {
-            uses_other,
+            mut uses_other,
             lands_last,
             second_moves,
         }) = self.first_find_measured(st, held, other)
@@ -267,6 +269,8 @@ impl Session {
         if lone_part && matches!(held, Held::Field(_, kind) if kind != Changed::CountOverKey) && !second_moves {
             return Ok(None);
         }
+        // No pin of the first-row rule has a part with a changed field: the recorded evidence is the other-answers cells.
+        uses_other |= lone_part && held != Held::Exactly;
         // A true answer off the first row steps back over the view as it opens, through OnNextRecord: only the cells' body
         // there, and a view the runner's read serves so; else main's `=><` (no new refusal).
         if (lands_last || second_moves)
@@ -281,7 +285,7 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OnopenpageFirstRowOtherAnswers);
         }
         let changed_count = match held {
-            Held::Field(i, Changed::CountOverKey | Changed::CountOutsideKey) => Some(i),
+            Held::Field(i, Changed::CountOverKey | Changed::AssignedCountOverKey | Changed::CountOutsideKey) => Some(i),
             _ => None,
         };
         Ok(Some(Forward::OnTheFirstRow {
@@ -310,7 +314,8 @@ impl Session {
         };
         let state = match held {
             Held::Exactly => (temporary || list_open_view) && (!filtered || (temporary && list_open_view)),
-            Held::Field(_, Changed::SystemId | Changed::CountOverKey | Changed::CountOutsideKey) => !filtered,
+            Held::Field(_, Changed::SystemId | Changed::CountOutsideKey) => !filtered,
+            Held::Field(_, Changed::CountOverKey | Changed::AssignedCountOverKey) => !filtered,
             Held::Field(_, Changed::DateFilter) => temporary && !filtered,
             Held::Field(_, Changed::Blob) => false,
         };
@@ -343,15 +348,18 @@ impl Session {
     /// Where `=>` can answer false, the second ask's code is read too: the answers of the modes A to J (a find with the
     /// Which, true or false with no find), and `FindLast` or a `Get` answering true (2567 OpenFirstRowCombos.al modes K :202
     /// and M :204). K and M are measured on every surface of the other answers: a temporary List opened with OpenView and its
-    /// ListPart (2567 :1874-:1907), and corpus PR 2630 OpenFirstRowSecondAsk.al a database List (:1478, :1489), OpenEdit,
-    /// Run, RunModal (:1500-:1557), a filtered view (:1568, :1579), a part with a later part (:1590, :1602), a Get of the
-    /// first or last row (:1614-:1647), bodies with no find (:1766-:1799), and the changed states of a temporary List and of
+    /// ListPart (2567 :1874-:1907), and corpus PR 2630 OpenFirstRowSecondAsk.al a database List (:1582, :1593), OpenEdit,
+    /// Run, RunModal (:1604-:1661), a filtered view (:1672, :1683), a part with a later part (:1694, :1706), a Get of the
+    /// first or last row (:1718-:1751), bodies with no find (:1870-:1903), and the changed states of a temporary List and of
     /// the only part (`*_SysId_*`, `*_SetAlt_*`, `*_CalcAlt_*`, `*_DateFilter_*`, `*_CalcKey_*`, also a Get of no row). A
     /// database List's changed state has no such cell: there the second ask is a find with the Which.
     ///
-    /// Next to a later part every mode is measured (2567 :1838-:1862; 2630 :1658-:1754). A changed buffer on a database
+    /// An assigned count over the key has no 2630 cell (its header), so it keeps to 2249's answers, as a database List's
+    /// changed buffer does.
+    ///
+    /// Next to a later part every mode is measured (2567 :1838-:1862; 2630 :1762-:1858). A changed buffer on a database
     /// List is measured for fewer answers: false, `FindLast`, then a find with the Which (2249; one answer alone, 2630
-    /// :1810-:1832).
+    /// :1914-:1936).
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
     fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
@@ -366,7 +374,9 @@ impl Session {
         let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
             return None;
         };
-        let database_change = !self.page_rec(st).borrow().temporary && held != Held::Exactly;
+        // Answers as 2249 measures them alone: a changed buffer on a database List, and an assigned count over the key.
+        let of_2249_only = (!self.page_rec(st).borrow().temporary && held != Held::Exactly)
+            || matches!(held, Held::Field(_, Changed::AssignedCountOverKey));
         let which = |o: &Outcome| matches!((o.answer, o.reads), (Answer::Found | Answer::True, Reads::WHICH));
         let found_which = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
         let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
@@ -384,7 +394,7 @@ impl Session {
             let measured = second.outcomes.iter().all(|o| {
                 which(o) || no_find_false(o) || moves(o) || (o.answer, o.reads) == (Answer::True, Reads::NONE)
             });
-            if !measured || (database_change && !second.outcomes.iter().all(found_which)) {
+            if !measured || (of_2249_only && !second.outcomes.iter().all(found_which)) {
                 return None;
             }
             second_moves = second.outcomes.iter().any(moves);
@@ -408,7 +418,7 @@ impl Session {
         }
         let outcomes = &reading.outcomes;
         let of_2249 = |o: &Outcome| which(o) || no_find_false(o) || found_last(o);
-        if uses_other && database_change && !outcomes.iter().all(of_2249) {
+        if uses_other && of_2249_only && !outcomes.iter().all(of_2249) {
             return None;
         }
         let lands_last = outcomes
@@ -552,11 +562,25 @@ impl Session {
                 _ => None,
             }
         };
-        Ok(match differs.as_slice() {
+        let held = match differs.as_slice() {
             [] => Some(Held::Exactly),
             [i] if changed_measured => measured(*i).map(|kind| Held::Field(*i, kind)),
             _ => None,
+        };
+        drop((stored, buffer));
+        Ok(match held {
+            Some(Held::Field(i, Changed::CountOverKey)) if self.count_is_assigned(rec, i)? => {
+                Some(Held::Field(i, Changed::AssignedCountOverKey))
+            }
+            other => other,
         })
+    }
+
+    /// Whether the count Rec holds in `field` is not what a recount gives.
+    fn count_is_assigned(&mut self, rec: &Rec, field: usize) -> Result<bool, Signal> {
+        let probe = crate::permissions::calc_probe(rec);
+        let counted = self.page_calc_value(&probe, field)?;
+        Ok(!Self::same_values(&[counted], &rec.borrow().fields[field..=field]))
     }
 
     /// The open of `st` is one of the measured routes: a List of its own opened by the test's OpenView or OpenEdit, by
