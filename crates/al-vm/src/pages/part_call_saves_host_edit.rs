@@ -320,16 +320,17 @@ impl Session {
         if !(plain || self.universal_fixture_code(t)) {
             return Ok(false);
         }
-        let Some((changed, fields)) = self.edited_fields(host)? else {
+        let Some(changed) = self.edited_fields(host)? else {
             return Ok(false);
         };
+        let fields = self.page_rec(host).borrow().fields.to_vec();
         let blank = matches!(fields.get(pos), Some(Value::Text(t)) if t.is_empty());
         Ok(changed == [pos] && !blank)
     }
 
-    /// Where the record `host` holds differs from its stored row (an unwritten Blob is no difference), with the record's
-    /// fields; `None` when no row is stored.
-    fn edited_fields(&mut self, host: &St) -> Result<Option<(Vec<usize>, Vec<Value>)>, Signal> {
+    /// Where the record `host` holds differs from its stored row (an unwritten Blob is no difference); `None` when no row
+    /// is stored.
+    fn edited_fields(&mut self, host: &St) -> Result<Option<Vec<usize>>, Signal> {
         let hrec = self.page_rec(host);
         let Some(stored) = self.gate_read(|s| s.stored_row(&hrec))? else {
             return Ok(None);
@@ -343,13 +344,13 @@ impl Session {
                 })
             })
             .collect();
-        Ok(Some((changed, fields)))
+        Ok(Some(changed))
     }
 
     /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key, as
     /// `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245 and 2508.
     pub(super) fn one_text_field_edited(&mut self, host: &St) -> Result<bool, Signal> {
-        let Some((changed, _)) = self.edited_fields(host)? else {
+        let Some(changed) = self.edited_fields(host)? else {
             return Ok(false);
         };
         let hrec = self.page_rec(host);

@@ -3,7 +3,8 @@
 // edit (`linked_part_saves_host_edit.rs`). Served_* are shapes the probe measures; Kept_* change one fact the probe holds
 // fixed and keep main's path: the host and part tables must read line for line as the probe's (its trigger bodies and field
 // properties included), so a host table with a failing, writing or extra field, or a part table with a trigger, keeps main's
-// path. Each test fails on purpose with its trace, so the table shows what both binaries did.
+// path. The row states of corpus PR 2508 are served only on the calls and routes its cells take, and a log or a `Show` that
+// declares other types than the probe's keeps main's path. Each test fails on purpose with its trace, so the table shows what both binaries did.
 
 table 51700 "NB LPS Host"
 {
@@ -797,6 +798,530 @@ page 51748 "NB LPS Card TrigLine"
 }
 
 // The shapes main and the head both run; Kept_* keep main's answer.
+codeunit 51750 "NB LPS Trace"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+        Answers: Dictionary of [Text, Boolean];
+        AlsoToTable: Boolean;
+        Separator: Text;
+        SeparatorBetween: Boolean;
+        Custom: Boolean;
+
+    procedure Add(Line: Text)
+    var
+        Entry: Record "NB LPS Trace Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, MaxStrLen(Entry.Line));
+            Entry.Insert();
+        end;
+    end;
+
+    procedure Take(): Text
+    var
+        Line: Text;
+        Result: Text;
+    begin
+        foreach Line in Lines do
+            Result += Line + ';';
+        if Lines.Count() > 0 then
+            Lines.RemoveRange(1, Lines.Count());
+        exit('[' + Result + ']');
+    end;
+}
+
+table 51751 "NB LPS Trace Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Seq; Integer) { AutoIncrement = true; }
+        field(2; Line; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Seq) { Clustered = true; }
+    }
+}
+
+table 51760 "NB LPS Trace Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Trace";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Trace";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51761 "NB LPS Trace Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Trace Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+codeunit 51752 "NB LPS Trace Line"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text];
+        Answers: Dictionary of [Text, Boolean];
+        AlsoToTable: Boolean;
+        Separator: Text;
+        SeparatorBetween: Boolean;
+        Custom: Boolean;
+
+    procedure Add(Line: Text[10])
+    var
+        Entry: Record "NB LPS Trace Line Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, MaxStrLen(Entry.Line));
+            Entry.Insert();
+        end;
+    end;
+
+    procedure Take(): Text
+    var
+        Line: Text;
+        Result: Text;
+    begin
+        foreach Line in Lines do
+            Result += Line + ';';
+        if Lines.Count() > 0 then
+            Lines.RemoveRange(1, Lines.Count());
+        exit('[' + Result + ']');
+    end;
+}
+
+table 51753 "NB LPS Trace Line Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Seq; Integer) { AutoIncrement = true; }
+        field(2; Line; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Seq) { Clustered = true; }
+    }
+}
+
+table 51762 "NB LPS TraceShortLine Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Trace Line";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Trace Line";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51763 "NB LPS TraceShortLine Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS TraceShortLine Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+codeunit 51754 "NB LPS Trace List"
+{
+    SingleInstance = true;
+
+    var
+        Lines: List of [Text[10]];
+        Answers: Dictionary of [Text, Boolean];
+        AlsoToTable: Boolean;
+        Separator: Text;
+        SeparatorBetween: Boolean;
+        Custom: Boolean;
+
+    procedure Add(Line: Text)
+    var
+        Entry: Record "NB LPS Trace List Entry";
+    begin
+        Lines.Add(Line);
+        if AlsoToTable then begin
+            Entry.Line := CopyStr(Line, 1, MaxStrLen(Entry.Line));
+            Entry.Insert();
+        end;
+    end;
+
+    procedure Take(): Text
+    var
+        Line: Text;
+        Result: Text;
+    begin
+        foreach Line in Lines do
+            Result += Line + ';';
+        if Lines.Count() > 0 then
+            Lines.RemoveRange(1, Lines.Count());
+        exit('[' + Result + ']');
+    end;
+}
+
+table 51755 "NB LPS Trace List Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Seq; Integer) { AutoIncrement = true; }
+        field(2; Line; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Seq) { Clustered = true; }
+    }
+}
+
+table 51764 "NB LPS TraceShortList Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Trace List";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Trace List";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51765 "NB LPS TraceShortList Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS TraceShortList Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+codeunit 51756 "NB LPS Entries Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text[10];
+
+    procedure Add(Entry: Text)
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take(): Text
+    var
+        Result: Text;
+    begin
+        Result := Entries;
+        Entries := '';
+        exit('[' + Result + ']');
+    end;
+}
+
+table 51766 "NB LPS ShortEntries Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Entries Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Entries Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51767 "NB LPS ShortEntries Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS ShortEntries Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+codeunit 51757 "NB LPS Entry Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+
+    procedure Add(Entry: Text[10])
+    begin
+        Entries += Entry + ';';
+    end;
+
+    procedure Take(): Text
+    var
+        Result: Text;
+    begin
+        Result := Entries;
+        Entries := '';
+        exit('[' + Result + ']');
+    end;
+}
+
+table 51768 "NB LPS ShortEntry Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Entry Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Entry Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51769 "NB LPS ShortEntry Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS ShortEntry Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+table 51770 "NB LPS ShortShow Host"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { DataClassification = SystemMetadata; }
+        field(2; Name; Text[30]) { DataClassification = SystemMetadata; }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnInsert:' + Show());
+    end;
+
+    trigger OnModify()
+    var
+        Log: Codeunit "NB LPS Log";
+    begin
+        Log.Add('H.OnModify:' + Show());
+    end;
+
+    procedure Show(): Text[3]
+    begin
+        exit("No." + '/' + Name);
+    end;
+}
+
+page 51771 "NB LPS ShortShow Card"
+{
+    PageType = Card;
+    SourceTable = "NB LPS ShortShow Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 codeunit 51740 "NB LPS Tests"
 {
     Subtype = Test;
@@ -829,12 +1354,12 @@ codeunit 51740 "NB LPS Tests"
         Log.Take();
     end;
 
-    local procedure AddLine(DocNo: Code[20])
+    local procedure AddLine(DocNo: Code[20]; LineNo: Integer)
     var
         Line: Record "NB LPS Line";
     begin
         Line."Doc No." := DocNo;
-        Line."Line No." := 10000;
+        Line."Line No." := LineNo;
         Line.Insert();
     end;
 
@@ -887,7 +1412,7 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Served_Document_OpenNew_New_PartLast()
+    procedure Kept_Document_OpenNew_New_PartLast()
     var
         P: TestPage "NB LPS Document";
         R: Text;
@@ -1108,14 +1633,14 @@ codeunit 51740 "NB LPS Tests"
     end;
 
     [Test]
-    procedure Kept_Card_PartShowsRow()
+    procedure Served_Card_OpenEdit_MatchRow_PartVisible()
     var
         P: TestPage "NB LPS Card";
         R: Text;
     begin
         Initialize();
         AddHost();
-        AddLine('H1');
+        AddLine('H1', 30000);
         P.OpenEdit();
         P.Name.SetValue('N1');
         R := 'typed ' + Log.Take() + Rows();
@@ -1133,7 +1658,7 @@ codeunit 51740 "NB LPS Tests"
     begin
         Initialize();
         AddHost();
-        AddLine('X9');
+        AddLine('X9', 10000);
         P.OpenEdit();
         P.Name.SetValue('N1');
         R := 'typed ' + Log.Take() + Rows();
@@ -1357,6 +1882,294 @@ codeunit 51740 "NB LPS Tests"
     end;
 
 
+    [Test]
+    procedure Served_Card_OpenEdit_OtherRows_PartLast()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('X9', 10000);
+        AddLine('X9', 20000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Last()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_ListPlus_OpenNew_New_OtherRows_PartEditable()
+    var
+        P: TestPage "NB LPS ListPlus";
+        R: Text;
+    begin
+        Initialize();
+        AddLine('X9', 10000);
+        AddLine('X9', 20000);
+        P.OpenNew();
+        P.New();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Editable()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OpenEdit_MatchRow_PartEditable()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Editable()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OpenEdit_MatchRow_PartLast()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Last()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_TwoMatchRows()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('H1', 10000);
+        AddLine('H1', 20000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OtherRowsBefore()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('A', 10000);
+        AddLine('A', 20000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_TwoOtherDocs()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('X8', 10000);
+        AddLine('X9', 20000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_ThreeOtherRows()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('X9', 10000);
+        AddLine('X9', 20000);
+        AddLine('X9', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_OtherAndMatchRow_PartVisible()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('A', 10000);
+        AddLine('A', 20000);
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Served_Card_Log_Trace()
+    var
+        V: Record "NB LPS Trace Host";
+        Trace: Codeunit "NB LPS Trace";
+        P: TestPage "NB LPS Trace Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        Trace.Take();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Trace.Take();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Trace.Take();
+        P.Close();
+        R += ' close ' + Trace.Take();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_Log_TraceShortLine()
+    var
+        V: Record "NB LPS TraceShortLine Host";
+        P: TestPage "NB LPS TraceShortLine Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'read ' + Format(P.Lines.Visible());
+        asserterror P.Close();
+        R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_Log_TraceShortList()
+    var
+        V: Record "NB LPS TraceShortList Host";
+        P: TestPage "NB LPS TraceShortList Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'read ' + Format(P.Lines.Visible());
+        asserterror P.Close();
+        R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_Log_ShortEntries()
+    var
+        V: Record "NB LPS ShortEntries Host";
+        P: TestPage "NB LPS ShortEntries Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'read ' + Format(P.Lines.Visible());
+        asserterror P.Close();
+        R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_Log_ShortEntry()
+    var
+        V: Record "NB LPS ShortEntry Host";
+        P: TestPage "NB LPS ShortEntry Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'read ' + Format(P.Lines.Visible());
+        asserterror P.Close();
+        R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_Log_ShortShow()
+    var
+        V: Record "NB LPS ShortShow Host";
+        P: TestPage "NB LPS ShortShow Card";
+        R: Text;
+    begin
+        V.DeleteAll();
+        V."No." := 'H1';
+        V.Name := 'Stored';
+        V.Insert();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'read ' + Format(P.Lines.Visible());
+        asserterror P.Close();
+        R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+
     local procedure InsertOther()
     var
         Other: Record "NB LPS Other";
@@ -1511,6 +2324,230 @@ codeunit 51742 "NB LPS Fail Tests"
         R := 'read ' + Format(P.Lines.Visible());
         asserterror P.Close();
         R += ' close ' + GetLastErrorText();
+        Error('trace: %1', R);
+    end;
+}
+
+// Each test a binary refuses is in a codeunit of its own: a refusal flags every later test of its codeunit.
+codeunit 51780 "NB LPS Row 1 Tests"
+{
+    Subtype = Test;
+
+
+    var
+        Log: Codeunit "NB LPS Log";
+
+    local procedure Initialize()
+    var
+        Host: Record "NB LPS Host";
+        FailHost: Record "NB LPS Fail Host";
+        Line: Record "NB LPS Line";
+        Other: Record "NB LPS Other";
+    begin
+        Host.DeleteAll();
+        FailHost.DeleteAll();
+        Line.DeleteAll();
+        Other.DeleteAll();
+        Log.Take();
+    end;
+
+    local procedure AddHost()
+    var
+        Host: Record "NB LPS Host";
+    begin
+        Host."No." := 'H1';
+        Host.Name := 'Stored';
+        Host.Insert();
+        Log.Take();
+    end;
+
+    local procedure AddLine(DocNo: Code[20]; LineNo: Integer)
+    var
+        Line: Record "NB LPS Line";
+    begin
+        Line."Doc No." := DocNo;
+        Line."Line No." := LineNo;
+        Line.Insert();
+    end;
+
+    local procedure Rows(): Text
+    var
+        Host: Record "NB LPS Host";
+        Result: Text;
+    begin
+        Result := Format(Host.Count());
+        if Host.FindSet() then
+            repeat
+                Result += '|' + Host."No." + '/' + Host.Name;
+            until Host.Next() = 0;
+        exit(Result);
+    end;
+
+    [Test]
+    procedure Served_Card_OpenEdit_MatchRow_ColumnValue()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + P.Lines."Line No.".Value() + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+}
+
+codeunit 51781 "NB LPS Row 2 Tests"
+{
+    Subtype = Test;
+
+
+    var
+        Log: Codeunit "NB LPS Log";
+
+    local procedure Initialize()
+    var
+        Host: Record "NB LPS Host";
+        FailHost: Record "NB LPS Fail Host";
+        Line: Record "NB LPS Line";
+        Other: Record "NB LPS Other";
+    begin
+        Host.DeleteAll();
+        FailHost.DeleteAll();
+        Line.DeleteAll();
+        Other.DeleteAll();
+        Log.Take();
+    end;
+
+    local procedure AddHost()
+    var
+        Host: Record "NB LPS Host";
+    begin
+        Host."No." := 'H1';
+        Host.Name := 'Stored';
+        Host.Insert();
+        Log.Take();
+    end;
+
+    local procedure AddLine(DocNo: Code[20]; LineNo: Integer)
+    var
+        Line: Record "NB LPS Line";
+    begin
+        Line."Doc No." := DocNo;
+        Line."Line No." := LineNo;
+        Line.Insert();
+    end;
+
+    local procedure Rows(): Text
+    var
+        Host: Record "NB LPS Host";
+        Result: Text;
+    begin
+        Result := Format(Host.Count());
+        if Host.FindSet() then
+            repeat
+                Result += '|' + Host."No." + '/' + Host.Name;
+            until Host.Next() = 0;
+        exit(Result);
+    end;
+
+    [Test]
+    procedure Served_Card_OpenEdit_OtherAndMatchRow_ColumnValue()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('A', 10000);
+        AddLine('A', 20000);
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + P.Lines."Line No.".Value() + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+}
+
+codeunit 51782 "NB LPS Row 3 Tests"
+{
+    Subtype = Test;
+
+
+    var
+        Log: Codeunit "NB LPS Log";
+
+    local procedure Initialize()
+    var
+        Host: Record "NB LPS Host";
+        FailHost: Record "NB LPS Fail Host";
+        Line: Record "NB LPS Line";
+        Other: Record "NB LPS Other";
+    begin
+        Host.DeleteAll();
+        FailHost.DeleteAll();
+        Line.DeleteAll();
+        Other.DeleteAll();
+        Log.Take();
+    end;
+
+    local procedure AddHost()
+    var
+        Host: Record "NB LPS Host";
+    begin
+        Host."No." := 'H1';
+        Host.Name := 'Stored';
+        Host.Insert();
+        Log.Take();
+    end;
+
+    local procedure AddLine(DocNo: Code[20]; LineNo: Integer)
+    var
+        Line: Record "NB LPS Line";
+    begin
+        Line."Doc No." := DocNo;
+        Line."Line No." := LineNo;
+        Line.Insert();
+    end;
+
+    local procedure Rows(): Text
+    var
+        Host: Record "NB LPS Host";
+        Result: Text;
+    begin
+        Result := Format(Host.Count());
+        if Host.FindSet() then
+            repeat
+                Result += '|' + Host."No." + '/' + Host.Name;
+            until Host.Next() = 0;
+        exit(Result);
+    end;
+
+    [Test]
+    procedure Kept_Card_OtherAfterAndMatchRow()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        AddLine('X9', 10000);
+        AddLine('X9', 20000);
+        AddLine('H1', 30000);
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + P.Lines."Line No.".Value() + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
         Error('trace: %1', R);
     end;
 }

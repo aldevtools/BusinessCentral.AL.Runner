@@ -166,7 +166,7 @@ const CALLEES: &[&str] = &[
 
 /// Their signatures, and the declarations of their objects: the log (codeunit 59302 "LT NTC Log") and the host table.
 const SIGNATURES: &[&str] = &["\"«W»\".Add(Entry: Text)", "\"«T»\".Show(): Text"];
-const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
+pub(super) const LOG: &[&str] = &["SingleInstance = true", "var Entries: Text"];
 
 /// The lines of a cell's host page of type `ty`.
 fn host_page(ty: &str, wide: bool, page: HostPage) -> Vec<String> {

@@ -353,7 +353,7 @@ impl Session {
     }
 
     /// Every stored row of `table`, read in its primary key, up to more than the cells store.
-    fn stored_rows(&mut self, table: usize) -> Result<Vec<Vec<Value>>, Signal> {
+    pub(super) fn stored_rows(&mut self, table: usize) -> Result<Vec<Vec<Value>>, Signal> {
         let rec = Rc::new(RefCell::new(self.fresh_record(table as u32, false)));
         self.gate_read(|s| s.view_rows(&rec, 16))
     }
