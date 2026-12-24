@@ -52,9 +52,9 @@ const INERT_OBJECT_PROPERTIES: &[&str] = &[
     // BC 27.5, 28.5 and 29.0); Report Metadata shows it (al-vm platform/reports.rs).
     "usesystemprinter",
     // `EnableExternalImages`: served as inert, assumption report-enable-external-images-inert. Measured the same with it true
-    // and unset on Run, RunModal, Execute and SaveAs (cell "LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout; the
-    // WordLayout, ExcelLayout, Word and Excel rendering section and request page cells are on a local BC, not yet in the corpus).
-    // On an RDLC layout with an external image item BC fails without the property; the runner renders no layout. Report
+    // and unset on Run, RunModal, Execute and SaveAs (cell "LT RLP Render Tests"/EnableExternalImages_*_SameAsWithout,
+    // corpus pull requests 2510 and 2674). On an RDLC layout with an external image item BC fails without the property; the
+    // runner renders no layout (al-runner issue 11517). Report
     // Metadata shows the declared value (al-vm platform/reports.rs).
     "enableexternalimages",
 ];
