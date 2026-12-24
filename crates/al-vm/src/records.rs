@@ -105,6 +105,25 @@ mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
 
+/// Whether nothing but filters is set on a database record of the session's company: no mark, key, order, load fields,
+/// auto-calculated fields, isolation or security filtering.
+pub(crate) fn plain_view(s: &RecordState) -> bool {
+    !s.temporary
+        && !s.crm
+        && s.company.is_none()
+        && !s.marked_only
+        && s.read_isolation.assigned() == 0
+        && s.security_filtering == 0
+        && s.key == 0
+        && s.adhoc.is_none()
+        && s.ascending
+        && s.field_descending == 0
+        && s.load.list.request().is_none()
+        && s.auto_calc.is_empty()
+        && s.run_page_link.is_none()
+        && s.unpinned_buffer.is_none()
+}
+
 /// The text of `UnpinnedLock::LockingRead`: a read other than FindFirst under a locking ReadIsolation.
 pub(crate) const UNPINNED_LOCKING_READ: &str = "a FindFirst, FindSet, FindLast or Find('-'/'+'/'>'/'<') under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction";
 /// The `UnpinnedLock::Other` text of a ReadIsolation RepeatableRead assigned again to a record that already had it, with
@@ -1929,6 +1948,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            al_builtins::stream_copy_cut::loaded(&mut buf.borrow_mut());
             let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
@@ -2639,20 +2659,7 @@ impl Session {
         }
         {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
+            let plain = plain_view(&s);
             let filters_ok = match &s.filters[..] {
                 [] => true,
                 [f] => f.field == 0 && f.group == 0,
@@ -2683,20 +2690,7 @@ impl Session {
         use crate::sqlcount::CopyShape;
         let filtered = {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
+            let plain = plain_view(&s);
             match &s.filters[..] {
                 _ if !plain => return CopyShape::No,
                 [] => false,
@@ -2733,22 +2727,7 @@ impl Session {
     fn sql_sized_rows(&mut self, rec: &Rec) -> Option<usize> {
         {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && s.filters.is_empty()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
-            if !plain {
+            if !plain_view(&s) || !s.filters.is_empty() {
                 return None;
             }
         }

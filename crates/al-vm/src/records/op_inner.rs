@@ -146,9 +146,11 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
+        let start = self.tx_call_begins();
         let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
         }
@@ -326,18 +328,18 @@ impl Session {
             self.user_bulk_refusal(&t, rec.borrow().temporary, method)?;
             // A write call is a step of the moment an Update report is measured at (`OpenTx::moment`).
             self.moment_db_call(method, true);
+            self.note_tx_call(method, &t, rec, args);
             // A write call starts the transaction, also a DeleteAll that finds no row
             // (corpus:"Probe System Enum Members"/CurrentTransactionType_AfterDeleteAllOfNoRows, corpus:"Test Database Extended":
             // Database_CurrentTransactionType_SetAfterWriteOp_Throws over fixture DeleteAlls).
             self.tx.phase = crate::transactions::TxPhase::Write;
-        } else if self.tx.phase == crate::transactions::TxPhase::Fresh
-            && !rec.borrow().temporary
-            && Self::is_read_call(method)
-        {
-            // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
-            self.tx.phase = crate::transactions::TxPhase::Read;
         }
         if !rec.borrow().temporary && Self::is_read_call(method) {
+            self.note_tx_call(method, &t, rec, args);
+            if self.tx.phase == crate::transactions::TxPhase::Fresh {
+                // A read call starts it too (corpus:"Probe System Enum Members"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit).
+                self.tx.phase = crate::transactions::TxPhase::Read;
+            }
             // A read call is a step of the moment an Update report is measured at (`OpenTx::moment`).
             self.moment_db_call(method, false);
             // What LastUsedRowVersion reports after a read of a table the open transaction inserted into.
