@@ -1,5 +1,5 @@
 # key	entry
-# Cell_*: probe PR 2071 (merged as c9daed8, not in the pin), with its log asserted. After_*: the same open, then one call; the call and the close read as on main, only the open read differs.
+# Cell_*: probe PR 2071 (merged as c9daed8, not in the pin), with its log asserted. After_*: the same open, then one call; the call's and the close's logs are asserted as main reads them, only the open read differs.
 NB PF Tests::Cell_CardOpenView_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::Cell_ListPlusOpenEdit_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2071)
 NB PF Tests::Cell_CardOpenView_GetDay29	ASSUMED openedit-part-second-read (corpus PR 2071)

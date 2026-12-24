@@ -10,7 +10,9 @@
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
 //! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
-//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`).
+//! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`), after
+//! an earlier open of the host or with none (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, open, codeunit 69904
+//! "PAG CF Cold Open Tests").
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).
@@ -207,7 +209,9 @@ impl Session {
     /// host asking none of its own (`cell_opened`). The part's OnOpenPage left Rec on a row and the ask's procedure then
     /// deleted the rows, so the cell's text is what tells, not Rec (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
     /// `OpenEdit_ListPlus_PartFindFirst` `O28;U(G);F(=>)=Y:30;...`, `OpenView_CardHost_PartGetDay29` `O29;...`). Under
-    /// `openedit-part-second-read` until the probe is pinned.
+    /// `openedit-part-second-read` until the probes are pinned. No earlier open of the host is a fact of this: probe PR 2694
+    /// `OpenView_CardHost_PartFindFirst_Cold`, `OpenView_CardHost_PartGetDay29_Cold`,
+    /// `OpenEdit_ListPlus_PartFindFirst_Cold` log the same.
     pub(super) fn open_cell_first_read_forward(&mut self, part: &St) -> Result<bool, Signal> {
         let Some((host, idx)) = (part.borrow().host.as_ref()).and_then(|(h, i)| h.upgrade().map(|h| (h, *i))) else {
             return Ok(false);

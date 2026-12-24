@@ -30,6 +30,32 @@ codeunit 70430 "NB PF Tests"
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
     end;
 
+    // The log of the call and of the close after it, as main reads them.
+    local procedure ExpectLogs(CallLog: Text; Want: Text; CloseLog: Text)
+    begin
+        if (CallLog <> Want) or (CloseLog <> '') then
+            Error('call %1 close %2', CallLog, CloseLog);
+    end;
+
+    local procedure StepUpFromNine() Result: Text
+    var
+        Day: Integer;
+    begin
+        for Day := 9 downto 1 do
+            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'N(-1)=0:1;';
+    end;
+
+    local procedure HostLastLog() Result: Text
+    var
+        Day: Integer;
+    begin
+        Result := 'U(G);F(=><)=Y:10;R10;';
+        for Day := 11 to 29 do
+            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'R10;' + StepUpFromNine();
+    end;
+
     [Test]
     procedure Cell_CardOpenView_FindFirst()
     var
@@ -254,36 +280,36 @@ codeunit 70430 "NB PF Tests"
     procedure After_PartNext()
     var
         Host: TestPage "NB PF First Card";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenView();
         Host.Close();
         Walker.Take();
         Host.OpenView();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.Lines.Next();
-        Log += '|' + Walker.Take();
+        CallLog := Walker.Take();
         Host.Close();
-        Error('%1 || %2', Log, Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take());
     end;
 
     [Test]
     procedure After_PartPrevious()
     var
         Host: TestPage "NB PF First Card";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenView();
         Host.Close();
         Walker.Take();
         Host.OpenView();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.Lines.Previous();
-        Log += '|' + Walker.Take();
+        CallLog := Walker.Take();
         Host.Close();
-        Error('%1 || %2', Log, Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take());
     end;
 
     [Test]
@@ -308,18 +334,18 @@ codeunit 70430 "NB PF Tests"
     procedure After_PartFirst()
     var
         Host: TestPage "NB PF Get Card";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenView();
         Host.Close();
         Walker.Take();
         Host.OpenView();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.Lines.First();
-        Log += '|' + Walker.Take();
+        CallLog := Walker.Take();
         Host.Close();
-        Error('%1 || %2', Log, Walker.Take());
+        ExpectLogs(CallLog, 'R30;R10;' + StepUpFromNine(), Walker.Take());
     end;
 
     [Test]
@@ -344,52 +370,54 @@ codeunit 70430 "NB PF Tests"
     procedure After_HostNext()
     var
         Host: TestPage "NB PF First ListPlus";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenEdit();
         Host.Close();
         Walker.Take();
         Host.OpenEdit();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.Next();
-        Log += '|' + Walker.Take();
+        CallLog := Walker.Take();
         Host.Close();
-        Error('%1 || %2', Log, Walker.Take());
+        ExpectLogs(CallLog, '', Walker.Take());
     end;
 
     [Test]
     procedure After_HostLast()
     var
         Host: TestPage "NB PF First ListPlus";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenEdit();
         Host.Close();
         Walker.Take();
         Host.OpenEdit();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.Last();
-        Log += '|' + Walker.Take();
+        CallLog := Walker.Take();
         Host.Close();
-        Error('%1 || %2', Log, Walker.Take());
+        ExpectLogs(CallLog, HostLastLog(), Walker.Take());
     end;
 
     [Test]
     procedure After_HostOk()
     var
         Host: TestPage "NB PF First Card";
-        Log: Text;
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenView();
         Host.Close();
         Walker.Take();
         Host.OpenView();
-        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Walker.Take();
         Host.OK().Invoke();
-        Error('%1 || %2', Log, Walker.Take());
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take());
     end;
 
     [Test]
