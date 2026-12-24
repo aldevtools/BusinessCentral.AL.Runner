@@ -13,7 +13,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
-            && let Some(v) = Self::by_id_call(control_of(c), method.method())?
+            && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
         {
             return Ok(v);
         }
@@ -1294,9 +1294,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.save_unsaved_host_first(st)?;
-                self.insert_untouched_new_host(st)?;
-                self.new_record(st)
+                self.new_action(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;

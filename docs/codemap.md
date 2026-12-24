@@ -1,12 +1,12 @@
 # Code map
 
-Read this before you open a source file. One line per module: the path, what it owns, the entry point.
-The full description of a module is the `//!` header at the top of its file. Read that header before you
-change the file. Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
+Read this before a source file. One line per module: the path, what it owns, the entry point.
+The full description of a module is the `//!` header of its file. Read it before you change the file.
+Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 `docs/agents/workflow.md`.
 
-A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or directory no longer
-exists, and when this file passes 40,000 bytes. A new module gets one line here, short; detail goes in its
+A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
+exists, and when this file passes 40,000 bytes. A new module gets a short line here; detail goes in its
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
@@ -135,6 +135,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
+- `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
 - `query_reopen_step.rs`: Query's reopen state. Entry: `ReopenStep`.
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
@@ -144,7 +145,10 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
+- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
+- `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
 - `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
@@ -156,6 +160,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
+- `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
@@ -222,7 +227,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 ### al-sema
 
 - `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (20 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
+- `alcodes/` (22 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
 - `features.rs`: AL0666 for a property, data type. Entry: `check`.
 - `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
 - `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
@@ -415,7 +420,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
 - `pages/` (189 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
-- `dotnet/` (35 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
+- `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.
 - `events.rs`, `events/by_id_codeunit.rs`: Event publishers and subscribers; bare-id codeunit shapes. Entry: `Registry`.
@@ -432,6 +437,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `geturl/api_company.rs`: The Api address of a company with public base addresses. Entry: `Session::api_company`.
 - `geturl/service_forms.rs`: SOAP, OData and Api cells no web service row names. Entry: `Session::service_object_form`.
 - `geturl/published.rs`: SOAP, OData and Api of an object a web service row names. Entry: `Session::published_service_form`.
+- `delete_mask.rs`: The writes of a table with the global trigger mask 4. Entry: `as_database_write`.
 - `globaltriggers.rs`: Events of the platform codeunit `Global Triggers`. Entry: `global_setup`.
 - `setup_ask_cells.rs`: Setup-ask cells of a partner table's first Insert. Entry: `Session::insert_setup`.
 - `hostvalues.rs`: Builtins that answer from the host. Entry: `datetime_of_unix_millis`.
@@ -456,7 +462,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
-- `var_decimal_field.rs`: A Decimal field as a `var` argument. Entry: `var_decimal_store`.
+- `var_decimal_field.rs`: A record field as a `var` argument: write mark, Decimal range. Entry: `var_param_store`.
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
@@ -472,13 +478,15 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
-- `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
+- `queries.rs`: Query objects. Entry: `query_op`.
+- `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
+- `query_reopen.rs`: Pinned second Query.Open. Entry: `query_reopen_step`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
+- `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (62 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (64 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `non_member_filter.rs`: SetFilter value that is no Option or Enum member. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -495,7 +503,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (7 files): Report objects. Files: `dataset_limit.rs` (the `MaximumDatasetSize` row count), `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
+- `reports/` (7 files): Report objects. Files: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.

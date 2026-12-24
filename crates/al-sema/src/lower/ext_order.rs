@@ -88,6 +88,19 @@ pub(crate) fn report_extension_order(ws: &Workspace, base: usize, exts: &[usize]
     if along_path {
         return Ok(pinned(by_id));
     }
+    // Extensions that change the run with OnPreRendering alone: a dependency before its dependent, whatever their ids
+    // (assumption `report-rendering-payload`; the VM marks it where two or more of those triggers run).
+    if by_id.iter().all(|&a| {
+        by_id
+            .iter()
+            .all(|&b| ws.app_sees(app(a), app(b)) || ws.app_sees(app(b), app(a)))
+    }) && by_id
+        .iter()
+        .all(|&e| crate::reports::changes_only_pre_rendering(&ws.object_ast(e)))
+    {
+        by_id.sort_by_key(|&e| (ws.app_depth(app(e)), ws.objects[e].id, e));
+        return Ok(pinned(by_id));
+    }
     if let [consumer, owner] = by_id[..]
         && app(consumer) != app(owner)
         && crate::reports::direct_report_dependency(ws, consumer, owner)

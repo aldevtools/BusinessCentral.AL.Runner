@@ -48,7 +48,6 @@ dotnet-null-value-type-argument
 dotnet-one-accessor-override
 email-body-rgba-replace-keeps-content
 empty-view-header-validate-update
-enum-blank-text-named-blank-caption
 enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
 errorinfo-add-action-run
@@ -88,7 +87,6 @@ guarded-run-consistent-preview-invt-pick
 guarded-run-consistent-preview-posting
 guarded-run-consistent-preview-purchase
 guarded-run-consistent-two-key
-gzip-decompress-shapes
 hub-disabled-login-once
 hub-login-later-runners
 install-company-triggers-all-apps
@@ -149,9 +147,7 @@ new-line-found-row-list-refresh
 new-line-saverecord-found-row
 no-row-part-view-or-non-key-link
 open-new-temp-navigate-page-edits-inserted-row
-option-blank-text-blank-captions
 option-caption-filter
-option-caption-same-as-names-ordinal
 option-enum-number-format
 page-control-rec-method-source
 page-handler-caught-error-close
@@ -207,7 +203,6 @@ text-key-ae-sorts-as-ae
 text-surrogate-half-readers
 transaction-type-carries-to-next-test
 transaction-type-read-only-writes
-transaction-type-set-after-start
 transferfields-removed-field
 transferfields-removed-source
 tree-validate-view-refresh

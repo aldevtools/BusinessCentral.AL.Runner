@@ -11,6 +11,7 @@
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
+use crate::stream_borrowed::{Route, write_routed};
 use crate::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -337,7 +338,9 @@ fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
             crate::stream_live_view::follow_for_read(s)?;
             // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
             // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
-            if s.view.moved() { Ok(s.rest()) } else { Ok(s.drain()) }
+            let bytes = if s.view.moved() { s.rest() } else { s.drain() };
+            crate::stream_borrowed::left_in(s);
+            Ok(bytes)
         }
         other => unsupported(format!("an InStream was expected, got {}", other.describe())),
     }
@@ -352,6 +355,11 @@ fn pending_of(v: Option<&Value>) -> Option<std::sync::Arc<str>> {
         },
         _ => None,
     }
+}
+
+/// The arguments the AL call wrote; an omitted optional one is Null.
+fn given_args(a: &[Value]) -> usize {
+    a.iter().take_while(|v| !matches!(v, Value::Null)).count()
 }
 
 /// The media an ImportStream makes, or `None` when it makes none (`media_word_package::StreamImport::Nothing`, only into an empty
@@ -387,7 +395,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
     let stream_call = StreamCall {
-        args: a.iter().take_while(|v| !matches!(v, Value::Null)).count(),
+        args: given_args(a),
         into_empty_media: empty_media,
     };
     let word = match pending {
@@ -450,6 +458,51 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Guid(id_of(&r)?))
 }
 
+/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `drain`;
+/// false for a source with a pending mark and for one that is no InStream.
+fn source_is(a: &[Value], of: fn(&crate::stream::InState) -> bool) -> Result<bool, Signal> {
+    let h = match a.first() {
+        Some(Value::Library(_, h)) if pending_of(a.first()).is_none() => h,
+        _ => return Ok(false),
+    };
+    let LibraryValue::InStream(s) = &mut *h.borrow_mut() else {
+        return Ok(false);
+    };
+    crate::stream_live_view::follow_for_read(s)?;
+    Ok(of(s))
+}
+
+const EMPTY_IMPORT: &str = "Media object cannot be imported because the InStream object is empty.";
+
+/// The answer of an `ImportStream` from a stream that holds no bytes, for a Media and a MediaSet field, empty or filled, with any
+/// argument count and MIME type: a statement raises the empty stream error; a call whose result is used answers the null Guid and
+/// leaves that error as the last one. The field stays as it is (assumption `media-import-empty-stream`). `None` for a stream with
+/// bytes, also one read to its end (BC imports that one).
+fn empty_import(c: &mut dyn Ctx, a: &[Value], into_empty_media: bool) -> Result<Option<Value>, Signal> {
+    use crate::assumptions::{Assumption, HitBits, assume};
+    if !source_is(a, |s| s.is_empty())? {
+        return Ok(None);
+    }
+    let mut error = crate::native::AlError {
+        message: EMPTY_IMPORT.into(),
+        code: "EmptyMediaStream".into(),
+        origin: crate::native::ErrorOrigin::SameText,
+        ..Default::default()
+    };
+    // corpus:"LT StT Media"/MediaImportEmptyStream pins one call: a stream and a description (no MIME type) into an empty Media,
+    // the result used: no error, no value.
+    if !(into_empty_media && c.ret_used() && given_args(a) == 2) {
+        assume(Assumption::MediaImportEmptyStream);
+    }
+    if c.ret_used() {
+        // The pinned call does not read the last error: the assumption counts for a reader of it.
+        error.read_hits = HitBits::EMPTY.with(Assumption::MediaImportEmptyStream);
+        c.set_last_error(error);
+        return Ok(Some(Value::Guid([0; 16])));
+    }
+    Err(Signal::Error(Box::new(error)))
+}
+
 /// `Media.ImportStream` gives the field a new media. `MediaSet.ImportStream` fills an empty set only;
 /// extending what a set already holds is not pinned, so it is refused.
 fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
@@ -457,20 +510,12 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // ImportStream_DescriptionOnly_AndEmptyDescription imports into the same field twice); what becomes
     // of the old media object is not pinned, it stays.
     let empty = id_of(&r)? == [0; 16];
-    // An empty stream imports no media: the field holds none afterwards (corpus:"LT StT Media"/MediaImportEmptyStream, `HasValue` No).
-    // What the call answers is not pinned; the null Guid is assumed.
-    if pending_of(a.first()).is_none() {
-        // The stream stands on the buffer that replaced its own before the emptiness test, like the read of `drain`.
-        if let Some(Value::Library(_, h)) = a.first() {
-            if let LibraryValue::InStream(s) = &mut *h.borrow_mut() {
-                crate::stream_live_view::follow_for_read(s)?;
-            }
-        }
+    if let Some(answer) = empty_import(c, a, empty)? {
+        return Ok(answer);
     }
-    if pending_of(a.first()).is_none()
-        && matches!(a.first(), Some(Value::Library(_, h))
-            if matches!(&*h.borrow(), LibraryValue::InStream(s) if s.rest().is_empty()))
-    {
+    // A stream with bytes and nothing left to read imports nothing here, unlike on BC, which imports it; what it imports there
+    // is not measured.
+    if source_is(a, |s| s.rest().is_empty())? {
         if let Some(slot) = r {
             *slot = Value::Guid([0; 16]);
         }
@@ -488,12 +533,15 @@ const IMPORT_INTO_A_SET: &str = "an import into a MediaSet always makes a media"
 
 fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
     let current = id_of(&r)?;
+    if current != [0; 16] && !store(c)?.sets.borrow().contains_key(&current) {
+        return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
+    }
+    if let Some(answer) = empty_import(c, a, false)? {
+        return Ok(answer);
+    }
     if current != [0; 16] {
         // Another import adds a member and answers the set's id again (corpus:"LT StT Media"/MediaSetImportThreeArgs `count2` 2,
         // :MediaSetImportTwiceAdds `count` 2 and `ids-differ` No).
-        if !store(c)?.sets.borrow().contains_key(&current) {
-            return unsupported("MediaSet.ImportStream into a set the session does not hold (not pinned)");
-        }
         let member = import_object(c, a, false)?.expect(IMPORT_INTO_A_SET);
         store(c)?
             .sets
@@ -537,6 +585,9 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     // 1469, MediaDocxRezip.al:667 'export is the stored content'): the stream is marked with the import's mark, so a look at what it
     // holds is refused (`media_word_package`).
     let docx_mark = obj.pending.as_deref() == Some(crate::stream::MEDIA_DOCX_REZIPPED);
+    if let Some(Value::Library(_, h)) = a.first() {
+        crate::stream_copy_cut::used_by_platform(&h.borrow());
+    }
     // A placeholder report output exports byte for byte with its mark (`placeholder_output`).
     if let Some(mark) = obj
         .pending
@@ -549,7 +600,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         let LibraryValue::OutStream(blob, ..) = &*h.borrow() else {
             return unsupported("Media.ExportStream to a value that is not an OutStream");
         };
-        crate::stream::write_bytes(blob, &obj.bytes);
+        write_routed(blob, &obj.bytes, Route::Unmeasured);
         blob.borrow_mut().put_mark(mark.clone());
         return Ok(Value::Boolean(true));
     }
@@ -570,7 +621,7 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
         // A Word package imported as application/zip comes back unchanged (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::zip_package_exports_unchanged(&obj) => {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaZipMimeExportKept);
-            crate::stream::write_bytes(blob, &obj.bytes)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)
         }
         // A 300 dpi JFIF JPEG that Media.ImportFile read comes back unchanged on Windows BC 29.0 (probe cu 61288
         // SC_DemoTool_Media_ExportStream, case JD; the DemoTool's pictures). No corpus test pins it yet: a registered assumption
@@ -583,11 +634,11 @@ fn media_export(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
                 && c.gate(al_version::Gate::JpegMediaSetKeptFrom29) =>
         {
             crate::assumptions::assume(crate::assumptions::Assumption::MediaExportStreamJfif300DpiKept);
-            crate::stream::write_bytes(blob, &obj.bytes)
+            write_routed(blob, &obj.bytes, Route::Unmeasured)
         }
         // Text and binary content that is no picture comes back as the same bytes (media_export.rs).
         LibraryValue::OutStream(blob, ..) if crate::media_export::exports_unchanged(&obj) => {
-            crate::stream::write_bytes(blob, &obj.bytes)
+            write_routed(blob, &obj.bytes, Route::Stays)
         }
         LibraryValue::OutStream(blob, ..) => {
             // An imported PNG comes back re-encoded on every major: 68 bytes export as 99 other bytes on Windows BC 27, 28 and 29

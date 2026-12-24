@@ -1,17 +1,17 @@
-//! What the code of the open's first OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
-//! review rounds 17 to 19 of runner PR 10506). The first-row rule asks that OnFindRecord `=>` where main asks `=><`. Once the
-//! code has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose every outcome a cell
-//! measures, and every other code keeps main's `=><` from the start.
+//! What the code of the open's OnFindRecord can do on the first-row rule, read before it runs (al-runner issue 10481,
+//! review rounds 17 to 19 of runner PR 10506; al-runner issue 11156). The first-row rule asks that OnFindRecord `=>` where
+//! main asks `=><`. Once the code has run with `=>`, main's path cannot be taken up again, so the rule serves only code whose
+//! every outcome a cell measures, and every other code keeps main's `=><` from the start.
 //!
-//! The reading follows OnFindRecord and every procedure it calls, path by path, for the ask `=>`. A branch on `Which = '=>'`
-//! (or `<>`) follows that ask. Each path ends in an outcome: whether the answer is the result of a find (true here: Rec
-//! stands on the first row of an unchanged view, so `Find(Which)` finds that row), the constant `true`, `false`, or a value
-//! the reading does not know (`Unknown`, never served); and whether Rec was read (its buffer the stored row again). The
-//! reading also lists the fields of Rec the code reads.
-//! Rec's code may only read fields and `Find` with the trigger's Which; besides that only value and text builtins
-//! (`VALUE_FAMILIES`, `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog,
-//! session or event is reached, and nothing writes Rec or the Which. Anything else, or anything the reading does not
-//! know, is `Unmeasured`. Entry point: `first_find_outcomes`.
+//! The reading follows OnFindRecord and every procedure it calls, path by path, for one ask (`=>`, or the `=><` asked after
+//! a false answer). A branch on `Which = '<text>'` (or `<>`) follows that ask. Each path ends in an outcome: what it answers (the result of a find, the constant `true` or
+//! `false`, or a value the reading does not know) and how it read Rec (`Reads`). A find leaves Rec on the first row of the
+//! unchanged view (`Find(Which)`, `FindSet`), on the last (`FindLast`, `Find('+')`) or on the row of a `Get`. The reading also lists the fields of
+//! Rec the code reads.
+//! Rec's code may only read fields and call those finds and `Get` with constants; besides that only value and text builtins (`VALUE_FAMILIES`,
+//! `SYSTEM_VALUES`) and procedures are called: no other record, no page, report, codeunit, dialog, session or event is
+//! reached, and nothing writes Rec or the Which. An `Error` is allowed only directly after a `case`, with no `else` and every
+//! branch ending in `exit`, on a global no ask's code writes (never on the Which; `Reading::guard_written`). Anything else, or anything the reading does not know, is `Unmeasured`. Entry point: `first_find_outcomes`.
 
 use al_builtins::builtin_id::ids;
 use al_ir as ir;
@@ -20,9 +20,6 @@ use al_ir as ir;
 pub(super) struct Unmeasured;
 
 type Read<T> = Result<T, Unmeasured>;
-
-/// The ask the reading follows.
-const WHICH: &str = "=>";
 
 /// What a value is, as far as the answer goes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -41,15 +38,41 @@ pub(super) enum Answer {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Outcome {
     pub(super) answer: Answer,
-    /// Rec was read on the way (`Find`): its buffer is the stored row again (round 18, HIGH 1).
-    pub(super) read: bool,
+    /// How Rec was read on the way: its buffer is the stored row again (round 18, HIGH 1).
+    pub(super) reads: Reads,
 }
 
-/// One path: whether Rec was read, and what each Boolean local of the running routine holds (`False`, the
+/// The kinds of find a path ran on Rec, as a set.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) struct Reads(u8);
+
+impl Reads {
+    pub(super) const NONE: Reads = Reads(0);
+    // The reads cells run (corpus PR 2505 OpenFirstRowAnswers.al `Answer`): Find(Which) :222, FindLast :233, FindSet :240,
+    // Find('+') :242; `Get` with constants (corpus PR 2567 OpenFirstRowCombos.al mode M; 2630 OpenFirstRowSecondAsk.al:279).
+    /// `Find` with the trigger's Which.
+    pub(super) const WHICH: Reads = Reads(1);
+    pub(super) const FIND_LAST: Reads = Reads(2);
+    pub(super) const FIND_PLUS: Reads = Reads(4);
+    pub(super) const FIND_SET: Reads = Reads(8);
+    /// `Get` with constants: it moves Rec to the stored row of that key.
+    pub(super) const GET: Reads = Reads(16);
+
+    /// No find, or finds of one kind: what a cell runs on one path.
+    pub(super) fn one_kind(self) -> bool {
+        self.0.count_ones() <= 1
+    }
+
+    fn and(self, other: Reads) -> Reads {
+        Reads(self.0 | other.0)
+    }
+}
+
+/// One path: how Rec was read, and what each Boolean local of the running routine holds (`False`, the
 /// value it is declared with, when it is not listed).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Path {
-    read: bool,
+    reads: Reads,
     locals: Vec<(usize, Answer)>,
 }
 
@@ -72,7 +95,7 @@ impl Path {
     /// The path a callee is entered on: none of the caller's locals.
     fn entering(&self) -> Path {
         Path {
-            read: self.read,
+            reads: self.reads,
             locals: Vec::new(),
         }
     }
@@ -145,25 +168,46 @@ const SYSTEM_VALUES: [&str; 43] = [
     "WorkDate",
 ];
 
-/// What a reading gives: the outcomes, path by path, and the fields of Rec the code reads.
+/// What a reading gives: the outcomes, path by path, the fields of Rec the code reads, the globals it writes and the globals
+/// its `Error` guards rest on, each as (object, slot).
 pub(super) struct Reading {
     pub(super) outcomes: Vec<Outcome>,
     pub(super) rec_fields: Vec<usize>,
+    written: Vec<(usize, usize)>,
+    guards: Vec<(usize, usize)>,
 }
 
-/// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `=>`, path by path.
+impl Reading {
+    /// Adds the reading of a later ask of the same trigger: it runs on what this one left.
+    pub(super) fn then(&mut self, later: Reading) {
+        self.rec_fields.extend(later.rec_fields);
+        self.written.extend(later.written);
+        self.guards.extend(later.guards);
+    }
+
+    /// Whether an `Error` guard's `case` is on a global one of the asks writes: that value may reach the `Error`.
+    pub(super) fn guard_written(&self) -> bool {
+        self.guards.iter().any(|g| self.written.contains(g))
+    }
+}
+
+/// The outcomes of OnFindRecord (`routine` of page `page`, whose Rec is global `rec_slot`) asked `ask`, path by path.
 pub(super) fn first_find_outcomes(
     program: &ir::Program,
     page: usize,
     routine: usize,
     rec_slot: usize,
+    ask: &str,
 ) -> Read<Reading> {
     let mut reader = Reader {
         program,
         page,
         rec_slot,
+        ask,
         stack: Vec::new(),
         rec_fields: Vec::new(),
+        written: Vec::new(),
+        guards: Vec::new(),
     };
     let r = program.objects[page].routines.get(routine).ok_or(Unmeasured)?;
     // OnFindRecord(Which: Text): its one parameter is the Which.
@@ -179,7 +223,7 @@ pub(super) fn first_find_outcomes(
     let mut outcomes = reader.routine(
         &frame,
         Path {
-            read: false,
+            reads: Reads::NONE,
             locals: Vec::new(),
         },
     )?;
@@ -188,17 +232,28 @@ pub(super) fn first_find_outcomes(
     let mut rec_fields = reader.rec_fields;
     rec_fields.sort_unstable();
     rec_fields.dedup();
-    Ok(Reading { outcomes, rec_fields })
+    Ok(Reading {
+        outcomes,
+        rec_fields,
+        written: reader.written,
+        guards: reader.guards,
+    })
 }
 
 struct Reader<'a> {
     program: &'a ir::Program,
     page: usize,
     rec_slot: usize,
+    /// The Which the trigger is asked.
+    ask: &'a str,
     /// The calls being read, to stop at recursion. Depth is no limit (round 19, HIGH 4): with no recursion the call chain
     /// ends with the program, and the paths are bounded by the Boolean locals, so every reading finishes.
     stack: Vec<(usize, usize)>,
     rec_fields: Vec<usize>,
+    /// The globals written, as (object, slot).
+    written: Vec<(usize, usize)>,
+    /// The globals an `Error` guard's `case` is on, as (object, slot).
+    guards: Vec<(usize, usize)>,
 }
 
 /// The routine being read, with the places that stand for Rec and for the Which.
@@ -233,6 +288,41 @@ impl Frame<'_> {
     }
 }
 
+/// The global a `case` with no `else` is on, when its every branch ends in `exit`.
+fn exiting_case(st: &ir::Stmt) -> Option<usize> {
+    let ir::Stmt::Case {
+        scrutinee,
+        branches,
+        otherwise,
+    } = st
+    else {
+        return None;
+    };
+    let ir::Expr::Load(ir::Place::Global(global)) = bare(scrutinee) else {
+        return None;
+    };
+    (last_stmt(otherwise).is_none()
+        && branches
+            .iter()
+            .all(|(_, b)| matches!(last_stmt(b), Some(ir::Stmt::Exit(_)))))
+    .then_some(*global)
+}
+
+/// The last statement of `body`, a position mark aside.
+fn last_stmt(body: &[ir::Stmt]) -> Option<&ir::Stmt> {
+    body.iter().rev().find(|s| !matches!(s, ir::Stmt::Pos(_)))
+}
+
+/// A statement that is an `Error` call.
+fn is_error(st: &ir::Stmt) -> bool {
+    matches!(st, ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) if id.name().starts_with("Dialog.") && id.method() == "Error")
+}
+
+/// An argument that is a constant.
+fn constant(a: &ir::Arg) -> bool {
+    matches!(a, ir::Arg::Value(e) if matches!(bare(e), ir::Expr::Const(_)))
+}
+
 /// `e` without the conversions the compiler inserts.
 fn bare(e: &ir::Expr) -> &ir::Expr {
     match e {
@@ -247,11 +337,7 @@ impl Reader<'_> {
     }
 
     /// The outcomes of the routine of `f`, entered on `path`.
-    fn routine(&mut self, f: &Frame, mut path: Path) -> Read<Vec<Outcome>> {
-        // A Boolean parameter holds what the caller handed: not known.
-        for l in (0..f.routine.params).filter(|&l| f.boolean(l)) {
-            path.set(l, Answer::Unknown);
-        }
+    fn routine(&mut self, f: &Frame, path: Path) -> Read<Vec<Outcome>> {
         let mut done = Vec::new();
         let left = self.stmts(f, f.routine.body.stmts(), vec![path], &mut done)?;
         for p in left {
@@ -268,7 +354,7 @@ impl Reader<'_> {
             (None, Some(al_builtins::value::RtType::Boolean)) => Answer::False,
             _ => Answer::Unknown,
         };
-        Outcome { answer, read: p.read }
+        Outcome { answer, reads: p.reads }
     }
 
     fn stmts(
@@ -278,10 +364,24 @@ impl Reader<'_> {
         mut paths: Vec<Path>,
         done: &mut Vec<Outcome>,
     ) -> Read<Vec<Path>> {
+        // The global the statement before was an exiting `case` on.
+        let mut after_exiting_case = None;
         for st in stmts {
             if paths.is_empty() {
                 break;
             }
+            if matches!(st, ir::Stmt::Pos(_)) {
+                continue;
+            }
+            // `case Mode of ... exit(..) ... end; Error(..)`: the guard for a value no branch lists. The path ends there.
+            // Corpus PR 2505 OpenFirstRowAnswers.al:220-:248 (`Answer`).
+            if let Some(global) = after_exiting_case
+                && is_error(st)
+            {
+                self.guards.push((f.object, global));
+                return Ok(Vec::new());
+            }
+            after_exiting_case = exiting_case(st);
             paths = self.stmt(f, st, paths, done)?;
             paths.sort_unstable();
             paths.dedup();
@@ -313,7 +413,7 @@ impl Reader<'_> {
             }
             ir::Stmt::Exit(Some(e)) => {
                 for (answer, p) in self.values(f, e, paths)? {
-                    done.push(Outcome { answer, read: p.read });
+                    done.push(Outcome { answer, reads: p.reads });
                 }
                 Vec::new()
             }
@@ -402,7 +502,7 @@ impl Reader<'_> {
         }
     }
 
-    /// The branch a test of the Which against a text takes on the ask `=>` (`Which = '=>'`, `'=>' <> Which`), or
+    /// The branch a test of the Which against a text takes on the ask (`Which = '=>'`, `'=>' <> Which`), or
     /// `None` for any other condition.
     fn which_test(&self, f: &Frame, cond: &ir::Expr) -> Option<bool> {
         let ir::Expr::Binary(op @ (ir::BinOp::Eq | ir::BinOp::Ne), a, b) = bare(cond) else {
@@ -417,7 +517,7 @@ impl Reader<'_> {
             }
             _ => return None,
         };
-        let same = text == WHICH;
+        let same = text == self.ask;
         Some(if *op == ir::BinOp::Eq { same } else { !same })
     }
 
@@ -435,7 +535,11 @@ impl Reader<'_> {
                 Ok(())
             }
             ir::Place::Global(_) if self.is_rec(f, place) => Err(Unmeasured),
-            ir::Place::Global(_) | ir::Place::Field(..) => Ok(()),
+            ir::Place::Global(g) => {
+                self.written.push((f.object, *g));
+                Ok(())
+            }
+            ir::Place::Field(..) => Ok(()),
             ir::Place::Index(base, at) => {
                 for e in at {
                     match bare(e) {
@@ -535,7 +639,7 @@ impl Reader<'_> {
         }
     }
 
-    /// A builtin: on Rec only `Find` with the Which (found, Rec stays); otherwise a value builtin, with no record among its
+    /// A builtin: on Rec only the finds of `Reads`; otherwise a value builtin, with no record among its
     /// operands.
     fn builtin(
         &mut self,
@@ -550,12 +654,24 @@ impl Reader<'_> {
             ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(place) if self.is_rec(f, place)),
         });
         if on_rec {
-            return match (id, args) {
-                (ids::RECORD_FIND_1, [ir::Arg::Value(w)]) if matches!(bare(w), ir::Expr::Load(place) if f.is_which(place)) => {
-                    Ok(vec![(Answer::Found, Path { read: true, ..p })])
-                }
-                _ => Err(Unmeasured),
+            let reads = match (id, args) {
+                (ids::RECORD_FIND_1, [ir::Arg::Value(w)]) => match bare(w) {
+                    ir::Expr::Load(place) if f.is_which(place) => Reads::WHICH,
+                    ir::Expr::Const(ir::Const::Text(t)) if t == "+" => Reads::FIND_PLUS,
+                    _ => return Err(Unmeasured),
+                },
+                (ids::RECORD_FINDLAST_1, []) => Reads::FIND_LAST,
+                (ids::RECORD_GET_1, keys) if keys.iter().all(constant) => Reads::GET,
+                (ids::RECORD_FINDSET_1 | ids::RECORD_FINDSET_2, []) => Reads::FIND_SET,
+                _ => return Err(Unmeasured),
             };
+            return Ok(vec![(
+                Answer::Found,
+                Path {
+                    reads: p.reads.and(reads),
+                    ..p
+                },
+            )]);
         }
         let name = id.name();
         let value = match name.strip_prefix("System.") {
@@ -590,7 +706,9 @@ impl Reader<'_> {
     }
 
     /// A call of a procedure: no event, no try call, not on Rec; Rec only by `var`, the Which only by value. The callee is
-    /// read with what it was handed; a local the caller handed by `var` no longer holds a find.
+    /// read with what it was handed, a Boolean by value too (the cells' `Answered(Rec, Which, false)`, corpus PR 2666
+    /// OpenFirstRowSingleAnswer.al); a local the caller handed by `var` no longer holds a find, and a Boolean `var`
+    /// parameter is not known.
     fn call(
         &mut self,
         f: &Frame,
@@ -621,6 +739,15 @@ impl Reader<'_> {
             }
             paths = self.effects(f, i, paths)?;
         }
+        // Each path with what it hands the callee's Boolean parameters by value.
+        let mut entries: Vec<(Path, Vec<(usize, Answer)>)> = paths.into_iter().map(|p| (p, Vec::new())).collect();
+        let by_value = |i: usize| {
+            callee
+                .locals
+                .get(i)
+                .is_some_and(|s| s.ty == al_builtins::value::RtType::Boolean)
+                && callee.by_var.get(i) != Some(&true)
+        };
         let mut rec_locals = Vec::new();
         let mut which_locals = Vec::new();
         for (i, a) in args.iter().enumerate() {
@@ -630,7 +757,22 @@ impl Reader<'_> {
                 ir::Arg::Value(e) if matches!(bare(e), ir::Expr::Load(place) if f.is_which(place)) => {
                     which_locals.push(i);
                 }
-                _ => paths = self.operand(f, a, paths)?,
+                _ => {
+                    let mut next = Vec::new();
+                    for (p, handed) in entries {
+                        match a {
+                            ir::Arg::Value(e) if by_value(i) => {
+                                for (answer, p) in self.value(f, e, p)? {
+                                    let mut handed = handed.clone();
+                                    handed.push((i, answer));
+                                    next.push((p, handed));
+                                }
+                            }
+                            _ => next.extend(self.operand(f, a, vec![p])?.into_iter().map(|p| (p, handed.clone()))),
+                        }
+                    }
+                    entries = next;
+                }
             }
         }
         let frame = Frame {
@@ -641,8 +783,15 @@ impl Reader<'_> {
         };
         self.stack.push((object, routine));
         let mut out = Vec::new();
-        for p in paths {
-            let outcomes = self.routine(&frame, p.entering());
+        for (p, handed) in entries {
+            let mut entering = p.entering();
+            for l in (0..frame.routine.params).filter(|&l| frame.boolean(l)) {
+                entering.set(l, Answer::Unknown);
+            }
+            for (l, answer) in handed {
+                entering.set(l, answer);
+            }
+            let outcomes = self.routine(&frame, entering);
             let outcomes = match outcomes {
                 Ok(o) => o,
                 Err(e) => {
@@ -654,7 +803,7 @@ impl Reader<'_> {
                 out.push((
                     o.answer,
                     Path {
-                        read: o.read,
+                        reads: o.reads,
                         locals: p.locals.clone(),
                     },
                 ));

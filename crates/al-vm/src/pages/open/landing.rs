@@ -1,4 +1,5 @@
 use super::super::blank_record::{Cause, NoRow};
+use super::first_row_which::Forward;
 use super::*;
 use al_builtins::record_op::RecordOp;
 
@@ -181,6 +182,7 @@ impl Session {
         // corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord, `open`).
         // A SourceTableView that sorts descending asks the same (corpus:"LT CE Page Run Tests"
         // OpenView_DescendingWithOnFindRecord_CurrentRow `find(=><)=1`).
+        let mut forward = Forward::No;
         let which = if self.declares(st, "onfindrecord") {
             // A view that filters asks the same `=><` once, list, card and list part alike
             // (corpus:"LT QC Find View Tests"/ViewList_OpenView_FindStringAndRow, corpus:"LT QC Find View Tests"/ViewCard_OpenView_FindStringAndRow,
@@ -205,17 +207,16 @@ impl Session {
                 "=>"
             } else if lookup && asks_forward && self.is_list(st) {
                 "=>"
-            } else if self.onopenpage_row_asks_forward(st)? {
+            } else {
                 // Rec left on a stored row of its view by OnOpenPage, in the pinned or assumed shapes of a list or list part
                 // (`first_row_which.rs`).
-                "=>"
-            } else {
-                "=><"
+                forward = self.onopenpage_row_asks_forward(st)?;
+                if forward == Forward::No { "=><" } else { "=>" }
             }
         } else {
             "-"
         };
-        self.page_first_row_from(st, which, false)
+        self.page_first_row_from(st, which, false, forward)
     }
 
     /// The key of the first row of the page's view, read on a copy of the record (the page's own is not moved).
@@ -231,7 +232,13 @@ impl Session {
 
     /// `page_first_row`, finding the first row with `which`. With `handed` (a `=><` from a handed record) a row other than the
     /// first of the view starts a window that does not begin at the view's start.
-    pub(in crate::pages) fn page_first_row_from(&mut self, st: &St, which: &str, handed: bool) -> Result<(), Signal> {
+    pub(in crate::pages) fn page_first_row_from(
+        &mut self,
+        st: &St,
+        which: &str,
+        handed: bool,
+        forward: Forward,
+    ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         st.borrow_mut().drop_held();
         self.end_empty_list_landing(st);
@@ -307,7 +314,12 @@ impl Session {
         } else {
             which
         };
-        if !host_shows_no_row && self.nav_find(st, which)? {
+        let found = if host_shows_no_row {
+            None
+        } else {
+            self.find_at_open(st, which, forward)?
+        };
+        if let Some(landing) = found {
             // A part linked by a field that shows rows of a host that is a new, unsaved record: BC inserts the host at Close although
             // nothing was typed (PartLineBeforeHostKey.al:1057 PYB_OpenNew_LinkedPart_BlankKeyRowsExist `close =
             // [HP.OnInsertRecord: | H.OnInsert:]`). Not modelled: refused.
@@ -344,8 +356,10 @@ impl Session {
             }
             st.borrow_mut().cursor = Cursor::Row;
             st.borrow_mut().landing_first = true;
+            st.borrow_mut().first_row_landing = landing;
             let r = self.arrive(st);
             st.borrow_mut().landing_first = false;
+            st.borrow_mut().first_row_landing = Default::default();
             // An error of the rows a modal page reads when it opens comes out with the code of the client's abort (misc/
             // corpus:"LT PnG Page Close"/TeardownInHandlerReportsForNonLookupRunModal `af236`, `af260`, `af285`).
             let r = match r {
@@ -408,11 +422,14 @@ impl Session {
                 .is_some_and(|h| h.borrow().cursor == Cursor::Row && !h.borrow().draft);
             let view_part = self.has_source(st)
                 && host_on_row
-                && st.borrow().mode == PageMode::View
+                && (st.borrow().mode == PageMode::View || self.read_only_chain_part(st))
                 && page_of(&self.engine(), st)
                     .controls
                     .iter()
                     .any(|c| c.kind == ir::ControlKind::Repeater);
+            if view_part && self.read_only_chain_part(st) {
+                self.note_read_only_chain_part_new_record(st);
+            }
             // A host over no row: the part runs OnNewRecord once too, with the blank link value and no validation, and
             // OnAfterGetCurrRecord once; the host runs neither (PartLineBeforeHostKey.al:1722 QH_OpenView_NoRow_Document
             // `[LP.OnNewRecord:]`, :1530 _TraceHost `[TH.OnOpenPage | CP.OnOpenPage | CP.OnNewRecord: below=Yes |
@@ -551,6 +568,7 @@ impl Session {
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
+            s.left_opened_shape = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
         }
