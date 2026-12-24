@@ -1,3 +1,0 @@
-# StartSession from a test needs the codeunit's RequiredTestIsolation = Disabled
---isolation
-required
