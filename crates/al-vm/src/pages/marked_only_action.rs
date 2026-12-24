@@ -20,6 +20,9 @@ impl Session {
     /// part of another page, with OnAfterGetRecord and no OnAfterGetCurrRecord, whose action turned MarkedOnly on, or off
     /// again after such an action.
     fn marked_only_action_refresh(&self, st: &St) -> bool {
+        if !self.has_source(st) {
+            return false;
+        }
         let rec = self.page_rec(st);
         let s = st.borrow();
         let turned = match rec.borrow().marked_only {
