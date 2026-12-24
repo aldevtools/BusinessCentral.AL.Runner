@@ -186,6 +186,8 @@ fn cold_compile_of_the_pinned_corpus_stays_within_its_instruction_budget() {
 /// 4 026 k per KiB. Fixed: 78.88 G x 1.05 = 82.8 G. Per KiB: 4 026 k x 1.05 = 4 230 k. The limit at today's size is
 /// 82.8 G + 4 230 k x 22 262.7 = 177.0 G = 168.52 G + 5.0 %. Re-measure the fixed part (the empty-corpus run above) when
 /// the BC build of the leg moves or the load of the Microsoft apps changes. Compare values only on one compiler build.
+/// Since 2026-12-24 the budgeted run sets the login replay variables of the CI step. The measurements above did not set
+/// them, and the limit was not measured again.
 const WITH_APPS_LIMIT_FIXED_INSTRUCTIONS: u64 = 82_800_000_000;
 const WITH_APPS_LIMIT_INSTRUCTIONS_PER_KIB: u64 = 4_230_000;
 /// The BC major of the budgeted run, and of the suites `run_source_bytes` counts.
