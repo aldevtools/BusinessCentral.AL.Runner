@@ -232,7 +232,7 @@ fn facts(proc: &str) -> RgbaReplace {
 fn not_measured(proc: &str) -> String {
     match facts(proc) {
         RgbaReplace::NotMeasured(why) => why,
-        RgbaReplace::Measured => panic!("{proc}: measured"),
+        RgbaReplace::Measured | RgbaReplace::Awaiting(_) => panic!("{proc}: measured"),
     }
 }
 
