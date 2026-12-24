@@ -1,6 +1,7 @@
 //! `Caption()` of a TestPage control under a language other than 1033, when the page's app ships a translation file
 //! (ADR-053 step 2, al-runner issue 7187).
 
+use super::format::ExtensionCaption;
 use super::*;
 use crate::translations::member_part;
 
@@ -85,7 +86,10 @@ impl Session {
         let o = &self.engine.program.objects[object];
         let ml = o.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML"));
         let part = ir::xliff_part("Property", "Caption");
-        let known = o.kind == ir::ObjKind::Page && !ml;
+        // Page extension captions outside the measured shape keep the per-file refusal.
+        let known = o.kind == ir::ObjKind::Page
+            && !ml
+            && !matches!(self.page_extension_caption(object), ExtensionCaption::Unmeasured);
         self.translated_text_refusal(object, known.then_some(part.as_str()), || {
             format!("the caption of page {}", o.name)
         })

@@ -6,6 +6,13 @@ use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
 
+/// The caption the page extensions of a page give it (`page_extension_caption`).
+pub(super) enum ExtensionCaption {
+    None,
+    Measured(String),
+    Unmeasured,
+}
+
 impl Session {
     /// The value a control shows: its binding, read now.
     pub(super) fn control_value(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
@@ -1278,7 +1285,33 @@ impl Session {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
         }
-        self.declared_page_caption(st.borrow().object as usize)
+        let object = st.borrow().object as usize;
+        match self.page_extension_caption(object) {
+            ExtensionCaption::Measured(c) => c,
+            ExtensionCaption::None | ExtensionCaption::Unmeasured => self.declared_page_caption(object),
+        }
+    }
+
+    /// What the page extensions of page `object` say about its caption. One extension of another app that declares
+    /// `Caption` sets it (corpus-pr2733:"TlCaption Without Unit"/PageCaption_OwnCaptionOfForeignPageExtension;
+    /// measured on a real BC container, the 28 series, minor 5). Two, one of the page's own app, and
+    /// `CaptionML` are not measured. A page part's caption does not read this: not measured either.
+    pub(super) fn page_extension_caption(&self, object: usize) -> ExtensionCaption {
+        let engine = self.engine();
+        let page = &engine.program.objects[object];
+        let mut declaring = crate::translations::extensions_of(&engine.program, page).filter_map(|e| {
+            let found = e.properties.iter().find(|(k, _)| {
+                k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML")
+            })?;
+            Some((e.app, found))
+        });
+        match (declaring.next(), declaring.next()) {
+            (None, _) => ExtensionCaption::None,
+            (Some((app, (key, value))), None) if app != page.app && key.eq_ignore_ascii_case("Caption") => {
+                ExtensionCaption::Measured(unquote(value))
+            }
+            _ => ExtensionCaption::Unmeasured,
+        }
     }
 
     /// The caption page `object` declares: its `Caption` property, else the ENU text of its `CaptionML`, else its name.

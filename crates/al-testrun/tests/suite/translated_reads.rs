@@ -1800,8 +1800,9 @@ fn foreign_and_mixed_sets_keep_the_refusal_in_unmeasured_readers() {
     }
 }
 
-/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file: under
-/// 1031 `TableCaption`/`RecordRef.Caption` keep the step 1 refusal (not measured, no probe).
+/// A base app with no translation file and a table with a Caption, extended by another app that ships a de-DE file with
+/// no unit at all: under 1031 `TableCaption`/`RecordRef.Caption` give the source caption. Measured on a real BC container,
+/// the 28 series, minor 5: tests/neighbors/translation-unit-per-text, `TableCaption_EmptyFileExtension_NoUnit`.
 const FOREIGN_BASE_APP: &str = r#"
 table 50840 "ALR Base Captioned"
 {
@@ -1851,7 +1852,7 @@ codeunit 50842 "ALR Foreign Base Caption Tests"
 "#;
 
 #[test]
-fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
+fn a_foreign_extension_of_a_base_table_without_a_file_gives_the_source_caption() {
     let mut m = manifest(true);
     m.translation_files = vec![al_ir::TranslationFile {
         name: "Translations/Ext.de-DE.xlf".into(),
@@ -1886,11 +1887,7 @@ fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
     ] {
         let (_, outcome, assumed) = find(&got, test);
         assert!(
-            matches!(
-                &outcome,
-                Outcome::NotRun(why)
-                    if why.contains("the caption of table ALR Base Captioned under GlobalLanguage 1031")
-            ),
+            matches!(&outcome, Outcome::Fail(why) if why.contains("Base Captioned")),
             "{test}: {outcome:?}"
         );
         assert!(assumed.is_empty(), "{test}: {assumed:?}");

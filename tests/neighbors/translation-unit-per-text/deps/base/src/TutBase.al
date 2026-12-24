@@ -24,3 +24,29 @@ enum 52131 "TUT Base Enum Unit"
 
     value(0; One) { Caption = 'Base unit one'; }
 }
+
+table 52132 "TUT Empty Base Row"
+{
+    Caption = 'Empty base row caption';
+
+    fields { field(1; "Entry No."; Integer) { } }
+    keys { key(PK; "Entry No.") { } }
+}
+
+page 52133 "TUT Own Cap Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Own cap card caption';
+
+    layout { area(Content) { field(Plain; Rec.Plain) { ApplicationArea = All; } } }
+}
+
+page 52134 "TUT Two Cap Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Two cap card caption';
+
+    layout { area(Content) { field("Entry No."; Rec."Entry No.") { ApplicationArea = All; } } }
+}

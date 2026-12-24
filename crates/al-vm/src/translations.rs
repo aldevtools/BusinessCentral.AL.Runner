@@ -91,7 +91,7 @@ pub(crate) fn member_part(kind: &str, name: &str, property: &str) -> String {
 }
 
 /// The extension objects (table, page, enum extensions) that extend `base`.
-fn extensions_of<'a>(p: &'a al_ir::Program, base: &'a al_ir::Object) -> impl Iterator<Item = &'a al_ir::Object> {
+pub(crate) fn extensions_of<'a>(p: &'a al_ir::Program, base: &'a al_ir::Object) -> impl Iterator<Item = &'a al_ir::Object> {
     p.objects
         .iter()
         .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)

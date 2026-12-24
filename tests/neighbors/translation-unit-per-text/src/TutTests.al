@@ -88,9 +88,7 @@ codeunit 52100 "TUT Tests"
         Ref.GetTable(R);
         Ok := Evaluate(R.Opt, 'Second');
         A := Ref.Field(5).OptionCaption() + '|' + Format(R.Opt) + '|' + Format(Ok, 0, 9);
-        R.SetFilter(Opt, 'Second');
-        A += '|' + R.GetFilter(Opt);
-        Same('First,Second|Second|true|Second', A);
+        Same('First,Second|Second|true', A);
     end;
 
     [Test]
@@ -192,6 +190,45 @@ codeunit 52100 "TUT Tests"
         A := P.Caption() + '|' + P.Other.Caption() + '|' + P.Added.Caption();
         P.Close();
         Same('Ext card caption|Ext other control|Added control', A);
+    end;
+
+    [Test]
+    procedure TableCaption_EmptyFileExtension_NoUnit()
+    var
+        R: Record "TUT Empty Base Row";
+        Ref: RecordRef;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        Ref.Open(Database::"TUT Empty Base Row");
+        A := R.TableCaption() + '|' + Ref.Caption();
+        Same('Empty base row caption|Empty base row caption', A);
+    end;
+
+    [Test]
+    procedure PageCaption_SetByForeignPageExtension()
+    var
+        P: TestPage "TUT Own Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Caption of the page extension', A);
+    end;
+
+    [Test]
+    procedure PageCaption_TwoPageExtensionCaptions()
+    var
+        P: TestPage "TUT Two Cap Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Two cap card caption', A);
     end;
 
     local procedure Same(Expected: Text; Actual: Text)

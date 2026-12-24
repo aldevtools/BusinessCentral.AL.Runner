@@ -100,3 +100,13 @@ pageextension 52100 "TUT Ext Card Ext" extends "TUT Ext Card"
         addlast(Content) { field(Added; Rec."Entry No.") { ApplicationArea = All; Caption = 'Added control'; } }
     }
 }
+
+pageextension 52101 "TUT Own Cap Card Ext" extends "TUT Own Cap Card"
+{
+    Caption = 'Caption of the page extension';
+}
+
+pageextension 52102 "TUT Two Cap Card Ext B" extends "TUT Two Cap Card"
+{
+    Caption = 'Caption of extension B';
+}
