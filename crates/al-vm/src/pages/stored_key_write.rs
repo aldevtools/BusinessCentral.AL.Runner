@@ -8,7 +8,8 @@
 //! part), a Card or List with a row under the cursor that is stored as Rec holds it, and no pending edit, new row or
 //! built-in mode switch. It has no extension, no `CurrPage.Editable` call, no subscriber to its events and no property
 //! beyond the plain ones. Over a stored table it has no trigger; over a temporary one only OnOpenPage, which left the
-//! view as it was, and with parts (a Card only) it is open in View mode. The key is a single Code field with no property
+//! view as it was. A Card with parts is open in View mode, and each part is a temporary ListPart with no link
+//! or other property, extension or `CurrPage.Editable` call. The key is a single Code field with no property
 //! on it, its control or their groups beyond names and captions, and no validate trigger, subscriber or TableRelation.
 //!
 //! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
@@ -95,12 +96,14 @@ impl Session {
                 return Ok(false);
             }
         }
-        Ok(true)
+        // Last, as it reads the table: code that changed Rec without storing it, or a row deleted since it was loaded.
+        let rec = self.page_rec(st);
+        self.row_stored_unchanged(&rec)
     }
 
     /// The page half of the gate: the page, its state and the row it holds.
     fn measured_key_page(&mut self, st: &St) -> Result<bool, Signal> {
-        let (has_parts, view) = {
+        let (parts, view) = {
             let s = st.borrow();
             let pending = |p: &PageState| p.dirty || p.left_opened_shape || p.editable_off || p.editable_set_after_open;
             if s.host.is_some()
@@ -115,7 +118,7 @@ impl Session {
             {
                 return Ok(false);
             }
-            (!s.parts.is_empty(), s.mode == PageMode::View)
+            (s.parts.clone(), s.mode == PageMode::View)
         };
         if !self.has_source(st) || self.is_request_page(st) {
             return Ok(false);
@@ -130,8 +133,8 @@ impl Session {
             (r.temporary, untouched)
         };
         let measured_kind = match engine.object_facts[object].page_type {
-            Some(PageType::Card) => !(has_parts && temporary && !view),
-            Some(PageType::List) => !has_parts,
+            Some(PageType::Card) => parts.is_empty() || view,
+            Some(PageType::List) => parts.is_empty(),
             _ => false,
         };
         // A temporary page's OnOpenPage fills the table; a filter or another key it leaves behind is not measured.
@@ -150,12 +153,24 @@ impl Session {
         {
             return Ok(false);
         }
+        let inert_part = |(c, child): &(usize, St)| {
+            let part = page_of(&engine, child);
+            std::iter::successors(Some(*c), |p| page.controls[*p].parent)
+                .all(|p| inert(page.controls[p].props.iter().map(|(k, _)| k)))
+                && engine.object_facts[child.borrow().object as usize].page_type
+                    == Some(PageType::from_text("listpart"))
+                && part.extensions.is_empty()
+                && child.borrow().open_editable == OpenEditable::Unset
+                && self.page_rec(child).borrow().temporary
+        };
+        if !parts.iter().all(inert_part) {
+            return Ok(false);
+        }
         for event in PAGE_EVENTS {
             if self.has_listeners(object, event, None)? {
                 return Ok(false);
             }
         }
-        // Code that changed Rec without storing it, or a row deleted since it was loaded.
-        self.row_stored_unchanged(&rec)
+        Ok(true)
     }
 }
