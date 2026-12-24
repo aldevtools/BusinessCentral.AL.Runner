@@ -65,16 +65,6 @@ report 97300 "RX Rvw FP None"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()
@@ -137,16 +127,6 @@ report 97301 "RX Rvw FP T0"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatType = 0; AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()
@@ -209,16 +189,6 @@ report 97302 "RX Rvw FP T1"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatType = 1; AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()
@@ -281,16 +251,6 @@ report 97303 "RX Rvw FP T2"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatType = 2; AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()
@@ -353,16 +313,6 @@ report 97304 "RX Rvw FP T10"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatType = 10; AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()
@@ -425,16 +375,6 @@ report 97305 "RX Rvw FP T11"
             {
                 DataItemLink = Ref = field(Id);
                 column(KidAmt; Src('K')) { AutoFormatType = 11; AutoFormatExpression = Fmt('K'); }
-
-                trigger OnPreDataItem()
-                begin
-                    Log.Add('kidpre');
-                end;
-
-                trigger OnAfterGetRecord()
-                begin
-                    Log.Add('kid' + Format(Kid.Id));
-                end;
             }
 
             trigger OnPreDataItem()

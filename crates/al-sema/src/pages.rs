@@ -902,7 +902,10 @@ fn column_format_expression(sec: &ast::Section) -> Option<String> {
 
 /// The synthetic routines of the `ordinal`-th column: its source, and its format expression (`column_format_expression`).
 fn column_routine_text(ordinal: usize, sec: &ast::Section, expr: &str) -> String {
-    let mut text = format!("\nprocedure {}(): Variant begin exit({expr}); end;", column_name(ordinal));
+    let mut text = format!(
+        "\nprocedure {}(): Variant begin exit({expr}); end;",
+        column_name(ordinal)
+    );
     if let Some(format) = column_format_expression(sec) {
         text.push_str(&format!(
             "\nprocedure {}(): Text begin exit({format}); end;",

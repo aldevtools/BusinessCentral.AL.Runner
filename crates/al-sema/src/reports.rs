@@ -1032,7 +1032,7 @@ struct Owner<'a> {
     column_starts: Vec<usize>,
     /// (ordinal, routine index) of the synthetic routine of each column that has one.
     column_routines: HashMap<usize, usize>,
-    /// The routine of a column's format expression, by column ordinal (`pages::column_format_name`).
+    /// The routine of a column's format expression that calls a procedure, by column ordinal (`pages::column_format_name`).
     format_routines: HashMap<usize, usize>,
     /// The syntax of each column's source expression, by column ordinal.
     column_syntax: HashMap<usize, ir::SourceSyntax>,
@@ -1070,12 +1070,12 @@ impl<'a> Owner<'a> {
         let format_names: HashMap<String, usize> = (0..column_starts.len())
             .map(|i| (crate::pages::column_format_name(i), i))
             .collect();
-        let mut format_routines = HashMap::default();
+        let mut format_nodes = Vec::new();
         let mut column_syntax = HashMap::default();
         for r in ast::routines_in(obj.syntax()) {
             if let Some(&ordinal) = format_names.get(&r.name()) {
                 if let Some(idx) = routine_at.get(&(oi, usize::from(r.syntax().text_range().start()))) {
-                    format_routines.insert(ordinal, idx);
+                    format_nodes.push((ordinal, idx, r.clone()));
                 }
             }
             if let Some(&ordinal) = names.get(&r.name()) {
@@ -1123,6 +1123,30 @@ impl<'a> Owner<'a> {
                 })
             })
             .map(|(&ordinal, _)| ordinal)
+            .collect();
+        // The tables of the data items, by lower-case item name: a format expression names them as records.
+        let item_tables: HashMap<String, usize> = ast::sections_in(obj.syntax())
+            .into_iter()
+            .filter(|s| s.name().eq_ignore_ascii_case("dataitem"))
+            .filter_map(|s| {
+                let name = s.arg_name_parts(0)?.pop()?.to_lowercase();
+                match ws.resolve_ref(file, ObjKind::Table, &s.arg_name_parts(1)?) {
+                    Resolution::Found(t) => Some((name, t)),
+                    _ => None,
+                }
+            })
+            .collect();
+        let own = |name: &str| has_procedure(oi, name) || item_tables.values().any(|&t| has_procedure(t, name));
+        let member = |var: &str, name: &str| {
+            let var = var.to_lowercase();
+            let receiver = procedure_globals.get(&var).or_else(|| item_tables.get(&var));
+            receiver.is_some_and(|&t| has_procedure(t, name))
+        };
+        // Evaluating an expression that calls no procedure changes nothing a test can see: no routine for it.
+        let format_routines = format_nodes
+            .iter()
+            .filter(|(_, _, r)| mentions_procedure(r, &own, &member))
+            .map(|&(ordinal, idx, _)| (ordinal, idx))
             .collect();
         Owner {
             ws,
@@ -1323,23 +1347,43 @@ fn source_calls_procedure(
         .body()
         .and_then(|b| b.children().find(|n| n.kind() == SyntaxKind::ExitStmt))
         .and_then(|e| e.children().next());
-    let Some(source) = source else {
-        return false;
-    };
+    source.is_some_and(|s| {
+        let callee = if s.kind() == SyntaxKind::CallExpr {
+            s.first_child()
+        } else {
+            Some(s)
+        };
+        callee.is_some_and(|n| names_procedure(&n, own_procedure, global_procedure))
+    })
+}
+
+/// Whether any name in the body of a format routine is a procedure (`names_procedure`), however deep it stands
+/// (`CopyStr(Fmt(..), 1, 10)`).
+fn mentions_procedure(
+    r: &ast::Routine,
+    own_procedure: &dyn Fn(&str) -> bool,
+    member_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
+    r.body().is_some_and(|b| {
+        b.descendants()
+            .any(|n| names_procedure(&n, own_procedure, member_procedure))
+    })
+}
+
+/// Whether `n` is the name of a procedure: a bare name, or `Receiver.Name`.
+fn names_procedure(
+    n: &al_syntax::SyntaxNode,
+    own_procedure: &dyn Fn(&str) -> bool,
+    member_procedure: &dyn Fn(&str, &str) -> bool,
+) -> bool {
     let is_name = |n: &al_syntax::SyntaxNode| n.kind() == SyntaxKind::NameRef;
     let text = |n: &al_syntax::SyntaxNode| n.text().to_string().trim().trim_matches('"').to_string();
-    let member = |n: &al_syntax::SyntaxNode| match n.children().collect::<Vec<_>>().as_slice() {
-        [var, name] if is_name(var) && is_name(name) => global_procedure(&text(var), &text(name)),
-        _ => false,
-    };
-    let callee = if source.kind() == SyntaxKind::CallExpr {
-        source.first_child()
-    } else {
-        Some(source)
-    };
-    match callee {
-        Some(n) if is_name(&n) => own_procedure(&text(&n)),
-        Some(n) if n.kind() == SyntaxKind::MemberExpr => member(&n),
+    match n.kind() {
+        SyntaxKind::NameRef => own_procedure(&text(n)),
+        SyntaxKind::MemberExpr => match n.children().collect::<Vec<_>>().as_slice() {
+            [var, name] if is_name(var) && is_name(name) => member_procedure(&text(var), &text(name)),
+            _ => false,
+        },
         _ => false,
     }
 }

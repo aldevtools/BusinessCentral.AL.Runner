@@ -12,6 +12,7 @@ use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::native::unsupported;
@@ -3417,14 +3418,16 @@ impl Session {
             Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
             r => r?,
         };
-        // BC evaluates the column's format expression right after its source, once per Decimal value: what the procedures it
-        // calls do happens, and an error is the column's (corpus:"RX AFP Tests", corpus pull request PRNUM).
+        // A column that itself states AutoFormatType 1, 2, 4, 5, 10 or 11 with an AutoFormatExpression that calls a procedure:
+        // BC calls it once per Decimal value, right after the source, and its error is the column's; no call for no type, 0,
+        // a type only the table field states, an Integer or a Text value (corpus:"RX AFP Tests", corpus pull request 2670,
+        // open: the assumption). A procedure the runner refuses leaves the column as it is without the call.
         if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
-            if let Err(e) = self.call(object, format, owner.clone(), Vec::new()) {
-                return Err(match e {
-                    Signal::Error(e) => self.column_source_error(c, &name, e),
-                    other => other,
-                });
+            assume(Assumption::ReportColumnFormatProcedure);
+            match self.call(object, format, owner.clone(), Vec::new()) {
+                Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
+                Ok(_) | Err(Signal::Unsupported(..)) => {}
+                Err(other) => return Err(other),
             }
         }
         let t = self.engine.tables[table].clone();

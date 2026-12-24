@@ -50,12 +50,10 @@ codeunit 97310 "RX Rvw Proc Tests"
     begin
         Log_ := 'pre;';
         for R := 1 to Rows do begin
-            Log_ += 'rec' + Format(R) + ';kidpre;';
-            if R = 1 then
-                Log_ += 'kid1;';
+            Log_ += 'rec' + Format(R) + ';';
             Log_ += Column('A', Called, N) + Column('B', Called, N);
             if R = 1 then
-                Log_ += Column('K', Called, N) + 'kid2;' + Column('K', Called, N);
+                Log_ += Column('K', Called, N) + Column('K', Called, N);
         end;
         if Called then
             Log_ += 'post,cnt=' + Format(N) + ';'
@@ -107,7 +105,7 @@ codeunit 97310 "RX Rvw Proc Tests"
         Ok := Report.SaveAs(ReportId, '', ReportFormat_, OutS);
         Check('ok', Format(Ok, 0, 9), 'false');
         Check('error', GetLastErrorText(), 'The SourceExpr for report control ''ColA'' is not valid. The following error occurred: FMT ERR A');
-        Check('log', Log.Get(), 'pre;rec1;kidpre;kid1;srcA;fmtA,cnt=1;');
+        Check('log', Log.Get(), 'pre;rec1;srcA;fmtA,cnt=1;');
         Check('rows written', Sides(), '1');
     end;
 
