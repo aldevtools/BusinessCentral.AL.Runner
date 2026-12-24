@@ -243,8 +243,9 @@ pub(super) fn fields_only_root(xp: &ir::XmlPort, top: usize, prefix: &str, local
     let Some(Layout::FieldsOnly { prefix: port, uri }) = layout(xp) else {
         return None;
     };
-    // The port with the two insert triggers is measured for a root in the port's own prefix (corpus:"LT XpW Import"/
-    // FieldsOnly_ChildNaming_Positions `p:Items root`); a default namespace or another prefix: main's answer (issue 10970).
+    // The port with the two insert triggers is measured for a root in the port's own prefix
+    // (corpus:"LT XpW Import"/FieldsOnly_ChildNaming_Positions `p:Items root`); a default namespace or another prefix: main's
+    // answer (issue 10970).
     if !triggerless(xp) && prefix != port {
         return None;
     }
@@ -319,16 +320,18 @@ fn field_content_measured(xp: &ir::XmlPort, field: &Elem) -> bool {
 
 /// The schema error of a field element of a `Prefixed` port that holds more than its text, raised when the import reaches the
 /// element, before its field is assigned. `walk_tree` lets only `field_content_measured` through.
-pub(super) fn field_content_error(schema: &Schema, node: usize, field: &Elem) -> Option<Signal> {
+pub(super) fn check_field_content(schema: &Schema, node: usize, field: &Elem) -> Result<(), Signal> {
     if !schema.resolves() || layout(schema.xp()) != Some(Layout::Prefixed) {
-        return None;
+        return Ok(());
     }
     if let Some((name, _)) = field.attrs.first() {
-        return Some(attribute_not_declared(name));
+        return Err(attribute_not_declared(name));
     }
-    let inner = field.elements().next()?;
+    let Some(inner) = field.elements().next() else {
+        return Ok(());
+    };
     let local = inner.name.rsplit_once(':').map_or(inner.name.as_str(), |(_, l)| l);
-    Some(schema_error(format!(
+    Err(schema_error(format!(
         "The element '{}:{}' cannot contain child element '{}:{local}' because the parent element's content model is text only.",
         field.ns,
         schema.node(node).xml_name,
@@ -368,10 +371,21 @@ pub(super) fn row_attribute_error(schema: &Schema, node: usize, elem: &Elem) -> 
     Some(attribute_not_declared(name))
 }
 
-/// Whether BC checks the row `<p:Item/>` for its missing content before OnAfterInitRecord of the row (corpus:"LT XpW Import"/
-/// Document_WrongChild_And_Incomplete `empty item`, trace `PreXmlPort,`): a port whose first field element is required. A row
-/// written `<p:Item></p:Item>` is not measured: main's answer, the same error after the trigger.
-pub(super) fn empty_row_checked_first(schema: &Schema, node: usize, elem: &Elem) -> bool {
+/// The schema errors of a row that BC raises before OnAfterInitRecord of that row.
+pub(super) fn check_row_before_init(schema: &Schema, node: usize, elem: &Elem) -> Result<(), Signal> {
+    if let Some(e) = row_attribute_error(schema, node, elem) {
+        return Err(e);
+    }
+    if empty_row_checked_first(schema, node, elem) {
+        Sequence::new(schema, node).finish(schema)?;
+    }
+    Ok(())
+}
+
+/// Whether BC checks the row `<p:Item/>` for its missing content before OnAfterInitRecord of the row
+/// (corpus:"LT XpW Import"/Document_WrongChild_And_Incomplete `empty item`, trace `PreXmlPort,`): a port whose first field
+/// element is required. A row written `<p:Item></p:Item>` is not measured: main's answer, the same error after the trigger.
+fn empty_row_checked_first(schema: &Schema, node: usize, elem: &Elem) -> bool {
     let xp = schema.xp();
     schema.resolves()
         && elem.self_closed
