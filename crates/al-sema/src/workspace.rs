@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 mod dump;
 mod implied_use;
 mod moved_tables;
+pub(crate) use moved_tables::Naming;
 mod package_path;
 pub(crate) mod stored;
 mod subscriber_publisher;
@@ -244,6 +245,12 @@ pub struct DotNetSym {
     pub app: usize,
     pub file: usize,
     pub decl: ast::DotNetTypeDecl,
+}
+
+/// The case fold of an object name: the key of `by_name` and of every name lookup, and the fold that the text check of
+/// `moved_tables` uses. Unicode lower case, so a non-ASCII letter folds too.
+pub(crate) fn fold_name(name: &str) -> String {
+    name.to_lowercase()
 }
 
 pub struct Workspace {
@@ -1413,7 +1420,7 @@ impl Workspace {
             ids.push(oi);
         }
         // One object of a kind per name in a module, and per name in a namespace.
-        let names = self.by_name.entry((o.kind, o.name.to_lowercase())).or_default();
+        let names = self.by_name.entry((o.kind, fold_name(&o.name))).or_default();
         let with: Vec<usize> = names
             .iter()
             .copied()
@@ -1504,7 +1511,7 @@ impl Workspace {
     pub fn in_scope_tiers(&self, file: usize, kind: ObjKind, name: &str) -> bool {
         let f = &self.files[file];
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .filter(|&&i| self.sees(f.app, self.objects[i].app))
@@ -1518,7 +1525,7 @@ impl Workspace {
     pub fn named_objects_visible(&self, file: usize, kind: ObjKind, name: &str) -> Vec<usize> {
         let app = self.files[file].app;
         self.by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1544,14 +1551,23 @@ impl Workspace {
     /// Whether an app of `visible` names, in its dependency ids `lists(a)`, an app that is not loaded (the aggregate
     /// excepted once Base Application is among `visible`).
     fn any_unloaded<'a>(&'a self, visible: &BTreeSet<usize>, lists: impl Fn(usize) -> &'a [String]) -> bool {
-        let loaded = |id: &str| self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(id));
-        let sees_base = visible
+        let sees_base = self.visible_has_base_application(visible);
+        visible.iter().any(|&a| self.names_unloaded(lists(a), sees_base))
+    }
+
+    /// Whether Base Application is among `visible`.
+    fn visible_has_base_application(&self, visible: &BTreeSet<usize>) -> bool {
+        visible
             .iter()
-            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID));
-        visible.iter().any(|&a| {
-            lists(a)
-                .iter()
-                .any(|d| !loaded(d) && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID)))
+            .any(|&a| self.apps[a].id.eq_ignore_ascii_case(BASE_APPLICATION_APP_ID))
+    }
+
+    /// The one rule for "this dependency is missing": whether `ids` names an app that is not loaded. The `Application`
+    /// aggregate never is (it has no source and declares no objects): it hides nothing once `sees_base`.
+    fn names_unloaded(&self, ids: &[String], sees_base: bool) -> bool {
+        ids.iter().any(|d| {
+            let loaded = self.apps.iter().any(|x| x.id.eq_ignore_ascii_case(d));
+            !loaded && !(sees_base && d.eq_ignore_ascii_case(APPLICATION_AGGREGATE_APP_ID))
         })
     }
 
@@ -1643,6 +1659,7 @@ impl Workspace {
             if let Ok(id) = name.parse::<u32>() {
                 return self.pick_real(
                     Some(f.app),
+                    true,
                     self.by_id
                         .get(&(kind, id))
                         .into_iter()
@@ -1655,7 +1672,7 @@ impl Workspace {
         }
         let cands: Vec<usize> = self
             .by_name
-            .get(&(kind, name.to_lowercase()))
+            .get(&(kind, fold_name(name)))
             .into_iter()
             .flatten()
             .copied()
@@ -1665,6 +1682,7 @@ impl Workspace {
             let ns = Some(parts[..parts.len() - 1].join("."));
             return self.pick_real(
                 Some(f.app),
+                false,
                 cands
                     .into_iter()
                     .filter(|&i| eq_ns(&self.objects[i].namespace, &ns))
@@ -1702,7 +1720,7 @@ impl Workspace {
         ];
         for tier in tiers {
             if !tier.is_empty() {
-                return self.pick_real(Some(f.app), tier);
+                return self.pick_real(Some(f.app), false, tier);
             }
         }
         Resolution::Missing
@@ -1722,16 +1740,24 @@ impl Workspace {
     ///
     /// From an app that BC lets see a moved stub's app and not its live table's app, the name binds the stub
     /// ([`Self::binds_moved_stub`]).
-    fn pick_real(&self, from: Option<usize>, tier: Vec<usize>) -> Resolution {
-        pick(self.without_moved_stubs(from, tier))
+    /// `by_id`: the tier is the tables of one id (a name given as an id), not of one name.
+    fn pick_real(&self, from: Option<usize>, by_id: bool, tier: Vec<usize>) -> Resolution {
+        pick(self.without_moved_stubs(from, by_id, tier))
     }
 
     /// The candidates of `tier` without the stubs that give way (see [`Self::pick_real`]): unchanged when it holds one candidate
     /// or only stubs.
-    fn without_moved_stubs(&self, from: Option<usize>, tier: Vec<usize>) -> Vec<usize> {
+    fn without_moved_stubs(&self, from: Option<usize>, by_id: bool, tier: Vec<usize>) -> Vec<usize> {
         if let Some(stub) = from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_stub(from, i))) {
             let live = self.moved_table_of_dependency(stub);
             return tier.into_iter().filter(|&i| Some(i) != live).collect();
+        }
+        // A Moved table that BC's view finds alone: the others are tables of apps it does not see.
+        if tier.len() > 1
+            && let Some(bound) =
+                from.and_then(|from| tier.iter().copied().find(|&i| self.binds_moved_table(from, i, by_id)))
+        {
+            return vec![bound];
         }
         let moved = |i: &usize| {
             self.objects[*i].scanned_properties.iter().any(|(n, v)| {
@@ -1761,12 +1787,16 @@ impl Workspace {
         };
         let hits = match name_or_id.parse::<u32>() {
             Ok(id) => self.by_id.get(&(kind, id)),
-            Err(_) => self.by_name.get(&(kind, name_or_id.to_lowercase())),
+            Err(_) => self.by_name.get(&(kind, fold_name(name_or_id))),
         };
         // A stub marked Moved gives way to the object it moved to (`pick_real`).
         let mut seen = hits?.iter().filter(visible).copied();
         let first = seen.next()?;
-        match self.pick_real(from_app, std::iter::once(first).chain(seen).collect()) {
+        match self.pick_real(
+            from_app,
+            name_or_id.parse::<u32>().is_ok(),
+            std::iter::once(first).chain(seen).collect(),
+        ) {
             Resolution::Found(i) => Some(i),
             _ => Some(first),
         }
