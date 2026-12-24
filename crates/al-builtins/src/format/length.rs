@@ -916,14 +916,23 @@ mod tests {
     #[test]
     fn a_refused_standard_format_string_records_no_assumption() {
         let date = Value::Date(day_from_civil(2022, 1, 2), false);
-        for (v, length, template) in [
-            (date, 6, "<Standard Format,6>"),
-            (Value::Integer(0), 1, "<Standard Format,0>"),
-            (Value::Integer(333), 3, "<Standard Format,0>"),
+        let (r, hits) = fmt_string_hits(&date, 6, "<Standard Format,6>");
+        assert!(refused_by_string(&r), "{r:?}");
+        assert_eq!(hits, vec![]);
+    }
+
+    /// Review 11676 r1 (MED 1): a lone `<Standard Format,N>` of a number takes the number rule where no line pins the cell.
+    #[test]
+    fn a_lone_standard_format_of_a_number_is_fitted() {
+        let dec = Value::Decimal(Decimal::new(12345, 1));
+        for (v, length, template, want) in [
+            (Value::Integer(123), 3, "<Standard Format,0>", "123"),
+            (Value::Integer(333), 2, "<Standard Format,0>", "33"),
+            (dec.clone(), 4, "<Standard Format,1>", "1234"),
+            (dec, 6, "<Standard Format,2>", "1234.5"),
         ] {
-            let (r, hits) = fmt_string_hits(&v, length, template);
-            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
-            assert_eq!(hits, vec![], "{v:?} {length} {template}");
+            let (r, _) = fmt_string_hits(&v, length, template);
+            assert_eq!(r.as_deref(), Ok(want), "{v:?} {length} {template}");
         }
     }
 
@@ -961,13 +970,7 @@ mod tests {
     #[test]
     fn a_lone_standard_format_string_takes_the_gate_of_its_standard_format() {
         let time = Value::Time((13 * 3600 + 45 * 60 + 6) * 1000 + 1);
-        let half = Value::Decimal(Decimal::new(15, 1));
-        let dec = Value::Decimal(Decimal::new(12345, 1));
         for (v, length, template) in [
-            (Value::Integer(123), 3, "<Standard Format,0>"),
-            (Value::Integer(1234), 4, "<Standard Format,0>"),
-            (half.clone(), 3, "<Standard Format,0>"),
-            (dec.clone(), 6, "<Standard Format,2>"),
             (time.clone(), 30, "<Standard Format,0>"),
             (Value::Time(0), 5, "<Standard Format,0>"),
         ] {
@@ -978,6 +981,7 @@ mod tests {
         assert_eq!(fmt(&Value::Integer(123), 3, 0).unwrap(), "123");
         assert!(refused(fmt(&time, 30, 0)));
         // The pinned cells: corpus:"LT P86 Format Decimal"/Len_WithFormatString, no mark.
+        let dec = Value::Decimal(Decimal::new(12345, 1));
         for (length, template, want) in [
             (10, "<Standard Format,0>", "   1,234.5"),
             (10, "<Standard Format,1>", "    1234.5"),
@@ -1005,10 +1009,15 @@ mod tests {
             ),
             (Ok("C01".to_string()), vec![])
         );
-        // Only the measured lengths: `Format(42, 5, 0)` runs, the string at 5 does not; at 10 it runs (corpus:"FLN Length Neighbors"/StandardFormatString_Length_4).
+        // At 5 the string takes the number rule (marked); at 10 it is pinned (corpus:"FLN Length Neighbors"/StandardFormatString_Length_4).
         assert_eq!(fmt(&Value::Integer(42), 5, 0).unwrap(), "   42");
-        let r = fmt_string(&Value::Integer(42), 5, "<Standard Format,0>");
-        assert!(refused_by_string(&r), "{r:?}");
+        assert_eq!(
+            fmt_string_hits(&Value::Integer(42), 5, "<Standard Format,0>"),
+            (
+                Ok("   42".to_string()),
+                vec![crate::assumptions::Assumption::FormatLengthNumberString]
+            )
+        );
         assert_eq!(
             fmt_string_hits(&Value::Integer(42), 10, "<Standard Format,0>"),
             (Ok("        42".to_string()), vec![])
@@ -1155,13 +1164,10 @@ mod tests {
         }
     }
 
-    /// Outside the number rule: the other whole-number types, and a string whose own path does not give the fitted text.
+    /// Outside the number rule: the other whole-number types.
     #[test]
     fn a_length_under_a_format_string_outside_the_number_rule_refuses() {
-        for (v, length, template) in [
-            (Value::Byte(8), 2, "<Integer>"),
-            (Value::Integer(1234567), 3, "<Integer><Comma,.>"),
-        ] {
+        for (v, length, template) in [(Value::Byte(8), 2, "<Integer>")] {
             let (r, hits) = fmt_string_hits(&v, length, template);
             assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
             assert!(hits.is_empty(), "{v:?} {length} {template}");

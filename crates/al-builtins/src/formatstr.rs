@@ -1768,7 +1768,7 @@ mod tests {
 
     // Only Length 0 is pinned (corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_*); a nonzero Length is refused.
     #[test]
-    fn decimal_sign_integer_decimals_width_three_comma_dot_with_length_is_refused() {
+    fn decimal_sign_integer_decimals_width_three_comma_dot_with_length_is_fitted() {
         struct Context;
         impl crate::format::FormatCtx for Context {
             fn enum_name(&self, _: u32, _: i32) -> String {
@@ -1778,17 +1778,14 @@ mod tests {
                 1033
             }
         }
-        for length in [3, 10, -10] {
+        for (length, want) in [(3, "123"), (10, "   1234.50"), (-10, "1234.50")] {
             let result = super::format_with_string(
                 &Value::Decimal("1234.5".parse().unwrap()),
                 length,
                 "<Sign><Integer><Decimals,3><Comma,.>",
                 &Context,
             );
-            assert!(
-                result.as_ref().is_err_and(|e| e.contains("<Comma")),
-                "length {length}: {result:?}"
-            );
+            assert_eq!(result.as_deref(), Ok(want), "length {length}");
         }
     }
 
