@@ -150,12 +150,14 @@ impl Describe for LibraryValue {
     fn describe(&self) -> String {
         match self {
             LibraryValue::ClearedStream => "a cleared stream".into(),
-            LibraryValue::ClosedRecordRef => "a closed RecordRef".into(),
+            LibraryValue::ClosedRecordRef(_) => "a closed RecordRef".into(),
             LibraryValue::EmptiedRef(e) => match e {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
-                crate::value::EmptiedRef::ZeroOpenedRecordRef => "a RecordRef after Open(0)".into(),
+                crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
+                    "a RecordRef after Open(0)".into()
+                }
                 crate::value::EmptiedRef::ClearedOpenRecordRef => "a cleared RecordRef".into(),
                 crate::value::EmptiedRef::OtherRecordRef => {
                     "a RecordRef emptied by Clear or Open(0) and not opened again".into()

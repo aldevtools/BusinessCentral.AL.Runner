@@ -583,7 +583,7 @@ impl Render<'_> {
                 Some(how) => format!("{kind} (empty) {}", content(&how)),
                 None => format!("{kind} (empty)"),
             }),
-            L::ClosedRecordRef => Ok("RecordRef (closed)".into()),
+            L::ClosedRecordRef(by) => Ok(format!("RecordRef (closed) {}", content(by))),
             L::Text(_) if *kind == LibraryKind::SecretText => Err("SecretText (its text is never written out)".into()),
             L::ClearedStream
             | L::XmlNodeOfUnassignedElement

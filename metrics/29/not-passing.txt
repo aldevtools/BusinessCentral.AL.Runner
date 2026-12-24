@@ -1048,8 +1048,6 @@
 66995 AfterImport_Media_Inserted
 66995 AfterImport_Media_Inserted_ModifyThenGet
 66995 AfterImport_Media_Temporary
-66996 AfterFailedOpen_Members
-66996 AfterMissedGet_Members
 66996 CopyLinks_Sources
 66996 KeyRef_AfterClear_Members
 66997 AsXmlNode_Unassigned_AsXmlElement
@@ -1389,7 +1387,6 @@
 70091 WriteText_ReadText_Encodings
 70112 Negated_MinMaxLookup
 70112 TwoConditionsOnOneField
-70117 Duplicate_TemporaryAndClosed
 70118 Text_ValuesNeedingQuotes
 70119 Evaluate_IntoPlatformOptions
 70127 PW_GetFilters_SetAgain
@@ -1788,20 +1785,11 @@
 73478 BoolTrue_Opt
 73478 Code1_Opt
 73478 Dec2_Bool
-73481 State_Closed
-73481 State_Fresh
-73481 State_GetEmpty
-73481 State_GetMissing
-73481 State_OpenZero
 73482 Card_AfterGetEmpty
 73482 Card_AfterGetMissing
 73482 Card_AfterOpenZero
 73482 Card_Closed
 73482 Card_NeverOpened
-73484 RecordRef_KeyIndex_AfterClose_AssertError_NotOpen
-73484 RecordRef_KeyIndex_AfterClose_Plain_EndsRun
-73484 RecordRef_KeyIndex_CloseNeverOpened_AssertError_NotOpen
-73484 RecordRef_KeyIndex_CloseNeverOpened_OpenZero_AssertError_NotOpen
 73485 VariantInteger_Assign
 73485 VariantInteger_Value
 73487 Write_LocalMember_AssertError_Assign
