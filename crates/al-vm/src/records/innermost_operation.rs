@@ -183,9 +183,8 @@ impl Session {
                         .iter()
                         .all(|v| self.pinned_host(v.depth, table, RecordOp::Validate))
                     && validates.windows(2).all(|v| hops(v[0].depth, v[1].depth, false))
-                    && (outer.depth + 1..inner.depth).all(|d| {
-                        !self.table_or_its_extension(self.frames[d], table) || self.runs_on_variable(d, rc)
-                    })
+                    && (outer.depth + 1..inner.depth)
+                        .all(|d| !self.table_or_its_extension(self.frames[d], table) || self.runs_on_variable(d, rc))
                     && hops(inner.depth, top, false)
             }
             ([op], []) => {
