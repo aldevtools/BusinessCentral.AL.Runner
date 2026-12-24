@@ -1,1 +1,2 @@
---isolation disabled
+--isolation
+disabled

@@ -1,0 +1,6 @@
+BHT Tests::N01_GuardedRunAfterWrite	ASSUMED failed-session-rolls-back (corpus PR 2471)
+BHT Tests::K05_CancelTask	ASSUMED failed-session-rolls-back (corpus PR 2471)
+BHT Tests::K05c_CancelTaskCommit	ASSUMED failed-session-rolls-back,task-cancel-rolled-back (corpus PR 2471)
+BHT Tests::Q01_InsertWithMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)
+BHT Tests::Q02_CommitImportMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)
+BHT Tests::OwnSession_CancelRolledBack_TaskCanBeCancelledAgain	ASSUMED task-cancel-rolled-back (corpus PR 1566)
