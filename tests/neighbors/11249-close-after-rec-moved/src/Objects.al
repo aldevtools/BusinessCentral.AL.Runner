@@ -17,6 +17,13 @@ codeunit 77161 "NB CIA Log"
 
     var
         Lines: Text;
+        Seen: Boolean;
+
+    procedure FirstTime() Result: Boolean
+    begin
+        Result := not Seen;
+        Seen := true;
+    end;
 
     procedure Add(Line: Text)
     begin
@@ -698,5 +705,60 @@ page 77188 "NB CIA QueryError"
     begin
         Log.Add('Q ' + Rec."No.");
         Error('query close');
+    end;
+}
+
+page 77190 "NB CIA ErrorOnce"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('Q ' + Rec."No.");
+        if Log.FirstTime() then
+            Error('query close');
+        exit(true);
     end;
 }

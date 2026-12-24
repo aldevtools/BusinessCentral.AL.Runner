@@ -6,3 +6,4 @@ NB CIA CloseThenError::CloseThenError	ASSUMED close-in-action-restores-row (corp
 NB CIA CloseTwice::CloseTwice	ASSUMED close-in-action-restores-row (second close without a move)
 NB CIA Veto::Veto	REFUSED a CurrPage.Close() that OnQueryClosePage refused
 NB CIA QueryCloseError::QueryCloseError	ASSUMED close-in-action-restores-row (corpus PR 2643, asked again after the action)
+NB CIA ErrorThenAllow::ErrorThenAllow	REFUSED a second OnQueryClosePage that raises no error after the first one did

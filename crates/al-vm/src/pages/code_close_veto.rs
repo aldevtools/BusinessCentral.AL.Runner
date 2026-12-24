@@ -10,13 +10,14 @@
 //! (Y89GoneSingleMove.al:4079 Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the
 //! action, the platform's close after the handler).
 //!
-//! In every pinned case the second query refuses again. A second query that allows the close, an error in it, a vetoed close
+//! In every pinned case the second query refuses again. A second query that allows the close, a vetoed close
 //! from any other trigger or outside a TestPage call, on another page type or a part, with an extension's OnQueryClosePage,
 //! a subscriber to OnQueryClosePageEvent or a part that declares OnQueryClosePage are not pinned and are refused.
 //!
-//! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call
-//! returns (a Card, from an action or from OnAfterGetCurrRecord at OpenView; corpus
-//! corpus:"LT Y37 PC Tests"); other shapes are refused. Entry points: `in_page_trigger` (by
+//! An error instead of a refusal, for a close in an action of a list, is asked again too, under assumption
+//! `close-in-action-restores-row` (`note_close_error_in_action`, corpus PR 2643); the other shapes keep the single query.
+//!
+//! Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
 //! `note_code_close_veto` (by `CurrPage.Close`).
 
@@ -210,7 +211,7 @@ impl Session {
                 Ok(())
             }
             Ok(_) if veto.error => {
-                unsupported("a second OnQueryClosePage that allows the close after it raised an error (not pinned)")
+                unsupported("a second OnQueryClosePage that raises no error after the first one did (not pinned)")
             }
             Ok(Some(false)) => {
                 if veto.kind == TriggerKind::AfterGetCurrRecord {
@@ -237,7 +238,7 @@ impl Session {
             self.pages.trigger_kinds.last(),
             Some(t) if t.page == Rc::as_ptr(st) && t.kind == TriggerKind::Action
         );
-        if depth == 0 || !in_action {
+        if depth == 0 || !in_action || !self.close_error_measured(st) {
             return;
         }
         assume(Assumption::CloseInActionRestoresRow);
@@ -254,10 +255,14 @@ impl Session {
     /// noted, to be asked again when the TestPage call returns (`code_close_client_call`); the shapes the corpus does not
     /// pin are refused here.
     pub(super) fn note_code_close_veto(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        // Another close in the same action is not measured: the error of the first one is not asked again.
+        self.pages
+            .code_close_vetoes
+            .retain(|v| !(v.error && Rc::ptr_eq(&v.page, st)));
         {
             let s = st.borrow();
             if !(s.open && s.close.vetoed() && !s.close.error()) {
-                if s.open && s.close.error() && s.close_measured {
+                if s.open && s.close.error() {
                     drop(s);
                     self.note_close_error_in_action(st, action);
                 }
