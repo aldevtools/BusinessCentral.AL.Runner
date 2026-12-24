@@ -3,7 +3,9 @@
 //! variable's RunModal of a Card (corpus:"LT BL Unopened CurrPage"/Update_Then_RunModal_Card_HandlerCloses Update_Then_RunModal_Card_HandlerCloses),
 //! the static RunModal of a Card (corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError), and, under the
 //! assumption `dialog-close-refused`, a Page variable's RunModal of a StandardDialog (corpus PR 2634, RefusedCloseMatrix.al
-//! A_allow_D_vm_close). A Page variable's RunModal of a List is refused: 2634 has it only with a refused close.
+//! A_allow_D_vm_close). A Page variable's RunModal of a List raises
+//! under the same assumption (BC 28.5, probe cells R4_L_repeater_vm_close_empty and _row: List with a source table and a
+//! repeater, no triggers, both raise; corpus PR 2634, PageVariableRunsList.al PVL_L_repeater_vm_close_empty, _row).
 
 use al_test_cli::report::Outcome;
 
@@ -33,22 +35,15 @@ const TESTS: &str = "
 [Test] [HandlerFunctions('CardClose')] procedure VarCardRaises() begin Check(VarCard(), 61421); end;
 [Test] [HandlerFunctions('DialogClose')] procedure StaticDialogRaises() begin Check(StaticDialog(), 61422); end;
 [Test] [HandlerFunctions('DialogClose')] procedure VarDialogRaises() begin Check(VarDialog(), 61422); end;
-[Test] [HandlerFunctions('ListClose')] procedure VarListRefused() begin Check(VarList(), 61423); end;
+[Test] [HandlerFunctions('ListClose')] procedure VarListRaises() begin Check(VarList(), 61423); end;
 [Test] [HandlerFunctions('CardClose')] procedure StaticCardRaises() begin Check(StaticCard(), 61421); end;";
 
 #[test]
-fn close_in_a_modal_handler_raises_only_for_the_measured_page_types() {
+fn close_in_a_modal_handler_raises_for_the_measured_page_types() {
     let src = format!("{OBJECTS}\ncodeunit 61430 T {{ Subtype = Test; {HELPERS} {TESTS} }}");
     let o = al_testkit::outcomes_in(&src, "T");
     assert_eq!(o.len(), 5);
     for (n, r) in &o {
-        if n.ends_with("Raises") {
-            assert_eq!(r, &Outcome::Pass, "{n}");
-        } else {
-            assert!(
-                matches!(r, Outcome::NotRun(why) if why.contains("TestPage.Close() in a ModalPageHandler")),
-                "{n}: {r:?}"
-            );
-        }
+        assert_eq!(r, &Outcome::Pass, "{n}");
     }
 }
