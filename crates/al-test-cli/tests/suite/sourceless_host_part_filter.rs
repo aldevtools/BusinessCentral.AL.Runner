@@ -386,10 +386,170 @@ codeunit 79787 "NB SL Filter Key Field"
         Host.Close();
     end;
 }
+
+page 79801 "NB SL Column Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+                field(LineNo; Rec."Line No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79802 "NB SL Column Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Column Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+            action(BuildAndFail) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); Error('after the refill'); end; }
+        }
+    }
+}
+
+codeunit 79788 "NB SL Read Unmoved"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.ComponentNo.Value();
+        Host.Close();
+    end;
+}
+
+codeunit 79789 "NB SL Read Other Column"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Column Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Lines.LineNo.Value();
+        Host.Close();
+    end;
+}
+
+codeunit 79799 "NB SL Ascending True"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Lines.Filter.Ascending(true);
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79800 "NB SL Failed Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Column Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        asserterror Host.BuildAndFail.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79803 "NB SL Assert Equals"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Lines.ComponentNo.AssertEquals('WHEEL');
+        Host.Close();
+    end;
+}
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 7] = [
+const AFTER_SERVED: [&str; 10] = [
+    "NB SL Read Unmoved",
+    "NB SL Read Other Column",
+    "NB SL Ascending True",
     "NB SL Key Two Next",
     "NB SL Previous After",
     "NB SL Action After",
@@ -488,4 +648,35 @@ fn a_second_next_after_a_key_is_refused() {
 #[test]
 fn a_filter_on_a_primary_key_field_is_refused() {
     assert_refused("NB SL Filter Key Field");
+}
+
+#[test]
+fn a_value_read_before_a_move_is_refused() {
+    assert_refused("NB SL Read Unmoved");
+}
+
+#[test]
+fn a_read_of_a_column_no_probe_read_is_refused() {
+    assert_refused("NB SL Read Other Column");
+}
+
+#[test]
+fn an_order_the_probe_did_not_set_is_refused() {
+    assert_refused("NB SL Ascending True");
+}
+
+#[test]
+fn a_filter_after_a_failed_action_is_refused() {
+    assert_refused("NB SL Failed Action");
+}
+
+/// `AssertEquals` reads the value as `Value()` does (the maintainer's round 2 review of PR 11449).
+#[test]
+fn an_assert_equals_after_a_served_filter_is_served() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Assert Equals");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
+        "{outcomes:?}"
+    );
 }

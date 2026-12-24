@@ -107,19 +107,20 @@ impl Session {
         refuse_sourceless_host_filter()
     }
 
-    /// Whether `control` of part `st` shows a column as the cells read it (`measured_column`).
+    /// Whether `control` of part `st` shows the column the cells read: the part's only control of a `measured_column`.
     fn reads_measured_column(&self, st: &St, control: Option<&ControlTarget>) -> Result<bool, Signal> {
-        let Some(ControlTarget::Control(i)) = control else {
-            return Ok(false);
-        };
-        let engine = self.engine();
-        let binding = &page_of(&engine, st).controls[*i].binding;
-        let ir::Binding::Field(f) = *binding else {
+        let Some(ControlTarget::Control(read)) = control else {
             return Ok(false);
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        Ok(measured_column(&table, f))
+        let engine = self.engine();
+        let mut columns = page_of(&engine, st)
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c.binding, ir::Binding::Field(f) if measured_column(&table, f)));
+        Ok(columns.next().is_some_and(|(i, _)| i == *read) && columns.next().is_none())
     }
 
     fn sourceless_host_filter_measured(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
@@ -230,7 +231,10 @@ fn measured_column(table: &TableDef, f: usize) -> bool {
 /// The part's steps (`part_steps`), `None` too once a call raised an error: no cell makes one.
 fn unfailed_steps(st: &St) -> Option<Vec<PartStep>> {
     let failed = Session::tree_root(st).0.borrow().tree_calls.iter().any(|c| c.failed);
-    (!failed).then(|| Session::part_steps(st)).flatten()
+    let mut steps = (!failed).then(|| Session::part_steps(st)).flatten()?;
+    // `AssertEquals` reads the value as `Value()` does, which `part_steps` leaves out.
+    steps.retain(|s| *s != PartStep::Own(TestCall::Other(PageMethod::AssertEquals)));
+    Some(steps)
 }
 
 /// Whether `steps` (the test's calls since the open, the running one last, value reads left out) are a start of the cells'
