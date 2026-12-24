@@ -11,8 +11,6 @@ NB XI Pinned::Options_ProcessingInstruction	PINNED corpus:"Xml Invalid Chars Pat
 NB XI Pinned::Options_Text	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
 # Pinned too (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths); the error carries the entry of every WriteTo without options.
 NB XI Pinned::Namespace_StreamWithoutOptions	ASSUMED xml-invalid-chars
-# Main passes because its first WriteTo does not raise; the stream after the error is not measured for a second document.
-NB XI AfterStop::Options_StopThenValidDocument	REFUSED WriteTo(OutStream) right after a WriteTo that stopped at a character
 # InnerXml beside other nodes and in child elements (corpus PR 2644).
 NB XI Inside::AttributeOfChildElement	ASSUMED xml-innerxml-char-refs
 NB XI Inside::TabInAttributeOfChildElement	ASSUMED xml-innerxml-char-refs

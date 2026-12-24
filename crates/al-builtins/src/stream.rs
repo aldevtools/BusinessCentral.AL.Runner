@@ -549,6 +549,7 @@ pub fn write_bytes(b: &BlobRef, bytes: &[u8]) {
 /// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
 /// it was handed (al-runner issue 8360). It counts as a write from position 0, then the buffer is cut to the new length.
 pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
+    b.borrow_mut().line_breaks.xml_main_whole = None;
     b.borrow_mut().write_pos = 0;
     write_bytes_at(b, bytes);
     b.borrow_mut().bytes.truncate(bytes.len());
@@ -580,6 +581,11 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool,
 /// [`write_bytes_at_pos`], with the Text the bytes were encoded from, if any (`stream_call_stack::write_over`).
 fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
+    if at == buf.write_pos {
+        // A writer that did not come through `out_buf`, such as an XmlPort export.
+        crate::stream_line_breaks::put_main_back(&mut buf);
+        at = buf.write_pos;
+    }
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
@@ -1249,6 +1255,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
     let edits = {
         // The content stays (:BlobField_CreateOutStream_DoesNotEmptyExistingData).
         let mut buf = b.borrow_mut();
+        crate::stream_line_breaks::put_main_back(&mut buf);
         buf.dotnet_view = 0;
         // An InStream created before reads a buffer a new OutStream may write over (`stream_line_breaks`).
         buf.content_edits = buf.content_edits.wrapping_add(1);
@@ -2411,6 +2418,7 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
+                crate::stream_line_breaks::put_main_back(&mut b.borrow_mut());
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),

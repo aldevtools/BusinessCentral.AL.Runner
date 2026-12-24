@@ -134,7 +134,7 @@ pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value
     let h = recv(r)?;
     let mut placed = None;
     let result = attribute_write(&h, &mut a[0], &mut placed);
-    super::write_to_position::note_write_to(&a[0], placed);
+    super::write_to_position::note_write_to(&a[0], placed, None);
     result
 }
 
@@ -186,10 +186,10 @@ pub(super) fn node_write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a:
 /// [`write_to_outstream`] called on the AL type `recv`; the stream records the call
 /// ([`super::write_to_position::note_write_to`]).
 fn write_to_outstream_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let mut placed = None;
-    let result = write_node_to_outstream(recv, used, r, a, &mut placed);
+    let (mut placed, mut main_text) = (None, None);
+    let result = write_node_to_outstream(recv, used, r, a, &mut placed, &mut main_text);
     if let Some(stream) = a.last() {
-        super::write_to_position::note_write_to(stream, placed);
+        super::write_to_position::note_write_to(stream, placed, main_text);
     }
     result
 }
@@ -200,6 +200,7 @@ fn write_node_to_outstream(
     r: Option<&mut Value>,
     a: &mut [Value],
     placed: &mut Option<Placed>,
+    main_text: &mut Option<String>,
 ) -> NResult {
     let h = recv_write_to(r)?;
     let (options, stream) = match a.len() {
@@ -230,8 +231,8 @@ fn write_node_to_outstream(
                     None
                 };
                 match kept {
-                    Some((kept, p)) => {
-                        *placed = Some(p);
+                    Some(kept) => {
+                        *main_text = Some(main_text_of(&h, indent)?);
                         (kept, Some(bad), Keep::BeforeValue)
                     }
                     None => (serialize_with(&h, indent)?, None, Keep::Whole),
@@ -249,6 +250,11 @@ fn write_node_to_outstream(
                 (serialize_with(&h, indent)?, None, Keep::Whole)
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
+                // Nothing is measured on the stream after a stop at a bad namespace: main's state comes back.
+                Some((kept, _)) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
+                    *main_text = Some(main_text_of(&h, indent)?);
+                    (kept, Some(bad), Keep::BeforeValue)
+                }
                 Some((kept, p)) => {
                     *placed = Some(p);
                     (kept, Some(bad), Keep::BeforeValue)
@@ -388,6 +394,16 @@ fn resets_shared_position(h: &Handle, no_options: bool) -> bool {
     let no_decl = with(h, |d| matches!(d, XData::Document { decl: None, .. }));
     let shape: Vec<&str> = children_of(h).iter().map(kind).collect();
     (no_decl, shape.as_slice(), no_options) == (true, &["XmlElement"][..], true)
+}
+
+/// What main writes, without an error, for an element or a document without a declaration that stops at a character.
+fn main_text_of(h: &Handle, indent: bool) -> Result<String, Signal> {
+    let text = serialize_with(h, indent)?;
+    Ok(if kind(h) == "XmlDocument" {
+        text.replacen("encoding=\"utf-16\"", "encoding=\"utf-8\"", 1)
+    } else {
+        text
+    })
 }
 
 /// How much of the text `WriteTo(OutStream)` writes before it raises.

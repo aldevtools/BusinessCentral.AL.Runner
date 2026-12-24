@@ -84,9 +84,6 @@ pub(super) enum Written {
     CData,
     Pi,
     Attribute,
-    /// A document written with XmlWriteOptions that stopped ([`kept_with_options`]). No measured history holds one, so
-    /// [`written_from`] does not name it.
-    StoppedWithOptions,
 }
 
 /// One `WriteTo` call: what it writes, and the AL type it is called on.
@@ -195,8 +192,9 @@ pub(super) struct Placed {
 }
 
 /// Records one `WriteTo(OutStream)` of an XML node into `stream`, whatever it wrote or raised (every caller, after it ran):
-/// `placed`, or `None` for main's write.
-pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
+/// `placed`, or `None` for main's write. `main_text`: what main writes for a node that stopped where nothing is measured on the stream after it;
+/// the next use of the stream goes on from there ([`crate::stream_line_breaks::put_main_back`]).
+pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>, main_text: Option<String>) {
     if let Ok((b, _)) = crate::stream::out_buf(Some(&mut stream.clone())) {
         let mut buf = b.borrow_mut();
         let (edits, texts) = (buf.content_edits, buf.line_breaks.default_text_writes());
@@ -212,6 +210,7 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
             texts,
         });
         buf.line_breaks.note_xml_write_to(last, differs, main_bytes);
+        buf.line_breaks.xml_main_whole = main_text.map(|t| ([UTF8_MARK, t.as_bytes()].concat(), edits));
     }
 }
 
@@ -363,7 +362,7 @@ pub(super) fn kept_before_value(
 /// `raises_with_options`): what was written up to the start of the value, into the stream the corpus measured
 /// (corpus:"Xml Invalid Chars Paths", corpus:"Xml Invalid Chars Elem Paths", observation `DocOptStream`): one OutStream made
 /// without an encoding on an empty Temp Blob, nothing written. `None` for every other stream, which keeps main's result.
-pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<(String, Placed)>, Signal> {
+pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {
     let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let buf = b.borrow();
     let opens = (buf.line_breaks.out_opens(), buf.line_breaks.empty_opens);
@@ -371,20 +370,7 @@ pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Opti
     if (enc, opens, empty) != (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0)) {
         return Ok(None);
     }
-    Ok(bad.value_start.as_ref().map(|(value, _)| {
-        (
-            value.clone(),
-            Placed {
-                written: Written::StoppedWithOptions,
-                recv: Receiver::Own,
-                stopped: true,
-                fresh: true,
-                pos: 0,
-                main_pos: None,
-                main_bytes: None,
-            },
-        )
-    }))
+    Ok(bad.value_start.as_ref().map(|(value, _)| value.clone()))
 }
 
 /// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say

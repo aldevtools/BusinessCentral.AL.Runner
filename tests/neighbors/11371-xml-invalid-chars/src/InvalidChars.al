@@ -705,7 +705,8 @@ codeunit 78623 "NB XI Kept"
     end;
 }
 
-// A write after the one that raised: main never raised, so no state of main's is left to go on from.
+// The next write after a WriteTo with options that raised, or without options at a namespace. No corpus case measures it, so it goes on from what main's write
+// left, the whole document: main's answer, not a statement about Business Central.
 codeunit 78624 "NB XI AfterStop"
 {
     Subtype = Test;
@@ -713,16 +714,126 @@ codeunit 78624 "NB XI AfterStop"
 
     var
         L: Codeunit "NB XI Lib";
+        Head8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>', Locked = true;
+        PlainHead8: Label '#239;#187;#191;<?xml version="1.0" encoding="utf-8"?>#13;#10;', Locked = true;
+
+    local procedure Stop(OutS: OutStream)
+    begin
+        if L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS) then;
+    end;
 
     [Test]
-    procedure Options_StopThenValidDocument()
+    procedure ValidDocument()
     var
         Row: Record "NB XI Row" temporary;
         OutS: OutStream;
         Ok: Boolean;
     begin
         Row.Body.CreateOutStream(OutS);
-        Ok := L.TryStream(L.InDoc(XmlElement.Create('a', '', L.Bad(1))), OutS);
+        Stop(OutS);
         Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('ok ' + Head8 + '<a>x#1;y</a>' + Head8 + '<b />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure ValidDocumentWithoutOptions()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('ok ' + Head8 + '<a>x#1;y</a>' + PlainHead8 + '<b />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure WriteText()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        OutS.WriteText('t');
+        L.Same(Head8 + '<a>x#1;y</a>t', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure WriteTextThenValidDocument()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        OutS.WriteText('t');
+        Ok := L.TryStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('ok ' + Head8 + '<a>x#1;y</a>t' + Head8 + '<b />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure SecondOutStream()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Again: OutStream;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        Row.Body.CreateOutStream(Again);
+        Again.WriteText('t');
+        L.Same('t#187;#191;<?xml version="1.0" encoding="utf-8"?><a>x#1;y</a>', L.Bytes(Row));
+    end;
+
+    [Test]
+    procedure Namespace_ValidDocumentWithoutOptions()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        Ok: Boolean;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('a', L.Bad(1))), OutS);
+        Ok := L.TryPlainStream(L.InDoc(XmlElement.Create('b')), OutS);
+        L.Same('ok ' + PlainHead8 + '<a xmlns="x#1;y" />' + PlainHead8 + '<b />', L.Answer(Ok, Row));
+    end;
+
+    [Test]
+    procedure Namespace_Element_WriteText()
+    var
+        Row: Record "NB XI Row" temporary;
+        OutS: OutStream;
+    begin
+        Row.Body.CreateOutStream(OutS);
+        if TryElement(XmlElement.Create('a', L.Bad(1)), OutS) then;
+        OutS.WriteText('t');
+        L.Same('#239;#187;#191;<a xmlns="x#1;y" />t', L.Bytes(Row));
+    end;
+
+    [TryFunction]
+    local procedure TryElement(E: XmlElement; OutS: OutStream)
+    begin
+        E.WriteTo(OutS);
+    end;
+
+    [Test]
+    procedure CopyStreamInto()
+    var
+        Row: Record "NB XI Row" temporary;
+        Source: Record "NB XI Row" temporary;
+        OutS: OutStream;
+        SourceOut: OutStream;
+        InS: InStream;
+    begin
+        Source.Body.CreateOutStream(SourceOut);
+        SourceOut.WriteText('copy');
+        Source.Body.CreateInStream(InS);
+        Row.Body.CreateOutStream(OutS);
+        Stop(OutS);
+        CopyStream(OutS, InS);
+        L.Same(Head8 + '<a>x#1;y</a>copy', L.Bytes(Row));
     end;
 }
