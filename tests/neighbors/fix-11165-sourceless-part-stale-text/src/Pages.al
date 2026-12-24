@@ -11,6 +11,7 @@ table 79930 "NSS Row"
 page 79930 "NSS Part"
 {
     PageType = CardPart;
+    Editable = false;
 
     layout
     {
@@ -541,6 +542,7 @@ page 79949 "NSS Doc Ext Writes"
 page 79950 "NSS Types Part"
 {
     PageType = CardPart;
+    Editable = false;
 
     layout
     {
@@ -669,6 +671,47 @@ page 79957 "NSS Doc Modify On"
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
             part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+page 79958 "NSS Editable Part"
+{
+    PageType = CardPart;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Shown; Shown) { ApplicationArea = All; }
+        }
+    }
+
+    var
+        Shown: Text;
+
+    procedure SetShown(Value: Text)
+    begin
+        Shown := Value;
+    end;
+}
+
+page 79959 "NSS Doc Editable Part"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Msg; "NSS Editable Part") { ApplicationArea = All; }
         }
     }
 

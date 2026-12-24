@@ -61,7 +61,10 @@ impl Session {
             TestCall::Page(PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::Trap) => {
                 Self::forget_shown_vars(&host, false)
             }
-            TestCall::Page(_) if part.is_none() && self.measured_move(&host, m) => self.keep_shown_vars(&host, false),
+            TestCall::Page(_) if part.is_none() && self.measured_move(&host, m) => {
+                self.keep_shown_vars(&host, false);
+                self.narrow_for_move(&host, m);
+            }
             // A host action is a refresh: the parts show their variables as they are again.
             TestCall::Other(PageMethod::Invoke)
                 if part.is_none()
@@ -201,7 +204,11 @@ impl Session {
             (engine.program.objects[object].properties.iter())
                 .any(|(k, v)| k.eq_ignore_ascii_case(name) && v.to_string().eq_ignore_ascii_case(value))
         };
-        !set("editable", "false") && !set("sourcetabletemporary", "true") && !engine.events.any_subscriber_of(object)
+        !set("editable", "false")
+            && !set("sourcetabletemporary", "true")
+            && !engine.events.any_subscriber_of(object)
+            && !self.declares_or_ext_declares(host, "onfindrecord")
+            && !self.declares_or_ext_declares(host, "onnextrecord")
     }
 
     /// A SetValue of a non-key field of a stored row on a Document (`Doc_GoTo_HostSetValue_GoTo`). Its save may run the
@@ -236,6 +243,35 @@ impl Session {
             && !self.declares_or_ext_declares(host, "onmodifyrecord")
             && modifies
             && plain_table
+    }
+
+    /// The other variable types, `Boolean`, `Decimal`, array elements and a save before the move are measured on one move
+    /// alone: GoToRecord on a Document the test opened with OpenEdit (`NoSrcPartStaleVars.al`, `Doc_HostSetValue_GoTo`).
+    /// Text and Integer are measured on every move of `measured_move`.
+    fn narrow_for_move(&self, host: &St, m: PageMethod) {
+        let engine = self.engine();
+        let document = engine.object_facts[host.borrow().object as usize].page_type_lower() == "document";
+        if m == PageMethod::GoToRecord && document && host.borrow().test_open_edit() {
+            return;
+        }
+        if host.borrow().shown_vars.written {
+            Self::forget_shown_vars(host, true);
+            return;
+        }
+        for part in parts_of(host) {
+            let kept: Vec<_> = {
+                let s = part.borrow();
+                let page = page_of(&engine, &part);
+                (s.shown_vars.kept.iter())
+                    .filter(|(i, v)| {
+                        matches!(v, Value::Text(_) | Value::Integer(_))
+                            && Self::control_var(page, *i).is_some_and(|(_, _, element)| element.is_none())
+                    })
+                    .cloned()
+                    .collect()
+            };
+            part.borrow_mut().shown_vars.kept = kept;
+        }
     }
 
     /// Notes what each measured part of `host` shows; `refresh` overwrites what was noted before.
@@ -274,6 +310,18 @@ impl Session {
             .filter(|&i| !self.in_repeater(part, i))
             .filter_map(|i| {
                 let (slot, owner, element) = Self::control_var(page, i)?;
+                // A variable of a page extension, and a Variant, are measured by no cell.
+                let declared = &engine.program.objects[part.borrow().object as usize]
+                    .globals
+                    .get(slot)?
+                    .ty;
+                let variant = match declared {
+                    RtType::Array(_, of) => **of == RtType::Variant,
+                    ty => *ty == RtType::Variant,
+                };
+                if owner.is_some() || variant {
+                    return None;
+                }
                 let inst = self.owner_instance(part, owner);
                 let v = Self::var_or_element(&inst.borrow().globals[slot], element);
                 let measured = match element {
@@ -307,7 +355,11 @@ impl Session {
         let listpart = engine.object_facts[object].page_type_lower();
         let measured_type = listpart == "cardpart"
             || (document && listpart == "listpart" && (0..page.controls.len()).all(|i| !self.in_repeater(part, i)));
+        // Every measured part is `Editable = false`.
+        let read_only = (engine.program.objects[object].properties.iter())
+            .any(|(k, v)| k.eq_ignore_ascii_case("editable") && v.to_string().eq_ignore_ascii_case("false"));
         measured_type
+            && read_only
             && !self.has_source(part)
             && !self.part_linked(part)
             && page.controls.iter().all(|c| c.part_page.is_none())

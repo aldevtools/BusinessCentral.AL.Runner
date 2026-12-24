@@ -567,4 +567,28 @@ codeunit 79940 "NSS Tests"
         Host.GoToRecord(Row);
         Check(Host.Msg.OptionShown.Value(), 'Three');
     end;
+
+    [Test]
+    procedure Main_Document_EditablePart()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Editable Part";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_DocumentView_CodeAfterLast()
+    var
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenView();
+        Host.Last();
+        Check(Host.Msg.CodeShown.Value(), 'R3');
+    end;
 }
