@@ -29,6 +29,11 @@ pub struct Baseline {
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
     last_stamp: i64,
+    /// The start and the end of the install code whose data this is (`EventStats::install_span`): a session that starts from
+    /// it logged in later. `None`: no install code ran. What a test codeunit left keeps it, `last_stamp` is then the codeunit's.
+    install_span: Option<(i64, i64)>,
+    /// The tables `NavApp.LoadPackageData` added rows to in that install code (`EventStats::install_loaded`).
+    install_loaded: std::collections::BTreeSet<u32>,
     /// The workspace app's own install codeunits ran once, before this capture (the runner does it once per run, as
     /// publishing an app does, not once per test codeunit): those that could not run.
     /// `None`: they did not run here; each test codeunit's session runs them, or starts from what one run of them in a
@@ -103,9 +108,9 @@ fn new_origin() -> u64 {
 }
 
 /// The first bytes of a snapshot: what it is and which layout it has. A change of the layout changes the last digit.
-/// Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
+/// Layout 17: the start and the end of the install code and the tables it loaded package data into. Layout 14: a restamped row carries whether its Insert was sent alone and the row version after its commit; before it,
 /// layout 13 added the rows sent in one insert batch with a later row (al-runner issue 10598).
-const MAGIC: &[u8; 8] = b"ALBASE\0\x0e";
+const MAGIC: &[u8; 8] = b"ALBASE\0\x11";
 
 /// The order of a table's keys (`al_data::memory::PkStorage`): the count of its key fields (0 for text order), then one
 /// byte per field.
@@ -167,6 +172,11 @@ impl Baseline {
         put_i64(&mut out, self.next_row_version);
         put_i64(&mut out, self.committed_row_version);
         put_i64(&mut out, self.last_stamp);
+        let (from, end) = self.install_span.unwrap_or((i64::MIN, i64::MIN));
+        put_i64(&mut out, from);
+        put_i64(&mut out, end);
+        put_u32(&mut out, self.install_loaded.len() as u32);
+        self.install_loaded.iter().for_each(|&t| put_u32(&mut out, t));
         fn sorted<K: Ord + Clone, V: Clone>(m: &std::collections::HashMap<K, V>) -> Vec<(K, V)> {
             let mut v: Vec<(K, V)> = m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             v.sort_by(|a, b| a.0.cmp(&b.0));
@@ -291,6 +301,11 @@ impl Baseline {
         let next_row_version = r.i64()?;
         let committed_row_version = r.i64()?;
         let last_stamp = r.i64()?;
+        let install_span = Some((r.i64()?, r.i64()?)).filter(|(from, _)| *from != i64::MIN);
+        let mut install_loaded = std::collections::BTreeSet::new();
+        for _ in 0..r.u32()? {
+            install_loaded.insert(r.u32()?);
+        }
         let mut autoinc = std::collections::HashMap::new();
         for _ in 0..r.u32()? {
             let company = r.str()?;
@@ -384,6 +399,8 @@ impl Baseline {
             isolated_storage,
             sequences,
             last_stamp,
+            install_span,
+            install_loaded,
             workspace_installs,
             company_built,
             // Not part of the bytes (see the field).
@@ -502,6 +519,8 @@ impl Session {
             isolated_storage: self.isolated_storage.clone(),
             sequences: self.sequences.clone(),
             last_stamp: self.last_stamp,
+            install_span: self.events.event_stats.install_span.get(),
+            install_loaded: self.events.event_stats.install_loaded.borrow().clone(),
             workspace_installs: None,
             company_built: self.company_built,
             held_logins: self.held_logins.clone(),
@@ -794,6 +813,8 @@ impl Session {
         } else {
             self.last_stamp = b.last_stamp.min(self.now_millis());
         }
+        self.events.event_stats.install_span.set(b.install_span);
+        *self.events.event_stats.install_loaded.borrow_mut() = b.install_loaded.clone();
         self.baseline_rows = b.install_rows.clone().unwrap_or_else(|| b.nonempty_tables());
         self.company_built = b.company_built;
         self.held_logins = b.held_logins.clone();
@@ -878,6 +899,8 @@ mod tests {
             .into_iter()
             .collect(),
             last_stamp: 639_277_389_274_520,
+            install_span: Some((639_277_389_274_000, 639_277_389_274_519)),
+            install_loaded: [50000, 50002].into(),
             workspace_installs: Some(vec![SkippedInstall {
                 tables: [50000_u32, 50001].into_iter().collect(),
                 assumed: [50002_u32].into_iter().collect(),
@@ -915,7 +938,7 @@ mod tests {
     fn summary(b: &Baseline) -> String {
         let rows = b.store.export_committed().expect("no backing");
         format!(
-            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {} {:?} {:?} {:?} {:?} {:?}",
+            "{rows:?} {:?} {} {} {} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
             b.store.committed_emptied(),
             b.next_guid,
             b.next_row_version,
@@ -923,13 +946,30 @@ mod tests {
             b.autoinc.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.isolated_storage.iter().collect::<std::collections::BTreeMap<_, _>>(),
             b.sequences.iter().collect::<std::collections::BTreeMap<_, _>>(),
-            b.last_stamp,
+            (b.last_stamp, b.install_span, &b.install_loaded),
             b.workspace_installs,
             b.company_unknown,
             b.full_copies,
             b.restamped_rows,
             b.followed
         )
+    }
+
+    #[test]
+    fn the_loaded_tables_survive_bytes_and_the_shared_copy() {
+        let b = sample();
+        let bytes = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        assert_eq!(bytes.install_loaded, b.install_loaded);
+        let shared = b.freeze().unwrap().thaw(None);
+        assert_eq!(shared.install_loaded, b.install_loaded);
+    }
+
+    #[test]
+    fn a_baseline_without_install_code_survives_a_round_trip_through_bytes() {
+        let mut b = sample();
+        b.install_span = None;
+        let back = Baseline::from_bytes(&b.to_bytes().unwrap()).unwrap();
+        assert_eq!(back.install_span, None);
     }
 
     #[test]

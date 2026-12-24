@@ -302,6 +302,8 @@ impl Session {
             host: _,
             // Made from the host's identity, the same in every session of the run.
             companies: _,
+            // Read from the host clock when the session is made.
+            login_millis: _,
             // Made from the shared test-data provider, the same in every session of the run.
             backed_companies: _,
             // Carried: the Baseline.

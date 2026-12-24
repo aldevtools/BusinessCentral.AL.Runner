@@ -600,10 +600,7 @@ impl Session {
             return;
         };
         for a in facts.assumed_for(object) {
-            match self.opening_company {
-                true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
-                false => al_builtins::assumptions::assume(a),
-            }
+            self.carry_install_mark(a);
         }
     }
 
@@ -625,7 +622,7 @@ impl Session {
         if facts.row_order.is_empty() {
             return None;
         }
-        let why = facts.row_order.get(&(table as usize))?;
+        let why = &facts.row_order.get(&(table as usize))?.why;
         let def = self.engine.tables.get(table as usize)?.as_ref()?;
         let field = def.fields.get(pos)?;
         let name = match field.id {

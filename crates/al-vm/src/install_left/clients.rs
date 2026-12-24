@@ -229,6 +229,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         calls: _,
         active: _,
         language: _,
+        // Carried: `Baseline::install_span` and `Baseline::install_loaded`.
+        install_span: _,
+        install_loaded: _,
         install_view,
         // `Session::no_client_test_session`, kept in step by `Session::sync_no_client_test_session`: once install code ended it
         // is what the run's session flags make it in a new session.

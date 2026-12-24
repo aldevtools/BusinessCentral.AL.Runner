@@ -96,6 +96,11 @@ pub(crate) struct EventStats {
     pub language: std::cell::Cell<i32>,
     /// What the install of an app lets the "NAV App Installed App" list show ([`InstallView`]).
     pub install_view: RefCell<InstallView>,
+    /// The start of the first and the end of the last install code the session's data comes from
+    /// (`Session::record_install_span`, `Baseline::install_span`): every row install code added is stamped in it.
+    pub install_span: std::cell::Cell<Option<(i64, i64)>>,
+    /// The tables `NavApp.LoadPackageData` added rows to in install code (its one writer); `Baseline::install_loaded`.
+    pub install_loaded: RefCell<std::collections::BTreeSet<u32>>,
     /// The value of `Session::no_client_test_session` (the test session under `--no-client`, not install code, not a page
     /// background task worker); its one writer is `Session::sync_no_client_test_session`. A read of the Session or Active
     /// Session table is refused while it holds ([`Providers::no_client_session_read`]).

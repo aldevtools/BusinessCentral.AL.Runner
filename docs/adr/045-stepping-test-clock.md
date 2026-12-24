@@ -217,3 +217,26 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
    replay off and on. BC 27, 28 and 29: 0 differ against the reports of main's CI run (main app). Check mode on BC 29
    (`ALRUNNER_LOGIN_REPLAY_CHECK=1`): 5,605 replays compared with their run, 0 differ. On `--area record` (590 sessions):
    750.5 G off, 398.4 G on (-47 %). Test: `test_codeunits_the_oracle_ran_at_other_times_of_one_day_share_a_start`.
+
+## Amendment: a test reads SystemCreatedAt of an install row as older than its login (2026-12-24, issue 11009)
+
+### Status: Accepted (2026-12-24)
+
+On BC install code ran before the test session logged in, so a row it added is older than the Login Datetime. Here install code
+and the login start on the run clock. One reader changes: a record's own field read of `SystemCreatedAt`, of a stored row that
+install code added, in a test session. It answers the stored stamp minus one constant of the session, so that the last install
+stamp lies at least 5 minutes before the Login Datetime (`INSTALL_LEAD_MS`), and passes assumption `install-row-created-at`.
+The order of the rows is unchanged. The owner of the rule is `Session::install_created_at` (al-vm `install_rows.rs`).
+
+Nothing moves at the write. Install code, its clock, `Today`, the stored rows and every other value are those of the run clock.
+Not served, so main's answer: a table that `NavApp.LoadPackageData` of install code added rows to (al-runner issue 11395), a
+temporary copy, and a row the test modified itself. Where the order of the install rows of a table is not known, its
+`SystemCreatedAt` stays refused.
+
+**Price.** Two reads of one stamp can differ: the field read against a filter, a sort, `FieldRef`, a query, a FlowField,
+`TestField`, a TestPage, an XmlPort or `DataTransfer`. It can happen only in a test that is already marked as assumed, because
+only the field read is shifted and it carries the assumption. Each of these readers joins the rule only after its cell is
+measured on Business Central (al-runner issue 11454).
+
+Replaces the design of 2026-12-23, which ran install code 5 minutes before the run clock and was not merged: it moved the clock
+that install code sees and the order against loaded rows, and it did not mark every reader of a moved value.

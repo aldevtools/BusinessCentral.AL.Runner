@@ -152,11 +152,20 @@ codeunit 50201 "LD Tests"
 "#;
 
 fn run_with_data(file: Vec<u8>) -> Outcome {
+    with_data(file, "", "Rows").outcome
+}
+
+/// The result of `test` of the app of [`DATA_SRC`] with the objects `more`, shipping the data file `file`.
+fn with_data(file: Vec<u8>, more: &str, test: &str) -> al_testrun::runtime::TestResult {
+    with_source(DATA_SRC, file, more, test)
+}
+
+fn with_source(src: &str, file: Vec<u8>, more: &str, test: &str) -> al_testrun::runtime::TestResult {
     let apps = vec![AppSource {
         id: "11111111-1111-1111-1111-111111116650".into(),
         name: "LD".into(),
         dependencies: Vec::new(),
-        files: vec![("f.al".into(), DATA_SRC.into())],
+        files: vec![("f.al".into(), format!("{src}{more}"))],
     }];
     let manifest = al_testrun::runtime::Manifest {
         package_data: true,
@@ -165,10 +174,11 @@ fn run_with_data(file: Vec<u8>) -> Outcome {
     };
     let kinds = vec![al_sema::AppKind::Workspace];
     let rt = CorpusRuntime::run_for_apps(apps, kinds, &[manifest], &Default::default(), None, Default::default());
-    rt.first_outcome(&CaseId {
-        codeunit: 50201,
-        name: "Rows".into(),
-    })
+    rt.results()
+        .iter()
+        .find(|t| t.test == test)
+        .expect("the test ran")
+        .clone()
 }
 
 /// 2022-01-01 is day 738,155 since 0001-01-01 (Y85 T1: `2022-01-01`); 1753-01-01 (day 639,905) is the empty date.
@@ -179,6 +189,49 @@ const D1753: i64 = 639_905 * 864_000_000_000;
 fn load_package_data_inserts_the_rows_of_the_data_file_without_the_table_trigger() {
     let out = run_with_data(data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]));
     assert_eq!(out, Outcome::Pass);
+}
+
+/// The data file's two rows, the app of [`DATA_SRC`] with `install` for its load call, and the test `T` of the body `body`.
+fn beside_the_load(install: &str, body: &str) -> al_testrun::runtime::TestResult {
+    let src = DATA_SRC.replace("NavApp.LoadPackageData(Database::\"LD Row\");", install);
+    assert_ne!(src, DATA_SRC);
+    let more = format!(
+        r#"
+codeunit 50208 "LD Mixed Tests"
+{{
+    Subtype = Test;
+    local procedure Fresh(D: DateTime) begin
+        if (D = 0DT) or (CurrentDateTime - D >= 60000) then Error('not on the run clock: %1', D);
+    end;
+    [Test] procedure T() var Row: Record "LD Row"; Names: Text; begin {body} end;
+}}
+"#
+    );
+    let file = data_file(&[("A1", "alpha", 5, D2022, 1), ("B2", "", -3, D1753, 2)]);
+    with_source(&src, file, &more, "T")
+}
+
+/// A table a load wrote to is main's: the stored stamps, their order, no mark.
+#[test]
+fn a_table_with_a_loaded_row_keeps_main_s_stamps_and_order() {
+    let r = beside_the_load(
+        "begin NavApp.LoadPackageData(Database::\"LD Row\"); Row.No := 'C3'; Row.Insert(); Row.Get('A1'); Row.Modify(); end;",
+        "Row.SetCurrentKey(SystemCreatedAt); if Row.FindSet() then repeat Names += Row.No; until Row.Next() = 0; \
+         if Names <> 'A1B2C3' then Error('order %1', Names); \
+         Row.Get('A1'); Fresh(Row.SystemCreatedAt); \
+         if Row.SystemModifiedAt < Row.SystemCreatedAt then Error('modified before created'); \
+         Row.Get('C3'); Fresh(Row.SystemCreatedAt);",
+    );
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
+}
+
+#[test]
+fn a_row_inserted_before_the_load_is_main_s_too() {
+    let r = beside_the_load(
+        "begin Row.No := 'C0'; Row.Insert(); NavApp.LoadPackageData(Database::\"LD Row\"); end;",
+        "Row.Get('C0'); Fresh(Row.SystemCreatedAt);",
+    );
+    assert_eq!((r.outcome, r.assumptions), (Outcome::Pass, vec![]));
 }
 
 #[test]

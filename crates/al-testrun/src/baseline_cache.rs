@@ -640,4 +640,22 @@ mod tests {
         assert!(read(dir.path(), "k1").is_none());
         assert!(!path.exists(), "the file of the earlier layout is gone");
     }
+
+    /// Layout 14 of the baseline held no end of the install code (al-vm `Baseline::to_bytes`): read as the layout with
+    /// one, its bytes after the last stamp would shift. A file whose baseline has that layout is a miss.
+    #[test]
+    fn a_file_whose_baseline_has_the_layout_before_the_install_clock_is_a_miss() {
+        const BEFORE: &[u8; 8] = b"ALBASE\0\x0e";
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "k1", &run(), 0);
+        let path = file(dir.path(), "k1");
+        let mut bytes = std::fs::read(&path).unwrap();
+        let at = (bytes.windows(7))
+            .position(|w| w == &BEFORE[..7])
+            .expect("the baseline's magic");
+        bytes[at..at + 8].copy_from_slice(BEFORE);
+        std::fs::write(&path, bytes).unwrap();
+        assert!(read(dir.path(), "k1").is_none());
+        assert!(!path.exists(), "the file of the earlier layout is gone");
+    }
 }

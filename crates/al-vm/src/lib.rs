@@ -136,6 +136,8 @@ mod http;
 mod http_prompt;
 pub mod impact;
 mod install_left;
+mod install_rows;
+pub use install_rows::InstallRowOrder;
 mod login_image;
 mod page_held_bindings;
 mod raise_watch;
@@ -390,9 +392,9 @@ pub struct InstallFacts {
     /// a declared company other than the session company.
     pub under_test_tables: std::collections::HashSet<usize>,
     /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
-    pub row_order: std::collections::HashMap<usize, String>,
+    /// in one part writes (A2 item d). A read of `SystemRowVersion` or `SystemModifiedAt` of a row install code wrote is
+    /// refused; a read of `SystemCreatedAt` follows [`InstallRowOrder::created_at`] (al-vm `install_rows.rs`).
+    pub row_order: std::collections::HashMap<usize, InstallRowOrder>,
     /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
     /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
     /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
@@ -1356,6 +1358,8 @@ pub struct Session {
     /// The companies the run declared, the session company first (ADR-046 decision 2, `--companies`); empty for the
     /// default of one company.
     pub(crate) companies: Vec<String>,
+    /// The Login Datetime of the session, in milliseconds since the Unix epoch (`platform::Ident::login_millis`).
+    pub(crate) login_millis: i64,
     /// Companies the selected test-data provider explicitly backs; this does not add companies to the host's declaration.
     pub(crate) backed_companies: Vec<String>,
     /// (company, table) -> why the rows of a per-company table in a company other than the session company are not known
@@ -1554,7 +1558,6 @@ impl Session {
         let (random_seed, guid_seed) = (host.random_seed, host.guid_seed);
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
-        let companies = ident.companies.clone();
         let backed_companies = backed_companies(&engine);
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
@@ -1582,7 +1585,8 @@ impl Session {
             host,
             waited_ms: 0,
             resource_reads: Default::default(),
-            companies,
+            companies: ident.companies.clone(),
+            login_millis: ident.login_millis,
             backed_companies,
             company_unknown: Default::default(),
             full_copies: Default::default(),
@@ -1992,6 +1996,7 @@ impl Session {
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
+        self.record_install_span(on);
         self.install_scope = on;
         self.store.record_restored_changes(on);
     }

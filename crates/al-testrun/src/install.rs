@@ -253,6 +253,27 @@ fn order_of(lowered: &Lowered, a: (usize, usize), b: (usize, usize)) -> Order {
     }
 }
 
+/// The assumptions the order of routine `i` of one part to every other one rests on, `None` where one of these orders is not
+/// known. BC stamps a row at the call that adds it, in every insert form (corpus PR 2614), so SystemCreatedAt of the rows the
+/// routine adds follows the run order.
+fn created_order(
+    lowered: &Lowered,
+    routines: &[(usize, usize)],
+    i: usize,
+) -> Option<BTreeSet<al_builtins::assumptions::Assumption>> {
+    let mut assumed = BTreeSet::new();
+    for j in (0..routines.len()).filter(|&j| j != i) {
+        match order_of(lowered, routines[i], routines[j]) {
+            Order::Pinned => {}
+            Order::Assumed(a) => {
+                assumed.insert(a);
+            }
+            Order::Unknown => return None,
+        }
+    }
+    Some(assumed)
+}
+
 /// What is known of the order of two install routines.
 #[derive(Clone, Copy)]
 enum Order {
@@ -297,9 +318,6 @@ pub fn facts_of(
             .map(|(oi, _)| oi)
             .collect();
     }
-    let add = |map: &mut std::collections::HashMap<usize, String>, t: u32, why: String| {
-        map.entry(t as usize).or_insert(why);
-    };
     if !dependency {
         assume_under_test_company_triggers(lowered, events, order, None, &mut out);
     }
@@ -333,9 +351,18 @@ pub fn facts_of(
                     routines.len(),
                     part.label()
                 );
-                for c in &closures {
+                for (i, c) in closures.iter().enumerate() {
+                    let created = created_order(lowered, routines, i);
                     for &t in &c.written {
-                        add(&mut out.row_order, t, rows.clone());
+                        let known = out.row_order.entry(t as usize);
+                        let known = known.or_insert_with(|| al_vm::InstallRowOrder {
+                            why: rows.clone(),
+                            created_at: Some(BTreeSet::new()),
+                        });
+                        match (&mut known.created_at, &created) {
+                            (Some(ids), Some(more)) => ids.extend(more),
+                            _ => known.created_at = None,
+                        }
                     }
                 }
                 for (i, c) in closures.iter().enumerate() {
@@ -583,13 +610,16 @@ fn print_facts(lowered: &Lowered, events: &al_vm::events::Registry, order: Metho
     let objs = &lowered.program.objects;
     let name = |t: usize| objs.get(t).map_or_else(String::new, |o| o.name.clone());
     let d = facts_of(lowered, events, true, order);
+    let orders =
+        |f: &InstallFacts| -> Vec<(usize, String)> { f.row_order.iter().map(|(t, o)| (*t, o.why.clone())).collect() };
+    let unknown = |f: &InstallFacts| -> Vec<(usize, String)> { f.unknown.clone().into_iter().collect() };
     for (what, map) in [
-        ("unknown", &f.unknown),
-        ("row order", &f.row_order),
-        ("dependency apps, not applied: unknown", &d.unknown),
-        ("dependency apps, not applied: row order", &d.row_order),
+        ("unknown", unknown(f)),
+        ("row order", orders(f)),
+        ("dependency apps, not applied: unknown", unknown(&d)),
+        ("dependency apps, not applied: row order", orders(&d)),
     ] {
-        let mut rows: Vec<(String, &String)> = map.iter().map(|(t, w)| (name(*t), w)).collect();
+        let mut rows: Vec<(String, String)> = map.into_iter().map(|(t, w)| (name(t), w)).collect();
         rows.sort();
         eprintln!("install facts: {} tables {what}", rows.len());
         for (t, w) in rows {
