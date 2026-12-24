@@ -493,7 +493,8 @@ fn subtype_text(o: &ObjectHead) -> Result<String, String> {
     Ok(match kind {
         al_ir::ObjKind::Table => match prop(o, "TableType") {
             None => "Normal".into(),
-            // Assumption `cds-table-object-subtype` (marked by [`all_obj_with_caption_rows`] and [`cds_subtype_load`]).
+            // Assumption `cds-table-object-subtype` (marked by [`all_obj_with_caption_rows`], [`cds_subtype_load`] and
+            // the FlowField lookup; a query column refuses it, [`cds_subtype_read`]).
             Some(v) if is_cds(v) => "CRM".into(),
             Some(v) => member(TABLE_TYPES, v).ok_or_else(|| unknown("TableType", v))?.into(),
         },
@@ -688,6 +689,10 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
     out.into_iter().map(marked).collect()
 }
 
+fn is_all_obj_with_caption(t: &TableDef) -> bool {
+    t.name.eq_ignore_ascii_case("AllObjWithCaption")
+}
+
 fn is_cds(table_type: &str) -> bool {
     member(&["CDS"], table_type).is_some()
 }
@@ -705,9 +710,20 @@ fn cds_row(c: &Catalog, t: &TableDef, row: &[Value]) -> bool {
 /// A record takes `row` of table `t` from the database: the Object Subtype of a CDS table is the entry's answer, so a
 /// test that reads its AllObjWithCaption row is a flagged pass (the loaded value carries no mark of its own).
 pub(super) fn cds_subtype_load(engine: &crate::Engine, t: &TableDef, row: &[Value]) {
-    if t.name.eq_ignore_ascii_case("AllObjWithCaption") && cds_row(&Catalog::new(engine), t, row) {
+    if is_all_obj_with_caption(t) && cds_row(&Catalog::new(engine), t, row) {
         al_builtins::assumptions::assume(Assumption::CdsTableObjectSubtype);
     }
+}
+
+/// Some when column `col` of `row` is the Object Subtype of a CDS table's AllObjWithCaption row, holding the refusal
+/// for a reader the entry does not cover. A FlowField lookup of the column marks the entry instead: a lookup over
+/// this table is measured (al-language/install-upgrade/install-triggers/AllObjInstallColumns.al:561). No query over
+/// it, and no min or max, is.
+pub(crate) fn cds_subtype_read(engine: &crate::Engine, t: &TableDef, col: usize, row: &[Value]) -> Option<String> {
+    let cds = is_all_obj_with_caption(t)
+        && col == pos(t, OBJECT_SUBTYPE)
+        && cds_row(&Catalog::new(engine), t, row);
+    cds.then(|| "AllObjWithCaption: Object Subtype of a TableType `CDS` table is not pinned here".into())
 }
 
 const ALL_OBJ: u32 = 2_000_000_038;

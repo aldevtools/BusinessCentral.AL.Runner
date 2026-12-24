@@ -74,6 +74,15 @@ impl Tally {
         self.n += 1;
         if let Some(at) = calc.field {
             relation_field_no_database_row_read(engine, calc.table, row, at);
+            let src_t = engine.tables[calc.table].as_ref().expect("table");
+            if let Some(why) = crate::platform::objects::cds_subtype_read(engine, src_t, at, row) {
+                match calc.method {
+                    M::Lookup => al_builtins::assumptions::assume(
+                        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
+                    ),
+                    _ => return unsupported(why),
+                }
+            }
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {

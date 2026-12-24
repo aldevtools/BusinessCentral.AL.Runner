@@ -6,3 +6,6 @@ NIO Subtype Tests::Cds_GetReadsSubtype	ASSUMED cds-table-object-subtype (corpus 
 NIO Subtype Tests::Cds_TableDataRow	ASSUMED cds-table-object-subtype (corpus PR 1932)
 NIO Subtype Tests::Cds_RecordRefReadsSubtype	ASSUMED cds-table-object-subtype (corpus PR 1932)
 NIO Subtype Tests::Cds_FilterOnSubtypeCount	ASSUMED cds-table-object-subtype (corpus PR 1932)
+NIO Subtype Tests::Cds_LookupFlowFieldReadsSubtype	ASSUMED cds-table-object-subtype (corpus PR 1932)
+NIO Subtype Tests::Cds_ReportDataItemReadsSubtype	ASSUMED cds-table-object-subtype (corpus PR 1932)
+NIO Subtype Tests::Cds_TestPageReadsSubtype	ASSUMED cds-table-object-subtype (corpus PR 1932)
