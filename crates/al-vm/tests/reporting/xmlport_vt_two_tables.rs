@@ -3,7 +3,6 @@
 //! separator, the table separator takes the place of the record separator between the two tables, and the last record has none.
 //! The default table separator reads back as CR/LF twice, `<NewLine>` as CR/LF once.
 
-use al_builtins::native::Signal;
 use al_testkit::run;
 
 fn src(port_props: &str, seed: &str) -> String {
@@ -90,9 +89,13 @@ fn the_table_separator_replaces_the_record_separator_between_two_tables() {
 }
 
 #[test]
-fn an_empty_table_among_two_is_refused() {
+fn an_empty_table_among_two_ends_with_the_table_separator() {
+    // BC 28.5, a standalone app with this XmlPort and this record: 15 characters (xmlport-text-table-without-record).
     let seed = "Item.Id := 1; Item.Name := 'Alpha'; Item.Insert();";
-    assert!(matches!(run(&src("", seed), "Export"), Err(Signal::Unsupported(r)) if r.contains("not pinned")));
+    assert_eq!(
+        al_testkit::text(run(&src("", seed), "Export")),
+        "\"1\",\"Alpha\"\r\n\r\n"
+    );
 }
 
 #[test]
