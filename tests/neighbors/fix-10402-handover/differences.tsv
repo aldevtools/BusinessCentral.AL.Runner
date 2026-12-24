@@ -1,0 +1,4 @@
+# key	entry
+C::Plain	PINNED corpus:"LT XOV Tests"/T1_DeleteAll_Range (the copy a Validate gets in the own OnDelete of a DeleteAll row is pinned: no xrec-copy-at-call)
+C::OwnSetRange	ASSUMED delete-all-live-cursor (the copy after the own SetRange is pinned, corpus:"LT XOV Tests"/TV_DeleteAll_SetRangeInTrigger, so no xrec-copy-at-call; the id left is the live cursor of the DeleteAll)
+C::TemporaryRows	ASSUMED delete-all-live-cursor (the copy a temporary row gets under the two-ended SetRange is pinned, corpus:"LT XOV Tests"/T0_DeleteAll_Range_Temporary, so no xrec-copy-at-call; the id left is the live cursor of the DeleteAll)

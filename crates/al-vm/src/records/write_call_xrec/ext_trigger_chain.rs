@@ -81,6 +81,7 @@ impl Session {
             && !crate::records::insert_delete_xrec::fields_identical(&x.borrow().fields, &call.fields)
         {
             call.copies_as_given.set(false);
+            call.copy_acted_on(x);
         }
     }
 
