@@ -319,6 +319,35 @@ page 50137 "PN S LL"
         CurrPage.LookupMode(true);
     end;
 }
+
+page 50138 "PN S IL"
+{
+    PageType = List;
+    SourceTable = "PN Line";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(No; Rec."No") { ApplicationArea = All; }
+                field(Grp; Rec.Grp) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Sel(var Line: Record "PN Line")
+    begin
+        CurrPage.SetSelectionFilter(Line);
+    end;
+
+    trigger OnInit()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+}
 codeunit 50141 "PN Shape Log"
 {
     SingleInstance = true;
@@ -1247,6 +1276,28 @@ codeunit 50140 "PN Shape Tests"
         Pg.LookupMode(true);
         Pg.RunModal();
         Pg.Sel(SelLine);
+    end;
+
+    [Test]
+    [HandlerFunctions('HIL')]
+    procedure Ref_InitLookupMode()
+    var
+        SelLine: Record "PN Line";
+        Line: Record "PN Line";
+        Pg: Page "PN S IL";
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        How := 'C';
+        Pg.LookupMode(true);
+        Pg.RunModal();
+        Pg.Sel(SelLine);
+    end;
+
+    [ModalPageHandler]
+    procedure HIL(var P: TestPage "PN S IL")
+    begin
+        P.Cancel().Invoke();
     end;
 
     [Test]
