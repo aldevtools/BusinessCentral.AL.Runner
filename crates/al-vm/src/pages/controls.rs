@@ -2259,7 +2259,7 @@ impl Session {
         let reads = ReadsBefore {
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
-            chart_part: part_probes.contains(&PartProbe::FormattedAndChartParts),
+            chart_part: part_probes.contains(&PartProbe::FormattedAndChart),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2375,6 +2375,6 @@ struct ReadsBefore {
     /// `Editable()` or `Visible()` of a part of the load pages or of a column of their lines (`part_read_measured`, corpus PR
     /// 2039).
     load_part: bool,
-    /// The same of a part corpus PR 2661 measures (`PartProbe::FormattedAndChartParts`).
+    /// The same of a part corpus PR 2661 measures (`PartProbe::FormattedAndChart`).
     chart_part: bool,
 }

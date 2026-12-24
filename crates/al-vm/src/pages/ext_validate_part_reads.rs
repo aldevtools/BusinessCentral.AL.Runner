@@ -98,7 +98,7 @@ pub(super) enum PartProbe {
     LoadParts,
     /// Corpus PR 2661: the same pages where the lines' added columns declare `AutoFormatType`, and a chart CardPart an
     /// extension of the host adds.
-    FormattedAndChartParts,
+    FormattedAndChart,
 }
 
 impl Session {
@@ -189,7 +189,7 @@ fn load_part_read_measured(
                 .iter()
                 .any(|c| c.owner.is_some() && c.prop("autoformattype").is_some());
             measured.then_some(if formatted {
-                PartProbe::FormattedAndChartParts
+                PartProbe::FormattedAndChart
             } else {
                 PartProbe::LoadParts
             })
@@ -208,7 +208,7 @@ fn load_part_read_measured(
                     && part.prop("visible").is_some()
                     && part.prop("caption").is_none()
                     && chart_card_measured(engine, part_page))
-                .then_some(PartProbe::FormattedAndChartParts)
+                .then_some(PartProbe::FormattedAndChart)
             }
         }
     }
