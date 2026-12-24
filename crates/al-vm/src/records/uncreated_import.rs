@@ -97,6 +97,8 @@ impl Session {
         let store_changes = self.store_changes(rec);
         let initial = self.initial_fields(t.object as usize);
         // Asked only after the variable's own Insert, which asked the global triggers of the table itself.
+        // The answer is that of the import: a manual subscriber unbound since the Insert is not seen. A field or a store it
+        // wrote is, below.
         let own_row = !rec.borrow().temporary && rec.borrow().own_read.0.is_some();
         let insert_ran_code = own_row && self.write_runs_code(&t, RecordOp::Insert)?;
         let r = rec.borrow();
