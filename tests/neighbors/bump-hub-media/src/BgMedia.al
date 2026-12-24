@@ -163,6 +163,19 @@ codeunit 50111 "BHT Media Tests"
     TestPermissions = Disabled;
     RequiredTestIsolation = Disabled;
 
+    // The clean-end controls run first: after a test main does not run, main flags every later one.
+    [Test]
+    procedure MSNC()
+    begin
+        Cell('MSNC', '0|1|1|Yes|0');
+    end;
+
+    [Test]
+    procedure PSGC()
+    begin
+        Cell('PSGC', '1|1|1|No|2');
+    end;
+
     [Test]
     procedure MSNE()
     begin
@@ -275,18 +288,6 @@ codeunit 50111 "BHT Media Tests"
     procedure PFGE()
     begin
         Cell('PFGE', '1|0|1|No|1');
-    end;
-
-    [Test]
-    procedure MSNC()
-    begin
-        Cell('MSNC', '0|1|1|Yes|0');
-    end;
-
-    [Test]
-    procedure PSGC()
-    begin
-        Cell('PSGC', '1|1|1|No|2');
     end;
 
     // An import into a Media Resources row, which stays out of Tenant Media: not served.
