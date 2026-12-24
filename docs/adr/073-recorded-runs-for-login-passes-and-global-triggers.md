@@ -571,7 +571,9 @@ What is built:
   the oracle's JUnit timestamp, so a start serves the sessions with the same start second; the others run their login.
 - **The check** drops its tally "across test codeunits": a key holds no codeunit, so "replay vs run" covers the
   cross-codeunit replays. It counts each later session of a key that should have a start and has none ("no kept start":
-  the caps dropped it, or the key's first session was kept from recording one). Passes run in parallel, so the check
+  the caps dropped it, or the key's first session was kept from recording one). A session that is no thaw target
+  (`Session::thaw_target_why`) runs its login under the replay too: it is counted as refused by the gate, not there (nightly
+  of 2026-12-24, BC 27: 209 sessions, "target: unmeasured"). Passes run in parallel, so the check
   holds a lock from noting a new key until its start is kept. A key whose session is not imaged is never replayed, so
   its sessions are not counted there. A first state is kept once per key and its rows, cells and state lines are shared with the other
   keys' (`login_replay/difference.rs` `Interned`): the check's memory stays at that of a run without it (see Evidence).
@@ -582,7 +584,8 @@ What is built:
   `ALRUNNER_LOGIN_REPLAY_MAX_IMAGES=4000` and `ALRUNNER_LOGIN_REPLAY_MAX_MB=4096`; its eager, fresh and cached comparison
   runs leave it off, so those comparisons are also an on/off check of every outcome. The nightly set runs
   `ALRUNNER_LOGIN_REPLAY_CHECK=1` per version with the same two caps (`tools/login_replay_check.sh`) and fails on any
-  difference and on any session with no kept start.
+  difference and on any session with no kept start. It prints the sessions refused by the gate with their reasons, and
+  fails when they are more than 10 percent of refused + checked, or when a pass with something to compare checked none.
 - A session whose state holds a value with no comparable form ("not comparable": a codeunit global such as an open stream)
   has a real login in the check; its state is never imaged (`login_image/freeze.rs`: the image refuses what `state_lines`
   names opaque), so a start of it does not exist and is never replayed.
