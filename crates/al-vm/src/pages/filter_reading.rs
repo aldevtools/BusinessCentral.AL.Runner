@@ -335,7 +335,7 @@ impl Session {
     }
 
     /// A request page's open ended (after OnOpenPage): keeps the group-0 filters each data item's record holds from
-    /// SetRange or SetFilter, the ones `request_filter_number_text` may read as numbers.
+    /// a writer with a reading cell (`measured_filters`), the ones `request_filter_number_text` may read as numbers.
     pub(super) fn request_reading_opened(&mut self, st: &St) {
         let engine = self.engine();
         let controls = page_of(&engine, st).controls.len();

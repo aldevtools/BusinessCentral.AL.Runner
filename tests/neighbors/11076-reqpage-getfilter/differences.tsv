@@ -1,1 +1,5 @@
 # key	entry
+NB Tests::OnOpenPageShapes	ASSUMED request-page-filter-number (corpus PR 2443)
+NB Tests::SecondRunForgetsFirst	ASSUMED request-page-filter-number (corpus PR 2443)
+NB Tests::ViewFromCopyFilters	ASSUMED request-page-filter-number (corpus PR 2443)
+NB Tests::ViewRanges	ASSUMED request-page-filter-number (corpus PR 2443)

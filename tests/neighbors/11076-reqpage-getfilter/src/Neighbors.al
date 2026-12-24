@@ -172,17 +172,6 @@ codeunit 79940 "NB Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HandlerRewrites')]
-    procedure HandlerSetFilterOverView()
-    var
-        Row: Record "NB Row";
-    begin
-        Row.SetRange(Flag, true);
-        Row.SetRange(Kind, Row.Kind::B);
-        Report1(Row);
-    end;
-
-    [Test]
     [HandlerFunctions('ReadAll')]
     procedure SecondRunForgetsFirst()
     var
@@ -193,6 +182,41 @@ codeunit 79940 "NB Tests"
         Rpt.SetTableView(Row);
         Seen := '';
         Rpt.RunModal();
+        Report1(Row);
+    end;
+
+    [Test]
+    [HandlerFunctions('ReadAll')]
+    procedure ViewFromSetView()
+    var
+        Row: Record "NB Row";
+    begin
+        Row.SetView('WHERE(Flag=CONST(true),Kind=CONST(B),Mode=CONST(Beta))');
+        Report1(Row);
+    end;
+
+    [Test]
+    [HandlerFunctions('ReadAll')]
+    procedure ViewFromCopyFilters()
+    var
+        Source: Record "NB Row";
+        Row: Record "NB Row";
+    begin
+        Source.SetRange(Flag, true);
+        Source.SetRange(Kind, Source.Kind::B);
+        Source.SetRange(Mode, Source.Mode::Beta);
+        Row.CopyFilters(Source);
+        Report1(Row);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandlerRewrites')]
+    procedure HandlerSetFilterOverView()
+    var
+        Row: Record "NB Row";
+    begin
+        Row.SetRange(Flag, true);
+        Row.SetRange(Kind, Row.Kind::B);
         Report1(Row);
     end;
 
