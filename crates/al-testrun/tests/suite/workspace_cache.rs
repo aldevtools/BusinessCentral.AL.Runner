@@ -539,7 +539,7 @@ fn a_dependency_file_that_does_not_parse_reads_as_fresh() {
 fn a_grant_of_internals_misses() {
     let base = with_dependency();
     let mut granted = base.clone();
-    granted.manifests[1].platform_internals_visible_to = vec![al_deps::package::InternalsGrant {
+    granted.manifests[1].internals_visible_to = vec![al_deps::package::InternalsGrant {
         id: "main".into(),
         publisher: "Me".into(),
     }];

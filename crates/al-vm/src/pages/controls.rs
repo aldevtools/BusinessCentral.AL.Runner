@@ -1173,6 +1173,7 @@ impl Session {
                     );
                 }
                 al_builtins::native::refuse_unpinned_text(&e, "A page validation error built from an error")?;
+                crate::used_try_name::mark_name_use(&e);
                 // A control add-in call in a card control's own OnValidate (the add-in is never created in a test session) raises
                 // the add-in's error with NSValidationFailed: in front of its code (corpus:"LT AC ControlAddIn"/AC_ControlAddIn_ProcedureCallFromFieldTrigger
                 // AC_ControlAddIn_ProcedureCallFromFieldTrigger, BC28PLUS). On another page type, or out of the table's OnValidate,
@@ -1612,7 +1613,7 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
-                if self.value_reads_blank(st, idx) || self.reads_blank_without_row(st, idx) {
+                if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;

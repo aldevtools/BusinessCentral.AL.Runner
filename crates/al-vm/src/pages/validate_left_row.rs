@@ -13,7 +13,7 @@
 //! cells and the page shapes of the sales-prices probe (OnInit, OnOpenPage, Editable, Visible, DelayedInsert false, one page
 //! extension, subscribers to OnOpenPage and OnAfterGetCurrRecord) run through assumption `list-left-row-settle-widened`
 //! (`LeftRow::assumed`): the settle rule is the same there. Every other set of filters on stored fields in filter groups 0 and
-//! 2, earlier SetValue calls of controls bound to page variables, earlier Last and Next calls and the other control properties
+//! 2, every call of the test before the SetValue but value reads and GoToKey (`calls_before_var_write`) and the other properties
 //! run through assumption `list-left-row-settle-any-view` (`LeftRow::any_view`, the SQ cells of corpus pull request 2568); in
 //! those cells a row that stays in the changed view has its rows read again too (`kept_row_window`).
 //!
@@ -27,12 +27,66 @@
 //! filter that leaves no row), `kept_row_window` (the row stays) and `window_at_settled_row` (the rows the client holds after
 //! each).
 
-use super::pinned_shape::PLAIN_PROPERTIES;
-use super::refresh_new_line::EarlierCalls;
+use super::pinned_shape::{PLAIN_PROPERTIES, TestCall, tree_calls_all_kept};
+use super::tree_gap::TreeGap;
 use super::*;
 use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+
+/// Properties of a page or a control that hold a text for the user, or that only the compiler reads: none decides which rows or
+/// lines the list has, so none is a fact of the cell. The probe's cells with some of them give the result of the page without
+/// them (C12_About and C13_SearchTerms; the pages Sales Prices and Sales Line Discounts declare ObsoleteState, ObsoleteReason and
+/// ObsoleteTag). `PLAIN_PROPERTIES` and `SHOWS_TEXT` hold the ones the pinned pages declare, which add no assumption.
+const TEXT_OR_COMPILER_ONLY: [&str; 16] = [
+    "abouttitle",
+    "abouttitleml",
+    "abouttext",
+    "abouttextml",
+    "additionalsearchterms",
+    "additionalsearchtermsml",
+    "captionml",
+    "tooltipml",
+    "instructionaltext",
+    "instructionaltextml",
+    "description",
+    "contextsensitivehelppage",
+    "extensible",
+    "obsoletestate",
+    "obsoletereason",
+    "obsoletetag",
+];
+
+/// Which assumption measured a page property (`LeftRow::assumed` or `LeftRow::any_view`).
+enum Measure {
+    Widened,
+    AnyView,
+}
+
+/// The page property `name` (lower case) with `value`, when the cells measure it: the result is that of the page without it,
+/// but for the triggers InsertAllowed and Editable take away (`refresh_left_row_empty`) and for Last() under OpenEdit with
+/// MultipleNewLines (`left_row_cell`).
+fn measured_page_property(name: &str, value: &str) -> Option<Measure> {
+    let is = |wanted: &str| value.eq_ignore_ascii_case(wanted);
+    match name {
+        // SaveValues = true (SpPropertyTests2.al:197, SpFullTests.al:26): the moves are the plain page's; the header values a
+        // fresh open shows are the runner's store of `save_values` (its own pins; the probe's `reopen` reading is not claimed).
+        "datacaptionexpression" => Some(Measure::Widened),
+        "savevalues" if is("true") => Some(Measure::Widened),
+        "savevalues" if is("false") => Some(Measure::AnyView),
+        "odatakeyfields" => Some(Measure::AnyView),
+        _ if TEXT_OR_COMPILER_ONLY.contains(&name) => Some(Measure::AnyView),
+        "showfilter" if is("true") || is("false") => Some(Measure::AnyView),
+        "linksallowed" | "modifyallowed" | "deleteallowed" | "insertallowed" | "editable" if is("false") => {
+            Some(Measure::AnyView)
+        }
+        "refreshonactivate" | "populateallfields" | "multiplenewlines" if is("true") => Some(Measure::AnyView),
+        // Its sort order and filters are read off Rec (`left_row_cell`, `left_row_filters`).
+        "sourcetableview" => Some(Measure::AnyView),
+        _ => None,
+    }
+}
 
 /// The cell a page is in, and whether the cell pins the view left without rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,11 +97,8 @@ pub(super) struct LeftRow {
     ends_pinned: bool,
     /// A fact of the cell is outside what the corpus pins and inside what assumption `list-left-row-settle-widened` measured.
     assumed: bool,
-    /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`any_view_cell`).
+    /// A fact of the cell is outside both and inside what assumption `list-left-row-settle-any-view` measured (`left_row_filters`).
     any_view: bool,
-    /// The test wrote controls bound to page variables, or called Last or Next, before the running SetValue
-    /// (`EarlierCalls::LeftRowAfterVarWrites`); always an `any_view` cell.
-    after_var_writes: bool,
 }
 
 impl LeftRow {
@@ -62,6 +113,18 @@ impl LeftRow {
             assume(Assumption::ListLeftRowSettleWidened);
         }
     }
+}
+
+/// What a list shows after `refresh_left_row_empty`, by assumption `list-left-row-settle-any-view`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum EmptiedList {
+    /// Not that state, or opened with OpenView: every control of Rec reads blank (RP_DateEmpty_View, RD_DateEmpty_View).
+    #[default]
+    Off,
+    /// Opened with OpenEdit: a Decimal control reads `0.00` (RP_DateEmpty_Edit, RD_DateEmpty_Edit).
+    BlankLine,
+    /// Opened with OpenEdit, InsertAllowed or Editable false: what a Decimal control reads is not measured.
+    NoBlankLine,
 }
 
 /// What `settles_left_row` found: the page declares no row trigger (main's refresh), or it is in a left-row cell.
@@ -83,13 +146,14 @@ impl Session {
     ///   `left_row_page_run_time_state`;
     /// - how it opened: over a stored table, by the test, with OpenEdit or OpenView;
     /// - Rec's view: the primary key ascending, no mark, not marked-only, filter group 0 (what every RZG cell reads);
-    /// - the OnValidate: only a control bound to a page variable written by the test (`var_control_written_after`), calls
+    /// - the OnValidate: the test writes a control bound to a page variable (`calls_before_var_write`), calls
     ///   `[SaveRecord, Update(false)]`, no record call that moved Rec, no field of Rec assigned, nothing of the page's table
     ///   written;
     /// - the filters: none before, after it one single-value filter on a field outside the primary key, set before the Update
     ///   or after it, in group 0 or 2. The corpus pins under OpenEdit all four of them (RZG_Edit_{G0,G2}{Before,After}_*), under
     ///   OpenView group 0 before it and group 2 after it (RZG_View_G0Before_*, RZG_View_G2After_*); the other two are the
-    ///   probe's (`assumed`).
+    ///   probe's (`assumed`). Other filters and earlier calls are served under `list-left-row-settle-any-view`
+    ///   (`left_row_filters`, `calls_before_var_write`).
     ///
     /// Not here: the row settled on being the first of the view and the empty view, which only `ends_pinned` cells pin
     /// (`settles_left_row`, `refresh_left_row_empty`; the others are `assumed`).
@@ -132,18 +196,22 @@ impl Session {
         if !open_edit && !open_view {
             return Ok(None);
         }
-        let (Some((props_assumed, other_control_props)), Some(state_assumed)) = (
+        let table = self.table(&rec)?;
+        // With MultipleNewLines, BC's Last() under OpenEdit reads the empty lines below the rows too (C15_MultiNew_Edit_Last);
+        // the runner's does not, so that order of calls keeps the refusal.
+        if open_edit && self.page_property_true(st, "MultipleNewLines") && self.called_last_before(st) {
+            return Ok(None);
+        }
+        let (Some((props_assumed, props_any_view)), Some(state_assumed)) = (
             self.left_row_page_props(st),
             self.left_row_page_run_time_state(st, open_edit),
         ) else {
             return Ok(None);
         };
         let page_assumed = extensions == 1 || subscribed || props_assumed || state_assumed;
-        // The test's calls before the running SetValue: value reads and GoToKey, or also SetValue calls of controls bound to page
-        // variables (the Sales Type and Item No. steps of every SQ cell but `Nofilt`: `any_view`).
-        let reads_before = self.var_control_written_after(st, false, EarlierCalls::LeftRow);
-        let calls_measured =
-            reads_before || self.var_control_written_after(st, false, EarlierCalls::LeftRowAfterVarWrites);
+        let Some(calls_pinned) = self.calls_before_var_write(st) else {
+            return Ok(None);
+        };
         if !([curr, get, new, find, next] == [true, false, false, false, false]
             && matches!(
                 onvalidate.saves.as_slice(),
@@ -151,12 +219,10 @@ impl Session {
             )
             && !without_curr
             && onvalidate.positioned.is_none()
-            && Self::same_values(&start.fields, &rec.borrow().fields)
-            && calls_measured)
+            && Self::same_values(&start.fields, &rec.borrow().fields))
         {
             return Ok(None);
         }
-        let table = self.table(&rec)?;
         // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
         // not move the view); a Commit or rollback since then emptied the log: not measured.
         let page_table = table.object;
@@ -185,12 +251,46 @@ impl Session {
         let Some(cell) = self.left_row_filters(st, start, &rec, subscribed, open_edit, filtered_update)? else {
             return Ok(None);
         };
+        let any_view = cell.any_view || props_any_view || !calls_pinned;
+        // The `any_view` cells filter stored fields only. A single value on another field can still come from the pinned
+        // branch of `left_row_filters`, which does not read it.
+        if any_view && rec.borrow().filters.iter().any(|f| !table.fields[f.field].stored) {
+            return Ok(None);
+        }
         Ok(Some(LeftRow {
             assumed: cell.assumed || page_assumed,
-            any_view: cell.any_view || other_control_props || !reads_before,
-            after_var_writes: !reads_before,
+            any_view,
             ..cell
         }))
+    }
+
+    /// The part of `left_row_cell` that reads the test's calls: the running one is the SetValue of a control bound to a page
+    /// variable. The calls before it are no fact of the cell, whatever they were and answered: BC reads the rows again from the
+    /// row the page stands on after none, Last, Next, Previous, First, GoToKey, header writes and a filter of the test, with and
+    /// without one or two log clearings between them (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": L, N, P, F,
+    /// G and X for a log clearing; SqoTests.al:1738 and :2512 the test filter; SqoTests.al:2726 the header writes; SQ_A_GX_*, SQ_A_XGX_* and
+    /// SQ_A_XGWX_* vary the clearings). Only a failed call and another write to the
+    /// store between two calls (`TreeGap`) are not measured: `None`. Else whether the calls are those of the pinned RZG cells,
+    /// value reads and GoToKey.
+    fn calls_before_var_write(&self, st: &St) -> Option<bool> {
+        let engine = self.engine();
+        let s = st.borrow();
+        let known = !s.tree_calls_unknown || (s.tree_gap == TreeGap::DeletedOtherTable && tree_calls_all_kept(&s));
+        let (running, earlier) = s.tree_calls.split_last()?;
+        let var_write = matches!(running.call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
+        (known && var_write && s.host.is_none() && earlier.iter().all(|c| !c.failed)).then(|| {
+            earlier
+                .iter()
+                .all(|c| matches!(c.call, TestCall::Read | TestCall::Page(PageMethod::GoToKey)) && !c.no)
+        })
+    }
+
+    /// Whether the test called `Last` on page `st` before the running call.
+    fn called_last_before(&self, st: &St) -> bool {
+        st.borrow()
+            .tree_calls
+            .iter()
+            .any(|c| c.call == TestCall::Page(PageMethod::Last))
     }
 
     /// The part of `left_row_cell` that reads the filters of `rec`, the page's record, when the OnValidate began (`start`) and
@@ -271,7 +371,6 @@ impl Session {
                 ends_pinned: !open_edit || combo == (2, false),
                 assumed: start_assumed || !pinned.contains(&combo),
                 any_view: false,
-                after_var_writes: false,
             }));
         }
         let measured = |filters: &[FieldFilter]| {
@@ -283,7 +382,6 @@ impl Session {
             ends_pinned: false,
             assumed: false,
             any_view: true,
-            after_var_writes: false,
         }))
     }
 
@@ -343,16 +441,18 @@ impl Session {
             })
     }
 
-    /// The filters of the page's record before OnOpenPage runs, when there are none (a page with a source table).
-    pub(super) fn no_filters_before_open(&self, st: &St) -> bool {
-        self.has_source(st) && self.page_rec(st).borrow().filters.is_empty()
+    /// Whether the page's record holds no filter before OnOpenPage runs, for `note_open_page_filters` (a page with a source
+    /// table).
+    pub(super) fn filters_before_open(&self, st: &St) -> Option<bool> {
+        self.has_source(st)
+            .then(|| self.page_rec(st).borrow().filters.is_empty())
     }
 
-    /// After OnOpenPage: the filters it left, kept only when none stood before it (`no_filters_before_open`), so that the key
-    /// filter of `left_row_cell` is known to come from OnOpenPage and not from OnInit.
+    /// After OnOpenPage, before the page reads its first row: the filters OnOpenPage left, kept only when none stood before it,
+    /// so that the key filter of `left_row_cell` is known to come from OnOpenPage.
     pub(super) fn note_open_page_filters(&self, st: &St, none_before: bool) {
-        let filters = none_before.then(|| self.page_rec(st).borrow().filters.to_vec());
-        st.borrow_mut().open_page_filters = filters;
+        let filters = self.page_rec(st).borrow().filters.to_vec();
+        st.borrow_mut().open_page_filters = none_before.then_some(filters);
     }
 
     /// Whether `filter` alone leaves every row of the table in the view of `rec` (counted from the table).
@@ -381,34 +481,46 @@ impl Session {
         Ok(counts[0] == counts[1])
     }
 
-    /// `None` when the page declares a property the cells do not measure; else whether it declares one outside page 88915
-    /// (PageType, SourceTable, ApplicationArea, UsageCategory, DelayedInsert true, the properties of `PLAIN_PROPERTIES`) and
-    /// outside the controls that only show text (`assumed`). Measured by the probe next to those: DelayedInsert false or absent,
-    /// DataCaptionExpression, and on controls Editable, Visible and ShowCaption (SpPropertyTests1.al:425 to SpPropertyTests2.al:140,
-    /// :254 and :311), and SaveValues = true. Not measured: SaveValues = false, Editable, InsertAllowed, ModifyAllowed,
-    /// SourceTableView and every other property (the new line and blank-row reads depend on them). The value of PageType is read
-    /// in `left_row_cell`.
+    /// `None` when page `st` declares a property the cells do not measure; else `(assumed, any_view)`, the facts of `LeftRow`.
+    /// Page properties are measured by name and value (`measured_page_property`), control properties by name. Editable = false
+    /// and InsertAllowed = false are each measured alone, not together.
     fn left_row_page_props(&self, st: &St) -> Option<(bool, bool)> {
         const SHOWS_TEXT: [&str; 4] = ["applicationarea", "tooltip", "caption", "usagecategory"];
-        const MEASURED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
+        // SpPropertyTests1.al:425 to SpPropertyTests2.al:140, :254 and :311.
+        const WIDENED_CONTROL: [&str; 3] = ["editable", "visible", "showcaption"];
+        // The probe of `list-left-row-settle-any-view`.
+        const ANY_VIEW_CONTROL: [&str; 14] = [
+            "enabled",
+            "optioncaption",
+            "quickentry",
+            "lookup",
+            "importance",
+            "drilldown",
+            "styleexpr",
+            "style",
+            "showmandatory",
+            "hidevalue",
+            "width",
+            "decimalplaces",
+            "blankzero",
+            "image",
+        ];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let mut assumed = !self.page_property_true(st, "DelayedInsert");
-        let mut other_control_props = false;
-        let page_props = &engine.program.objects[object].properties;
-        for (k, _) in page_props {
+        let mut any_view = false;
+        if self.page_property_is(st, "Editable", "false") && self.page_property_is(st, "InsertAllowed", "false") {
+            return None;
+        }
+        for (k, v) in &engine.program.objects[object].properties {
             let k = k.to_ascii_lowercase();
             if PLAIN_PROPERTIES.contains(&k.as_str()) || k == "delayedinsert" {
                 continue;
             }
-            // SaveValues = true (SpPropertyTests2.al:197, SpFullTests.al:26): the moves are the plain page's; the header values a
-            // fresh open shows are the runner's store of `save_values` (its own pins; the probe's `reopen` reading is not claimed).
-            let measured =
-                k == "datacaptionexpression" || (k == "savevalues" && self.page_property_true(st, "SaveValues"));
-            if !measured {
-                return None;
+            match measured_page_property(&k, v.trim())? {
+                Measure::Widened => assumed = true,
+                Measure::AnyView => any_view = true,
             }
-            assumed = true;
         }
         for c in &page_of(&engine, st).controls {
             for (k, _) in &c.props {
@@ -416,14 +528,16 @@ impl Session {
                 if SHOWS_TEXT.contains(&k.as_str()) {
                     continue;
                 }
-                if MEASURED_CONTROL.contains(&k.as_str()) {
+                if WIDENED_CONTROL.contains(&k.as_str()) {
                     assumed = true;
+                } else if ANY_VIEW_CONTROL.contains(&k.as_str()) || TEXT_OR_COMPILER_ONLY.contains(&k.as_str()) {
+                    any_view = true;
                 } else {
-                    other_control_props = true;
+                    return None;
                 }
             }
         }
-        Some((assumed, other_control_props))
+        Some((assumed, any_view))
     }
 
     /// `None` when page `st` has a run-time state the cells do not measure: `CurrPage.Editable(false)` in OnOpenPage under
@@ -493,13 +607,12 @@ impl Session {
         Ok(Some(LeftSettle::Cell { first }))
     }
 
-    /// A list in an `after_var_writes` cell whose filters, changed in the OnValidate, still hold the row it stands on: the
-    /// client reads its rows again from that row, as when the list settles on a neighbor row (`window_at_settled_row`).
-    /// `Some(first)` then, `first`: no row comes before it in the view. Measured by the SQ cells of scenarios `Kept` and `Off`
-    /// (corpus pull request 2568, SqTestsA.al: `first=Yes:R2:` on the first row of the view, else `first=Yes:R1:C:R1`). `None`
-    /// for every other page, for filters the OnValidate left as they were, and for a test that only read values and called
-    /// GoToKey before (the `KStart` `Nofilt` cells, which main serves unflagged with the rows the client held: the same result
-    /// there, since the row is the first of the view): those keep the client's rows.
+    /// A list in the cell whose filters, changed in the OnValidate, still hold the row it stands on, when the client's rows start at
+    /// that row and it is not the first of the view, or it is and they start before it: the client reads its rows again from that
+    /// row, as when the list settles on a neighbor row (`Some(first)`, `window_at_settled_row`; corpus pull request 2568, the SQ
+    /// cells of scenarios `Kept` and `Off`, SqTestsA.al: `first=Yes:R2:` on the first row, else `first=Yes:R1:C:R1`). `None`
+    /// for every other page, whose client keeps its rows: they give the same reads. Every cell runs it through
+    /// `list-left-row-settle-any-view`.
     pub(super) fn kept_row_window(
         &mut self,
         st: &St,
@@ -513,18 +626,27 @@ impl Session {
         if crate::records::same_filters(&start.filters, &rec.borrow().filters) {
             return Ok(None);
         }
-        let Some(cell) = self
-            .left_row_cell(st, start, without_curr)?
-            .filter(|c| c.after_var_writes)
-        else {
+        let Some(cell) = self.left_row_cell(st, start, without_curr)? else {
             return Ok(None);
         };
+        let key = self.row_key(rec)?;
+        let held_from_row = {
+            let s = st.borrow();
+            s.window.from_start && s.window.first().is_some_and(|w| Self::same_key(&w.key, &key))
+        };
+        let first = !self.has_row_before(rec)?;
+        if first == held_from_row {
+            return Ok(None);
+        }
+        // No merged corpus test reads the rows of a row that stays, for the pinned cells either.
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
         cell.assume(false);
-        Ok(Some(!self.has_row_before(rec)?))
+        Ok(Some(first))
     }
 
     /// A list in the cell whose filter leaves no row at all: it shows no row and lists no new line; under OpenEdit it reads
-    /// OnAfterGetCurrRecord twice on the blank row, under OpenView never (corpus:"LT RZ Update From Validate"
+    /// OnAfterGetCurrRecord twice on the blank row (once with InsertAllowed = false, never with Editable = false:
+    /// C07_NoInsert_Edit_Empty and C10_NotEditable_Edit_Empty of `list-left-row-settle-any-view`), under OpenView never (corpus:"LT RZ Update From Validate"
     /// RZG_Edit_G2After_B_G9_EmptyView `A:done B;C:;C:`, RZG_View_G2After_B_G9_EmptyView and RZG_View_G0Before_B_G9_EmptyView
     /// `A:done B`; then `current` blank, `first` `No||`, `rows` empty). `false` when the page is not in a cell.
     pub(super) fn refresh_left_row_empty(
@@ -540,11 +662,22 @@ impl Session {
         let Some(cell) = self.left_row_cell(st, start, without_curr)? else {
             return Ok(false);
         };
+        let open_edit = st.borrow().test_open_edit();
+        let reads = match () {
+            _ if !open_edit || self.page_property_is(st, "Editable", "false") => 0,
+            _ if self.page_property_is(st, "InsertAllowed", "false") => 1,
+            _ => 2,
+        };
         cell.assume(true);
         self.show_no_row(st, rec);
-        if st.borrow().test_open_edit() {
+        st.borrow_mut().emptied_list = match (open_edit, reads) {
+            (false, _) => EmptiedList::Off,
+            (true, 2) => EmptiedList::BlankLine,
+            _ => EmptiedList::NoBlankLine,
+        };
+        if reads > 0 {
             let r = (|| {
-                for _ in 0..2 {
+                for _ in 0..reads {
                     self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
                     self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
                 }
@@ -554,6 +687,38 @@ impl Session {
         }
         st.borrow_mut().refresh.cancel();
         Ok(true)
+    }
+
+    /// Whether control `idx` shows Rec's value although the page shows no row: a Decimal field on the blank line of
+    /// `EmptiedList`, also after First and Next answered No. A Text or Code field is blank either way; the other types are not
+    /// measured and read blank, as before.
+    pub(super) fn emptied_list_shows_value(&self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let list = {
+            let s = st.borrow();
+            if s.cursor == Cursor::None {
+                s.emptied_list
+            } else {
+                EmptiedList::Off
+            }
+        };
+        let decimal = || {
+            self.control_field(st, idx)
+                .is_some_and(|f| matches!(f.ty, RtType::Decimal))
+        };
+        match list {
+            EmptiedList::BlankLine => {
+                let shows = decimal();
+                if shows {
+                    // No merged corpus test reads this value, for the pinned cells either (RP_DateEmpty, RD_DateEmpty).
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListLeftRowSettleAnyView);
+                }
+                Ok(shows)
+            }
+            EmptiedList::NoBlankLine if decimal() => unsupported(
+                "the value of a Decimal control on a list without a new line that a header field's filter left without rows (not pinned)",
+            ),
+            EmptiedList::Off | EmptiedList::NoBlankLine => Ok(false),
+        }
     }
 
     /// The rows the client holds after the refresh settled the list on a neighbor row: that row alone when nothing comes before

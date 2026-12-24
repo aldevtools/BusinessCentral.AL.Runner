@@ -711,6 +711,9 @@ pub struct PageState {
     pub close: CloseOutcome,
     /// How the current modal run started (`stages.rs`).
     pub modal_run: ModalRun,
+    /// The current run is a `RunModal` compiled in the method body of the innermost running `asserterror`
+    /// (`Session::run_modal_asserted`, set by `page_var_run_modal` and by the static `Page.RunModal` at each run).
+    pub run_asserted: bool,
     /// The row the page was left on when it closed with LookupOK (`Page.RunModal(Id, Rec)` hands it back to `Rec`).
     pub selection: Option<Vec<Value>>,
     pub pending: Option<Vec<Value>>,
@@ -791,6 +794,8 @@ pub struct PageState {
     /// An action left the list's view without rows (`empty_view_after_action`): while the page shows no row, its repeater
     /// controls read blank, page variables too.
     pub empty_after_action: bool,
+    /// What a Decimal control shows on a list that a header field's filter left without rows. Ends in `drop_held`.
+    pub emptied_list: super::validate_left_row::EmptiedList,
     /// While an action runs: the view of the page's record (filters, key and its ad-hoc fields, Ascending) as it was before
     /// the action, so the refresh inside the action can tell the view changed (al-runner issue 6381).
     pub view_before_action: Option<ActionView>,
@@ -813,6 +818,9 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
+    /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
+    pub part_open_row: Option<Vec<Value>>,
     /// The refill of a part whose `CurrPage.Update(false)` a host control's OnValidate asked for (`part_refill_from_host.rs`).
     pub host_refill: crate::pages::part_refill_from_host::HostRefill,
     /// The parts' `CurrPage.Update` calls the host's OnAfterGetRecord made at the open read (`state/open_read_asks.rs`,
@@ -982,7 +990,7 @@ pub struct PageState {
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
-    /// issue 7820); taken by `page_first_row`.
+    /// issue 7820; `host_moved_part_rec.rs`, issue 10668); taken by `page_first_row`.
     pub part_refind_forward: bool,
     /// A List with Editable = false opened for view lost its only row to an action and shows no row: a later action is not
     /// pinned and is refused (corpus:"LT RM Ws Gone Row Tests" SH_ListViewNotEditable_, awaiting).
@@ -1033,6 +1041,14 @@ pub struct PageState {
     /// What closed the page the last time (`None` before the first close, reset when the page opens). Decides what the
     /// page's code reaches through a part after the close (`pages/held_page_part.rs`).
     pub closed_by: Option<ClosedBy>,
+    /// An error cleared this Page variable (`page_var_view.rs`, `clear_failed_page_var`): what it holds is the assumption's.
+    pub cleared_by_error: bool,
+    /// The page's last open ended on no row, the new-row line included. On a cleared variable: the run that cleared it opened the
+    /// page there, ended there, and no `SetRecord` had handed the variable a row (`page_var_run_modal`).
+    pub opened_on_no_row: bool,
+    /// The last run ended where a corpus case pins the `Rec` the variable reads after the clear
+    /// (`blank_rec_after_close_in_handler`).
+    pub cleared_rec_pinned: bool,
     /// On a new row whose key fields were still blank, a field outside the key was typed.
     pub typed_before_key: bool,
     /// The page reached a state whose behavior is not pinned: every later call on it or its parts except Close is refused
@@ -1379,8 +1395,9 @@ impl PageState {
         self.no_row = v;
     }
 
-    /// A held error ends where a row or a landing comes: the state goes `Off`.
+    /// A held error and the blank line of a list its filter left empty end where a row or a landing comes: the state goes `Off`.
     pub(in crate::pages) fn drop_held(&mut self) {
+        self.emptied_list = Default::default();
         if self.no_row == NoRow::Held {
             self.no_row = NoRow::Off;
         }

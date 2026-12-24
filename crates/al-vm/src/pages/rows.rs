@@ -2873,14 +2873,18 @@ impl Session {
         st.borrow_mut().close.handler_started();
         let caught_before = self.caught_errors();
         self.ui_state.page_handler_depth += 1;
-        let handled = self.call(hobject, hroutine, hinst, vec![page_value(&st)]);
+        let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
         self.ui_state.page_handler_depth -= 1;
         if let Err(e) = handled {
-            if matches!(e, Signal::Error(_)) && st.borrow().open {
-                self.close_page_after_handler_error(&st, &e, modal, caught_before)?;
+            let mut raised = e;
+            if matches!(raised, Signal::Error(_)) && st.borrow().open {
+                // The close the platform refused may raise its own error in place of the handler's (`modal_close_outside_lookup`).
+                if let Some(close_error) = self.close_page_after_handler_error(&st, &raised, modal, caught_before)? {
+                    raised = Signal::Error(Box::new(close_error));
+                }
             }
             self.mark_closed(&st);
-            return Err(e);
+            return Err(raised);
         }
         if modal && st.borrow_mut().close.take_test_vetoed_in_handler() {
             // A TestPage.Close() the page's OnQueryClosePage refused in the handler: RunModal raises, no OnClosePage runs
@@ -2914,17 +2918,7 @@ impl Session {
                 );
             }
             st.borrow_mut().modal = false;
-            if let Some(inst) = st.borrow().instance.clone() {
-                let object = st.borrow().object as usize;
-                if let Some(slot) = self.engine.program.objects[object].rec_slot {
-                    if let Value::Record(r) = inst.borrow().globals[slot].clone() {
-                        let initial = self.initial_fields(r.borrow().table as usize);
-                        let mut r = r.borrow_mut();
-                        r.fields = initial;
-                        r.filters.clear();
-                    }
-                }
-            }
+            self.blank_rec_after_close_in_handler(&st);
             let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
             return Err(error_code(
                 format!("The RunModal procedure could not close the page {id} as it has already been closed."),

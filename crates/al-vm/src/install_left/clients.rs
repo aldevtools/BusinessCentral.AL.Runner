@@ -81,6 +81,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         run_page_link_opening,
         page_events_running,
         test_close,
+        measured_close_walk,
+        walk_raised,
         close_save_error,
         set_value_insert_error,
         close_save_raised_in,
@@ -129,6 +131,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *run_page_link_opening == 0
         && *page_events_running == 0
         && !test_close
+        && !measured_close_walk
+        && walk_raised.is_none()
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
         && close_save_raised_in.is_none()
@@ -393,9 +397,11 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // Set and restored around each report method call.
         fresh_receiver: _,
         flow_unwind,
-        request_only_page,
+        request_handler,
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
+        // Set and taken inside one request page handler call.
+        page_save_cancel: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,
@@ -435,7 +441,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && report_trigger.is_none()
         && report_flow.is_none()
         && flow_unwind.is_none()
-        && !request_only_page
+        && request_handler.is_none()
         && weaks.none(report_executed, reads::lives)
         && execute_parameters.is_none()
         && weaks.none(report_run_modal_done, reads::lives)

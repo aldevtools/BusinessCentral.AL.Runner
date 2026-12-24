@@ -12,15 +12,16 @@
 //!
 //! HttpClient, HttpRequestMessage, HttpResponseMessage, HttpHeaders, HttpContent, Cookie. Submodules:
 //! `content`, `cookies`, `dates`, `headers`, `header_rules`, `messages`, `secret_read` (which
-//! `ReadAs(SecretText)` call sequences have evidence), `send`, `uri`. Entry points: `native_for`
+//! `ReadAs(SecretText)` call sequences have evidence), `outbound` (failed and blocked requests, the approval prompt), `send`, `uri`. Entry points: `native_for`
 //! (mod.rs).
 
 use crate::describe::Describe;
 use crate::native::{Ctx, HttpOutgoing, NativeFn, Signal, raise, unsupported};
 use crate::signature::Signature;
 use crate::value::{
-    CookieState, HeaderBag, HeaderKind, HttpClientState, HttpContentState, HttpHeaderList, HttpRequestState,
-    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, Value, new_header_list,
+    CookieState, Header, HeaderBag, HeaderKind, HttpClientState, HttpContentState, HttpHeaderList, HttpRequestState,
+    HttpResponseState, LibraryValue, TestHttpRequestState, TestHttpResponseState, UnpinnedReads, Value,
+    new_header_list,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -146,8 +147,7 @@ fn with_response<R>(r: Option<&mut Value>, f: impl FnOnce(&mut HttpResponseState
 /// (corpus:"LT HtT Test Messages"/FreshTestResponse).
 pub fn fresh_test_response() -> TestHttpResponseState {
     TestHttpResponseState {
-        request_failed: false,
-        failure: None,
+        failed: None,
         status: 200,
         reason: "OK".into(),
         reason_set: false,
@@ -207,6 +207,7 @@ mod dates;
 mod header_rules;
 mod headers;
 mod messages;
+mod outbound;
 mod request_cookies;
 mod secret_read;
 mod send;
@@ -219,6 +220,10 @@ use dates::*;
 use header_rules::*;
 use headers::*;
 use messages::*;
+use outbound::answer_failed;
+pub use outbound::{
+    PROMPT_OPTIONS, allowed_failure, blocked, failed_connection, failure_without_connection, prompt_instruction,
+};
 use request_cookies::*;
 pub use secret_read::SecretReadShape;
 use send::*;
@@ -310,48 +315,6 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
     }
 }
 
-/// How a real request to `url` fails before any connection is made, as (error text, error code), or None when its outcome
-/// needs the network (the runtime never opens a connection, ADR-027). Two cases are pinned:
-/// - an internal address is refused: 127.x, localhost, [::1], 10.x, 192.168.x, 172.16.x and 169.254.169.254
-///   (corpus:"LT CZ Http Outbound"/InternalAddresses, BC 27, 28, 29; `http://localhost:1` also in
-///   corpus:"LT PY Http Default Policy"/NoHandler_ConnectionRefused and corpus:"LT AY Http Handler"/Handler_FallThrough_ConnectionRefused);
-/// - a host under the `.invalid` top-level domain, which never resolves (RFC 6761), fails with HttpRequest:Socket
-///   (corpus:"LT DA Send Failure"/Get_UnresolvableHost_ReturnsFalse `lt-da.invalid`, corpus:"LT PY Http Default Policy"/Handler_AnswersFalse_Mocked `example.invalid`).
-///
-/// 0.0.0.0 raises HttpRequest:Argument with a text no test pins: None.
-pub fn failure_without_connection(url: &str) -> Option<(&'static str, &'static str)> {
-    const SECURITY: &str = "There was an error while executing the HTTP request, the connecting endpoint violates security requirements. Make sure you are connecting to a valid endpoint.";
-    const SOCKET: &str =
-        "There was an error while executing the HTTP request. Make sure you are connecting to a valid endpoint.";
-    let (scheme, rest) = url.split_once("://")?;
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return None;
-    }
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.contains('@') {
-        return None;
-    }
-    let host = if authority.starts_with('[') {
-        &authority[..=authority.find(']')?]
-    } else {
-        authority.split(':').next().unwrap_or("")
-    }
-    .to_ascii_lowercase();
-    let octets: Option<Vec<u8>> = host.split('.').map(|p| p.parse::<u8>().ok()).collect();
-    let internal = match octets.as_deref() {
-        Some([127, _, _, _] | [10, _, _, _] | [192, 168, _, _] | [172, 16, _, _] | [169, 254, 169, 254]) => true,
-        Some(_) => false,
-        None => host == "localhost" || host == "[::1]",
-    };
-    if internal {
-        return Some((SECURITY, "HttpRequest:Security"));
-    }
-    if host.len() > ".invalid".len() && host.ends_with(".invalid") {
-        return Some((SOCKET, "HttpRequest:Socket"));
-    }
-    None
-}
-
 /// The request the session gives a handler: `Path` without the query, the decoded query parameters in order.
 pub fn split_url(url: &str) -> (String, Vec<(String, String)>) {
     let no_fragment = url.split('#').next().unwrap_or(url);
@@ -391,7 +354,7 @@ mod tests {
         with_content(Some(&mut content), |state| {
             let mut headers = state.headers.borrow_mut();
             headers.items.clear();
-            headers.items.push(("X-Unmeasured".into(), vec!["v".into()]));
+            headers::push_value(&mut headers.items, "X-Unmeasured", "v".into(), false);
         })
         .unwrap();
         let stream = crate::stream::InState::of_blob_field(crate::stream::new_blob(), crate::stream::Encoding::Utf8);
@@ -492,7 +455,7 @@ mod tests {
         let mut b = HeaderBag::default();
         assert!(add_header(&mut b, "User-Agent", "A B / C D 365 E", false).is_ok());
         assert_eq!(
-            find(&b.items, "User-Agent").unwrap().1,
+            find(&b.items, "User-Agent").unwrap().values,
             vec!["A", "B/C", "D", "365", "E"]
         );
         for v in ["/", "a/b/c", "a@b"] {
@@ -535,6 +498,6 @@ mod tests {
             code(add_header(&mut b, "Date", "Tue, 15 Nov 1994 08:12:32 GMT", false)),
             "InvalidHeader:Format"
         );
-        assert_eq!(b.items.iter().filter(|(n, _)| n == "X-Test").count(), 1);
+        assert_eq!(b.items.iter().filter(|h| h.name == "X-Test").count(), 1);
     }
 }

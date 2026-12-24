@@ -3,12 +3,14 @@
 //!
 //! Crate root of the AL standard library: values, builtins, catalog.
 
+mod array_builtins;
 mod blob_form;
 mod closing_date_days;
 mod conv_undefined;
 mod date_difference;
 pub mod date_filter_forms;
 mod date_formula_language;
+pub mod file_streams;
 mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;
@@ -46,6 +48,7 @@ pub mod catalog;
 pub mod collation;
 pub mod collections;
 pub mod conv;
+pub mod crm_registration;
 pub mod datatransfer;
 pub mod datefns;
 pub mod decimal_scale;

@@ -100,6 +100,23 @@ codeunit 52202 "NB Sales Prices Base Tests"
     Subtype = Test;
     TestPermissions = Disabled;
 
+    // Main serves this one: it runs first, so no refused step runs before it.
+    [Test]
+    procedure SalesPrices_OnlyValid_Off_AllRows()
+    var
+        SalesPrices: TestPage "Sales Prices";
+    begin
+        Seed();
+        SalesPrices.OpenView();
+        SalesPrices.SalesTypeFilter.SetValue(2);
+        SalesPrices.ItemNoFilterCtrl.SetValue('NB-I1');
+        SalesPrices.NBOnlyValid.SetValue(false);
+        SalesPrices.First();
+        if SalesPrices."Starting Date".AsDate() <> WorkDate() - 10 then
+            Error('first row: expected %1 but was %2', WorkDate() - 10, SalesPrices."Starting Date".Value());
+        SalesPrices.Close();
+    end;
+
     // The first row of the item is expired and leaves the view: the page settles on the next row, and First() reads it.
     [Test]
     procedure SalesPrices_OnlyValid_FirstRowLeaves()
@@ -115,22 +132,6 @@ codeunit 52202 "NB Sales Prices Base Tests"
         if SalesPrices."Starting Date".AsDate() <> WorkDate() - 3 then
             Error('first row: expected %1 but was %2', WorkDate() - 3, SalesPrices."Starting Date".Value());
         SalesPrices.NBOnlyValid.SetValue(false);
-        SalesPrices.Close();
-    end;
-
-    [Test]
-    procedure SalesPrices_OnlyValid_Off_AllRows()
-    var
-        SalesPrices: TestPage "Sales Prices";
-    begin
-        Seed();
-        SalesPrices.OpenView();
-        SalesPrices.SalesTypeFilter.SetValue(2);
-        SalesPrices.ItemNoFilterCtrl.SetValue('NB-I1');
-        SalesPrices.NBOnlyValid.SetValue(false);
-        SalesPrices.First();
-        if SalesPrices."Starting Date".AsDate() <> WorkDate() - 10 then
-            Error('first row: expected %1 but was %2', WorkDate() - 10, SalesPrices."Starting Date".Value());
         SalesPrices.Close();
     end;
 

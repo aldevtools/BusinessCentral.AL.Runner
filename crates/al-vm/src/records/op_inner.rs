@@ -68,7 +68,7 @@ impl Session {
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
-            && r.view_assumption.is_none()
+            && r.view_assumptions.is_empty()
             && !self.install_scope
     }
 
@@ -130,7 +130,8 @@ impl Session {
     }
 
     pub(crate) fn record_op_inner(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
-        self.connection_check(rec)?;
+        self.method_connection_check(rec, method)?;
+        self.note_session_company_use(method, rec, args);
         if rec.borrow().unpinned_buffer.is_some() && !self.by_value_view_runs(method, rec)? {
             return self.unpinned_buffer_op(method, rec, args);
         }
@@ -594,23 +595,16 @@ impl Session {
                         // An id another row holds: Insert with a return value answers false and the variable does not keep it
                         // (corpus:"LT QR SystemId Events"/InsertDuplicate, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, `caller has first id No`; which id it holds instead is not pinned, docs/probes-needed.md);
                         // the statement form raises DB:RecordExists (corpus:"LT QR SystemId Events"/QR_Subscriber_OnBeforeInsert_DuplicateOfExistingRow, corpus:"LT QR SystemId Events"/InsertDuplicateStatement, corpus:"LT QR SystemId Events"/QR_OnInsert_DuplicateOfExistingRow_Statement).
-                        if rec.borrow().temporary {
-                            if self.system_id_taken(rec, &t)? {
-                                return unsupported(
-                                    "a SystemId an Insert trigger sets on a temporary record that another of its rows holds (not pinned)",
-                                );
-                            }
-                        } else if let Err(e) = self.check_system_id_unique(rec, &t, &self.key_first_versions(rec, &t)) {
-                            if self.ret_used && matches!(e, Signal::Error(_)) {
-                                rec.borrow_mut().fields[i] = platform;
-                                return Ok(Value::Boolean(false));
-                            }
-                            return Err(e);
+                        // The guarded answer does not depend on whether the primary key exists too, so it is given before the write.
+                        if self.ret_used && !rec.borrow().temporary && self.system_id_taken(rec, &t)? {
+                            rec.borrow_mut().fields[i] = platform;
+                            return Ok(Value::Boolean(false));
                         }
+                        self.check_system_id_unique(rec, &t)?;
                     }
                 }
                 if keep_id {
-                    self.check_system_id_unique(rec, &t, &[])?;
+                    self.check_system_id_unique(rec, &t)?;
                 }
                 self.check_code_storage(&t, rec, false)?;
                 self.sql_timestamp_before(&t, rec, None)?;
@@ -687,6 +681,7 @@ impl Session {
                         Self::blobs_after_insert(rec, &t, empty_blob, &never_loaded);
                         rec.borrow_mut().inserted = true;
                         self.note_inserted_row(&t, rec);
+                        crate::partial::note_inserted(&t, &mut rec.borrow_mut());
                         if let (Some(a), false) = (auto, taken) {
                             self.note_explicit_key(&t, a, &row, &cx.company);
                         }
@@ -1657,10 +1652,7 @@ impl Session {
                         }
                     }
                 }
-                match t.keys[..declared]
-                    .iter()
-                    .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                {
+                match self.first_key_starting_with(t.object, &t.keys[..declared], &wanted) {
                     Some(k) => {
                         let mut r = rec.borrow_mut();
                         // Another sorting starts ascending again; the same one keeps its directions
@@ -1924,7 +1916,7 @@ impl Session {
                 }
                 // Fields that relate to this table follow the rename; a temporary record has none.
                 let refs = if rec.borrow().temporary {
-                    Vec::new()
+                    crate::rename::References::default()
                 } else {
                     self.rename_references(&t)?
                 };
@@ -1962,6 +1954,7 @@ impl Session {
                         new[field] = self.rename_argument(v, &ty)?;
                     }
                 }
+                self.refuse_unread_references(&t, &refs, &old, &new)?;
                 self.refuse_selected_company_rename(rec.borrow().temporary, &t, &old, &new)?;
                 let auto_increment_refusal = self.check_rename_values(rec, &t, &old, &mut new)?;
                 if self.is_profile_row(&t, rec.borrow().temporary) {

@@ -869,10 +869,15 @@ impl Session {
 
     /// Whether page `st` declares property `name` once, as `true`.
     pub(super) fn page_property_true(&self, st: &St, name: &str) -> bool {
+        self.page_property_is(st, name, "true")
+    }
+
+    /// Whether page `st` declares property `name` once, as `value`.
+    pub(super) fn page_property_is(&self, st: &St, name: &str, value: &str) -> bool {
         let engine = self.engine();
         let props = &engine.program.objects[st.borrow().object as usize].properties;
         let mut found = props.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
-        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case("true"))
+        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case(value))
     }
 
     /// Whether a write to field `field` of table object `table` and the insert or modify of its row run no code: the table has

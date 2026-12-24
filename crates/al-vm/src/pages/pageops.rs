@@ -71,7 +71,8 @@ impl Session {
     }
 
     fn page_op_outer(&mut self, method: PageOp, recv: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
-        self.outside_request_handler(|s| s.page_op_in_world(method, recv, args))
+        let static_run = matches!(method, PageOp::PageRunStatic | PageOp::PageRunModalStatic);
+        self.outside_request_handler(static_run, |s| s.page_op_in_world(method, recv, args))
     }
 
     fn page_op_in_world(
@@ -261,6 +262,7 @@ impl Session {
                 // (corpus:"LT P132 Two Modals"/PW_ProbeB_Statement, corpus:"LT P132 Two Modals"/PW_ProbeB_InIf).
                 let modal = method == PageOp::PageRunModalStatic;
                 st.borrow_mut().static_run(modal, used, record.is_some(), field, n == 0);
+                st.borrow_mut().run_asserted = modal && self.run_modal_asserted();
                 // A record of another table than the page's is refused before anything opens, and so is a field number the table
                 // lacks (a negative one or 0 goes on; corpus:"LT P106 Run Errors": Err_WrongTableRecord,
                 // Err_FieldNoNotExisting).
@@ -914,18 +916,8 @@ impl Session {
             // `CurrPage.Caption := x` sets the page's caption for as long as it stays open; without an
             // argument it answers the caption in force (corpus:page:"TP Dynamic Caption Card"/OnOpenPage).
             PageMethod::Caption if method.recv() == PageRecv::Page => {
-                // The caption read on a Page variable before the page runs is the page's own (Edit Dimension Set Entries.SetFormCaption
-                // reads `CurrPage.Caption` before Dimension Management runs the page); an assignment still needs an open page
-                //.
-                // Also after a run: P187_SecondRun_Reassigned (corpus:"LT CapOpen Tests") assigns between two runs.
-                if !args.is_empty() && !st.borrow().open {
-                    if let Some(t) = args.first().and_then(al_builtins::native::text_of) {
-                        st.borrow_mut().assign_caption(t.to_string(), true);
-                        return Ok(Value::Null);
-                    }
-                }
-                if args.is_empty() && !st.borrow().open {
-                    return Ok(Value::Text(self.page_caption(st).into()));
+                if let Some(answer) = self.closed_page_caption(st, args)? {
+                    return Ok(answer);
                 }
                 self.require_open(st)?;
                 match args.first() {
@@ -988,16 +980,14 @@ impl Session {
                     return match args.first() {
                         Some(v) => {
                             let on = ops::truthy(v)?;
+                            self.build_cleared_for_setting(st)?;
                             st.borrow_mut().editable_preset = Some(on);
                             Ok(Value::Null)
                         }
                         // What it was set to, else the page's own `Editable` property (corpus
                         // corpus:"PW Page Editable Probe"/ViewPage_EditableTrueBeforeRunModal, corpus:"PW Page Editable Probe"/EditablePage_CurrPageEditableInTriggers: a page with `Editable = false`
                         // reads No before it runs).
-                        None => {
-                            let own = !self.says_editable_false(st);
-                            Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
-                        }
+                        None => Ok(self.page_var_editable(st)),
                     };
                 }
                 match args.first() {
@@ -1062,13 +1052,13 @@ impl Session {
             PageMethod::LookupMode => match args.first() {
                 Some(v) => {
                     let on = ops::truthy(v)?;
+                    self.build_cleared_for_setting(st)?;
                     st.borrow_mut().set_lookup_mode(on);
                     Ok(Value::Null)
                 }
-                None => Ok(Value::Boolean(st.borrow().lookup)),
+                None => Ok(self.page_var_lookup_mode(st)),
             },
-            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus
-            // corpus:"TSR Tests").
+            // `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
@@ -1091,6 +1081,7 @@ impl Session {
                         return Ok(Value::Null);
                     }
                     let copy = Rc::new(RefCell::new(r.borrow().clone()));
+                    copy.borrow_mut().crm_opened.into_new_record();
                     // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
                     // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
                     copy.borrow_mut().temporary = false;
@@ -1115,11 +1106,12 @@ impl Session {
                     }
                 }
                 // A Page variable that never ran and has no OnInit is built here for its blank record (the blank-row path below;
-                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned.
+                // corpus:"LT P82 Page Var"/BeforeRun_Members `selectionfilter = Yes`). One with OnInit is not pinned, except on a
+                // variable a failed RunModal cleared, whose OnInit runs again (`page_var_view.rs`).
                 if st.borrow().instance.is_none()
                     && self.never_ran_page_var(st)
                     && matches!(args.first(), Some(Value::Record(_)))
-                    && !self.declares(st, "oninit")
+                    && (st.borrow().cleared_by_error || !self.declares(st, "oninit"))
                 {
                     self.construct_page(st)?;
                 }

@@ -184,7 +184,7 @@ impl Session {
             })
         };
         let before = generation();
-        let r = self.page_trigger(st, "oninit", vec![]);
+        let r = self.page_oninit(st);
         st.borrow_mut().init_wrote_filters = generation() != before;
         r.map(drop)
     }
@@ -200,6 +200,9 @@ impl Session {
             // testpage/PnD13_PageEditableViewMode.al:181 ViewModePage_GivenEditableTrue `onInit = No` with SetRecord
             // after the Editable call).
             let preset = st.borrow_mut().editable_preset.take();
+            if self.declares_or_ext_declares(st, "oninit") {
+                self.note_cleared_read(st);
+            }
             let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
             if s.editable_preset.is_none() {
@@ -341,7 +344,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
-        let none_before = self.no_filters_before_open(st);
+        let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
@@ -349,8 +352,8 @@ impl Session {
             st.borrow_mut().caption_set.changed_by_on_open_page();
         }
         self.pages.run_page_link_opening -= u32::from(linked);
-        if self.has_source(st) {
-            self.note_open_page_filters(st, none_before);
+        if let Some(filters_before) = filters_before {
+            self.note_open_page_filters(st, filters_before);
         }
         self.note_handed_rec_moved(st, before)?;
         opened
@@ -652,7 +655,7 @@ impl Session {
                 self.apply_request_parameters(&inst, &exts, object, &xml, crate::pages::ParamsCall::RunRequestPage)?;
             }
             self.restore_page_values(st)?;
-            self.check_page_events(st)?;
+            self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let before_open = if has_source { self.temp_rec_position(st)? } else { None };
             if let (Some(why), true) = (rec_unpinned, has_source) {
