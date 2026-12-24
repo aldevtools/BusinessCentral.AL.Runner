@@ -5,12 +5,13 @@
 //! An atom stays when it is exactly a value caption (the name when the value has none), an ordinal of a value, or one of the
 //! operator forms of such captions `<>C`, `C..C`, `>C`, `>=C`, `<C`, `<=C`, `C..`, `..C`, `C&<>C`. A measured other form is
 //! dropped: a blank atom, another case, quotes, blanks around it, a name that is not the caption, `*`, the start of a caption
-//! with `*`, `(C)`, and `=C` or `=` with an ordinal. When no atom stays, no filter is set and no error is raised. A text with an
+//! with `*`, `(C)`, and `=C`. When no atom stays, no filter is set and no error is raised. A text with an
 //! atom of any other form is not this rule's: the caller's answer stays.
 //!
 //! Which shapes the rule serves is `enum_text_rule`; the reads after the filter are those of every text (`filter_changed`).
 
 use super::*;
+use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
 use al_data::TableDef;
 
@@ -40,7 +41,7 @@ enum Atom {
     Caption,
     /// An ordinal of a value, or an operator form of captions.
     Kept,
-    /// `=` with a caption or an ordinal.
+    /// `=` with a caption.
     Eq,
     Dropped,
     Unmeasured,
@@ -81,7 +82,7 @@ impl Members<'_> {
             return Atom::Kept;
         }
         if let Some(rest) = atom.strip_prefix('=') {
-            return match self.caption(rest) || self.ordinals.iter().any(|o| o == rest) {
+            return match self.caption(rest) {
                 true => Atom::Eq,
                 false => Atom::Unmeasured,
             };
@@ -116,7 +117,7 @@ impl Members<'_> {
 impl Session {
     /// The atoms of `text` that set a filter on the field at `pos` of `st`. The rule changes a text only when every fact
     /// holds, else the text goes on as it is:
-    /// - an Enum field, without an enumextension value or a CaptionML, in session language 1033;
+    /// - an Enum field, without an enumextension value, a CaptionML or a translation, in session language 1033;
     /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing;
     /// - every atom in a measured form; an `=` atom only alone or with exact captions;
     /// - no filter on the field, and a control of the page bound to it;
@@ -142,6 +143,7 @@ impl Session {
         let unfiltered = rec.borrow().filters.iter().all(|f| f.field != pos);
         if self.engine.program.objects.enum_extended(*id as usize)
             || !object.enum_captions_ml.is_empty()
+            || self.enum_source_captions(*id).is_some()
             || al_builtins::format::FormatCtx::language(self) != MEASURED_LANGUAGE
             || new_row_of_the_test(st)
             || !unfiltered
