@@ -117,3 +117,15 @@ NB10777 Mime::K_Reader_DotNetArgument	ASSUMED media-import-keeps-position (corpu
 NB10777 Mime::K_Reader_DotNetStream	ASSUMED media-import-keeps-position (corpus PR 2577)	29
 NB10777 Mime::K_Reader_PlaceholderCopy	ASSUMED media-import-keeps-position (corpus PR 2577)	29
 NB10777 Mime::K_Reader_ReadByte	ASSUMED media-import-keeps-position (corpus PR 2577)	29
+NB10777 Mime::F_Four_ImageJpeg_TextName	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_ImageJpeg_TextName	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_ImagePng	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_ImagePng	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_NoMime_PngName	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_NoMime_PngName	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_NoMime_TextName	ASSUMED media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_NoMime_TextName	ASSUMED media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_Octet	ASSUMED media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_Octet	ASSUMED media-import-keeps-position (corpus PR 2577)	28
+NB10777 Mime::F_Four_Statement	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	27
+NB10777 Mime::F_Four_Statement	ASSUMED media-image-mime-validated,media-import-keeps-position (corpus PR 2577)	28
