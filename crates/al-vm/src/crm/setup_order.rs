@@ -5,18 +5,22 @@
 //! corpus:"SES CRM Triggered Tests" make such first writes in an app whose dependencies subscribe, and their subscribers fill
 //! SingleInstance caches. So the runner asks first and serves the write only when the other order gives AL code the same:
 //!
-//! - the ask left nothing but changed SingleInstance codeunits, and the trigger reads none of those;
+//! - the ask left nothing but changed SingleInstance codeunits, the trigger reads none of those, and the globals of the
+//!   record hold the same as before (they may share a list or a temporary table with such a codeunit);
 //! - the trigger left nothing the ask could have read: it changes its record only.
 //!
 //! Every other first write refuses. Entry point: [`Session::crm_trigger_with_setup`].
 
 use crate::globaltriggers::GlobalOp;
 use crate::setup_ask_left::BeforeAsk;
+use crate::state_render::Render;
 use crate::{MarkedUses, Session};
 use al_builtins::native::Signal;
-use al_builtins::value::SingleMark;
+use al_builtins::value::{RecordState, SingleMark};
 use al_data::TableDef;
+use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 const ORDER: &str = "a subscriber to the setup of the database events whose order with the trigger AL code could tell";
 
@@ -26,12 +30,13 @@ impl Session {
     pub(super) fn crm_trigger_with_setup<T>(
         &mut self,
         t: &TableDef,
+        rec: &Rc<RefCell<RecordState>>,
         op: GlobalOp,
         refuse: &dyn Fn(&str) -> Signal,
         trigger: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<(), Signal> {
         let first = self.engine.events.has_global_triggers && !self.global_setup_cached(t.object as usize);
-        let before_ask = first.then(|| self.before_order(t));
+        let before_ask = first.then(|| (self.before_order(t), self.held_by_globals(rec)));
         let enabled = match self.global_enabled(t, op) {
             Err(Signal::Error(_)) => {
                 return Err(refuse(
@@ -43,18 +48,21 @@ impl Session {
         if enabled {
             return Err(refuse("whether the database trigger runs"));
         }
-        let Some(before_ask) = before_ask else {
+        let Some((before_ask, held)) = before_ask else {
             return trigger(self).map(drop);
         };
         let uses = self.global_setup(t)?.uses;
         let Some(changed) = self.singles_since(&before_ask, &uses) else {
             return Err(refuse(ORDER));
         };
+        if !changed.is_empty() && held.is_none_or(|held| self.held_by_globals(rec) != Some(held)) {
+            return Err(refuse(ORDER));
+        }
         let before_trigger = self.before_order(t);
         let why = refuse(ORDER);
-        let held = self.refuse_singles(&changed, &why);
+        let marks = self.refuse_singles(&changed, &why);
         let (ran, uses) = self.marked_uses_in(trigger);
-        for (object, mark) in held {
+        for (object, mark) in marks {
             if let Some(i) = self.singletons.get(&object) {
                 i.borrow_mut().unmeasured = mark;
             }
@@ -67,9 +75,17 @@ impl Session {
         Ok(())
     }
 
+    /// What the globals of `rec`'s table hold, with everything they reach: a list or a temporary table one of them shares with
+    /// a SingleInstance codeunit shows here what the ask changed in it. `None`: a value with no comparable form.
+    fn held_by_globals(&self, rec: &Rc<RefCell<RecordState>>) -> Option<(String, Vec<String>)> {
+        let mut render = Render::new(self);
+        let held = render.table_globals(&rec.borrow().globals, 0).ok()?;
+        Some((held, render.lines))
+    }
+
     /// Marks the single instances of `objects`, so that a read of their globals refuses with `why`; gives the marks they had.
     fn refuse_singles(&mut self, objects: &BTreeSet<usize>, why: &Signal) -> Vec<(usize, Option<SingleMark>)> {
-        let why: std::rc::Rc<str> = match why {
+        let why: Rc<str> = match why {
             Signal::Unsupported(text) => text.to_string().into(),
             _ => ORDER.into(),
         };

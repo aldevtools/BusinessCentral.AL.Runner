@@ -261,6 +261,99 @@ fn a_setup_ask_that_could_show_its_order_is_refused() {
     }
 }
 
+/// What the subscriber changes reaches the trigger through a global of the record (`Mode`: which one the trigger reads).
+const SHARED: &str = r#"table 50100 Row { TableType = CRM; fields { field(1; K; Guid) { } field(2; Note; Text[50]) { } } keys { key(PK; K) { } }
+    trigger OnInsert() var T: Text;
+    begin
+        case Mode of
+            'list', 'returned list': Note := Format(Seen.Count());
+            'list by foreach': foreach T in Seen do Note += T;
+            'temporary table': Note := Format(Buf.Count());
+            'statements', 'statements, no read': if SessionInformation.SqlStatementsExecuted() - Before > 0 then Note := 'more' else Note := 'same';
+            'rows read': if SessionInformation.SqlRowsRead() - Before > 0 then Note := 'more' else Note := 'same';
+            else Note := 'ran';
+        end;
+    end;
+    procedure Share(M: Text; List: List of [Text]; var Temp: Record Ordinary temporary)
+    begin
+        Mode := M; Seen := List; Buf.Copy(Temp, true);
+        if Mode in ['statements', 'statements, no read'] then Before := SessionInformation.SqlStatementsExecuted();
+        if Mode = 'rows read' then Before := SessionInformation.SqlRowsRead();
+    end;
+    var Seen: List of [Text]; Buf: Record Ordinary temporary; Mode: Text; Before: BigInteger; }
+table 50104 Ordinary { fields { field(1; K; Integer) { } } keys { key(PK; K) { } } }
+codeunit 50102 Log { SingleInstance = true;
+    var Seen: List of [Text]; Temp: Record Ordinary temporary; Mode: Text;
+    procedure Share(M: Text; var R: Record Row) var Own: List of [Text];
+    begin
+        Mode := M;
+        if M = 'own list' then begin Own.Add('o'); R.Share(M, Own, Temp); end else R.Share(M, Seen, Temp);
+    end;
+    procedure GetList(): List of [Text] begin exit(Seen); end;
+    procedure SetMode(M: Text) begin Mode := M; end;
+    procedure Ask() var O: Record Ordinary;
+    begin
+        case Mode of
+            'list', 'returned list', 'list by foreach': Seen.Add('s');
+            'temporary table': begin Temp.K := 1; Temp.Insert(); end;
+            'statements', 'rows read': if O.FindFirst() then;
+            'own list': Mode := 'asked';
+        end;
+    end; }
+codeunit 50103 Sub {
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var L: Codeunit Log;
+    begin
+        if TableId = Database::Row then L.Ask();
+    end; }
+codeunit 50100 C {
+    procedure Go(Mode: Text): Text
+    var R: Record Row; L: Codeunit Log; Own: Record Ordinary temporary;
+    begin
+        RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
+        SetDefaultTableConnection(TableConnectionType::CRM, 'A');
+        if Mode = 'returned list' then begin L.SetMode(Mode); R.Share(Mode, L.GetList(), Own); end else L.Share(Mode, R);
+        if Mode = 'asked, statements' then begin R.K := CreateGuid(); R.Insert(false); R.Share('statements', L.GetList(), Own); end;
+        R.K := CreateGuid(); R.Insert(true);
+        exit(R.Note);
+    end;
+}"#;
+
+fn shared(mode: &str) -> Result<Value, Signal> {
+    al_testkit::run_with(SHARED, "C", "Go", vec![Value::Text(mode.into())]).map(|(v, _)| v)
+}
+
+#[test]
+fn a_setup_ask_that_reaches_the_trigger_through_the_record_is_refused() {
+    let order = "a subscriber to the setup of the database events whose order";
+    for mode in ["list", "list by foreach", "returned list", "temporary table"] {
+        match shared(mode) {
+            Err(Signal::Unsupported(why)) => assert!(why.contains(order), "{mode}: {why}"),
+            other => panic!("{mode}: expected a refusal, got {other:?}"),
+        }
+    }
+    // A list global of the record that the subscriber does not reach shows no order.
+    match shared("own list") {
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "ran"),
+        other => panic!("own list: {other:?}"),
+    }
+}
+
+// The write itself is an operation of the store, so a SQL counter read before it and in its trigger differs by an unknown
+// number, whether the subscriber reads a row, reads none or was asked before.
+#[test]
+fn a_sql_counter_shows_no_change_since_before_the_write() {
+    for mode in ["statements", "statements, no read", "rows read", "asked, statements"] {
+        match shared(mode) {
+            Err(Signal::Unsupported(why)) => {
+                assert!(why.contains("a comparison of a SQL counter value"), "{mode}: {why}")
+            }
+            other => panic!("{mode}: expected a refusal, got {other:?}"),
+        }
+    }
+}
+
 // A rollback after the write leaves the rows only by assumption (crm_connection.rs `rows_stay_after_the_rollback_of_a_caught_error`).
 #[test]
 fn a_commit_in_the_trigger_does_not_commit_the_write() {

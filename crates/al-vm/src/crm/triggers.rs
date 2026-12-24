@@ -155,7 +155,7 @@ impl Session {
         xrec.borrow_mut().unpinned_buffer = Some(XREC_OF_CRM_TRIGGER);
         let default = self.crm_default_id();
 
-        let ran = self.crm_trigger_with_setup(&t, op, &refuse, |s| {
+        let ran = self.crm_trigger_with_setup(&t, rec, op, &refuse, |s| {
             s.crm_stores.trigger_runs = true;
             s.ext_xrec_triggers += 1;
             let ran = s.call_on_record(object, routine, rec.clone(), Some(&xrec), Vec::new());
