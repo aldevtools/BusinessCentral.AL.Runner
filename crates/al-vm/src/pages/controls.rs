@@ -241,7 +241,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
-        start: ValidateStart,
+        mut start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -249,7 +249,7 @@ impl Session {
             self.defer_lookup_refresh(st);
         }
         let part_updates = Self::part_updates_in_validate(st);
-        self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
+        self.refresh_after_control_validate(st, idx, empty_view, update_asked, start.new_line.take())?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
