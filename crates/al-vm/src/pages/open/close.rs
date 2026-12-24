@@ -775,9 +775,10 @@ impl Session {
         let plain = page.triggers.is_empty()
             && page.ext_triggers.is_empty()
             && self.unextended_unsubscribed(st)
-            && !engine.program.objects[st.borrow().object as usize].properties.iter().any(|(k, _)| {
-                k.eq_ignore_ascii_case("Editable") || k.eq_ignore_ascii_case("SourceTableTemporary")
-            });
+            && !engine.program.objects[st.borrow().object as usize]
+                .properties
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("Editable") || k.eq_ignore_ascii_case("SourceTableTemporary"));
         let s = st.borrow();
         let used_static = s.modal_run == ModalRun::Static
             && s.lookup_kind == LookupKind::StaticRunModal
