@@ -36,6 +36,12 @@ def _with_fixtures(job, why, fixture, names):
             + "extra_dirs = [\n" + dirs + "]\n")
 
 
+def _own_environment(job, why):
+    """A plain suite that runs in a pass of its own (oracle.toml `own_environment`): what its app does reaches every
+    session of the environment of the corpus job `job`."""
+    return _PLAIN + f'# The corpus job "{job}" (corpus .github/workflows/ci.yml): {why}\nown_environment = true\n'
+
+
 def _with_settings(job, settings, on_27=None):
     """A plain suite whose corpus CI job runs BC with the service-tier settings `settings` (`server_settings`, the
     job's text). `on_27`: BC 27's OData address, where the job gives that version another one."""
@@ -117,6 +123,29 @@ ROLES = [
         f"PublicWebBaseUrl=https://{'a' * 256}/;PublicWinBaseUrl=https://{'a' * 257}/;"
         "PublicSOAPBaseUrl=https://1.2.3.256/;PublicODataBaseUrl=https://127.1/")),
     _geturl("geturl-service-objects", _PLAIN),
+    _geturl("https-geturl-bounds-b", _with_settings(
+        "BC GetUrl Bounds B",
+        f"PublicWebBaseUrl=https://{'a' * 64}.{'a' * 192}/;PublicWinBaseUrl=https://loopback/;"
+        "PublicSOAPBaseUrl=https://0377.1/;PublicODataBaseUrl=https://1.2.65535/")),
+    # The Login Narrowed job (corpus ci.yml job test-login-narrowed, "BC Login Narrowed <ver>"): it publishes the apps
+    # of the main job, then tests/al-language-login-narrowed, whose OnAfterLogin and Global Triggers subscribers are
+    # global (its app.json).
+    Role("junit-al-language-login-narrowed.xml", "tests/al-language-login-narrowed", "junit-login-narrowed.xml",
+         "login-narrowed", _own_environment("BC Login Narrowed", "it alone installs this app, whose login "
+                                            "subscribers are global.")),
+    # The Subscriber Order and Subscriber Cells jobs (corpus ci.yml jobs test-subscriber-order and
+    # test-subscriber-cells): their fixture apps hold global subscribers.
+    Role("junit-al-language-subord-app.xml", "tests/al-language-subord-app", "junit-subord-app.xml",
+         "subord-app", _with_fixtures("BC Subscriber Order", "it alone publishes the subscriber-order fixture apps.",
+                                      "subord", "lg e0 f0 h0 s0 b0 e1 nz na e2 e3 e4 e5 f5 h5 s5 b5")),
+    Role("junit-al-language-subcell-test.xml", "tests/al-language-subcell-test", "junit-subcell-test.xml",
+         "subcell-test", _with_fixtures("BC Subscriber Cells", "it alone publishes the subscriber-cells fixture apps.",
+                                        "subcell", "anchor z1 p1 ma z2 e1 mb z3 mc p2 z4 md")),
+    # The de-DE job (corpus ci.yml job test-de-de, "BC de-DE <ver>"): input `session_locale: de-DE`, and the app's install
+    # code sets language and locale 1031 on "User Personalization" (corpus tests/al-language-de-de/DeDeInstall.al).
+    Role("junit-al-language-de-de.xml", "tests/al-language-de-de", "junit-de-de.xml",
+         "de-de", _own_environment("BC de-DE", "it alone installs this app, with a de-DE session (input "
+                                   "session_locale), which oracle.toml cannot express.")),
 ]
 BY_XML = {r.xml: r for r in ROLES}
 BY_SUITE = {r.suite: r for r in ROLES if r.suite}

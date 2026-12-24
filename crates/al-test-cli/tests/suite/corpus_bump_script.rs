@@ -1276,3 +1276,114 @@ fn a_stale_suite_oracle_points_to_record_windows_oracle() {
     let list_body = &script[list..list + script[list..].find("\n}\n").unwrap()];
     assert!(list_body.contains("explain_setup_error"), "{list_body}");
 }
+
+/// The five jobs of the corpus since corpus PR 2510 (corpus ci.yml jobs test-geturl-bounds-b, test-login-narrowed,
+/// test-subscriber-order, test-subscriber-cells and test-de-de): one JUnit file each, a suite each.
+const LATER_JOBS: [&str; 5] = [
+    "https-geturl-bounds-b",
+    "login-narrowed",
+    "subord-app",
+    "subcell-test",
+    "de-de",
+];
+
+#[test]
+fn the_artifacts_of_the_later_jobs_are_the_oracles_of_their_suites() {
+    let f = fixture();
+    let gh = named_artifacts(&f, |_| {
+        let mut roles = main_roles();
+        roles.extend([
+            (
+                "junit-al-language-https-geturl-bounds-b.xml",
+                700,
+                "2026-12-24T08:45:00Z",
+            ),
+            ("junit-al-language-login-narrowed.xml", 701, "2026-12-24T08:46:00Z"),
+            ("junit-al-language-subord-app.xml", 702, "2026-12-24T08:47:00Z"),
+            ("junit-al-language-subcell-test.xml", 703, "2026-12-24T08:48:00Z"),
+            ("junit-al-language-de-de.xml", 704, "2026-12-24T08:49:00Z"),
+        ]);
+        roles
+    });
+    let (code, out) = bump(&f, &gh, &["--dry-run", "123"]);
+    assert_eq!(code, 0, "{out}");
+    for (n, suite) in LATER_JOBS.iter().enumerate() {
+        assert!(out.contains(&format!("{suite}:27={}", 204 + n)), "{out}");
+    }
+}
+
+/// Each later suite gets the environment of its job: the settings of GetUrl Bounds B, the fixture apps of the two
+/// subscriber jobs in `app_dirs` order, and an environment of its own for the narrowed-login and de-DE apps.
+#[test]
+fn a_new_pin_adds_the_later_suites_with_the_environment_of_their_jobs() {
+    let sha = "0123456789abcdef0123456789abcdef01234567";
+    let legs = [
+        ["27", "1", "2", "5600", "72"],
+        ["28", "3", "4", "5598", "72"],
+        ["29", "5", "6", "5598", "72"],
+    ];
+    let ids: Vec<String> = LATER_JOBS
+        .iter()
+        .enumerate()
+        .flat_map(|(n, s)| [27, 28, 29].map(|m| format!("{s}:{m}={}", n * 100 + m)))
+        .collect();
+    let (_d, toml, _) = edit_copy_with(sha, "999", &legs, &[("SUITE_IDS", &ids.join(" "))]);
+    let v: toml::Value = toml::from_str(&toml).unwrap();
+    let fixtures = |prefix: &str, names: &str| -> Vec<String> {
+        names
+            .split(' ')
+            .map(|n| format!("corpus/tests/al-language-{prefix}-{n}"))
+            .collect()
+    };
+    let subord = fixtures("subord", "lg e0 f0 h0 s0 b0 e1 nz na e2 e3 e4 e5 f5 h5 s5 b5");
+    let subcell = fixtures("subcell", "anchor z1 p1 ma z2 e1 mb z3 mc p2 z4 md");
+    let bounds_b = vec![
+        format!("PublicWebBaseUrl=https://{}.{}/", "a".repeat(64), "a".repeat(192)),
+        "PublicWinBaseUrl=https://loopback/".to_string(),
+        "PublicSOAPBaseUrl=https://0377.1/".to_string(),
+        "PublicODataBaseUrl=https://1.2.65535/".to_string(),
+    ];
+    let strings = |s: &toml::Value, key: &str| -> Vec<String> {
+        s.get(key)
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+            .unwrap_or_default()
+    };
+    for ver in v["version"].as_array().unwrap() {
+        let major = ver["major"].as_integer().unwrap();
+        for (n, name) in LATER_JOBS.iter().enumerate() {
+            let s: Vec<_> = ver["suite"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["name"].as_str() == Some(name))
+                .collect();
+            assert_eq!(s.len(), 1, "{name}: {toml}");
+            let s = s[0];
+            assert_eq!(s["artifact_id"].as_integer(), Some(n as i64 * 100 + major), "{name}");
+            assert_eq!(
+                s["app"].as_str(),
+                Some(format!("corpus/tests/al-language-{name}").as_str())
+            );
+            assert_eq!(s["oracle"].as_str(), Some(format!("{major}/junit-{name}.xml").as_str()));
+            let extra_dirs = match *name {
+                "subord-app" => subord.clone(),
+                "subcell-test" => subcell.clone(),
+                _ => Vec::new(),
+            };
+            assert_eq!(strings(s, "extra_dirs"), extra_dirs, "{name} BC {major}");
+            let settings = if *name == "https-geturl-bounds-b" {
+                bounds_b.clone()
+            } else {
+                Vec::new()
+            };
+            assert_eq!(strings(s, "server_settings"), settings, "{name} BC {major}");
+            let own = matches!(*name, "login-narrowed" | "de-de");
+            assert_eq!(
+                s.get("own_environment").and_then(|v| v.as_bool()).unwrap_or(false),
+                own,
+                "{name} BC {major}"
+            );
+        }
+    }
+}
