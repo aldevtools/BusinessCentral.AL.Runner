@@ -32,7 +32,7 @@ codeunit 50151 "EA Next Tests"
         // 2026-12-24). main read this text as 'Order|Quote'.
         Check(P.Filter.GetFilter(DocType), 'Order');
         P.First();
-        Check(P.IdCtl.Value(), '1');
+        Check(P.IdCtl.Value(), '2');
     end;
 
     [Test]

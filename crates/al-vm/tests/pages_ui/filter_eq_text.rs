@@ -314,15 +314,13 @@ fn unmeasured_database_shapes_refuse() {
         );
     }
     assert!(refused("WsOption", "=1").contains("Worksheet page over a database table"));
-    // The third member (`Invoice`, position 2) was measured on the temporary pages only (:412-419, :453-458), not on the database
-    // Worksheet (:620-642). Main filtered on it (review of al-runner PR 8009, round 2: G01, G02).
-    for proc in ["WsEnum", "WsOption"] {
-        assert!(
-            refused(proc, "=Invoice").contains("Worksheet page over a database table"),
-            "{proc}"
-        );
+    assert!(refused("WsOption", "=Invoice").contains("Worksheet page over a database table"));
+    // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
+    for (proc, text) in [("WsEnum", "=Invoice"), ("ListEnum", "=Quote")] {
+        let arg = al_builtins::value::Value::Text(text.to_string().into());
+        let run = al_testkit::run_with(WS_SRC, "C", proc, vec![arg]).map(|(v, _)| v);
+        assert_eq!(al_testkit::text(run), "[]1,2,3,4,", "{proc} {text}");
     }
-    assert!(refused("ListEnum", "=Quote").contains("List page over a database table"));
     let order = al_builtins::value::Value::Text("=Order".to_string().into());
     let run = al_testkit::run_with(WS_SRC, "C", "ListEnum", vec![order]).map(|(v, _)| v);
     assert_eq!(al_testkit::text(run), "[]1,2,3,4,");
@@ -352,12 +350,9 @@ fn unmeasured_worksheet_shapes_refuse() {
     };
     // `=Order` filters nothing on a database Worksheet opened with OpenEdit (corpus-pr2406:"FFC Tests", FilterFactsTests.al:3981, Text_WD_____Edit t34).
     assert_eq!(ws("WsEditEnum", "=Order"), "1,2,3,4,");
-    for t in ["=2", "=order"] {
-        assert!(
-            refused("WsEnum", t).contains("not a measured Boolean word, member name or ordinal"),
-            "{t}"
-        );
-    }
+    assert!(refused("WsEnum", "=2").contains("not a measured Boolean word, member name or ordinal"));
+    // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
+    assert_eq!(ws("WsEnum", "=order"), "[]1,2,3,4,");
     assert!(refusal(al_testkit::run_in(WS_SRC, "C", "WsEnumAfterOwnFilter")).contains("after a filter on the field"));
 }
 
@@ -482,7 +477,8 @@ fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     let refused = |p: &str, a: &[&str]| refusal(nb(p, a));
     assert!(refused("TempWs", &["T", "", "=Order"]).contains("shows captions"));
     assert!(refused("TempWs", &["K", "", "=Order"]).contains("shows captions"));
-    assert!(refused("TempWs", &["P", "", "=Credit Memo"]).contains("more than one word"));
+    // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
+    assert_eq!(t("TempWs", &["P", "", "=Credit Memo"]), "filter= rows=1,2,3,");
     assert!(refused("TempWs", &["P", "<>Quote", "=Order"]).contains("after a filter on the field"));
     assert!(refused("TempWs", &["B", "", "=Yes"]).contains("Boolean word not measured"));
     assert!(refused("TempList", &["P", "=1"]).contains("Enum ordinal"));
@@ -568,19 +564,14 @@ fn gap(proc: &str, arg: &str) -> Result<al_builtins::value::Value, al_builtins::
     al_testkit::run_with(GAP_SRC, "C", proc, vec![arg]).map(|(v, _)| v)
 }
 
-// corpus:"WEQ Tests"'s enum has the ordinals 0, 1, 2 at the positions 0, 1, 2 (corpus:enum:"WEQ Doc Type"), and BC shows an Enum filter by its
-// ordinal (corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue, corpus:"WEQ Tests"/PhysWorksheet_Texts). An enum whose ordinals are not its positions was not measured (review of al-runner PR 8009, round 2: G03,
-// G04): the text refuses, on the database and on the temporary Worksheet (main filtered on the temporary one).
+// A `=` before a member name sets no filter on an enum whose ordinals are not its positions.
+// BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
 #[test]
-fn an_enum_whose_ordinals_are_not_its_positions_is_not_a_measured_cell() {
+fn an_eq_text_on_an_enum_with_gapped_ordinals_sets_no_filter() {
     for t in ["=Alpha", "=Beta"] {
-        assert!(
-            refusal(gap("Ws", t)).contains("Worksheet page over a database table"),
-            "{t}"
-        );
-    }
-    for t in ["=Alpha", "=Beta"] {
-        assert!(refusal(gap("TempWs", t)).contains("the measured 3 members"), "{t}");
+        for proc in ["Ws", "TempWs"] {
+            assert_eq!(al_testkit::text(gap(proc, t)), "[]1,2,3,", "{proc} {t}");
+        }
     }
 }
 
@@ -636,25 +627,30 @@ fn size(proc: &str, field: i32, arg: &str) -> Result<al_builtins::value::Value, 
     al_testkit::run_with(SIZE_SRC, "C", proc, args).map(|(v, _)| v)
 }
 
-// WorksheetEnumEqFilter.al's enum and option have exactly three members at the positions 0-2, the enum with no enumextension member
-// (:25-46). An enum or option of another size, or an enum with a member from an enumextension, was not measured: the text refuses,
-// on the database and on the temporary Worksheet (main filtered on the temporary one).
+// A `=` before a member name of an enum with four members sets no filter.
+// BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
 #[test]
-fn an_enum_or_option_of_another_size_is_not_a_measured_cell() {
-    for (field, t) in [
-        (2, "=Fourth"),
-        (2, "=First"),
-        (3, "=Three"),
-        (3, "=One"),
-        (4, "=D"),
-        (4, "=B"),
+fn an_eq_text_on_an_enum_of_four_members_sets_no_filter() {
+    for (proc, t) in [
+        ("Ws", "=Fourth"),
+        ("Ws", "=First"),
+        ("TempWs", "=Fourth"),
+        ("TempWs", "=First"),
     ] {
+        assert_eq!(al_testkit::text(size(proc, 2, t)), "1,2,", "{proc} {t}");
+    }
+}
+
+// An enum with a member from an enumextension, and an Option of four members, were not measured: the text refuses.
+#[test]
+fn an_extended_enum_or_an_option_of_another_size_is_not_a_measured_cell() {
+    for (field, t) in [(3, "=Three"), (3, "=One"), (4, "=D"), (4, "=B")] {
         assert!(
             refusal(size("Ws", field, t)).contains("Worksheet page over a database table"),
             "{field} {t}"
         );
     }
-    for (field, t) in [(2, "=Fourth"), (3, "=Three"), (4, "=D")] {
+    for (field, t) in [(3, "=Three"), (4, "=D")] {
         assert!(
             refusal(size("TempWs", field, t)).contains("the measured 3 members"),
             "{field} {t}"
@@ -744,16 +740,11 @@ fn reporter_search(proc: &str, args: &[&str]) -> Result<al_builtins::value::Valu
 }
 
 // al-runner issue 6924, the reporter's search page: the test fills header controls, so it opened the page with OpenEdit, then
-// invokes an action and calls First before the `'=1'`. That text runs (corpus:"WOE Tests", HistCtls_EqText_OpenEdit,
-// WorksheetOpenEditTemp.al:1266: the same calls). The refusal comes at the next text, `'=Quote'`, which is not measured
-// on a page the test opened with OpenEdit.
+// invokes an action, calls First and writes `'=1'` and `'=Quote'`.
+// BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
 #[test]
-fn an_eq_text_on_a_page_the_test_opened_for_edit_refuses() {
-    let why = refusal(reporter_search("EditSearch", &[]));
-    assert!(
-        why.contains("'=Quote'") && why.contains("opened with OpenEdit"),
-        "{why}"
-    );
+fn the_reporters_search_on_a_page_opened_for_edit_runs() {
+    assert_eq!(al_testkit::text(reporter_search("EditSearch", &[])), "Yes");
 }
 
 // A blank before the `=` (review of al-runner PR 8023): corpus:"WEQ Tests" wrote every text with the `=` first (corpus:"WEQ Tests"/TempWorksheet_EnumWithControl_Texts,
@@ -770,17 +761,17 @@ fn an_eq_text_with_a_blank_before_the_eq_refuses() {
     }
 }
 
-// The probe's enum has three members (corpus:enum:"WEQ Doc Type"); the issue's has six. Main filtered on `=Quote` there (the
-// page read the filter back as `Quote`, BC reads ''), right only by chance for the row kept: it refuses. `=Order` filters
-// nothing: measured on BC 28.5 on this page with these six members (standalone app, 2026-12-24, `[]Q1,O1,`).
+// The issue's enum has six members: `=Quote` and `=Order` set no filter.
+// BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
 #[test]
-fn an_eq_text_on_an_enum_of_six_members_refuses() {
-    let why = refusal(reporter_search("ViewSixMembers", &["=Quote"]));
-    assert!(why.contains("the measured 3 members"), "{why}");
-    assert_eq!(
-        al_testkit::text(reporter_search("ViewSixMembers", &["=Order"])),
-        "[]Q1,O1,"
-    );
+fn an_eq_text_on_an_enum_of_six_members_sets_no_filter() {
+    for t in ["=Quote", "=Order"] {
+        assert_eq!(
+            al_testkit::text(reporter_search("ViewSixMembers", &[t])),
+            "[]Q1,O1,",
+            "{t}"
+        );
+    }
 }
 
 // A text without the `=` on the same Enum keeps filter.rs's parsing, as on main.
