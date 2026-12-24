@@ -908,6 +908,18 @@ codeunit 70345 "NB DT Tests"
         Contains(GetLastErrorText(), 'is not an acceptable value');
     end;
 
+    [Test]
+    procedure Unchanged_ClosingLetterWithSign()
+    begin
+        CardRefuses('c-5', 'is not an acceptable value');
+    end;
+
+    [Test]
+    procedure Unchanged_ClosingDateWithTime()
+    begin
+        CardRefuses('c5 x', 'is not an acceptable value');
+    end;
+
     // Refused by main.
 
     [Test]
@@ -1128,6 +1140,35 @@ codeunit 70345 "NB DT Tests"
         GlobalLanguage(1031);
         Card.DtVarCtl.SetValue('h');
         Same(Card.DtVarCtl.Value(), Format(Today(), 0, '<Month>/<Day>/<Year4>') + ' 12:00 AM');
+    end;
+
+    [Test]
+    procedure NotModelled_DigitsWithLetters()
+    begin
+        CardReads('12abc', Format(Date2DMY(WorkDate(), 2)) + '/12/' + Format(Date2DMY(WorkDate(), 3)) + ' 12:00 AM');
+    end;
+
+    [Test]
+    procedure NotModelled_WordWithNumber()
+    begin
+        CardReads('t1', Format(DWY2Date(2, 1, Date2DMY(WorkDate(), 3)), 0, '<Month>/<Day>/<Year4>') + ' 12:00 AM');
+    end;
+
+    [Test]
+    procedure Language1030_FourDigitYear_DayThatDoesNotExist()
+    var
+        Card: TestPage "NB DT Card";
+    begin
+        OpenCard(Card);
+        GlobalLanguage(1030);
+        asserterror Card.DtVarCtl.SetValue('02/30/2027 5:06 PM');
+        Contains(GetLastErrorText(), '02/30/2027');
+    end;
+
+    [Test]
+    procedure NotModelled_WordWithSlashAndNumber()
+    begin
+        CardReads('t/1', Format(DWY2Date(2, 1, Date2DMY(WorkDate(), 3)), 0, '<Month>/<Day>/<Year4>') + ' 12:00 AM');
     end;
 
     [RequestPageHandler]

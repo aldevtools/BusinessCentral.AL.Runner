@@ -111,7 +111,7 @@ pub(super) enum Clock {
 /// slashes and an hour from 1 to 12 with AM or PM.
 fn classify(t: &str, f: &ControlFormat) -> (Typed, bool) {
     let (typed, shown_form) = classify_measured(t, f);
-    if shown_form || f.typed_date_language_measured() {
+    if f.typed_date_language_measured() || shown_form && matches!(typed, Typed::Value(_)) {
         return (typed, shown_form);
     }
     // No other language is measured: a text main reads in its own way refuses, and so does a text only the probe reads. Every other
@@ -435,6 +435,39 @@ mod tests {
         }
     }
 
+    /// Next to a measured text; each keeps the plain refusal.
+    #[test]
+    fn signs_and_times_nobody_measured_keep_the_plain_refusal() {
+        for text in [
+            "c-5",
+            "c/5",
+            "c.",
+            "c5 x",
+            "c 5 x",
+            "C2/4 25:06",
+            "t.1",
+            "t,1",
+            "w.1",
+            "today.",
+            "w1",
+        ] {
+            assert_eq!(read(text, &f()), Typed::Other, "{text}");
+        }
+        for text in [
+            "t1",
+            "t-1",
+            "t/1",
+            "02/04/27 -5",
+            "2027-02-04Z",
+            "2027-02-04-05",
+            "1304 5",
+            "0230 5 6",
+            "02/04/27 5:06 PM z",
+        ] {
+            assert_eq!(read(text, &f()), Typed::NotModelled, "{text}");
+        }
+    }
+
     /// Danish has no cell: a text main read or the probe reads refuses, every other text keeps the plain refusal.
     #[test]
     fn a_language_without_cells_keeps_the_plain_refusal() {
@@ -442,7 +475,7 @@ mod tests {
             language: Some(1030),
             ..f()
         };
-        for text in ["02/04/27 05:06 PM", "02/30/27 05:06 PM", "t"] {
+        for text in ["02/04/27 05:06 PM", "02/30/27 05:06 PM", "02/30/2027 5:06 PM", "t"] {
             assert_eq!(read(text, &danish), Typed::NotModelled, "{text}");
         }
         for text in ["noon", "02/04/27 25:00", "tod", "13/04", "5"] {

@@ -99,3 +99,7 @@ NB DT Tests::NotModelled_DateWordCutShort	REFUSED SetValue of a DateTime control
 NB DT Tests::NotModelled_ClockAsDate	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
 NB DT Tests::Language1030_DayThatDoesNotExist	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
 NB DT Tests::Language1031_Word_h	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_DigitsWithLetters	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_WordWithNumber	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Language1030_FourDigitYear_DayThatDoesNotExist	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::NotModelled_WordWithSlashAndNumber	REFUSED SetValue of a DateTime control: its spelling is not modelled yet

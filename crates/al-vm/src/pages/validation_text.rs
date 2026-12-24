@@ -73,9 +73,8 @@ pub(super) fn validation_signal(
         };
         let text = format!("Validatiefout voor veld: {name}, bericht = '{stored}'");
         (stored, text)
-    } else if let Some(stored) = Some(&msg)
-        .filter(|_| frame.language == 1031)
-        .and_then(|m| al_builtins::pagefmt::german_datetime_refusal(m, suffix))
+    } else if frame.language == 1031
+        && let Some(stored) = al_builtins::pagefmt::german_datetime_refusal(&msg, suffix)
     {
         let text = format!("Überprüfungsfehler für das Feld '{name}'. Fehlermeldung: {stored}");
         (stored, text)
