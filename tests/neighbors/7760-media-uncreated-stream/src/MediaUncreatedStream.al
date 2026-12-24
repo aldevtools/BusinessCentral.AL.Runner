@@ -209,6 +209,41 @@ codeunit 50110 "NB Uncreated Measured"
     end;
 
     [Test]
+    procedure Media_DeleteAll_New_Insert()
+    var
+        R: Record "NB Media Row";
+        Got: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        AreEqual('No', Format(R.Pic.HasValue()));
+        R.Insert();
+        Got.Get(1);
+        AreEqual('No', Format(Got.Pic.HasValue()));
+    end;
+
+    [Test]
+    procedure Media_DeleteAll_Inserted_Modify()
+    var
+        R: Record "NB Media Row";
+        Got: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        AreEqual('No', Format(R.Pic.HasValue()));
+        R.Modify();
+        Got.Get(1);
+        AreEqual('No', Format(Got.Pic.HasValue()));
+    end;
+
+    [Test]
     procedure MediaSet_Temporary()
     var
         T: Record "NB Media Row" temporary;
@@ -2461,6 +2496,21 @@ codeunit 50111 "NB Uncreated Refused"
         R.Validate(Id, 1);
         R.Id := 1;
         R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure DeleteAllTwiceBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.DeleteAll();
+        R.DeleteAll();
+        R.Id := 1;
         G := R.Pic.ImportStream(InS, 'icon');
         B := R.Pic.HasValue();
     end;

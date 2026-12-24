@@ -127,8 +127,16 @@ impl Session {
         {
             return Ok(None);
         }
-        // The record methods the variable ran: none, or its one `Insert()`.
-        let ran = |ops: &[RecordOp]| r.methods.calls as usize == ops.len() && r.methods.others_are(ops);
+        // The record methods the variable ran: `ops`, or `DeleteAll()` and then `ops`. The steps of a database record start with a
+        // DeleteAll on it (corpus:"LT UH Streams After Import"/Step), which writes no buffer; the temporary record ran none.
+        let ran = |ops: &[RecordOp]| {
+            let m = &r.methods;
+            let after_delete_all: Vec<_> = std::iter::once(RecordOp::DeleteAll)
+                .chain(ops.iter().copied())
+                .collect();
+            (m.calls as usize == ops.len() && m.others_are(ops))
+                || (!r.temporary && m.calls as usize == ops.len() + 1 && m.others_are(&after_delete_all))
+        };
         // Only the key is assigned: every other field holds its initial value. An Insert, also one under way, writes the system
         // fields.
         let key = &t.keys[0];
