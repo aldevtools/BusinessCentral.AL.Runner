@@ -8,6 +8,4 @@ NB Uncreated Measured::Media_Inserted	PINNED corpus:"LT UH Streams After Import"
 NB Uncreated Measured::Media_Inserted_Modify	PINNED corpus:"LT UH Streams After Import"/AfterImport_Media_Inserted_ModifyThenGet
 NB Uncreated Measured::MediaSet_Inserted	PINNED corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Inserted
 NB Uncreated Measured::Media_Temporary	PINNED corpus:"LT UH Streams After Import"/AfterImport_Media_Temporary
-NB Uncreated Measured::Media_New_ThroughVarParameter	PINNED corpus:"LT UH Streams After Import"/AfterImport_Media_Fresh_InsertThenGet
-NB Uncreated Measured::Media_New_InsertByVarParameter	PINNED corpus:"LT UH Streams After Import"/AfterImport_Media_Fresh_InsertThenGet
 NB Uncreated Measured::MediaSet_Temporary	PINNED corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Temporary

@@ -130,6 +130,14 @@ pub enum ImportedInto {
     Temporary,
 }
 
+/// The procedure call a statement ran in, and how many transactions the session had rolled back by then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallMoment {
+    /// The depth of the call stack.
+    pub depth: usize,
+    pub rollbacks: u64,
+}
+
 /// An import `ImportStream(InS, 'icon')` from an InStream never created, whose result was used: the field stays empty. What
 /// the variable runs next is measured by cell ([`Self::measures_read`], [`Self::measures_write`]); al-vm
 /// `records/uncreated_import.rs` checks the call.
@@ -144,6 +152,8 @@ pub struct UncreatedImport {
     pub commits: u64,
     /// The change counter of the record's store at the import.
     pub store_changes: u64,
+    /// The call that declares the variable and ran the import.
+    pub at: CallMoment,
 }
 
 impl UncreatedImport {
@@ -174,14 +184,32 @@ impl UncreatedImport {
     }
 }
 
-/// The [`UncreatedImport`] a record variable holds. `Clone` gives `None`: a copy of a record state (a record passed by value,
-/// xRec) is not the variable the import went into.
+/// The [`UncreatedImport`] a record variable holds. `Clone` gives the ended state: a copy of a record state (a record passed by
+/// value, xRec) is not the variable the import went into.
 #[derive(Debug, Default)]
-pub struct AfterUncreatedImport(pub Option<UncreatedImport>);
+pub struct AfterUncreatedImport {
+    pub note: Option<UncreatedImport>,
+    /// Something no step of the corpus does reached the variable (al-vm `records/uncreated_import.rs`): an import no longer
+    /// starts a note.
+    pub ended: bool,
+}
+
+impl AfterUncreatedImport {
+    /// Ends the note for good.
+    pub fn end(&mut self) {
+        *self = AfterUncreatedImport {
+            note: None,
+            ended: true,
+        };
+    }
+}
 
 impl Clone for AfterUncreatedImport {
     fn clone(&self) -> Self {
-        AfterUncreatedImport(None)
+        AfterUncreatedImport {
+            note: None,
+            ended: true,
+        }
     }
 }
 
@@ -213,7 +241,10 @@ pub fn import_from_uncreated(
         return None;
     }
     receiver.unpinned_buffer = Some(UNCREATED_IMPORT_BUFFER);
-    receiver.uncreated_import = AfterUncreatedImport(note);
+    receiver.uncreated_import = AfterUncreatedImport {
+        note,
+        ended: note.is_none(),
+    };
     Some(Value::Guid([0; 16]))
 }
 

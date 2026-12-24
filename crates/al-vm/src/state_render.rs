@@ -382,6 +382,7 @@ impl<'a> Render<'a> {
             Some(t) => self.session.temps.get(&t.id()).map_or(0, |s| s.change_counter()),
             None => self.session.store.change_counter(),
         };
+        // `OwnReadAt::statement` counts only for a local variable, which no state holds.
         let current = m.commits == self.session.commits && m.store_changes == store;
         let version = m.version.map(|v| self.version_of(temp, v));
         let facts = (m.got, m.cleared, &m.system_id, version, current);

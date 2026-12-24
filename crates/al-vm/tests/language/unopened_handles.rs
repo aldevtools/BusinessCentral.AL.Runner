@@ -313,12 +313,43 @@ fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse()
         (new, "V := R; R2 := V; R2.Insert();"),
         (new, "Keep(R);"),
         (new, "B := Has(R);"),
+        // Another record written into the variable.
+        (new, "R := R2; B := R.Pic.HasValue();"),
+        (new, "R := R2; R.Insert();"),
+        (new, "R := R; B := R.Pic.HasValue();"),
+        (new, "V := R2; R := V; B := R.Pic.HasValue();"),
+        (inserted, "R := R2; R.Modify();"),
+        // A rollback after the Insert or after the import.
+        (
+            "R.Id := 1; R.Insert(); asserterror Error('x'); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (new, "asserterror Error('x'); B := R.Pic.HasValue();"),
+        (new, "asserterror Error('x'); R.Insert();"),
+        (inserted, "asserterror Error('x'); R.Modify();"),
+        // The Insert before the import as an expression.
+        (
+            "R.Id := 1; if R.Insert() then; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("R.Id := 1; B := R.Insert(); G := R.Pic.ImportStream(InS, 'icon');", ""),
+        // A variable of another call, a key never assigned, a method before the import.
+        ("R.Id := 1; ImportAndRead(R);", ""),
+        ("GR.Id := 1; ImportAndRead(GR);", ""),
+        (new, "B := HasByVar(R);"),
+        ("G := R.Pic.ImportStream(InS, 'icon');", "B := R.Pic.HasValue();"),
+        (
+            "R.SetCurrentKey(Id); R.Id := 1; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
     ] {
         refused(&format!(
             "var GR: Record Row;
             procedure F(): Text var R: Record Row; R2: Record Row; T: Record Row temporary; RR: RecordRef; V: Variant; InS: InStream; G: Guid; B: Boolean; N: Integer; Txt: Text; begin {import} {call} end;
             local procedure Keep(R: Record Row) begin R.Insert(); end;
-            local procedure Has(R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;"
+            local procedure Has(R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure HasByVar(var R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure ImportAndRead(var R: Record Row) var InS: InStream; G: Guid; B: Boolean; begin G := R.Pic.ImportStream(InS, 'icon'); B := R.Pic.HasValue(); end;"
         ));
     }
 }

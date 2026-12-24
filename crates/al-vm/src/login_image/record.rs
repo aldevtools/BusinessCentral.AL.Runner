@@ -519,6 +519,8 @@ impl Walker<'_> {
             version,
             commits,
             store_changes,
+            // Read only on the way to an import into the same local variable, which no image holds.
+            statement: _,
         } = m;
         let store = match temp {
             Some(id) => self.session.temps.get(&id).map_or(0, |s| s.change_counter()),
@@ -736,6 +738,7 @@ impl Maker<'_> {
             version: m.version,
             commits: m.commits,
             store_changes: if m.current { store } else { m.store_changes },
+            statement: None,
         }
     }
 }

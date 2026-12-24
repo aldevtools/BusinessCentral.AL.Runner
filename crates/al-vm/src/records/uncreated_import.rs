@@ -5,8 +5,10 @@
 //! The import marks the record with `UNCREATED_IMPORT_BUFFER`, under which every use of its buffer refuses. The note
 //! `RecordState::uncreated_import` lets the measured uses through: a read of the imported field by `HasValue`, `MediaId` or
 //! `Count` ([`Session::read_media_receiver`]), and the `Insert()` or `Modify()` that follows
-//! ([`Session::uncreated_import_write`]). The note ends at any record method on the variable (the measured write too), any
-//! write of one of its fields and any builtin given the variable, and a copy never holds it; the mark stays.
+//! ([`Session::uncreated_import_write`]). As in the steps, one procedure call declares the variable (no parameter, global or
+//! array element), imports into it and uses it, with no Commit, rollback or write to the table's store in between. The note
+//! ends at any record method on the variable (the measured write too), any write of one of its fields, any whole record
+//! written into it and any builtin given the variable, and a copy never holds it; the mark stays.
 
 use super::*;
 use crate::Frame;
@@ -15,7 +17,7 @@ use crate::globaltriggers::GlobalOp;
 use crate::hostvalues::SYSTEM_ID;
 use crate::state::WriteOfAl;
 use al_builtins::builtin_id::{BuiltinId, ids};
-use al_builtins::stream_cleared::{ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
+use al_builtins::stream_cleared::{CallMoment, ImportedInto, UNCREATED_IMPORT_BUFFER, UncreatedImport};
 use al_builtins::value::DirtyBase;
 use al_ir as ir;
 
@@ -28,14 +30,14 @@ pub(crate) fn reads_imported_media(id: BuiltinId) -> bool {
 }
 
 /// A builtin given record variables as operands (Page.GetRecord, RecordRef.SetTable, ...) may write their buffers: it ends
-/// their note.
+/// their note, and an import after it starts none.
 #[inline]
 pub(crate) fn uncreated_import_end_for_operands(operands: &[Value]) {
     for v in operands {
         if let Value::Record(r) = v
-            && r.borrow().uncreated_import.0.is_some()
+            && !r.borrow().uncreated_import.ended
         {
-            r.borrow_mut().uncreated_import.0 = None;
+            r.borrow_mut().uncreated_import.end();
         }
     }
 }
@@ -68,11 +70,10 @@ impl Session {
             return Ok(None);
         };
         let blank = matches!(recv, Some(Value::Guid(g)) if *g == [0; 16]);
-        // The probe's records are local variables. A `var` parameter is a local too: it is the caller's variable itself, a
-        // measured step of its own (corpus:"REC Audit Assign Tests"/Seed inserts the row its callers go on with).
-        let into = match &**rec {
-            ir::Place::Local(_) => self.imported_into(&r)?,
-            _ => None,
+        let into = if self.declared_by_call(rec, f) && self.tx.try_depth == 0 {
+            self.imported_into(&r)?
+        } else {
+            None
         };
         let note = into.map(|into| UncreatedImport {
             field: *field,
@@ -80,6 +81,7 @@ impl Session {
             into,
             commits: self.commits,
             store_changes: self.store_changes(&r),
+            at: self.call_moment(),
         });
         Ok(al_builtins::stream_cleared::import_from_uncreated(
             site.ret_used,
@@ -89,6 +91,21 @@ impl Session {
             values,
             note,
         ))
+    }
+
+    /// The call that runs now, and the rollbacks up to now.
+    pub(crate) fn call_moment(&self) -> CallMoment {
+        CallMoment {
+            depth: self.call_stack.len(),
+            rollbacks: self.rollbacks,
+        }
+    }
+
+    /// Whether `place` is a variable the routine of `f` declares, as the steps' records are. A parameter is not: it may be the
+    /// caller's global variable or array element, or a copy.
+    fn declared_by_call(&self, place: &ir::Place, f: &Frame) -> bool {
+        matches!(place, ir::Place::Local(slot)
+            if *slot >= self.engine.program.objects[f.object].routines[f.routine].params)
     }
 
     /// Which record of corpus:"LT UH Streams After Import"/Step `rec` is: `None` for any other state.
@@ -101,26 +118,41 @@ impl Session {
         // wrote is, below.
         let own_row = !rec.borrow().temporary && rec.borrow().own_read.0.is_some();
         let insert_ran_code = own_row && self.write_runs_code(&t, RecordOp::Insert)?;
+        let now = self.call_moment();
         let r = rec.borrow();
-        if !crate::assigned_audit::default_variable(&r) || r.position.is_some() || r.unpinned_buffer.is_some() {
+        if !crate::assigned_audit::default_variable(&r)
+            || r.position.is_some()
+            || r.unpinned_buffer.is_some()
+            || r.uncreated_import.ended
+        {
             return Ok(None);
         }
+        // The record methods the variable ran: none, or its one `Insert()`.
+        let ran = |ops: &[RecordOp]| r.methods.calls as usize == ops.len() && r.methods.others_are(ops);
         // Only the key is assigned: every other field holds its initial value. An Insert, also one under way, writes the system
         // fields.
         let key = &t.keys[0];
+        let key_assigned = key.iter().all(|&i| !r.fields[i].identical(&initial[i]));
         let initial_but =
             |skip: &dyn Fn(usize) -> bool| (0..r.fields.len()).all(|i| skip(i) || r.fields[i].identical(&initial[i]));
-        let never_stored = !r.inserted && r.row_origin.is_none() && initial_but(&|i| key.contains(&i));
-        // Nothing but the variable's own `Insert()`, which ran no AL code: no other record method, field write, Commit or write
-        // to the store after it.
-        let own_insert = r.inserted
+        let never_stored = ran(&[]) && !r.inserted && r.row_origin.is_none() && initial_but(&|i| key.contains(&i));
+        // Nothing but the variable's own `Insert()`, a statement of this call that ran no AL code: no other record method, field
+        // write, Commit, rollback or write to the store after it.
+        let own_insert = ran(&[RecordOp::Insert])
+            && r.inserted
             && !insert_ran_code
             && matches!(r.is_dirty_base, DirtyBase::Synced)
             && initial_but(&|i| key.contains(&i) || t.fields[i].id >= SYSTEM_ID)
-            && r.own_read
-                .0
-                .as_ref()
-                .is_some_and(|m| !m.got && !m.cleared && m.commits == self.commits && m.store_changes == store_changes);
+            && r.own_read.0.as_ref().is_some_and(|m| {
+                !m.got
+                    && !m.cleared
+                    && m.statement == Some(now)
+                    && m.commits == self.commits
+                    && m.store_changes == store_changes
+            });
+        if !key_assigned {
+            return Ok(None);
+        }
         Ok(match (r.temporary, never_stored, own_insert) {
             (false, true, false) => Some(ImportedInto::New),
             (false, false, true) => Some(ImportedInto::Inserted),
@@ -129,9 +161,11 @@ impl Session {
         })
     }
 
-    /// Whether no Commit ran and nothing was written to the store of `rec`'s table since `import`.
+    /// Whether the call that ran `import` runs now, with no Commit, no rollback and no write to the store of `rec`'s table since.
     fn nothing_since_import(&mut self, rec: &Rec, import: &UncreatedImport) -> bool {
-        import.commits == self.commits && import.store_changes == self.store_changes(rec)
+        import.at == self.call_moment()
+            && import.commits == self.commits
+            && import.store_changes == self.store_changes(rec)
     }
 
     /// Whether an `Insert()` or `Modify()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
@@ -159,13 +193,16 @@ impl Session {
         let record = self.read(base, f)?;
         let noted = match &record {
             Value::Record(r) if r.borrow().unpinned_buffer == Some(UNCREATED_IMPORT_BUFFER) => {
-                r.borrow().uncreated_import.0.map(|i| (r.clone(), i))
+                r.borrow().uncreated_import.note.map(|i| (r.clone(), i))
             }
             _ => None,
         };
-        let Some((r, _)) =
-            noted.filter(|(r, i)| i.field == *field && i.measures_read(id) && self.nothing_since_import(r, i))
-        else {
+        let Some((r, _)) = noted.filter(|(r, i)| {
+            i.field == *field
+                && i.measures_read(id)
+                && self.declared_by_call(base, f)
+                && self.nothing_since_import(r, i)
+        }) else {
             return self.read_record_field(record, *field);
         };
         r.borrow_mut().unpinned_buffer = None;
@@ -175,8 +212,7 @@ impl Session {
     }
 
     /// Record method `method` on a record marked `UNCREATED_IMPORT_BUFFER`: ends the note, and runs the measured write, the
-    /// statement `Insert()` or `Modify()` that runs no AL code and writes its row, with no Commit and no write to the store
-    /// since the import. `None`: any other call, for the rules of the mark. A write that fails or finds its key taken is not
+    /// statement `Insert()` or `Modify()` that runs no AL code and writes its row ([`Self::nothing_since_import`]). `None`: any other call, for the rules of the mark. A write that fails or finds its key taken is not
     /// measured and refuses.
     pub(super) fn uncreated_import_write(
         &mut self,
@@ -184,7 +220,9 @@ impl Session {
         rec: &Rec,
         args: &mut [Value],
     ) -> Result<Option<Value>, Signal> {
-        let Some(import) = std::mem::take(&mut rec.borrow_mut().uncreated_import).0 else {
+        let note = rec.borrow().uncreated_import.note;
+        rec.borrow_mut().uncreated_import.end();
+        let Some(import) = note else {
             return Ok(None);
         };
         let of_al = match method {

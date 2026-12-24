@@ -1059,6 +1059,8 @@ pub struct OwnReadAt {
     pub commits: u64,
     /// The change counter of the record's store after the Insert.
     pub store_changes: u64,
+    /// The Insert was a statement outside a used TryFunction: where it ran.
+    pub statement: Option<crate::stream_cleared::CallMoment>,
 }
 
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm

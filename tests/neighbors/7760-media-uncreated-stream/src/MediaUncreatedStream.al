@@ -67,9 +67,6 @@ codeunit 50110 "NB Uncreated Measured"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    var
-        GR: Record "NB Media Row";
-
     [Test]
     procedure Media_New()
     var
@@ -212,38 +209,6 @@ codeunit 50110 "NB Uncreated Measured"
     end;
 
     [Test]
-    procedure Media_New_ThroughVarParameter()
-    var
-        R: Record "NB Media Row";
-        Got: Record "NB Media Row";
-    begin
-        Clean();
-        R.Id := 1;
-        ImportByVar(R);
-        AreEqual('No', Format(R.Pic.HasValue()));
-        AreEqual('{00000000-0000-0000-0000-000000000000}', Format(R.Pic.MediaId()));
-        R.Insert();
-        Got.Get(1);
-        AreEqual('No', Format(Got.Pic.HasValue()));
-    end;
-
-    [Test]
-    procedure Media_New_InsertByVarParameter()
-    var
-        R: Record "NB Media Row";
-        Got: Record "NB Media Row";
-        InS: InStream;
-        G: Guid;
-    begin
-        Clean();
-        R.Id := 1;
-        G := R.Pic.ImportStream(InS, 'icon');
-        InsertByVar(R);
-        Got.Get(1);
-        AreEqual('No', Format(Got.Pic.HasValue()));
-    end;
-
-    [Test]
     procedure MediaSet_Temporary()
     var
         T: Record "NB Media Row" temporary;
@@ -267,20 +232,6 @@ codeunit 50110 "NB Uncreated Measured"
     begin
         if Expected <> Actual then
             Error('expected %1, got %2', Expected, Actual);
-    end;
-
-    local procedure ImportByVar(var Row: Record "NB Media Row")
-    var
-        InS: InStream;
-        G: Guid;
-    begin
-        G := Row.Pic.ImportStream(InS, 'icon');
-        AreEqual('{00000000-0000-0000-0000-000000000000}', Format(G));
-    end;
-
-    local procedure InsertByVar(var Row: Record "NB Media Row")
-    begin
-        Row.Insert();
     end;
 }
 
@@ -420,7 +371,7 @@ codeunit 50111 "NB Uncreated Refused"
     end;
 
     [Test]
-    procedure Import_AfterGuardedInsertFalseArgument()
+    procedure Import_AfterInsertFalse()
     var
         R: Record "NB Media Row";
         InS: InStream;
@@ -1560,6 +1511,1130 @@ codeunit 50111 "NB Uncreated Refused"
         Trg.Insert(true);
     end;
 
+    [Test]
+    procedure AssignedBlank_Read()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedBlank_Insert()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        R.Insert();
+    end;
+
+    [Test]
+    procedure AssignedBlank_Modify()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        R.Modify();
+    end;
+
+    [Test]
+    procedure AssignedFilled_Read()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedFilled_Insert()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        R.Insert();
+    end;
+
+    [Test]
+    procedure AssignedFilled_Modify()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R2;
+        R.Modify();
+    end;
+
+    [Test]
+    procedure AssignedVariant_Read()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        V: Variant;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        V := R2;
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := V;
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedVariant_Insert()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        V: Variant;
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        V := R2;
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := V;
+        R.Insert();
+    end;
+
+    [Test]
+    procedure AssignedVariant_Modify()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        V: Variant;
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        V := R2;
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := V;
+        R.Modify();
+    end;
+
+    [Test]
+    procedure AssignedSetTable_Read()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        RR: RecordRef;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        RR.GetTable(R2);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        RR.SetTable(R);
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedSetTable_Insert()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        RR: RecordRef;
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        RR.GetTable(R2);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        RR.SetTable(R);
+        R.Insert();
+    end;
+
+    [Test]
+    procedure AssignedSetTable_Modify()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        RR: RecordRef;
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R2.Id := 2;
+        Fill(R2);
+        RR.GetTable(R2);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        RR.SetTable(R);
+        R.Modify();
+    end;
+
+    [Test]
+    procedure AssignedFunctionResult_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := Made();
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedFunctionResult_Insert()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := Made();
+        R.Insert();
+    end;
+
+    [Test]
+    procedure AssignedFunctionResult_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := Made();
+        R.Modify();
+    end;
+
+    [Test]
+    procedure AssignedItself_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R := R;
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AssignedBefore_Read()
+    var
+        R: Record "NB Media Row";
+        R2: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R := R2;
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_InsertThenImport()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        asserterror Error('x');
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_CommitInsertThenImport()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        Commit();
+        R.Id := 1;
+        R.Insert();
+        asserterror Error('x');
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_InsertThenImport_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        asserterror Error('x');
+        G := R.Pic.ImportStream(InS, 'icon');
+        R.Modify();
+    end;
+
+    [Test]
+    procedure Rollback_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_New_Insert()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        R.Insert();
+    end;
+
+    [Test]
+    procedure Rollback_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_Inserted_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        R.Modify();
+    end;
+
+    [Test]
+    procedure Rollback_CommitInserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        Commit();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_FailedRun_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        Commit();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := Codeunit.Run(Codeunit::"NB Fails");
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure Rollback_Temporary_Read()
+    var
+        T: Record "NB Media Row" temporary;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        T.Id := 1;
+        G := T.Pic.ImportStream(InS, 'icon');
+        asserterror Error('x');
+        B := T.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GuardedInsertIfThen_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        if R.Insert() then;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GuardedInsertIfThen_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        if R.Insert() then;
+        G := R.Pic.ImportStream(InS, 'icon');
+        R.Modify();
+    end;
+
+    [Test]
+    procedure GuardedInsertAssigned_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        B := R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GuardedInsertAssigned_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        B := R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R.Modify();
+    end;
+
+    [Test]
+    procedure GuardedInsertNot_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        if not R.Insert() then
+            Error('x');
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GuardedInsertNot_Modify()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        if not R.Insert() then
+            Error('x');
+        G := R.Pic.ImportStream(InS, 'icon');
+        R.Modify();
+    end;
+
+    [Test]
+    procedure GuardedInsertIfThen_SetRead()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        N: Integer;
+    begin
+        Clean();
+        R.Id := 1;
+        if R.Insert() then;
+        G := R.Pics.ImportStream(InS, 'icon');
+        N := R.Pics.Count();
+    end;
+
+    [Test]
+    procedure VarParameterLocal_ImportAndRead()
+    var
+        R: Record "NB Media Row";
+    begin
+        Clean();
+        R.Id := 1;
+        ImportAndRead(R);
+    end;
+
+    [Test]
+    procedure VarParameterLocal_ImportAndInsert()
+    var
+        R: Record "NB Media Row";
+    begin
+        Clean();
+        R.Id := 1;
+        ImportAndInsert(R);
+    end;
+
+    [Test]
+    procedure VarParameterLocal_InsertImportModify()
+    var
+        R: Record "NB Media Row";
+    begin
+        Clean();
+        R.Id := 1;
+        InsertImportModify(R);
+    end;
+
+    [Test]
+    procedure VarParameterGlobal_ImportAndRead()
+    begin
+        Clean();
+        Clear(GR);
+        GR.Id := 1;
+        ImportAndRead(GR);
+    end;
+
+    [Test]
+    procedure VarParameterGlobal_ImportAndInsert()
+    begin
+        Clean();
+        Clear(GR);
+        GR.Id := 1;
+        ImportAndInsert(GR);
+    end;
+
+    [Test]
+    procedure VarParameterGlobal_InsertImportModify()
+    begin
+        Clean();
+        Clear(GR);
+        GR.Id := 1;
+        InsertImportModify(GR);
+    end;
+
+    [Test]
+    procedure VarParameterArrayElement_ImportAndRead()
+    var
+        A: array[2] of Record "NB Media Row";
+    begin
+        Clean();
+        A[1].Id := 1;
+        ImportAndRead(A[1]);
+    end;
+
+    [Test]
+    procedure VarParameterArrayElement_ImportAndInsert()
+    var
+        A: array[2] of Record "NB Media Row";
+    begin
+        Clean();
+        A[1].Id := 1;
+        ImportAndInsert(A[1]);
+    end;
+
+    [Test]
+    procedure VarParameterArrayElement_InsertImportModify()
+    var
+        A: array[2] of Record "NB Media Row";
+    begin
+        Clean();
+        A[1].Id := 1;
+        InsertImportModify(A[1]);
+    end;
+
+    [Test]
+    procedure VarParameterLocal_Import()
+    var
+        R: Record "NB Media Row";
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        ImportOnly(R);
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure VarParameterLocal_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := HasValue(R);
+    end;
+
+    [Test]
+    procedure VarParameterLocal_Insert()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        InsertOnly(R);
+    end;
+
+    [Test]
+    procedure VarParameterLocal_InsertBefore()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Id := 1;
+        InsertOnly(R);
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ValueParameter_ImportAndRead()
+    var
+        R: Record "NB Media Row";
+    begin
+        Clean();
+        R.Id := 1;
+        ImportAndReadCopy(R);
+    end;
+
+    [Test]
+    procedure InUsedTry_Read()
+    var
+        B: Boolean;
+    begin
+        Clean();
+        B := TryLocal();
+        if not B then
+            Error(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure KeyNotAssigned_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure KeyNotAssigned_Insert()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+    begin
+        Clean();
+        G := R.Pic.ImportStream(InS, 'icon');
+        R.Insert();
+    end;
+
+    [Test]
+    procedure KeyNotAssigned_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure KeyNotAssigned_Temporary_Read()
+    var
+        T: Record "NB Media Row" temporary;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        G := T.Pic.ImportStream(InS, 'icon');
+        B := T.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure SetCurrentKeyBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.SetCurrentKey(Name);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure SetCurrentKeyBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.SetCurrentKey(Name);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AscendingBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Ascending(false);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure AscendingBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Ascending(false);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure InitBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Init();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure InitBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Init();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure FailedGetBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        if R.Get(9) then;
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure FailedGetBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        if R.Get(9) then;
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure IsEmptyBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        B := R.IsEmpty();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure IsEmptyBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        B := R.IsEmpty();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ValidateBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Validate(Id, 1);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ValidateBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Validate(Id, 1);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ResetBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Reset();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ResetBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        R.Reset();
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ClearBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        Clear(R);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure ClearBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        Clear(R);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GetTableBefore_New_Read()
+    var
+        R: Record "NB Media Row";
+        RR: RecordRef;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        RR.GetTable(R);
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
+    procedure GetTableBefore_Inserted_Read()
+    var
+        R: Record "NB Media Row";
+        RR: RecordRef;
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Clean();
+        RR.GetTable(R);
+        R.Id := 1;
+        R.Insert();
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    local procedure Made() Row: Record "NB Media Row"
+    begin
+        Row.Id := 1;
+    end;
+
+    local procedure ImportAndRead(var Row: Record "NB Media Row")
+    var
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        G := Row.Pic.ImportStream(InS, 'icon');
+        B := Row.Pic.HasValue();
+    end;
+
+    local procedure ImportAndInsert(var Row: Record "NB Media Row")
+    var
+        InS: InStream;
+        G: Guid;
+    begin
+        G := Row.Pic.ImportStream(InS, 'icon');
+        Row.Insert();
+    end;
+
+    local procedure InsertImportModify(var Row: Record "NB Media Row")
+    var
+        InS: InStream;
+        G: Guid;
+    begin
+        Row.Insert();
+        G := Row.Pic.ImportStream(InS, 'icon');
+        Row.Modify();
+    end;
+
+    local procedure ImportAndReadCopy(Row: Record "NB Media Row")
+    var
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        G := Row.Pic.ImportStream(InS, 'icon');
+        B := Row.Pic.HasValue();
+    end;
+
+    local procedure ImportOnly(var Row: Record "NB Media Row")
+    var
+        InS: InStream;
+        G: Guid;
+    begin
+        G := Row.Pic.ImportStream(InS, 'icon');
+    end;
+
+    local procedure HasValue(var Row: Record "NB Media Row"): Boolean
+    begin
+        exit(Row.Pic.HasValue());
+    end;
+
+    local procedure InsertOnly(var Row: Record "NB Media Row")
+    begin
+        Row.Insert();
+    end;
+
+    [TryFunction]
+    local procedure TryLocal()
+    var
+        Row: Record "NB Media Row";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        Row.Id := 1;
+        G := Row.Pic.ImportStream(InS, 'icon');
+        B := Row.Pic.HasValue();
+    end;
+
     local procedure Clean()
     var
         Row: Record "NB Media Row";
@@ -1617,6 +2692,14 @@ codeunit 50111 "NB Uncreated Refused"
         Base64: Codeunit "NB Png Bytes";
     begin
         Base64.Write(Src);
+    end;
+}
+
+codeunit 50113 "NB Fails"
+{
+    trigger OnRun()
+    begin
+        Error('x');
     end;
 }
 
