@@ -137,22 +137,18 @@ pub(super) fn reads_itself(name: &str, i: usize) -> bool {
 
 /// `v`, the value of a `SetRange`, `SetFilter` or `Validate` of a field of type `ty`: a held field goes into a Text or
 /// Code field as the text of its caption in force and stays that text (corpus PR 2594,
-/// localization/app-xliff/TranslatedOptionFiltersDa.al, TranslatedOptionConversionsDa.al). Every other value and field:
-/// [`read`].
+/// localization/app-xliff/TranslatedOptionFiltersDa.al, TranslatedOptionConversionsDa.al). Every other value and field,
+/// and a caption that is the member name: [`read`], with nothing marked.
 pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
-    if !(matches!(v, Value::CaptionedOption(_)) && matches!(ty, RtType::Text(_) | RtType::Code(_))) {
-        return read(v, false);
+    if let Value::CaptionedOption(c) = &v
+        && matches!(ty, RtType::Text(_) | RtType::Code(_))
+        && let Some((Value::Option(o, texts), _)) = in_force(ctx, c)
+        && let Some(caption) = usize::try_from(o).ok().and_then(|i| texts.get(i))
+    {
+        assume(Assumption::TranslatedOptionFieldrefValueText);
+        return Value::Text(caption.as_str().into());
     }
-    match read_text(ctx, v) {
-        Value::Option(o, names) => match usize::try_from(o).ok().and_then(|i| names.get(i)) {
-            Some(caption) => {
-                assume(Assumption::TranslatedOptionFieldrefValueText);
-                Value::Text(caption.as_str().into())
-            }
-            None => Value::Option(o, names),
-        },
-        v => v,
-    }
+    read(v, false)
 }
 
 /// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field,

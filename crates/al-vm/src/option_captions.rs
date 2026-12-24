@@ -9,6 +9,17 @@
 use super::*;
 use al_builtins::conv::option_field_variant::{CaptionsInForce, member_texts};
 
+/// Which captions of an Option field the caller of `Session::members_of_field_in` shows.
+#[derive(Clone, Copy)]
+pub(crate) enum CaptionRead {
+    /// Every member's caption.
+    All,
+    /// The caption of the member with this ordinal.
+    Member(i32),
+    /// None: the member names only.
+    Names,
+}
+
 /// The OptionCaption list [`Session::option_caption_unit`] found.
 pub(crate) struct Unit {
     /// `None`: the source text holds.
@@ -156,7 +167,7 @@ impl Session {
         // OptionCaptionML gives the captions of the session language (`members_of_field_in`).
         if self.field_property(&t, pos, "OptionCaptionML").is_some() {
             self.translated_option_caption(table, field)?;
-            return Ok(match self.members_of_field_in(&t, pos, true) {
+            return Ok(match self.members_of_field_in(&t, pos, Some(CaptionRead::All)) {
                 Ok(Some((false, members))) => Some(CaptionsInForce {
                     texts: crate::refs::member_captions(&members),
                     pinned: true,
@@ -182,12 +193,14 @@ impl Session {
 
     /// The members of the Option field at `pos` of `t` with the captions in force, for a plain OptionCaption where they are
     /// not the source list as written. `None` keeps the older rule: OptionCaptionML, no OptionCaption literal, the source
-    /// list, or a caption the owner cannot give. Marked unless the field is pinned and both lists have a text per member.
+    /// list, or a caption the owner cannot give. Marked where what the caller reads (`read`) can differ from the source
+    /// list as written and the field is not pinned or a list lacks a text for a member.
     pub(crate) fn captions_in_force_members(
         &self,
         t: &al_data::TableDef,
         pos: usize,
         names: &[String],
+        read: CaptionRead,
     ) -> Option<Vec<(i32, String, String)>> {
         if self.field_property(t, pos, "OptionCaptionML").is_some() {
             return None;
@@ -202,7 +215,17 @@ impl Session {
             return None;
         }
         let full = |l: &str| l.split(',').filter(|e| !e.is_empty()).count() == names.len();
-        if !(unit.pinned && full(list) && full(&literal)) {
+        // Without a translation (`list` is the literal) the older rule shows the list's entries, where it has one per member.
+        let written: Vec<&str> = literal.split(',').collect();
+        let same = |i: usize| written.get(i).copied() == texts.get(i).map(String::as_str);
+        let differs = list != literal
+            || written.len() != names.len()
+            || match read {
+                CaptionRead::Names => false,
+                CaptionRead::Member(n) => usize::try_from(n).is_ok_and(|i| !same(i)),
+                CaptionRead::All => !(0..names.len()).all(same),
+            };
+        if differs && !(unit.pinned && full(list) && full(&literal)) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
         }
         let members = names.iter().zip(texts).enumerate();

@@ -29,11 +29,14 @@ impl Session {
                     *a = al_builtins::conv::option_field_variant::into_field(self, ty, held);
                 }
                 Value::Enum(id, v) if setrange && text => {
+                    // A caption that is the member name keeps the value, with nothing marked.
                     let caption = al_builtins::format::FormatCtx::enum_name(self, *id, *v);
-                    al_builtins::assumptions::assume(
-                        al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText,
-                    );
-                    *a = Value::Text(caption.as_str().into());
+                    if caption != self.enum_member_name(*id, *v) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText,
+                        );
+                        *a = Value::Text(caption.as_str().into());
+                    }
                 }
                 _ => {}
             }

@@ -11,6 +11,7 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
+use crate::option_captions::CaptionRead;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
 use crate::unopened_refs::record_not_open;
@@ -2469,7 +2470,7 @@ impl Session {
 
     /// The members of an Option or Enum field as (ordinal, name, caption), in declared order.
     pub(crate) fn members_of_field(&self, t: &TableDef, pos: usize) -> Result<Option<FieldMembers>, Signal> {
-        self.members_of_field_in(t, pos, false)
+        self.members_of_field_in(t, pos, None)
     }
 
     /// [`Self::members_of_field`]; with `session_language`, a field with OptionCaptionML takes the captions of the session
@@ -2479,8 +2480,9 @@ impl Session {
         &self,
         t: &TableDef,
         pos: usize,
-        session_language: bool,
+        read: Option<CaptionRead>,
     ) -> Result<Option<FieldMembers>, Signal> {
+        let session_language = read.is_some();
         match &t.fields[pos].ty {
             RtType::Enum(id) => {
                 self.note_enum(*id);
@@ -2508,7 +2510,9 @@ impl Session {
             RtType::Option(names) => {
                 // `FieldRef.OptionCaption` of a plain OptionCaption is the captions in force (assumption
                 // `translated-option-fieldref-value-text`, corpus PR 2594 TranslatedOptionCaptionValuesDa.al).
-                if session_language && let Some(members) = self.captions_in_force_members(t, pos, names) {
+                if let Some(read) = read
+                    && let Some(members) = self.captions_in_force_members(t, pos, names, read)
+                {
                     return Ok(Some((false, members)));
                 }
                 // A table field's OptionCaptionML gives the captions of the session language (record/table-properties/
@@ -2576,7 +2580,11 @@ impl Session {
     fn enum_metadata(&self, method: &str, t: &TableDef, pos: usize, args: &[Value]) -> Result<Value, Signal> {
         // OptionCaption and OptionMembers of a field with OptionCaptionML are pinned (corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage); the other methods
         // are not.
-        let session_language = matches!(method, "OptionCaption" | "OptionMembers");
+        let session_language = match method {
+            "OptionCaption" => Some(CaptionRead::All),
+            "OptionMembers" => Some(CaptionRead::Names),
+            _ => None,
+        };
         // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
         let translated = matches!(
             method,

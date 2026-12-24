@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
@@ -2680,7 +2681,9 @@ impl Session {
         p: usize,
         session_language: bool,
     ) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
+        let (_, list) = self
+            .members_of_field_in(t, p, session_language.then_some(CaptionRead::All))
+            .ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2727,7 +2730,7 @@ impl Session {
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured.then_some(CaptionRead::All))? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
