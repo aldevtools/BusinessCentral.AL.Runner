@@ -746,12 +746,7 @@ pub(crate) fn moved(
         matches!(how, BlobMove::WriteBack) || matches!(cur, Some(Value::Blob(c)) if std::sync::Arc::ptr_eq(c, b));
     let mut out = match in_place {
         true => b.clone(),
-        false => match measured_copy(cur, b, how, holder, kind)? {
-            Some(copy) => copy,
-            // The by-value copy of the record took its own content when it was made (`RecordState::copy_as_new_variable`).
-            None if matches!(how, BlobMove::RecordByValue { .. }) => b.clone(),
-            None => own_content(b),
-        },
+        false => measured_copy(cur, b, how, holder, kind)?.unwrap_or_else(|| own_content(b)),
     };
     // A write of a value into one field does not hand over the saved state (`BlobRef::saved`), and the source keeps its own;
     // so does the field's own value written back into it. A move of a whole record keeps the state, as do Delete, a rollback
@@ -1013,11 +1008,11 @@ fn unmeasured_after_move(how: BlobMove, v: &Value) {
 
 /// A pinned mark of an assigned copy on the Blob `v` becomes `AssignedWrite::Unmeasured`.
 fn unmeasured_mark(v: &Value) {
-    // Looked at first: `borrow_mut` alone would end the late copy (`blob_cell`).
-    if let Value::Blob(b) = v
-        && b.borrow().assigned_write == AssignedWrite::NeverInsertedEmpties
-    {
-        b.borrow_mut().assigned_write = AssignedWrite::Unmeasured;
+    if let Value::Blob(b) = v {
+        let mut b = b.borrow_mut();
+        if b.assigned_write == AssignedWrite::NeverInsertedEmpties {
+            b.assigned_write = AssignedWrite::Unmeasured;
+        }
     }
 }
 

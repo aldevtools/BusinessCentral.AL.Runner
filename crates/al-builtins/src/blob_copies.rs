@@ -17,17 +17,6 @@ pub struct SharedBefore {
     seen: u32,
 }
 
-impl SharedBefore {
-    /// Every look at a buffer comes here ([`BlobCell::borrow`], [`BlobCell::borrow_mut`]). Where another buffer of the link
-    /// was written, the one shared buffer would show that write and this one does not: the copy is what
-    /// `blob-compare-record-states` assumes, so the test is flagged here, and nowhere while the two states are the same.
-    pub(crate) fn looked_at(&self) {
-        if self.writes.load(Ordering::Relaxed) != self.seen {
-            assume(Assumption::BlobCompareRecordStates);
-        }
-    }
-}
-
 impl BlobBuf {
     /// A write changed this buffer's content in place: no variable that holds it shows the saved state any more
     /// (`BlobRef::saved`). A new `OutStream` without a write is no content write. The buffers it was one with do not receive the write.
@@ -36,6 +25,17 @@ impl BlobBuf {
         if let Some(s) = &mut self.shared_before {
             s.writes.fetch_add(1, Ordering::Relaxed);
             s.seen = s.seen.wrapping_add(1);
+        }
+    }
+
+    /// Every look at a buffer comes here ([`BlobCell::borrow`], [`BlobCell::borrow_mut`]). Where another buffer of the link
+    /// was written, the one shared buffer would show that write and this one does not: the copy is what
+    /// `blob-compare-record-states` assumes, so the test is flagged here, and nowhere while the two states are the same.
+    pub(crate) fn looked_at(&self) {
+        if let Some(s) = &self.shared_before
+            && s.writes.load(Ordering::Relaxed) != s.seen
+        {
+            assume(Assumption::BlobCompareRecordStates);
         }
     }
 
@@ -68,7 +68,9 @@ impl BlobBuf {
 /// reach the other, and a look at the other after it is flagged ([`SharedBefore`], `blob-compare-record-states`; corpus PR
 /// 2574). The one hand-over that shares is `RecordRef := RecordRef`: both variables hold one record there.
 pub fn own_content(b: &BlobRef) -> BlobRef {
-    second_holder(b, true)
+    b.borrow_mut().shared_before.get_or_insert_default();
+    let copy = b.borrow().clone();
+    own_slot(b, copy)
 }
 
 /// [`own_content`] without the link, so no later look is flagged: for the hand-overs where the pinned corpus proves that the
@@ -76,13 +78,17 @@ pub fn own_content(b: &BlobRef) -> BlobRef {
 /// corpus:"LT BC4 ByValue Stored", corpus:"LT BC4 ByValue Temp", corpus:"LT BC4 Sequences". RecordRef.GetTable:
 /// corpus:"LT BC3 Temp Moves".
 pub fn proven_own_content(b: &BlobRef) -> BlobRef {
-    second_holder(b, false)
+    let mut copy = b.borrow().clone();
+    copy.shared_before = None;
+    own_slot(b, copy)
 }
 
-/// A second holder's own cell on the content of `b` ([`BlobCell::second`]: the bytes are copied at the first change through
-/// one of the two), with the saved state of `b`'s slot.
-fn second_holder(b: &BlobRef, linked: bool) -> BlobRef {
-    let mut own = BlobRef::of(b.second(linked));
+/// `copy` as a buffer of its own that keeps the saved state of `b`'s slot.
+fn own_slot(b: &BlobRef, copy: BlobBuf) -> BlobRef {
+    let mut own = BlobRef::of(BlobCell::new(BlobBuf {
+        own_temp_read: false,
+        ..copy
+    }));
     own.set_saved(b.saved());
     own
 }
@@ -100,9 +106,12 @@ pub fn own_contents(fields: &mut Fields) {
     }
 }
 
-/// [`proven_own_content`] for the Blobs of `fields`, at the positions `blobs` of the table's Blob fields: a call hands records
-/// over all the time, and a table without a Blob pays nothing.
+/// [`proven_own_content`] for the Blobs of `fields`, at the positions `blobs` of the table's Blob fields: a call hands
+/// records over all the time, and a table without a Blob field pays nothing.
 pub fn proven_own_contents(fields: &mut Fields, blobs: impl IntoIterator<Item = usize>) {
+    if fields.is_shared() {
+        return;
+    }
     for pos in blobs {
         if let Some(Value::Blob(b)) = fields.get_mut(pos) {
             *b = proven_own_content(b);

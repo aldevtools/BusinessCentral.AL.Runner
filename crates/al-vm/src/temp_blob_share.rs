@@ -220,7 +220,7 @@ impl Session {
             .as_mut()
             .filter(|_| !h.at_key && measured_detach(&b, &t, *pos, base, &h, self.xrec_holds_blob(&b), &rc))
         {
-            let mut copy = b.with_whole(Clone::clone);
+            let mut copy = b.borrow().clone();
             copy.inserted = false;
             *recv = Some(Value::Blob(al_builtins::stream::BlobRef::of(BlobCell::new(copy))));
             p.open.detached = true;

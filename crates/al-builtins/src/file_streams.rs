@@ -44,7 +44,7 @@ pub fn in_use_check(buf: &mut BlobBuf) -> Result<(), Signal> {
 }
 
 /// [`in_use_check`] for the fast read path, whose stream guard is an `Option`.
-pub fn read_check(live: &mut Option<crate::stream::BlobWrite<'_>>) -> Result<(), Signal> {
+pub fn read_check(live: &mut Option<std::sync::RwLockWriteGuard<'_, BlobBuf>>) -> Result<(), Signal> {
     match live.as_mut() {
         Some(buf) => in_use_check(buf),
         None => Ok(()),

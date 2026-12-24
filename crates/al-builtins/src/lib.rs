@@ -4,7 +4,6 @@
 //! Crate root of the AL standard library: values, builtins, catalog.
 
 mod array_builtins;
-mod blob_cell;
 mod blob_copies;
 mod blob_form;
 mod closing_date_days;
