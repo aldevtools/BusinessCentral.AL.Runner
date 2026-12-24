@@ -280,6 +280,11 @@ impl Session {
             .is_some_and(|s| !s.delete_mask && !s.raises(op))
     }
 
+    /// Whether the setup was asked for table `t` and turned `op` on.
+    pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        (self.events.global_setups.get(&(t.object as usize))).is_some_and(|s| s.raises(op))
+    }
+
     /// Whether the subscribers of `Global Triggers` answered for table `t` earlier in this session and left every event
     /// off. It never asks. The answer is taken as [`Session::global_setup`] takes it, with what the ask read.
     pub(crate) fn global_answered_off(&mut self, t: &TableDef) -> Result<bool, Signal> {

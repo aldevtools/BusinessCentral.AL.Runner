@@ -419,6 +419,7 @@ mod part_refresh_find_forward;
 mod part_reload_reads;
 mod part_reload_two_parts;
 mod part_save_swallowed;
+pub(crate) mod part_shown_vars;
 mod part_update_left_view;
 mod part_visible_gate;
 pub(crate) mod pinned_body;
