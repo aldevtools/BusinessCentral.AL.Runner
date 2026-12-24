@@ -24,7 +24,7 @@ pub(super) fn rest(v: &Value, standard: i32, s: String, length: i32, language: i
         || date_standard_cell(v, standard, fit, length > 0, language)
     {
         // A Time (`time_cell`) and a DateTime in a negative length can be longer than the length here: cut to it.
-        return Ok(pad(s.chars().take(length.unsigned_abs() as usize).collect(), length));
+        return Ok(fitted(&s, length));
     }
     Err(FormatFail::Unsupported(format!(
         "Format of {} with length {length} in standard format {standard} (not pinned)",
@@ -218,7 +218,7 @@ pub(crate) fn with_format_string(
     // format-evaluate/format-length/FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string).
     // Only where the string's own path gave that text: a `<Comma,x>` or a text code can pad a longer text without cutting it.
     if matches!(v, Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_))
-        && out == pad(bare.chars().take(length.unsigned_abs() as usize).collect(), length)
+        && out == fitted(bare, length)
     {
         crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
         return Ok(());
@@ -277,6 +277,11 @@ const INTEGER_STRING_CELLS: &[(bool, &str, bool, Ordering)] = {
         (true, "<Integer Thousand>", true, Greater), // :206
     ]
 };
+
+/// `s` cut to its first |length| characters, then padded to a positive `length`.
+fn fitted(s: &str, length: i32) -> String {
+    pad(s.chars().take(length.unsigned_abs() as usize).collect(), length)
+}
 
 /// Whether a result longer than `length` is cut to it, by the value type of `with_format_string`: a number (corpus PR 2711),
 /// a Date, a Time and a DateTime (the `DATE_STRING_CELLS` rule), in a positive or a negative one. A negative length cuts a Date, a closing Date and a Time under a lone `<Standard Format,0>` too
