@@ -15,6 +15,7 @@ mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;
 pub mod load_list;
+pub mod load_write_mark;
 pub mod metadata_not_found;
 pub mod read_isolation;
 pub mod recordref_closed;

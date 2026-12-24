@@ -111,6 +111,7 @@ impl Session {
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
+        let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
         if keyref_call {
             self.keyref_receiver_local = false;
@@ -123,8 +124,15 @@ impl Session {
             r => r?,
         };
         let back = match (receiver, recv) {
-            (Some(ir::Arg::Ref(p)), Some(v)) => Some((p, v)),
+            (Some(ir::Arg::Ref(p)), Some(v)) => {
+                let unchanged = before.is_some_and(|b| b.identical(&v));
+                Some((p, v, unchanged))
+            }
             _ => None,
+        };
+        let args = match crate::var_decimal_field::answered_without_store(id, &ret) {
+            true => self.unstored_operands(args, f)?,
+            false => args,
         };
         self.builtin_write_back(id, class, back, args, &mut values, drain_pending, f)?;
         self.return_vec(values);
@@ -140,18 +148,23 @@ impl Session {
         &mut self,
         id: BuiltinId,
         class: al_builtins::builtin_id::Class,
-        recv: Option<(&ir::Place, Value)>,
+        recv: Option<(&ir::Place, Value, bool)>,
         args: &[ir::Arg],
         values: &mut [Value],
         drain_pending: bool,
         f: &mut Frame,
     ) -> Result<(), Signal> {
         al_builtins::text::check_unaudited()?;
-        if f.decimal_fields.is_some() {
+        if f.bound_fields.is_some() {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
-        if let Some((p, v)) = recv {
-            self.write_native_back(p, v, f, id)?;
+        if let Some((p, v, unchanged)) = recv {
+            let how = if unchanged {
+                Store::HandedBack
+            } else {
+                Store::Builtin(id)
+            };
+            self.write_native_back(p, v, f, id, how)?;
         }
         if !f.declared_reports.is_empty() {
             Self::forget_declared_reports(args, f);
@@ -195,7 +208,7 @@ impl Session {
         } else {
             self.fit_ref_number(p, v, f)?
         };
-        self.write_native_back(p, v, f, id)
+        self.write_native_back(p, v, f, id, Store::Builtin(id))
     }
 
     /// A number a builtin stored in a by-reference argument takes the declared number type of the variable, as an assignment
@@ -998,8 +1011,8 @@ impl Session {
         if facts.var_codeunits {
             self.events.next_var_codeunits = self.var_codeunits_of(object, routine, args, &values, f);
         }
-        if facts.var_decimals {
-            self.events.next_decimal_fields = self.decimal_fields_of((object, routine), args, &values, try_call, f);
+        if facts.binds_fields {
+            self.events.next_bound_fields = self.bound_fields_of((object, routine), args, &values, try_call, f)?;
         }
         if facts.dotnet_refs {
             self.dotnet.next_direct_params = self.direct_dotnet_params((object, routine), args, f);
@@ -1054,7 +1067,7 @@ impl Session {
             self.events.next_var_codeunits.clear();
         }
         // A call refused before its frame was made leaves them behind.
-        self.events.next_decimal_fields = None;
+        self.events.next_bound_fields = None;
         self.dotnet.next_direct_params = None;
         if var_lens {
             self.events.next_var_lens.clear();
@@ -1808,16 +1821,28 @@ impl Session {
         if let Some(why) = r.unpinned_buffer {
             crate::records::held_part_field_write(why)?;
         }
-        let how = if assign {
+        let transfer = if assign {
             crate::blob_transfer::assign_into(&r, &v)
         } else {
             BlobMove::WriteBack
         };
-        let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, || FieldKind::Plain)?;
+        let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, transfer, Holder::Other, || FieldKind::Plain)?;
+        // The callee marked the record when it wrote its `var` parameter (`var_decimal_field.rs`): the write-back marks only
+        // a value that a write without a note left.
+        let written = match how {
+            Store::HandedBack => false,
+            Store::CallBack { .. } => r.load.write_mark.written() || !v.identical(&r.fields[pos]),
+            _ => true,
+        };
         r.before_field_write();
         crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
         r.touched = true;
-        r.assigned = true;
+        r.assigned |= written;
+        if written {
+            crate::partial::note_buffer_write(&mut r);
+        } else {
+            r.load.write_mark.handed_back();
+        }
         if r.load.partial {
             r.load.written(pos);
         }
@@ -1870,9 +1895,16 @@ impl Session {
 
     /// The write-back of a builtin's by-reference receiver or argument (`run_native`): a Blob it hands back is stored as the
     /// buffer it is, never copied (a stream `CreateOutStream` created on it writes there; `blob_transfer::moved`).
-    fn write_native_back(&mut self, p: &ir::Place, v: Value, f: &mut Frame, id: BuiltinId) -> Result<(), Signal> {
+    fn write_native_back(
+        &mut self,
+        p: &ir::Place,
+        v: Value,
+        f: &mut Frame,
+        id: BuiltinId,
+        how: Store,
+    ) -> Result<(), Signal> {
         let v = crate::var_option::cleared_array(v, || self.place_type(p, f), id);
-        self.write_as(p, v, f, Store::Builtin(id))
+        self.write_as(p, v, f, how)
     }
 
     /// Global `i` of the running instance takes `v` as it is: the end of [`Self::write_as`] (and of a Variant's shared record,
@@ -2104,6 +2136,7 @@ impl Session {
                         // The copy holds what the source's buffer held, if that is known.
                         d.load.buffer = load.buffer;
                         d.load.partial = load.partial;
+                        d.load.write_mark = load.write_mark;
                         drop(d);
                     }
                     if let ir::Place::Global(i) = p {
