@@ -34,10 +34,9 @@ pub struct NameTable {
     /// or a manager's own table that a manager has, `Add` put a name into the table of a document or a manager, its manager
     /// removed a declaration or opened a scope, or its variable was cleared.
     probed: bool,
-    /// Whether its manager's `NameTable()` just gave it back, and how many variables took it that way
-    /// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`: no copy of a variable).
-    given_back: bool,
-    takers: usize,
+    /// Whether `NameTable()` of a document or a manager just gave it back. The first `:=` after that is no copy of a variable
+    /// (corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable `assign_mgr_table`).
+    fresh: bool,
 }
 
 impl NameTable {
@@ -47,8 +46,7 @@ impl NameTable {
             added: Vec::new(),
             complete,
             probed: false,
-            given_back: false,
-            takers: 0,
+            fresh: false,
         }
     }
 
@@ -121,37 +119,34 @@ fn with_table<R>(h: &Handle, f: impl FnOnce(&mut NameTable) -> R) -> Result<R, S
     }
 }
 
-/// More than one variable has the table `h`, or a procedure gave it back: they share it, which only the open probe measures
-/// (corpus PR 2676, XmlNameTable_Copy_SharesTheTable), so every later read is the probe's. `one` is the number of handles a table
-/// has at this point when one variable holds it; a manager that has the table holds one more.
-fn mark_if_copied(h: &Handle, one: usize) {
-    let holders = Rc::strong_count(h);
-    if let LibraryValue::XmlNameTable(t) = &mut *h.borrow_mut() {
-        let managed = usize::from(t.initial.iter().any(|n| n == "xmlns"));
-        // A table no builtin gave back comes from a variable, whatever holds it now.
-        t.probed |= holders > one + managed + t.takers || (t.initial == [""] && holders != one);
-    }
-}
-
-/// `:=` puts the table in `h` into a variable, an array element or a Variant.
-fn table_assigned(h: &Handle) {
-    let given_back = with_table(h, |t| {
-        t.takers += usize::from(t.given_back);
-        std::mem::take(&mut t.given_back)
-    });
-    if matches!(given_back, Ok(true)) {
-        return;
-    }
-    let of_variable = matches!(with_table(h, |t| t.initial == [""]), Ok(true));
-    // The value on its way is the only handle of a table that `NameTable()` just gave back.
-    mark_if_copied(h, usize::from(!of_variable));
-}
-
-/// `:=` stores `v`: an `XmlNameTable` or an `XmlNamespaceManager` is shared with the variable it comes from.
+/// `:=` stores `v`: unless `NameTable()` just gave it back, a variable has the table already, and the two share it.
 pub fn note_assigned(v: &Value) {
+    mark_shared(v, true);
+}
+
+/// `v` goes into a parameter or comes back from a procedure: it is the caller's own table or manager.
+pub fn note_handed(v: &Value) {
+    mark_shared(v, false);
+}
+
+/// Only the open probe reads a table or a manager after such a step (corpus PR 2676, XmlNameTable_Copy_SharesTheTable and
+/// XmlNamespaceManager_Copy_SharesTheManager), so every later read is the probe's.
+fn mark_shared(v: &Value, fresh_is_pinned: bool) {
     match v {
-        Value::Library(LibraryKind::XmlNameTable, h) => table_assigned(h),
-        Value::Library(LibraryKind::XmlNamespaceManager, h) => super::manager::manager_assigned(h),
+        Value::Library(LibraryKind::XmlNameTable, h) => {
+            // An `XmlNameTable` value never holds anything else, so there is no error to pass on.
+            let _ = with_table(h, |t| {
+                let fresh = std::mem::take(&mut t.fresh);
+                t.probed |= !(fresh && fresh_is_pinned);
+            });
+        }
+        Value::Library(LibraryKind::XmlNamespaceManager, h) => super::manager::mark_copied(h),
+        Value::Array(items) => {
+            let items = items.borrow();
+            if matches!(items.first(), Some(Value::Library(..) | Value::Array(_))) {
+                items.iter().for_each(|item| mark_shared(item, false));
+            }
+        }
         _ => {}
     }
 }
@@ -163,12 +158,10 @@ fn handle_of(v: Option<&Value>) -> Result<Handle, Signal> {
     }
 }
 
-/// The table a method is called on: its variable and the value the method was given hold it.
+/// The table a method is called on.
 fn receiver(v: Option<&Value>) -> Result<Handle, Signal> {
     let h = handle_of(v)?;
-    with_table(&h, |t| t.given_back = false)?;
-    // `h` is the third handle.
-    mark_if_copied(&h, 3);
+    with_table(&h, |t| t.fresh = false)?;
     Ok(h)
 }
 
@@ -182,7 +175,7 @@ pub(super) fn is_new_document_table(v: &Value) -> bool {
 pub(super) fn take(v: &Value) -> Result<Handle, Signal> {
     let h = handle_of(Some(v))?;
     with_table(&h, |t| {
-        t.given_back = false;
+        t.fresh = false;
         t.probed |= t.initial == [""];
         for name in MANAGER_NAMES {
             if t.holds(name) != Some(true) {
@@ -194,8 +187,8 @@ pub(super) fn take(v: &Value) -> Result<Handle, Signal> {
 }
 
 /// A manager's `NameTable()` gives the table it holds back.
-pub(super) fn mark_given_back(table: &Handle) -> Result<(), Signal> {
-    with_table(table, |t| t.given_back = true)
+pub(super) fn mark_fresh(table: &Handle) -> Result<(), Signal> {
+    with_table(table, |t| t.fresh = true)
 }
 
 /// `AddNamespace` adds its prefix and its namespace to the manager's table.
@@ -219,10 +212,11 @@ pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
             _ => String::new(),
         })
     });
-    let table = match &root {
+    let mut table = match &root {
         Some(name) => NameTable::new(["", name, XML_URI, XMLNS_URI], true),
         None => NameTable::new([""; 0], false),
     };
+    table.fresh = true;
     Ok(Value::Library("XmlNameTable".into(), cell_of(table)))
 }
 

@@ -82,7 +82,7 @@ pub use format_node::{format_node, format_typed};
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
 pub(crate) use name_table::cleared as cleared_name_table;
-pub use name_table::{NameTable, note_assigned};
+pub use name_table::{NameTable, note_assigned, note_handed};
 pub(crate) use parse::UNDECLARED_PREFIX;
 pub(crate) use queries::variant_node_is_element;
 pub(crate) use read_tree::{read_tree, read_tree_in, unused_prefix_document_measured};

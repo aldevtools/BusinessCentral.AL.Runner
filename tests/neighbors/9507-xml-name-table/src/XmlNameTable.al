@@ -1659,6 +1659,143 @@ codeunit 50101 "XNT Served"
     end;
 
     [Test]
+    procedure Copy_ManagersTable()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        NB: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        NT := Mgr.NameTable();
+        NB := NT;
+        Got := Format(NB.Get('urn:q', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:q' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ManagersTableReadTwice()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        NT: XmlNameTable;
+        NB: XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        NT := Mgr.NameTable();
+        NT := Mgr.NameTable();
+        NB := NT;
+        Got := Format(NB.Get('urn:q', Txt)) + '|' + Txt;
+        if Got <> 'Yes|urn:q' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ManagersTableAsArgument()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Held: Codeunit "XNT Held";
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        Got := Held.ReadParameter(Mgr.NameTable(), 'urn:q');
+        if Got <> 'Yes|urn:q' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_DocumentTableAsArgument()
+    var
+        Doc: XmlDocument;
+        Held: Codeunit "XNT Held";
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Got := Held.ReadParameter(Doc.NameTable(), 'urn:q-y29');
+        if Got <> 'No|' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ResultOfAProcedure()
+    var
+        Held: Codeunit "XNT Held";
+        Txt: Text;
+        Got: Text;
+    begin
+        Held.AddName();
+        Got := Format(Held.Table().Get('abc', Txt)) + '|' + Txt;
+        if Got <> 'Yes|abc' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ArrayElement()
+    var
+        NT: XmlNameTable;
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        NT.Add('abc');
+        Tables[1] := NT;
+        Got := Format(NT.Get('abc', Txt)) + '|' + Txt;
+        if Got <> 'Yes|abc' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ManagersTableInVarArray()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Held: Codeunit "XNT Held";
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        Tables[1] := Mgr.NameTable();
+        Got := Held.ReadVarArray(Tables, 'urn:q');
+        if Got <> 'Yes|urn:q' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
+    procedure Copy_ManagersTableInArray()
+    var
+        Doc: XmlDocument;
+        Mgr: XmlNamespaceManager;
+        Held: Codeunit "XNT Held";
+        Tables: array[2] of XmlNameTable;
+        Txt: Text;
+        Got: Text;
+    begin
+        XmlDocument.ReadFrom('<a/>', Doc);
+        Mgr.NameTable(Doc.NameTable());
+        Mgr.AddNamespace('q', 'urn:q');
+        Tables[1] := Mgr.NameTable();
+        Got := Held.ReadArray(Tables, 'urn:q');
+        if Got <> 'Yes|urn:q' then
+            Error('got [%1]', Got);
+    end;
+
+    [Test]
     procedure Copy_ManagerTakesTable()
     var
         Doc: XmlDocument;
@@ -2799,12 +2936,46 @@ codeunit 50103 "XNT Held"
     var
         NT: XmlNameTable;
         DocumentTable: XmlNameTable;
+        Named: XmlNameTable;
         Mgr: XmlNamespaceManager;
         MgrScoped: XmlNamespaceManager;
         Doc: XmlDocument;
         E: XmlElement;
         A: XmlAttribute;
         Txt: Text;
+
+    procedure AddName()
+    begin
+        Named.Add('abc');
+    end;
+
+    procedure Table(): XmlNameTable
+    begin
+        exit(Named);
+    end;
+
+    procedure ReadParameter(Table: XmlNameTable; Name: Text): Text
+    var
+        Own: XmlNameTable;
+        Found: Text;
+    begin
+        Own := Table;
+        exit(Format(Own.Get(Name, Found)) + '|' + Found);
+    end;
+
+    procedure ReadArray(Tables: array[2] of XmlNameTable; Name: Text): Text
+    var
+        Found: Text;
+    begin
+        exit(Format(Tables[1].Get(Name, Found)) + '|' + Found);
+    end;
+
+    procedure ReadVarArray(var Tables: array[2] of XmlNameTable; Name: Text): Text
+    var
+        Found: Text;
+    begin
+        exit(Format(Tables[1].Get(Name, Found)) + '|' + Found);
+    end;
 
     procedure Make()
     begin

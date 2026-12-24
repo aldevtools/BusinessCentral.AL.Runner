@@ -24,7 +24,7 @@ pub struct NsScopes {
     given: bool,
     /// What it lost when it took a table.
     dropped: Dropped,
-    /// Whether more than one variable has or had it.
+    /// Whether it went through an assignment, a parameter or a procedure's result.
     copied: bool,
 }
 
@@ -151,8 +151,9 @@ pub(super) fn manager_cell(r: Option<&mut Value>) -> Result<Handle, Signal> {
     }
 }
 
-/// `:=` puts the manager in `h` into a variable: another one had it.
-pub(super) fn manager_assigned(h: &Handle) {
+/// The manager in `h` goes into another variable, a parameter or out of a procedure. They share what it lost (corpus PR 2676,
+/// XmlNamespaceManager_Copy_SharesTheManager), which the pinned corpus does not read.
+pub(super) fn mark_copied(h: &Handle) {
     let mut b = h.borrow_mut();
     if matches!(&*b, LibraryValue::Empty) {
         *b = LibraryValue::XmlNamespaces(NsScopes::on(managers_own()));
@@ -166,16 +167,10 @@ pub(super) fn with_manager<R>(
     r: Option<&mut Value>,
     f: impl FnOnce(&mut NsScopes) -> Result<R, Signal>,
 ) -> Result<R, Signal> {
-    // More than its variable and `r` hold the manager: another variable shares it, also as a parameter. They share what it lost (corpus PR 2676,
-    // XmlNamespaceManager_Copy_SharesTheManager), which the pinned corpus does not read.
-    let copied = matches!(r.as_deref(), Some(Value::Library(_, h)) if Rc::strong_count(h) > 2);
     let h = manager_cell(r)?;
     let mut b = h.borrow_mut();
     match &mut *b {
-        LibraryValue::XmlNamespaces(m) => {
-            m.copied |= copied;
-            f(m)
-        }
+        LibraryValue::XmlNamespaces(m) => f(m),
         _ => unsupported("an XmlNamespaceManager method on something else"),
     }
 }
@@ -188,7 +183,7 @@ pub(super) fn with_manager<R>(
 pub(super) fn manager_name_table(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let Some(new) = a.first() else {
         let table = with_manager(r, |m| Ok(m.table.clone()))?;
-        mark_given_back(&table)?;
+        mark_fresh(&table)?;
         return Ok(tagged("XmlNameTable", table));
     };
     let from_document = is_new_document_table(new);
