@@ -12,7 +12,7 @@
 //! `field_enum.rs`, `enum_overload.rs`, `blank_member.rs`, `variant_args.rs`, `diag_index.rs`, `posmap.rs`,
 //! `demand.rs` and `demand/` (demand-driven compile), `tdd.rs` and `tdd_decl.rs` (`--tdd`), `recordref_record_arg.rs`
 //! (a RecordRef as a run call's record), `joker_compound.rs` (compound assignment of a FieldRef value), `builtin_args.rs` (builtin arguments the AL compiler
-//! rejects: AL0130, AL0133), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
+//! rejects: AL0130, AL0133), `assign_call.rs` (`X.M := v` that is a call), `unused_return.rs` (AL0192), `fold_overflow.rs` (AL0371), `tests.rs`.
 
 use crate::members::{MemberTable, ProcSig};
 use crate::types::Ty;

@@ -1,6 +1,8 @@
 // The shapes next to the assignment forms that corpus:"Probe Property Assign Forms" (AssignCall_*, Y29_*) and
-// corpus:"REC GetFewer Tests"/Get_AssignmentForm_OneValueOfTwo measure.
-codeunit 50110 "NB AC Tests"
+// corpus:"REC GetFewer Key Values"/Get_AssignmentForm_OneValueOfTwo measure.
+
+// The measured form with another variable or value: runs as the call.
+codeunit 50110 "NB AC Served"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -8,21 +10,6 @@ codeunit 50110 "NB AC Tests"
     var
         GlobalRow: Record "NB AC Row";
         Assert: Codeunit "NB AC Assert";
-
-    local procedure Seed()
-    var
-        Row: Record "NB AC Row";
-        I: Integer;
-    begin
-        Row.DeleteAll();
-        for I := 1 to 3 do begin
-            Row.Id := I;
-            Row.Txt := 'row' + Format(I);
-            Row.Insert();
-        end;
-    end;
-
-    // --- served: the measured form, another way of writing the variable or the value
 
     [Test]
     procedure Get_GlobalRecord_FieldValue()
@@ -46,91 +33,6 @@ codeunit 50110 "NB AC Tests"
         Clear(Temp);
         Temp.Get := 5;
         Assert.Same('temp', Temp.Txt);
-    end;
-
-    [Test]
-    procedure FindSet_BooleanExpression()
-    var
-        Row: Record "NB AC Row";
-    begin
-        Seed();
-        Row.SetFilter(Id, '>1');
-        Row.FindSet := 1 = 2;
-        Assert.Same('row2', Row.Txt);
-    end;
-
-    [Test]
-    procedure Split_TextVariable()
-    var
-        Txt: Text;
-        Separator: Text;
-    begin
-        Txt := 'a,b';
-        Separator := ',';
-        Txt.Split := Separator;
-        Assert.Same('a,b', Txt);
-    end;
-
-    [Test]
-    procedure FieldError_TextVariable()
-    var
-        RR: RecordRef;
-        FR: FieldRef;
-        Why: Text;
-    begin
-        RR.Open(Database::"NB AC Row");
-        FR := RR.Field(2);
-        Why := 'is wrong';
-        asserterror FR.FieldError := Why;
-        Assert.Same('Txt is wrong in NB AC Row Id=''0''.', GetLastErrorText());
-    end;
-
-    [Test]
-    procedure Bind_Twice_Raises()
-    var
-        Sub: Codeunit "NB AC Subscriber";
-    begin
-        BindSubscription(Sub);
-        asserterror BindSubscription := Sub;
-        Assert.Same('raised', Raised());
-    end;
-
-    [Test]
-    procedure Bind_Twice_Raises_CallForm()
-    var
-        Sub: Codeunit "NB AC Subscriber";
-    begin
-        BindSubscription(Sub);
-        asserterror BindSubscription(Sub);
-        Assert.Same('raised', Raised());
-    end;
-
-    [Test]
-    procedure Update_InControlTrigger()
-    var
-        Card: TestPage "NB AC Card";
-        Row: Record "NB AC Row";
-    begin
-        Seed();
-        Card.OpenEdit();
-        Card.GoToKey(1);
-        Card.Txt.SetValue('typed');
-        Row.Get(1);
-        Assert.Same('typed', Row.Txt);
-    end;
-
-    [Test]
-    procedure Update_CurrPageInPageExtension()
-    var
-        Card: TestPage "NB AC Card";
-        Row: Record "NB AC Row";
-    begin
-        Seed();
-        Card.OpenEdit();
-        Card.GoToKey(1);
-        Card.ExtCurrPageUpdate.Invoke();
-        Row.Get(1);
-        Assert.Same('ext', Row.Txt);
     end;
 
     [Test]
@@ -183,13 +85,50 @@ codeunit 50110 "NB AC Tests"
     end;
 
     [Test]
-    procedure Get_TextOnIntegerKey_CallForm()
+    procedure Get_ParenthesizedValue()
     var
         Row: Record "NB AC Row";
     begin
         Seed();
-        Row.Get('2');
+        Row.Get := (2);
         Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure FindSet_BooleanExpression()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.SetFilter(Id, '>1');
+        Row.FindSet := 1 = 2;
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure Split_TextVariable()
+    var
+        Txt: Text;
+        Separator: Text;
+    begin
+        Txt := 'a,b';
+        Separator := ',';
+        Txt.Split := Separator;
+        Assert.Same('a,b', Txt);
+    end;
+
+    [Test]
+    procedure FieldError_TextVariable()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+        Why: Text;
+    begin
+        RR.Open(Database::"NB AC Row");
+        FR := RR.Field(2);
+        Why := 'is wrong';
+        asserterror FR.FieldError := Why;
+        Assert.Same('Txt is wrong in NB AC Row Id=''0''.', GetLastErrorText());
     end;
 
     [Test]
@@ -207,6 +146,145 @@ codeunit 50110 "NB AC Tests"
         asserterror FR.FieldError('is wrong');
         Assert.Same(GetLastErrorText(true), Assigned);
     end;
+
+    [Test]
+    procedure Bind_Twice_Raises()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        BindSubscription(Sub);
+        asserterror BindSubscription := Sub;
+        Assert.Same('raised', Raised());
+    end;
+
+    [Test]
+    procedure Unbind_NotBound_IsNoError()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        Session.UnbindSubscription := Sub;
+        UnbindSubscription := Sub;
+    end;
+
+    [Test]
+    procedure Update_InControlTrigger()
+    var
+        Card: TestPage "NB AC Card";
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(1);
+        Card.Txt.SetValue('typed');
+        Row.Get(1);
+        Assert.Same('typed', Row.Txt);
+    end;
+
+    [Test]
+    procedure Update_CurrPageInPageExtension()
+    var
+        Card: TestPage "NB AC Card";
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Card.OpenEdit();
+        Card.GoToKey(1);
+        Card.ExtCurrPageUpdate.Invoke();
+        Row.Get(1);
+        Assert.Same('ext', Row.Txt);
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB AC Row";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Txt := 'row' + Format(I);
+            Row.Insert();
+        end;
+    end;
+
+    local procedure Raised(): Text
+    begin
+        if GetLastErrorText() = '' then
+            exit('nothing');
+        exit('raised');
+    end;
+}
+
+// The call beside a served form, for the same answer.
+codeunit 50112 "NB AC Call Forms"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Assert: Codeunit "NB AC Assert";
+
+    [Test]
+    procedure Bind_Twice_Raises_CallForm()
+    var
+        Sub: Codeunit "NB AC Subscriber";
+    begin
+        BindSubscription(Sub);
+        asserterror BindSubscription(Sub);
+        Assert.Same('raised', Raised());
+    end;
+
+    [Test]
+    procedure Get_TextOnIntegerKey_CallForm()
+    var
+        Row: Record "NB AC Row";
+    begin
+        Seed();
+        Row.Get('2');
+        Assert.Same('row2', Row.Txt);
+    end;
+
+    [Test]
+    procedure GetRoot_EmptyDocument_CallForm()
+    var
+        Doc: XmlDocument;
+        Root: XmlElement;
+    begin
+        Doc := XmlDocument.Create();
+        asserterror Doc.GetRoot(Root);
+        Assert.Same('The XML node is not set.', GetLastErrorText());
+    end;
+
+    local procedure Seed()
+    var
+        Row: Record "NB AC Row";
+        I: Integer;
+    begin
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Txt := 'row' + Format(I);
+            Row.Insert();
+        end;
+    end;
+
+    local procedure Raised(): Text
+    begin
+        if GetLastErrorText() = '' then
+            exit('nothing');
+        exit('raised');
+    end;
+}
+
+// Forms nothing measures: main's result stays.
+codeunit 50113 "NB AC Kept"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        GlobalRow: Record "NB AC Row";
+        Assert: Codeunit "NB AC Assert";
 
     [Test]
     procedure FieldError_Variable_ExcludeCustomerContent()
@@ -235,19 +313,6 @@ codeunit 50110 "NB AC Tests"
         asserterror FR.FieldError(Why);
         Assert.Same('x', GetLastErrorText(true));
     end;
-
-    [Test]
-    procedure GetRoot_EmptyDocument_CallForm()
-    var
-        Doc: XmlDocument;
-        Root: XmlElement;
-    begin
-        Doc := XmlDocument.Create();
-        asserterror Doc.GetRoot(Root);
-        Assert.Same('The XML node is not set.', GetLastErrorText());
-    end;
-
-    // --- main's result stays
 
     [Test]
     procedure GetRoot_DocumentWithOnlyAComment()
@@ -459,16 +524,6 @@ codeunit 50110 "NB AC Tests"
     end;
 
     [Test]
-    procedure Get_ParenthesizedValue()
-    var
-        Row: Record "NB AC Row";
-    begin
-        Seed();
-        Row.Get := (2);
-        Assert.Same('row2', Row.Txt);
-    end;
-
-    [Test]
     procedure Run_ParenthesizedRecord()
     var
         Row: Record "NB AC Row";
@@ -488,20 +543,17 @@ codeunit 50110 "NB AC Tests"
         Assert.Same('own update', Card.Txt.Value());
     end;
 
-    [Test]
-    procedure Unbind_NotBound_IsNoError()
+    local procedure Seed()
     var
-        Sub: Codeunit "NB AC Subscriber";
+        Row: Record "NB AC Row";
+        I: Integer;
     begin
-        Session.UnbindSubscription := Sub;
-        UnbindSubscription := Sub;
-    end;
-
-    local procedure Raised(): Text
-    begin
-        if GetLastErrorText() = '' then
-            exit('nothing');
-        exit('raised');
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Txt := 'row' + Format(I);
+            Row.Insert();
+        end;
     end;
 }
 

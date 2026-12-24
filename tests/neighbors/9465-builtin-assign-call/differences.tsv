@@ -1,0 +1,16 @@
+# key	entry
+NB AC Served::Get_GlobalRecord_FieldValue	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms an Integer value; the call reads the field and the global
+NB AC Served::Get_TemporaryRecord	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the call on a temporary record
+NB AC Served::Get_MissingRow_AssertError	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the error of the call
+NB AC Served::Get_InBranchesAndLoop	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the same statement in if, case and for
+NB AC Served::Get_ParenthesizedValue	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms an Integer value
+NB AC Served::Get_TextOnIntegerKey	PINNED corpus:"REC GetFewer Key Values"/Get_AssignmentForm_OneValueOfTwo a Text value; the CallForm test beside it passes on main
+NB AC Served::FindSet_BooleanExpression	PINNED corpus:"Probe Property Assign Forms"/AssignCall_FindSet_RowsAndEmptyTable a Boolean value
+NB AC Served::Split_TextVariable	PINNED corpus:"Probe Property Assign Forms"/AssignCall_TextSplit_TextAndListOfText a Text value
+NB AC Served::FieldError_TextVariable	PINNED corpus:"Probe Property Assign Forms"/AssignCall_FieldRefFieldError_TextAndErrorInfo a Text value
+NB AC Served::FieldError_Literal_ExcludeCustomerContent	ASSUMED last-error-flag-runtime-errors the entry the call form runs through on main
+NB AC Served::Bind_Twice_Raises	PINNED corpus:"Probe Property Assign Forms"/AssignCall_StaticMemberWithTypePrefix the error of the call: BindSubscription_StatementForm_AlreadyBoundInstance_Raises
+NB AC Served::Unbind_NotBound_IsNoError	PINNED corpus:"Probe Property Assign Forms"/AssignCall_StaticMemberWithTypePrefix the call raises nothing either
+NB AC Served::Update_InControlTrigger	PINNED corpus:"Probe Property Assign Forms"/AssignCall_BarePageMembers_Update CurrPage.Update(true) in OnValidate
+NB AC Served::Update_CurrPageInPageExtension	PINNED corpus:"Probe Property Assign Forms"/AssignCall_BarePageMembers_Update CurrPage.Update(true) in a page extension
+NB AC Call Forms::GetRoot_EmptyDocument_CallForm	PINNED corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm cell getRoot_empty
