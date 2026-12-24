@@ -1153,6 +1153,7 @@ impl Session {
                 // A close in an earlier action that failed must not leak into this one.
                 s.close_restored_row = false;
                 s.close_rereads_row = false;
+                s.close_measured = false;
                 std::mem::replace(&mut s.action_shown_row, shown)
             };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));

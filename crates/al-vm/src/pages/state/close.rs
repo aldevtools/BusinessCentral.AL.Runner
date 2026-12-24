@@ -43,6 +43,16 @@ impl ShownRow {
             field_descending: rec.field_descending,
         })
     }
+
+    /// Whether `rec` still has the filters, key and direction the list showed.
+    pub fn same_view(&self, rec: &al_builtins::value::RecordState) -> bool {
+        crate::records::same_filters(&self.filters, &rec.filters)
+            && crate::records::same_filters(&self.decimal_cut_filters, &rec.decimal_cut_filters)
+            && self.key == rec.key
+            && self.adhoc == rec.adhoc
+            && self.ascending == rec.ascending
+            && self.field_descending == rec.field_descending
+    }
 }
 
 /// What the last close of a page left. Every field starts false (`Default`).

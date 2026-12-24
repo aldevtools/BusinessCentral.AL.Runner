@@ -18,7 +18,9 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if self.close_in_action_measured(st, &rec, &shown)? {
+        let measured = self.close_in_action_measured(st, &rec, &shown)?;
+        st.borrow_mut().close_measured = measured;
+        if measured && !self.read_back_is_the_restore(st, &rec, &shown)? {
             return self.restore_row_and_view(st, &rec, &shown);
         }
         self.read_shown_row_back(st, &rec, &shown.fields)
@@ -51,6 +53,44 @@ impl Session {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         probe.borrow_mut().fields = shown.fields.clone().into();
         Ok(self.stored_row(&probe)?.is_some())
+    }
+
+    /// Whether the pinned read back (`read_shown_row_back`) ends as the restore would, so the close needs no assumption: the
+    /// pinned trigger set, the view and the stored shown row as they were, and a Rec that moved or a page with close triggers
+    /// (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction, _OwnRowChanged of QN_CloseQ_List).
+    fn read_back_is_the_restore(&mut self, st: &St, rec: &Rec, shown: &ShownRow) -> Result<bool, Signal> {
+        let table = self.table(rec)?;
+        let moved = !Self::same_key(
+            &table.primary_key(&rec.borrow().fields),
+            &table.primary_key(&shown.fields),
+        );
+        // A Rec left as it was on a page without row triggers: main does nothing, and the restore's read is seen by no code
+        // (corpus:"LT P82 Page Run"/RunModal_List_CurrPageClose_Action).
+        let untouched = !moved
+            && !self.declares(st, "onaftergetrecord")
+            && !self.declares(st, "onaftergetcurrrecord")
+            && Self::same_key(&rec.borrow().fields, &shown.fields);
+        let read_back = self.read_back_shape(st) && (moved || self.has_close_triggers(st));
+        if !(untouched || read_back) || !shown.same_view(&rec.borrow()) {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = shown.fields.clone().into();
+        Ok(self
+            .stored_row(&probe)?
+            .is_some_and(|row| Self::same_key(&row, &shown.fields)))
+    }
+
+    /// The trigger set the read back is pinned for.
+    fn read_back_shape(&self, st: &St) -> bool {
+        self.declares(st, "onaftergetrecord")
+            && self.declares(st, "onaftergetcurrrecord")
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+    }
+
+    fn has_close_triggers(&self, st: &St) -> bool {
+        self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage")
     }
 
     /// The row the action left is dropped and the shown row is back: its values, the filters of group 0, the sort key and the
@@ -103,11 +143,8 @@ impl Session {
     fn read_shown_row_back(&mut self, st: &St, rec: &Rec, shown: &[Value]) -> Result<(), Signal> {
         let table = self.table(rec)?;
         let mut key = table.primary_key(shown);
-        let shape = self.declares(st, "onaftergetrecord")
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord");
-        let close_triggers = self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage");
+        let shape = self.read_back_shape(st);
+        let close_triggers = self.has_close_triggers(st);
         if Self::same_key(&table.primary_key(&rec.borrow().fields), &key) {
             if shape && close_triggers && self.stored_row(rec)?.is_some() {
                 rec.borrow_mut().fields = shown.to_vec().into();
@@ -134,7 +171,13 @@ impl Session {
             let rec = self.page_rec(st);
             let mut key = self.row_key(&rec)?;
             self.ret_used = true;
-            self.record_op(RecordOp::Get, &rec, &mut key)?;
+            // The row the action deleted after the close: the one that follows it
+            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreAgr_AfterDelete).
+            if !matches!(self.record_op(RecordOp::Get, &rec, &mut key)?, Value::Boolean(true))
+                && !self.nav_find(st, "=>")?
+            {
+                self.nav_find(st, "=><")?;
+            }
         }
         self.populate_current(st)
     }

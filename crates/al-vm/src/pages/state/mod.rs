@@ -931,6 +931,8 @@ pub struct PageState {
     pub close_restored_row: bool,
     /// The read after the action gets the shown row from the table first (`pages/close_in_action.rs`).
     pub close_rereads_row: bool,
+    /// The running action's CurrPage.Close() is a measured one, on either path (`pages/close_in_action.rs`).
+    pub close_measured: bool,
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
