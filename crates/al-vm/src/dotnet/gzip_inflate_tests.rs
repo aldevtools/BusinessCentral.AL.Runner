@@ -393,9 +393,58 @@ fn a_copy_after_a_read_gives_the_rest_in_the_runs_of_its_buffer() {
 }
 
 #[test]
-fn a_call_after_a_copy_that_raised_is_refused() {
+fn a_call_after_a_copy_gives_nothing_or_raises_again() {
+    let nothing = |raised| Copied {
+        runs: Vec::new(),
+        raised,
+    };
+    // corpus PR 2641, GZipDotNet_CallsAfterARaisedCopyToMemory: Count 0 gives 0, every other call raises.
     let mut reader = Reader::new(crc0(gzip(&pattern(30))));
     assert!(reader.copy_rest(BUFFER).expect("served").raised);
-    assert!(matches!(reader.read(1), Err(Signal::Unsupported(_))));
-    assert!(matches!(reader.copy_rest(BUFFER), Err(Signal::Unsupported(_))));
+    assert_eq!(reader.read(0).expect("served"), ReadAnswer::Bytes(Vec::new()));
+    assert_eq!(reader.read(1).expect("served"), ReadAnswer::Raised(Vec::new()));
+    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing(true));
+    // corpus PR 2641, GZipDotNet_SecondCallAfterCopyTo.
+    let mut reader = Reader::new(gzip(&pattern(30)));
+    assert!(!reader.copy_rest(BUFFER).expect("served").raised);
+    assert_eq!(reader.copy_rest(BUFFER).expect("served"), nothing(false));
+}
+
+#[test]
+fn a_copy_that_raised_before_its_last_chunk_does_not_say_how_much_it_read() {
+    let whole = |stream: Vec<u8>| {
+        let mut reader = Reader::new(stream);
+        assert!(reader.copy_rest(BUFFER).expect("served").raised);
+        reader.taken()
+    };
+    let small = crc0(gzip(&pattern(30)));
+    assert_eq!(whole(small.clone()), Some(small.len()));
+    assert_eq!(whole(crc0(gzip(&noise(200_000)))), None);
+}
+
+#[test]
+fn a_raising_read_is_served_where_a_cell_shows_the_array() {
+    let good = gzip(b"first member;");
+    let bad = crc0(gzip(&pattern(30)));
+    let last = |stream: Vec<u8>, count: usize| {
+        let mut reader = Reader::new(stream);
+        loop {
+            match reader.read(count) {
+                Ok(ReadAnswer::Raised(lost)) => return Some(lost),
+                Ok(ReadAnswer::Bytes(b)) => assert!(!b.is_empty(), "no raise"),
+                Err(_) => return None,
+            }
+        }
+    };
+    // corpus PR 2641, GZipDotNet_Read_RaiseArray_Trailer: `second member array 10`; GZipDotNet_Read_RaiseArray_Data: `name`.
+    assert_eq!(
+        last([good.clone(), bad.clone()].concat(), 10),
+        Some(pattern(30)[20..].to_vec())
+    );
+    assert_eq!(last([good, with_name(&bad)].concat(), 40), Some(pattern(30)));
+    // GZipDotNet_Read_RaiseArray_Header: nothing. A wrong trailer behind a comment: no cell.
+    let mut comment = with_name(&bad);
+    assert_eq!(last(with_flags(&bad, 0x20), 40), Some(Vec::new()));
+    comment[3] = 0x10;
+    assert_eq!(last(comment, 40), None);
 }

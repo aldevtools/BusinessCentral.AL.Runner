@@ -17,6 +17,7 @@ use crate::Session;
 use al_builtins::dotnet_sigs::{COMPRESSION_MODE, GZIP_STREAM};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::stream::{drain_in, new_blob, write_bytes, write_raw_bytes};
+use al_builtins::stream_borrowed::write_in_place;
 use al_builtins::value::{DotNetKind, DotNetObject, LibraryValue, Value};
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -138,8 +139,8 @@ fn mode_of(state: &RefCell<Vec<Value>>) -> i64 {
 
 /// `CopyTo(OutStream)` (Data Compression's `GZipDecompress`) and `CopyTo(OutStream, bufferSize)`. .NET rents the copy
 /// buffer from `ArrayPool<byte>.Shared`: the default 81920 bytes give 131072 (corpus:"GZZ GZip Trailer Sizes"/GZipDecompress_TrailerWrong_MoreSizes2 keeps 131072 of
-/// 131073 bytes). The bytes `gzip_inflate` keeps before a raise are written as any decoded bytes are: from the `InStream`'s
-/// position on, appended to the `OutStream`. An explicit size is measured for 81920 and 4096 only (the copyto81920 and copyto4096
+/// 131073 bytes). The bytes `gzip_inflate` keeps before a raise are written as any decoded bytes are. AL's position stays in
+/// both streams (`stream_borrowed`). An explicit size is measured for 81920 and 4096 only (the copyto81920 and copyto4096
 /// cells of corpus:"GZip DotNet Bad Trailer").
 ///
 /// `CopyTo(MemoryStream)`: `gzip_read`.
@@ -164,19 +165,9 @@ fn gzip_copy_to(s: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Value]
     if is_compressing(this)? {
         return unsupported("GZipStream.CopyTo(OutStream) on a stream that compresses (not pinned)");
     }
-    let (bytes, raised) = match super::gzip_read::copy_rest_out(this, buffer)? {
-        Some(rest) => (rest.runs.concat(), rest.raised),
-        None => {
-            let stream = drain_in(&mut source_of(this)?)?;
-            let decoded = super::gzip_inflate::copy_to(&stream, buffer)?;
-            if !decoded.raised {
-                super::gzip_read::copied_out(this)?;
-            }
-            (decoded.bytes, decoded.raised)
-        }
-    };
-    write_raw_bytes(&mut target.clone(), &bytes)?;
-    if raised {
+    let copied = super::gzip_read::copy_to_out(this, buffer)?;
+    write_in_place(&mut target.clone(), &copied.runs.concat())?;
+    if copied.raised {
         return super::gzip_inflate::invalid_data("CopyTo");
     }
     Ok(Value::Null)

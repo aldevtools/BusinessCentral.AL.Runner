@@ -1,0 +1,126 @@
+//! The plumbing of `stream_borrowed` that AL cannot see alone: what counts as an AL use, which stream is opened, and which runs
+//! carry the assumption's mark. The measured values are the cells of corpus PR 2641 (codeunit 95301).
+
+use super::*;
+use crate::assumptions::{add_hit_bits, clear_hits, take_hit_bits};
+use crate::library_kind::LibraryKind;
+use crate::stream::{BlobRef, Encoding, new_blob};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn blob(bytes: &[u8]) -> BlobRef {
+    let b = new_blob();
+    b.borrow_mut().bytes.extend_from_slice(bytes);
+    b
+}
+
+fn in_stream(s: InState) -> Value {
+    Value::Library(LibraryKind::InStream, Rc::new(RefCell::new(LibraryValue::InStream(s))))
+}
+
+fn on(b: &BlobRef) -> Value {
+    in_stream(InState::live(b.clone(), Encoding::default()))
+}
+
+fn al_uses(v: &mut Value) {
+    with_in(Some(v), |_| Ok(())).expect("served");
+}
+
+fn marked() -> bool {
+    let bits = take_hit_bits();
+    add_hit_bits(bits);
+    bits.has(Assumption::GZipReadContent)
+}
+
+/// A .NET call that reads to the end.
+fn read_all(lent: &mut Lent, v: &mut Value) -> Option<Vec<u8>> {
+    let (from, rest) = lent.rest(v).expect("served")?;
+    lent.took(v, Some(from + rest.len()));
+    Some(rest)
+}
+
+#[test]
+fn only_a_later_use_is_marked() {
+    clear_hits();
+    let b = blob(b"abc");
+    let mut v = on(&b);
+    let mut lent = open(&v).expect("a Blob");
+    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
+    assert_eq!(lent.since(&v), Since::Untouched);
+    assert!(!marked(), "a first read is main's");
+    al_uses(&mut v);
+    assert!(marked(), "AL finds its position where it was");
+    assert_eq!(lent.since(&v), Since::Used);
+    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
+    clear_hits();
+}
+
+#[test]
+fn two_readers_share_the_position_until_one_is_opened() {
+    let b = blob(b"abc");
+    let mut v = on(&b);
+    let (mut one, mut two) = (open(&v).expect("a Blob"), open(&v).expect("a Blob"));
+    assert_eq!(read_all(&mut one, &mut v), Some(b"abc".to_vec()));
+    assert_eq!(read_all(&mut two, &mut v), Some(Vec::new()));
+    assert_eq!(one.since(&v), Since::Untouched);
+    let mut three = open(&v).expect("a Blob");
+    assert_eq!(read_all(&mut three, &mut v), Some(b"abc".to_vec()));
+    three.took(&v, None);
+    assert_eq!(read_all(&mut one, &mut v), None);
+    clear_hits();
+}
+
+#[test]
+fn a_stream_created_again_leaves_the_reader_its_own() {
+    let (b, other) = (blob(b"abc"), blob(b"other"));
+    let mut v = on(&b);
+    let mut lent = open(&v).expect("a Blob");
+    let replace = |with: &BlobRef| {
+        let Value::Library(_, h) = &v else { unreachable!() };
+        *h.borrow_mut() = LibraryValue::InStream(InState::live(with.clone(), Encoding::default()));
+    };
+    replace(&other);
+    assert_eq!(lent.since(&v), Since::CreatedAgain);
+    assert_eq!(read_all(&mut lent, &mut v), Some(b"abc".to_vec()));
+    assert_eq!(read_all(&mut lent, &mut v), Some(Vec::new()));
+    // Another stream on its Blob is used, the Blob is written, the Blob is gone.
+    al_uses(&mut on(&b));
+    assert_eq!(lent.since(&v), Since::Lost);
+    let v = on(&b);
+    let lent = open(&v).expect("a Blob");
+    b.borrow_mut().content_edits += 1;
+    assert_eq!(lent.since(&v), Since::Rewritten);
+    drop((v, b));
+    assert_eq!(lent.since(&on(&other)), Since::Lost);
+    clear_hits();
+}
+
+#[test]
+fn only_a_stream_of_a_blob_is_opened() {
+    let snapshot = in_stream(InState::snapshot(b"abc".to_vec(), Encoding::default()));
+    assert!(open(&snapshot).is_none());
+    let file = blob(b"abc");
+    file.borrow_mut().file = true;
+    assert!(open(&on(&file)).is_none());
+}
+
+#[test]
+fn a_copy_leaves_the_position_of_a_blob_and_moves_the_one_of_a_file() {
+    for (file, position) in [(false, 2), (true, 5)] {
+        clear_hits();
+        let b = blob(b"<<xxxx");
+        b.borrow_mut().write_pos = 2;
+        b.borrow_mut().file = file;
+        let state = LibraryValue::OutStream(b.clone(), Encoding::default(), None, None, Default::default());
+        let mut out = Value::Library(LibraryKind::OutStream, Rc::new(RefCell::new(state)));
+        write_in_place(&mut out, b"abc").expect("served");
+        assert_eq!(
+            (&b.borrow().bytes[..], b.borrow().write_pos),
+            (&b"<<abcx"[..], position)
+        );
+        assert!(!marked());
+        out_buf(Some(&mut out)).expect("served");
+        assert_eq!(marked(), !file);
+    }
+    clear_hits();
+}

@@ -1,5 +1,6 @@
 # key	entry
 Neighbors GZip Read Tests::CopyToOutStream_BufferSizes	PINNED corpus:"GZip DotNet Bad Trailer"/GZipDotNet_Size131073_Valid (the copyto81920 cell; main marked gzip-decompress-shapes)
+Neighbors GZip Read Tests::CopyToOutStream_Twice_SecondCopiesNothing	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_ArrayOfGetBytes	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_ArrayOfAMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_ArrayDotNetAlreadyHolds	ASSUMED gzip-read-content (corpus PR 2641)
@@ -9,9 +10,27 @@ Neighbors GZip Read Tests::CopyToOutStream_AfterRead	ASSUMED gzip-read-content (
 Neighbors GZip Read Tests::CopyToMemoryStream	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::CopyToMemoryStream_AfterALWrote	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Read_CompressingStream_Raises	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterDispose	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterResetPosition	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ALPositionStays	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AnotherGZipStreamAfterIt	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_AnotherGZipStreamAfterCopyToOutStream	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_ThenWriteText	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_TwoIntoOneOutStream	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_AfterItRaised	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_AfterCopyToOutStreamRaised	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_CountZero_NoGZip	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_RaiseInASecondMember_FillsTheArray	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::InStreamCreatedAgain_SameBlob	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::InStreamCreatedAgain_SameBlob_AfterARead	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::InStreamCreatedAgain_AnotherBlob	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::InStreamCreatedAgain_AnotherBlob_AfterARead	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToOutStream_InStreamCreatedAgainOnAnotherBlob	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::CopyToMemoryStream_Twice_SecondCopiesNothing	ASSUMED gzip-read-content (corpus PR 2641)
+Neighbors GZip Read Tests::Read_FirstStreamAfterASecondRead	ASSUMED gzip-read-content (corpus PR 2641)
 Neighbors GZip Read Tests::Refused_ALPositionBetweenReads	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
 Neighbors GZip Read Tests::Refused_BlobWrittenBeforeRead	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
-Neighbors GZip Read Tests::Refused_InStreamCreatedAgain	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
-Neighbors GZip Read Tests::Refused_FirstStreamAfterASecondRead	REFUSED a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made
+Neighbors GZip Read Tests::Refused_ReadAfterAnotherGZipStreamWasMade	REFUSED a DotNet GZipStream on an InStream another GZipStream read part way
+Neighbors GZip Read Tests::Refused_CopyToOutStreamAfterPositionSet	REFUSED DotNet GZipStream.CopyTo(OutStream) after AL set InStream.Position
 Neighbors GZip Read Tests::Refused_TwoFaults	REFUSED DotNet GZipStream.Read with two faults in one call
-Neighbors GZip Read Tests::Refused_SecondCopyToMemoryStream	REFUSED a second CopyTo of a DotNet GZipStream
+Neighbors GZip Read Tests::CopyToOutStream_AfterALReadToTheEnd	ASSUMED gzip-read-content (corpus PR 2641)

@@ -140,12 +140,22 @@ impl Inflater {
     }
 }
 
-fn starts_member(input: &[u8]) -> bool {
-    input[0] == 0x1f && input.get(1).is_none_or(|b| *b == 0x8b)
+/// Whether zlib starts a member on `input` after the end of another.
+pub(super) fn starts_member(input: &[u8]) -> bool {
+    input.first() == Some(&0x1f) && input.get(1).is_none_or(|b| *b == 0x8b)
 }
 
 fn plain_header(bytes: &[u8]) -> bool {
     bytes.len() >= HEADER_LEN && bytes[..4] == [0x1f, 0x8b, 8, 0]
+}
+
+impl From<Decoded> for Copied {
+    fn from(d: Decoded) -> Self {
+        Copied {
+            runs: vec![d.bytes],
+            raised: d.raised,
+        }
+    }
 }
 
 /// What covers a raise.
@@ -166,7 +176,8 @@ enum Run {
 
 /// The flag bytes of the members with one named field whose wrong trailer corpus:"GZZ GZip Trailer"/GZipDecompress_HeaderFields_Trailer measures in an
 /// 83-byte member: FEXTRA, FNAME, FCOMMENT.
-const ONE_FIELD_FLAGS: [u8; 3] = [0x04, 0x08, 0x10];
+const ONE_FIELD_FLAGS: [u8; 3] = [0x04, FNAME, 0x10];
+const FNAME: u8 = 0x08;
 
 /// The flag bytes without reserved bits of a short header prefix after method 8 that corpus:"GZip Header Shapes"/GZipShape_FourByteFlags,
 /// GZipShape_ShortHeaderPrefix and GZipShape_ShortHeaderOther measure: none or one optional field.
@@ -177,9 +188,6 @@ const REJECTED_METHODS: [u8; 4] = [0, 7, 9, 99];
 
 /// The message of a refusal: a stream shape no cell measures.
 const UNMEASURED: &str = "GZipStream decompression of a stream shape no corpus cell measures (a raise after the member gave output in a member without a plain header or in a later member, a header no probe measured, or a short stream no probe lists): what BC keeps before its error is not pinned";
-
-/// The message of a refusal: a call after a `CopyTo` that raised.
-const AFTER_COPY_RAISED: &str = "a DotNet GZipStream used after its CopyTo raised (not measured)";
 
 /// `GZipStream.CopyTo` with a buffer of `buffer` bytes (what `ArrayPool<byte>.Shared.Rent` gave for the size asked); main's
 /// answer at a header no cell measures.
@@ -277,7 +285,7 @@ pub(super) enum ReadAnswer {
 /// A decompressing `GZipStream` read call by call: .NET 8's `DeflateStream.ReadCore`.
 pub(super) struct Reader {
     inf: Inflater,
-    /// What the wrapped stream gives from its position on, and how much of it was read.
+    /// What the wrapped stream gives from its .NET position on, and how much of it was read.
     stream: Vec<u8>,
     next: usize,
     state: State,
@@ -287,12 +295,14 @@ pub(super) struct Reader {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
     Open,
-    /// A Read raised: zlib stays in its error state (corpus PR 2641, GZipDotNet_Read_WrongTrailer_ArrayAndNextRead).
-    ReadRaised,
-    /// A `CopyTo` ended: a Read gives 0 (corpus PR 2641, GZipDotNet_Read_NextToCopyToAndDispose).
+    /// A Read or a `CopyTo` raised: zlib stays in its error state, so every later call raises and gives nothing (corpus PR 2641,
+    /// GZipDotNet_CallsAfterARaisedRead, GZipDotNet_CallsAfterARaisedCopyToOutStream, GZipDotNet_CallsAfterARaisedCopyToMemory).
+    /// `part_way`: a `CopyTo` raised before its last chunk, and how many it read is not tracked.
+    Raised {
+        part_way: bool,
+    },
+    /// A `CopyTo` ended: a later call gives nothing (corpus PR 2641, GZipDotNet_SecondCallAfterCopyTo).
     Copied,
-    /// A `CopyTo` raised: no cell measures a call after it.
-    CopyRaised,
 }
 
 impl Reader {
@@ -305,16 +315,44 @@ impl Reader {
         }
     }
 
+    /// The reader after [`copy_to`] ran over the whole stream.
+    pub(super) fn ended(raised: bool, part_way: bool) -> Self {
+        Reader {
+            state: if raised {
+                State::Raised { part_way }
+            } else {
+                State::Copied
+            },
+            ..Reader::new(Vec::new())
+        }
+    }
+
+    pub(super) fn raised(&self) -> bool {
+        matches!(self.state, State::Raised { .. })
+    }
+
+    /// How many bytes of the wrapped stream it read; `None` when that is not known.
+    pub(super) fn taken(&self) -> Option<usize> {
+        (self.state != State::Raised { part_way: true }).then_some(self.next)
+    }
+
+    /// Whether every byte of the wrapped stream was read.
+    pub(super) fn took_all(&self) -> bool {
+        self.next == self.stream.len()
+    }
+
     /// `Read` of `count` bytes: `Inflate` calls into the caller's array until one gives bytes or the stream finished, with the
-    /// wrapped stream read into the 8192-byte buffer whenever zlib needs input.
+    /// wrapped stream read into the 8192-byte buffer whenever zlib needs input. A `count` of 0 gives 0 whatever the stream holds
+    /// and whatever raised before (corpus PR 2641, GZipDotNet_Read_CountZeroOnABadStream).
     pub(super) fn read(&mut self, count: usize) -> Result<ReadAnswer, Signal> {
         if count == 0 {
             return Ok(ReadAnswer::Bytes(Vec::new()));
         }
-        match self.state {
-            State::Open | State::Copied => {}
-            State::ReadRaised => return Ok(ReadAnswer::Raised(Vec::new())),
-            State::CopyRaised => return unsupported(AFTER_COPY_RAISED),
+        if self.raised() {
+            return Ok(ReadAnswer::Raised(Vec::new()));
+        }
+        if self.state == State::Copied {
+            return Ok(ReadAnswer::Bytes(Vec::new()));
         }
         loop {
             match self.inf.inflate(&self.stream, count) {
@@ -323,7 +361,7 @@ impl Reader {
                 Err(DataError(lost)) => return self.raise(lost),
             }
             if self.inf.needs_input() {
-                if self.next >= self.stream.len() {
+                if self.took_all() {
                     if short_stream_unmeasured(&self.stream) {
                         return unsupported(UNMEASURED);
                     }
@@ -338,40 +376,30 @@ impl Reader {
         }
     }
 
-    /// Where a raise is measured for `CopyTo`, the same `Inflate` call raises in a Read. Main's answer to a header no cell
-    /// measures is one of `CopyTo` alone.
+    /// The bytes of the call that raises are in the array where a cell shows them ([`read_raise_measured`]).
     fn raise(&mut self, lost: Vec<u8>) -> Result<ReadAnswer, Signal> {
-        match raise_cover(&self.inf, &self.stream, self.stream.len() <= READ_BUFFER) {
-            Cover::Pinned => {
-                self.state = State::ReadRaised;
-                Ok(ReadAnswer::Raised(lost))
-            }
-            Cover::UnmeasuredHeader | Cover::Unmeasured => unsupported(UNMEASURED),
+        if !read_raise_measured(&self.inf, &self.stream) {
+            return unsupported(UNMEASURED);
         }
+        self.state = State::Raised { part_way: false };
+        Ok(ReadAnswer::Raised(lost))
     }
 
     /// `CopyTo` after any number of Reads: the rest.
     pub(super) fn copy_rest(&mut self, buffer: usize) -> Result<Copied, Signal> {
-        match self.state {
-            State::Open => {}
-            State::ReadRaised => {
-                return Ok(Copied {
-                    runs: Vec::new(),
-                    raised: true,
-                });
-            }
-            State::Copied => {
-                return unsupported(
-                    "a second CopyTo of a DotNet GZipStream after a Read or CopyTo(MemoryStream) (not measured)",
-                );
-            }
-            State::CopyRaised => return unsupported(AFTER_COPY_RAISED),
+        if self.state != State::Open {
+            return Ok(Copied {
+                runs: Vec::new(),
+                raised: self.raised(),
+            });
         }
         let next = std::mem::replace(&mut self.next, self.stream.len());
         match run(&mut self.inf, &self.stream, next, buffer)? {
             Run::Served(copied) => {
                 self.state = if copied.raised {
-                    State::CopyRaised
+                    State::Raised {
+                        part_way: self.stream.len() - next > buffer,
+                    }
                 } else {
                     State::Copied
                 };
@@ -379,6 +407,20 @@ impl Reader {
             }
             Run::UnmeasuredHeader { .. } => unsupported(UNMEASURED),
         }
+    }
+}
+
+/// Whether a cell shows what a Read that raises leaves in the array, for the member `inf` stands in: a wrong trailer or corrupt
+/// data in a first or later member with a plain header or with FNAME (corpus PR 2641, GZipDotNet_Read_RaiseArray_Trailer,
+/// GZipDotNet_Read_RaiseArray_Data), a header error (GZipDotNet_Read_RaiseArray_Header; it leaves nothing, so where `CopyTo` is
+/// measured to raise, the Read gives the same) and a stream shorter than a header that `CopyTo` is measured to reject.
+fn read_raise_measured(inf: &Inflater, stream: &[u8]) -> bool {
+    if stream.len() < HEADER_LEN {
+        return short_stream(stream);
+    }
+    match &stream[inf.member_start..] {
+        [0x1f, 0x8b, 8, 0 | FNAME, ..] => true,
+        member => inf.out_before == 0 && matches!(header_fault(member), Fault::Measured),
     }
 }
 

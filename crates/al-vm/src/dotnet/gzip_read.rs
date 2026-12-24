@@ -3,22 +3,25 @@
 //! and the `MemoryStream` are objects of the .NET host.
 //!
 //! What corpus:"GZip DotNet Bad Trailer" does not pin runs through the assumption `gzip-read-content` (corpus PR 2641, which
-//! adds 14 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the end,
-//! a raise or `Dispose`, a compressing stream, the target's position, and AL's `InStream`, which stays where it was.
+//! adds 31 tests to that codeunit): the bytes themselves, Offset and Count and their errors, the array after a raise, calls after the
+//! end, a raise or `Dispose`, a compressing stream, the target's position, and where .NET and AL stand in the wrapped `InStream`
+//! (`stream_borrowed`).
 //!
-//! Refused, because no cell measures it: AL used the `InStream`, created it again or wrote its Blob between two calls (`Stamp`); an
-//! `InStream` that reads no Blob; two faults in one call; an array other than `Byte[]`; a target other than a writable
-//! `MemoryStream`; a call after a `CopyTo` that raised; a second `CopyTo`; `CopyTo(OutStream)` after a Read and `Dispose`.
+//! Refused, because no cell measures it: AL used the `InStream` between two Reads or before the first one, or wrote the Blob between
+//! two calls; an `InStream` that reads no Blob or a `File`; two faults in one call; an array other than `Byte[]`; a target other than
+//! a writable `MemoryStream`. `CopyTo(OutStream)` as the first call on such an `InStream`, or after AL wrote the Blob, keeps main's
+//! answer.
 //!
-//! Entry points: `read`, `copy_to_memory`, `copy_rest_out`, `opened`, `copied_out`.
+//! Entry points: `read`, `copy_to_memory`, `copy_to_out`, `opened`.
 
 use super::compression::{is_compressing, is_disposed, source_of, touch};
-use super::gzip_inflate::{Copied, ReadAnswer, Reader, invalid_data};
+use super::gzip_inflate::{self, Copied, ReadAnswer, Reader, invalid_data};
 use super::policy::Access;
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, raise, unsupported};
-use al_builtins::stream_borrowed::{Stamp, peek_rest, stamp};
+use al_builtins::stream::drain_in;
+use al_builtins::stream_borrowed::{self, Lent, Since};
 use al_builtins::value::{DotNetKind, DotNetObject, Value};
 use al_host::dotnet::{DotNetFailure, DotNetHandle, DotNetReply, DotNetTarget, DotNetValue};
 use std::rc::Rc;
@@ -28,84 +31,125 @@ const MEMORY_STREAM: &str = "System.IO.MemoryStream";
 
 /// Where a decompressing `GZipStream` stands (`DotNetObject::native`).
 struct Progress {
-    /// The wrapped `InStream` after the last .NET call on it; `None` when it reads no Blob.
-    seen: Option<Stamp>,
-    stage: Stage,
-}
-
-enum Stage {
-    /// No call read from it yet.
-    Fresh,
-    Reading(Box<Reader>),
-    /// `CopyTo(OutStream)` copied everything.
-    CopiedOut,
+    /// The wrapped `InStream` after the last call on it; `None` when it reads no Blob.
+    lent: Option<Lent>,
+    /// The decoder, from the first call on, and the byte of the wrapped stream it started at.
+    reader: Option<(Reader, usize)>,
+    /// The first call was a `CopyTo(OutStream)`.
+    copied_out: bool,
 }
 
 /// The progress of a `GZipStream` just made over `source`.
 pub(super) fn opened(source: &Value) -> Box<dyn std::any::Any> {
     Box::new(Progress {
-        seen: stamp(source),
-        stage: Stage::Fresh,
+        lent: stream_borrowed::open(source),
+        reader: None,
+        copied_out: false,
     })
 }
 
-/// Runs `f` on the progress of `this`, after the check that AL left the wrapped `InStream` alone.
-fn progress<T>(this: &DotNetObject, f: impl FnOnce(&mut Stage, &mut Value) -> Result<T, Signal>) -> Result<T, Signal> {
+/// Runs `f` on the progress of `this` and the wrapped stream.
+fn progress<T>(
+    this: &DotNetObject,
+    f: impl FnOnce(&mut Progress, &mut Value) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     let mut native = this.native.borrow_mut();
     let Some(p) = native.as_mut().and_then(|n| n.downcast_mut::<Progress>()) else {
         return unsupported("DotNet GZipStream without its reading state");
     };
-    let mut source = source_of(this)?;
-    let now = stamp(&source);
-    if now.is_none() {
-        return unsupported(
-            "DotNet GZipStream.Read or CopyTo(MemoryStream) over an InStream that reads no Blob (not measured)",
-        );
-    }
-    if now != p.seen {
-        return unsupported(
-            "a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made (what .NET reads then is not measured)",
-        );
-    }
-    let done = f(&mut p.stage, &mut source);
-    p.seen = stamp(&source);
+    let done = f(p, &mut source_of(this)?);
     touch(this)?;
     done
 }
 
-/// The decoder of `stage`, made at the first call over what the `InStream` gives from the AL position on.
-fn reader<'a>(stage: &'a mut Stage, source: &mut Value) -> Result<&'a mut Reader, Signal> {
-    if let Stage::Fresh = stage {
-        *stage = Stage::Reading(Box::new(Reader::new(peek_rest(source)?)));
-    }
-    match stage {
-        Stage::Reading(r) => Ok(r),
-        _ => unsupported("DotNet GZipStream.CopyTo(MemoryStream) after CopyTo(OutStream) (not measured)"),
-    }
+const NOT_KNOWN: &str = "a DotNet GZipStream on an InStream another GZipStream read part way (not measured)";
+const USED: &str = "a DotNet GZipStream whose InStream or Blob AL used after the GZipStream was made (what .NET reads then is not measured)";
+
+/// Runs `f` on the decoder of `this`, made at the first call over what the wrapped stream gives from its .NET position on.
+fn reading<T>(this: &DotNetObject, f: impl FnOnce(&mut Reader) -> Result<T, Signal>) -> Result<T, Signal> {
+    progress(this, |p, source| {
+        let Some(lent) = &mut p.lent else {
+            return unsupported(
+                "DotNet GZipStream.Read or CopyTo(MemoryStream) over an InStream that reads no Blob (not measured)",
+            );
+        };
+        if !matches!(lent.since(source), Since::Untouched | Since::CreatedAgain) {
+            return unsupported(USED);
+        }
+        if !p.reader.as_ref().is_some_and(|(r, _)| r.raised()) {
+            let Some((from, rest)) = lent.rest(source)? else {
+                return unsupported(NOT_KNOWN);
+            };
+            match &p.reader {
+                None => p.reader = Some((Reader::new(rest), from)),
+                // Another GZipStream moved the stream. One that has nothing left to read does not see it.
+                Some((r, base)) if r.taken().map(|n| base + n) != Some(from) && !(r.took_all() && rest.is_empty()) => {
+                    return unsupported(NOT_KNOWN);
+                }
+                Some(_) => {}
+            }
+        }
+        let (reader, base) = p.reader.as_mut().expect("made above");
+        let done = f(reader);
+        lent.took(source, reader.taken().map(|n| *base + n));
+        done
+    })
 }
 
-/// A `CopyTo(OutStream)` that ran before any Read copied the whole stream and moved the `InStream`.
-pub(super) fn copied_out(this: &DotNetObject) -> Result<(), Signal> {
-    if let Some(p) = (this.native.borrow_mut().as_mut()).and_then(|n| n.downcast_mut::<Progress>()) {
-        p.seen = stamp(&source_of(this)?);
-        p.stage = Stage::CopiedOut;
-    }
-    Ok(())
-}
-
-/// `CopyTo(OutStream)` after a Read: the rest of the stream; `None` when no Read ran.
-pub(super) fn copy_rest_out(this: &DotNetObject, buffer: usize) -> Result<Option<Copied>, Signal> {
-    let reading = (this.native.borrow().as_ref())
-        .and_then(|n| n.downcast_ref::<Progress>())
-        .is_some_and(|p| matches!(p.stage, Stage::Reading(_)));
-    if !reading {
-        return Ok(None);
-    }
+/// `CopyTo(OutStream)`: what it writes. As the first call it is main's `CopyTo`; after another `CopyTo(OutStream)` it gives nothing,
+/// or what stands at the .NET position when AL or a new `GZipStream` set that back.
+pub(super) fn copy_to_out(this: &DotNetObject, buffer: usize) -> Result<Copied, Signal> {
     if is_disposed(this)? {
-        return unsupported("DotNet GZipStream.CopyTo(OutStream) after a Read and Dispose (not measured)");
+        assume(Assumption::GZipReadContent);
+        check("CopyTo", &[(true, DISPOSED)])?;
     }
-    assume(Assumption::GZipReadContent);
-    progress(this, |stage, source| reader(stage, source)?.copy_rest(buffer)).map(Some)
+    let later = progress(this, |p, _| Ok(p.reader.is_some() && !p.copied_out))?;
+    if later {
+        assume(Assumption::GZipReadContent);
+        return reading(this, |r| r.copy_rest(buffer));
+    }
+    progress(this, |p, source| copy_whole(p, source, buffer))
+}
+
+/// `CopyTo(OutStream)` while no other call read from the `GZipStream`.
+fn copy_whole(p: &mut Progress, source: &mut Value, buffer: usize) -> Result<Copied, Signal> {
+    let Some(lent) = &mut p.lent else {
+        return Ok(gzip_inflate::copy_to(&drain_in(source)?, buffer)?.into());
+    };
+    let (since, again) = (lent.since(source), p.copied_out);
+    if again || matches!(since, Since::Used | Since::CreatedAgain) {
+        assume(Assumption::GZipReadContent);
+    }
+    match since {
+        Since::Rewritten if again => return unsupported(USED),
+        Since::Lost => return unsupported(USED),
+        _ if p.reader.as_ref().is_some_and(|(r, _)| r.raised()) => {
+            return Ok(Copied {
+                runs: Vec::new(),
+                raised: true,
+            });
+        }
+        // Position := 8 gives the whole text (corpus PR 2641, GZipDotNet_CopyToOutStream_AfterALUsedTheInStream); what another
+        // position or another use after it gives is not measured.
+        Since::Positioned => return unsupported("DotNet GZipStream.CopyTo(OutStream) after AL set InStream.Position"),
+        _ => {}
+    }
+    let Some((from, rest)) = lent.rest(source)? else {
+        return unsupported(NOT_KNOWN);
+    };
+    let copied: Copied = if again && !gzip_inflate::starts_member(&rest) {
+        Copied {
+            runs: Vec::new(),
+            raised: false,
+        }
+    } else {
+        gzip_inflate::copy_to(&rest, buffer)?.into()
+    };
+    let part_way = copied.raised && rest.len() > buffer;
+    lent.took(source, (!part_way).then_some(from + rest.len()));
+    p.reader = Some((Reader::ended(copied.raised, part_way), from + rest.len()));
+    p.copied_out = true;
+    Ok(copied)
 }
 
 /// What is wrong with a call before it reads: the .NET exception's text and its AL error code.
@@ -179,10 +223,7 @@ pub(super) fn read(s: &mut Session, this: Option<&Rc<DotNetObject>>, args: &[Val
             (count < 0 || count > len - offset, COUNT_OUT_OF_RANGE),
         ],
     )?;
-    let answer = progress(this, |stage, source| match stage {
-        Stage::CopiedOut => Ok(ReadAnswer::Bytes(Vec::new())),
-        _ => reader(stage, source)?.read(count as usize),
-    })?;
+    let answer = reading(this, |r| r.read(count as usize))?;
     let (bytes, raised) = match answer {
         ReadAnswer::Bytes(bytes) => (bytes, false),
         ReadAnswer::Raised(lost) => (lost, true),
@@ -218,7 +259,7 @@ pub(super) fn copy_to_memory(
             (is_compressing(this)?, COPY_WHILE_COMPRESSING),
         ],
     )?;
-    let copied = progress(this, |stage, source| reader(stage, source)?.copy_rest(buffer))?;
+    let copied = reading(this, |r| r.copy_rest(buffer))?;
     let session = s.gzip_host(MEMORY_STREAM, "Write")?;
     for run in &copied.runs {
         served("CopyTo", session.stream_write(handle, run))?;

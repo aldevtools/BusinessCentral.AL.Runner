@@ -138,6 +138,9 @@ pub struct BlobBuf {
     /// and each `CreateOutStream` on it: an `InStream` remembers it at its creation, so `line_break_source` sees a buffer
     /// written or opened for writing after the stream was created.
     pub content_edits: u32,
+    /// A DotNet `GZipStream.CopyTo` wrote bytes at `write_pos` and left it (`stream_borrowed::write_in_place`): the next write goes
+    /// over them. `CreateOutStream` clears it.
+    pub dotnet_ahead: bool,
     /// The position the streams of this Blob share (`stream_self_copy`): set by `CreateOutStream`, carried on only by the
     /// measured writers. Any other change of the bytes leaves it behind.
     pub shared_pos: Option<crate::stream_self_copy::SharedPos>,
@@ -966,6 +969,8 @@ pub struct InState {
     pub moved_by_call: bool,
     /// `hit_end` was set by a `ReadText(Text)` that took every byte (see [`InState::note_whole_read_text`]).
     pub ended_by_read_text: bool,
+    /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
+    pub borrowed: Option<crate::stream_borrowed::Borrowed>,
 }
 
 impl InState {
@@ -991,6 +996,7 @@ impl InState {
             made: Made::Other,
             moved_by_call: false,
             ended_by_read_text: false,
+            borrowed: None,
         }
     }
 
@@ -1100,6 +1106,7 @@ impl InState {
             made: Made::Other,
             moved_by_call: false,
             ended_by_read_text: false,
+            borrowed: None,
         }
     }
 
@@ -1254,6 +1261,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.content_edits = buf.content_edits.wrapping_add(1);
         let empty = buf.bytes.is_empty();
         let edits = buf.content_edits;
+        buf.dotnet_ahead = false;
         buf.line_breaks.note_out_open(enc, empty);
         if !buf.loaded && buf.db_row {
             // A record read from the database without CalcFields: the stream replaces the stored content at its first
@@ -1753,6 +1761,7 @@ fn with_in_core<T>(
                 crate::file_streams::in_use_check(&mut buf)?;
             }
             s.uses += 1;
+            crate::stream_borrowed::used_by_al(s);
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
             f(s)
         }
@@ -1791,6 +1800,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         return None;
     };
     crate::stream_live_view::follow(s);
+    crate::stream_borrowed::used_by_al(s);
     let mut live = match &s.source {
         Source::Live(b) => Some(b.borrow_mut()).filter(|buf| buf.render_pending.is_none())?.into(),
         Source::Snapshot(_) => None,
@@ -2411,6 +2421,9 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
+                if b.borrow().dotnet_ahead {
+                    crate::assumptions::assume(crate::assumptions::Assumption::GZipReadContent);
+                }
                 Ok((b.clone(), *e))
             }
             _ => unsupported("use of an OutStream that was never created"),
