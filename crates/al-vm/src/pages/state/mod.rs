@@ -787,6 +787,8 @@ pub struct PageState {
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
     pub last_run_modal: Option<bool>,
+    /// The run's handler has the page, or the platform closes it: the run has not returned (`page_held_bindings.rs`).
+    pub run_answering: bool,
     /// What the last run left of a Page variable's form (`platform_close.rs`).
     pub variable_form: crate::pages::platform_close::VariableForm,
     /// Rec stands on a row the variable's new form gave it, not on the one SetRecord gave the released form (`platform_close.rs`).

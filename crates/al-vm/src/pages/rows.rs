@@ -2612,7 +2612,7 @@ impl Session {
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };
-        let answer = match self.answer_page(&st, handler, modal) {
+        let answer = match self.answer_run(&st, handler, modal) {
             // OK on the lookup list of a static Page.RunModal(Id, Rec) that shows no row fails, and the record the call was given
             // comes back without its filters, its values kept (corpus PR 896, corpus:"LT Y9 Lookup No Row"
             // Y9_Lookup_RunModalIdRec_FilteredToNoRow_Ok `filters=`, _EmptyTable_PrefilledRec_Ok `id=5|grp=Q|qty=9`).
@@ -2798,7 +2798,7 @@ impl Session {
 
     /// Hands the open page `st` to its handler, closes it if the handler left it open, and for a
     /// modal page reports how it closed.
-    pub(super) fn answer_page(&mut self, st: &St, handler: Handler, modal: bool) -> Result<Value, Signal> {
+    pub(crate) fn answer_page(&mut self, st: &St, handler: Handler, modal: bool) -> Result<Value, Signal> {
         let (hobject, hroutine, hinst) = handler;
         let st = st.clone();
         st.borrow_mut().close.handler_started();

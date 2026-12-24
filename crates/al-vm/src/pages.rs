@@ -209,7 +209,7 @@ fn lit_bool(name: &str, s: &str) -> Result<bool, Signal> {
     }
 }
 
-type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
+pub(crate) type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;

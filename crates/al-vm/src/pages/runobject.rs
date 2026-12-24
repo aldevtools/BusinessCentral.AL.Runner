@@ -201,7 +201,7 @@ impl Session {
         self.pages.lenient_bind = false;
         let handler = opened?;
         let answered = match handler {
-            Some(h) => self.answer_page(&target_state, h, modal).map(|_| ()),
+            Some(h) => self.answer_run(&target_state, h, modal).map(|_| ()),
             None if trapped => Ok(()),
             None if modal => {
                 // BC refuses a dialog nobody answers, after it opened (NoHandler_Tests.al arms 7 and 8).

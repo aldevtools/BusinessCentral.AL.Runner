@@ -150,6 +150,7 @@ closed_check! {
     code_calls: code_calls.is_empty(),
     code_called_but_caption: !*code_called_but_caption,
     last_run_modal: last_run_modal.is_none(),
+    run_answering: !*run_answering,
     variable_form: untouched(variable_form),
     row_assumed: !*row_assumed,
     variable_runs: untouched(variable_runs),

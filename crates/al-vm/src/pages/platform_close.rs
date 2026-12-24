@@ -83,7 +83,7 @@ struct EndedRun {
     refused: bool,
     /// An extension's OnQueryClosePage or a subscriber to its event takes part.
     others: bool,
-    /// No parts, and no manual binding held (whether the binding ends with the form is not measured).
+    /// No parts.
     plain: bool,
 }
 
@@ -125,8 +125,13 @@ impl Session {
             by_handler,
             refused: s.close.refused(),
             others: self.modal_veto_unpinned(st),
-            plain: self.without_parts(st) && !self.holds_a_binding(st),
+            plain: self.without_parts(st),
         }
+    }
+
+    /// Whether what a run of `st` leaves is measured ([`EndedRun::measured`]; the run's kind, answer and closer are not read).
+    pub(crate) fn run_end_measured(&self, st: &St) -> bool {
+        self.ended_run(st, false).measured()
     }
 
     fn page_type(&self, st: &St) -> Option<&PageType> {
@@ -508,7 +513,7 @@ impl Session {
             match (&run.page, of) {
                 (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
                 // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
-                (Some(Card | List), ModalRun::Static) if self.without_parts(st) && !run.others => true,
+                (Some(Card | List), ModalRun::Static) if run.plain && !run.others => true,
                 _ => self.empty_open_test_close_measured(st)?,
             }
         };
