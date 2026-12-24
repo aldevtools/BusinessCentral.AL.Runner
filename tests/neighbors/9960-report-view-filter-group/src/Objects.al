@@ -408,12 +408,6 @@ report 70966 "NFG Linked"
         {
             DataItemTableView = sorting(Id) where("Line Filter" = filter(1 .. 2));
 
-            trigger OnAfterGetRecord()
-            begin
-                CalcFields(Lines);
-                Log.Add('row ' + Format(Id) + ' lines=' + Format(Lines));
-            end;
-
             dataitem(Line; "NFG Line")
             {
                 DataItemLink = "Row Id" = field(Id);
@@ -424,6 +418,12 @@ report 70966 "NFG Linked"
                     Log.Add('line ' + Log.LineGroups(Line));
                 end;
             }
+
+            trigger OnAfterGetRecord()
+            begin
+                CalcFields(Lines);
+                Log.Add('row ' + Format(Id) + ' lines=' + Format(Lines));
+            end;
         }
     }
 

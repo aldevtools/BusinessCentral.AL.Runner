@@ -57,6 +57,7 @@ use crate::records::{Rec, XrecView};
 use crate::table_facts::extensions_of;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::filter_set::FilterSet;
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RecordState, Value};
@@ -385,7 +386,7 @@ pub(crate) struct LiveCall {
     /// xRec's view at the call: Rec's, or for a row of a `DeleteAll` the caller's filters (XRecPartialDepTests.al `DepBI_DeleteAll_True`).
     xview: XrecView,
     /// The filters xRec gets: Rec's, or for a row of a `DeleteAll` the caller's.
-    xfilters: Vec<FieldFilter>,
+    xfilters: FilterSet,
     /// The table is not Microsoft's: its own `OnInsert`/`OnDelete` and its procedures are measured (Microsoft's are not,
     /// XRecPartialMsTests.al header "Not measured").
     app_table: bool,
@@ -479,7 +480,7 @@ impl LiveCall {
     fn xrec(&self, rec: &Rec) -> Rec {
         let x = Session::xrec_handle(rec, self.fields.clone());
         if !self.view_cleared.get() {
-            x.borrow_mut().filters = self.xfilters.clone().into();
+            x.borrow_mut().filters = self.xfilters.clone();
         }
         x
     }
@@ -879,7 +880,7 @@ impl Session {
             fields: rec.borrow().fields.to_vec(),
             view: XrecView::of(&rec.borrow()),
             xview,
-            xfilters: xfilters.to_vec(),
+            xfilters,
             app_table: !microsoft,
             after_whole_write: rec.borrow().fields_from_other,
             touched,
@@ -1228,7 +1229,7 @@ impl Session {
             cells_table: !self.microsoft_table(table),
             under_test: matches!(layout, Some(RowLayout::UnderTest)),
             declares_triggers: declares_any_trigger,
-            filters: c.filters.to_vec(),
+            filters: c.filters.clone(),
             caller,
             inherited_view,
             own_trigger: !left && (self.microsoft_table(table) || own_measured),

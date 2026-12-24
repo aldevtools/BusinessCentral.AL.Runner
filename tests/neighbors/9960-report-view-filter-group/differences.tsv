@@ -2,7 +2,7 @@
 # Main shows a DataItemTableView filter in group 5, the head in group 2. Tests without a row keep the result of main.
 NFG Tests::Plain	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain
 NFG Tests::Setview	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the view of group 0 replaces group 0 only
-NFG Tests::Var	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the same record by var
+NFG Tests::VarParameter	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the same record by var
 NFG Tests::Codeunit	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the same record as Rec of a codeunit
 NFG Tests::Assign	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the assigned record holds no filters, as on main
 NFG Tests::Xmlport	PINNED corpus:"BTS Scope Page Tests"/Report_Run_Plain the data item itself; the XmlPort keeps main's rows

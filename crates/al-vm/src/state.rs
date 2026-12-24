@@ -6,6 +6,7 @@
 //! `EventState`, `CoverageState`, `ReportState` (the .NET host state is `dotnet::DotNetState`).
 
 use super::*;
+use al_builtins::filter_set::FilterSet;
 use al_builtins::value::TableWritten;
 
 /// Transactions: the depth of transaction-beginning constructs, and where the open transaction stands.
@@ -1055,7 +1056,8 @@ pub(crate) struct ReportState {
     /// of the report set on the item. Held by a `Weak` of the record and not by its address: a `Weak` keeps the allocation, so no
     /// later record can get the address of one that is gone and read its view (al-runner CI flake of reports/request-page/
     /// corpus:"LT RpT Filters"/RequestFilterFields_Handler_SetsFilters). The entries of dropped records go on each new SetTableView.
-    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>)>,
+    /// With them the filters themselves, which `reports/item_view.rs` puts in force again.
+    pub(crate) set_view_filters: Vec<(std::rc::Weak<RefCell<RecordState>>, Vec<ViewFilterKey>, FilterSet)>,
     /// The filters each `DataItemTableView` gave the record of a data item of the report's own, by record
     /// (`reports/item_view.rs`).
     pub(crate) item_views: Vec<crate::reports::item_view::ItemView>,
@@ -1110,15 +1112,28 @@ impl ReportState {
     pub(crate) fn view_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&Vec<ViewFilterKey>> {
         self.set_view_filters
             .iter()
-            .find(|(w, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
-            .map(|(_, v)| v)
+            .find(|(w, ..)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|(_, v, _)| v)
+    }
+
+    /// The filters themselves of [`Self::view_filters_of`], whatever code did to `rec` since.
+    pub(crate) fn handed_filters_of(&self, rec: &Rc<RefCell<RecordState>>) -> Option<&FilterSet> {
+        self.set_view_filters
+            .iter()
+            .find(|(w, ..)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)))
+            .map(|(.., filters)| filters)
     }
 
     /// Records that `rec` got `origin` from a `SetTableView`, replacing its earlier entry and dropping those of records gone.
-    pub(crate) fn set_view_filters_of(&mut self, rec: &Rc<RefCell<RecordState>>, origin: Vec<ViewFilterKey>) {
+    pub(crate) fn set_view_filters_of(
+        &mut self,
+        rec: &Rc<RefCell<RecordState>>,
+        origin: Vec<ViewFilterKey>,
+        filters: FilterSet,
+    ) {
         self.set_view_filters
-            .retain(|(w, _)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
-        self.set_view_filters.push((Rc::downgrade(rec), origin));
+            .retain(|(w, ..)| w.strong_count() > 0 && !std::ptr::eq(w.as_ptr(), Rc::as_ptr(rec)));
+        self.set_view_filters.push((Rc::downgrade(rec), origin, filters));
     }
 }
 

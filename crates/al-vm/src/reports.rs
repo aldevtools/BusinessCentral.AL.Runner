@@ -1262,7 +1262,7 @@ impl Session {
             .iter()
             .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
-        self.report.set_view_filters_of(&target, origin);
+        self.report.set_view_filters_of(&target, origin, v.filters.clone());
         t.filters = v.filters.clone();
         t.filter_group = v.filter_group;
         t.key = v.key;

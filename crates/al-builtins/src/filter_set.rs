@@ -57,6 +57,16 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// `Vec::retain`, and ends the item view note of a filter it removes: a filter put in its place, by SetView or SetRecFilter,
+    /// is one that code set, also when it says the same.
+    pub fn retain(&mut self, keep: impl FnMut(&FieldFilter) -> bool) {
+        self.keys = None;
+        self.items.retain(keep);
+        let items = &self.items;
+        self.item_view
+            .retain(|&(field, group)| items.iter().any(|f| f.field == field && f.group == group));
+    }
+
     /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
         self.items.clear();
@@ -86,8 +96,8 @@ impl FilterSet {
         self.unread_writer.contains(&(filter.field, filter.group))
     }
 
-    /// Notes that a report's `DataItemTableView` gave the filters `which` names (al-vm `reports/item_view.rs`). `SetRange` and
-    /// `SetFilter` of the field end the note ([`FilterSet::remove_key`]). Runtime bookkeeping AL cannot see.
+    /// Notes that a report's `DataItemTableView` gave the filters `which` names (al-vm `reports/item_view.rs`). Whatever takes
+    /// the filter off ends the note ([`FilterSet::remove_key`], [`FilterSet::retain`], [`FilterSet::clear`]). Runtime bookkeeping AL cannot see.
     pub fn note_item_view(&mut self, which: impl Fn(&FieldFilter) -> bool) {
         for f in self.items.iter().filter(|f| which(f)) {
             if !self.item_view.contains(&(f.field, f.group)) {
@@ -273,6 +283,14 @@ mod tests {
             [true, false]
         );
         assert!(set.iter().all(|f| set.is_item_view(f)));
+        // A filter that `retain` takes off is no view filter when it is put back, and the others stay noted.
+        let mut rewritten = set.clone();
+        rewritten.retain(|f| f.field != 1);
+        rewritten.push(filter(1, 2));
+        assert_eq!(
+            rewritten.iter().map(|f| rewritten.is_item_view(f)).collect::<Vec<_>>(),
+            [true, false]
+        );
         set.clear();
         set.push(filter(1, 2));
         assert!(!set.is_item_view(&set[0]));

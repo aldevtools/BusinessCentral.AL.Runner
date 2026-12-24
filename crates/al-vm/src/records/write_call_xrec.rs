@@ -62,6 +62,7 @@ use crate::reports::item_view::item_view_apart;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::filter_set::FilterSet;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::Store;
@@ -348,7 +349,7 @@ pub(crate) struct RowCopy {
     pub(crate) under_test: bool,
     /// One of the table's extensions declares a trigger.
     pub(crate) declares_triggers: bool,
-    pub(crate) filters: Vec<FieldFilter>,
+    pub(crate) filters: FilterSet,
     /// The caller's record handle: a write of its view in the row is another write ([`RowView::Other`]).
     pub(crate) caller: usize,
     /// The filters the row entered with where they are not the caller's, its view otherwise the caller's
@@ -382,7 +383,7 @@ pub(crate) struct RowSubscriberFacts {
 
 impl RowCopy {
     /// The filters, if the copy `reader` gets at `place` holds them.
-    fn filters_at(&self, place: CopyPlace, reader: Reader) -> Option<&Vec<FieldFilter>> {
+    fn filters_at(&self, place: CopyPlace, reader: Reader) -> Option<&FilterSet> {
         let holds = match place {
             CopyPlace::OwnTrigger => self.own_trigger,
             CopyPlace::ExtTrigger => self.ext_triggers != ExtRowCopy::No && reader == Reader::Validate,
@@ -562,14 +563,14 @@ impl CellActs {
 /// XRecCallShapesTests.al header: "xRec.FilterGroup() is 2 like Rec's and both read 'V: b' (the filters of group 2)").
 #[derive(Clone)]
 struct FollowedView {
-    filters: Vec<FieldFilter>,
+    filters: FilterSet,
     group: i32,
 }
 
 impl FollowedView {
     fn of(r: &RecordState) -> Self {
         FollowedView {
-            filters: r.filters.to_vec(),
+            filters: r.filters.clone(),
             group: r.filter_group,
         }
     }
@@ -630,7 +631,7 @@ impl HandedXrec {
             return;
         }
         let now = FollowedView::of(&rec.borrow());
-        xs.filters = now.filters.clone().into();
+        xs.filters = now.filters.clone();
         xs.filter_group = now.group;
         if !now.same(&self.own) && xs.view_assumptions.is_empty() {
             xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
@@ -1013,11 +1014,11 @@ impl WriteCall {
         // On a temporary record the row's copy holds no filters, while Rec carries the caller's
         // (`T0_DeleteAll_Range_Temporary` :1012, `T1D_DeleteAll_Range_Temporary` :1040: `xf=`; corpus PR 2032
         // DeleteAllRowViewTests.al `DeleteAllTrue_Temporary_NoAct_DeletesBoth`: Rec's `f=Entry No.: 1..2`).
-        let none = Vec::new();
+        let none = FilterSet::default();
         let filters = if rec.borrow().temporary { &none } else { filters };
         {
             let mut xs = x.borrow_mut();
-            xs.filters = filters.clone().into();
+            xs.filters = filters.clone();
             if !filters.is_empty() {
                 xs.view_assumptions = match reader {
                     Reader::Validate => mark.into_iter().collect(),
@@ -1039,7 +1040,7 @@ impl WriteCall {
     /// (`TV_DeleteAll_SetRangeInTrigger` :1703, `TV_DeleteAll_SetFilterInTrigger` :1718, `TV1_*` :1750-:1781: `x=ROW1/2
     /// xf=Entry No.: 1`, `xf=Entry No.: 1..9`; in `TV_DeleteAll_ValidateSetRangeValidate` :1734 the Validate before the
     /// `SetRange` `xf=Entry No.: 1..2`, the one after it `xf=Entry No.: 1`).
-    fn callers_filters(&self, place: CopyPlace, reader: Reader) -> Option<&Vec<FieldFilter>> {
+    fn callers_filters(&self, place: CopyPlace, reader: Reader) -> Option<&FilterSet> {
         let CallScope::Row(row) = &self.scope else {
             return None;
         };

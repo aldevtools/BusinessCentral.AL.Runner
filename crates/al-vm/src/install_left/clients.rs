@@ -466,7 +466,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !run_bare
         && !run_by_variable
         && !system_printer
-        && weaks.none(set_view_filters, |(w, _)| reads::lives(w))
+        && weaks.none(set_view_filters, |(w, ..)| reads::lives(w))
         && dataset.is_none()
 }
 

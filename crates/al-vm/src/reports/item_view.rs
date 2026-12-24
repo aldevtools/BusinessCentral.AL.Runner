@@ -16,7 +16,9 @@
 //! `pages/request.rs` `parameter_view`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use al_builtins::filter_set::FilterSet;
 use al_builtins::value::RecordState;
 use std::rc::Weak;
 
@@ -28,13 +30,8 @@ use std::rc::Weak;
 /// (corpus:"LT F3 Report Probes"/LinkFilter_InItemView, corpus:"LT F3 Report Probes"/LinkFilter_CallerViewOverItemView).
 const ITEM_VIEW_GROUP: i32 = 2;
 
-/// The number that stands for the view where BC's treatment of it is not measured, as before al-runner issue 9960. Two uses:
-/// - The view filters a field on which the item already holds a filter in [`ITEM_VIEW_GROUP`] (a SetTableView or a procedure
-///   of the report set it). Whether BC keeps one of the two or both is not measured: the view stands in this group, both
-///   count, and only the item's own filter shows in group 2.
-/// - The gates that name filter group 2 and read a data item's record see the view in this group
-///   ([`item_view_apart`]), so that a cell measured for a filter that code or a page set in group 2 does not serve
-///   the view.
+/// The group in which the gates that name filter group 2 see the view of a data item's record ([`item_view_apart`]), as before
+/// al-runner issue 9960: a cell measured for a filter that code or a page set in group 2 does not serve the view.
 pub(crate) const ITEM_VIEW_APART_GROUP: i32 = 5;
 
 /// The `DataItemTableView` filters one run gave the record of a data item (`ReportState::item_views`).
@@ -47,6 +44,8 @@ pub(crate) struct ItemView {
     object: usize,
     on_after_get: Option<usize>,
     filters: Vec<FieldFilter>,
+    /// [`StartFilters::changed_of_code`].
+    changed_of_code: bool,
     /// The key the record held when the view was put in force (`item_view_key`).
     key: usize,
 }
@@ -76,6 +75,48 @@ pub(crate) fn item_view_apart(r: &RecordState) -> Option<RecordState> {
         f.group = ITEM_VIEW_APART_GROUP;
     }
     Some(s)
+}
+
+/// The filters a data item holds when its run starts, for a `DataItemTableView` that filters.
+struct StartFilters {
+    filters: FilterSet,
+    /// Those of the `DataItemTableView`.
+    view: Vec<FieldFilter>,
+    /// A filter that a SetTableView or code put in [`ITEM_VIEW_GROUP`] is not among them, or one that code took off is back.
+    changed: bool,
+    /// The same without the filters of another data item's view that a SetTableView handed over.
+    changed_of_code: bool,
+}
+
+impl StartFilters {
+    /// `kept`: the item's filters before; `handed`: those of the last SetTableView; `set`: the item's after its view was set. In
+    /// [`ITEM_VIEW_GROUP`] the item holds the SetTableView's filters on the fields the view does not filter, then the view's,
+    /// and nothing that code or an earlier run left there. The filters of the other groups stay.
+    fn of(kept: &FilterSet, handed: &FilterSet, set: &FilterSet) -> StartFilters {
+        let in_group = |set: &FilterSet| -> Vec<FieldFilter> {
+            set.iter().filter(|f| f.group == ITEM_VIEW_GROUP).cloned().collect()
+        };
+        let view = in_group(set);
+        let mut beside = in_group(handed);
+        beside.retain(|f| view.iter().all(|v| v.field != f.field));
+        let mut filters = kept.clone();
+        filters.retain(|f| f.group != ITEM_VIEW_GROUP);
+        filters.extend(beside.iter().chain(&view).cloned());
+        // The view of another data item that a SetTableView handed over stays noted beside the item's own.
+        filters.note_item_view(|f| is_one_of(f, &view) || handed.is_item_view(f));
+        let gone = |set: &FilterSet, exempt: &dyn Fn(&FieldFilter) -> bool| {
+            in_group(set).iter().any(|f| !is_one_of(f, &beside) && !exempt(f))
+        };
+        let back = beside.iter().any(|f| !is_one_of(f, kept));
+        // An earlier run's own view in `kept` makes way for the same view.
+        let earlier = |f: &FieldFilter| kept.is_item_view(f) && is_one_of(f, &view);
+        StartFilters {
+            changed: back || gone(kept, &earlier) || gone(handed, &|_| false),
+            changed_of_code: back || gone(kept, &|f| kept.is_item_view(f)) || gone(handed, &|f| handed.is_item_view(f)),
+            filters,
+            view,
+        }
+    }
 }
 
 impl Session {
@@ -109,8 +150,6 @@ impl Session {
                 ..Default::default()
             })));
         }
-        // A view that only sorts leaves the filters a SetTableView gave the item in force
-        // (reports/TestReportRuntimeContracts.al:393-410).
         let kept = rec.borrow().filters.clone();
         let clauses = crate::views::view_clauses(&view);
         // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
@@ -119,36 +158,29 @@ impl Session {
             let r = rec.borrow();
             (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
         };
-        // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
-        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
+        // In the default filter group GetFilters does not show the filters of a DataItemTableView, in OnPostReport either
+        // (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem); in filter group 2 it does (`ITEM_VIEW_GROUP`).
         self.set_view_in(&rec, &t, &view, Some(ITEM_VIEW_GROUP), false, false, false)?;
         if !clauses.sorting {
             let mut r = rec.borrow_mut();
             (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
         }
-        let mut view_filters = Vec::new();
+        let mut start = StartFilters {
+            // A view that only sorts leaves the filters a SetTableView gave the item in force
+            // (reports/TestReportRuntimeContracts.al:393-410).
+            filters: kept.clone(),
+            view: Vec::new(),
+            changed: false,
+            changed_of_code: false,
+        };
         if clauses.filters {
-            let set = rec.borrow().filters.clone();
-            view_filters.extend(set.iter().filter(|f| f.group == ITEM_VIEW_GROUP).cloned());
-        }
-        // A view that filters adds its own filters to the ones a SetTableView gave the item. An instance that runs again
-        // still holds the ones its earlier run added.
-        let earlier = self.item_view_of(&rec).map_or(&[][..], |v| &v.filters);
-        let mut filters: Vec<FieldFilter> = kept.iter().filter(|f| !is_one_of(f, earlier)).cloned().collect();
-        let clash = |v: &FieldFilter| filters.iter().any(|f| f.group == ITEM_VIEW_GROUP && f.field == v.field);
-        if view_filters.iter().any(clash) {
-            for f in &mut view_filters {
-                f.group = ITEM_VIEW_APART_GROUP;
+            let handed = self.report.handed_filters_of(&rec).cloned().unwrap_or_default();
+            start = StartFilters::of(&kept, &handed, &rec.borrow().filters);
+            if start.changed || !matches!(r, ItemRef::Base(_)) || rec.borrow().temporary {
+                assume(Assumption::ReportItemViewFilters);
             }
         }
-        filters.extend(view_filters.iter().cloned());
-        {
-            // The view of another data item that a SetTableView handed over stays noted beside the item's own.
-            let mut r = rec.borrow_mut();
-            r.filters = filters.into();
-            r.filters
-                .note_item_view(|f| is_one_of(f, &view_filters) || kept.is_item_view(f));
-        }
+        rec.borrow_mut().filters = start.filters;
         let on_after_get = match r {
             ItemRef::Base(i) => run.report().items[i].on_after_get,
             _ => None,
@@ -160,7 +192,8 @@ impl Session {
             report: Rc::downgrade(&run.base),
             object: run.object,
             on_after_get,
-            filters: view_filters,
+            filters: start.view,
+            changed_of_code: start.changed_of_code,
             key: rec.borrow().key,
         });
         Ok(())
@@ -196,6 +229,12 @@ impl Session {
             .filter(|f| item_view_gave(&r, f))
             .all(|f| is_one_of(f, &v.filters));
         innermost && from_trigger && holds_all && holds_only
+    }
+
+    /// Whether the start of the run changed what SetTableView and code had left in the filter group of the `DataItemTableView` of
+    /// `rec` ([`StartFilters::changed_of_code`]).
+    pub(crate) fn item_view_changed_filters(&self, rec: &Rec) -> bool {
+        self.item_view_of(rec).is_some_and(|v| v.changed_of_code)
     }
 
     /// The key the record `rec` of a data item held when the run put its `DataItemTableView` in force

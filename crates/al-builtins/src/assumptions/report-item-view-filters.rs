@@ -1,0 +1,11 @@
+ReportItemViewFilters => {
+    id: "report-item-view-filters",
+    assumed: "The filters that a report's data item with a filtering DataItemTableView holds in filter group 2 when its run starts (al-vm reports/item_view.rs `StartFilters`) are those of the last SetTableView on the fields the view does not filter, and the view's own. The view's filter replaces a SetTableView filter on its field, whatever the two hold and also when that filter is another report's DataItemTableView handed over; a filter that a procedure of the report or its OnInitReport wrote there, or that an earlier run of the instance left there, is gone; a SetTableView filter that such code replaced or cleared is back. The same holds for a temporary data item and for one a report extension adds, on every route: Run and RunModal, with a record argument, with the request page, Execute, SaveAs and RunRequestPage. Marked where the run starts with one of these: a filter in group 2 that is replaced, gone or back, a temporary item, an added item. Not marked, because corpus tests pin it: the view of a stored item of the report itself without a filter in group 2 (corpus:\"BTB Report Event Tests\"/Sender_NoTableViewFilter_SetRecFilterSetTableView, corpus:\"BTS Scope Page Tests\"/Report_Run_Plain) or beside a SetTableView filter there on another field (corpus:\"BVH Hand On Tests\"/B_ReportSender_HandOn_Group2AndKey). Not covered, main's result: an item without a DataItemTableView or with one that only sorts, and filters that code wrote in another group. The parameters that RunRequestPage returns stay refused where a SetTableView or code gave the item a filter in group 2.",
+    tests: "No Microsoft test. al-runner issue 9960 and review round 1 of al-runner PR 11551.",
+    probe: "Corpus PR 2708 (aldevtools/BusinessCentral.AL.Language.Tests, open), reports/dataset/DataItemViewFilterGroup.al codeunit 95866, measured on a local Business Central of the 28 series, minor 5: every item kind, writer and route named above. Still to measure: a cancelled request page, an item without a DataItemTableView, a view that only sorts.",
+    awaiting: Awaiting {
+        issues: &[9960],
+        cases: &[r#"corpus-pr2708:"RPT ItemView Group Tests""#],
+        since: "2026-12-24",
+    },
+}

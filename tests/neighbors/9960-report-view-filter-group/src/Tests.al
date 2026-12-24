@@ -131,7 +131,7 @@ codeunit 70976 "NFG Tests"
     end;
 
     [Test]
-    procedure Var()
+    procedure VarParameter()
     var
         Rep: Report "NFG Report";
     begin
@@ -559,9 +559,10 @@ codeunit 70976 "NFG Tests"
     procedure RequestParametersThenRun()
     var
         Rep: Report "NFG Request";
+        Parameters: Text;
     begin
         Seed();
-        Rep.RunRequestPage();
+        Parameters := Rep.RunRequestPage();
         Rep.UseRequestPage(false);
         Rep.Run();
         Verify('request status=Released amt=; pre 2={Status: Released} n=3 key=Id; ');
@@ -779,7 +780,7 @@ codeunit 70980 "NFG By Value Tests"
     end;
 
     [Test]
-    procedure Event()
+    procedure EventByValue()
     var
         Rep: Report "NFG Report";
     begin
