@@ -149,16 +149,6 @@ codeunit 50330 "IC Clock Tests"
     end;
 
     [Test]
-    procedure TwoSubscribersOfOneCodeunit_First_CreatedAt()
-    var
-        Row: Record "IC Pair One";
-    begin
-        Row.FindFirst();
-        if Row.SystemCreatedAt >= LoggedIn() then
-            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
-    end;
-
-    [Test]
     procedure PlainInsertInTheOtherPart_CreatedAt()
     var
         Row: Record "IC Other Part";
@@ -244,6 +234,16 @@ codeunit 50330 "IC Clock Tests"
         Row: Record "IC Open Copy";
     begin
         Row.Get(11);
+        if Row.SystemCreatedAt >= LoggedIn() then
+            Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
+    end;
+
+    [Test]
+    procedure TwoSubscribersOfOneCodeunit_First_CreatedAt()
+    var
+        Row: Record "IC Pair One";
+    begin
+        Row.FindFirst();
         if Row.SystemCreatedAt >= LoggedIn() then
             Error('row %1, login %2', Row.SystemCreatedAt, LoggedIn());
     end;

@@ -28,21 +28,22 @@ codeunit 50331 "IC Copied Clock Tests"
 {
     Subtype = Test;
 
-    // Not served: each of these reads the stored stamp, which is not before the login, as on main.
+    // Each of these reads the stored value through a copy. It is older than the login, as in BC (corpus PR 2395);
+    // on main it was not. Only a direct record read of a system time field carries the mark.
     [Test]
-    procedure RowTheTestModified_CreatedAtIsStored()
+    procedure RowTheTestModified_CreatedAtIsBeforeLogin()
     var
         Own: Record "ICD Own";
     begin
         Own.Get(1);
         Own.Day := Today() - 1;
         Own.Modify();
-        if Own.SystemCreatedAt < LoggedIn() then
+        if Own.SystemCreatedAt >= LoggedIn() then
             Error('created %1, login %2', Own.SystemCreatedAt, LoggedIn());
     end;
 
     [Test]
-    procedure TemporaryCopy_CreatedAtIsStored()
+    procedure TemporaryCopy_CreatedAtIsBeforeLogin()
     var
         Own: Record "ICD Own";
         TempOwn: Record "ICD Own" temporary;
@@ -51,49 +52,49 @@ codeunit 50331 "IC Copied Clock Tests"
         TempOwn := Own;
         TempOwn.Insert(false, true);
         TempOwn.Get(1);
-        if TempOwn.SystemCreatedAt < LoggedIn() then
+        if TempOwn.SystemCreatedAt >= LoggedIn() then
             Error('created %1, login %2', TempOwn.SystemCreatedAt, LoggedIn());
     end;
 
     [Test]
-    procedure FilterBeforeLogin_FindsNoInstallRow()
+    procedure FilterBeforeLogin_FindsInstallRows()
     var
         Row: Record "IC Checked";
     begin
         Row.SetFilter(SystemCreatedAt, '<%1', LoggedIn());
-        if not Row.IsEmpty() then
-            Error('%1 rows', Row.Count());
+        if Row.IsEmpty() then
+            Error('no rows');
     end;
 
     [Test]
-    procedure QueryMaxOfCreatedAt_IsNotBeforeLogin()
+    procedure QueryMaxOfCreatedAt_IsBeforeLogin()
     var
         MaxQuery: Query "IC Max Created";
     begin
         MaxQuery.Open();
         MaxQuery.Read();
-        if MaxQuery.MaxCreated < LoggedIn() then
+        if MaxQuery.MaxCreated >= LoggedIn() then
             Error('max %1, login %2', MaxQuery.MaxCreated, LoggedIn());
     end;
 
     [Test]
-    procedure FlowFieldMaxOfCreatedAt_IsNotBeforeLogin()
+    procedure FlowFieldMaxOfCreatedAt_IsBeforeLogin()
     var
         Host: Record "IC Flow Host";
     begin
         Host.Insert();
         Host.CalcFields(MaxCreated);
-        if Host.MaxCreated < LoggedIn() then
+        if Host.MaxCreated >= LoggedIn() then
             Error('max %1, login %2', Host.MaxCreated, LoggedIn());
     end;
 
     [Test]
-    procedure TimeCopyOfTheInstallClock_IsNotBeforeLogin()
+    procedure TimeCopyOfTheInstallClock_IsBeforeLogin()
     var
         Own: Record "ICD Own";
     begin
         Own.Get(1);
-        if DT2Time(Own.At) < DT2Time(LoggedIn()) then
+        if Own.At >= LoggedIn() then
             Error('at %1, login %2', Own.At, LoggedIn());
     end;
 
@@ -110,7 +111,8 @@ codeunit 50331 "IC Copied Clock Tests"
     var
         Own: Record "ICD Own";
     begin
-        Own.Get(1);
+        // Row 2: RowTheTestModified_CreatedAtIsBeforeLogin writes row 1.
+        Own.Get(2);
         if Own.SystemModifiedAt >= CurrentDateTime() then
             Error('modified %1', Own.SystemModifiedAt);
     end;
