@@ -1,18 +1,22 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
-//! The control keeps its value and nothing is raised, also for a text longer than the field. In a part, a new host row and
-//! a sibling part's pending edit are stored all the same (corpus-pr2730:"TVR Tests"). (Assumption
+//! The control keeps its value and nothing is raised, also for a text longer than the field. A new or edited host
+//! row, a sibling part's pending edit and a part's pending row under a host key are saved as before any write
+//! (corpus-pr2702:"TVS Tests", corpus-pr2730:"TVR Tests").
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
 //! corpus-pr2730:"TVR Tests".) One rule on the row the page is left on: it holds a stored row (loaded, or inserted by the
-//! page), not a blank new line nor a blank key on a new record's page, and the
-//! control shows its single Code primary key. Page triggers and what they left, properties, extensions, subscribers,
-//! `CurrPage.Editable`, pending edits and the way the row was reached make no difference (the same cells). A part counts on a
-//! Card or Document host. A field outside the key is written. Not measured, so written as before: a composite key, a key of another type, a validate
+//! page), not a blank new line nor a blank key on a new record's page, and the control shows its single Code primary key.
+//! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
+//! the row was reached make no difference (the same cells). A part counts on a Card or Document host. A field outside the
+//! key is written. Not measured, so written as before: a composite key, a key of another type, a validate
 //! trigger or subscriber or TableRelation on the key, a property on the key, its control or their groups beyond names and
 //! captions, a lookup page, a request page, other page types and other hosts.
+//! The same rule keeps a Card host's key between two part filters (corpus-pr2673:"LT PFU Tests"/
+//! OpenEdit_Card_HostSetValueNoBetweenFilters and its five siblings).
 //!
 //! Entry point: `ignore_stored_key_write` (by `test_control_op` in `controls.rs`).
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_ir::PageType;
 
 use super::*;
@@ -30,6 +34,8 @@ impl Session {
         if !self.stored_key_write_ignored(st, idx)? {
             return Ok(false);
         }
+        // Before the saves, so that a test which catches one of their errors is flagged too.
+        assume(Assumption::TestpageStoredKeySetvalue);
         // A control write ends the shape `next_held_row_read` reads in, as in `set_value_reading_held_row`.
         st.borrow_mut().next_held_row = None;
         if st.borrow().host.is_some() {

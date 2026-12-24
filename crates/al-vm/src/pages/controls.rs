@@ -6,7 +6,6 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -1781,10 +1780,7 @@ impl Session {
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
             // The key field of a stored row keeps its value (`stored_key_write.rs`).
-            PageMethod::SetValue if self.ignore_stored_key_write(st, idx)? => {
-                assume(Assumption::TestpageStoredKeySetvalue);
-                Ok(Value::Null)
-            }
+            PageMethod::SetValue if self.ignore_stored_key_write(st, idx)? => Ok(Value::Null),
             PageMethod::SetValue => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.set_value_reading_held_row(st, idx, args)?;
