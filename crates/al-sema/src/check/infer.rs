@@ -2,6 +2,7 @@
 //!
 //! Entry points: `infer`, `al_unresolved_name`, `name`.
 use super::*;
+use crate::workspace::Naming;
 use al_syntax::ast::NodeText;
 
 impl<'a> Checker<'a> {
@@ -1857,7 +1858,7 @@ impl<'a> Checker<'a> {
                             E::TypeName(Ty::Enum(qualified.into()))
                         }
                         Resolution::Found(i) => {
-                            self.use_named_object(sc, node, k, parts.last().map_or("", String::as_str), i);
+                            self.use_named_object(sc, node, k, &parts, i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -1958,7 +1959,7 @@ impl<'a> Checker<'a> {
                     E::ObjKeyword(k) => match self.resolve_quiet(sc.file, k, &rhs) {
                         Some(i) => {
                             // `Database::"X"`, `Page::"X"`: the object's id. A codeunit named so can run.
-                            self.use_named_object(sc, node, k, &rhs, i);
+                            self.use_named_object(sc, node, k, std::slice::from_ref(&rhs), i);
                             let id = self.ws.objects[i].id.unwrap_or(0) as i32;
                             self.record(sc, node, Res::ObjectId(id));
                             E::Val(Ty::Integer)
@@ -2204,16 +2205,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name that
-    /// is a Moved stub named from an app that does not see the live table's app, AL0797 (must-not-compile 4121, 4130 and
-    /// 4131 of corpus PR 1939, `Workspace::moved_stub_named_alone`). `Database::<id>` is a syntax error on
-    /// BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does not report (al-runner issue
-    /// 10318): no AL0797.
-    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, name: &str, i: usize) {
+    /// `Database::"X"`, `Database::Ns."X"`, `Page::"X"`: [`Self::reach_named_object`], and for a table named by name,
+    /// AL0797 when `Workspace::moved_table_named` says so: a Moved stub named from an app that does not see the live
+    /// table's app (must-not-compile 4121, 4130 and 4131 of corpus PR 1939), or a Moved table with no table of that name in
+    /// view (assumption `moved-table-without-live-app`; a namespace-qualified name gives AL0797 here, as nowhere else).
+    /// `Database::<id>` is a syntax error on BC (must-not-compile 4146 and 4147 of corpus PR 1939), which the runner does
+    /// not report (al-runner issue 10318): no AL0797.
+    fn use_named_object(&mut self, sc: &Scope, node: &SyntaxNode, k: ObjKind, parts: &[String], i: usize) {
         self.reach_named_object(sc, node, k, i);
+        let naming = Naming::of_parts(parts).after_database().held_at(node);
         if k == ObjKind::Table
-            && name.parse::<u32>().is_err()
-            && let Some(message) = self.ws.moved_stub_named_alone(sc.file, i)
+            && !naming.by_id
+            && let Some(message) = self.ws.moved_table_named(sc.oi, i, &naming)
         {
             self.diag(sc, node, "AL0797", message);
         }
