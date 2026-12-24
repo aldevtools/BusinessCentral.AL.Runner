@@ -3,6 +3,7 @@
 //! Entry points: `scalar_of` and one `as_*` function per getter.
 
 use super::{Handle, JsonNode, NAV_JSON_VALUE, Scalar, conversion, error, new_handle, text_number, with_node, write};
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Signal, unsupported};
 use crate::value::Value;
@@ -361,6 +362,25 @@ pub(super) fn as_date(s: &Scalar) -> Result<Value, Signal> {
     }
 }
 
+/// The value of a date-time text whose UTC instant `d` (milliseconds + 1 from 0001-01-01 00:00) is at the start of the range;
+/// every other instant is itself. Whatever the text around it (Z, decimals, offset), by instant:
+/// - 0001-01-01 00:00 is 0DT, and can be inserted (corpus-pr2690:"JSON BlankDateTime Tests");
+/// - 0001-01-02 00:00 is 0000-01-01 00:00;
+/// - before 0001-01-01, by up to the 14 hours of an offset, is that time of day on 0001-01-01.
+fn near_minimum(d: i64) -> i64 {
+    const HOUR: i64 = 3_600_000;
+    const DAY: i64 = 24 * HOUR;
+    let v = match d - 1 {
+        0 => 0,
+        // Year 0 is a leap year: 366 days before 0001-01-01.
+        DAY => 1 - 366 * DAY,
+        t if (-14 * HOUR..0).contains(&t) => d + DAY,
+        _ => return d,
+    };
+    assume(Assumption::JsonDatetimeNearMinimum);
+    v
+}
+
 pub(super) fn as_datetime(s: &Scalar) -> Result<Value, Signal> {
     match s {
         Scalar::Val(Value::DateTime(d)) => Ok(Value::DateTime(*d)),
@@ -368,7 +388,7 @@ pub(super) fn as_datetime(s: &Scalar) -> Result<Value, Signal> {
         // (corpus:"Minimum UTC Repro Tests"/Record_Insert_JsonMinimumUtcDateTime_ReadsBackBlank; al-runner issue 7907, from draft PR 7913).
         Scalar::Val(Value::Text(t)) if t.as_ref() == "0001-01-01T00:00:00Z" => Ok(Value::DateTime(0)),
         Scalar::Val(Value::Text(t)) => match crate::iso::parse_datetime(t) {
-            Some(d) => Ok(Value::DateTime(d)),
+            Some(d) => Ok(Value::DateTime(near_minimum(d))),
             None => Err(conversion(NAV_JSON_VALUE, "Microsoft.Dynamics.Nav.Runtime.NavDateTime")),
         },
         // A Date or Time held reads as no DateTime (corpus:"LT P88 DateTime Readback"/Date_Readback, corpus:"LT P88 DateTime Readback"/Time_Readback, Date_Readback and Time_Readback `_asdatetime`).

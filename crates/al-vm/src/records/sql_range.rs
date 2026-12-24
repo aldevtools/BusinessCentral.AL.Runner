@@ -13,6 +13,7 @@
 //! measured trigger and subscriber bodies a table of those cells may have (`own_trigger_measured`,
 //! `own_trigger_logs`, `own_trigger_sets_date`, `one_log_subscriber`, `one_reader_subscriber`).
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RtType, Value};
 use al_data::{Store, TableDef};
@@ -236,10 +237,11 @@ impl Session {
         // The Blob and subscriber cells measured a Date in 1753 (1753-06-15) and a DateTime in 1753 that stays in its minute
         // (1753-06-15 03:00): not a closing date, not 23:59:59.999.
         let cell_value = matches!(bad.insert, InsertEvidence::Reporter | InsertEvidence::ProbeHour);
+        let early = bad.insert == InsertEvidence::EarlyBlob;
         let blob_cell = base
             && shape.of_al
             && code == TableCode::PlainWithBlob
-            && cell_value
+            && (cell_value || early)
             && blob_insert_measured(shape.run, Self::blobs_empty(rec), bad.kind);
         // The cells below insert a key no row has (Outside_Date_Insert, Outside_DateTime_Insert, Extra_SubscriberReadsDate, the
         // Blob cells); a stored key adds the duplicate-key error, whose order against the value's error is not measured.
@@ -248,6 +250,9 @@ impl Session {
             || (base && bad.insert == InsertEvidence::ProbeOutside && shape.of_al && code == TableCode::Plain);
         let key_free = keyed_cell && !self.key_stored(rec, t)?;
         if blob_cell && key_free {
+            if early {
+                assume(Assumption::DatetimeEarlyBlobInsert);
+            }
             Self::restore_row_version(rec, old_version);
             Self::unstamp(rec, stamped);
             return Err(Signal::Error(Box::new(bad.error)));
@@ -270,6 +275,8 @@ impl Session {
             }
             InsertEvidence::ProbePlain => shape.of_al && code == TableCode::Plain,
             InsertEvidence::ProbeOutside => shape.of_al && !shape.run && code == TableCode::Plain && key_free,
+            // Only by the Blob cells above.
+            InsertEvidence::EarlyBlob => false,
         };
         let main_shape = base
             && value_measured
@@ -519,12 +526,15 @@ fn modify_cell_measured(form: ModifyForm, code: TableCode, kind: BadKind) -> boo
 /// The Insert cells of `LT SD Floor Blob` (a key no row has, no insert code), by Insert(true), whether every Blob field is
 /// empty, and the kind of value: Insert() with empty Blobs, a Date and a DateTime in 1753 (Blob_Date_1, Blob_DateTime_1,
 /// Blob_DateTime_2); Insert() with content in the Blob, a Date in 1753 (Extra_BlobContent); Insert(true) with empty Blobs, a
-/// Date and a DateTime in 1753 (Extra_BlobInsertTrue).
+/// Date and a DateTime in 1753 (Extra_BlobInsertTrue). Insert() with empty Blobs, a DateTime of `inserted_into_blob_table`
+/// (corpus-pr2690:"JSON BlankDateTime Tests").
 fn blob_insert_measured(run: bool, blobs_empty: bool, kind: BadKind) -> bool {
-    use BadKind::{Date1753, DateTime1753};
+    use BadKind::{Date1753, DateTime1753, DateTimeEarly};
     matches!(
         (run, blobs_empty, kind),
-        (false, true, Date1753 | DateTime1753) | (false, false, Date1753) | (true, true, Date1753 | DateTime1753)
+        (false, true, Date1753 | DateTime1753 | DateTimeEarly)
+            | (false, false, Date1753)
+            | (true, true, Date1753 | DateTime1753)
     )
 }
 
