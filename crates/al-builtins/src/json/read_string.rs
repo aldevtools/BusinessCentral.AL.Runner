@@ -17,6 +17,8 @@ enum Kept {
     InAnyText,
     /// Only in a text that is one JSON document from end to end, as every text of the probe (`parse_at` refuses the others).
     InWholeDocument,
+    /// A zero byte where a clean corpus case pins it in a whole document; `parse_at` counts it.
+    PinnedZero,
 }
 
 /// The refusal of a raw control character where the corpus does not measure one.
@@ -61,7 +63,9 @@ impl Parser<'_> {
         match (self.reader, self.into, at, self.depth, quote, b) {
             (ReadFromStream, Some(Object | Token), Member, 2, b'"', 0)
             | (ReadFromStream, Some(Array), Element, 2, b'"', 0)
-            | (ReadFromStream, Some(Value), Root, 1, b'"', 0) => Some(Kept::InWholeDocument),
+            | (ReadFromStream, Some(Value), Root, 1, b'"', 0) => Some(Kept::PinnedZero),
+            // Every other string of a stream keeps it too (`Assumption::JsonStreamZeroByte`, `parse_at`).
+            (ReadFromStream, Some(_), _, _, b'"', 0) => Some(Kept::InAnyText),
             (ReadFromText, Some(Object | Token), Member, 2, b'"' | b'\'', 1..=0x1f)
             | (ReadFromText, Some(Object | Token), Key, 1, b'"', 1..=0x1f)
             | (ReadFromText, Some(Array), Element, 2, b'"' | b'\'', 1..=0x1f)
@@ -110,7 +114,7 @@ impl Parser<'_> {
                         .keeps_raw_control(b, quote, at)
                         .ok_or(ParseError::Unsupported(RAW_CONTROL))?;
                     self.whole_document_only |= matches!(kept, Kept::InWholeDocument);
-                    self.nuls_kept += usize::from(b == 0);
+                    self.zeros_pinned += usize::from(matches!(kept, Kept::PinnedZero));
                     units.push(u16::from(b));
                     self.i += 1;
                 }
@@ -230,10 +234,10 @@ mod tests {
         ));
     }
 
-    /// A NUL byte of a stream reads only inside a string where the corpus pins it; one anywhere else (UTF-16 bytes read as
-    /// UTF-8) refuses the whole read, it does not answer false.
+    /// A zero byte of a stream is a blank between tokens and a character of a double-quoted string, at any place
+    /// (`Assumption::JsonStreamZeroByte`); each text here is a cell BC 28 read so. In single quotes it stays refused.
     #[test]
-    fn a_nul_byte_of_a_stream_reads_only_inside_a_measured_string() {
+    fn a_zero_byte_of_a_stream_is_a_blank_or_a_string_character() {
         use ReadInto::{Array, Object, Token, Value};
         use Reader::ReadFromStream as S;
         for (text, into) in [
@@ -241,10 +245,7 @@ mod tests {
             ("{\"a\":\"x\0y\"}", Token),
             ("[\"x\0y\"]", Array),
             ("\"x\0y\"", Value),
-        ] {
-            assert!(kept(text, S, into), "{text:?} {into:?}");
-        }
-        for (text, into) in [
+            ("\"x\0y\"", Token),
             ("[\u{0}1\0]\0", Array),
             ("\0[\u{0}1\0]", Array),
             ("[1]\0", Array),
@@ -253,27 +254,27 @@ mod tests {
             ("{\"a\":\"x\0y\",/*\0*/\"b\":1}", Object),
             ("\"\0x\0\"\0", Value),
             ("{\"k\0z\":1}", Object),
-            ("{'a':'x\0y'}", Object),
             ("{\"o\":{\"a\":\"x\0y\"}}", Object),
-            ("\"x\0y\"", Token),
-            // The string stands where it is measured, but the text is not one JSON document from end to end.
+            ("{\"a\":\"x\0y\"} more", Object),
+            ("{\"a\":\"x\0y\"} more", Token),
+            ("[\"x\0y\"] more", Array),
+            ("\"x\0y\" more", Value),
+            ("{\"a\":\"x\0y\"}\r\n", Object),
+        ] {
+            assert!(kept(text, S, into), "{text:?} {into:?}");
+        }
+        for (text, into) in [
             ("{\"a\":\"x\0y\"", Object),
             ("{\"a\":\"x\0y\"", Token),
             ("[\"x\0y\"", Array),
             ("\"x\0y", Value),
             ("{\"a\":\"x\0y\",\"b\" 1}", Object),
             ("[\"x\0y\" 1]", Array),
-            ("{\"a\":\"x\0y\"} more", Object),
-            ("{\"a\":\"x\0y\"} more", Token),
-            ("[\"x\0y\"] more", Array),
-            ("\"x\0y\" more", Value),
+            ("{/\0**/\"a\":1}", Object),
         ] {
-            assert!(
-                matches!(parse_by(text, S, Some(into)), Err(Signal::Unsupported(_))),
-                "{text:?} {into:?}"
-            );
+            assert!(matches!(parse_by(text, S, Some(into)), Ok(None)), "{text:?} {into:?}");
         }
-        assert!(kept("{\"a\":\"x\0y\"}\r\n", S, Object));
+        assert!(refused("{'a':'x\0y'}", S, Object));
     }
 
     /// A code read only deeper than the root's own values is measured in a text that is one JSON document from end to end.

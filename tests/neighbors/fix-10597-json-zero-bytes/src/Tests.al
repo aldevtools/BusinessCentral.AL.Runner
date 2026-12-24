@@ -1,4 +1,4 @@
-codeunit 50100 "Utf16 Json Neighbors"
+codeunit 50100 "Zero Byte Json Neighbors"
 {
     Subtype = Test;
 
@@ -175,7 +175,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure CommentRefused()
+    procedure CommentAfterBrace()
     var
         J: JsonObject;
         TempBlob: Codeunit "Temp Blob";
@@ -207,7 +207,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure ObjectReadsArrayRefused()
+    procedure ObjectReadsArray()
     var
         J: JsonObject;
         TempBlob: Codeunit "Temp Blob";
@@ -223,7 +223,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure ArrayTrailingRefused()
+    procedure ArrayTrailingText()
     var
         J: JsonArray;
         TempBlob: Codeunit "Temp Blob";
@@ -271,7 +271,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure TrailingCommaRefused()
+    procedure TrailingComma()
     var
         J: JsonArray;
         TempBlob: Codeunit "Temp Blob";
@@ -308,7 +308,7 @@ codeunit 50100 "Utf16 Json Neighbors"
     end;
 
     [Test]
-    procedure OneNulBetweenTokens()
+    procedure OneZeroBetweenTokens()
     var
         J: JsonObject;
         TempBlob: Codeunit "Temp Blob";
@@ -365,14 +365,184 @@ codeunit 50100 "Utf16 Json Neighbors"
         Error('read %1', Out);
     end;
 
+    [Test]
+    procedure WrittenTextTrailingZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
+        OutStr.Write('{"a":1}');
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure WrittenTextNonAscii()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
+        OutStr.Write('{"a":"é"}');
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ZeroInsideTrue()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"a":tr~ue}', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ZeroInsideNumber()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '1~2', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ZeroBeforeRootString()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~"b"', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TokenStringThenZeroStatement()
+    var
+        J: JsonToken;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '"b"~', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ObjectStatementOnStringWithZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~"b"', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        J.ReadFrom(InStr);
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure CommentAfterZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{~/**/"a":1}', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TruncatedWithZeroInString()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"a":"x~y"', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure TextAfterZeroInString()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '{"a":"x~y"} z', TextEncoding::UTF8);
+        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
     local procedure Fill(var TempBlob: Codeunit "Temp Blob"; Document: Text; Encoding: TextEncoding)
     var
         OutStr: OutStream;
         Tab: Text;
+        B: Byte;
     begin
         Tab := ' ';
         Tab[1] := 9;
         TempBlob.CreateOutStream(OutStr, Encoding);
-        OutStr.WriteText(Document.Replace('^', Tab));
+        Document := Document.Replace('^', Tab);
+        // '~' is a zero byte.
+        while Document.IndexOf('~') > 0 do begin
+            OutStr.WriteText(CopyStr(Document, 1, Document.IndexOf('~') - 1));
+            OutStr.Write(B);
+            Document := CopyStr(Document, Document.IndexOf('~') + 1);
+        end;
+        OutStr.WriteText(Document);
     end;
 }
