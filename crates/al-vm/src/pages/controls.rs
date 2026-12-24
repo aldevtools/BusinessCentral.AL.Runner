@@ -2286,7 +2286,15 @@ impl Session {
         let chart_route = s.still_as_opened()
             && s.cursor == Cursor::Row
             && (s.test_open_edit() || s.test_open_view() || s.static_run_modal_with_record());
-        if reads.chart_part && !chart_route {
+        // Under RunModal its cells read `Visible()` only.
+        let other_part_read = s.tree_calls.iter().any(|c| {
+            c.part.is_some()
+                && !matches!(
+                    c.call,
+                    TestCall::Page(PageMethod::Visible) | TestCall::Other(PageMethod::Visible)
+                )
+        });
+        if reads.chart_part && (!chart_route || s.static_run_modal_with_record() && other_part_read) {
             return None;
         }
         if list_plus && test_open_edit {

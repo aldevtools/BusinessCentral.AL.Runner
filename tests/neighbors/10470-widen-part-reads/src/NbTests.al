@@ -44,6 +44,16 @@ pageextension 50100 "NB CP ListPlus Ext" extends "XA ModVarCP ListPlus"
             part(ToolTipAction; "NB ToolTipAction") { ApplicationArea = All; Visible = Shown; }
             part(ListChart; "NB ListChart") { ApplicationArea = All; Visible = Shown; }
             part(Extended; "NB Extended") { ApplicationArea = All; Visible = Shown; }
+            part(NoStyle; "NB NoStyle") { ApplicationArea = All; Visible = Shown; }
+            part(CardProperty; "NB CardProperty") { ApplicationArea = All; Visible = Shown; }
+            part(SystemPart; "NB SystemPart") { ApplicationArea = All; Visible = Shown; }
+            part(NoActions; "NB NoActions") { ApplicationArea = All; Visible = Shown; }
+            part(Normal; "NB Normal") { ApplicationArea = All; Visible = Shown; }
+            part(Linked; "NB Linked") { ApplicationArea = All; Visible = Shown; SubPageLink = "Code" = field("No."); }
+            group(Box)
+            {
+            part(Grouped_Part; "NB Grouped_Part") { ApplicationArea = All; Visible = Shown; }
+            }
             part(NoVisible; "NB Served") { ApplicationArea = All; }
             part(Captioned; "NB Served") { ApplicationArea = All; Visible = Shown; Caption = 'Cap'; }
         }
@@ -405,6 +415,97 @@ codeunit 50100 "NB Part Read Tests"
     end;
 
     [Test]
+    procedure Part_NoStyle()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.NoStyle.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_CardProperty()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.CardProperty.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_SystemPart()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.SystemPart.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Grouped_Part()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Grouped_Part.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Linked()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Linked.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_NoActions()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.NoActions.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Normal()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Normal.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
     procedure Part_NoVisible()
     var
         Row: Record "XA ModVarPT Row";
@@ -439,6 +540,32 @@ codeunit 50100 "NB Part Read Tests"
         InsertRow(Row);
         LP.OpenEdit();
         if LP.Served.Editable() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_NoActions_Editable()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.NoActions.Editable() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.Close();
+    end;
+
+    [Test]
+    procedure Part_Normal_Editable()
+    var
+        Row: Record "XA ModVarPT Row";
+        LP: TestPage "XA ModVarCP ListPlus";
+    begin
+        InsertRow(Row);
+        LP.OpenEdit();
+        if LP.Normal.Editable() then;
         LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
         LP.Close();
     end;
@@ -566,6 +693,24 @@ codeunit 50100 "NB Part Read Tests"
     procedure ModalH(var LP: TestPage "XA ModVarCP ListPlus")
     begin
         if LP.Served.Visible() then;
+        LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
+        LP.OK().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('EditableH')]
+    procedure Route_RunModalRec_Editable()
+    var
+        Row: Record "XA ModVarPT Row";
+    begin
+        InsertRow(Row);
+        Page.RunModal(Page::"XA ModVarCP ListPlus", Row);
+    end;
+
+    [ModalPageHandler]
+    procedure EditableH(var LP: TestPage "XA ModVarCP ListPlus")
+    begin
+        if LP.Served.Editable() then;
         LP.ViewBy.SetValue(Enum::"XA ModVarPT Period"::Month);
         LP.OK().Invoke();
     end;

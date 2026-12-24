@@ -131,6 +131,13 @@ impl Session {
         {
             return Some(PartProbe::NoCodeParts);
         }
+        // `Editable()` of a chart card is measured on the cards over a temporary table that have actions only.
+        if c.call == TestCall::Page(PageMethod::Editable)
+            && chart_card_measured(&engine, part_page)
+            && !chart_card_editable_measured(&engine, part_page)
+        {
+            return None;
+        }
         load_part_read_measured(&engine, host, part, part_page, column)
     }
 }
@@ -162,7 +169,7 @@ fn part_declaration_measured(part: &ir::Control) -> bool {
 /// Corpus PR 2039: a read of the load probe's parts. The page's own ListPart with the load lines' facts in the host's app,
 /// unextended or extended as `lines_extension_measured` says, read itself or at a column of its repeater; or a ListPart that a
 /// page extension of the host adds, from that extension's app, with no code (corpus PR 2006's own ListPart) or with the load
-/// lines' facts and no extension, read itself.
+/// lines' facts and no extension, read itself; or corpus PR 2661's chart CardPart (`chart_card_measured`).
 fn load_part_read_measured(
     engine: &Engine,
     host: usize,
@@ -205,6 +212,7 @@ fn load_part_read_measured(
                 // Every chart part of the probe: added from another app than the host's, `Visible` from the extension's
                 // code, no Caption.
                 (objects[extension].app != objects[host].app
+                    && part.parent.is_none()
                     && part.prop("visible").is_some()
                     && part.prop("caption").is_none()
                     && chart_card_measured(engine, part_page))
@@ -217,7 +225,8 @@ fn load_part_read_measured(
 /// Corpus PR 2661's chart CardParts (78839 to 78843), which a page extension of the host adds: a CardPart over a normal table or
 /// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
 /// reads the same), no page trigger or extension, one hidden field over a page variable, at most one usercontrol and no other
-/// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions reads the same). A read of it runs no
+/// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions answers `Visible()`
+/// the same; its `Editable()` is not measured). A read of it runs no
 /// trigger and no procedure.
 fn chart_card_measured(engine: &Engine, object: usize) -> bool {
     let obj = &engine.program.objects[object];
@@ -248,7 +257,7 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
                     "visible" => matches!(v, ir::PropVal::Lit(l) if l.eq_ignore_ascii_case("false")),
                     _ => false,
                 })
-                && c.prop("visible").is_some()
+                && ["visible", "style", "styleexpr"].iter().all(|n| c.prop(n).is_some())
         }
         ir::ControlKind::Action => {
             !c.triggers.is_empty()
@@ -280,6 +289,20 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
         && page.user_controls <= 1
         && fields == 1
         && controls_measured
+}
+
+/// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843): a temporary table and actions.
+fn chart_card_editable_measured(engine: &Engine, object: usize) -> bool {
+    let obj = &engine.program.objects[object];
+    let temporary = obj.rec_slot.and_then(|s| obj.globals.get(s)).is_some_and(|g| {
+        matches!(g.ty, al_builtins::value::RtType::Record(t, _)
+            if engine.object_facts[t as usize].table_type == Some(al_ir::TableType::Temporary))
+    });
+    temporary
+        && obj
+            .page
+            .as_ref()
+            .is_some_and(|p| p.controls.iter().any(|c| c.kind == ir::ControlKind::Action))
 }
 
 /// The page `object` has the load lines' facts (`LOAD_LINES`), every one by equality: a ListPart over a normal table that

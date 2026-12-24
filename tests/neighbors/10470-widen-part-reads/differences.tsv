@@ -5,3 +5,5 @@ NB Part Read Tests::Part_Served_Editable	ASSUMED ext-validate-variable-control-a
 NB Part Read Tests::Part_Served_OpenView	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
 NB Part Read Tests::Route_RunModalRec	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
 NB Part Read Tests::Part_Served	ASSUMED ext-validate-variable-control-after-chart-part-reads (corpus PR 2661)
+NB Part Read Tests::Part_NoActions	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
+NB Part Read Tests::Part_Normal	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)

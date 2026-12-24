@@ -12,6 +12,12 @@ table 50100 "NB Buffer"
     keys { key(PK; "Code") { } }
 }
 
+table 50101 "NB Normal"
+{
+    fields { field(1; "Code"; Code[10]) { } }
+    keys { key(PK; "Code") { } }
+}
+
 page 50100 "NB Served"
 {
     ApplicationArea = All;
@@ -509,6 +515,229 @@ page 50115 "NB Extended"
     Extensible = true;
     PageType = CardPart;
     SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50116 "NB NoStyle"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50117 "NB CardProperty"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+    RefreshOnActivate = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50118 "NB SystemPart"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            systempart(Notes; Notes) { }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50119 "NB Grouped_Part"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50120 "NB Linked"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50121 "NB NoActions"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; StatusText) { ApplicationArea = All; Caption = 'Status'; Style = StrongAccent; StyleExpr = true; Visible = false; }
+            usercontrol(Chart0; "NB AddIn") { ApplicationArea = All; trigger Ready() begin end; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
+page 50122 "NB Normal"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Normal";
     UsageCategory = Tasks;
 
     layout
