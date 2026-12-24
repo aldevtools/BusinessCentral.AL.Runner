@@ -164,6 +164,13 @@ impl Session {
         Ok(())
     }
 
+    /// An error in OnQueryClosePage kept the page of a measured close open: the client reads the shown row and asks to close
+    /// again, without the refresh an action gets (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly).
+    pub(super) fn close_raised_and_left_open(st: &St) -> bool {
+        let s = st.borrow();
+        s.close_measured && s.open && s.close.error()
+    }
+
     /// The read that follows an action whose CurrPage.Close() put the shown row back. On the measured path it reads the row
     /// from the table, so it sees what the action stored (corpus-pr2589:"TPG CAM Tests"/Page_CloseInAction_Agr_ModifyShown_ShownRowBack `E(A.a x=A.a f=);R(A.mod)`).
     pub(super) fn read_after_close_in_action(&mut self, st: &St) -> Result<(), Signal> {
