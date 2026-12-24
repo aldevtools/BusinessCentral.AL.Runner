@@ -13,6 +13,11 @@ table 50110 "NB Row"
     {
         key(PK; "Code") { Clustered = true; }
     }
+
+    // The probe's source table has an OnModify and no other trigger, and the rule compares that.
+    trigger OnModify()
+    begin
+    end;
 }
 
 table 50111 "NB Trace Entry"
