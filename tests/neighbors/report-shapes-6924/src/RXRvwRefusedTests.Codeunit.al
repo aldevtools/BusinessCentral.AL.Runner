@@ -86,6 +86,188 @@ codeunit 84875 "RX Rvw Refused Tests"
         CheckBody(Report::"RX Rvw S PageInit", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
     end;
 
+    [Test]
+    procedure ColType_Used_BodyReplaced()
+    // CLAIM: AutoFormatType on a column: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F ColType", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure ColType_SelectionsForm_BodyReplaced()
+    // CLAIM: AutoFormatType on a column: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F ColType", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure DecimalPlaces_Used_BodyReplaced()
+    // CLAIM: DecimalPlaces on a column: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F ColDecimalPlaces", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure DecimalPlaces_SelectionsForm_BodyReplaced()
+    // CLAIM: DecimalPlaces on a column: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F ColDecimalPlaces", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FreeView_Used_BodyReplaced()
+    // CLAIM: an item with a view and no DataItemLink: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F FreeView", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FreeView_SelectionsForm_BodyReplaced()
+    // CLAIM: an item with a view and no DataItemLink: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw F FreeView", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FilledConstant_Used_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a constant: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Constant", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FilledConstant_SelectionsForm_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a constant: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Constant", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FilledField_Used_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a field: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Field", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FilledField_SelectionsForm_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a field: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Field", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FilledFunction_Used_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a function: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Function", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FilledFunction_SelectionsForm_BodyReplaced()
+    // CLAIM: AutoFormatExpression filled by a function: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF Function", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure LinkTempView_Used_BodyReplaced()
+    // CLAIM: a linked temporary item with a view: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF LinkTempView", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure LinkTempView_SelectionsForm_BodyReplaced()
+    // CLAIM: a linked temporary item with a view: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF LinkTempView", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FreeTempView_Used_BodyReplaced()
+    // CLAIM: a temporary item with a view and no link: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeTempView", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FreeTempView_SelectionsForm_BodyReplaced()
+    // CLAIM: a temporary item with a view and no link: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeTempView", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FreeTempNoView_Used_BodyReplaced()
+    // CLAIM: a temporary item without view and link: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeTempNoView", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FreeTempNoView_SelectionsForm_BodyReplaced()
+    // CLAIM: a temporary item without view and link: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeTempNoView", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure FreeBare_Used_BodyReplaced()
+    // CLAIM: an item without any property: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeBare", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure FreeBare_SelectionsForm_BodyReplaced()
+    // CLAIM: an item without any property: saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw FF FreeBare", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure TopTemp_Used_BodyReplaced()
+    // CLAIM: UseTemporary on the top item (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N TopTemp", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure TopTemp_SelectionsForm_BodyReplaced()
+    // CLAIM: UseTemporary on the top item (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N TopTemp", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure ColumnObsolete_Used_BodyReplaced()
+    // CLAIM: another column property (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N ColumnObsolete", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure ColumnObsolete_SelectionsForm_BodyReplaced()
+    // CLAIM: another column property (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N ColumnObsolete", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
+    [Test]
+    procedure LineMaxIteration_Used_BodyReplaced()
+    // CLAIM: another item property (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N LineMaxIteration", "RX Rvw Form"::UsedPlain, "RX Rvw Temp"::None);
+    end;
+
+    [Test]
+    procedure LineMaxIteration_SelectionsForm_BodyReplaced()
+    // CLAIM: another item property (refused): saved as Html the replace of Email Message runs and the body is not empty.
+    begin
+        CheckBody(Report::"RX Rvw N LineMaxIteration", "RX Rvw Form"::StatementRecord, "RX Rvw Temp"::EmptySelection);
+    end;
+
     // Two rows in each table, no stored selection, the save in the form, then the colors of the e-mail body in their order.
     // The replace of Email Message runs and the body is not empty. The colors stay in corpus pull request 2653: the runner
     // renders no layout, so it refuses a read of the text.

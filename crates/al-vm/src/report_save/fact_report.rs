@@ -185,21 +185,24 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && !report.has_request_page
 }
 
-/// One top-level item with one or more items below it whose items, columns and report state properties corpus pull request 2653
-/// measures (reports/html-email-body/RxRvwShapeFixtures.al, reports 84843-84872). Each property is one step; the depth, the number of
-/// items and which properties stand together are no facts (its reports 84870-84872 state them together):
+/// One top-level item with one or more items below it whose items, columns and report state properties corpus pull requests 2653
+/// (reports/html-email-body/RxRvwShapeFixtures.al, reports 84843-84872), 2663 (RxRvwFormatFixtures.al, reports 80382-80392) and
+/// 2616 (RxRvwFilledFixtures.al, reports 97250-97256) measure. Each property is one step; the depth, the number of items and which
+/// properties stand together are no facts (reports 84870-84872 and 80392 state them together):
 /// - the top-level item reads a table of the app that states no TableType and may state `DataItemTableView` (84843, 84844),
 ///   `RequestFilterFields` and `RequestFilterHeading` (84860), `PrintOnlyIfDetail` or `CalcFields` (corpus pull request 2616);
-/// - an item below it on such a table states `DataItemLink`, and may state `DataItemLinkReference` and `DataItemTableView` (84845-84847);
+/// - an item below it on such a table may state `DataItemLink`, with or without `DataItemLinkReference` (84845-84847, 97256 states
+///   no property at all), `DataItemTableView` (80390) and `UseTemporary` (80388, 80389, 80391, 97253-97255);
 /// - an item below it on Integer states `DataItemTableView`, and may state `DataItemLinkReference` (84848-84855, 84871);
-/// - a column may state `IncludeCaption` (84863) and nothing else;
+/// - a column may state `IncludeCaption` (84863), `DecimalPlaces` (80387), `AutoFormatType` (80382; 1 and 2, and in 97250 0, 10
+///   and 11) and `AutoFormatExpression`, blank (80383-80386) or filled by a constant, a field or a function (97250-97252);
 /// - the report may declare OnInitReport (84866) and, as corpus pull request 2616 measures, OnPreReport; no other report
 ///   trigger. An OnInitReport or an OnPreReport that inserts a row is measured there too;
 /// - the request page may declare `OnOpenPage` (corpus pull request 2616), and no other code.
 ///
 /// Not read, because the reports differ in it and BC replaces the body of each: the text of a view (the run applies it, and the dataset
 /// is read after the run), labels (84861, 84862), `UseRequestPage` and a request page (84856-84859), `Caption`, `PreviewMode`,
-/// `EnableHyperlinks` (84865) and `WordMergeDataItem` (84864: the answer-used form holds the layout once per merge row, the statement
+/// `EnableHyperlinks` (84865), the values of the column properties and `WordMergeDataItem` (84864: the answer-used form holds the layout once per merge row, the statement
 /// once; that is text of the render, which no AL code reads here). The bodies of item triggers are not read either (`one_top_tree`).
 fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
     const TOP: &[&str] = &[
@@ -209,17 +212,20 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         "printonlyifdetail",
         "calcfields",
     ];
-    const LINKED: &[&str] = &["dataitemlink", "dataitemlinkreference", "dataitemtableview"];
+    const TABLE: &[&str] = &["dataitemlink", "dataitemlinkreference", "dataitemtableview", "usetemporary"];
     const INTEGER: &[&str] = &["dataitemlinkreference", "dataitemtableview"];
+    const COLUMN: &[&str] = &["includecaption", "autoformattype", "autoformatexpression", "decimalplaces"];
     let only = |stated: &[String], measured: &[&str]| stated.iter().all(|p| measured.contains(&p.as_str()));
     let states = |i: &al_ir::ReportItem, name: &str| i.stated_properties.iter().any(|p| p == name);
     let below = |i: &al_ir::ReportItem| {
         let integer = item_source(program, i, i.view.as_deref())
             && states(i, "dataitemtableview")
             && only(&i.stated_properties, INTEGER);
-        let linked =
-            app_table_without_type(program, i) && states(i, "dataitemlink") && only(&i.stated_properties, LINKED);
-        i.parent.is_some() && (integer || linked)
+        // A `DataItemLinkReference` without a `DataItemLink` is measured on Integer only.
+        let table = app_table_without_type(program, i)
+            && (states(i, "dataitemlink") || !states(i, "dataitemlinkreference"))
+            && only(&i.stated_properties, TABLE);
+        i.parent.is_some() && (integer || table)
     };
     let [top, rest @ ..] = report.items.as_slice() else {
         return false;
@@ -231,7 +237,7 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         && only(&top.stated_properties, TOP)
         && rest.iter().all(below)
         && columns.all(|c| {
-            only(&c.stated_properties, &["includecaption"]) && c.unsupported.is_none() && c.value_unsupported.is_none()
+            only(&c.stated_properties, COLUMN) && c.unsupported.is_none() && c.value_unsupported.is_none()
         })
         && report.on_post.is_none()
         && report.on_pre_rendering.is_none()
