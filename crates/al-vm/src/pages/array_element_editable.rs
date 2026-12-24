@@ -51,8 +51,6 @@ pub(crate) enum NewLineEntry {
     /// The open of a top-level page landed on it, the page's own or one of its parts', over a source table that held no row
     /// (`note_open_new_line_landings`).
     OpenOverEmptyTable,
-    /// `Next()` from the typed row of a ListPart whose link is not applied (`part_host_state/no_row.rs`).
-    BelowStoredRow,
     /// Any other landing: a move (`Next()`), a filter, a refresh, the open over a view a filter left empty.
     Moved,
 }

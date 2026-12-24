@@ -319,6 +319,7 @@ closed_check! {
     set_view: !*set_view,
     new_by_call: !*new_by_call,
     new_line_entry: untouched(new_line_entry),
+    held_lines: held_lines.is_none(),
     typed_handler: !*typed_handler,
     typed_run_handler: !*typed_run_handler,
     handler_set_record: !*handler_set_record,

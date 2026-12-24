@@ -298,6 +298,7 @@ impl Session {
         let link_left_out = self.link_not_applied(st);
         if link_left_out {
             self.assume_no_row_landing(st);
+            self.hold_open_line_without_link(st, false);
         }
         let host_shows_no_row = (view_host_no_row && !unlinked_reads) || edit_host_no_row || link_left_out;
         // It is asked at every landing, as an open that is not served (OpenEdit and OpenNew too) marks the part's log.

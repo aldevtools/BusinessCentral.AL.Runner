@@ -25,6 +25,7 @@
 //!   NYNYNY...`, Ctl_OpenEdit `CCstN`), and so does an unlinked one with `Editable = true` on a Card without a source table
 //!   (Ctl_Empty_OpenEdit `CardTrue`). Field-linked and plain unlinked ones are `part_host_says_no`'s.
 
+use super::held_lines::{HeldLines, Moved, Step};
 use super::*;
 use crate::pages::array_element_editable::NewLineEntry;
 use crate::pages::parts::LINK_GROUP;
@@ -40,89 +41,6 @@ const SEES_NO_ROW: [&str; 7] = [
     "onqueryclosepage",
     "onclosepage",
 ];
-
-/// Where a ListPart whose link is not applied stands.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Line {
-    /// The blank line the part opened on, or one read again.
-    Open,
-    /// A line `New()` started, untouched.
-    New,
-    /// The blank line below the row the test typed and left with `Next()`.
-    Below,
-    /// A value typed on the opened line, not stored yet.
-    Typed,
-    /// The same on a line `New()` started.
-    TypedNew,
-    /// A line `New()` started with the key typed first and another field after it.
-    KeyedNew,
-    /// The same on the line below a typed row.
-    TypedBelow,
-    /// The row typed on the opened line, stored.
-    Stored,
-}
-
-/// A step the test takes on that line. The answer of GoToKey is whether the line the part shows then has the key.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
-    First,
-    Previous,
-    Next,
-    Last,
-    GoToKey,
-}
-
-/// What a step does.
-enum Does {
-    /// The part stays on the line: nothing is saved, no trigger runs.
-    Stays(bool),
-    /// Saves what was typed and walks onto a new line below it; Yes.
-    NewLine,
-    /// Saves what was typed and shows the part blank, with so many runs of OnNewRecord and OnAfterGetCurrRecord.
-    Blank(bool, usize),
-    /// Saves what was typed. A part page with an OnAfterGetCurrRecord then shows the part blank and answers No, with three
-    /// runs of the two triggers (`V3`, `V5`, `V7`, `V9`); one without it stays on the saved line with this answer (the other
-    /// page variants).
-    Saves(bool),
-}
-
-/// The table of the lines and the steps. The names are the cells (`S_KL_E_*`, `T_KL_*`): New, Set (Qty typed), Ky (the key
-/// typed), then the step. The client holds the lines the test made and none of the table, so a move to a line above reads
-/// that line again, which shows the part blank.
-fn step_on(line: Line, step: Step) -> Does {
-    use Does::*;
-    match (line, step) {
-        // First, Prev, Next, KeyM1, KeyBlank; Last.
-        (Line::Open, Step::Last) => Blank(false, 2),
-        (Line::Open, _) => Stays(false),
-        // NewNext, SetNextNext.
-        (Line::New | Line::Below, Step::Next) => Stays(false),
-        // SetNext, KyNext, NewSetNext, NewKyNext, SetNextKyNext.
-        (_, Step::Next) => NewLine,
-        // NewFirst, NewSetFirst, NewKyFirst; NewPrev, NewSetPrev, NewKyPrev; NewLast, NewSetLast, NewKyLast.
-        (Line::New | Line::TypedNew | Line::KeyedNew, Step::First) => Blank(false, 1),
-        (Line::New | Line::TypedNew | Line::KeyedNew, Step::Previous) => Blank(true, 1),
-        (Line::New, Step::Last) => Blank(false, 3),
-        // NewKeyM1; NewSetKeyM1, NewKyKeyM1, NewKyKeyOwn; NewKySetKeyM1, NewKySetKeyOwn.
-        (Line::New, Step::GoToKey) => Blank(false, 2),
-        (Line::TypedNew, Step::GoToKey) => Blank(false, 1),
-        (Line::KeyedNew, Step::GoToKey) => Saves(false),
-        // SetNextFirst, KyNextFirst; SetNextPrev, KyNextPrev; SetNextLast, KyNextLast; SetNextKeyM1, KyNextKeyM1.
-        (Line::Below, Step::First | Step::GoToKey) => Blank(false, 2),
-        (Line::Below, Step::Previous) => Blank(true, 2),
-        (Line::Below, Step::Last) => Blank(false, 4),
-        // SetNextKyFirst, SetNextKyKeyM1, SetNextKyKeyOwn; SetNextKyPrev; SetNextKyLast.
-        (Line::TypedBelow, Step::First | Step::GoToKey) => Blank(false, 3),
-        (Line::TypedBelow, Step::Previous) => Blank(true, 3),
-        (Line::TypedBelow, Step::Last) => Blank(false, 4),
-        // KyFirst, KyPrev; SetFirst, KySetFirst; SetPrev, KySetPrev. Close still saves the line (KyFirstClose, SetFirstClose).
-        (Line::Stored, Step::First) => Stays(true),
-        (Line::Typed | Line::Stored, Step::First | Step::Previous) => Stays(false),
-        // KyLast, SetLast, KySetLast, NewKyLast, NewSetLast, NewKySetLast; KyKeyM1, SetKeyM1, KySetKeyM1.
-        (Line::Typed | Line::Stored | Line::TypedNew | Line::KeyedNew, Step::Last) => Saves(true),
-        (Line::Typed | Line::Stored, Step::GoToKey) => Saves(false),
-    }
-}
 
 impl PartControl {
     /// The part controls the `const` cells have: a Card or a Document, without a property or with a literal
@@ -184,16 +102,16 @@ impl Session {
     /// the key is typed: the line a ListPart shows (Q1 cells `Qty_*_Dir` `set tbl=//0/`) and the one New() started on a CardPart
     /// (`Qty_*_New`). The line New() started on a ListPart is stored when the test leaves it (`KL1_Qty_*_New`).
     pub(in crate::pages) fn on_blank_line_without_link(&self, st: &St) -> bool {
-        let (untouched, entry) = {
-            let s = st.borrow();
-            (s.cursor != Cursor::None && s.draft && !s.dirty, s.new_line_entry)
-        };
-        untouched
-            && self.part_without_link(st).is_some_and(|pc| match entry {
-                NewLineEntry::Moved | NewLineEntry::OpenOverEmptyTable => pc.list_part,
-                NewLineEntry::Started => !pc.list_part,
-                // Below a typed row the line is saved when the test leaves it (`SetNextSetFirst`, `SetNextSetClose`).
-                NewLineEntry::BelowStoredRow | NewLineEntry::None => false,
+        let s = st.borrow();
+        s.cursor != Cursor::None
+            && s.draft
+            && !s.dirty
+            && self.part_without_link(st).is_some_and(|pc| {
+                if pc.list_part {
+                    s.held_lines.as_ref().is_none_or(HeldLines::stored_at_first_field)
+                } else {
+                    s.new_line_entry == NewLineEntry::Started
+                }
             })
     }
 
@@ -218,6 +136,7 @@ impl Session {
                 c.dirty = false;
             }
             self.sync_part(host, i, &child)?;
+            self.hold_open_line_without_link(&child, true);
         }
         Ok(())
     }
@@ -270,20 +189,30 @@ impl Session {
         Ok(found)
     }
 
-    fn line_without_link(&mut self, st: &St) -> Result<Line, Signal> {
-        let keyed = self.key_typed_before_the_focus(st)?;
-        let s = st.borrow();
-        let typed = s.dirty || s.cursor == Cursor::Row;
-        Ok(match s.new_line_entry {
-            NewLineEntry::Started if typed && keyed => Line::KeyedNew,
-            NewLineEntry::Started if typed => Line::TypedNew,
-            NewLineEntry::Started => Line::New,
-            NewLineEntry::BelowStoredRow if typed => Line::TypedBelow,
-            NewLineEntry::BelowStoredRow => Line::Below,
-            _ if s.cursor == Cursor::Row && !s.draft => Line::Stored,
-            _ if s.dirty => Line::Typed,
-            _ => Line::Open,
-        })
+    /// The one blank line a ListPart whose link is not applied opens on, or shows after `CurrPage.Update` of its host (`updated`).
+    pub(in crate::pages) fn hold_open_line_without_link(&self, st: &St, updated: bool) {
+        let list_part = self.part_without_link(st).is_some_and(|pc| pc.list_part);
+        st.borrow_mut().held_lines = list_part.then(|| HeldLines::open(updated));
+    }
+
+    /// `New()` on part `st`, after the save: one more line where the link is not applied.
+    pub(in crate::pages) fn new_line_without_link(&self, st: &St) {
+        if self.part_without_link(st).is_some_and(|pc| pc.list_part) {
+            self.note_saved_line(st);
+            Self::held_lines(st, HeldLines::start_line);
+        }
+    }
+
+    /// The line of the ListPart `st` is stored: by the save of a step, or at once when a field was typed.
+    fn note_saved_line(&self, st: &St) {
+        let row = self.page_rec(st).borrow().fields.to_vec();
+        let mut s = st.borrow_mut();
+        if s.cursor == Cursor::Row
+            && !s.draft
+            && let Some(held) = &mut s.held_lines
+        {
+            held.saved(row);
+        }
     }
 
     /// Whether the line of part `st` has a key and the control last typed is bound to a field outside it (`NewKySet*`).
@@ -303,74 +232,113 @@ impl Session {
     /// Whether a value typed after the key on part `st` leaves the line unsaved: the line `New()` started on a ListPart whose
     /// link is not applied is saved when the test leaves it (`NewKySetFirst`, `KL1_Qty_*_New`), not at a second control.
     pub(in crate::pages) fn new_line_without_link_waits(&self, st: &St) -> bool {
-        let started = {
-            let s = st.borrow();
-            s.draft && s.new_line_entry == NewLineEntry::Started
-        };
-        started && self.part_without_link(st).is_some_and(|pc| pc.list_part)
+        let s = st.borrow();
+        s.draft && s.held_lines.as_ref().is_some_and(HeldLines::waits_for_a_step) && self.link_not_applied(st)
     }
 
     /// Whether the open page `host` has a ListPart whose link is not applied, on a line typed below a typed row and not saved:
     /// when the test method ends with an error, the page closes and the error of a save that fails takes the place of the
     /// test's (`S_KL_E_SetNextSet`, `S_DL_E_SetNextSet`, `T_KL_NewSetNextSet`). A test that ends without an error passes
     /// (`End_KL_SetNextSet`, `End_DL_SetNextSet`); `Close()` raises (`T_KL_SetNextSetClose`).
-    pub(in crate::pages) fn holds_typed_line_below_without_link(&mut self, host: &St) -> Result<bool, Signal> {
-        if !host.borrow().open {
-            return Ok(false);
-        }
-        for (_, child) in Self::open_parts_with_hidden(host) {
-            // A step that could not save it left it `refused`: then the page closes without a word (`T_KL_SetNextSetPrev`).
-            if self.part_without_link(&child).is_some_and(|pc| pc.list_part)
-                && !child.borrow().refused
-                && self.line_without_link(&child)? == Line::TypedBelow
-            {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+    pub(in crate::pages) fn holds_typed_line_below_without_link(&self, host: &St) -> bool {
+        host.borrow().open
+            && Self::open_parts_with_hidden(host).into_iter().any(|(_, child)| {
+                let s = child.borrow();
+                // A step that could not save it left it `refused`: then the page closes without a word (`T_KL_SetNextSetPrev`).
+                !s.refused
+                    && (s.dirty || s.cursor == Cursor::Row)
+                    && s.held_lines.as_ref().is_some_and(HeldLines::below_typed_line)
+                    && self.link_not_applied(&child)
+            })
     }
 
-    /// Does `step` on the ListPart `st`, whose link is not applied, as `step_on` says.
+    /// Whether the client reads a typed line of part `st` again: OnAfterGetCurrRecord runs on the page, its own (also an empty
+    /// one), an extension's or a subscriber's (the KL, EMP, EXT and SUB cells against the V0 and V6 ones).
+    fn rereads_lines(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || self.engine().events.is_subscribed(object, "onaftergetcurrrecordevent")
+    }
+
+    /// Saves the line of the ListPart `st` before a step; false when it cannot be saved: then the part stays on it, whatever the
+    /// step (`SetNextSetFirst`, `SetNextSetPrev`).
+    fn save_held_line(&mut self, st: &St) -> Result<bool, Signal> {
+        if let Left::Stay = self.leave_row(st, PageMethod::Last)? {
+            return Ok(false);
+        }
+        self.note_saved_line(st);
+        Ok(true)
+    }
+
+    /// The lines the client holds of the ListPart `st`.
+    fn held_lines<T>(st: &St, f: impl FnOnce(&mut HeldLines<Vec<Value>>) -> T) -> T {
+        f(st.borrow_mut().held_lines.get_or_insert_with(|| HeldLines::open(false)))
+    }
+
+    /// Does `step` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
     fn step_without_link(&mut self, st: &St, step: Step) -> Result<bool, Signal> {
-        let line = self.line_without_link(st)?;
-        let does = step_on(line, step);
-        if let Does::Stays(answer) = does {
+        self.note_saved_line(st);
+        let typed = st.borrow().dirty;
+        if let Some(answer) = Self::held_lines(st, |held| held.stays(step, typed)) {
             return Ok(answer);
         }
-        // A line below a typed row that cannot be saved stays, whatever the step (`SetNextSetFirst`, `SetNextSetPrev`).
-        let leave = match step {
-            Step::First if line != Line::TypedBelow => PageMethod::First,
-            Step::Previous if line != Line::TypedBelow => PageMethod::Previous,
-            _ => PageMethod::Last,
-        };
-        if let Left::Stay = self.leave_row(st, leave)? {
+        if !self.save_held_line(st)? {
             return Ok(false);
         }
-        let (answer, runs) = match does {
-            Does::Stays(answer) => return Ok(answer),
-            Does::NewLine => {
-                let walked = self.walk_onto_new_line(st)?;
-                if walked {
-                    st.borrow_mut().new_line_entry = NewLineEntry::BelowStoredRow;
-                }
-                return Ok(walked);
-            }
-            Does::Blank(answer, runs) => (answer, runs),
-            Does::Saves(..) if self.declares_or_ext_declares(st, "onaftergetcurrrecord") => (false, 3),
-            Does::Saves(answer) => return Ok(answer),
-        };
-        self.reload_blank_line(st, runs)?;
-        Ok(answer)
+        let rereads = self.rereads_lines(st);
+        let moved = Self::held_lines(st, |held| held.step(step, rereads));
+        self.show_held_line(st, moved, step == Step::Next)
     }
 
-    /// The blank line of a ListPart again, with `runs` of OnNewRecord and OnAfterGetCurrRecord. A part opened for view has
-    /// no line to read again.
-    fn reload_blank_line(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
+    /// GoToKey `want` on the ListPart `st`, whose link is not applied, as `held_lines.rs` says.
+    fn go_to_key_on_held_lines(&mut self, st: &St, want: &[Value]) -> Result<bool, Signal> {
+        self.note_saved_line(st);
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let blank_key = Self::same_key(&table.primary_key(&self.initial_fields(table.object as usize)), want);
+        let has_key = Self::same_key(&self.row_key(&rec)?, want);
+        let typed = st.borrow().dirty;
+        // KyKeyOwn, KySetKeyOwn, SetKeyBlank: the typed line is found and not saved.
+        if let Some(answer) = Self::held_lines(st, |held| held.go_to_key_stays(typed, has_key, blank_key)) {
+            return Ok(answer);
+        }
+        let keyed = typed && self.key_typed_before_the_focus(st)?;
+        if !self.save_held_line(st)? {
+            return Ok(false);
+        }
+        let rereads = self.rereads_lines(st);
+        let moved = Self::held_lines(st, |held| {
+            held.go_to_key(rereads, keyed, blank_key, |row| {
+                Self::same_key(&table.primary_key(row), want)
+            })
+        });
+        self.show_held_line(st, moved, false)
+    }
+
+    /// Shows the line the test stands on after a step, with the runs of OnNewRecord and OnAfterGetCurrRecord it took, and gives
+    /// the step's answer. `walked`: the step was Next(). A part opened for view has no line to read again.
+    fn show_held_line(&mut self, st: &St, moved: Moved, walked: bool) -> Result<bool, Signal> {
         if st.borrow().mode == PageMode::View {
-            return Ok(());
+            return Ok(moved.answer);
         }
         st.borrow_mut().dirty = false;
-        self.land_on_part_open_line_runs(st, runs)
+        let (row, below) = Self::held_lines(st, |held| (held.row().cloned(), held.below_typed_line()));
+        if walked && below {
+            self.land_on_new_line(st)?;
+        } else if moved.runs > 0 {
+            self.land_on_part_open_line_runs(st, moved.runs)?;
+        }
+        if let Some(row) = row {
+            self.page_rec(st).borrow_mut().fields = row.into();
+            {
+                let mut s = st.borrow_mut();
+                s.cursor = Cursor::Row;
+                s.draft = false;
+                s.placeholder_line = false;
+            }
+            self.set_xrec(st);
+        }
+        Ok(moved.answer)
     }
 
     /// GoToKey `want` on a part whose link is not applied. A ListPart reaches no row of the table: Yes only when the line it
@@ -381,26 +349,17 @@ impl Session {
         let Some(pc) = self.part_without_link(st) else {
             return Ok(None);
         };
+        if pc.list_part {
+            return self.go_to_key_on_held_lines(st, want).map(Some);
+        }
+        self.save_row(st)?;
+        st.borrow_mut().take_after_new();
         let rec = self.page_rec(st);
         let stood_on = self.row_key(&rec)?;
-        if pc.list_part {
-            // KyKeyOwn, KySetKeyOwn, SetKeyBlank: the typed line is found and not saved.
-            let typed = matches!(self.line_without_link(st)?, Line::Typed | Line::Stored);
-            if typed && Self::same_key(&stood_on, want) {
-                return Ok(Some(true));
-            }
-            self.step_without_link(st, Step::GoToKey)?;
-            // A line saved and not left is not reached, its own key neither (`V0_NewKySetKeyOwn`).
-            let saved = st.borrow().cursor == Cursor::Row;
-            return Ok(Some(!saved && Self::same_key(&self.row_key(&rec)?, want)));
-        }
         let on_line = {
             let s = st.borrow();
             s.cursor == Cursor::Row || s.new_line_entry == NewLineEntry::Started
         };
-        if let Left::Stay = self.leave_row(st, PageMethod::Last)? {
-            return Ok(Some(false));
-        }
         let found = self.walk_card_part_to(st, want)?;
         if !found && on_line && !Self::same_key(&self.row_key(&rec)?, &stood_on) {
             self.walk_card_part_to(st, &stood_on)?;

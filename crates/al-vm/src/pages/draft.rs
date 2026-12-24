@@ -104,6 +104,7 @@ impl Session {
         match left? {
             Left::Stay => Ok(Value::Null),
             Left::Go => {
+                self.new_line_without_link(st);
                 let writes = self.write_mark();
                 let (r, origin) = self.traced(st, |s| s.start_draft(st, true));
                 match (r, origin.as_deref()) {

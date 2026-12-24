@@ -47,6 +47,7 @@
 
 mod held_lines;
 mod no_row;
+pub(crate) use held_lines::HeldLines;
 
 use super::page_run_close::PageRunCall;
 use super::*;

@@ -28,7 +28,7 @@ impl Session {
         if matches!(outcome, Err(Signal::Error(_))) {
             for v in frame.locals.iter().take(routine.locals.len()) {
                 if let Value::TestPage(st) = v
-                    && self.holds_typed_line_below_without_link(st_of(st))?
+                    && self.holds_typed_line_below_without_link(st_of(st))
                 {
                     self.page_close(st_of(st))?;
                 }
