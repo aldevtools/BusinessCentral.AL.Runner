@@ -1052,6 +1052,32 @@ impl Session {
         Err(Signal::Error(Box::new(al_builtins::native::unpinned_error())))
     }
 
+    /// Whether the implicit row of a page over no table runs OnAfterGetRecord (see `load_first_row`).
+    fn no_source_runs_after_get_record(&self, st: &St, confirm: bool) -> bool {
+        (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm
+    }
+
+    /// Whether reading the implicit row of a page over no table runs AL code: a row trigger of the page or an extension, a
+    /// subscriber of its row events, or a property `populate_expressions` evaluates (the source expressions themselves are
+    /// evaluated by the read of the control).
+    pub(in crate::pages) fn no_source_row_runs_code(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let after_get_record = self.no_source_runs_after_get_record(st, self.no_source_confirm_shape(st));
+        (after_get_record
+            && (self.declares_or_ext_declares(st, "onaftergetrecord")
+                || engine.events.is_subscribed(object, "onaftergetrecordevent")))
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
+            || page_of(&engine, st).controls.iter().any(|c| {
+                c.prop("captionclass").is_some()
+                    || matches!(
+                        c.prop("autoformatexpression"),
+                        Some(ir::PropVal::Routine(_) | ir::PropVal::Ext(..))
+                    )
+            })
+    }
+
     /// The first row a page shows when it opens (or when a part is linked afresh).
     pub(in crate::pages) fn load_first_row(
         &mut self,
@@ -1079,7 +1105,7 @@ impl Session {
             if confirm && self.declares(st, "onaftergetrecord") {
                 super::super::no_source_events::mark_no_source_confirm();
             }
-            if (!self.is_card(st) || self.is_request_page(st)) && !self.no_source_type_pinned(st) && !confirm {
+            if self.no_source_runs_after_get_record(st, confirm) {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
