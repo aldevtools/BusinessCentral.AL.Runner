@@ -180,11 +180,11 @@ fn rendered_text_chain_a_plain_page_field_over_the_body_shows_it() {
 }
 
 #[test]
-fn rendered_text_chain_a_multiline_page_field_over_the_body_refuses_until_measured() {
-    match run("ThroughTheRichEditor") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("rendered content"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+fn rendered_text_chain_a_multiline_page_field_over_the_body_shows_it() {
+    // corpus:"HT Rendered Text Tests"/FieldValue_HtmlBody, `multiline Value = text`.
+    assumptions::clear_hits();
+    assert_eq!(al_testkit::text(run("ThroughTheRichEditor")), "Yes");
+    assert!(assumptions::take_hits().contains(&Assumption::ReportHtmlRenderedText));
 }
 
 /// The test app: the platform table Tenant Report Layout (a table of its number and name stands in), a stand-in for

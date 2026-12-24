@@ -1620,7 +1620,7 @@ impl Session {
                         return Ok(shown);
                     }
                 }
-                let text = self.control_text_for(st, idx, &v, ControlRead::Value)?;
+                let text = self.control_text_for(st, idx, &v, super::auto_format_writer_cell::ControlRead::Value)?;
                 Ok(Value::Text(text.into()))
             }
             PageMethod::AsInteger => self.control_as(st, idx, &RtType::Integer),
