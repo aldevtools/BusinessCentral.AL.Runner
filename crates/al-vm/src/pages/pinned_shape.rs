@@ -476,6 +476,7 @@ impl Session {
         if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
             log.push((Rc::downgrade(st), call));
         }
+        self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
@@ -592,6 +593,11 @@ impl Session {
         }
         if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
+        }
+        drop(r);
+        match result {
+            Ok(_) => self.shown_vars_refreshed(st, method),
+            Err(_) => self.shown_vars_unmeasured(st),
         }
     }
 

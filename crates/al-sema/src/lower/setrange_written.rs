@@ -78,6 +78,14 @@ impl Lowerer<'_> {
         matches!(self.ty_of(arg), Ty::Text(_) | Ty::Code(_) | Ty::Label)
     }
 
+    /// Whether `value` is a Boolean written as a pinned cell writes it: the by-value parameter `X` of corpus:"LT FRC Probe"/TryBool
+    /// (a local variable is the same) or a literal (corpus:"SBT Bool Into Text Tests"/LiteralTrue_Cod). A global, a `var` parameter, a
+    /// record field, an array element, a call and an expression keep the id of any typed value.
+    fn is_pinned_boolean(&self, value: &SyntaxNode) -> bool {
+        matches!(self.ty_of(value), Ty::Boolean)
+            && (value.kind() == SyntaxKind::Literal || self.is_local_named_alone(value, false))
+    }
+
     /// The id lowering gives the call `id` with arguments `args`, `None` for the catalog id. Only the shapes the corpus
     /// probes of al-runner issue 8857 (corpus pull requests 1552 and 1677) measure take another id: `FieldRef.SetRange` with
     /// typed, Variant or mixed values or one `FieldRef.Value()`, `FieldRef.SetFilter` with one typed or Variant value or more
@@ -85,6 +93,8 @@ impl Lowerer<'_> {
     /// `FieldRef.Value()`, `Record.SetFilter` with Variant values.
     pub(super) fn setrange_written_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
         match (id, args.len()) {
+            ("FieldRef.SetRange#1", 1) if self.is_pinned_boolean(&args[0]) => Some("FieldRef.SetRangeBoolean#1"),
+            ("FieldRef.SetFilter#1", 2) if self.is_pinned_boolean(&args[1]) => Some("FieldRef.SetFilterBoolean#1"),
             ("FieldRef.SetRange#1", _) => match self.values_written(args) {
                 Written::Typed => Some("FieldRef.SetRangeTyped#1"),
                 Written::Variant => Some("FieldRef.SetRangeVariant#1"),

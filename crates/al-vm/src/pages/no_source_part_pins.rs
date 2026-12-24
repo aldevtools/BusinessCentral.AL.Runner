@@ -687,7 +687,7 @@ impl Session {
 }
 
 /// The pages `page` shows or hides as parts.
-fn parts_of(page: &St) -> Vec<St> {
+pub(super) fn parts_of(page: &St) -> Vec<St> {
     let page = page.borrow();
     page.parts
         .iter()
