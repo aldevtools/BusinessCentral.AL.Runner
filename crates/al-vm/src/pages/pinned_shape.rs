@@ -1198,8 +1198,8 @@ pub(super) fn log_call(
     })
 }
 
-/// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the trigger code of the
-/// part of corpus:"PG SR Split Order Tests" (PGSRLog.Codeunit.al).
+/// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the next corpus pin's trigger
+/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (PGSRLog.Codeunit.al).
 pub(super) fn log_or_trace_call(
     engine: &crate::Engine,
     page_tables: &[usize],
