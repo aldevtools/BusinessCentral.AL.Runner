@@ -142,6 +142,7 @@ impl Session {
     ///   Temporary_SeveralFlowFields;
     /// - a `TableType = Temporary` table and a page with `SourceTableTemporary`: Temporary_TableTypeAndPage;
     /// - a view's SORTING (`SetView`, `RecordRef.SetView`, `SourceTableView`) raises like the statement: Temporary_ViewSorting.
+    ///
     /// `None` on a stored record.
     pub(super) fn temporary_flowfield_key(
         &self,
