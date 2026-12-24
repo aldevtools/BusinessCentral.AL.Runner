@@ -1306,12 +1306,8 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
-    /// The marks of assumed tables a record was made for: a later test of the session starts with them (`tables.rs`).
-    pub(crate) record_marks: al_builtins::assumptions::HitBits,
-    /// The marks of every assumed table the session used, for the rows it leaves (`tables.rs`).
-    pub(crate) table_marks: al_builtins::assumptions::HitBits,
-    /// The marks of assumed tables on the rows of the session's data (`tables.rs`).
-    pub(crate) row_marks: tables::RowMarks,
+    /// What the assumed tables the session used mark later tests and rows with (`tables.rs`).
+    pub(crate) marks: tables::SessionMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
@@ -1762,9 +1758,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
-            record_marks: al_builtins::assumptions::HitBits::EMPTY,
-            table_marks: al_builtins::assumptions::HitBits::EMPTY,
-            row_marks: Default::default(),
+            marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
             adhoc_tables: Default::default(),

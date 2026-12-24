@@ -495,6 +495,46 @@ codeunit 50627 "NB Mark Expanded Permissions"
         if not Perm.FindFirst() then Error('no permission');
     end;
 }
+codeunit 50631 "NB Mark Value Single"
+{
+    SingleInstance = true;
+    var Kept: Text;
+    procedure Keep(Value: Text) begin Kept := Value; end;
+    procedure Get(): Text begin exit(Kept); end;
+}
+codeunit 50632 "NB Mark Value Global"
+{
+    Subtype = Test;
+    var Kept: Text;
+    [Test]
+    procedure CleanBeforeTheRead() begin if Kept <> '' then Error('kept'); end;
+    [Test]
+    procedure ReadsTheNameIntoAGlobal()
+    var Obj: Record AllObj;
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        Kept := Obj."Object Name";
+    end;
+    [Test]
+    procedure UsesTheGlobal() begin if Kept <> 'NB Mark Row' then Error(Kept); end;
+}
+codeunit 50633 "NB Mark Value In Single"
+{
+    Subtype = Test;
+    [Test]
+    procedure KeepsTheNameInTheSingle()
+    var Obj: Record AllObj; Single: Codeunit "NB Mark Value Single";
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        Single.Keep(Obj."Object Name");
+    end;
+    [Test]
+    procedure UsesTheSingle()
+    var Single: Codeunit "NB Mark Value Single";
+    begin
+        if Single.Get() <> 'NB Mark Row' then Error(Single.Get());
+    end;
+}
 codeunit 50630 "NB Mark After"
 {
     Subtype = Test;
@@ -579,7 +619,7 @@ fn only_a_test_that_uses_a_moved_table_carries_its_assumption() {
         app("stub", &["live"], MARK_STUB),
         app("main", &["live", "stub", platform], MARK_OBJECTS),
     ]);
-    assert_marks(&rt, "moved-table-stub-of-dependency", 20);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 25);
 }
 
 /// Plain tables; the test that reads the row the writer left in one of them, and the test of a table it did not write.
@@ -604,7 +644,7 @@ codeunit 50641 "NB Left Reader"
         if not Plain.Get(1) then Error('no row');
     end;
     [Test]
-    procedure CleanAfterTheReader()
+    procedure LaterTestOfTheReader()
     var Other: Record "NB Mark Other";
     begin
         if not Other.IsEmpty() then Error('a row');

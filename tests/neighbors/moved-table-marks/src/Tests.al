@@ -316,3 +316,94 @@ codeunit 50621 "MTM Reads Rows"
             Error('no row');
     end;
 }
+
+codeunit 50600 "MTM Same Number"
+{
+}
+
+codeunit 50622 "MTM Value Single"
+{
+    SingleInstance = true;
+
+    var
+        Kept: Text;
+
+    procedure Keep(Value: Text)
+    begin
+        Kept := Value;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Kept);
+    end;
+}
+
+codeunit 50623 "MTM Value In Global"
+{
+    Subtype = Test;
+
+    var
+        Kept: Text;
+
+    [Test]
+    procedure Global_BeforeTheValueIsRead()
+    begin
+        if Kept <> '' then
+            Error('kept %1', Kept);
+    end;
+
+    [Test]
+    procedure Global_ReadsAValueOfTheMarkedRow()
+    var
+        Obj: Record AllObj;
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        Kept := Obj."Object Name";
+    end;
+
+    [Test]
+    procedure Global_LaterTestUsesTheValue()
+    begin
+        if Kept <> 'MTM Row' then
+            Error('kept %1', Kept);
+    end;
+}
+
+codeunit 50624 "MTM Value In Single"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Single_KeepsAValueOfTheMarkedRow()
+    var
+        Obj: Record AllObj;
+        Single: Codeunit "MTM Value Single";
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        Single.Keep(Obj."Object Name");
+    end;
+
+    [Test]
+    procedure Single_LaterTestUsesTheValue()
+    var
+        Single: Codeunit "MTM Value Single";
+    begin
+        if Single.Get() <> 'MTM Row' then
+            Error('kept %1', Single.Get());
+    end;
+}
+
+codeunit 50626 "MTM Other Kind"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure CodeunitRow_WithTheNumberOfThePair()
+    var
+        Obj: Record AllObj;
+    begin
+        if not Obj.Get(Obj."Object Type"::Codeunit, 50600) then
+            Error('no codeunit');
+    end;
+}

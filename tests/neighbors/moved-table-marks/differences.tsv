@@ -3,3 +3,5 @@ MTM Clean Before::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests
 MTM Clean After::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
 MTM Clean Before::ObjectRow_OfAnotherTable	PINNED corpus:"Test AllObj Virtual Table"/AllObj_Get_TableObject_ReturnsMatchingRow
 MTM Clean Before::FieldRows_OfAnotherTable	PINNED corpus:"Test Temporary Virtual Tbl Rec"/Record_Field_Temporary_DoesNotAnswerFromRealFieldMetadata
+MTM Value In Global::Global_BeforeTheValueIsRead	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Other Kind::CodeunitRow_WithTheNumberOfThePair	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'

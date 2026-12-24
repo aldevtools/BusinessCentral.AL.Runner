@@ -606,7 +606,7 @@ impl Session {
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
             unlinked_part_unserved: std::mem::take(&mut self.pages.unlinked_part_unserved),
-            record_marks: self.record_marks,
+            record_marks: self.marks.record,
         }
     }
 
@@ -631,7 +631,7 @@ impl Session {
         if !moved.singletons.is_empty() {
             self.blob_sources.records_marked();
             self.blob_sources.table_copy_made();
-            self.record_marks = self.record_marks | moved.record_marks;
+            self.marks.record = self.marks.record | moved.record_marks;
         }
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);

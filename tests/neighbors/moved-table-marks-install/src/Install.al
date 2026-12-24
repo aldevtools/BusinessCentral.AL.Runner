@@ -15,6 +15,12 @@ table 50602 "MTM Plain"
     fields { field(1; Id; Integer) { } field(2; Name; Text[30]) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
+// No install code writes this table.
+table 50603 "MTM Unwritten"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
 codeunit 50650 "MTM Install"
 {
     Subtype = Install;
@@ -40,5 +46,19 @@ codeunit 50651 "MTM Install Reads"
     begin
         if not Plain.Get(1) then
             Error('no row');
+    end;
+}
+
+codeunit 50652 "MTM Install Clean"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Install_TestOfATableInstallDidNotWrite()
+    var
+        Unwritten: Record "MTM Unwritten";
+    begin
+        if not Unwritten.IsEmpty() then
+            Error('rows');
     end;
 }

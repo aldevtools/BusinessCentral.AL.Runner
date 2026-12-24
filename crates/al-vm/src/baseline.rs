@@ -837,7 +837,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
-        self.row_marks = b.marked_tables.clone();
+        self.marks.rows = b.marked_tables.clone();
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();

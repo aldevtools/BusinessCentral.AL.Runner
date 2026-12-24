@@ -1061,6 +1061,8 @@ fn run_codeunit_inner(
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
+        // The marks of assumed tables the tests before carried (`Session::table_marks_among`).
+        let mut tests_table_marks = al_builtins::assumptions::HitBits::EMPTY;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
         scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
@@ -1143,7 +1145,7 @@ fn run_codeunit_inner(
                         session.last_error = Default::default();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
-                        al_builtins::assumptions::add_hit_bits(session.kept_record_marks());
+                        al_builtins::assumptions::add_hit_bits(session.kept_record_marks() | tests_table_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1497,6 +1499,7 @@ fn run_codeunit_inner(
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
             let marks = session.take_test_marks();
+            tests_table_marks = tests_table_marks | session.table_marks_among(&marks);
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
