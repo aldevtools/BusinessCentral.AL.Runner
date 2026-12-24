@@ -558,7 +558,7 @@ impl Session {
     /// `op_assert` goes on to that error, and the queued error stays where it is. Served when the body is that one statement
     /// (`lone_insert`), nothing was deferred when the body started (`pending_before`), and the error is the duplicate key that
     /// statement left, in the frame of the asserterror. The same holds for a duplicate key that OnNewRecord of a dialog the body
-    /// opened left, whatever opened it (corpus PR 2602 (open), PageOpenModesR6DialogInsert.al, cells Ae_*_AIns*). Every other body is refused: in the pinned cells the error comes out
+    /// opened left, whatever opened it (corpus PR 2602 (open), PageOpenModesR6DialogShapes.al). Every other body is refused: in the pinned cells the error comes out
     /// inside the body (corpus:"LT DB Duplicate Buffer"/DuplicateAfter, corpus:"LT DB Duplicate Buffer"/Report_FourRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/Report_FiveRowsTwice_NoRead, corpus:"LT DB Duplicate Buffer"/EnumKey_2ndInsert_Dup_ThenRead; corpus:"LT SD Floor 1753", whose bodies end in Error()).
     pub(crate) fn pending_at_assert_end(&self, lone_insert: bool, pending_before: bool) -> Result<(), Signal> {
         let Some(d) = &self.tx.open.deferred_insert else {
