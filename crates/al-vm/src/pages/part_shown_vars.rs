@@ -36,6 +36,8 @@ pub struct ShownVars {
     unmeasured: bool,
     /// On the host: a plain SetValue was made, whose save asks the table's global triggers.
     written: bool,
+    /// On the host: a move measured for Text and Integer alone was made; no other type is noted until the next open.
+    narrowed: bool,
 }
 
 impl ShownVars {
@@ -140,13 +142,17 @@ impl Session {
     /// `NST_Doc_AGR_UpdFalse_GoTo_PartLagsRow`). A host's own Update is measured from OnAfterGetCurrRecord alone.
     pub(super) fn drop_shown_vars(&self, st: &St, save: bool) {
         let (host, part) = Self::tree_root(st);
+        let kind = self.pages.trigger_kinds.last().map(|t| t.kind);
         if part.is_none() {
-            let kind = self.pages.trigger_kinds.last().map(|t| t.kind);
-            if !matches!(kind, Some(TriggerKind::AfterGetCurrRecord | TriggerKind::Action)) {
+            // `Update(false)` from OnAfterGetCurrRecord is measured; an action refreshes anyway.
+            if kind != Some(TriggerKind::Action) && (save || kind != Some(TriggerKind::AfterGetCurrRecord)) {
                 Self::forget_shown_vars(&host, true);
             }
-        } else if save || !self.in_after_get_record() {
+        } else if !self.in_after_get_record() {
             st.borrow_mut().shown_vars.kept.clear();
+        } else if save {
+            // A saving Update from OnAfterGetRecord is measured by no cell.
+            self.shown_vars_unmeasured(st);
         }
     }
 
@@ -245,6 +251,17 @@ impl Session {
             && plain_table
     }
 
+    /// The noted values every measured move keeps: Text and Integer variables, no array element.
+    fn only_every_move(&self, part: &St, mut kept: Vec<(usize, Value)>) -> Vec<(usize, Value)> {
+        let engine = self.engine();
+        let page = page_of(&engine, part);
+        kept.retain(|(i, v)| {
+            matches!(v, Value::Text(_) | Value::Integer(_))
+                && Self::control_var(page, *i).is_some_and(|(_, _, element)| element.is_none())
+        });
+        kept
+    }
+
     /// The other variable types, `Boolean`, `Decimal`, array elements and a save before the move are measured on one move
     /// alone: GoToRecord on a Document the test opened with OpenEdit (`NoSrcPartStaleVars.al`, `Doc_HostSetValue_GoTo`).
     /// Text and Integer are measured on every move of `measured_move`.
@@ -258,18 +275,9 @@ impl Session {
             Self::forget_shown_vars(host, true);
             return;
         }
+        host.borrow_mut().shown_vars.narrowed = true;
         for part in parts_of(host) {
-            let kept: Vec<_> = {
-                let s = part.borrow();
-                let page = page_of(&engine, &part);
-                (s.shown_vars.kept.iter())
-                    .filter(|(i, v)| {
-                        matches!(v, Value::Text(_) | Value::Integer(_))
-                            && Self::control_var(page, *i).is_some_and(|(_, _, element)| element.is_none())
-                    })
-                    .cloned()
-                    .collect()
-            };
+            let kept = self.only_every_move(&part, part.borrow().shown_vars.kept.clone());
             part.borrow_mut().shown_vars.kept = kept;
         }
     }
@@ -296,10 +304,34 @@ impl Session {
         };
         for part in parts {
             if (refresh || part.borrow().shown_vars.kept.is_empty()) && self.keeps_shown_vars(&part, document) {
-                let kept = self.values_shown(&part);
+                if !self.part_placed_as_measured(host, &part, document) {
+                    continue;
+                }
+                let mut kept = self.values_shown(&part);
+                if host.borrow().shown_vars.narrowed {
+                    kept = self.only_every_move(&part, kept);
+                }
                 part.borrow_mut().shown_vars.kept = kept;
             }
         }
+    }
+
+    /// Every measured part is a FactBox, and one with a `Visible` property is measured on a Document the test opened with
+    /// OpenEdit alone (`NST_ExtDoc_AGCR_Quiet_GoTo_PartLagsRow`).
+    fn part_placed_as_measured(&self, host: &St, part: &St, document: bool) -> bool {
+        let control = {
+            let h = host.borrow();
+            (h.parts.iter().chain(h.hidden_parts.iter()))
+                .find(|(_, p)| Rc::ptr_eq(p, part))
+                .map(|(i, _)| *i)
+        };
+        let engine = self.engine();
+        control
+            .and_then(|i| page_of(&engine, host).controls.get(i))
+            .is_some_and(|c| {
+                let visible = (c.props.iter()).any(|(k, _)| k.eq_ignore_ascii_case("visible"));
+                c.factbox && (!visible || (document && host.borrow().test_open_edit()))
+            })
     }
 
     /// The page variables of measured types `part`'s controls show, outside a repeater, by control.

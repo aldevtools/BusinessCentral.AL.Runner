@@ -61,6 +61,9 @@ page 79932 "NSS Document"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -96,6 +99,9 @@ page 79933 "NSS Card"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -134,6 +140,9 @@ page 79934 "NSS List"
                 field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
             }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -169,6 +178,9 @@ page 79935 "NSS ListPlus"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -207,6 +219,9 @@ page 79936 "NSS Worksheet"
                 field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
             }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -242,6 +257,9 @@ page 79937 "NSS Document Upd"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -277,6 +295,9 @@ page 79938 "NSS Document AGR"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -312,6 +333,9 @@ page 79939 "NSS Doc Saves"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -338,6 +362,9 @@ page 79941 "NSS Doc Updates"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -364,6 +391,9 @@ page 79942 "NSS Doc Modifies"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -390,6 +420,9 @@ page 79943 "NSS Doc Sets"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -426,6 +459,9 @@ page 79944 "NSS Doc Sets After Update"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -448,6 +484,9 @@ page 79945 "NSS Doc Fails"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -485,6 +524,9 @@ page 79946 "NSS Doc Finds"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -529,6 +571,9 @@ page 79949 "NSS Doc Ext Writes"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -580,6 +625,9 @@ page 79951 "NSS Types Document"
         area(Content)
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Types Part") { ApplicationArea = All; }
         }
     }
@@ -639,6 +687,9 @@ page 79955 "NSS Doc Seeded"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -670,6 +721,9 @@ page 79957 "NSS Doc Modify On"
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Part") { ApplicationArea = All; }
         }
     }
@@ -711,6 +765,9 @@ page 79959 "NSS Doc Editable Part"
         area(Content)
         {
             field("No."; Rec."No.") { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
             part(Msg; "NSS Editable Part") { ApplicationArea = All; }
         }
     }
@@ -718,5 +775,54 @@ page 79959 "NSS Doc Editable Part"
     trigger OnAfterGetCurrRecord()
     begin
         CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+page 79960 "NSS Doc Content Part"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(Content)
+        {
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
+
+page 79961 "NSS Doc Saving Update"
+{
+    PageType = Document;
+    SourceTable = "NSS Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+        CurrPage.Update(true);
     end;
 }

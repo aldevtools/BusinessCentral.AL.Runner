@@ -591,4 +591,30 @@ codeunit 79940 "NSS Tests"
         Host.Last();
         Check(Host.Msg.CodeShown.Value(), 'R3');
     end;
+
+    [Test]
+    procedure Main_Document_ContentPart()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Content Part";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
+
+    [Test]
+    procedure Main_Document_SavingHostUpdate()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Doc Saving Update";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R3');
+    end;
 }
