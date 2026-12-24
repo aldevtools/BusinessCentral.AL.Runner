@@ -347,16 +347,19 @@ impl Session {
         Ok(Some(changed))
     }
 
-    /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key, as
-    /// `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245, 2508 and 2723.
+    /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key that is not blank,
+    /// as `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245, 2508 and 2723. No cell types a blank value.
     pub(super) fn one_text_field_edited(&mut self, host: &St) -> Result<bool, Signal> {
         let Some(changed) = self.edited_fields(host)? else {
             return Ok(false);
         };
         let hrec = self.page_rec(host);
         let t = self.table(&hrec)?;
+        let fields = &hrec.borrow().fields;
         Ok(matches!(changed.as_slice(), &[i]
-            if matches!(t.fields.get(i).map(|f| &f.ty), Some(RtType::Text(_))) && !t.keys[0].contains(&i)))
+            if matches!(t.fields.get(i).map(|f| &f.ty), Some(RtType::Text(_)))
+                && !t.keys[0].contains(&i)
+                && matches!(fields.get(i), Some(Value::Text(v)) if !v.trim().is_empty())))
     }
 
     /// Whether call `m` on `target` of part `child` is one whose save [`Session::unlinked_part_call_saves`] decides by the

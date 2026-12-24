@@ -798,6 +798,114 @@ page 51748 "NB LPS Card TrigLine"
     }
 }
 
+page 51783 "NB LPS Lines ReadOnly"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+}
+
+page 51786 "NB LPS Card ReadOnly"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines ReadOnly") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51784 "NB LPS Lines Hidden"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; Visible = false; }
+            }
+        }
+    }
+}
+
+page 51787 "NB LPS Card Hidden"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines Hidden") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51785 "NB LPS Lines BlankZero"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; BlankZero = true; }
+            }
+        }
+    }
+}
+
+page 51788 "NB LPS Card BlankZero"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines BlankZero") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 // The shapes main and the head both run; Kept_* keep main's answer.
 codeunit 51750 "NB LPS Trace"
 {
@@ -2205,6 +2313,74 @@ codeunit 51740 "NB LPS Tests"
         AddLine('X9', 10000);
         P.OpenEdit();
         P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartColumnReadOnly()
+    var
+        P: TestPage "NB LPS Card ReadOnly";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartColumnHidden()
+    var
+        P: TestPage "NB LPS Card Hidden";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartColumnBlankZero()
+    var
+        P: TestPage "NB LPS Card BlankZero";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_BlankTyped()
+    var
+        P: TestPage "NB LPS Card";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('');
         R := 'typed ' + Log.Take() + Rows();
         R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
         P.Close();

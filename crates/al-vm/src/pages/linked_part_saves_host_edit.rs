@@ -17,6 +17,8 @@
 //! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
 //! and a matching row after OpenNew, where main refuses a new unsaved host whose part shows rows of the blank key.
 //!
+//! A blank value typed, or a property but ApplicationArea on a column of either page, is no cell and keeps main's path.
+//!
 //! The part's area decides: the same part in the FactBoxes saves nothing at Visible() and Close saves the edit
 //! (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is required by equality
 //! (`linked_part_call_saves`), and a shape outside it keeps main's path: in `first_part_access` a first call that is not a
@@ -43,8 +45,8 @@ impl Session {
     ///   `first_part_access`'s pinned save (corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue), so it is not taken here;
     /// - the host: a ListPlus, a Card or a Document, opened by the test, not modally and not as a lookup; the calls on it and
     ///   its part since it opened are one SetValue of a field control, with no database write between the calls
-    ///   (`measured_steps`); its edit is that one Text field outside the key
-    ///   (`one_text_field_edited`); its Rec has no filter and no marks;
+    ///   (`measured_steps`); its edit is that one Text field outside the key,
+    ///   to a value that is not blank (`one_text_field_edited`); its Rec has no filter and no marks;
     /// - the two tables: line for line those of the probe, the trigger bodies and field properties included (`tables_are`);
     /// - the host page: no trigger, groups, fields of Rec without a trigger and this one part, no property but
     ///   ApplicationArea on a control (`part_pages_are`, `unlinked_controls_plain`);
@@ -52,7 +54,8 @@ impl Session {
     ///   entry `PartField = field(HostKey)` from the first field of the part's key to the host table's one key field, with no
     ///   SubPageView and no Provider (`key_link`);
     /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber, showing fields of Rec
-    ///   without a trigger (`part_pages_are`); its rows as a row cell holds them (`measured_rows`).
+    ///   without a trigger (`part_pages_are`) and no property but ApplicationArea on a control (`unlinked_controls_plain`); its
+    ///   rows as a row cell holds them (`measured_rows`).
     pub(super) fn linked_part_call_saves(
         &mut self,
         host: &St,
@@ -99,7 +102,8 @@ impl Session {
         };
         {
             let engine = self.engine();
-            if !unlinked_controls_plain(&engine, o) {
+            let part_page = child.borrow().object as usize;
+            if !unlinked_controls_plain(&engine, o) || !unlinked_controls_plain(&engine, part_page) {
                 return Ok(false);
             }
             let Some(idx) = child.borrow().host.as_ref().map(|(_, i)| *i) else {
