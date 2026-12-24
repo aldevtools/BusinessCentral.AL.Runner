@@ -20,6 +20,11 @@ codeunit 78640 "SWM Pub"
     begin
     end;
 
+    [IntegrationEvent(false, false)]
+    procedure E2(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
 }
 
 codeunit 78641 "SWM Static"
@@ -137,11 +142,47 @@ table 78644 "SWM Row"
         field(4; Same; Option) { OptionMembers = First,Second,Third; OptionCaption = 'First,Second,Third'; }
         field(5; Locked; Option) { OptionMembers = First,Second,Third; OptionCaption = 'First,Second,Third', Locked = true; }
         field(6; Ml; Option) { OptionMembers = First,Second,Third; OptionCaptionML = ENU = 'One,Two,Three'; }
+        field(7; ModCap; Option) { OptionMembers = First,Second,Third; }
     }
     keys
     {
         key(PK; Id) { Clustered = true; }
     }
+
+    procedure RaiseField(): Text
+    var
+        Pub: Codeunit "SWM Pub";
+        Seen: Text;
+    begin
+        Rec.Opt := 1;
+        Pub.ES(Rec.Opt, 2, Seen);
+        exit(Seen + 'after=' + Format(Rec.Opt));
+    end;
+}
+
+tableextension 78646 "SWM Row Ext" extends "SWM Row"
+{
+    fields
+    {
+        modify(ModCap) { OptionCaption = 'One,Two,Three'; }
+    }
+}
+
+codeunit 78647 "SWM Two"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Pub", 'E2', '', false, false)]
+    local procedure First(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Seen += 's:' + Format(Value) + '|' + Format(Value, 0, 2) + ';';
+        Value := Mode;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Pub", 'E2', '', false, false)]
+    local procedure Next(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Seen += 's:' + Format(Value) + '|' + Format(Value, 0, 2) + ';';
+        Value := Mode;
+    end;
 }
 
 codeunit 78645 "SWM Tests"
@@ -319,7 +360,7 @@ codeunit 78645 "SWM Tests"
     begin
         L := 1;
         Pub.ES(L, 3, Seen);
-        Error('%1after=%2', Seen, Format(L, 0, 2));
+        Check(Seen + 'after=' + Format(L, 0, 2), 's:Second|1;after=7');
     end;
 
     [Test]
@@ -330,8 +371,8 @@ codeunit 78645 "SWM Tests"
         L: Option First,Second,Third;
     begin
         L := 1;
-        Pub.ES(L, 9, Seen);
-        Error('%1after=%2', Seen, Format(L, 0, 2));
+        asserterror Pub.ES(L, 9, Seen);
+        Check(Seen + 'after=' + Format(L, 0, 2), 's:Second|1;after=2');
     end;
 
     [Test]
@@ -343,7 +384,7 @@ codeunit 78645 "SWM Tests"
     begin
         Row.Cap := 1;
         Pub.ES(Row.Cap, 1, Seen);
-        Error('%1after=%2', Seen, Format(Row.Cap, 0, 2));
+        Check(Seen + 'after=' + Format(Row.Cap), 's:Two|1;after=Two');
     end;
 
     [Test]
@@ -381,7 +422,7 @@ codeunit 78645 "SWM Tests"
         BindSubscription(Manual);
         L := 1;
         Pub.EM(L, 2, Seen);
-        Error('%1after=%2', Seen, Format(L, 0, 2));
+        Check(Seen + 'after=' + Format(L, 0, 2), 'm:Second|1;after=2');
     end;
 
     [Test]
@@ -406,7 +447,110 @@ codeunit 78645 "SWM Tests"
     begin
         Row.Cap := 1;
         Hop(Row.Cap, 1, Seen);
-        Error('%1after=%2', Seen, Format(Row.Cap, 0, 2));
+        Check(Seen + 'after=' + Format(Row.Cap), 's:Two|1;after=Two');
+    end;
+
+    // Corpus pull request 2651: `Captions_WP_*`, `Places_WP`, `Hop_Numbers`, `Table_*_wp`, `Multi_WP`.
+    [Test]
+    procedure HopTwiceModifiedCaptionField()
+    var
+        Row: Record "SWM Row";
+        Seen: Text;
+    begin
+        Row.ModCap := 1;
+        HopTwice(Row.ModCap, 2, Seen);
+        Check(Seen + 'after=' + Format(Row.ModCap), 's:Two|1;after=Three');
+    end;
+
+    [Test]
+    procedure ByValueCaptionField()
+    var
+        Row: Record "SWM Row";
+        Seen: Text;
+    begin
+        Row.Cap := 1;
+        ByValue(Row.Cap, 2, Seen);
+        Check(Seen + 'after=' + Format(Row.Cap), 's:Second|1;after=Two');
+    end;
+
+    [Test]
+    procedure TemporaryFieldWritePast()
+    var
+        Pub: Codeunit "SWM Pub";
+        Row: Record "SWM Row" temporary;
+        Seen: Text;
+    begin
+        Row.Opt := 1;
+        Pub.ES(Row.Opt, 3, Seen);
+        Check(Seen + 'after=' + Format(Row.Opt), 's:Second|1;after=7');
+    end;
+
+    [Test]
+    procedure HopMemberlessSeven()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 7;
+        Hop(L, 2, Seen);
+        Check(Seen + 'after=' + Format(L), 's:7|7;after=2');
+    end;
+
+    [Test]
+    procedure HopErrorAfterWrite()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        asserterror Hop(L, 9, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    [Test]
+    procedure TableProcedureCaller()
+    var
+        Row: Record "SWM Row";
+    begin
+        Check(Row.RaiseField(), 's:Second|1;after=Third');
+    end;
+
+    [Test]
+    procedure TwoSubscribersWithoutMembers()
+    var
+        Pub: Codeunit "SWM Pub";
+        Row: Record "SWM Row";
+        Seen: Text;
+    begin
+        Row.Opt := 1;
+        Pub.E2(Row.Opt, 2, Seen);
+        Check(Seen + 'after=' + Format(Row.Opt), 's:Second|1;s:Third|2;after=Third');
+    end;
+
+    [Test]
+    procedure OtherListManualBound()
+    var
+        Pub: Codeunit "SWM Pub";
+        Manual: Codeunit "SWM Manual";
+        Other: Option Alpha,Beta,Gamma;
+        Seen: Text;
+    begin
+        BindSubscription(Manual);
+        Other := Other::Beta;
+        Pub.EM(Other, 2, Seen);
+        Check(Seen + 'after=' + Format(Other), 'm:Second|1;after=Gamma');
+    end;
+
+    local procedure HopTwice(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+        Hop(Value, Mode, Seen);
+    end;
+
+    local procedure ByValue(Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Pub";
+    begin
+        Pub.ES(Value, Mode, Seen);
     end;
 
     // No corpus cell has a field of an element of a record array: refused.

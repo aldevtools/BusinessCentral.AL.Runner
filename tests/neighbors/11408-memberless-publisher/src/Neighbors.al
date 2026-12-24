@@ -138,10 +138,30 @@ table 78623 "MLN Row"
     {
         field(1; Id; Integer) { }
         field(2; Opt; Option) { OptionMembers = First,Second,Third; }
+        field(3; Cap; Option) { OptionMembers = First,Second,Third; OptionCaption = 'One,Two,Three'; }
+        field(4; ModCap; Option) { OptionMembers = First,Second,Third; }
     }
     keys
     {
         key(PK; Id) { }
+    }
+
+    procedure RaiseField(): Text
+    var
+        P: Codeunit "MLN Pub";
+        Seen: Text;
+    begin
+        Rec.Opt := 1;
+        P.ES(Rec.Opt, 2, Seen);
+        exit(Seen + Format(Rec.Opt) + '|' + Format(Rec.Opt, 0, 2));
+    end;
+}
+
+tableextension 78625 "MLN Row Ext" extends "MLN Row"
+{
+    fields
+    {
+        modify(ModCap) { OptionCaption = 'One,Two,Three'; }
     }
 }
 
@@ -611,6 +631,130 @@ codeunit 78624 "MLN Tests"
     begin
         if Actual <> Expected then
             Error('%1', Actual);
+    end;
+
+    // Issue 11444, round 2: what the variable shows reaches the subscriber (corpus pull request 2651, `Captions_MP_*`,
+    // `Places_MP`, `Hop_Numbers`, `Table_*_mp`).
+    [Test]
+    procedure CaptionFieldDirect()
+    var
+        P: Codeunit "MLN Pub";
+        Row: Record "MLN Row";
+        Seen: Text;
+    begin
+        Row.Cap := Row.Cap::Second;
+        P.ES(Row.Cap, 2, Seen);
+        Check(Seen + Format(Row.Cap) + '|' + Format(Row.Cap, 0, 2), 's:Two|1;Three|2');
+    end;
+
+    [Test]
+    procedure HopCaptionField()
+    var
+        Row: Record "MLN Row";
+        Seen: Text;
+    begin
+        Row.Cap := Row.Cap::Second;
+        VarCaller(Row.Cap, Seen);
+        Check(Seen + Format(Row.Cap) + '|' + Format(Row.Cap, 0, 2), 's:Two|1;Three|2');
+    end;
+
+    [Test]
+    procedure HopTwiceModifiedCaptionField()
+    var
+        Row: Record "MLN Row";
+        Seen: Text;
+    begin
+        Row.ModCap := Row.ModCap::Second;
+        VarCallerTwice(Row.ModCap, Seen);
+        Check(Seen + Format(Row.ModCap) + '|' + Format(Row.ModCap, 0, 2), 's:Two|1;Three|2');
+    end;
+
+    [Test]
+    procedure ByValueCaptionField()
+    var
+        Row: Record "MLN Row";
+    begin
+        Row.Cap := Row.Cap::Second;
+        Check(ByValueStatic(Row.Cap) + Format(Row.Cap), 's:Second|1;Third|2Two');
+    end;
+
+    [Test]
+    procedure TemporaryFieldWrite()
+    var
+        P: Codeunit "MLN Pub";
+        Row: Record "MLN Row" temporary;
+        Seen: Text;
+    begin
+        Row.Opt := Row.Opt::Second;
+        P.ES(Row.Opt, 4, Seen);
+        Check(Seen + Format(Row.Opt, 0, 2), 's:Second|1;-1');
+    end;
+
+    [Test]
+    procedure VarArrayElementWrite()
+    var
+        Arr: array[2] of Option First,Second,Third;
+        Seen: Text;
+    begin
+        Arr[2] := 1;
+        Element(Arr, Seen);
+        Check(Seen + Format(Arr[2]), 's:Second|1;Third');
+    end;
+
+    [Test]
+    procedure HopSevenMemberlessLocal()
+    var
+        V: Option;
+        Seen: Text;
+    begin
+        V := 7;
+        VarCaller(V, Seen);
+        Check(Seen + Format(V), 's:7|7;2');
+    end;
+
+    [Test]
+    procedure TableProcedureCaller()
+    var
+        Row: Record "MLN Row";
+    begin
+        Check(Row.RaiseField(), 's:Second|1;Third|2');
+    end;
+
+    [Test]
+    procedure ErrorAfterWriteStatic()
+    var
+        P: Codeunit "MLN Pub";
+        Row: Record "MLN Row";
+        Seen: Text;
+    begin
+        Row.Cap := Row.Cap::Second;
+        asserterror P.ES(Row.Cap, 9, Seen);
+        Check(Seen + Format(Row.Cap), 's:Two|1;Three');
+    end;
+
+    // No cell hands a number outside the members directly from a variable with members: refused.
+    [Test]
+    procedure LocalHoldsSeven()
+    var
+        P: Codeunit "MLN Pub";
+        V: Option First,Second,Third;
+        Seen: Text;
+    begin
+        V := 7;
+        P.ES(V, 1, Seen);
+        Error('%1after=%2', Seen, Format(V, 0, 2));
+    end;
+
+    local procedure VarCallerTwice(var V: Option First,Second,Third; var Seen: Text)
+    begin
+        VarCaller(V, Seen);
+    end;
+
+    local procedure Element(var Arr: array[2] of Option First,Second,Third; var Seen: Text)
+    var
+        P: Codeunit "MLN Pub";
+    begin
+        P.ES(Arr[2], 2, Seen);
     end;
 
     // No corpus cell has a field of an element of a record array: refused.
