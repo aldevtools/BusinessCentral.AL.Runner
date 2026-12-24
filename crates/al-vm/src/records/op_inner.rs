@@ -2188,12 +2188,12 @@ impl Session {
             // Rows are tested one by one against the calculated FlowFields.
             let mut n = 0;
             let mut after = None;
-            while let Some(row) = self.scan(rec, &t, true, after)? {
+            while let Some(row) = self.scan(rec, t, true, after)? {
                 n += 1;
                 if method == RecordOp::IsEmpty {
                     break;
                 }
-                after = Some(position(&t, rec.borrow().key, &row));
+                after = Some(position(t, rec.borrow().key, &row));
             }
             n
         };
