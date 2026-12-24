@@ -338,9 +338,14 @@ impl Session {
     /// a writer with a reading cell (`measured_filters`), the ones `request_filter_number_text` may read as numbers.
     pub(super) fn request_reading_opened(&mut self, st: &St) {
         let engine = self.engine();
-        let controls = page_of(&engine, st).controls.len();
+        let page = page_of(&engine, st);
         let mut held = Vec::new();
-        for idx in 0..controls {
+        for (idx, _) in page
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| matches!(c.kind, ir::ControlKind::DataItem))
+        {
             let Ok(rec) = self.request_item_record(st, idx) else {
                 continue;
             };

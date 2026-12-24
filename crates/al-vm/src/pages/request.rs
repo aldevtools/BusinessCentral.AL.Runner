@@ -754,10 +754,12 @@ impl Session {
             return unsupported("a data item control without a record");
         };
         let inst = st.borrow().instance.clone().expect("open page");
-        let v = inst.borrow().globals[slot].clone();
+        // A slot of another instance (a reportextension's data item) has no record here.
+        let v = inst.borrow().globals.get(slot).cloned();
         match v {
-            Value::Record(r) => Ok(r),
-            other => unsupported(format!("a data item control holding {}", other.describe())),
+            Some(Value::Record(r)) => Ok(r),
+            Some(other) => unsupported(format!("a data item control holding {}", other.describe())),
+            None => unsupported("a data item control without a record"),
         }
     }
 
