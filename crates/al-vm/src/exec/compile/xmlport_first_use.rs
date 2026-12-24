@@ -3,21 +3,29 @@
 //! Nothing is emitted for an xmlport without OnInitXmlPort, or for a port's code that uses itself (`currXMLport`, `this`).
 
 use super::*;
-use crate::xmlports::init_trigger::init_trigger;
+use crate::xmlports::init_trigger::{init_trigger, FirstUse};
 
 impl<'a> Compiler<'a> {
     /// The receiver of a call to a procedure of `object`, in a register of its own; its first use when that is an xmlport.
-    pub(super) fn call_receiver(&mut self, object: usize, instance: Option<&'a ir::Expr>) -> R<Option<u16>> {
+    pub(super) fn call_receiver(
+        &mut self,
+        object: usize,
+        routine: usize,
+        instance: Option<&'a ir::Expr>,
+    ) -> R<Option<u16>> {
         let Some(e) = instance else { return Ok(None) };
         let r = self.expr_copy(e)?;
         if self.runs_init(object, e) {
-            self.aux(AuxSite::XmlPortFirstUse, r, r);
+            let o = &self.program.objects[object];
+            if let Some(init) = init_trigger(o) {
+                self.aux(AuxSite::XmlPortFirstUse(FirstUse::of_call(o, init, routine)), r, r);
+            }
         }
         Ok(Some(r))
     }
 
     /// The first use of the receiver `a` in register `r` of an `Xmlport` builtin.
-    pub(super) fn builtin_receiver_use(&mut self, a: &ir::Arg, r: u16) {
+    pub(super) fn builtin_receiver_use(&mut self, a: &ir::Arg, r: u16, id: Option<ir::BuiltinId>) {
         let runs = match a {
             ir::Arg::Ref(p) => self.xmlport_place(p).is_none_or(|o| self.has_init(o)),
             ir::Arg::Value(ir::Expr::ThisInstance) => false,
@@ -25,7 +33,8 @@ impl<'a> Compiler<'a> {
             ir::Arg::Value(_) => true,
         };
         if runs {
-            self.aux(AuxSite::XmlPortFirstUse, r, r);
+            let by = id.map_or(FirstUse::Other, FirstUse::of_builtin);
+            self.aux(AuxSite::XmlPortFirstUse(by), r, r);
         }
     }
 
@@ -41,7 +50,7 @@ impl<'a> Compiler<'a> {
             return Ok(false);
         }
         let a = self.expr_copy(e)?;
-        self.aux(AuxSite::XmlPortFirstUse, a, a);
+        self.aux(AuxSite::XmlPortFirstUse(FirstUse::Other), a, a);
         let rp = self.rplace(p)?;
         let p = self.place(&rp);
         if let Some((i, kind)) = single {
@@ -56,7 +65,7 @@ impl<'a> Compiler<'a> {
         Ok(true)
     }
 
-    fn runs_init(&self, object: usize, e: &ir::Expr) -> bool {
+    pub(super) fn runs_init(&self, object: usize, e: &ir::Expr) -> bool {
         !matches!(e, ir::Expr::ThisInstance) && self.has_init(object)
     }
 

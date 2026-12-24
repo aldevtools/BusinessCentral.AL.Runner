@@ -590,7 +590,7 @@ pub(crate) enum AuxSite {
         store: Option<al_builtins::ops::VarStore>,
     },
     /// The first use of the xmlport variable read into `a` (`xmlports/init_trigger.rs`).
-    XmlPortFirstUse,
+    XmlPortFirstUse(crate::xmlports::init_trigger::FirstUse),
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {
         stub: String,

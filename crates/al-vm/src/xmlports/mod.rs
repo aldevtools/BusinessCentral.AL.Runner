@@ -499,6 +499,7 @@ impl Session {
             && schema.xp().format == ir::XmlFormat::Xml
             && self.xp_static_import_blocked()?
         {
+            init_trigger::blocked_after_init(&self.engine.program.objects[schema.object]);
             return Ok(Value::Boolean(false));
         }
         Self::xp_clear_flow(inst);
@@ -612,7 +613,7 @@ impl Session {
 }
 
 /// What a trigger asked for: leave the table element's rows, skip the rest of the row, or end the run.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Flow {
     Break,
     Unbound,

@@ -612,15 +612,16 @@ impl<'a> Compiler<'a> {
                 args,
                 try_call,
             } => {
-                // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
+                // What can fail before the call (its arguments, OnInitXmlPort at the first use) is inside the try when the result
+                // is used (`Op::TryArgs`).
                 let guard = (*try_call
-                    && (instance.as_ref().is_some_and(|i| !trivial(i))
+                    && (instance.as_ref().is_some_and(|i| !trivial(i) || self.runs_init(*object, i))
                         || !args.iter().all(|a| match a {
                             ir::Arg::Value(e) => trivial(e),
                             ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
                         })))
                 .then(|| self.emit(Op::TryArgs { end: 0, d }));
-                let instance = self.call_receiver(*object, instance.as_deref())?;
+                let instance = self.call_receiver(*object, *routine, instance.as_deref())?;
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
                 self.end_try_args(guard);
@@ -957,7 +958,7 @@ impl<'a> Compiler<'a> {
             _ => {
                 let (r, arg) = self.arg_reg(a, rest_pure)?;
                 if receiver_of.is_some_and(|id| id.class() == Class::Xmlport) {
-                    self.builtin_receiver_use(a, r);
+                    self.builtin_receiver_use(a, r, receiver_of);
                 }
                 Ok((r, arg))
             }

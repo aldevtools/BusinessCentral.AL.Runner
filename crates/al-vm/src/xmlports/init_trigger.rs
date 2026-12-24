@@ -13,6 +13,78 @@ const INIT_RAN: u8 = 11;
 /// The `Instance::xp_text` kind set when the trigger ended with Quit: every Export and Import of the instance does nothing.
 const INIT_QUIT: u8 = 20;
 
+/// The `Instance::xp_text` kind set when an Export or Import after that Quit did nothing.
+const QUIT_RUN: u8 = 22;
+
+/// What used an xmlport variable first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FirstUse {
+    SetDestination,
+    SetSource,
+    /// The static Export, Import or Run: a new instance.
+    Static,
+    /// A procedure that only stores its parameter, of a port whose trigger only logs ([`only_stores`]).
+    Store,
+    Other,
+}
+
+impl FirstUse {
+    pub(crate) fn of_builtin(id: ir::BuiltinId) -> Self {
+        match id {
+            ids::XMLPORT_SETDESTINATION_1 => Self::SetDestination,
+            ids::XMLPORT_SETSOURCE_1 => Self::SetSource,
+            _ => Self::Other,
+        }
+    }
+
+    pub(crate) fn of_call(object: &ir::Object, init: usize, routine: usize) -> Self {
+        if only_stores(object, init, routine) {
+            Self::Store
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// Whether `routine` is `Global := Parameter` and the trigger `init` is one call of another global with a constant: the
+/// bodies of corpus:"LT Y40 XRP Tests" (Y40XmlPortRequestPage.al:112-115, :131-134), where neither sees what the other did.
+fn only_stores(object: &ir::Object, init: usize, routine: usize) -> bool {
+    let body = |r: usize| object.routines.get(r).map_or(&[][..], |r| r.body.stmts());
+    let [ir::Stmt::Assign(ir::Place::Global(stored), ir::Expr::Load(ir::Place::Local(0)))] = body(routine) else {
+        return false;
+    };
+    let [ir::Stmt::Expr(ir::Expr::Call {
+        instance: Some(on),
+        args,
+        ..
+    })] = body(init)
+    else {
+        return false;
+    };
+    matches!(&**on, ir::Expr::Load(ir::Place::Global(log)) if log != stored)
+        && matches!(args.as_slice(), [ir::Arg::Value(ir::Expr::Const(_))])
+}
+
+/// Whether the pinned corpus shows the trigger at the first use `by` with the end `end` (`None`: its last statement). The one
+/// question that keeps a pass clean; every other first use runs through `Assumption::XmlportInitAtFirstUse`.
+/// - SetDestination, then Export: corpus:"LT P112 Xml Tests"/P112_Export_TriggerOrder, P112_Export_Init_Skip,
+///   P112_Export_Init_Break, P112_Export_Init_Quit.
+/// - SetSource, then Import: P112_Import_TriggerOrder, P112_Import_Init_Actions (Skip and Quit).
+/// - A static call: P112_Static_Export_Import, corpus:"LT Y40 XRP Tests"/Y40_Run_Static_RequestWindow_NoHandler.
+/// - A procedure that only stores: corpus:"LT Y40 XRP Tests"/Y40_Export_FromCode_Instance.
+fn pinned(by: FirstUse, end: Option<Flow>) -> bool {
+    match by {
+        FirstUse::SetDestination => matches!(end, None | Some(Flow::Skip | Flow::Break | Flow::Quit)),
+        FirstUse::SetSource => matches!(end, None | Some(Flow::Skip | Flow::Quit)),
+        FirstUse::Static | FirstUse::Store => end.is_none(),
+        FirstUse::Other => false,
+    }
+}
+
+fn assume_first_use() {
+    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportInitAtFirstUse);
+}
+
 /// The OnInitXmlPort of `object`, when it is an xmlport that has one.
 pub(crate) fn init_trigger(object: &ir::Object) -> Option<usize> {
     object
@@ -32,15 +104,31 @@ fn marked(inst: &Inst, kind: u8) -> bool {
 
 /// Whether OnInitXmlPort of this instance ended with Quit. The call that was the first use goes on; an Export or Import then
 /// writes and reads nothing and succeeds, until Clear makes a new instance.
+/// The pinned corpus shows the first such run only (corpus:"LT P112 Xml Tests"/P112_Export_Init_Quit).
 pub(super) fn quit_in_init(inst: &Inst) -> bool {
-    marked(inst, INIT_QUIT)
+    if !marked(inst, INIT_QUIT) {
+        return false;
+    }
+    if marked(inst, QUIT_RUN) {
+        assume_first_use();
+    } else {
+        inst.borrow_mut().xp_text.push((QUIT_RUN, String::new()));
+    }
+    true
+}
+
+/// A static Import that gives false for a pending write, after the trigger ran: not in the pinned corpus.
+pub(super) fn blocked_after_init(object: &ir::Object) {
+    if init_trigger(object).is_some() {
+        assume_first_use();
+    }
 }
 
 impl Session {
     /// The first use of the xmlport instance `inst`: its globals are made and OnInitXmlPort runs. Every later use does nothing.
     /// Skip, Break and BreakUnbound end the trigger only. An error leaves the instance unused: the next use makes the globals
     /// again and runs the trigger again.
-    pub(crate) fn xp_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+    pub(crate) fn xp_first_use(&mut self, inst: &Inst, by: FirstUse) -> Result<(), Signal> {
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
         let Some(routine) = init_trigger(&self.engine.program.objects[object]) else {
@@ -49,15 +137,19 @@ impl Session {
         if marked(inst, INIT_RAN) {
             return Ok(());
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportInitAtFirstUse);
         inst.borrow_mut().xp_text.push((INIT_RAN, String::new()));
         if let Err(e) = self.xp_run_object_trigger(inst, routine) {
+            assume_first_use();
             let mut i = inst.borrow_mut();
             i.initialized = false;
             i.xp_text.clear();
             return Err(e);
         }
-        if Self::xp_flow(inst) == Some(Flow::Quit) {
+        let end = Self::xp_flow(inst);
+        if !pinned(by, end) {
+            assume_first_use();
+        }
+        if end == Some(Flow::Quit) {
             inst.borrow_mut().xp_text.push((INIT_QUIT, String::new()));
         }
         Self::xp_clear_flow(inst);
@@ -66,9 +158,9 @@ impl Session {
     }
 
     /// `AuxSite::XmlPortFirstUse`: `v` is the receiver of a call, or the right side of an assignment.
-    pub(crate) fn xp_first_use_of(&mut self, v: &Value) -> Result<(), Signal> {
+    pub(crate) fn xp_first_use_of(&mut self, v: &Value, by: FirstUse) -> Result<(), Signal> {
         match v {
-            Value::Codeunit(inst) => self.xp_first_use(&inst.clone()),
+            Value::Codeunit(inst) => self.xp_first_use(&inst.clone(), by),
             _ => Ok(()),
         }
     }
