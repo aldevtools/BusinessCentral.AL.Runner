@@ -383,7 +383,7 @@ impl Session {
             s.call(hobject, hroutine, hinst, vec![page_value(&st)])
         });
         self.ui_state.page_handler_depth -= 1;
-        if let Err(refused) = self.page_save_cancel_caught(&handled) {
+        if let Err(refused) = self.page_save_error_caught(&handled) {
             self.mark_closed(&st);
             return Err(refused);
         }
@@ -577,7 +577,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
-        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, true)?;
+        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, ("Xml", true))?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
         let parameters = self.save_as_xml_parameters();
@@ -651,7 +651,9 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, false)?;
+        let word = self.word_layout_renders(placeholder.as_ref(), &schema);
+        let twice = crate::reports::format_evaluated_twice(true, false, word);
+        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, (format, twice))?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
         drop(written);
@@ -663,15 +665,15 @@ impl Session {
     }
 
     /// Runs the report of the open request page there and then, with the page's values: the part of `SaveAsXml`,
-    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `format_twice`:
-    /// `Dataset::format_evaluated_twice`, true for `SaveAsXml`, which alone is measured so.
+    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `format` is the save's, `twice` its row of the
+    /// save route table (`reports::format_evaluated_twice`).
     fn request_page_report_run(
         &mut self,
         st: &St,
         object: usize,
         inst: &Inst,
         schema: &crate::reports::Schema,
-        format_twice: bool,
+        (format, twice): (&str, bool),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         let ext: Vec<(Inst, usize)> = {
             let state = st.borrow();
@@ -692,13 +694,13 @@ impl Session {
         let outer = self
             .report
             .dataset
-            .replace(crate::dataset::Dataset::for_request_page(format_twice));
+            .replace(crate::dataset::Dataset::for_request_page(twice));
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => return Err(self.page_save_error(e)),
+            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema, format)),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))

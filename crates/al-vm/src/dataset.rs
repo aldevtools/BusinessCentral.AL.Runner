@@ -499,7 +499,7 @@ pub(crate) struct Dataset {
 }
 
 impl Dataset {
-    /// The dataset a request page save builds; `format_evaluated_twice`: true for `SaveAsXml`.
+    /// The dataset a request page save builds; `format_evaluated_twice`: `reports::format_evaluated_twice`.
     pub(crate) fn for_request_page(format_evaluated_twice: bool) -> Self {
         Dataset {
             format_evaluated_twice,

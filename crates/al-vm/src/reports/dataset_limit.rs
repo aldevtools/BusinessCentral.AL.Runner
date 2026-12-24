@@ -43,7 +43,7 @@ impl Session {
     /// the request page's `SaveAsPdf` and `SaveAsExcel`); what a handler sees of any other error is not pinned.
     pub(crate) fn page_save_error(&mut self, e: Box<AlError>) -> Signal {
         if is_cancel(&e.code) {
-            self.report.page_save_cancel = true;
+            self.report.page_save_raised = Some(e.code.clone());
             return Signal::Error(e);
         }
         Signal::unsupported(format!(
@@ -52,15 +52,17 @@ impl Session {
         ))
     }
 
-    /// At the end of a request page handler: a handler that caught the cancel of its save has no cell.
-    pub(crate) fn page_save_cancel_caught<T>(&mut self, handled: &Result<T, Signal>) -> Result<(), Signal> {
-        let raised = std::mem::take(&mut self.report.page_save_cancel);
+    /// At the end of a request page handler: a handler that caught the error its save raised has no cell.
+    pub(crate) fn page_save_error_caught<T>(&mut self, handled: &Result<T, Signal>) -> Result<(), Signal> {
+        let Some(raised) = std::mem::take(&mut self.report.page_save_raised) else {
+            return Ok(());
+        };
         match handled {
-            Err(Signal::Error(e)) if is_cancel(&e.code) => Ok(()),
-            _ if raised => Err(Signal::unsupported(format!(
-                "a request page handler that catches the cancel of its save: {REFUSED}"
-            ))),
-            _ => Ok(()),
+            Err(Signal::Error(e)) if e.code == raised => Ok(()),
+            _ if is_cancel(&raised) => {
+                Err(Signal::unsupported(format!("a request page handler that catches the cancel of its save: {REFUSED}")))
+            }
+            _ => Err(Signal::unsupported("a request page handler that catches the error of its save (not pinned)")),
         }
     }
 

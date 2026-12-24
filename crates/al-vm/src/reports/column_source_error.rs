@@ -34,7 +34,8 @@
 
 use super::save_trigger_error::FailedSave;
 use super::*;
-use crate::report_save::{self as save, Extensions};
+use crate::report_placeholder::SaveOutput;
+use crate::report_save::{self as save, Extensions, Selection, Stored};
 use crate::state::ColumnError;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_builtins::native::{AlError, Collection, RaisedBy};
@@ -147,9 +148,58 @@ fn reads_only(e: &ir::Expr) -> bool {
     }
 }
 
+/// The table of save routes: whether a save evaluates a column's format expression twice per Decimal value (else once). `xml`: the
+/// save writes the dataset as Xml. `word_renders`: a Word layout renders the save. Cells (BC 28.5, corpus-pr2670:"RX AFP Tests",
+/// open):
+/// - Xml: Report.SaveAs once, `TestRequestPage.SaveAsXml` twice, whatever the layout.
+/// - any other format, Report.SaveAs and request page alike: once when a Word layout renders (Html, Word, Pdf), twice for an RDLC
+///   or Excel layout, one a reportextension adds too (Word, Pdf, Excel).
+pub(crate) fn format_evaluated_twice(request_page: bool, xml: bool, word_renders: bool) -> bool {
+    if xml { request_page } else { !word_renders }
+}
+
 impl Session {
+    /// Whether a Word layout renders the save of `schema` that `output` plans: the user-defined Word layout a temporary selection
+    /// named, or the default layout when its type is Word and no stored row selects the built-in RDLC layout.
+    pub(crate) fn word_layout_renders(&self, output: Option<&SaveOutput>, schema: &Schema) -> bool {
+        if let Some(SaveOutput::Rendered(plan)) = output {
+            let facts = plan.facts();
+            if facts.selection == Selection::TempWord {
+                return true;
+            }
+            if facts.stored == Stored::RdlcBuiltin {
+                return false;
+            }
+        }
+        schema.report().default_layout_kind == "word"
+    }
+
+    /// An error that leaves the run of a request page save: a column's source or format expression error that the cells measure
+    /// (the layouts of the request page cells) leaves the handler as it is; every other one is [`Session::page_save_error`]'s.
+    pub(crate) fn request_page_save_error(&mut self, e: Box<AlError>, schema: &Schema, format: &str) -> Signal {
+        let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::Wrapped
+            && e.code == "ReportSourceExpression";
+        let report = schema.report();
+        let measured = !report.processing_only
+            && !self.company_build
+            && !self.output_is_ignored(schema)
+            && self.column_ext(schema) == Some(Ext::None)
+            && matches!(
+                (format, self.column_base(schema)),
+                ("Xml", Some(Base::NoLayout | Base::RdlcFile | Base::Word))
+                    | ("Pdf", Some(Base::RdlcFile | Base::Word))
+                    | ("Excel", Some(Base::RdlcFile))
+            );
+        if !(wrapped && measured) {
+            return self.page_save_error(e);
+        }
+        assume(Assumption::ReportColumnSourceError);
+        self.report.page_save_raised = Some(e.code.clone());
+        Signal::Error(e)
+    }
+
     /// Evaluates the AutoFormatExpression of column `c` for a Decimal value, right after the column's source: BC does it once per
-    /// value, twice in a request page's `SaveAsXml` (`Dataset::format_evaluated_twice`), whatever the expression calls; a failing
+    /// value or twice ([`format_evaluated_twice`]), whatever the expression calls; a failing
     /// call ends it, and its error is the column's, whatever the source is (corpus-pr2670:"RX AFP Tests", open: the assumption). An expression that only reads leaves nothing to see, so it is assumed only when it fails.
     /// What it answers is not used yet (`column_formatter.rs`).
     pub(super) fn evaluate_column_format(
