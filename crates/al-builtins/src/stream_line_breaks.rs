@@ -158,6 +158,25 @@ pub(crate) fn put_main_back(buf: &mut BlobBuf) {
     }
 }
 
+/// Where a write at `at` goes: at the stream's position, after [`put_main_back`] for a writer that did not come through
+/// `stream::out_buf`, such as an XmlPort export.
+pub(crate) fn write_start(buf: &mut BlobBuf, at: usize) -> usize {
+    if at != buf.write_pos {
+        return at;
+    }
+    put_main_back(buf);
+    buf.write_pos
+}
+
+/// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
+/// it was handed (al-runner issue 8360). It counts as a write from position 0, then the buffer is cut to the new length.
+pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
+    b.borrow_mut().line_breaks.xml_main_whole = None;
+    b.borrow_mut().write_pos = 0;
+    crate::stream::write_bytes(b, bytes);
+    b.borrow_mut().bytes.truncate(bytes.len());
+}
+
 /// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct XmlLastWrite {

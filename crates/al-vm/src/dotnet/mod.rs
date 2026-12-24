@@ -160,7 +160,7 @@ impl Bridge {
 
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
     fn replace(&mut self, bytes: &[u8]) {
-        al_builtins::stream::replace_bytes(&self.blob, bytes);
+        al_builtins::stream_line_breaks::replace_bytes(&self.blob, bytes);
         self.edits = self.blob.borrow().content_edits;
     }
 }

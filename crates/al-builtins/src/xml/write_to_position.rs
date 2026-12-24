@@ -243,7 +243,7 @@ pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
         (true, None, Some(main)) => {
             buf.line_breaks.xml_differs_from_main = false;
             drop(buf);
-            crate::stream::replace_bytes(&b, &main);
+            crate::stream_line_breaks::replace_bytes(&b, &main);
             b.borrow_mut().write_pos = 0;
             Ok(())
         }
