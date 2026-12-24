@@ -29,7 +29,7 @@ codeunit 50331 "IC Copied Clock Tests"
     Subtype = Test;
 
     // Each of these reads the stored value through a copy. It is older than the login, as in BC (corpus PR 2395);
-    // on main it was not. Only a direct record read of a system time field carries the mark.
+    // on main it was not. Every route of a system time field carries the mark; a field install code filled does not.
     [Test]
     procedure RowTheTestModified_CreatedAtIsBeforeLogin()
     var

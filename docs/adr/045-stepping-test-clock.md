@@ -230,8 +230,12 @@ install code keeps the clamp (the install's Sleep calls moved its clock ahead). 
 3. Install code that runs longer than the lead moves the login and the clock of the tests later, by whole steps of 1 hour.
    The run prints one line that says so. A baseline records when its install code ended (`Baseline::install_end`), so a
    restored session and a codeunit that starts from what another codeunit left shift the same way.
-4. The run clock of the baseline is the earliest of the run clock and all per-codeunit clock starts, so install rows are
-   older than every test session.
+4. In a run over an oracle (`RunOptions::clock_starts`) the install code belongs to the start of the earliest codeunit:
+   12:34:56.789 of the earliest day the oracle names, not the second BC ran that suite at. So install rows are older than
+   every test session. A codeunit the oracle does not name starts there too, on the day of the install code, and not on the
+   day of the run: a row in which install code stored `Today` holds that codeunit's `Today`, as in a run without an
+   oracle. When an oracle run went over midnight, the codeunits of the second day read a later `Today` than the install
+   code, as they did on Business Central.
 5. `SystemCreatedAt` and `SystemModifiedAt` of a row that install code wrote are refused only where the run order of the
    install routines is not pinned (unknown, or resting on an assumption). `SystemRowVersion` keeps the earlier rule:
    refused for every app with two or more install routines in one part.

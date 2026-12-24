@@ -160,7 +160,20 @@ query 50340 "IC Max Created"
     {
         dataitem(Checked; "IC Checked")
         {
-            column(MaxCreated; SystemCreatedAt) { Method = Max; }
+            column(MaxCreated; SystemCreatedAt) { }
         }
     }
+}
+
+// The login the install code read from the three tables that show it.
+table 50342 "IC Login Seen"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; "Active Session Login"; DateTime) { }
+        field(3; "Session Login"; DateTime) { }
+        field(4; "Server Active"; DateTime) { }
+    }
+    keys { key(PK; Id) { } }
 }

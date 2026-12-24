@@ -51,6 +51,7 @@ mod implied_compile_marks;
 mod incremental;
 mod install_dep_package_data;
 mod install_hold_back;
+mod install_clock;
 mod install_load_package_data;
 mod install_once;
 mod install_order_independent;
