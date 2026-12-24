@@ -404,10 +404,11 @@ fn report_pdf_placeholder_every_other_read_is_refused() {
 }
 
 #[test]
-fn report_pdf_placeholder_the_size_as_a_number_is_refused() {
+fn report_pdf_placeholder_the_format_of_the_size_is_the_size_text() {
+    // Not the placeholder's digits: a marked text that refuses where it is seen (al-runner issue 11423).
     match reads("LengthAsANumber") {
-        Err(Signal::Unsupported(why)) => assert!(why.contains("the byte size of a placeholder Pdf"), "{why}"),
-        other => panic!("expected the size to be refused, got {other:?}"),
+        Ok(Value::Text(t)) => assert_eq!(t.as_str(), "\u{fdd5}"),
+        other => panic!("expected the size text, got {other:?}"),
     }
 }
 

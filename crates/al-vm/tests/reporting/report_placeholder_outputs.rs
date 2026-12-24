@@ -628,9 +628,10 @@ fn report_placeholder_the_size_answers_only_against_0() {
     // `StrSubstNo('%1 bytes', size)` is no number either: it gives a marked text no function reads (al-runner issue 10446,
     // placeholder_output::size_text), so the digits are not the placeholder's.
     assert_eq!(text("LengthAsANumber"), "\u{fdd5} bytes");
+    // `Format` gives the size text too (al-runner issue 11423). `size + 1` still refuses: it overflows at the Integer end.
+    assert_eq!(text("FormatOfLength"), "\u{fdd5}");
     for p in [
         "LengthOverAThousand",
-        "FormatOfLength",
         "LengthPlusOne",
         "TwoLengthsEqual",
         "FileLenAsANumber",
