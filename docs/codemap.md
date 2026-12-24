@@ -143,11 +143,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
-- `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream.rs`: Streams over Blob fields. Entry: `BlobBuf`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
-- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
+- `stream_borrowed.rs`: .NET position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
-- `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
+- `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
@@ -162,8 +162,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
-- `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
-- `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
+- `xml/mod.rs`: The XML types. Entry: `native_for`.
+- `xml/attr_context.rs`: Select* from an attribute. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
 - `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes. Entry: `write_at_position`.
