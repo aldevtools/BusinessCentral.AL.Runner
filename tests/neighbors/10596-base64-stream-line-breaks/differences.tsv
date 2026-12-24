@@ -1,0 +1,11 @@
+# key	entry
+N96 Served::ArrayElementRecord	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (an array element is a record variable)
+N96 Served::BlobWrittenTwiceBeforeTheStream	PINNED corpus:"STR B64 Blob Stream History"/ToBase64_TwoWriteTexts_LineBreaks (the bytes the Blob holds are converted)
+N96 Served::EventSubscriberCaller	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (the native has one caller, "Base64 Convert Impl.", whoever calls that)
+N96 Served::PositionAskedBefore	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (Position reads the stream position and moves nothing: corpus "PA Stream Contracts"/ReadText_LengthPositionAndTerminators)
+N96 Served::RecordHandedByValue	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (a by-value parameter is a record variable)
+N96 Served::SecondStreamAfterACallOnTheFirst	PINNED corpus:"STR B64 Blob Stream History"/ToBase64_SecondCreateInStream_LineBreaks
+N96 Served::StreamHandedByVarToAnotherCodeunit	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (the native has one caller, "Base64 Convert Impl.", whoever calls that)
+N96 Served::TableTriggerCaller	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (the native has one caller, "Base64 Convert Impl.", whoever calls that)
+N96 Served::TryFunctionCaller	PINNED corpus:"STR B64 Blob Holders"/ToBase64_TemporaryVariableNotInserted_LineBreaks (the native has one caller, "Base64 Convert Impl.", whoever calls that)
+N96 OutStream Form::DatabaseRecordSourceIntoATempBlob	PINNED corpus:"STR B64 Blob Stream History"/ToBase64_OutStreamFormToTempBlob_LineBreaks with the source of STR B64 Blob Holders"/ToBase64_NormalRecordNotInserted_LineBreaks

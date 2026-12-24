@@ -1,0 +1,15 @@
+{
+  "id": "4f0a9c7e-8798-4d52-9b0e-2c6a1f5d8798",
+  "name": "Neighbors for loop variables",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 77160,
+      "to": 77160
+    }
+  ]
+}
