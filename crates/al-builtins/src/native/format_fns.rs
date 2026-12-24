@@ -467,7 +467,7 @@ fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal
         .map_err(format_fail)
 }
 
-fn format_fail(f: FormatFail) -> Signal {
+pub(crate) fn format_fail(f: FormatFail) -> Signal {
     match f {
         FormatFail::Unsupported(s) => Signal::unsupported(s),
         FormatFail::Error { message, code } => Signal::Error(Box::new(AlError {

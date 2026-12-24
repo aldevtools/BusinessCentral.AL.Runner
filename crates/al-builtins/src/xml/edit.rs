@@ -2,8 +2,21 @@
 
 use super::*;
 use crate::assumptions::{Assumption, assume};
+use crate::format::{FormatCtx, format_value};
+use crate::library_kind::LibraryKind;
+use crate::native::format_fns::format_fail;
 use crate::refusal::keys;
 use crate::refuse;
+use std::borrow::Cow;
+
+/// Standard format 9 reads no language, region or member name.
+struct Invariant;
+
+impl FormatCtx for Invariant {
+    fn enum_name(&self, _: u32, _: i32) -> String {
+        String::new()
+    }
+}
 
 /// Nodes from `Content: Any*` arguments; a node that already has a parent is copied.
 pub(super) fn content_nodes(args: &[Value]) -> Result<Vec<Handle>, Signal> {
@@ -63,13 +76,73 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
     matches!(a, Value::Text(t) | Value::Code(t) if t.is_empty())
 }
 
-pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
-    // Strings given one after the other make one text node (an XmlText node stays its own; corpus-pr2393:"LT PnA Xml Empty Text"
-    // `c7`, `c110`..`c116`).
+/// The arguments as the content of `container`: a value that is no XML node and no string becomes the Text
+/// `Format(V, 0, 9)` gives, when the container is an element. It then joins the strings next to it and adds nothing when
+/// empty, like any other string. Every other value and every other container keeps `content_nodes`' refusal.
+///
+/// | value | text | measured by |
+/// |---|---|---|
+/// | Integer (also negative), BigInteger | `5`, `-12`, `12345678901` | corpus-pr2442 `..._IntegerContent_..`, `..._BigIntegerContent_..` |
+/// | Decimal | `1234.5`, `0.123456789`, `0` | corpus-pr2442 `..._DecimalContent_..`, `..._DecimalZeroContent_..` |
+/// | Boolean | `true`, `false` | corpus-pr2442 `..._BooleanTrueContent_..`, `..._BooleanFalseContent_..` |
+/// | Date, `0D`, Time, `0T`, `0DT`, DateTime | `2026-03-05`, empty, `14:30:15` | corpus-pr2442 `..._DateContent_..`, `..._TimeContent_..`, `..._Undefined*`, `..._DateTimeContent_..` |
+/// | Duration, Guid | `P0DT0H1M30.0S`, `{..}` | corpus-pr2442 `..._DurationContent_..`, `..._GuidContent_..`, `..._EmptyGuidContent_..` |
+/// | Option, Enum | the ordinal | corpus-pr2442 `..._OptionContent_..`, `..._EnumContent_..` |
+/// | Char | the character | corpus-pr2442 `..._CharContent_..` |
+/// | empty RecordId | empty | corpus-pr2442 `..._EmptyRecordIdContent_..` |
+/// | Decimal field with DecimalPlaces | `5`, no forced places | probe `RecDecimal` |
+/// | Label, DateFormula, Byte below 0x80 | `La <b>`, `1M+2D`, `A` | probe `LabelV`, `DateFormulaV`, `ByteV` |
+/// | Variant or record field of the above | as the value | probe `VariantDate`, `VariantDec`, `RecDate`, `RecOption` |
+///
+/// Adjacent values and strings, mixed content, `0D`, a closing date and the other insert methods: cells of the reporter of
+/// al-runner issue 11627 and of our probe (assumption `xml-content-of-values`). Probe: a local standalone app, test
+/// codeunit "Obs Xml Values". A RecordId that holds a record is measured (its `Format`) and still refused: the text needs
+/// the table's name, which this module cannot read.
+pub(super) fn as_content<'a>(container: &Handle, args: &'a [Value]) -> Result<Cow<'a, [Value]>, Signal> {
+    if kind(container) != "XmlElement" || !args.iter().any(is_converted) {
+        return Ok(Cow::Borrowed(args));
+    }
+    assume(Assumption::XmlContentOfValues);
+    let out = args.iter().map(|a| {
+        if !is_converted(a) {
+            return Ok(a.clone());
+        }
+        match format_value(a, 0, 9, &Invariant) {
+            Ok(t) => Ok(Value::Text(t.into())),
+            Err(e) => Err(format_fail(e)),
+        }
+    });
+    Ok(Cow::Owned(out.collect::<Result<_, Signal>>()?))
+}
+
+/// The value types the table of [`as_content`] lists.
+fn is_converted(a: &Value) -> bool {
+    match a {
+        Value::Boolean(_)
+        | Value::Integer(_)
+        | Value::BigInteger(_)
+        | Value::Decimal(_)
+        | Value::Char(_)
+        | Value::Date(..)
+        | Value::Time(_)
+        | Value::DateTime(_)
+        | Value::Duration(_)
+        | Value::Guid(_)
+        | Value::Option(..)
+        | Value::Enum(..)
+        | Value::TextConst(..)
+        | Value::DateFormula(_) => true,
+        Value::Byte(b) => *b < 0x80,
+        Value::Library(LibraryKind::RecordId, h) => matches!(&*h.borrow(), LibraryValue::Empty),
+        _ => false,
+    }
+}
+
+/// Strings given one after the other make one text node, an empty one adds nothing (an XmlText node stays its own;
+/// corpus-pr2393:"LT PnA Xml Empty Text" `c7`, `c110`..`c116`).
+pub(super) fn join_strings(args: &[Value]) -> Vec<Value> {
     let mut joined: Vec<Value> = Vec::with_capacity(args.len());
-    let mut strings = 0;
     for a in args.iter().filter(|a| !is_empty_string(a)) {
-        strings += usize::from(matches!(a, Value::Text(_) | Value::Code(_)));
         match (joined.last_mut(), a) {
             (Some(Value::Text(prev) | Value::Code(prev)), Value::Text(t) | Value::Code(t))
                 if !prev.has_lone() && !t.has_lone() =>
@@ -79,6 +152,17 @@ pub(super) fn element_content(args: &[Value]) -> Result<Content, Signal> {
             _ => joined.push(a.clone()),
         }
     }
+    joined
+}
+
+pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Content, Signal> {
+    let args = as_content(container, args)?;
+    let args = &*args;
+    let strings = args
+        .iter()
+        .filter(|a| !is_empty_string(a) && matches!(a, Value::Text(_) | Value::Code(_)))
+        .count();
+    let joined = join_strings(args);
     let empty_string = args.iter().any(is_empty_string);
     let strings_joined = joined
         .iter()
