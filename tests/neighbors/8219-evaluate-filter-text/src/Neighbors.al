@@ -116,6 +116,12 @@ codeunit 50102 "EFT Tests"
 
     // Answered by main.
     [Test]
+    procedure Main_BlankInside()
+    begin
+        RejectedDecimal('< 300');
+    end;
+
+    [Test]
     procedure Main_Equal_Decimal()
     begin
         RejectedDecimal('=300');
@@ -425,12 +431,6 @@ codeunit 50102 "EFT Tests"
     end;
 
     // No cell measures these: main's refusal stays.
-    [Test]
-    procedure Text_BlankInside()
-    begin
-        RejectedDecimal('< 300');
-    end;
-
     [Test]
     procedure Text_BlankBefore()
     begin
