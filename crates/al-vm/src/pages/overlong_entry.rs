@@ -331,8 +331,8 @@ impl Session {
         }
         let answer = self.failed_page_answer(st, name)?;
         if failed.is_none() && self.is_confirmation_dialog(st) {
-            if name == PageMethod::New {
-                // New() raises the entry and closes the dialog (K_New).
+            if name == PageMethod::New && !st.borrow().draft {
+                // New() raises the entry of a stored row and closes the dialog (K_New); on a new row it goes on (K_New_New).
                 assume(Assumption::OverlongEntryHeldForSave);
                 let message = st.borrow().held_entries.unsaved()?;
                 self.mark_closed(st);
@@ -405,7 +405,12 @@ impl Session {
                 }
                 self.fail_tree_of_part(st).err().map(Err)
             }
-            PageMethod::SetFilter if unsaved && self.is_confirmation_dialog(st) => None,
+            // They drop the entry with the edit (`save_left_row`; K_SetFilter, K_Key, K_Asc).
+            PageMethod::SetFilter | PageMethod::SetCurrentKey | PageMethod::Ascending
+                if unsaved && self.is_confirmation_dialog(st) =>
+            {
+                None
+            }
             PageMethod::SetFilter | PageMethod::SetCurrentKey if unsaved || failed.is_some() => nothing(self),
             PageMethod::Ascending if args > 0 && (unsaved || failed.is_some()) => nothing(self),
             PageMethod::Lookup | PageMethod::DrillDown | PageMethod::AssistEdit => match failed {

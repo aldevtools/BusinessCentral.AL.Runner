@@ -12,8 +12,9 @@
 //! served; on an assumed page any other call and a new open forget the failure and take `page_close`'s earlier path
 //! (`forget_assumed_failed_save`). The pinned Card refuses them.
 //!
-//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`). A new
-//! row started after OpenView is inserted at the Close, not at the next control (`insert_waits_for_close`).
+//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`; the steps
+//! that leave a ConfirmationDialog's row: `pages/dialog_step.rs`). A new row started after OpenView is inserted at the Close, not
+//! at the next control (`insert_waits_for_close`).
 
 use super::pinned_shape::TestCall;
 use super::*;

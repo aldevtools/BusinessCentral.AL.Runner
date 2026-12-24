@@ -7,7 +7,7 @@ codeunit 78625 "NB OVH Tests"
     var
         Log: Codeunit "NB OVH Log";
 
-    local procedure Seed()
+    internal procedure Seed()
     var
         Row: Record "NB OVH Row";
         Head: Record "NB OVH Head";
@@ -27,7 +27,7 @@ codeunit 78625 "NB OVH Tests"
         Commit();
     end;
 
-    local procedure Db(No: Code[10]): Text
+    internal procedure Db(No: Code[10]): Text
     var
         Row: Record "NB OVH Row";
     begin
@@ -36,7 +36,7 @@ codeunit 78625 "NB OVH Tests"
         exit('[' + Row.Plain + Row.Other + Row.Trig + Row.Shrt + ']');
     end;
 
-    local procedure Ended(Step: Text): Text
+    internal procedure Ended(Step: Text): Text
     var
         T: Text;
         Part: Text;
@@ -57,7 +57,7 @@ codeunit 78625 "NB OVH Tests"
         exit(Step + '=' + GetLastErrorCode() + ':' + Part + ' ');
     end;
 
-    local procedure Is(Actual: Text; Expected: Text)
+    internal procedure Is(Actual: Text; Expected: Text)
     begin
         if Actual <> Expected then
             Error('expected <%1> got <%2>', Expected, Actual);

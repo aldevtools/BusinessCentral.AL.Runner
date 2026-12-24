@@ -201,6 +201,7 @@ page 78625 "NB OVH Conf"
             field("No."; Rec."No.") { ApplicationArea = All; }
             field(Plain; Rec.Plain) { ApplicationArea = All; }
             field(Other; Rec.Other) { ApplicationArea = All; }
+            field(Trig; Rec.Trig) { ApplicationArea = All; }
         }
     }
 }
