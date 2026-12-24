@@ -95,16 +95,45 @@ const INSTALL: &str = "codeunit 60907 Inst { Subtype = Install;
 // (assumption install-named-company-reads, corpus pull request 2729, the cells of "LT NCI Named Company Tests").
 #[test]
 fn per_database_install_code_reads_the_rows_of_the_company_a_record_names() {
-    let session = ["No", "2", "1", "Yes A/10", "Yes B/20", "Yes A/10", "Yes A/10", "No Z/0", "Yes A/10", "No /0", "Yes A/10 next=1 B/20 next=0"];
-    let other = ["No", "1", "1", "Yes C/30", "Yes C/30", "Yes C/30", "Yes C/30", "No Z/0", "Yes C/30", "No /0", "Yes C/30 next=0"];
+    let session = [
+        "No",
+        "2",
+        "1",
+        "Yes A/10",
+        "Yes B/20",
+        "Yes A/10",
+        "Yes A/10",
+        "No Z/0",
+        "Yes A/10",
+        "No /0",
+        "Yes A/10 next=1 B/20 next=0",
+    ];
+    let other = [
+        "No",
+        "1",
+        "1",
+        "Yes C/30",
+        "Yes C/30",
+        "Yes C/30",
+        "Yes C/30",
+        "No Z/0",
+        "Yes C/30",
+        "No /0",
+        "Yes C/30 next=0",
+    ];
     let ops = ["IE", "CO", "CF", "FF", "FL", "F-", "F=", "FZ", "GE", "GZ", "FS"];
     let mut checks = String::new();
     for (no, words) in [(60901, "Plain"), (60902, "Other Words")] {
         for (i, op) in ops.iter().enumerate() {
             for via in ["open", "change"] {
-                checks += &format!("Check('{no}{via}S{op}', 'ok:{}'); Check('{no}{via}M{op}', 'ok:{}');\n", session[i], other[i]);
+                checks += &format!(
+                    "Check('{no}{via}S{op}', 'ok:{}'); Check('{no}{via}M{op}', 'ok:{}');\n",
+                    session[i], other[i]
+                );
             }
-            checks += &format!("Check('{no}none{op}', 'error:You must choose a company before you can access the \"{words}\" table.');\n");
+            checks += &format!(
+                "Check('{no}none{op}', 'error:You must choose a company before you can access the \"{words}\" table.');\n"
+            );
         }
     }
     let src = format!(
@@ -130,8 +159,14 @@ fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
         ("P.Insert()", "Insert"),
     ] {
         for (company, reason) in [
-            ("P.ChangeCompany('My Company');", format!("could not run: {named} on a named company's rows of the p")),
-            ("", format!("could not run: {named} on the per-company table Plain with no")),
+            (
+                "P.ChangeCompany('My Company');",
+                format!("could not run: {named} on a named company's rows of the p"),
+            ),
+            (
+                "",
+                format!("could not run: {named} on the per-company table Plain with no"),
+            ),
         ] {
             let src = format!(
                 "{TABLES}
@@ -141,7 +176,10 @@ fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
                 codeunit 60102 T {{ Subtype = Test; [Test] procedure Reads() var D: Record Db; begin if D.IsEmpty() then; end; }}"
             );
             let o = super::tests::after_refused_of(&src, "T");
-            assert!(o[0].3.as_ref().is_some_and(|line| line.contains(&reason)), "{op} {company} {o:?}");
+            assert!(
+                o[0].3.as_ref().is_some_and(|line| line.contains(&reason)),
+                "{op} {company} {o:?}"
+            );
         }
     }
 }

@@ -45,10 +45,12 @@ impl Session {
             ));
         }
         if has_caption || !matches!(method, RecordOp::IsEmpty | RecordOp::FindFirst) {
-            assume(match method == RecordOp::Count && self.table_id(t) == Some(USER_LOGIN) {
-                true => Assumption::InstallUserLoginCountNoCompany,
-                false => Assumption::InstallNamedCompanyReads,
-            });
+            assume(
+                match method == RecordOp::Count && self.table_id(t) == Some(USER_LOGIN) {
+                    true => Assumption::InstallUserLoginCountNoCompany,
+                    false => Assumption::InstallNamedCompanyReads,
+                },
+            );
         }
         Signal::Error(Box::new(AlError {
             message: format!("You must choose a company before you can access the \"{caption}\" table."),

@@ -47,7 +47,7 @@ codeunit 50312 "Series Install"
 {
     Subtype = Install;
     trigger OnInstallAppPerDatabase() var S: Record "Session Company"; R: RecordRef; L: Record "Series Log"; begin
-        S.Get(0); R.Open(308, false, S.Name); if R.FindFirst() then L.Rows := 1; L.Insert(); end;
+        S.Get(0); R.Open(Database::"No. Series", false, S.Name); if R.FindFirst() then L.Rows := 1; L.Insert(); end;
 }
 codeunit 50313 "Dep Log Install"
 {
@@ -81,7 +81,11 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
         ..Default::default()
     };
     let rt = CorpusRuntime::try_run_suites_with(
-        vec![app("main", &["base", "partner"], MAIN), app("base", &[], BASE), app("partner", &[], PARTNER)],
+        vec![
+            app("main", &["base", "partner"], MAIN),
+            app("base", &[], BASE),
+            app("partner", &[], PARTNER),
+        ],
         vec![AppKind::Workspace, AppKind::Dependency, AppKind::Dependency],
         &[manifest("Me"), manifest("Microsoft"), manifest("Partner")],
         &Default::default(),
@@ -91,14 +95,27 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
         &RunOptions::default(),
     )
     .expect("runs");
-    let outcome = |name: &str| rt.first_outcome(&CaseId { codeunit: 50320, name: name.into() });
+    let outcome = |name: &str| {
+        rt.first_outcome(&CaseId {
+            codeunit: 50320,
+            name: name.into(),
+        })
+    };
     // The refused install routine wrote no log row; the test names the routine and why it stopped.
     for (name, read) in [("AccountingPeriods", "Count"), ("NoSeries", "FindFirst")] {
         let o = outcome(name);
         let why = format!("could not run: {read} on the Microsoft table");
-        assert!(matches!(&o, Outcome::Fail(text) if text.contains(&why)), "{name}: {o:?}");
+        assert!(
+            matches!(&o, Outcome::Fail(text) if text.contains(&why)),
+            "{name}: {o:?}"
+        );
     }
     let o = outcome("DependencyRows");
     assert!(matches!(o, Outcome::Pass), "{o:?}");
-    assert!(rt.phases.baseline_assumptions.iter().any(|a| a == "install-named-company-reads"));
+    assert!(
+        rt.phases
+            .baseline_assumptions
+            .iter()
+            .any(|a| a == "install-named-company-reads")
+    );
 }
