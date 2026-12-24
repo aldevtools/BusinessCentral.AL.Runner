@@ -27,6 +27,10 @@ const MEMBERS: [&str; 6] = [
     "protection",
 ];
 
+/// The names of Business Central's `saveformat` and attachment `relationship` enums (System Application enums 3109 and 3110).
+const SAVE_FORMATS: [&str; 3] = ["default", "pdfa3b", "einvoice"];
+const RELATIONSHIPS: [&str; 5] = ["data", "source", "alternative", "supplement", "unspecified"];
+
 /// What Business Central does with a payload a trigger left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Verdict {
@@ -35,6 +39,8 @@ enum Verdict {
     Accepted,
     /// A member name that is not one of [`MEMBERS`], or a value Business Central cannot read.
     Rejected,
+    /// An attachment that is null: Business Central ends in a CLR exception that no AL code catches.
+    Crashes,
     Unmeasured,
 }
 
@@ -70,6 +76,11 @@ impl Session {
         }
         match verdict(&payload) {
             Verdict::Empty => {}
+            Verdict::Crashes => {
+                return unsupported(
+                    "an attachment that is null in the RenderingPayload (Business Central ends in a CLR exception)",
+                );
+            }
             Verdict::Rejected => {
                 // Pinned: a member of another name from an extension (corpus:"LT AB Tests"/RenderSaveAsXml).
                 if !unknown_member_only(&payload) {
@@ -104,6 +115,13 @@ impl Session {
             }
         }
         Ok(false)
+    }
+
+    /// Flags a builtin whose answer in `OnPreRendering` no pinned test shows.
+    pub(super) fn assume_in_pre_rendering(&self, kind: Option<TrigKind>) {
+        if kind == Some(TrigKind::PreRendering) {
+            assume(Assumption::ReportRenderingPayload);
+        }
     }
 
     /// What `SaveAs` answers when `CurrReport.Quit` ended the run of `inst`. A `Quit` in `OnPreRendering` answers false with
@@ -188,24 +206,48 @@ fn verdict(payload: &Value) -> Verdict {
     if members.is_empty() {
         return Verdict::Empty;
     }
-    let each: Vec<Verdict> = members.iter().map(|(name, value)| member(name, value)).collect();
-    if each.contains(&Verdict::Rejected) {
-        Verdict::Rejected
-    } else if each.contains(&Verdict::Unmeasured) {
-        Verdict::Unmeasured
-    } else {
-        Verdict::Accepted
+    combine(members.iter().map(|(name, value)| member(name, value)))
+}
+
+/// The verdict of several values of one payload. A null attachment next to a value Business Central cannot read is
+/// [`Verdict::Unmeasured`]: which of the two errors comes first was not observed.
+fn combine(each: impl Iterator<Item = Verdict>) -> Verdict {
+    let each: Vec<Verdict> = each.collect();
+    let has = |v| each.contains(&v);
+    match (has(Verdict::Crashes), has(Verdict::Rejected), has(Verdict::Unmeasured)) {
+        (true, false, false) => Verdict::Crashes,
+        (true, _, _) => Verdict::Unmeasured,
+        (false, true, _) => Verdict::Rejected,
+        (false, false, true) => Verdict::Unmeasured,
+        (false, false, false) => Verdict::Accepted,
     }
 }
 
 /// The JSON type of a value, as far as the payload's rules tell them apart.
 enum Kind {
-    Text,
-    Integer,
+    Text(String),
+    Integer(i64),
+    /// `whole`: no fraction.
+    Decimal {
+        whole: bool,
+    },
+    Boolean,
     Null,
     Array(Vec<Kind>),
     Object(Vec<(String, Kind)>),
+    /// Unpinned, never assigned, or a value of another AL type.
     Other,
+}
+
+impl Kind {
+    fn holds_other(&self) -> bool {
+        match self {
+            Kind::Other => true,
+            Kind::Array(items) => items.iter().any(Kind::holds_other),
+            Kind::Object(m) => m.iter().any(|(_, v)| v.holds_other()),
+            _ => false,
+        }
+    }
 }
 
 fn kind(value: &Handle) -> Kind {
@@ -216,9 +258,17 @@ fn kind(value: &Handle) -> Kind {
         return Kind::Other;
     }
     match &c.node {
-        JsonNode::Scalar(Scalar::Val(Value::Text(_))) => Kind::Text,
-        // A number read from text is a BigInteger, one added by AL is an Integer.
-        JsonNode::Scalar(Scalar::Val(Value::Integer(_) | Value::BigInteger(_))) => Kind::Integer,
+        JsonNode::Scalar(Scalar::Val(v)) => match v {
+            Value::Text(t) => Kind::Text(t.to_string()),
+            // A number read from text is a BigInteger, one added by AL is an Integer.
+            Value::Integer(i) => Kind::Integer(i64::from(*i)),
+            Value::BigInteger(i) => Kind::Integer(*i),
+            Value::Decimal(d) => Kind::Decimal {
+                whole: d.fract().is_zero(),
+            },
+            Value::Boolean(_) => Kind::Boolean,
+            _ => Kind::Other,
+        },
         JsonNode::Scalar(Scalar::Null) => Kind::Null,
         JsonNode::Array(items) => Kind::Array(items.iter().map(kind).collect()),
         JsonNode::Object(m) => Kind::Object(m.iter().map(|(n, v)| (n.clone(), kind(v))).collect()),
@@ -226,33 +276,75 @@ fn kind(value: &Handle) -> Kind {
     }
 }
 
+/// A member Business Central reads as a string.
+fn string(k: &Kind) -> Verdict {
+    match k {
+        Kind::Text(_) | Kind::Null => Verdict::Accepted,
+        _ => Verdict::Rejected,
+    }
+}
+
+/// A member Business Central reads as an enum: a 32-bit number, as a number or as text, or a comma-separated list of names
+/// in any letter case, spaces around each part and one trailing comma allowed.
+fn enumeration(k: &Kind, names: &[&str]) -> Verdict {
+    let fits = |ok: bool| if ok { Verdict::Accepted } else { Verdict::Rejected };
+    match k {
+        Kind::Integer(i) => fits(i32::try_from(*i).is_ok()),
+        // A whole decimal added by AL was not observed (read from text, `1.0` and `1e2` raise).
+        Kind::Decimal { whole: true } => Verdict::Unmeasured,
+        Kind::Text(t) => {
+            if t.trim().parse::<i32>().is_ok() {
+                return Verdict::Accepted;
+            }
+            let mut parts: Vec<&str> = t.split(',').map(str::trim).collect();
+            if parts.len() > 1 && parts.last() == Some(&"") {
+                parts.pop();
+            }
+            if parts.len() > 1 && parts.contains(&"") {
+                return Verdict::Unmeasured;
+            }
+            fits(parts.iter().all(|p| names.iter().any(|n| p.eq_ignore_ascii_case(n))))
+        }
+        _ => Verdict::Rejected,
+    }
+}
+
+/// One item of `attachments`.
+fn attachment(item: &Kind) -> Verdict {
+    match item {
+        Kind::Null => Verdict::Crashes,
+        Kind::Object(m) => combine(m.iter().map(|(name, v)| match name.as_str() {
+            "name" | "description" | "mimetype" | "filename" => string(v),
+            "relationship" => enumeration(v, &RELATIONSHIPS),
+            _ => Verdict::Rejected,
+        })),
+        _ => Verdict::Rejected,
+    }
+}
+
 /// Which values Business Central reads and which make the payload unreadable: the one table of assumption
-/// `report-rendering-payload`, point (2). Anything it does not name is [`Verdict::Unmeasured`].
+/// `report-rendering-payload`, point (2). Names are case-sensitive. A value holding [`Kind::Other`] is
+/// [`Verdict::Unmeasured`].
 fn member(name: &str, value: &Handle) -> Verdict {
     use Kind as K;
-    use Verdict::{Accepted, Rejected, Unmeasured};
+    use Verdict::{Accepted, Rejected};
     if !MEMBERS.contains(&name) {
         return Rejected;
     }
-    let text_or_null = |k: &Kind| matches!(k, K::Text | K::Null);
-    match (name, kind(value)) {
-        ("version" | "primaryDocument", K::Text | K::Null) | ("saveformat", K::Integer) => Accepted,
-        ("version" | "primaryDocument", K::Integer) | ("saveformat", K::Text | K::Null) => Rejected,
-        ("attachments", K::Array(items)) if items.iter().all(|i| matches!(i, K::Object(_))) => Accepted,
-        ("attachments", K::Array(items)) if items.iter().any(|i| matches!(i, K::Text | K::Integer)) => Rejected,
-        ("attachments", K::Text) => Rejected,
-        ("additionalDocuments", K::Null) => Accepted,
-        ("additionalDocuments", K::Text) => Rejected,
-        ("additionalDocuments", K::Array(items)) => match items.iter().all(text_or_null) {
-            true => Accepted,
-            false => Rejected,
-        },
-        ("protection", K::Null) => Accepted,
-        ("protection", K::Text) => Rejected,
-        ("protection", K::Object(m)) => match m.iter().all(|(n, v)| (n == "user" || n == "admin") && text_or_null(v)) {
-            true => Accepted,
-            false => Rejected,
-        },
-        _ => Unmeasured,
+    let value = kind(value);
+    if value.holds_other() {
+        return Verdict::Unmeasured;
+    }
+    match (name, value) {
+        ("version" | "primaryDocument", v) => string(&v),
+        ("saveformat", v) => enumeration(&v, &SAVE_FORMATS),
+        ("attachments" | "additionalDocuments" | "protection", K::Null) => Accepted,
+        ("attachments", K::Array(items)) => combine(items.iter().map(attachment)),
+        ("additionalDocuments", K::Array(items)) => combine(items.iter().map(string)),
+        ("protection", K::Object(m)) => combine(m.iter().map(|(name, v)| match name.as_str() {
+            "user" | "admin" => string(v),
+            _ => Rejected,
+        })),
+        _ => Rejected,
     }
 }

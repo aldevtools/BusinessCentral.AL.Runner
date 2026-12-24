@@ -1024,6 +1024,8 @@ impl Session {
                 }
                 // The getter outside a run (a procedure of a report variable never run) reads No
                 // (corpus:"LT Y36 BRM Tests"/Y36_BareGetter_OnUnrunVariable `onlyifdetail=No/No`).
+                // In OnPreRendering it reads back what OnPreReport set (`report-rendering-payload`, `pre_rendering.rs`).
+                ("PrintOnlyIfDetail", Some(TrigKind::PreRendering)) => args.is_empty(),
                 ("PrintOnlyIfDetail", None) => args.is_empty() && self.report.report_trigger.is_none(),
                 _ => false,
             }
@@ -1048,7 +1050,10 @@ impl Session {
                     self.report.print_only_if_detail = *b;
                     Value::Null
                 }
-                _ => Value::Boolean(self.report.print_only_if_detail),
+                _ => {
+                    self.assume_in_pre_rendering(kind);
+                    Value::Boolean(self.report.print_only_if_detail)
+                }
             },
             _ => Value::Null,
         })

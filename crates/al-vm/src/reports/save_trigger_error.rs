@@ -681,6 +681,10 @@ impl Session {
             // the statement form raises it (corpus:"LT AB Tests"/RenderSaveAsPdf, RenderSaveAsWord, RenderSaveAsXml); with
             // the answer used SaveAs answers false and holds it (`report-rendering-payload`).
             if !call.result_used {
+                // In an Excel or Html save the raise was observed on a local BC only.
+                if !matches!(call.format, "Xml" | "Pdf" | "Word") {
+                    assumptions::assume(Assumption::ReportRenderingPayload);
+                }
                 return Err(Signal::Error(e));
             }
             assumptions::assume(Assumption::ReportRenderingPayload);
