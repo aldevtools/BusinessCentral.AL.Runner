@@ -232,7 +232,6 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
         "ActionTwiceThenFieldRead",
         "ActionThenSetValueAndClose",
         "ActionThenTestEnds",
-        "PartRowEditedAndLeft",
         "ModalPageUnderHandler",
     ]
     .iter()
@@ -242,6 +241,12 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
     })
     .collect();
     assert!(wrong.is_empty(), "not refused:\n{}", wrong.join("\n"));
+}
+
+/// The part compares its row with the earlier copy of the same row: both hold one size, and a number equals itself.
+#[test]
+fn placeholder_size_compared_with_itself_by_a_page_answers() {
+    assert_eq!(outcome_of(&outcomes(), "PartRowEditedAndLeft"), &Outcome::Pass);
 }
 
 #[test]
