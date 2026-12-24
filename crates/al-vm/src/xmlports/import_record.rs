@@ -1,7 +1,7 @@
 //! Import of table elements: record assignment, text inside a table, linked containers, save.
 
 use super::*;
-use crate::platform::relation_field_no_readers::{al_write, assumed_value_read};
+use crate::platform::assumed_value::{al_write, assumed_value_read};
 
 impl Session {
     /// One element of a table element: a fresh record, its link fields, `OnAfterInitRecord`,
