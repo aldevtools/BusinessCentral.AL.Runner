@@ -9,7 +9,7 @@
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
-use super::state::{LookupKind, MarkedView, ModalRun};
+use super::state::{ControlTarget, LookupKind, MarkedView, ModalRun};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
@@ -87,6 +87,15 @@ impl Session {
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
         Ok(())
+    }
+
+    /// An action ends: whether the refresh after it read the marked rows. A view shown before it and not refreshed is not built.
+    pub(super) fn marked_only_action_ends(st: &St) -> bool {
+        let mut s = st.borrow_mut();
+        if s.marked_action.had_view && !s.marked_action.refreshed && s.open {
+            s.marked_action.unbuilt = true;
+        }
+        s.marked_action.refreshed
     }
 
     /// The list shows the marked rows an action left (`MarkedAction::view`).
@@ -335,7 +344,15 @@ impl Session {
     /// OnAfterGetCurrRecord: the server first reads the row the client shows when it read another row last, after a GoToKey
     /// (`B_ctl_agr_m3` `agr2 val21`) and on marked rows. The action after it then reads the row once. A field bound to the source table
     /// without an OnValidate reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenSetValue_ThenAction).
-    pub(super) fn sync_row_at_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    pub(super) fn sync_row_at_set_value(
+        &mut self,
+        st: &St,
+        method: PageMethod,
+        target: &ControlTarget,
+    ) -> Result<(), Signal> {
+        let (PageMethod::SetValue, &ControlTarget::Control(idx)) = (method, target) else {
+            return Ok(());
+        };
         let doubt = {
             let s = st.borrow();
             let mut left = s.after_goto.clone();

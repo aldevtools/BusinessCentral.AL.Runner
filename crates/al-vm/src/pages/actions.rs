@@ -847,13 +847,7 @@ impl Session {
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
         // CurrPage.Update(false) the refresh holds the marked rows it read (`read_list_again_from_row_as`); in any other shape the
         // client rows kept here still hold every row, so every call but Close after it is refused.
-        let (refreshed, had_view) = {
-            let s = st.borrow();
-            (s.marked_action.refreshed, s.marked_action.had_view)
-        };
-        if had_view && !refreshed && st.borrow().open {
-            st.borrow_mut().marked_action.unbuilt = true;
-        }
+        let refreshed = Self::marked_only_action_ends(st);
         if r.is_ok()
             && !refreshed
             && !held
