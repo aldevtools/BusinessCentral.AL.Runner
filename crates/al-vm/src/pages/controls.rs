@@ -6,6 +6,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -17,6 +18,7 @@ impl Session {
         if st.borrow().request_new_blank {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
+        self.refuse_line_typed_under_provider_without_row(st)?;
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
@@ -1778,6 +1780,11 @@ impl Session {
             // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
+            // The key field of a loaded row keeps its value (`stored_key_write.rs`).
+            PageMethod::SetValue if self.stored_key_write_ignored(st, idx)? => {
+                assume(Assumption::TestpageStoredKeySetvalue);
+                Ok(Value::Null)
+            }
             PageMethod::SetValue => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.set_value_reading_held_row(st, idx, args)?;

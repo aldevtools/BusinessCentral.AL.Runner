@@ -209,6 +209,18 @@ pub fn temporary_table_blob_line_breaks_measured(target: Option<&Target>) -> Opt
     )
 }
 
+/// Whether .NET stands after `Base64Convert.ToBase64(InStream ...)` where the stream stood before the call (`true` on 28 and 29) or
+/// at its end (27): what a DotNet `GZipStream` on the same Blob reads next. Open corpus PR 2641, GZipDotNetBadTrailer.al
+/// `GZipDotNet_CopyToOutStream_AfterToBase64`, the `#if BC28PLUS` guard (assumption `gzip-read-content`, al-builtins `stream_borrowed`).
+pub fn to_base64_leaves_dotnet_in_place(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), false),
+        (Span::major(28), true),
+        (Span::major(29), true),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// Whether the end of a test under al-runner's own runner with TestIsolation = Function is measured on the target's major:
 /// open corpus PR 1624 ran on BC 28.4 alone (assumption `runner-function-storage`, al-vm `storage_checkpoint.rs`). Measured
 /// on 28; another major inherits it ([`measured_on`]); no target is `None`.

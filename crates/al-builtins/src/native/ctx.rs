@@ -436,6 +436,10 @@ pub trait Ctx: FormatCtx {
     fn enum_member_list(&self, id: u32) -> Option<Vec<(i32, String)>> {
         self.enum_members(id)
     }
+    /// Whether an enumextension of the program extends enum object `id`.
+    fn enum_extended(&self, _id: u32) -> bool {
+        false
+    }
     /// The captions the values of enum object `id` declare, as (ordinal, caption).
     fn enum_captions(&self, _id: u32) -> Vec<(i32, String)> {
         Vec::new()
@@ -691,6 +695,10 @@ pub trait Ctx: FormatCtx {
     /// major that inherits the answer marks this read). Without a target nothing is measured. No reader today.
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         false
+    }
+    /// `al_version::to_base64_leaves_dotnet_in_place` for the run's target.
+    fn to_base64_leaves_dotnet_in_place(&self) -> bool {
+        true
     }
     /// Whether the table with object index `table` ([`crate::value::RecordState::table`]) declares `TableType = Temporary`.
     fn is_temporary_table(&self, _table: u32) -> bool {
