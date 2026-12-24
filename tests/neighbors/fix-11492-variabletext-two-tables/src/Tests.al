@@ -37,6 +37,46 @@ codeunit 78950 "NB XT Tests"
     end;
 
     [Test]
+    procedure EqualFieldRecordSep()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 2);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR EqualFieldRecordSep", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure OneBadTableSeparator()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 0);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR OneBadTableSeparator", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
     procedure OneOnceText()
     var
         P: XmlPort "PR OneOnceText";
@@ -320,5 +360,185 @@ codeunit 78950 "NB XT Tests"
             All += L + '|';
         end;
         Error('data=%1 log=%2', All, P.GetLog());
+    end;
+
+    [Test]
+    procedure TextColumnSkip()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(3, 3);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR TextColumnSkip", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure TextColumnBreak()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(3, 3);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR TextColumnBreak", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure TextColumnQuit()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(3, 3);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR TextColumnQuit", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure NestedOmittedColumn()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 2);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR NestedOmittedColumn", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure EqualSepEmptyPair()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(0, 0);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR EqualSepEmptyPair", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure SecondEmpty()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 0);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR SecondEmpty", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure SetTableSepSibling()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 2);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR SetTableSepSibling", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure SetTableSepNested()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(1, 1);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR SetTableSepNested", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
+    end;
+
+    [Test]
+    procedure ChildlessRecordSepSet()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        O: OutStream;
+        I: InStream;
+        L: Text;
+        All: Text;
+    begin
+        Seed(2, 1);
+        TempBlob.CreateOutStream(O);
+        Xmlport.Export(Xmlport::"PR ChildlessRecordSepSet", O);
+        TempBlob.CreateInStream(I, TextEncoding::UTF8);
+        while not I.EOS do begin
+            I.ReadText(L);
+            All += L + '|';
+        end;
+        Error('data=%1 bytes=%2', All, TempBlob.Length());
     end;
 }

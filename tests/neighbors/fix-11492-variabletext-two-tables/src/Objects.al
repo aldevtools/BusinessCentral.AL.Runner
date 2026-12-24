@@ -685,3 +685,389 @@ xmlport 78932 "PR NestedChildless"
         exit(Log);
     end;
 }
+
+xmlport 78933 "PR TextColumnSkip"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) { }
+                textelement(T)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        T := H.Name;
+                        if H.Id = 2 then
+                            currXMLport.Skip();
+                    end;
+                }
+                
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78934 "PR TextColumnBreak"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) { }
+                textelement(T)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        T := H.Name;
+                        if H.Id = 2 then
+                            currXMLport.Break();
+                    end;
+                }
+                
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78935 "PR TextColumnQuit"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) { }
+                textelement(T)
+                {
+                    trigger OnBeforePassVariable()
+                    begin
+                        T := H.Name;
+                        if H.Id = 2 then
+                            currXMLport.Quit();
+                    end;
+                }
+                
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78936 "PR NestedOmittedColumn"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) { trigger OnBeforePassField() begin if H.Id = 2 then currXMLport.Skip(); end; }
+                fieldelement(Name; H.Name) { }
+                tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                
+            }
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78937 "PR EqualSepEmptyPair"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '<NewLine>';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                
+                
+            }
+            tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                
+            }
+        }
+    }
+    
+}
+
+xmlport 78938 "PR OneBadTableSeparator"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '<bogus>';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78939 "PR SecondEmpty"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                
+                
+            }
+            tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                
+            }
+        }
+    }
+    
+}
+
+xmlport 78940 "PR SetTableSepSibling"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                
+                
+            }
+            tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                trigger OnAfterGetRecord()
+                begin
+                    if C.Id > 0 then
+                            currXMLport.TableSeparator := '$';
+                end;
+            }
+        }
+    }
+    
+}
+
+xmlport 78941 "PR SetTableSepNested"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                trigger OnAfterGetRecord()
+                begin
+                    if C.Id > 0 then
+                            currXMLport.TableSeparator := '$';
+                end;
+            }
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78942 "PR ChildlessRecordSepSet"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) { trigger OnBeforePassField() begin if H.Id = 2 then currXMLport.RecordSeparator := '$'; end; }
+                fieldelement(Name; H.Name) { }
+                tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) {  }
+                fieldelement(Note; C.Note) { }
+                
+            }
+                
+            }
+            
+        }
+    }
+    
+}
+
+xmlport 78943 "PR EqualFieldRecordSep"
+{
+    Direction = Export;
+    Format = VariableText;
+    UseRequestPage = false;
+    TextEncoding = UTF8;
+    FieldDelimiter = '<None>';
+    FieldSeparator = ',';
+    TableSeparator = '#';
+    RecordSeparator = ',';
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "PR Head")
+            {
+                fieldelement(Id; H.Id) {  }
+                fieldelement(Name; H.Name) { }
+                
+                
+            }
+            tableelement(C; "PR Line")
+            {
+                LinkTable = H;
+                LinkFields = ParentId = field(Id);
+                MinOccurs = Zero;
+                fieldelement(CId; C.Id) { trigger OnBeforePassField() begin if C.Id = 10 then currXMLport.Break(); end; }
+                fieldelement(Note; C.Note) { }
+                
+            }
+        }
+    }
+    
+}
