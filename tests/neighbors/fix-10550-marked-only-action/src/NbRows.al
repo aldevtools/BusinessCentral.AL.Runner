@@ -1,0 +1,404 @@
+// Rows next to the gate of marked-only-action-rows: each page lacks one fact the pin has, so main's answer stays.
+page 64700 "NB Part"
+{
+    PageType = ListPart;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+}
+
+page 64701 "NB Own"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(NoRows)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Number, 9);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 64702 "NB Visible Part"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+            part(Sub; "NB Part") {  }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(NoRows)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Number, 9);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 64703 "NB Linked Part"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+            part(Sub; "NB Part") { SubPageLink = Number = field(Number); Visible = false; }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(NoRows)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Number, 9);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 64704 "NB Tree"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = Rec.Number;
+
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(NoRows)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Number, 9);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+page 64705 "NB Ext Only"
+{
+    PageType = List;
+    SourceTable = Integer;
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Number; Rec.Number) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Rec.MarkedOnly(true);
+                end;
+            }
+            action(NoRows)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Number, 9);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        for i := 1 to 4 do begin
+            Rec.Number := i;
+            Rec.Insert();
+            Rec.Mark(i in [2, 3]);
+        end;
+        Rec.FindFirst();
+    end;
+}
+
+pageextension 64706 "NB Ext Only Ext" extends "NB Ext Only"
+{
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+codeunit 64710 "NB Rows"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Own_list_reads_marked_row()
+    var
+        P: TestPage "NB Own";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure Visible_part_keeps_main()
+    var
+        P: TestPage "NB Visible Part";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure Linked_part_keeps_main()
+    var
+        P: TestPage "NB Linked Part";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure Tree_keeps_main()
+    var
+        P: TestPage "NB Tree";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure Ext_only_trigger_keeps_main()
+    var
+        P: TestPage "NB Ext Only";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [Test]
+    procedure Second_action_leaves_no_row_then_First()
+    var
+        P: TestPage "NB Own";
+    begin
+        P.OpenEdit();
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+        P.NoRows.Invoke();
+        Expect('No', Format(P.First()));
+    end;
+
+    [Test]
+    [HandlerFunctions('Own')]
+    procedure Static_RunModal_keeps_main()
+    begin
+        Page.RunModal(Page::"NB Own");
+    end;
+
+    [Test]
+    procedure Trap_keeps_main()
+    var
+        P: TestPage "NB Own";
+    begin
+        P.Trap();
+        Page.Run(Page::"NB Own");
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    [ModalPageHandler]
+    procedure Own(var P: TestPage "NB Own")
+    begin
+        P.Show.Invoke();
+        Expect('2', P.Number.Value());
+    end;
+
+    local procedure Expect(Want: Text; Got: Text)
+    begin
+        if Want <> Got then
+            Error('expected %1, got %2', Want, Got);
+    end;
+}

@@ -51,6 +51,7 @@ impl Session {
             && !self.declares_or_ext_declares(st, "onfindrecord")
             && !self.declares_or_ext_declares(st, "onnextrecord")
             && self.parts_hidden_unlinked(st)
+            && !self.has_tree_repeater(st)
     }
 
     /// Every part of the page is a page part without a link whose Visible is the literal false, the only part measured
@@ -128,7 +129,7 @@ impl Session {
         let was_empty = st.borrow().cursor != Cursor::Row;
         match self.settled_row(&rec)? {
             SettledRow::NoRow => return self.refresh_empty_marked_view(st, &rec),
-            _ if !self.declares_or_ext_declares(st, "onaftergetrecord")
+            _ if !self.declares(st, "onaftergetrecord")
                 || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
                 || !self.settle_forward(&rec)? =>
             {
