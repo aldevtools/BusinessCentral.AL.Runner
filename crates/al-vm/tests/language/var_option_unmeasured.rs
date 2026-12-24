@@ -183,6 +183,14 @@ codeunit 69855 C
         exit(Seen);
     end;
 
+    procedure RecordArrayElementFieldToMemberlessPublisher(): Text
+    var Pub: Codeunit VPub; Rows: array[2] of Record VRow; Seen: Text;
+    begin
+        Rows[1].Opt := Rows[1].Opt::Second;
+        Pub.OnMemberless(Rows[1].Opt, Seen);
+        exit(Seen);
+    end;
+
     procedure DirectLocalToMembersPublisher(): Text
     var Pub: Codeunit VPub; V: Option First,Second,Third; Seen: Text;
     begin
@@ -893,4 +901,10 @@ fn unmeasured_element_stores_refuse() {
     ] {
         refused(routine, ELEMENT);
     }
+}
+
+// No corpus cell hands a publisher a field of an element of a record array.
+#[test]
+fn a_record_array_element_field_handed_to_a_memberless_publisher_refuses() {
+    refused("RecordArrayElementFieldToMemberlessPublisher", PUBLISHER);
 }

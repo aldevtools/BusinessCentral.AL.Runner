@@ -612,4 +612,17 @@ codeunit 78624 "MLN Tests"
         if Actual <> Expected then
             Error('%1', Actual);
     end;
+
+    // No corpus cell has a field of an element of a record array: refused.
+    [Test]
+    procedure RecordArrayElementField()
+    var
+        P: Codeunit "MLN Pub";
+        Rows: array[2] of Record "MLN Row";
+        Seen: Text;
+    begin
+        Rows[1].Opt := Rows[1].Opt::Second;
+        P.ES(Rows[1].Opt, 1, Seen);
+        Error('%1after=%2', Seen, Format(Rows[1].Opt, 0, 2));
+    end;
 }

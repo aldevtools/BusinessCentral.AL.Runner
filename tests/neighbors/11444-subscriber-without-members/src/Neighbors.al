@@ -408,4 +408,17 @@ codeunit 78645 "SWM Tests"
         Hop(Row.Cap, 1, Seen);
         Error('%1after=%2', Seen, Format(Row.Cap, 0, 2));
     end;
+
+    // No corpus cell has a field of an element of a record array: refused.
+    [Test]
+    procedure RecordArrayElementField()
+    var
+        Pub: Codeunit "SWM Pub";
+        Seen: Text;
+        Rows: array[2] of Record "SWM Row";
+    begin
+        Rows[1].Opt := 1;
+        Pub.ES(Rows[1].Opt, 1, Seen);
+        Error('%1after=%2', Seen, Format(Rows[1].Opt, 0, 2));
+    end;
 }

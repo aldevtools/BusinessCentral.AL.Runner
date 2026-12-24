@@ -910,7 +910,10 @@ impl crate::Session {
         }
         match p {
             Local(_) | Global(_) => Some(true),
-            Field(base, pos) if self.field_shows_member_names(base, *pos, f) => {
+            // A record variable's field: no cell has a field of an element of a record array.
+            Field(base, pos)
+                if matches!(base.as_ref(), Local(_) | Global(_)) && self.field_shows_member_names(base, *pos, f) =>
+            {
                 let any_number =
                     matches!(base.as_ref(), Local(s) if declared(*s)) && self.field_without_captions(base, *pos, f);
                 matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary).then_some(any_number)
