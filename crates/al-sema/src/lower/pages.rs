@@ -12,58 +12,11 @@ impl Lowerer<'_> {
     }
 
     /// Whether object `o` has a procedure or trigger named `name`.
-    fn has_routine(&self, o: usize, name: &str) -> bool {
+    pub(super) fn has_routine(&self, o: usize, name: &str) -> bool {
         self.routine_nodes
             .get(o)
             .iter()
             .any(|r| r.name().eq_ignore_ascii_case(name))
-    }
-
-    /// Whether control `raw` of page `oi`, whose source is a bare name that is both field `p` of the source table and a page
-    /// variable, is bound to the field: it shows the row's value and the field's caption, and a typed value goes to the field
-    /// (corpus:"PCV VarField Tests"/PCV_BareVarField_Read, corpus:"PCV VarField Tests"/PCV_BareVarField_Write; al-runner
-    /// issue 7397). It is the field a bare name means in the page's code (`check::calls::lookup_name`).
-    ///
-    /// Only what those tests measure: a control directly in `area(Content)` of a Card page's own layout; a source table of the
-    /// page's app that is not temporary; a Normal field the table itself declares; a variable of a plain `var` section; no
-    /// procedure of that name; the four pairs of a field type and a variable type. Everything else stays refused (the caller).
-    fn field_binds_before_page_var(
-        &self,
-        (oi, page): (usize, &ast::Object),
-        table: Option<usize>,
-        raw: &crate::pages::RawControl,
-        p: usize,
-    ) -> bool {
-        let Some(t) = table else { return false };
-        let field = &self.members[t].fields[p];
-        let property = |name: &str, value: &str| {
-            page.properties()
-                .any(|x| x.name().eq_ignore_ascii_case(name) && x.value_text().trim().eq_ignore_ascii_case(value))
-        };
-        let declares = |v: &ast::VarDecl| v.names().iter().any(|n| n.eq_ignore_ascii_case(&field.name));
-        let Some(var) = page.var_decls().find(declares).and_then(|v| v.type_ref()) else {
-            return false;
-        };
-        self.ws.objects[oi].kind == ObjKind::Page
-            && property("PageType", "Card")
-            && !property("SourceTableTemporary", "true")
-            && raw.owner.is_none()
-            && raw.parent.is_none()
-            && !raw.factbox
-            && self.ws.objects[t].app == self.ws.objects[oi].app
-            && self.table_types(t).is_empty()
-            && field.class == crate::members::FieldClass::Normal
-            && field.declared_in == Some(t)
-            && !page.protected_var_decls().any(|v| declares(&v))
-            && !self.has_routine(oi, &field.name)
-            && !self.has_routine(t, &field.name)
-            && matches!(
-                (&field.ty, Ty::from_type_ref(&var)),
-                (Ty::Decimal, Ty::Decimal)
-                    | (Ty::Text(_), Ty::Text(Some(_)))
-                    | (Ty::Code(_), Ty::Code(Some(_)))
-                    | (Ty::Integer, Ty::Text(Some(_)))
-            )
     }
 
     /// The binding of a control over `Rec.<name>`: the field of that name, else, in an extension, the source routine
@@ -169,6 +122,15 @@ impl Lowerer<'_> {
         let routine_of = |ow: &Owner, r: &ast::Routine| {
             self.routine_at
                 .get(&(ow.object, usize::from(r.syntax().text_range().start())))
+        };
+        // A control over a bare name that is a variable and field `p` of the source table (`bare_control_name` owns the rule).
+        let bare_name_binds_field = |ow: &Owner, raw: &crate::pages::RawControl, p: usize| {
+            let binds =
+                table.and_then(|t| self.bare_name_binds_field((oi, obj), (ow.object, &ow.obj), (layout, raw), (t, p)));
+            let mut assumes = ext_assumes.borrow_mut();
+            let new = binds.flatten().filter(|a| !assumes.contains(a));
+            assumes.extend(new);
+            binds.is_some()
         };
         // The routine behind an expression-valued property written at `p` in `ow`.
         let prop_value = |ow: &Owner,
@@ -350,13 +312,12 @@ impl Lowerer<'_> {
                     }
                     // A page variable with the name of a field of the source table.
                     Some(crate::pages::Source::Var(v)) if let Some(p) = self.field_position(table, &v) => {
-                        if self.field_binds_before_page_var((oi, obj), table, raw, p) {
-                            binding = ir::Binding::Field(p);
-                        } else {
-                            unsupported.push(format!(
+                        match bare_name_binds_field(&ow, raw, p) {
+                            true => binding = ir::Binding::Field(p),
+                            false => unsupported.push(format!(
                                 "control {} is bound to the bare name {v}, which is a page variable and also a field of the source table (which one BC binds is not pinned)",
                                 raw.name
-                            ));
+                            )),
                         }
                     }
                     Some(crate::pages::Source::Var(v)) => {
@@ -374,9 +335,9 @@ impl Lowerer<'_> {
                     }
                     // A bare name of a field of the source table (no `Rec.`, warning AL0604) is that field: the control shows
                     // the field's caption and value (corpus:"LT AA Controls Tests"/AA_BP_Page_BareSystemIdField, `SystemId`). Pinned only where
-                    // nothing else in scope has the name; with a procedure of the page or the table of that name, or in a page
-                    // extension a variable of the base page, which one BC binds is not pinned: refused (a control's own page
-                    // variable: the arm above). Another CONTROL of that name does not change the binding: both
+                    // nothing else in scope has the name; with a procedure of the page or the table of that name which one BC binds
+                    // is not pinned: refused. In a page extension, a variable of the base page: `bare_control_name` (a control's own
+                    // page variable: the arm above). Another CONTROL of that name does not change the binding: both
                     // read and write the field (corpus:"LT R6858 Control Names", al-runner issue 6858).
                     Some(crate::pages::Source::Expr)
                         if let Some((n, p)) = crate::pages::plain_name(raw_args.get(1).map_or("", |a| a.as_str()))
@@ -388,7 +349,9 @@ impl Lowerer<'_> {
                             || table.is_some_and(named)
                             || ow.names.contains(&n.to_lowercase())
                             || globals.iter().any(|g| g.name.eq_ignore_ascii_case(&n));
-                        if other {
+                        if other && bare_name_binds_field(&ow, raw, p) {
+                            binding = ir::Binding::Field(p);
+                        } else if other {
                             unsupported.push(format!(
                                 "control {} is bound to the bare name {n}, which is a field of the source table and also another name in scope (which one BC binds is not pinned)",
                                 raw.name

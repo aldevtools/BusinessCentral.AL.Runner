@@ -138,6 +138,45 @@ page 77335 "NB BF No Page Type"
         Amount: Decimal;
 }
 
+page 77336 "NB BF Nested Temp"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            group(G) { group(Inner) { field(AmountCtl; Amount) { } } }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
+page 77337 "NB BF Grid"
+{
+    PageType = Card;
+    SourceTable = "NB BF Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            grid(G) { field(AmountCtl; Amount) { } }
+        }
+    }
+
+    var
+        Amount: Decimal;
+}
+
 page 77315 "NB BF No Clash"
 {
     PageType = Card;

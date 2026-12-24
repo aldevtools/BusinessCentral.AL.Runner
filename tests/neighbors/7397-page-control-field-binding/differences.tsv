@@ -1,2 +1,11 @@
 # key	entry
 NB BF Tests::Card_ReadAndWrite	PINNED corpus:"PCV VarField Tests"/PCV_BareVarField_Write
+NB BF Tests::Assumed_Wizard_TemporaryTable	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_List_Repeater	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_Boolean	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_Date	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_Integer	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_TextVar	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_FlowField	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_Group	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
+NB BF Tests::Assumed_ExtBaseVar	ASSUMED page-control-bare-name-binds-field (corpus PR 2647)
