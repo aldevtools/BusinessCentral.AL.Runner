@@ -2810,7 +2810,7 @@ impl Session {
         self.ui_state.page_handler_depth += 1;
         let handled = self.in_page_handler(|s| s.call(hobject, hroutine, hinst, vec![page_value(&st)]));
         self.ui_state.page_handler_depth -= 1;
-        if let Err(e) = handled {
+        if let Err(e) = self.end_after_refused_line(&st, handled, caught_before) {
             let mut raised = e;
             if matches!(raised, Signal::Error(_)) && st.borrow().open {
                 // The close the platform refused may raise its own error in place of the handler's (`modal_close_outside_lookup`).

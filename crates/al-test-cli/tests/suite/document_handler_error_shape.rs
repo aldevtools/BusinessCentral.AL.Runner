@@ -17,9 +17,9 @@ table 50501 "D Row"
 }
 table 50502 "D Line"
 {
-    fields { field(1; DocCode; Code[10]) { } field(2; LineNo; Integer) { } field(3; Qty; Decimal) { } }
+    fields { field(1; DocCode; Code[10]) { } field(2; LineNo; Integer) { } field(3; Qty; Decimal) { } field(4; Pieces; Integer) { } }
     keys { key(PK; DocCode, LineNo) { } }
-    trigger OnModify() var L: Codeunit "D Log"; begin L.Add('L-mod'); if Rec.Qty = -1 then Error('line modify refused'); end;
+    trigger OnModify() var L: Codeunit "D Log"; begin L.Add('L-mod'); L.Refuse(Rec.Qty = -1); if Rec.Pieces = -1 then Error('line modify refused'); end;
 }
 codeunit 50506 "D Fail" { trigger OnRun() begin Error('unrelated'); end; }
 codeunit 50503 "D Log"
@@ -30,9 +30,10 @@ codeunit 50503 "D Log"
     procedure Add(T: Text) begin L += T + '; '; end;
     procedure Take(): Text var T: Text; begin T := L; L := ''; exit(T); end;
     procedure Query(A: Action): Boolean begin Add('Q ' + Format(A)); if F = 'query' then Error('query error'); if F = 'veto' then exit(false); exit(true); end;
+    procedure Refuse(Now: Boolean) var R: Record "D Row"; begin if not Now then exit; if F = 'empty' then Error(''); if F = 'write' then begin R."Code" := 'W'; R.Insert(); end; Error('line modify refused'); end;
     procedure Closed() begin Add('C'); if F = 'close' then Error('close error'); end;
 }
-page 50504 "D Lines" { PageType = ListPart; SourceTable = "D Line"; layout { area(Content) { repeater(R) { field(LineNo; Rec.LineNo) { } field(Qty; Rec.Qty) { } } } } }
+page 50504 "D Lines" { PageType = ListPart; SourceTable = "D Line"; layout { area(Content) { repeater(R) { field(LineNo; Rec.LineNo) { } field(Qty; Rec.Qty) { } field(Pieces; Rec.Pieces) { } } } } }
 page 50505 "D Info" { PageType = CardPart; SourceTable = "D Row"; layout { area(Content) { field(Note; Rec.Note) { } } } }
 "#;
 
@@ -66,11 +67,25 @@ const PAGES: [(&str, &str, &str, &str, &str, &str); 8] = [
     ),
 ];
 
+/// Handler modes of "D Doc" that type into a line: 12 as mode 12 of `CemDocModal`, the others differ from it in one fact.
+const DOC_LINE_MODES: &str = "
+        12, 60, 61, 62, 63: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        50: begin asserterror Error('unrelated'); P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;
+        51: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.Cancel().Invoke(); end;
+        52: begin P.Lines.First(); P.Lines.Pieces.SetValue(-1); P.OK().Invoke(); end;
+        53: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); PressOk(P); end;
+        54: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); if TryOk(P) then; end;
+        55: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); asserterror P.OK().Invoke(); end;
+        56: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); Error('handler error'); end;
+        57: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); asserterror Error('unrelated'); end;
+        58: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); Insert(); end;
+        59: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); Log.Add(P.Name.Value()); end;";
+
 fn page(id: usize, (name, props, validate, lines, factboxes, more): (&str, &str, &str, &str, &str, &str)) -> String {
-    let line_mode = if lines.is_empty() {
-        ""
-    } else {
-        "12: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;"
+    let line_mode = match name {
+        "Doc" => DOC_LINE_MODES,
+        _ if lines.is_empty() => "",
+        _ => "12: begin P.Lines.First(); P.Lines.Qty.SetValue(-1); P.OK().Invoke(); end;",
     };
     format!(
         r#"
@@ -152,10 +167,20 @@ codeunit 50590 "D Tests"
         Line.DocCode := 'R1'; Line.LineNo := 1; Line.Qty := 1; Line.Insert(); Commit();
         Log.Set('{fail}'); Mode := {mode}; ClearLastError();
         if Mode = 39 then asserterror Error('earlier');
-        asserterror Res := Page.RunModal(Page::"D {name}", Row);
+        if Mode = 62 then Res := Page.RunModal(Page::"D {name}", Row);
+        asserterror begin
+            if Mode = 63 then Res := RunBelow(Row) else Res := Page.RunModal(Page::"D {name}", Row);
+            if Mode = 60 then Log.Add(Format(Database.IsInWriteTransaction()));
+            if Mode = 61 then Log.Add(GetLastErrorText());
+            Error('RunModal %1', Res);
+        end;
         Error('OBS %1 | %2 | %3', GetLastErrorText(), GetLastErrorCode(), Log.Take());
     end;
     [TryFunction] local procedure TryFail() begin Error('unrelated'); end;
+    local procedure RunBelow(var Row: Record "D Row"): Action begin exit(Page.RunModal(Page::"D {name}", Row)); end;
+    local procedure PressOk(var P: TestPage "D Doc") begin P.OK().Invoke(); end;
+    [TryFunction] local procedure TryOk(var P: TestPage "D Doc") begin P.OK().Invoke(); end;
+    local procedure Insert() var R: Record "D Row"; begin R."Code" := 'W'; R.Insert(); end;
     local procedure Swallow() begin asserterror Error('unrelated'); ClearLastError(); end;
     {handlers}
 }}
@@ -259,11 +284,52 @@ fn a_handler_that_caught_nothing_keeps_the_pinned_result() {
     );
 }
 
-/// The two refusals of the pinned shape: OnQueryClosePage vetoes the close the platform asks after the handler's error
-/// (document_handler_error.rs `close_document_after_handler_error`), and OK in the handler after the ListPart line's save
-/// failed (`document_part_save_error`, corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError HandlerLineRefusesOk_NoError answers None without an error).
+/// OnQueryClosePage vetoes the close the platform asks after the handler's error (document_handler_error.rs
+/// `close_document_after_handler_error`): not pinned.
 #[test]
-fn the_pinned_shape_refuses_what_the_corpus_does_not_pin() {
+fn the_pinned_shape_refuses_a_veto_after_the_handlers_error() {
     assert_refused("Doc", "veto", 7, "whose close then failed or was refused");
-    assert_refused("Doc", "none", 12, "inside the handler");
+}
+
+/// OK in the handler after the ListPart line's save failed: RunModal answers None without an error and no close trigger runs
+/// (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError and its QueryCloseError and
+/// ClosePageError siblings), also after an error the handler caught first (corpus:"CEM Caught Document Tests").
+#[test]
+fn ok_over_a_refused_line_answers_none() {
+    for (fail, mode) in [("none", 12), ("query", 12), ("close", 12), ("none", 50)] {
+        assert_eq!(
+            run("Doc", fail, mode),
+            Outcome::Fail("OBS RunModal None | Dialog | L-mod; ".into()),
+            "{fail} {mode}"
+        );
+    }
+}
+
+/// What differs from those cells in one fact keeps main's refusal (document_handler_error.rs `line_refused_at_ok_pinned`):
+/// Cancel (51), a value of another type (52), OK in a procedure (53), a TryFunction (54) or an asserterror (55) of the
+/// handler, RunModal outside the asserterror (62) or a frame below it (63), an error without a text, a trigger that wrote.
+#[test]
+fn ok_over_a_refused_line_outside_the_cells_keeps_mains_refusal() {
+    for mode in [51, 52, 53, 54, 55, 62, 63] {
+        assert_refused("Doc", "none", mode, "inside the handler");
+    }
+    for fail in ["empty", "write"] {
+        assert_refused("Doc", fail, 12, "inside the handler");
+    }
+}
+
+/// What the cells do not show after that OK is refused: what the handler does next (an error 56, a caught error 57, a write
+/// 58, a read of the page 59), whether a write transaction is open (60) and the last error (61).
+#[test]
+fn what_follows_ok_over_a_refused_line_is_refused() {
+    for mode in [56, 57, 58, 59] {
+        assert_refused("Doc", "none", mode, "does after OK closed a Document");
+    }
+    assert_refused("Doc", "none", 60, "starts a write transaction");
+    assert_refused(
+        "Doc",
+        "none",
+        61,
+        "GetLastErrorText of an error whose text is not pinned",
+    );
 }

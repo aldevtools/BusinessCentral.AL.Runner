@@ -7,15 +7,29 @@
 //! The pinned Document with hidden parts run by the static `Page.RunModal` (al-runner issue 7473,
 //! corpus:"CEM Document Tests"): the close after its handler raised an error, an
 //! OnClosePage error at a close by an action or the platform, and a ListPart line the table refused
-//! at the platform's close. A handler that caught an error first closes the page as one that caught
+//! at the platform's close or at OK in the handler. A handler that caught an error first closes the page as one that caught
 //! none (assumption `page-handler-caught-error-close`). Entry points: `document_close_pinned`,
 //! `close_document_after_handler_error` (by `close_modal_after_handler_error`),
-//! `document_close_page_error`, `document_part_save_error` (by `close_with`).
+//! `document_close_page_error`, `document_part_save_error` (by `close_with`), `end_after_refused_line` (by `answer_page`).
 
-use super::pinned_shape::{TestCall, TreeCall};
+use super::held_page_part::own_part;
+use super::pinned_shape::{PinnedEnd, TestCall, TreeCall};
 use super::relation_lookup_close::closing_error;
 use super::*;
+use crate::state::UnpinnedLock;
+use crate::transactions::TxPhase;
+use al_builtins::native::AlError;
 use al_builtins::page_op::PageMethod;
+
+/// What a handler does after `close_at_ok_with_refused_line`.
+const AFTER_REFUSED_LINE: &str = "what a ModalPageHandler does after OK closed a Document whose ListPart line the table refused to save (not pinned)";
+
+/// The session where OK closed the pinned page over a refused line (`PageState::refused_line_at_ok`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RefusedLineAtOk {
+    writes: (i64, u64),
+    caught: u64,
+}
 
 /// The kinds of a part of CEM Doc (corpus:page:"CEM Doc"/OnModifyRecord), in its order: the content ListPart linked to the row, the
 /// CardPart factbox linked to it, the same hidden by `Visible = false`, the same unlinked and shown by a page variable.
@@ -346,23 +360,26 @@ impl Session {
         Ok(Some(closing_error(&e.message)))
     }
 
-    /// The save of the ListPart's line `saved` failed when the platform or an action closes the pinned page. After the handler
-    /// returned, the page closes without OnQueryClosePage and OnClosePage and the error comes out with the code TestWrapped
-    /// (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_NoError HandlerLineRefusesReturns_NoError `CEM line modify refused` `TestWrapped`, `log`
-    /// `L-mod R1 1 -1;`, and the `QueryCloseError` and `ClosePageError` cases of the same handler). At OK in the handler,
-    /// RunModal answers None without an error (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError HandlerLineRefusesOk_NoError); that path is refused (the error would
-    /// already have left the handler). `None` for every other page and error.
+    /// The save of the ListPart's line `saved` failed when the platform or an action closes the pinned page: how that close
+    /// ends. After the handler returned, the page closes without OnQueryClosePage and OnClosePage and the error comes out with
+    /// the code TestWrapped (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesReturns_NoError
+    /// `CEM line modify refused` `TestWrapped`, `log` `L-mod R1 1 -1;`, and the `QueryCloseError` and `ClosePageError` cases of
+    /// the same handler). OK in the handler: `line_refused_at_ok_pinned`. `None` for every other page and error.
     pub(super) fn document_part_save_error(
         &mut self,
         st: &St,
         saved: &Result<(), Signal>,
         via_action: bool,
-    ) -> Result<Option<Signal>, Signal> {
+    ) -> Result<Option<Result<Value, Signal>>, Signal> {
         let Err(Signal::Error(e)) = saved else {
             return Ok(None);
         };
         if e.code != "Dialog" || !self.document_close_pinned(st)? {
             return Ok(None);
+        }
+        if via_action && self.line_refused_at_ok_pinned(st, e)? {
+            self.close_at_ok_with_refused_line(st);
+            return Ok(Some(Ok(Value::Null)));
         }
         if via_action || self.ui_state.page_handler_depth > 0 {
             return unsupported(
@@ -370,6 +387,114 @@ impl Session {
             );
         }
         self.mark_closed(st);
-        Ok(Some(error_code(e.message.clone(), "TestWrapped")))
+        Ok(Some(Err(error_code(e.message.clone(), "TestWrapped"))))
+    }
+
+    /// Whether the save error `e` of the pinned page's line came up as in the cells of OK in the handler
+    /// (corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_NoError,
+    /// corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_QueryCloseError,
+    /// corpus:"CEM Document Tests"/DocumentStaticRunModal_HandlerLineRefusesOk_ClosePageError), next to `document_close_pinned`:
+    /// - `Page.RunModal(Id, Rec)`, a record and no field, compiled in the body of the test's `asserterror`, and OK invoked by
+    ///   the handler's own statement (not under an `asserterror`, not in a procedure or TryFunction it calls);
+    /// - the handler's calls are mode 12 of corpus:"CEM Document Tests"/CemDocModal: `First` on the part, a value typed into a
+    ///   Decimal field of it, OK;
+    /// - the error has a text, and nothing is written and not committed (whether BC keeps such a write is not measured).
+    fn line_refused_at_ok_pinned(&self, st: &St, e: &AlError) -> Result<bool, Signal> {
+        let run = {
+            let s = st.borrow();
+            s.static_run_record_only && !s.lookup_page_from_table
+        };
+        // The innermost `asserterror` runs in the frame that called the handler.
+        let own_statement = self.tx.assert_frames.last().map(|depth| depth + 1) == Some(self.call_stack.len());
+        if !run || !own_statement || e.message.is_empty() || self.store.has_uncommitted() {
+            return Ok(false);
+        }
+        let typed = match st.borrow().tree_calls.as_slice() {
+            [
+                TreeCall {
+                    part: Some(_),
+                    call: TestCall::Page(PageMethod::First),
+                    ..
+                },
+                TreeCall {
+                    part: Some(part),
+                    call: TestCall::Write(control),
+                    ..
+                },
+                TreeCall {
+                    part: None,
+                    call: TestCall::Page(PageMethod::OK),
+                    ..
+                },
+                TreeCall {
+                    part: None,
+                    call: TestCall::Other(PageMethod::Invoke),
+                    ..
+                },
+            ] => (*part, *control),
+            _ => return Ok(false),
+        };
+        let part = own_part(&st.borrow().parts, typed.0);
+        let Some(part) = part else { return Ok(false) };
+        let binding = page_of(&self.engine(), &part).controls[typed.1].binding.clone();
+        let ir::Binding::Field(field) = binding else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(&part);
+        let decimal = matches!(rec.borrow().fields[field], Value::Decimal(_));
+        Ok(decimal)
+    }
+
+    /// OK in the handler closes the page although the line was not saved: no error, OnQueryClosePage and OnClosePage do not
+    /// run, the line is not saved again, and RunModal answers None (the cells of `line_refused_at_ok_pinned`: `returned`
+    /// `None | L-mod R1 1 -1; | R1=start/ (1 rows) L1=1 L2=2`). The last error it leaves is not measured, nor is anything the
+    /// handler does after it (`end_after_refused_line`), nor whether a write transaction is open.
+    fn close_at_ok_with_refused_line(&mut self, st: &St) {
+        self.mark_closed(st);
+        self.last_error = al_builtins::native::unpinned_error();
+        // The refused Modify started a write transaction and changed nothing: whether BC leaves it open is not measured, so
+        // whatever asks refuses (`in_write_transaction`) until a write or the end of the transaction settles it.
+        self.tx.phase = TxPhase::Read;
+        self.tx.open.locks.note_unpinned(UnpinnedLock::Other(
+            "the save of a line its table refused at OK of a modal Document",
+        ));
+        let at_ok = RefusedLineAtOk {
+            writes: self.write_mark(),
+            caught: self.caught_errors(),
+        };
+        let mut s = st.borrow_mut();
+        s.result = Some("None".into());
+        s.refused_line_at_ok = Some(at_ok);
+        s.pinned_end = Some(PinnedEnd {
+            one_action: false,
+            ..PinnedEnd::after_ok(AFTER_REFUSED_LINE)
+        });
+    }
+
+    /// The handler of `st` ended with `handled`. After an OK that closed the page over a refused line the cells' handler does
+    /// nothing more: an error it raised, a write or a caught error since is refused. A handler that caught an error before it
+    /// handled the page closes it the same way (corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_NoError,
+    /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_QueryCloseError,
+    /// corpus:"CEM Caught Document Tests"/DocumentStaticRunModal_HandlerCaughtLineRefusesOk_ClosePageError, with `asserterror`);
+    /// the count does not tell how it caught it, so the close runs through `page-handler-caught-error-close`.
+    pub(super) fn end_after_refused_line(
+        &mut self,
+        st: &St,
+        handled: Result<(Value, Vec<Value>), Signal>,
+        caught_before: u64,
+    ) -> Result<(Value, Vec<Value>), Signal> {
+        let Some(at_ok) = st.borrow_mut().refused_line_at_ok.take() else {
+            return handled;
+        };
+        if matches!(handled, Err(Signal::Unsupported(_))) {
+            return handled;
+        }
+        if handled.is_err() || self.write_mark() != at_ok.writes || self.caught_errors() != at_ok.caught {
+            return unsupported(AFTER_REFUSED_LINE);
+        }
+        if at_ok.caught != caught_before {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageHandlerCaughtErrorClose);
+        }
+        handled
     }
 }

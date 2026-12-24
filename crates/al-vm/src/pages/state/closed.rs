@@ -141,6 +141,7 @@ closed_check! {
     save_failed: !*save_failed,
     refused: !*refused,
     close: untouched(close),
+    refused_line_at_ok: refused_line_at_ok.is_none(),
     modal_run: untouched(modal_run),
     run_asserted: !*run_asserted,
     selection: selection.is_none(),
