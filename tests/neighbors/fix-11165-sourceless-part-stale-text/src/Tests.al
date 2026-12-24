@@ -506,4 +506,30 @@ codeunit 79940 "NSS Tests"
         Check(Host.Msg.DateShown.Value(), '3/1/2020');
     end;
 
+
+    [Test]
+    procedure Main_Document_OptionAsInteger()
+    var
+        Row: Record "NSS Row";
+        Host: TestPage "NSS Types Document";
+    begin
+        Initialize();
+        Host.OpenEdit();
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Format(Host.Msg.OptionShown.AsInteger()), '3');
+    end;
+
+    [Test]
+    procedure Served_Document_WriteWithGlobalSubscriberOff()
+    var
+        Row: Record "NSS Seeded Row";
+        Host: TestPage "NSS Doc Seeded";
+    begin
+        Host.OpenEdit();
+        Host.Note.SetValue('W');
+        Row.Get(3);
+        Host.GoToRecord(Row);
+        Check(Host.Msg.Shown.Value(), 'R1');
+    end;
 }

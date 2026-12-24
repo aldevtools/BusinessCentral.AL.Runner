@@ -221,15 +221,22 @@ impl Session {
         if !self.engine.events.has_global_triggers {
             return true;
         }
-        self.events
-            .global_setups
-            .get(&(t.object as usize))
-            .is_some_and(|s| !match op {
-                GlobalOp::Insert => s.insert,
-                GlobalOp::Modify => s.modify,
-                GlobalOp::Delete => s.delete,
-                GlobalOp::Rename => s.rename || s.global_rename,
-            })
+        self.global_setup_on(t, op).is_some_and(|on| !on)
+    }
+
+    /// Whether the setup was asked for table `t` and turned `op` on.
+    pub(crate) fn global_known_on(&self, t: &TableDef, op: GlobalOp) -> bool {
+        self.global_setup_on(t, op).is_some_and(|on| on)
+    }
+
+    fn global_setup_on(&self, t: &TableDef, op: GlobalOp) -> Option<bool> {
+        let setup = self.events.global_setups.get(&(t.object as usize))?;
+        Some(match op {
+            GlobalOp::Insert => setup.insert,
+            GlobalOp::Modify => setup.modify,
+            GlobalOp::Delete => setup.delete,
+            GlobalOp::Rename => setup.rename || setup.global_rename,
+        })
     }
 
     /// Whether database events are on for `op` on table `t`.

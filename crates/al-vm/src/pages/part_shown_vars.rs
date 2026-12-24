@@ -33,6 +33,8 @@ pub struct ShownVars {
     kept: Vec<(usize, Value)>,
     /// On the host: a call no cell measures was made, so nothing is noted any more.
     unmeasured: bool,
+    /// On the host: a plain SetValue was made, whose save asks the table's global triggers.
+    written: bool,
 }
 
 impl ShownVars {
@@ -52,14 +54,8 @@ impl Session {
         match call {
             _ if nested => Self::forget_shown_vars(&host, true),
             TestCall::Read => {}
-            TestCall::Other(
-                PageMethod::Visible
-                | PageMethod::Enabled
-                | PageMethod::AsInteger
-                | PageMethod::AsBoolean
-                | PageMethod::AsDecimal
-                | PageMethod::AssertEquals,
-            ) if part.is_some() => {}
+            TestCall::Other(PageMethod::Visible | PageMethod::Enabled) if part.is_some() => {}
+            TestCall::Other(m) if part.is_some() && Self::read_as_measured(st, m, control) => {}
             TestCall::Page(PageMethod::Close) => {}
             TestCall::Page(PageMethod::OpenEdit | PageMethod::OpenView | PageMethod::Trap) => {
                 Self::forget_shown_vars(&host, false)
@@ -74,9 +70,39 @@ impl Session {
                 let unmeasured = host.borrow().shown_vars.unmeasured;
                 Self::forget_shown_vars(&host, unmeasured)
             }
-            TestCall::Write(i) if part.is_none() && self.plain_document_write(&host, i) => {}
+            TestCall::Write(i) if part.is_none() && self.plain_document_write(&host, i) => {
+                host.borrow_mut().shown_vars.written = true
+            }
             _ => Self::forget_shown_vars(&host, true),
         }
+    }
+
+    /// Whether `m` reads the control's noted value as the cells read it: `AsInteger`, `AsBoolean` and `AsDecimal` on their own
+    /// type and `AssertEquals` on a Text. The other types are measured through `Value` alone.
+    fn read_as_measured(st: &St, m: PageMethod, control: Option<&ControlTarget>) -> bool {
+        let Some(&ControlTarget::Control(i)) = control else {
+            return false;
+        };
+        let state = st.borrow();
+        let kept = state.shown_vars.kept.iter().find(|(c, _)| *c == i).map(|(_, v)| v);
+        matches!(
+            (m, kept),
+            (
+                PageMethod::AsInteger | PageMethod::AsBoolean | PageMethod::AsDecimal | PageMethod::AssertEquals,
+                None
+            ) | (PageMethod::AsInteger, Some(Value::Integer(_)))
+                | (PageMethod::AsBoolean, Some(Value::Boolean(_)))
+                | (PageMethod::AsDecimal, Some(Value::Decimal(_)))
+                | (PageMethod::AssertEquals, Some(Value::Text(_)))
+        )
+    }
+
+    fn global_modify_on(&self, host: &St) -> bool {
+        let object = host.borrow().object as usize;
+        let table = page_table(&self.engine().program, object);
+        table.is_some_and(|t| {
+            (self.engine.tables[t].as_ref()).is_some_and(|d| self.global_known_on(d, GlobalOp::Modify))
+        })
     }
 
     fn forget_shown_vars(host: &St, unmeasured: bool) {
@@ -91,6 +117,11 @@ impl Session {
     /// The test's `method` ended with no error: an open and a host action are refreshes, so the parts show what their
     /// variables hold now.
     pub(super) fn shown_vars_refreshed(&self, st: &St, method: PageOp) {
+        // A save that turned out to raise the global modify trigger is no plain write.
+        let top = Self::top_host(st);
+        if top.borrow().shown_vars.written && self.global_modify_on(&top) {
+            Self::forget_shown_vars(&top, true);
+        }
         let opened = matches!(method.method(), PageMethod::OpenEdit | PageMethod::OpenView);
         let acted = method.method() == PageMethod::Invoke && method.recv() == PageRecv::TestAction;
         if (opened || acted) && st.borrow().host.is_none() {
@@ -191,7 +222,7 @@ impl Session {
             let table = &engine.program.objects[t];
             !table.routines.iter().any(|r| r.is_trigger)
                 && !engine.events.any_subscriber_of(t)
-                && (self.engine.tables[t].as_ref()).is_some_and(|d| self.global_known_off(d, GlobalOp::Modify))
+                && (self.engine.tables[t].as_ref()).is_some_and(|d| !self.global_known_on(d, GlobalOp::Modify))
                 && (table.table.as_ref())
                     .and_then(|d| d.fields.get(pos))
                     .is_some_and(|f| f.on_validate.is_none() && f.ext_before_validate.is_empty())

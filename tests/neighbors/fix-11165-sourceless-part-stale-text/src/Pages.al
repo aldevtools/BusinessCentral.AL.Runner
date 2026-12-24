@@ -587,3 +587,60 @@ page 79951 "NSS Types Document"
         CurrPage.Msg.Page.SetShown(Rec.Note, Rec."No.");
     end;
 }
+
+table 79952 "NSS Seeded Row"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Note; Text[100]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 79953 "NSS Seed"
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Row: Record "NSS Seeded Row";
+        Number: Integer;
+    begin
+        for Number := 1 to 3 do begin
+            Row."No." := Number;
+            Row.Note := 'R' + Format(Number);
+            Row.Insert();
+        end;
+    end;
+}
+
+// A Global Triggers subscriber that leaves modify off.
+codeunit 79954 "NSS Global Setup"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+    end;
+}
+
+page 79955 "NSS Doc Seeded"
+{
+    PageType = Document;
+    SourceTable = "NSS Seeded Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Note; Rec.Note) { ApplicationArea = All; }
+            part(Msg; "NSS Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Msg.Page.SetShown(Rec.Note);
+    end;
+}
