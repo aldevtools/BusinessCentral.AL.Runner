@@ -84,6 +84,7 @@ macro_rules! canon_by_debug {
 }
 
 canon_by_debug!(
+    al_builtins::assumptions::HitBits,
     bool,
     i32,
     i64,
