@@ -133,7 +133,7 @@ fn a_changed_manual_binding_marks_the_events_raised_to_manual_subscribers() {
     assert_eq!(global, HitBits::EMPTY);
     let marks = HitBits::EMPTY.with(MARK);
     assert_eq!(wrote.company_open_bindings, marks);
-    let (_, _) = super::held_login::carried_marks(&mut session, false, wrote, HitBits::EMPTY);
+    let (_, _) = super::held_login::carried_marks(&mut session, wrote, HitBits::EMPTY);
     assert_eq!(run_test(&l, &mut session, "RaisesTheEvent"), marks);
     assert_eq!(run_test(&l, &mut session, "ReadsNothing"), HitBits::EMPTY);
 }

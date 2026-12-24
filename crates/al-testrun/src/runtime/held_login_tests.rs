@@ -36,6 +36,7 @@ fn login_opened(l: &al_sema::lower::Lowered) -> HeldOpened {
     HeldOpened {
         wrote: login_wrote(l),
         hits: Default::default(),
+        rows: Some(Default::default()),
     }
 }
 
@@ -100,10 +101,7 @@ fn a_disabled_codeunit_whose_login_wrote_carries_only_from_a_held_login() {
     let wrote = login_wrote(&l);
     let not_held = carried_company_open(false, true, TestIsolation::Disabled, false, &wrote);
     assert!(not_held.is_err_and(|why| why.starts_with("Disabled test isolation with a Company Triggers subscriber")));
-    assert_eq!(
-        carried_company_open(true, true, TestIsolation::Disabled, false, &wrote),
-        Ok(true)
-    );
+    assert!(carried_company_open(true, true, TestIsolation::Disabled, false, &wrote).is_ok());
     // Not on the hub: main's refusal, held or not.
     assert!(carried_company_open(true, false, TestIsolation::Disabled, false, &wrote).is_err());
 }
@@ -288,7 +286,7 @@ fn marked_tests(own: bool) -> Vec<(String, bool)> {
     // The session keeps every other mark; the two of the held login move.
     assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
     let mut session = Session::new(engine.clone());
-    let (wrote, left) = super::held_login::carried_marks(&mut session, false, wrote, left);
+    let (wrote, left) = super::held_login::carried_marks(&mut session, wrote, left);
     assert_eq!(left, HitBits::EMPTY.with(Assumption::TestCodeunitOnRunRows));
     let marks = wrote.held_marks.expect("held marks").marks;
     let t = object(&l, "T");
@@ -422,27 +420,38 @@ fn without_a_noted_held_login_the_session_keeps_its_marks() {
     assert!(wrote.held_marks.is_none());
 }
 
-// A Disabled codeunit that carries the held login: with held marks, the carry mark joins them (only a test that can see the
-// login carries it); the codeunit that holds the login it ran (no held marks) marks every test.
+// The held login's state is measured for a later hub codeunit under Disabled or Codeunit isolation
+// (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit whose
+// state a login of its own would leave otherwise carries nothing (a Global Triggers subscriber that counts its asks marked every
+// test that writes a row), and no second login runs to compare with. Only a table a Disabled codeunit changed marks its readers.
 #[test]
-fn a_disabled_codeunit_after_the_holder_marks_only_tests_that_see_the_login() {
+fn a_hub_codeunit_with_the_held_image_marks_only_the_readers_of_a_changed_login_table() {
+    use super::held_login::{AgainstFresh, held_against, held_marks};
     use al_builtins::assumptions::{Assumption, HitBits};
-    let mark = Assumption::HubDisabledLoginOnce;
-    let (_, every) = super::held_login::carried_mark(CompanyOpenWrites::default(), HitBits::EMPTY);
-    assert_eq!(every, HitBits::EMPTY.with(mark));
-    let with_held = CompanyOpenWrites {
-        held_marks: Some(crate::install::HeldMarks {
-            tables: Default::default(),
-            session: false,
-            setups: Default::default(),
-            singles: None,
-            marks: HitBits::EMPTY,
-        }),
-        ..Default::default()
+    let (l, _) = super::tests::engine_for(MARKS_SRC);
+    let (held, row, memo) = (held(&l), object(&l, "Login Row") as u32, object(&l, "Memo"));
+    let differs = || AgainstFresh::Differs {
+        tables: [row].into(),
+        singles: [memo].into(),
+        setups: Default::default(),
     };
-    let (wrote, hits) = super::held_login::carried_mark(with_held, HitBits::EMPTY);
-    assert_eq!(hits, HitBits::EMPTY);
-    assert_eq!(wrote.held_marks.map(|m| m.marks), Some(HitBits::EMPTY.with(mark)));
+    let run = |later: bool, changed: std::collections::BTreeSet<u32>| {
+        let mut wrote = CompanyOpenWrites::default();
+        let (against, hits) = held_against(later, changed, HitBits::EMPTY, differs);
+        let hits = match later {
+            true => hits.with(Assumption::HubLoginLaterRunners),
+            false => hits,
+        };
+        assert_eq!(held_marks(Some(&held), false, hits, &mut wrote, against), HitBits::EMPTY);
+        wrote.held_marks.map(|m| (m.marks, m.tables, m.singles))
+    };
+    assert_eq!(run(false, Default::default()), None);
+    let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    assert_eq!(run(false, [row].into()), Some((once, [row].into(), Some(Default::default()))));
+    let later = HitBits::EMPTY.with(Assumption::HubLoginLaterRunners);
+    let memos = Some([memo].into());
+    assert_eq!(run(true, Default::default()), Some((later, [row].into(), memos.clone())));
+    assert_eq!(run(true, [row + 1].into()), Some((later, [row, row + 1].into(), memos)));
 }
 
 // Compared with a fresh login (runner issue 10078): only the tables and singles that differ mark a test; where it is not

@@ -5,7 +5,7 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_changed_tables, login_once_on_hub,
     own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
@@ -264,10 +264,17 @@ fn open_company(
     let mut against = held_login::AgainstFresh::NotCompared;
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
-            let thawed = thaw_held(session, &shared);
+            let mut thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
-            if let Some((wrote, _)) = &thawed {
-                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
+            if let Some((wrote, hits)) = &mut thawed {
+                let changed = match runner {
+                    true => Default::default(),
+                    false => login_changed_tables(&shared, isolation, session),
+                };
+                let later = held_login::later_runner(scratch.hub_leg, isolation);
+                (against, *hits) = held_login::held_against(later, changed, *hits, || {
+                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal)
+                });
             }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
@@ -298,10 +305,7 @@ fn open_company(
             }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
                 let image = session.held_login_image(&base);
-                let opened = Box::new(held_login::HeldOpened {
-                    wrote: wrote.clone(),
-                    hits,
-                });
+                let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
                 match runner {
                     true => session.hold_runner_login(image, opened, &base),
                     false => session.hold_login(image, opened),
@@ -826,7 +830,7 @@ fn run_codeunit_inner(
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
     let (company_open, marks) = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
-        Ok(carried) => held_login::carried_marks(&mut session, carried, company_open, company_open_marks),
+        Ok(()) => held_login::carried_marks(&mut session, company_open, company_open_marks),
         Err(why) => return all(Outcome::NotRun(why.into())),
     };
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
