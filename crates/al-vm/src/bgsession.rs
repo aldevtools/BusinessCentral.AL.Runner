@@ -346,8 +346,7 @@ impl Session {
         // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
         // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
         let now = (self.commits, self.rollbacks_made());
-        let numbers_stay =
-            (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
+        let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
         let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
         let served = shape
