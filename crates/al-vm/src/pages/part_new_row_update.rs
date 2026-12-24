@@ -41,6 +41,16 @@ impl Session {
         })
     }
 
+    /// A ListPart on a Card host saved its row by `CurrPage.Update(true)`: on a row other than its first it stays there, as on the
+    /// Document host `part_keeps_later_row` pins (`NPR Tests` Card_Var_1Rows_* `qty log`).
+    pub(super) fn update_true_on_card_host(&self, st: &St) -> bool {
+        let measured = st.borrow().saved_by_update && self.list_part_on_host(st, &PageType::Card);
+        if measured {
+            assume(Assumption::NewPartRowUpdate);
+        }
+        measured
+    }
+
     /// `CurrPage.Update(true)` in a control's OnValidate inserts a new line only page code changed (the control shows a page
     /// variable) on a Card host as on the Document host `new_row_part_pinned` pins (`NPR Tests` Card_Var_*).
     pub(super) fn update_saves_code_changed_line(&self, st: &St) -> bool {
@@ -53,7 +63,7 @@ impl Session {
 
     /// The host reads its row before the part with Both, and after it without Both when its stored row changed. The part stays on a
     /// row the update stored, keeps a typed row that is not stored with Both (it reads nothing), and drops it without Both: it reads
-    /// its rows from the first and comes back to a blank line. The host page type (Card, Document, ListPlus) changes nothing.
+    /// its rows from the row `New()` was called on and comes back to a blank line. The host page type (Card, Document, ListPlus) changes nothing.
     /// `None`: not a shape of this rule, the caller goes on.
     pub(super) fn new_part_row_update(&mut self, st: &St, host: &St, u: NewRowUpdate) -> Result<Option<bool>, Signal> {
         // A row the part's code stored itself before `Update(false)`.
@@ -79,12 +89,14 @@ impl Session {
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
             && rows.len() <= load_size();
-        let at = if u.stored {
-            let table = self.table(&rec)?;
-            let held = self.row_key(&rec)?;
-            rows.iter().position(|r| Self::same_key(&table.primary_key(r), &held))
-        } else {
-            Some(0)
+        let table = self.table(&rec)?;
+        let place = |held: &[Value]| rows.iter().position(|r| Self::same_key(&table.primary_key(r), held));
+        // The row the part stands on: the stored one, or after a drop the row `New()` started the line below.
+        let above = st.borrow().after_new.as_ref().map(|r| table.primary_key(r));
+        let at = match (u.stored, above) {
+            (true, _) => place(&self.row_key(&rec)?),
+            (false, Some(above)) => place(&above),
+            (false, None) => (rows.len() <= 1).then_some(0),
         };
         let Some(at) = at.filter(|_| host_ok && part_ok) else {
             if u.stored {
@@ -132,7 +144,7 @@ impl Session {
                 p.agr_xrec = Some(u.start.line);
             }
             if !u.stored {
-                self.read_refilled_row(st, &rec, &rows[0])?;
+                self.read_refilled_row(st, &rec, &rows[at])?;
             }
             self.read_part_rows_around(st, &rows, at)?;
             if !u.stored {
