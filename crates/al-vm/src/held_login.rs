@@ -215,14 +215,24 @@ impl Session {
 
     /// Makes this session, which starts from data that holds the login `held` ran ([`Session::login_held`],
     /// [`Session::runner_login`]), hold that login's session state in place of running a second one: the image is
-    /// thawed, then the data put back as it was before. `Err`: why not (no image, or the session is not a thaw target);
-    /// nothing of the session changed then.
+    /// thawed, then the data put back as it was before. The marks the session's start data put on number sequences stay
+    /// (`Session::without_start_marks`). `Err`: why not (no image, or the session is not a thaw target); nothing of the
+    /// session changed then.
     pub fn thaw_held_login(&mut self, held: &HeldLogin) -> Result<(), String> {
         let image = held.image.as_ref().map_err(Clone::clone)?;
         let before = self.capture_baseline();
-        self.thaw_login_image(image).map_err(|not| not.reason())?;
-        self.undo_login_writes(&before);
-        Ok(())
+        self.without_start_marks(|s| {
+            s.thaw_login_image(image).map_err(|not| not.reason())?;
+            s.undo_login_writes(&before);
+            Ok(())
+        })
+    }
+
+    /// The image of the login the session just ran, which later codeunits take in its place ([`Session::hold_login`],
+    /// [`Session::hold_runner_login`]). The marks the session's start data put on number sequences are not part of it: a
+    /// later session has those of its own start data.
+    pub fn held_login_image(&mut self, base: &crate::LoginBase) -> Result<LoginImage, String> {
+        self.without_start_marks(|s| s.login_image(base).map_err(|not| not.reason()))
     }
 
     /// Puts back the data of `before`, a capture taken before the session's login ran (or its image was thawed), so
@@ -582,6 +592,59 @@ table 2000000110 "Active Session"
             s.unmeasured.as_new(),
             "a plain restore drops the marks, so the undo must keep them"
         );
+    }
+
+    // The marks a session's start data puts on number sequences (`Baseline::later_codeunit_sequences`) are not the
+    // login's: a session that starts with them takes the held login from its image and keeps them, neither lost nor
+    // doubled. The runner login of such a session leaves an image too. A mark that is not the start's (a call of the
+    // login's code) refuses both, as before.
+    #[test]
+    fn a_session_with_marks_of_its_start_data_takes_and_leaves_a_held_login() {
+        use al_builtins::assumptions::{self as a, Assumption, HitBits};
+        let l = al_testkit::compile(
+            "codeunit 50101 Memo { SingleInstance = true; var N: Integer; procedure Set(V: Integer) begin N := V; end; }",
+        );
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let key = ("CRONUS".to_string(), "Seq".to_string());
+        let mark = Assumption::DisabledTestSequenceNextCodeunit;
+        let started = || {
+            let mut s = Session::new(engine.clone());
+            let mut start = s.capture_baseline();
+            start.later_codeunit_sequences.insert((key.clone(), mark));
+            s.restore_baseline(&start);
+            assert!(!s.unmeasured.as_new(), "the start data marks the sequence");
+            s
+        };
+        let logged_in = |s: &mut Session| {
+            let base = s.login_base();
+            let inst = s.codeunit_instance(0);
+            assert!(s.call(0, 0, inst, vec![Integer(5)]).is_ok());
+            s.held_login_image(&base)
+        };
+        let marked = |s: &Session| {
+            a::clear_hits();
+            s.check_unmeasured_sequence(&key).is_ok() && a::take_hit_bits() == HitBits::EMPTY.with(mark)
+        };
+
+        let mut runner = started();
+        let image = logged_in(&mut runner);
+        assert_eq!(image.as_ref().err(), None);
+        assert!(marked(&runner));
+        runner.hold_login(image, Box::new(()));
+        let held = runner.login_held().expect("held");
+
+        let mut later = started();
+        assert_eq!(later.thaw_held_login(&held), Ok(()));
+        assert_eq!(later.single_states(), runner.single_states());
+        assert!(marked(&later), "the start's mark was lost or changed");
+
+        let mut other = started();
+        other.refuse_unmeasured_sequence(&key, "why".into());
+        let why = other.thaw_held_login(&held);
+        assert_eq!(why, Err("the target is not a new session: unmeasured".to_string()));
+        assert!(other.single_states().is_empty(), "a refused thaw changed the session");
+        assert!(other.check_unmeasured_sequence(&key).is_err());
+        assert_eq!(logged_in(&mut other).err(), Some("field unmeasured".to_string()));
     }
 
     // What two sessions hold in a SingleInstance codeunit compares equal only when its globals are equal; a marked

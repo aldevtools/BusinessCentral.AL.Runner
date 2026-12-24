@@ -722,6 +722,23 @@ impl Session {
         }
     }
 
+    /// `f` on the session without the marks of [`Session::mark_later_codeunit_sequences`], which are back after it: they
+    /// belong to the data the session starts from, not to the login `f` takes or gives (`held_login.rs`). Only when the
+    /// sequences on an assumption are exactly those; any other mark stays in place for `f` to see.
+    pub(crate) fn without_start_marks<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let mut start: HashMap<Key, BTreeSet<Assumption>> = HashMap::new();
+        for (k, a) in &self.later_codeunit_sequences {
+            start.entry(loose(&k.0, &k.1)).or_default().insert(*a);
+        }
+        if self.unmeasured.assumed != start {
+            return f(self);
+        }
+        self.unmeasured.assumed.clear();
+        let out = f(self);
+        self.mark_later_codeunit_sequences();
+        out
+    }
+
     /// Refuses an `IsolatedStorage` call on `key` in `scope` that an earlier test of the codeunit left unmeasured.
     /// Every call on a slot [`Session::restore_storage_checkpoint`] served passes through its assumption.
     pub(crate) fn check_unmeasured_key(&self, scope: &str, key: &str, method: &str) -> Result<(), Signal> {
