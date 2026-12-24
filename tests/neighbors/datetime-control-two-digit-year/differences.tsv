@@ -1,0 +1,42 @@
+# key	entry
+# The tests named Unchanged keep the answer of main.
+NB DT Tests::Read_TwoDigitYear27	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_TwoDigitYear49	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_TwoDigitYear50	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_OneDigitYear	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_FourDigitYearBelow1000	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_NoTime	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_24Hour	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_FourDigitsTime	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_NoBlankBeforePm	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_Dashes	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_Dots	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_IsoDate	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_LeapDay	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_WordT	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Read_WordWorkdateWithTime	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_DayThatDoesNotExist	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_DayOfFourDigitYear	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_Hour25	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Refused_LongEntryIsShortened	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Regrouped_Day	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Regrouped_Minute	REFUSED SetValue of a DateTime control: its spelling is not modelled yet
+NB DT Tests::Card_TableField	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Card_TableFieldOnValidate_RunsOnce	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Card_TableFieldRefused_KeepsRow	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::List_TableField	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Dialog_NoSourceTable	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::ValueAssignment	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::CodeArgument	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::VariantHoldingText_DateTime	REFUSED SetValue of a Text in a Variant on a DateTime control
+NB DT Tests::VariantHoldingText_Date	REFUSED SetValue of a Text in a Variant on a Date control
+NB DT Tests::Language1031_Reads	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Language1030_TwoDigitYear	REFUSED SetValue of this date text on a Date or DateTime control under another language
+NB DT Tests::Language1030_DateYear31	REFUSED SetValue of this date text on a Date or DateTime control under another language
+NB DT Tests::Language1031_Refused	REFUSED a refused text on a DateTime control under another language than 1033
+NB DT Tests::Date_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Date_Year49	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::Date_TableField_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::ClosingDates_Year31	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::RequestPage	ASSUMED testpage-typed-date-text (corpus PR 2681)
+NB DT Tests::AssertEquals_ComparesShownText	ASSUMED testpage-typed-date-text (corpus PR 2681)

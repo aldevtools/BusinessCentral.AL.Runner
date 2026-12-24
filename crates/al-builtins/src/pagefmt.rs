@@ -5,6 +5,10 @@
 //!
 //! Entry points: `Blank`, `ControlFormat`, `parse_decimal_places`, `parse_precision`.
 
+mod typed_datetime;
+
+pub use typed_datetime::{AssumedDateText, assumed as assumed_date_text, refusal as datetime_refusal};
+
 use crate::describe::Describe;
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -274,7 +278,11 @@ pub fn control_text(v: &Value, f: &ControlFormat, enum_caption: &dyn Fn(u32, i32
             let (y, mo, d) = crate::format::civil_from_day(day);
             let tod = ms.rem_euclid(86_400_000);
             let (h12, ap) = hour12(tod / 3_600_000);
-            format!("{mo}/{d}/{y} {h12}:{:02} {ap}", tod / 60_000 % 60)
+            format!(
+                "{mo}/{d}/{} {h12}:{:02} {ap}",
+                typed_datetime::shown_year(y),
+                tod / 60_000 % 60
+            )
         }
         Value::Duration(ms) => duration_text(*ms),
         Value::Guid(g) => guid_text(g),
@@ -303,6 +311,9 @@ pub fn parse_control_text(
     if matches!(ty, T::Date) && f.closing_dates && t.strip_prefix('c').is_some_and(|r| r.contains('/')) {
         return Err(ParseError::Unsupported);
     }
+    if matches!(ty, T::DateTime) && typed_datetime::read(t, f) == typed_datetime::Typed::Regrouped {
+        return Err(ParseError::Unsupported);
+    }
     parse_typed(text, t, ty, f, enum_by_text).ok_or(match ty {
         T::Text(_)
         | T::Code(_)
@@ -327,6 +338,30 @@ pub enum ParseError {
     Invalid,
     /// This type's spelling is not modelled yet.
     Unsupported,
+}
+
+/// The entry as the refusal names it: up to 19 characters whole (corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Card,
+/// corpus:"W2 Value Tests"/Duration_MoreOtherSpellings); an Enum entry of 25 keeps its first and last 8 around `...`
+/// (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`), and so does a DateTime entry of 20 to 24
+/// (`typed_datetime.rs`). `None`: how the message shortens it is not pinned.
+pub fn refused_entry_name(text: &str, ty: &crate::value::RtType, f: &ControlFormat) -> Option<String> {
+    use crate::value::RtType as T;
+    let chars: Vec<char> = text.chars().collect();
+    match (chars.len(), ty) {
+        (..=19, _) => Some(text.to_string()),
+        (25, T::Enum(_)) => Some(first_and_last_8(&chars)),
+        (_, T::DateTime) => typed_datetime::shortened(text, f),
+        _ => None,
+    }
+}
+
+fn first_and_last_8(chars: &[char]) -> String {
+    let (first, last) = (&chars[..8], &chars[chars.len() - 8..]);
+    format!(
+        "{}...{}",
+        first.iter().collect::<String>(),
+        last.iter().collect::<String>()
+    )
 }
 
 fn parse_typed(
@@ -394,8 +429,7 @@ fn parse_typed(
                     _ => return None,
                 }
             } else {
-                // The ISO spelling, else `M/D/Y` as the control shows it; a two-digit year is
-                // read as 1930-2029, as Evaluate does.
+                // The ISO spelling, else `M/D/Y` as the control shows it.
                 if let Some(d) = crate::iso::parse_date(t).filter(|_| t.len() == 10) {
                     return Some(Value::Date(d, false));
                 }
@@ -403,9 +437,11 @@ fn parse_typed(
                 let (m, d, y) = (p.next()?, p.next()?, p.next()?);
                 let (m, d, mut yy): (u32, u32, i32) = (m.parse().ok()?, d.parse().ok()?, y.parse().ok()?);
                 if y.len() <= 2 {
-                    // 00 to 30 are 2000 to 2030, 31 to 99 are 1931 to 1999 (corpus:"W2 Value Tests":
-                    // Date_SessionFormatTwoDigitYear_Later, `06/15/30` is 2030-06-15).
-                    yy += if yy <= 30 { 2000 } else { 1900 };
+                    // The century of Evaluate (corpus:"W2 Value Tests"/Date_SessionFormatTwoDigitYear_Later, `06/15/30` is
+                    // 2030-06-15, and Date_SessionFormatTwoDigitYear_Earlier, `06/15/99` is 1999-06-15); 31 to 49 are the
+                    // assumption `testpage-typed-date-text`.
+                    typed_datetime::note_date_century(yy);
+                    yy = crate::evaluate::two_digit_year(yy);
                 }
                 if p.next().is_some()
                     || !(1..=12).contains(&m)
@@ -443,24 +479,11 @@ fn parse_typed(
                 Value::Time(parse_time(t)? + 1)
             }
         }
-        T::DateTime => {
-            if t.is_empty() {
-                Value::DateTime(0)
-            } else {
-                let (date, time) = t.split_once(' ')?;
-                let mut p = date.split('/');
-                let (m, d, y): (u32, u32, i32) = (
-                    p.next()?.parse().ok()?,
-                    p.next()?.parse().ok()?,
-                    p.next()?.parse().ok()?,
-                );
-                if p.next().is_some() || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-                    return None;
-                }
-                let day = i64::from(crate::format::day_from_civil(y, m, d) - 1);
-                Value::DateTime(day * 86_400_000 + parse_time(time.trim())? + 1)
-            }
-        }
+        T::DateTime if t.is_empty() => Value::DateTime(0),
+        T::DateTime => match typed_datetime::read(t, f) {
+            typed_datetime::Typed::Value(v) => Value::DateTime(v),
+            _ => return None,
+        },
         T::Guid => {
             let h: String = t
                 .trim_matches(|c| c == '{' || c == '}')
