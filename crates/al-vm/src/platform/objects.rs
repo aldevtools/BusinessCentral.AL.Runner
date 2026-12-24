@@ -755,7 +755,7 @@ fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<V
         20 => caption_value(o, 249),
         // A subtype the runtime has no text for leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
-        30 => match subtype_text(o) {
+        OBJECT_SUBTYPE => match subtype_text(o) {
             Ok(s) => Value::Text(s.into()),
             Err(why) => Value::Unknown(format!("AllObjWithCaption: {why}").into()),
         },
