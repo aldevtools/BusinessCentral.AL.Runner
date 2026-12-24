@@ -563,7 +563,7 @@ impl Session {
         };
         let shape = matches!(asked, Some(Asked::Action(_)))
             && route.is_some_and(|route| {
-                self.measured_shape(part, host, route) || (!save && self.row_trigger_shape(part, host, route))
+                self.measured_shape(part, host, route) || self.row_trigger_shape(part, host, route, save)
             });
         if !cell && !shape {
             return unsupported(format!(

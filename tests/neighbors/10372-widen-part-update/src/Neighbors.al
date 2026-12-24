@@ -106,6 +106,33 @@ pageextension 79943 "NSP Sib Doc Ext" extends "NSP Sib Doc"
         }
     }
 
+    actions
+    {
+        addlast(Processing)
+        {
+            action(AskThenHostUpdate)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Added.Page.SetMessage(Rec.Message);
+                    CurrPage.Update(false);
+                end;
+            }
+            action(HostUpdateThenAsk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                    CurrPage.Added.Page.SetMessage(Rec.Message);
+                end;
+            }
+        }
+    }
+
     trigger OnAfterGetCurrRecord()
     begin
         ShowPart := true;
@@ -156,5 +183,32 @@ codeunit 79915 "NSP Check"
     begin
         if Format(Actual) <> Format(Expected) then
             Error('Expected %1, found %2.', Expected, Actual);
+    end;
+
+    // No cell has a host Update beside the part's ask: refused in both orders.
+    [Test]
+    procedure HostUpdateAfterThePartsAsk()
+    var
+        Check: Codeunit "NSP Check";
+        Doc: TestPage "NSP Sib Doc";
+    begin
+        Check.SeedRows();
+        Doc.OpenEdit();
+        Doc.AskThenHostUpdate.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R1');
+        Doc.Close();
+    end;
+
+    [Test]
+    procedure HostUpdateBeforeThePartsAsk()
+    var
+        Check: Codeunit "NSP Check";
+        Doc: TestPage "NSP Sib Doc";
+    begin
+        Check.SeedRows();
+        Doc.OpenEdit();
+        Doc.HostUpdateThenAsk.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R1');
+        Doc.Close();
     end;
 }

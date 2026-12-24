@@ -1020,6 +1020,8 @@ pub struct PageState {
     pub opened_in_test_method: u32,
     /// Since the page opened, each `CurrPage.Update` its code asked (`part_find_again_at_open.rs`).
     pub updates_asked: u32,
+    /// A sourceless part's Update served beside row triggers (`no_source_part_row_triggers.rs`).
+    pub row_trigger_ask: bool,
     /// The part had exactly one `Update(false)` asked, before its first read at its host's open.
     pub asked_before_first_read: bool,
     /// The session opened this page's object before this open, noted as its parts are about to read.

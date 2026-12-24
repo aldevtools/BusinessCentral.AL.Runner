@@ -309,25 +309,55 @@ fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
 const SIBLINGS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/SiblingTriggers.al");
 const SIB: &str = "NSP Sib Triggers";
 
-/// The measured shape (the Sib_All_* cells), after OpenEdit and OpenView.
+const EXT_AGCR: &str = "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;";
+const HAND_OVER: &str = "CurrPage.Added.Page.SetMessage(Rec.Message);";
+
+/// `SIBLINGS` with an action of the page extension that runs `body`, invoked in place of the host's.
+fn with_action(body: &str) -> String {
+    let action = format!(
+        "    actions\n    {{\n        addlast(Processing)\n        {{\n            action(Ask)\n            {{\n                \
+         ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n                    \
+         {body}\n                end;\n            }}\n        }}\n    }}\n\n{EXT_AGCR}"
+    );
+    let added = changed_in(SIBLINGS, EXT_AGCR, &action);
+    changed_in(&added, "Doc.Noop.Invoke();", "Doc.Ask.Invoke();")
+}
+
+/// The measured shapes: the routes, hosts and siblings of the Sib_* cells, and the ask from an action's body.
 #[test]
 fn a_host_and_parts_with_row_triggers_are_served() {
     assert_served(PAGES, SIBLINGS, SIB);
-    assert_served(PAGES, &changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();"), SIB);
-    // The ask from the body of an action the page extension adds (the Sib_All_Action_* cells).
-    let action = changed_in(
+    let trapped = changed_in(
         SIBLINGS,
-        "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
-        "    actions\n    {\n        addlast(Processing)\n        {\n            action(Ask)\n            {\n                \
-         ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n                    \
-         CurrPage.Added.Page.SetMessage(Rec.Message);\n                end;\n            }\n        }\n    }\n\n    \
-         trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;",
+        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
+        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
     );
-    assert_served(
-        PAGES,
-        &changed_in(&action, "Doc.Noop.Invoke();", "Doc.Ask.Invoke();"),
-        SIB,
-    );
+    for (label, changed) in [
+        ("OpenView", changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();")),
+        ("trapped run", trapped),
+        ("card", changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;")),
+        ("no host trigger", changed_in(SIBLINGS, HOST_AGR, "}\n\npageextension")),
+        (
+            "a sourceless FactBox",
+            changed_in(
+                SIBLINGS,
+                "        area(FactBoxes)\n        {\n",
+                "        area(FactBoxes)\n        {\n            part(Quiet; \"NSP Quiet Part\") { ApplicationArea = All; }\n",
+            ),
+        ),
+        ("action", with_action(HAND_OVER)),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{label}");
+    }
+}
+
+/// Sib_All_AGCR_UpdTrue_GoTo_PartFollowsRow measures `Update(true)` from the extension's OnAfterGetCurrRecord.
+#[test]
+fn an_update_true_beside_row_triggers_is_served() {
+    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
+    assert_served(&saving, SIBLINGS, SIB);
 }
 
 const BOX_LINK: &str = "part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
@@ -339,11 +369,9 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 25] = [
-        ("card", "PageType = Document;", "PageType = Card;".into()),
+    let changes: [(&str, &str, String); 24] = [
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
-        ("no host trigger", HOST_AGR, "}\n\npageextension".into()),
         ("no FactBox trigger", BOX_AGCR, "}\n\npage 79942".into()),
         ("no subform trigger", LINES_AGR, "}\n\npage 79941".into()),
         (
@@ -366,11 +394,6 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
         ("two fields", BOX_LINK, format!("{BOX_LINK}, Message = field(Message)")),
         ("const() on the subform", LINES_LINK, format!("{LINES_LINK}, Message = const('x')")),
         ("SubPageView", LINES_LINK, format!("{LINES_LINK};\n                SubPageView = sorting(\"No.\")")),
-        (
-            "a third part",
-            "        area(FactBoxes)\n        {\n",
-            "        area(FactBoxes)\n        {\n            part(Quiet; \"NSP Quiet Part\") { ApplicationArea = All; }\n".into(),
-        ),
         ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),
         ("temporary subform", "PageType = ListPart;", "PageType = ListPart;\n    SourceTableTemporary = true;".into()),
         ("UpdatePropagation on the subform", LINES_LINK, format!("{LINES_LINK};\n                UpdatePropagation = Both")),
@@ -385,6 +408,12 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
             "extends \"NSP Sib Doc\"\n{\n    ModifyAllowed = false;".into(),
         ),
         ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
+        ("part outside the FactBoxes", "addlast(FactBoxes)", "addlast(Content)".into()),
+        (
+            "OnAfterGetRecord from the extension",
+            EXT_AGCR,
+            format!("    trigger OnAfterGetRecord()\n    begin\n    end;\n\n{EXT_AGCR}"),
+        ),
     ];
     for (label, from, to) in changes {
         let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, &to), SIB);
@@ -392,24 +421,51 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
     }
 }
 
-/// Only Update(false) is measured beside row triggers.
+/// No cell asks from an action's triggers around OnAction, has the part or a sibling change visibility in the action, saves
+/// from an action's ask, or has the host ask an Update of its own.
 #[test]
-fn an_update_true_beside_row_triggers_is_refused() {
-    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
-    let (outcome, marks) = only_test_in(&saving, SIBLINGS, SIB);
-    assert_refused_by_the_gate("Update(true)", &outcome, &marks);
-}
-
-/// The corpus measures a trapped `Page.Run` too, but with no test of this runner's row-trigger shape: not served.
-#[test]
-fn a_trapped_run_beside_row_triggers_is_refused() {
-    let trapped = changed_in(
+fn unmeasured_actions_beside_row_triggers_are_refused() {
+    let before_action = changed_in(
         SIBLINGS,
-        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
-        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
+        EXT_AGCR,
+        &format!(
+            "    actions\n    {{\n        modify(Noop)\n        {{\n            trigger OnBeforeAction()\n            begin\n                \
+             {HAND_OVER}\n            end;\n        }}\n    }}\n\n{EXT_AGCR}"
+        ),
     );
-    let (outcome, marks) = only_test_in(PAGES, &trapped, SIB);
-    assert_refused_by_the_gate("trapped", &outcome, &marks);
+    let first_shown = changed_in(
+        &with_action(&format!("ShowPart := true;\n                    {HAND_OVER}")),
+        EXT_AGCR,
+        "    trigger OnAfterGetCurrRecord()\n    begin",
+    );
+    let hidden_sibling = changed_in(
+        &changed_in(
+            &with_action(&format!("HideLines := true;\n                    {HAND_OVER}")),
+            "    var\n        ShowPart: Boolean;",
+            "    var\n        ShowPart: Boolean;\n        HideLines: Boolean;",
+        ),
+        "        addlast(FactBoxes)",
+        "        modify(Lines) { Visible = not HideLines; }\n        addlast(FactBoxes)",
+    );
+    let host_update_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.Update(false);"));
+    let host_update_before = with_action(&format!("CurrPage.Update(false);\n                    {HAND_OVER}"));
+    for (label, changed) in [
+        ("OnBeforeAction", before_action),
+        ("first shown by the action", first_shown),
+        ("sibling hidden by the action", hidden_sibling),
+        ("host update before", host_update_before),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
+    let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
+    assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);
+    let (outcome, _) = only_test_in(PAGES, &host_update_after, SIB);
+    assert!(
+        matches!(&outcome, Outcome::NotRun(why) if why.contains("beside row triggers")),
+        "host update after: {outcome:?}"
+    );
 }
 
 /// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.
@@ -876,15 +932,15 @@ pageextension 79925 "NSP Quiet Part Ext" extends "NSP Quiet Part"
     assert_refused_in(&pages, NESTED, REPORTER);
 }
 
-/// A part shown after the open is served on a Document opened with OpenEdit only: not after OpenView, nor on a Card.
+/// The same shape after OpenView and on a Card: the routes and hosts of the Sib_* cells. A Card opened with OpenView has
+/// no cell.
 #[test]
-fn a_part_shown_after_the_open_elsewhere_is_refused() {
+fn a_part_shown_by_the_hosts_row_trigger_on_the_sibling_cells_routes_and_hosts() {
     const SHOWN_LATER: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/ShownLater.al");
-    for (from, to) in [
-        ("        Card.OpenEdit();", "        Card.OpenView();"),
-        ("    PageType = Document;", "    PageType = Card;"),
-    ] {
-        let extra = changed_in(SHOWN_LATER, from, to);
-        assert_refused_in(PAGES, &extra, "NSP Shown Later");
-    }
+    let view = changed_in(SHOWN_LATER, "        Card.OpenEdit();", "        Card.OpenView();");
+    let card = changed_in(SHOWN_LATER, "    PageType = Document;", "    PageType = Card;");
+    assert_served(PAGES, &view, "NSP Shown Later");
+    assert_served(PAGES, &card, "NSP Shown Later");
+    let card_view = changed_in(&card, "        Card.OpenEdit();", "        Card.OpenView();");
+    assert_refused_in(PAGES, &card_view, "NSP Shown Later");
 }
