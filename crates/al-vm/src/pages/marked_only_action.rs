@@ -177,15 +177,23 @@ impl Session {
     /// `Cell_save_MoveChangeUpdateOff`). On the row shown, SaveRecord after MarkedOnly(true) saves, and the list keeps every row
     /// (`Cell_save_StayChangeSave`): that refresh is not built, so the later calls keep their refusal.
     pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<bool, Signal> {
-        let in_action = st.borrow().running_action.is_some() && Self::on_view_row(st);
-        if !in_action || !self.marked_only_action_refresh(st) {
+        if !(st.borrow().running_action.is_some() && Self::on_view_row(st)) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
         let shown = self.page_xrec_fields(st);
-        if Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?) {
-            let turned_on = rec.borrow().marked_only && !st.borrow().marked_action.had_view;
-            if method != PageOp::PageUpdate && turned_on {
+        let same_key = Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?);
+        // A save before the action turns MarkedOnly on: BC's list keeps every row after SaveRecord (`Cell_save_SaveThenTurnOn`),
+        // and Update(true) with a moved Rec is not measured in this order. The refresh is not built for either.
+        let turned_on = rec.borrow().marked_only;
+        if !turned_on && !st.borrow().marked_action.had_view && (method != PageOp::PageUpdate || !same_key) {
+            st.borrow_mut().marked_action.reads_unbuilt = true;
+        }
+        if !self.marked_only_action_refresh(st) {
+            return Ok(false);
+        }
+        if same_key {
+            if method != PageOp::PageUpdate && !st.borrow().marked_action.had_view {
                 st.borrow_mut().marked_action.reads_unbuilt = true;
             }
             return Ok(false);

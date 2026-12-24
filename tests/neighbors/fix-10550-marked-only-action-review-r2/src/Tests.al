@@ -96,6 +96,36 @@ codeunit 50301 "SV Tests"
     end;
 
     [Test]
+    procedure T_UpdMovedThenTurnOn()
+    var
+        P: TestPage "SV List";
+    begin
+        Init();
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        Log.Add('go');
+        P.A_UpdMovedThenTurnOn.Invoke();
+        After(P);
+        Finish();
+    end;
+
+    [Test]
+    procedure T_SaveThenTurnOn()
+    var
+        P: TestPage "SV List";
+    begin
+        Init();
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        Log.Add('go');
+        P.A_SaveThenTurnOn.Invoke();
+        After(P);
+        Finish();
+    end;
+
+    [Test]
     procedure T_On_S_C_UpdT()
     var
         P: TestPage "SV List";

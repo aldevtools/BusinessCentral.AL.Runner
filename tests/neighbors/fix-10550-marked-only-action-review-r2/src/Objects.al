@@ -69,6 +69,27 @@ page 50300 "SV List"
                     Rec.MarkedOnly(true);
                 end;
             }
+            action(A_SaveThenTurnOn)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Txt := 'new';
+                    CurrPage.SaveRecord();
+                    Rec.MarkedOnly(true);
+                    Log.Add('after' + Format(Rec.No) + '.' + Rec.Txt);
+                end;
+            }
+            action(A_UpdMovedThenTurnOn)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FindLast();
+                    Rec.Txt := 'new';
+                    CurrPage.Update(true);
+                    Rec.MarkedOnly(true);
+                    Log.Add('after' + Format(Rec.No) + '.' + Rec.Txt);
+                end;
+            }
             action(A_On_S_C_Save)
             {
                 trigger OnAction()
