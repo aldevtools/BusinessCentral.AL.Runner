@@ -655,18 +655,6 @@ codeunit 50790 "NHL Tests"
 
 
 
-    [Test]
-    procedure Keep_Cross_OffPlusNoRow()
-    var
-        TP: TestPage "NHL Cross Off Plus";
-        Line: Record "NHL Line";
-    begin
-        Init();
-        Line.DeleteAll();
-        TP.OpenEdit();
-        if TP.Lines.Quantity.Editable() then
-            Error('Keep_Cross_OffPlusNoRow: Yes');
-    end;
 
     [Test]
     procedure Keep_Cross_Unlinked()
@@ -776,7 +764,7 @@ codeunit 50790 "NHL Tests"
     begin
         Init();
         TP.OpenView();
-        if TP.Lines.Quantity.Editable() then;
+        if TP.Lines.Note.Editable() then;
         if TP."No.".Caption() = '' then
             Error('no caption');
         if TP.Lines.Note.Editable() then

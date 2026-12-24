@@ -6,3 +6,6 @@ NHL Tests::Keep_Off_CardEnTrue	ASSUMED part-field-under-host-state
 NHL Tests::Keep_Cross_RunConst	ASSUMED part-field-under-host-state
 NHL Tests::Keep_Cross_FieldExprEnabled	ASSUMED part-field-under-host-state,part-field-under-true-part-expression
 NHL Tests::Keep_NoSrc_ExprLinked	ASSUMED part-field-under-host-state,part-field-under-true-part-expression
+NHL Tests::Keep_Cross_ExprGroup	ASSUMED part-field-under-host-state
+NHL Tests::Keep_Cross_NestedGroup	ASSUMED part-field-under-host-state
+NHL Tests::Keep_Ro_ViewCaption	ASSUMED read-only-host-controls

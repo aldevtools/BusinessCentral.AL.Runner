@@ -76,6 +76,12 @@ page 51769 "PH Off Cross"
     Editable = false;
     layout { area(Content) { part(ConstTrue; "PH Lines") { SubPageLink = Head = const('H1'); Editable = true; } part(CardEn; "PH Line Card") { Enabled = true; } } }
 }
+page 51768 "PH Off Plus"
+{
+    PageType = ListPlus;
+    Editable = false;
+    layout { area(Content) { part(Lines; "PH Lines") { } } }
+}
 page 51756 "PH NoSrc"
 {
     PageType = Card;
@@ -307,6 +313,17 @@ codeunit 51759 T
         exit(P.CardEn.Quantity.Editable());
     end;
 
+    procedure OffPlusNoRow(): Boolean
+    var
+        Line: Record "PH Line";
+        P: TestPage "PH Off Plus";
+    begin
+        Seed();
+        Line.DeleteAll();
+        P.OpenEdit();
+        exit(P.Lines.NoteField.Editable());
+    end;
+
     procedure EmptyCardPartGroupSubPageView(): Boolean
     var
         P: TestPage "PH Card";
@@ -424,4 +441,10 @@ fn empty_card_part_with_subpageview_under_false_group_answers_no() {
 fn a_part_control_no_cell_has_on_a_read_only_page_takes_no_assumption() {
     answers("OffCrossConst", "N", false);
     answers("OffCrossCardEnabled", "N", false);
+}
+
+// Nor a ListPlus part that shows no row (`EdFP_*` have rows, PartUnderGroupNeighbours.al, corpus PR 2513).
+#[test]
+fn a_list_plus_part_on_no_row_under_a_read_only_page_takes_no_assumption() {
+    answers("OffPlusNoRow", "Y", false);
 }

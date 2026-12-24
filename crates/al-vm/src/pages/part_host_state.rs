@@ -274,8 +274,12 @@ impl Session {
         // Only the `filter(..)` view cells have a group expression or nested groups (corpus PR 2652), and no cell has these
         // links after a Page variable's `Run` without `SetRecord`.
         let run_only = pc.host.borrow().trapped_run == Some(PageRunCall::VariableRunOnly);
-        let other_cells = !pc.filter_view && self.one_literal_group(pc, editable) && !run_only;
-        if locked || pc.extension || !(other_cells || filter_view_cell) {
+        let cell = if pc.filter_view {
+            filter_view_cell
+        } else {
+            !run_only && self.one_literal_group(pc, editable)
+        };
+        if locked || pc.extension || !cell {
             return Ok(false);
         }
         self.group_cell(pc, editable, opened)
