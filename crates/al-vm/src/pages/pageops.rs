@@ -169,7 +169,7 @@ impl Session {
                     Some(Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, lib))
                         if by_id
                             && method == PageOp::PageRunStatic
-                            && self.page_run_of_unopened_ref(n, args.len(), from_variant, &lib.borrow()) =>
+                            && self.page_run_of_unopened_ref(n, args.len(), from_variant, lib) =>
                     {
                         return Err(crate::unopened_refs::not_open_into_record());
                     }

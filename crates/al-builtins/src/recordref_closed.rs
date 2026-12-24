@@ -15,8 +15,9 @@ use crate::value::{EmptiedRef, LibraryValue};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClosedBy {
     /// `Close` of an open RecordRef that was not temporary and named no company, whatever table it held and however it was
-    /// opened (`Open`, `GetTable`, `Get`): `Close` drops all of that.
-    Close,
+    /// opened (`Open`, `GetTable`, `Get`): `Close` drops all of that. `table`: the object index of the table it held, only to tell a
+    /// measured cell from an assumption (al-vm `unopened_refs.rs`).
+    Close { table: u32 },
     /// `Close` of a RecordRef never opened.
     CloseOfNeverOpened,
     /// `Close` of a RecordRef never opened, then an `Open(0)` that raised nothing.

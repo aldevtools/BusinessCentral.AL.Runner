@@ -7,7 +7,12 @@ NB PR Tests::Measured_GetBlank	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterG
 NB PR Tests::Measured_GetMissing	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterGetMissing
 NB PR Tests::Chain_AssertError	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with the error caught by asserterror
 NB PR Tests::Chain_GlobalVariant	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a global
-NB PR Tests::Chain_VariantByValue	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a by-value parameter
-NB PR Tests::Chain_PassedToVariantByValue	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with R passed to a Variant parameter (judgment)
-NB PR Tests::Chain_PassedToVariantByVar	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with R passed to a var Variant parameter (judgment)
-NB PR Tests::Chain_ClosedOnOtherTable	PINNED corpus:"LT RUO Page Run Tests"/Card_Closed with R closed on another table (judgment)
+NB PR Tests::Chain_VariantByValue	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_PassedToVariantByValue	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_PassedAfterAssignment	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ReturnedRecordRef	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ReturnedVariant	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ArrayOfRecordRef	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ArrayOfVariant	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_VariantCopied	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ClosedOnOtherTable	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)

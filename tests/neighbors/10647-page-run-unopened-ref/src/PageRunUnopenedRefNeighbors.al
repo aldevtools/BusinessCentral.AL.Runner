@@ -190,6 +190,16 @@ codeunit 70701 "NB PR Tests"
         exit(R);
     end;
 
+    local procedure RefOf(var R: RecordRef): RecordRef
+    begin
+        exit(R);
+    end;
+
+    local procedure VariantOf(var R: RecordRef): Variant
+    begin
+        exit(R);
+    end;
+
     local procedure RunOn(PageId: Integer; var R: RecordRef)
     var
         V: Variant;
@@ -348,12 +358,80 @@ codeunit 70701 "NB PR Tests"
     end;
 
     [Test]
-    procedure Chain_PassedToVariantByVar()
+    procedure Chain_PassedAfterAssignment()
     var
         R: RecordRef;
+        V: Variant;
     begin
         Seed();
-        asserterror RunByVar(R);
+        V := R;
+        asserterror RunByValue(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ReturnedRecordRef()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := RefOf(R);
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ReturnedVariant()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := VariantOf(R);
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ArrayOfRecordRef()
+    var
+        R: RecordRef;
+        Refs: array[2] of RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        Refs[1] := R;
+        V := Refs[1];
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ArrayOfVariant()
+    var
+        R: RecordRef;
+        Variants: array[2] of Variant;
+        V: Variant;
+    begin
+        Seed();
+        Variants[1] := R;
+        V := Variants[1];
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_VariantCopied()
+    var
+        R: RecordRef;
+        V: Variant;
+        V2: Variant;
+    begin
+        Seed();
+        V := R;
+        V2 := V;
+        asserterror Page.Run(Page::"NB PR Card", V2);
         IsConversion();
     end;
 
@@ -598,6 +676,17 @@ codeunit 70701 "NB PR Tests"
         Seed();
         V := H;
         asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    // BC does not compile RunByVar(R) (AL0133); the runner's checker lets it through and Page.Run refuses.
+    [Test]
+    procedure Record_PassedToVariantByVar()
+    var
+        R: RecordRef;
+    begin
+        Seed();
+        asserterror RunByVar(R);
         IsConversion();
     end;
 

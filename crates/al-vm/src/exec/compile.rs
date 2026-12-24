@@ -940,6 +940,11 @@ impl<'a> Compiler<'a> {
         Ok((regs, out))
     }
 
+    /// Whether `e` reads a variable of type RecordRef: a local, a parameter or a global.
+    fn is_recordref_variable(&self, e: &ir::Expr) -> bool {
+        matches!(e, ir::Expr::Load(p) if matches!(self.variable_ty(p), Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))))
+    }
+
     /// The declared type of a local variable, a parameter or a global; `None` for any other place.
     fn variable_ty(&self, p: &ir::Place) -> Option<&RtType> {
         match p {
@@ -1470,6 +1475,12 @@ impl<'a> Compiler<'a> {
         let single = match p {
             ir::Place::Global(g) if free_of_global(e, *g, 0) => Some((*g as u32, SingleWriteKind::Replace)),
             _ => None,
+        };
+        // `V := R`, the step the cells of `unopened_refs::page_run_of_unopened_ref` run: without the `Op::Convert` that notes
+        // every other way of a RecordRef into a Variant (`VariantRefs::note_not_open`). The store makes the Variant's copy.
+        let e = match e {
+            ir::Expr::Convert(RtType::Variant, x) if self.is_recordref_variable(x) => &**x,
+            e => e,
         };
         if self.variant_copy(p, e, single)? {
             return Ok(());

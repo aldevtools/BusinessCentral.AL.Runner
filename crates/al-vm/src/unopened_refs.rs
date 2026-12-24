@@ -16,10 +16,14 @@
 
 use crate::Session;
 use crate::ir::{Arg, Expr, Place};
+use crate::recordref_variant::IntoVariant;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::recordref_closed::{ClosedBy, not_open};
 use al_builtins::value::{EmptiedRef, LibraryValue, RecordState, RtType, Value};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// "The record is not open." (code RecordNotOpened), the error of a RecordRef that is not open.
 pub(crate) fn record_not_open() -> Signal {
@@ -75,7 +79,7 @@ fn measured_member(id: &str, method: &str, lib: &LibraryValue, args: &[Value], u
             let by_close = matches!(
                 lib,
                 ClosedRecordRef(
-                    ClosedBy::Close | ClosedBy::CloseOfNeverOpened | ClosedBy::CloseOfNeverOpenedThenOpenZero
+                    ClosedBy::Close { .. } | ClosedBy::CloseOfNeverOpened | ClosedBy::CloseOfNeverOpenedThenOpenZero
                 )
             );
             (after || by_close) && used && one
@@ -98,7 +102,9 @@ fn probe_state(lib: &LibraryValue) -> bool {
         lib,
         LibraryValue::Empty
             | LibraryValue::EmptiedRef(EmptiedRef::ZeroOpenedRecordRef)
-            | LibraryValue::ClosedRecordRef(ClosedBy::Close | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow)
+            | LibraryValue::ClosedRecordRef(
+                ClosedBy::Close { .. } | ClosedBy::GetOfBlankRecordId | ClosedBy::GetOfMissingRow
+            )
     )
 }
 
@@ -312,31 +318,51 @@ impl Session {
     /// - in a test method not under `TransactionModel::None`, with no handler function and no pending `TestPage.Trap`; install code has no test method,
     /// - page `id` declares `PageType = Card` and a SourceTable, neither the page nor the table temporary.
     ///
-    /// Judged to be the same, no cell of its own: a RecordRef closed on another table than the page's (the cells close it on the
-    /// page's own table; a closed RecordRef keeps no table), and a RecordRef passed straight to a Variant parameter (the cells
-    /// assign `V := R` first).
+    /// ASSUMED page-run-unopened-ref-into-variant: a RecordRef that came into the Variant another way than `V := R`, and one
+    /// closed on another table than the page's (the cells above close it on the page's own). Refused: one bound to a `var`
+    /// Variant parameter ([`IntoVariant::BoundToVar`]).
     pub(crate) fn page_run_of_unopened_ref(
         &self,
         id: i32,
         argc: usize,
         from_variant: bool,
-        lib: &LibraryValue,
+        lib: &Rc<RefCell<LibraryValue>>,
     ) -> bool {
-        from_variant
+        let state = &*lib.borrow();
+        let served = from_variant
             && argc == 2
-            && probe_state(lib)
+            && probe_state(state)
+            && !self.variant_refs.came_by(lib, IntoVariant::BoundToVar)
             && self.in_test_without_handlers()
             && self.tx_model != crate::TxModel::None
             && self.pages.traps.is_empty()
-            && self.is_card_on_a_stored_table(id)
+            && self.is_card_on_a_stored_table(id);
+        if served
+            && (self.variant_refs.came_by(lib, IntoVariant::Converted)
+                || matches!(state, LibraryValue::ClosedRecordRef(ClosedBy::Close { table }) if !self.is_source_table(id, *table)))
+        {
+            assume(Assumption::PageRunUnopenedRefIntoVariant);
+        }
+        served
+    }
+
+    /// The object index of the compiled page `id`.
+    fn page_index(&self, id: i32) -> Option<usize> {
+        let is_page = |o: &al_ir::ObjectHead| o.is_kind(al_ir::ObjKind::Page) && o.id == u32::try_from(id).ok();
+        self.engine.program.objects.heads().iter().position(is_page)
+    }
+
+    /// Whether the table of object index `table` is the SourceTable of page `id`.
+    fn is_source_table(&self, id: i32, table: u32) -> bool {
+        let heads = self.engine.program.objects.heads();
+        self.page_index(id).is_some_and(|p| heads[p].rec_table == Some(table))
     }
 
     /// Whether `id` is a compiled page that declares `PageType = Card`, no `SourceTableTemporary` and a SourceTable of no
     /// special `TableType`.
     fn is_card_on_a_stored_table(&self, id: i32) -> bool {
         let heads = self.engine.program.objects.heads();
-        let is_page = |o: &al_ir::ObjectHead| o.is_kind(al_ir::ObjKind::Page) && o.id == u32::try_from(id).ok();
-        let Some(page) = heads.iter().position(is_page) else {
+        let Some(page) = self.page_index(id) else {
             return false;
         };
         let facts = &self.engine.object_facts;
@@ -402,7 +428,9 @@ fn attempt_on_new_ref(method: &str, args: &[Value], r: &Result<Value, Signal>) -
 /// opened (corpus:"LT RUO Probe"/MakeState `Closed`); one that was temporary or named a company is `ClosedBy::Other`.
 pub(crate) fn close(lib: &std::cell::RefCell<LibraryValue>) {
     let by = match &*lib.borrow() {
-        LibraryValue::RecordRef(r) if !r.borrow().temporary && r.borrow().company.is_none() => ClosedBy::Close,
+        LibraryValue::RecordRef(r) if !r.borrow().temporary && r.borrow().company.is_none() => ClosedBy::Close {
+            table: r.borrow().table,
+        },
         LibraryValue::Empty => ClosedBy::CloseOfNeverOpened,
         _ => ClosedBy::Other,
     };

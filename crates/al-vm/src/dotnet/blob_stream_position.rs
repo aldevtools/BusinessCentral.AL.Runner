@@ -16,6 +16,7 @@
 use super::blob_stream::{S_AL, S_SET, S_SET_HIT_END, S_TOUCHED, blob_of, is_out, state_of};
 use super::unsupported;
 use crate::Session;
+use crate::recordref_variant::IntoVariant;
 use al_builtins::dotnet_sigs::NAV_BLOB_STREAM;
 use al_builtins::native::Signal;
 use al_builtins::value::{DotNetKind, DotNetObject, LibraryValue, RtType, Value};
@@ -78,6 +79,10 @@ impl Session {
     pub(crate) fn convert_op(&mut self, v: Value, ty: &RtType) -> Result<Value, Signal> {
         match (ty, &v) {
             (RtType::DotNet(i), Value::Library(..)) => self.al_stream_into_dotnet(v, *i),
+            (RtType::Variant, Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h)) => {
+                self.variant_refs.note_not_open(h, IntoVariant::Converted);
+                Ok(v)
+            }
             _ => match self.blob_stream_into_instream(&v, ty) {
                 Some(r) => r,
                 None => al_builtins::ops::convert_plain(v, ty),
