@@ -149,7 +149,6 @@ codeunit 50975 "RPO Tests"
     procedure ReadChar(): Text var Tmp: Record "RPO Row" temporary; I: InStream; C: Char; begin HtmlStream(Tmp, I); I.Read(C); exit(Format(C)); end;
     procedure ReadIntoText(): Text var Tmp: Record "RPO Row" temporary; I: InStream; Txt: Text; begin HtmlStream(Tmp, I); I.Read(Txt); exit(Txt); end;
     procedure Eos(): Boolean var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.EOS()); end;
-    procedure StreamLength(): BigInteger var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.Length()); end;
     procedure CopyCount() var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream; begin HtmlStream(Tmp, I); Tmp.Other.CreateOutStream(O); CopyStream(O, I, 3); end;
     procedure XmlReadFrom() var Tmp: Record "RPO Row" temporary; I: InStream; Doc: XmlDocument; begin HtmlStream(Tmp, I); XmlDocument.ReadFrom(I, Doc); end;
     procedure JsonReadFrom() var Tmp: Record "RPO Row" temporary; I: InStream; Obj: JsonObject; begin HtmlStream(Tmp, I); Obj.ReadFrom(I); end;
@@ -189,9 +188,222 @@ codeunit 50975 "RPO Tests"
         exit(Txt);
     end;
 
+    // ---- the length of a stream on a placeholder answers as long as the stream reads something -----------------------
+
+    local procedure Signs(var I: InStream): Text begin exit(Format(I.Length() > 0) + '|' + Format(I.Length() = 0)); end;
+    procedure LengthOfAStreamOnACopy(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Signs(I) + '|' + Signs(J));
+    end;
+    procedure LengthOfAStreamOnAFile(): Text
+    var F: File; I: InStream;
+    begin
+        Seed();
+        Report.SaveAsHtml(Report::"RPO Word", 'out/streamlen.html');
+        F.Open('out/streamlen.html');
+        F.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamWrittenOver(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Tmp.Data.CreateOutStream(O);
+        O.WriteText('SIG');
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    // BC's stream reads the content that replaced the one it was made on; the runner does not follow from a placeholder.
+    procedure LengthAfterTheBlobIsReplaced(): Text
+    var Tmp: Record "RPO Row" temporary; Blank: Record "RPO Row" temporary; I: InStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Data := Blank.Data;
+        exit(Signs(I));
+    end;
+    // The first copy took every byte and left the stream at its end: the second copy is empty and no output.
+    procedure LengthOfASecondCopy(): Text
+    var Tmp: Record "RPO Row" temporary; Second: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream; P: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Second.Other.CreateOutStream(P);
+        CopyStream(P, I);
+        Second.Other.CreateInStream(J);
+        exit(Format(Second.Other.Length() > 0) + '|' + Format(Second.Other.HasValue()) + '|' + Signs(J));
+    end;
+    procedure LengthOfADrainedCopyInAFile(): Text
+    var Tmp: Record "RPO Row" temporary; F: File; I: InStream; J: InStream; O: OutStream; OutF: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        F.Create('out/drained.bin');
+        F.CreateOutStream(OutF);
+        CopyStream(OutF, I);
+        F.Close();
+        F.Open('out/drained.bin');
+        F.CreateInStream(J);
+        exit(Signs(J));
+    end;
+    // A file of an earlier session, copied into a Blob: the Blob holds its mark.
+    procedure LengthOfACopyOfAnEarlierSessionsFile(): Text
+    var Tmp: Record "RPO Row" temporary; F: File; FromFile: InStream; I: InStream; O: OutStream;
+    begin
+        F.Open('outside.html');
+        F.CreateInStream(FromFile);
+        Tmp.Data.CreateOutStream(O);
+        CopyStream(O, FromFile);
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamMadeBeforeTheSave(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Tmp.Data.CreateInStream(I);
+        Tmp.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        exit(Signs(I));
+    end;
+    // A Blob read without CalcFields shows nothing: BC's copy of it is empty (corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
+    procedure LengthOfACopyOfAnUnloadedBlob(): Text
+    var Row: Record "RPO Row"; Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream; P: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 78;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Clear(Row);
+        Row.Get(78);
+        Row.Data.CreateInStream(I);
+        Tmp.Other.CreateOutStream(P);
+        CopyStream(P, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Format(Tmp.Other.Length() > 0) + '|' + Format(Tmp.Other.HasValue()) + '|' + Signs(J));
+    end;
+    // The stream's field holds another buffer by now; the copy takes the old output.
+    procedure LengthOfACopyOfAReplacedStream(): Text
+    var Tmp: Record "RPO Row" temporary; Blank: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Data := Blank.Data;
+        Tmp.Other.CreateOutStream(O);
+        CopyStream(O, I);
+        Tmp.Other.CreateInStream(J);
+        exit(Signs(J));
+    end;
+    // A field assignment copies the Blob with what the save wrote.
+    procedure LengthOfAStreamOnAnAssignedBlob(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Tmp.Other := Tmp.Data;
+        Tmp.Other.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamOnAStoredRow(): Text
+    var Row: Record "RPO Row"; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 79;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Commit();
+        Clear(Row);
+        Row.Get(79);
+        Row.CalcFields(Data);
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    // A copy appended to the saved content: a CopyStream filled the Blob.
+    procedure LengthAfterACopyIntoTheSavedBlob(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; J: InStream; O: OutStream;
+    begin
+        HtmlStream(Tmp, I);
+        Tmp.Other.CreateOutStream(O);
+        O.WriteText('x');
+        Tmp.Other.CreateInStream(J);
+        Tmp.Data.CreateOutStream(O);
+        CopyStream(O, J);
+        Tmp.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    // Corpus PR 2077, InStreamBeforeBlobWrite.al:812: a reader made before the write, through an OutStream made before
+    // CalcFields, reads nothing on a temporary record.
+    procedure LengthOfAReaderMadeBeforeTheSaveAfterCalcFields(): Text
+    var Tmp: Record "RPO Row" temporary; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Tmp.Data.CreateOutStream(O);
+        Tmp.CalcFields(Data);
+        Tmp.Data.CreateInStream(I);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        exit(Signs(I));
+    end;
+    // `Copy := Row` copies the record, its Blobs included.
+    procedure LengthOfAStreamOnAnAssignedRecord(): Text
+    var Tmp: Record "RPO Row" temporary; Copy: Record "RPO Row" temporary; I: InStream;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        Copy := Tmp;
+        Copy.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    local procedure SignsOfTheRecordsBlob(Row: Record "RPO Row" temporary): Text
+    var I: InStream;
+    begin
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+    procedure LengthOfAStreamInAByValueRecord(): Text
+    var Tmp: Record "RPO Row" temporary;
+    begin
+        Save(Report::"RPO Word", ReportFormat::Html, Tmp);
+        exit(SignsOfTheRecordsBlob(Tmp));
+    end;
+    local procedure StreamOfALocalRecord(var I: InStream)
+    var Tmp: Record "RPO Row" temporary;
+    begin
+        HtmlStream(Tmp, I);
+    end;
+    procedure LengthAfterTheRecordIsGone(): Text
+    var I: InStream;
+    begin
+        StreamOfALocalRecord(I);
+        exit(Signs(I));
+    end;
+    // Get without CalcFields: a stream on the field reads nothing.
+    procedure LengthOfAnUnloadedBlob(): Text
+    var Row: Record "RPO Row"; I: InStream; O: OutStream;
+    begin
+        Seed();
+        Row.Init();
+        Row.Id := 77;
+        Row.Data.CreateOutStream(O);
+        Report.SaveAs(Report::"RPO Word", '', ReportFormat::Html, O);
+        Row.Insert();
+        Clear(Row);
+        Row.Get(77);
+        Row.Data.CreateInStream(I);
+        exit(Signs(I));
+    end;
+
     // ---- the size answers only as "greater than 0" -----------------------------------------------------------------
 
     procedure LengthAsANumber(): Text var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(StrSubstNo('%1 bytes', Tmp.Data.Length())); end;
+    procedure StreamLength(): Text var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(Format(I.Length() > 0) + '|' + Format(I.Length() = 0)); end;
+    procedure StreamLengthIsTheBlobs(): Boolean var Tmp: Record "RPO Row" temporary; I: InStream; begin HtmlStream(Tmp, I); exit(I.Length() = Tmp.Data.Length()); end;
     procedure LengthOverAThousand(): Boolean var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Tmp.Data.Length() > 1000); end;
     procedure FormatOfLength(): Text var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Format(Tmp.Data.Length())); end;
     procedure LengthPlusOne(): Boolean var Tmp: Record "RPO Row" temporary; begin Save(Report::"RPO Word", ReportFormat::Html, Tmp); exit(Tmp.Data.Length() + 1 > 0); end;
@@ -589,7 +801,6 @@ fn report_placeholder_every_read_of_the_content_is_refused() {
         "ReadText",
         "ReadChar",
         "Eos",
-        "StreamLength",
         "CopyCount",
         "XmlReadFrom",
         "JsonReadFrom",
@@ -633,6 +844,7 @@ fn report_placeholder_the_size_answers_only_against_0() {
         "FormatOfLength",
         "LengthPlusOne",
         "TwoLengthsEqual",
+        "StreamLengthIsTheBlobs",
         "FileLenAsANumber",
     ] {
         match run(p) {
@@ -640,6 +852,71 @@ fn report_placeholder_the_size_answers_only_against_0() {
             other => panic!("{p}: expected the size to be refused, got {other:?}"),
         }
     }
+}
+
+#[test]
+fn report_placeholder_the_length_of_a_stream_answers_while_the_stream_reads_something() {
+    for p in [
+        "LengthAfterTheBlobIsReplaced",
+        "LengthOfAStreamOnAFile",
+        "LengthOfAStreamOnACopy",
+        "LengthOfACopyOfAReplacedStream",
+        "LengthAfterACopyIntoTheSavedBlob",
+        "LengthOfAReaderMadeBeforeTheSaveAfterCalcFields",
+        "LengthOfAStreamMadeBeforeTheSave",
+        "LengthOfAnUnloadedBlob",
+        "LengthAfterTheRecordIsGone",
+    ] {
+        refused(run(p), CONTENT);
+    }
+    for (p, expected) in [
+        ("StreamLength", "Yes|No"),
+        ("LengthOfAStreamOnAnAssignedBlob", "Yes|No"),
+        ("LengthOfAStreamOnAStoredRow", "Yes|No"),
+        ("LengthOfAStreamOnAnAssignedRecord", "Yes|No"),
+        ("LengthOfAStreamInAByValueRecord", "Yes|No"),
+        ("LengthOfAStreamWrittenOver", "Yes|No"),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(p), expected, "{p}");
+        assert!(
+            assumptions::take_hits().contains(&Assumption::ReportOutputStreamLength),
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn report_placeholder_a_copy_that_took_no_bytes_is_no_output() {
+    for (p, expected) in [
+        ("LengthOfASecondCopy", "No|No|No|Yes"),
+        ("LengthOfADrainedCopyInAFile", "No|Yes"),
+        ("LengthOfACopyOfAnUnloadedBlob", "No|No|No|Yes"),
+    ] {
+        assumptions::clear_hits();
+        assert_eq!(text(p), expected, "{p}");
+        assert!(
+            !assumptions::take_hits().contains(&Assumption::ReportOutputStreamLength),
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn report_placeholder_the_length_of_a_stream_on_an_earlier_sessions_output_is_refused() {
+    let mut b = Built::from_source(SRC);
+    let mut host = al_host::Host::default();
+    host.files
+        .write(
+            "outside.html",
+            b"<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title></title></head>",
+        )
+        .expect("written");
+    b.session = al_vm::Session::with_host(b.session.engine.clone(), host);
+    refused(
+        b.run_in("RPO Tests", "LengthOfACopyOfAnEarlierSessionsFile"),
+        "written outside this session",
+    );
 }
 
 // Email Message Impl. stores the attachment's Content.Length in a field: the field keeps the size, which answers only against 0
