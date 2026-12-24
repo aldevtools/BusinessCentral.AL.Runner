@@ -666,7 +666,7 @@ fn start_session_under_a_disabled_runner_refuses_what_no_probe_measures() {
 // A session that fails keeps what it committed and loses its writes since its last Commit (corpus PR 2399,
 // BgSessionRollback.al BR03 to BR06, corpus PR 2405 BgSessionBoundaries.al, corpus PR 2471
 // BgSessionMatrix.al; assumption failed-session-rolls-back): served on BC 28 and 29 for the measured shapes (here two kinds of
-// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady and CancelTask, an error raised by TestField,
+// write and two Commits) and refused, as before, for what no cell measures (a NumberSequence call, SetTaskReady, an error raised by TestField,
 // a Timeout).
 const FAILED_SESSION: &str = r#"
 codeunit 50756 "Failing Row Writer"
@@ -774,13 +774,12 @@ fn a_failed_session_rolls_back_its_open_writes_on_bc_28_and_29() {
         assert!(served.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
         let two = t("TwoKindsTwoCommits");
         assert_eq!(two.2, Outcome::Pass, "BC {major}: {o:?}");
-        for refused in [
-            "NumberSequenceCall",
-            "SetTaskReadyCall",
-            "CancelTaskCall",
-            "TestFieldError",
-            "Timeout",
-        ] {
+        // The session creates a task, cancels it and fails. BC 28.5 keeps no task and no row (standalone probe, run
+        // local-20261224-161441-653353-28.5-standalone, cell CancelThenError; its control without the error keeps one).
+        let cancel = t("CancelTaskCall");
+        assert_eq!(cancel.2, Outcome::Pass, "BC {major}: {o:?}");
+        assert!(cancel.3.contains(&"failed-session-rolls-back"), "BC {major}: {o:?}");
+        for refused in ["NumberSequenceCall", "SetTaskReadyCall", "TestFieldError", "Timeout"] {
             assert!(
                 not_run(&t(refused).2, "an error in the new session"),
                 "BC {major} {refused}: {o:?}"
