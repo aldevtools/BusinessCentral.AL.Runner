@@ -839,13 +839,19 @@ fn other_handler_calls_and_a_run_without_the_record_keep_mains_outcome() {
     );
 }
 
+/// A refused close does not fail the static Run: it returns, and the platform asks once after the handler, also after a refused OK
+/// (assumption `dialog-close-refused`; corpus PR 2634, RefusedCloseMatrix.al A_type_C_pr, A_h_C_vr_ok, A_src_CR_vr_none).
+#[test]
+fn a_refused_close_of_the_pinned_card_returns_from_the_run() {
+    assert_eq!(card("q-veto", 0), obs("returned log=H; Q OK;  others=0 name=one"));
+    assert_eq!(card("q-veto", 1), obs("returned log=H; Q OK; Q OK;  others=0 name=one"));
+}
+
 // Other error sources than the pinned ones (an `Error` with a text, a Confirm no handler takes in OnClosePage): a veto, an
 // unhandled Confirm in OnQueryClosePage, a TestField error, `Error(ErrorInfo)`, an unhandled Message or StrMenu and an error
 // after a write keep main's outcome.
 #[test]
 fn other_error_sources_keep_mains_outcome() {
-    main_gives(PINNED, "CardH", "card", "q-veto", 0, &refused(VETO_REFUSED));
-    main_gives(PINNED, "CardH", "card", "q-veto", 1, &refused(VETO_REFUSED));
     main_gives(
         PINNED,
         "CardH",

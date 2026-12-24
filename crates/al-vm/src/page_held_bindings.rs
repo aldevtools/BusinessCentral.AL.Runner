@@ -181,6 +181,11 @@ impl Session {
             .retain(|h| h.instance.strong_count() > 0 && h.instance.as_ptr() != Rc::as_ptr(inst));
     }
 
+    /// Whether a manual binding is reached through the globals of the root page `st`.
+    pub(crate) fn holds_a_binding(&self, st: &St) -> bool {
+        self.events.page_held.iter().any(|h| h.page.as_ptr() == Rc::as_ptr(st))
+    }
+
     /// Ends every binding that only a gone page held, and marks the ones whose fate is not pinned.
     pub(crate) fn prune_page_held(&mut self) {
         if self.events.page_held.is_empty() {

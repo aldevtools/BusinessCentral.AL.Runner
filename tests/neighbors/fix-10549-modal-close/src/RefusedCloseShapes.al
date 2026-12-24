@@ -131,6 +131,56 @@ page 64660 "CRS List"
         Details: Text;
 }
 
+page 64769 "CRS Worksheet"
+{
+    PageType = Worksheet;
+    UsageCategory = None;
+    ApplicationArea = All;
+    
+
+    layout
+    {
+        area(Content)
+        {
+            field(Details; Details)
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Log.Add('open');
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    begin
+        Log.Add('qc:' + Format(CloseAction));
+        exit(not Mode.Refuses('page'));
+    end;
+
+    trigger OnClosePage()
+    begin
+        Log.Add('close');
+    end;
+
+    procedure SetDetails(NewDetails: Text)
+    begin
+        Details := NewDetails;
+    end;
+
+    procedure GetDetails(): Text
+    begin
+        exit(Details);
+    end;
+
+    var
+        Log: Codeunit "CRD Log";
+        Mode: Codeunit "CRS Mode";
+        Details: Text;
+}
+
 page 64663 "CRS Card"
 {
     PageType = Card;
@@ -444,9 +494,45 @@ codeunit 64760 "NB Close Shapes 64760"
         List: Page "CRS List";
         Result: Action;
     begin
+        Start('page');
+        Result := List.RunModal();
+        Show(Format(Result));
+    end;
+
+    // Not in the matrix: main's answer stays (an allowed close, or a page type the matrix does not have).
+    [Test]
+    [HandlerFunctions('MCloseList')]
+    procedure ListRunModal_Allowed_TestPageClose()
+    var
+        List: Page "CRS List";
+        Result: Action;
+    begin
         Start('');
         Result := List.RunModal();
         Show(Format(Result));
+    end;
+
+    [Test]
+    [HandlerFunctions('HList')]
+    procedure ListRun_Allowed_GlobalsAfter()
+    var
+        List: Page "CRS List";
+    begin
+        Start('');
+        List.SetDetails('hello');
+        List.Run();
+        Show(List.GetDetails());
+    end;
+
+    [Test]
+    [HandlerFunctions('HWorksheet')]
+    procedure WorksheetRun_Refused()
+    var
+        Worksheet: Page "CRS Worksheet";
+    begin
+        Start('page');
+        Worksheet.Run();
+        Show('');
     end;
 
     [Test]
@@ -501,6 +587,18 @@ codeunit 64760 "NB Close Shapes 64760"
     procedure MClose(var Dialog: TestPage "CRS Dialog")
     begin
         Dialog.Close();
+        Log.Add('handler');
+    end;
+
+    [PageHandler]
+    procedure HList(var List: TestPage "CRS List")
+    begin
+        Log.Add('handler');
+    end;
+
+    [PageHandler]
+    procedure HWorksheet(var Worksheet: TestPage "CRS Worksheet")
+    begin
         Log.Add('handler');
     end;
 

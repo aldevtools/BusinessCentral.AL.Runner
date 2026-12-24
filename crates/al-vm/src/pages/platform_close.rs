@@ -3,12 +3,14 @@
 //! `closed_in_modal_handler` (by `answer_page`), `raise_registered_form` and `end_variable_run` (by `run_page_var`),
 //! `ask_held` (by `Clear` and `Close()`), `take_released_form` (by the next use).
 //!
-//! Measured in corpus PR 2634 (pages/refused-close-matrix) and 2412 (pages/dialog-close-refused/DialogCloseRefused.al), for
-//! pages without parts; what those do not pin runs under the assumption `dialog-close-refused`.
+//! Measured in corpus PR 2634 (pages/refused-close-matrix) and 2412 (pages/dialog-close-refused/DialogCloseRefused.al), the
+//! cell names below. Each site names the page types its cells have (`matrix_page`); what the pinned corpus does not hold runs
+//! under the assumption `dialog-close-refused`, and every other page keeps main's answer.
 
 use super::state::{ModalRun, veto_error};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_ir::PageType::{self, Card, ConfirmationDialog, List, StandardDialog};
 
 /// The argument of a close trigger asked with `action`.
 pub(in crate::pages) fn action_value(action: &str) -> Value {
@@ -38,7 +40,16 @@ pub enum VariableForm {
 }
 
 impl Session {
-    /// Pages with parts are not in the matrix: every rule here keeps main's answer for them.
+    fn page_type(&self, st: &St) -> Option<&PageType> {
+        self.engine.object_facts[st.borrow().object as usize].page_type.as_ref()
+    }
+
+    /// The pages of the matrix: one of the `types` the cells of the calling site have, without parts, and no manual binding
+    /// held (whether the binding ends with the form is not measured).
+    fn matrix_page(&self, st: &St, types: &[PageType]) -> bool {
+        self.page_type(st).is_some_and(|t| types.contains(t)) && self.without_parts(st) && !self.holds_a_binding(st)
+    }
+
     fn without_parts(&self, st: &St) -> bool {
         let engine = self.engine();
         page_of(&engine, st)
@@ -77,7 +88,7 @@ impl Session {
             Value::Record(r) if Some(slot) == rec_slot => {
                 let blank = self.initial_fields(r.borrow().table as usize);
                 let r = r.borrow();
-                !r.filters.is_empty() || format!("{:?}", r.fields) != format!("{blank:?}")
+                !r.filters.is_empty() || !Self::same_values(&r.fields, &blank)
             }
             Value::Boolean(b) => *b,
             Value::Integer(n) => *n != 0,
@@ -108,12 +119,22 @@ impl Session {
     /// Page-typed handler's site released it; both keep main.
     pub(crate) fn end_variable_run(&mut self, st: &St) -> Result<(), Signal> {
         self.empty_temp_rec_after_variable_run(st)?;
-        if self.without_parts(st) && st.borrow().instance.is_some() {
+        let vetoed = {
+            let s = st.borrow();
+            s.close.vetoed() || s.close.vetoed_by_subscriber()
+        };
+        let measured = if vetoed {
+            // A_type_{D,C,L,F}_vr
+            self.matrix_page(st, &[StandardDialog, Card, List, ConfirmationDialog])
+        } else {
+            // A_allow_{D,C}_vr_*
+            self.matrix_page(st, &[StandardDialog, Card])
+        };
+        if measured && st.borrow().instance.is_some() {
             self.release_page_variable(st);
             // GetRecord after a refused Run is not measured.
-            let mut s = st.borrow_mut();
-            if s.close.vetoed() || s.close.vetoed_by_subscriber() {
-                s.released_rec = None;
+            if vetoed {
+                st.borrow_mut().released_rec = None;
             }
         }
         Ok(())
@@ -153,16 +174,9 @@ impl Session {
             return Ok(());
         }
         let mut a = self.unattended_action(st);
-        // A StandardDialog run non-modal in lookup mode is asked with LookupCancel (2nd_D_vr_lookon).
-        let (lookup, object) = {
-            let s = st.borrow();
-            (s.lookup, s.object as usize)
-        };
-        if !modal
-            && lookup
-            && self.engine.object_facts[object].page_type_lower() == "standarddialog"
-            && self.without_parts(st)
-        {
+        // A StandardDialog run non-modal in lookup mode is asked with LookupCancel (A_2nd_D_vr_lookon).
+        let lookup = st.borrow().lookup;
+        if !modal && lookup && self.matrix_page(st, &[StandardDialog]) {
             assume(Assumption::DialogCloseRefused);
             a = "LookupCancel";
         }
@@ -175,12 +189,18 @@ impl Session {
             (s.close.vetoed(), s.close.vetoed_by_subscriber(), s.close.error())
         };
         let vetoed = own || by_subscriber;
-        let bare = self.without_parts(st);
         // Main serves: modal, refused by the page's own trigger, or an error of it.
         let outside = by_subscriber || self.modal_veto_unpinned(st);
         let main = modal && (error || vetoed) && !(vetoed && outside);
         if !main {
-            if !(bare && vetoed && !error) {
+            let measured = if outside {
+                // A_who_{DX,DS,CX,CS}_{vr,vm}_none
+                self.matrix_page(st, &[StandardDialog, Card])
+            } else {
+                // A_type_{D,C,L,F}_{vr,pr}
+                self.matrix_page(st, &[StandardDialog, Card, List, ConfirmationDialog])
+            };
+            if !(measured && vetoed && !error) {
                 return unsupported("a page whose OnQueryClosePage refused the platform's close");
             }
             assume(Assumption::DialogCloseRefused);
@@ -189,10 +209,12 @@ impl Session {
             self.last_error = veto_error();
         }
         self.mark_closed(st);
+        // A_2nd_{D,C,L}_vm_again
+        let registers = vetoed && self.matrix_page(st, &[StandardDialog, Card, List]);
         let mut s = st.borrow_mut();
         if modal {
             s.result = Some("None".into());
-            if vetoed && bare && s.modal_run == ModalRun::Variable {
+            if registers && s.modal_run == ModalRun::Variable {
                 s.variable_form = VariableForm::Registered;
             }
         }
@@ -200,11 +222,11 @@ impl Session {
     }
 
     /// A `TestPage.Close()` OnQueryClosePage refused and that no modal handler's run answers for: what the last error is.
-    /// Inside a handler it is measured for AL code's Run of a page without parts (h_D_vr_close2).
+    /// Inside a handler it is measured for AL code's Run (A_h_{D,C}_vr_close2, A_h_L_vr_close).
     pub(super) fn refused_test_close_error(&mut self, st: &St) {
         self.last_error = if self.ui_state.page_handler_depth == 0 {
             veto_error()
-        } else if st.borrow().page_run.is_some() && self.without_parts(st) {
+        } else if st.borrow().page_run.is_some() && self.matrix_page(st, &[StandardDialog, Card, List]) {
             // Main passes a test that never reads it: the mark goes with the error to its readers (`AlError::read_hits`).
             let mut e = veto_error();
             e.read_hits = e.read_hits.with(Assumption::DialogCloseRefused);
@@ -215,15 +237,13 @@ impl Session {
     }
 
     /// A List without parts that a Page variable runs modal, not in lookup mode. Its `TestPage.Close()` asks with OK
-    /// (assumption `dialog-close-refused`).
+    /// (A_h_L_vm_close, assumption `dialog-close-refused`).
     pub(super) fn variable_modal_list(&self, st: &St) -> bool {
         let shape = {
             let s = st.borrow();
             s.modal && !s.lookup && s.modal_run == ModalRun::Variable
         };
-        let list = shape
-            && self.engine.object_facts[st.borrow().object as usize].page_type_lower() == "list"
-            && self.without_parts(st);
+        let list = shape && self.matrix_page(st, &[List]);
         // Only the page's close code sees the action.
         if list && self.runs_close_code(st) {
             assume(Assumption::DialogCloseRefused);
@@ -234,22 +254,24 @@ impl Session {
     /// `answer_page`: TestPage.Close() in the handler of a modal run, refused (`vetoed`) or allowed: RunModal raises
     /// (PageModalQueryCloseVeto.al:167, :236; "LT CB Handler Tests"/ModalHandler_CallsClose_RunModalOutcome).
     pub(super) fn closed_in_modal_handler(&mut self, st: &St, vetoed: bool) -> Result<Value, Signal> {
-        // `clean` only decides the mark (and main's refusal for a page with parts), not the answer.
-        let clean = if vetoed {
+        let (run, lookup) = {
+            let s = st.borrow();
+            (s.modal_run, s.lookup)
+        };
+        // Pinned (no mark): the page's own refusal, and an allowed close of these page types and runs.
+        let pinned = if vetoed {
             !self.modal_veto_unpinned(st)
         } else {
-            let (object, run) = {
-                let s = st.borrow();
-                (s.object as usize, s.modal_run)
-            };
-            matches!(
-                (self.engine.object_facts[object].page_type_lower(), run),
-                ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || self.empty_open_test_close_measured(st)?
+            match (self.page_type(st), run) {
+                (Some(StandardDialog), ModalRun::Static) | (Some(Card), ModalRun::Variable) => true,
+                // corpus:"CEM Modal Handler Tests"/CardStaticRunModal_HandlerClose_NoError ListStaticRunModal_HandlerClose_NoError
+                (Some(Card | List), ModalRun::Static) if self.without_parts(st) => true,
+                _ => self.empty_open_test_close_measured(st)?,
+            }
         };
-        let bare = self.without_parts(st);
-        if !clean {
-            if !bare {
+        if !pinned {
+            // A_allow_{D,DX,DS,CX,CS}_vm_close, A_who_{DX,DS,CX,CS}_vm_close
+            if !(run == ModalRun::Variable && !lookup && self.matrix_page(st, &[StandardDialog, Card])) {
                 if vetoed {
                     self.refuse_unpinned_modal_veto(st)?;
                 }
@@ -259,12 +281,18 @@ impl Session {
             }
             assume(Assumption::DialogCloseRefused);
         }
+        let releases = if vetoed {
+            // A_h_{D,C,L}_vm_close, A_look_{D,C,L}_close
+            self.matrix_page(st, &[StandardDialog, Card, List])
+        } else {
+            self.matrix_page(st, &[StandardDialog, Card])
+        };
         st.borrow_mut().modal = false;
         // Main blanks an allowed close's Rec, so only its variables are dropped by the release.
         if !vetoed {
             self.blank_rec_after_close_in_handler(st);
         }
-        if bare {
+        if releases {
             self.release_page_variable(st);
         }
         let id = crate::object_ids::declared_id(self.engine.program.objects[st.borrow().object as usize].id)?;
