@@ -81,6 +81,7 @@ impl Session {
             && !crate::records::insert_delete_xrec::fields_identical(&x.borrow().fields, &call.fields)
         {
             call.copies_as_given.set(false);
+            call.copy_acted_on(x);
         }
     }
 
@@ -177,7 +178,7 @@ impl Session {
             CallKind::Delete => "OnAfterDelete",
             CallKind::Modify | CallKind::Rename => return false,
         };
-        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::ProcedureOrModify) else {
+        let Some(t) = self.trigger_of_call_at(call, rc, base, Reader::Procedure) else {
             return false;
         };
         let table = rc.borrow().table as usize;

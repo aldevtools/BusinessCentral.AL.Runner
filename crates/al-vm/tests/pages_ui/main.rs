@@ -135,6 +135,7 @@ mod part_host_state;
 mod part_keeps_row_after_update;
 mod part_kept_view;
 mod part_next_read_only;
+mod part_onopenpage_row;
 mod part_refill_error_ends_refill;
 mod part_refill_extension_effects;
 mod part_refill_extension_gates;

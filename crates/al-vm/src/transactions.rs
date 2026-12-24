@@ -13,6 +13,7 @@
 use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::storage_checkpoint::NotKept;
+use crate::used_try_name::TryScope;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
 use al_builtins::native::unsupported;
@@ -36,10 +37,10 @@ pub(crate) const TRY_FUNCTION_WRITE: &str = "TryFunctionWrite";
 
 /// A TryFunction call on the call stack whose result is used (`Session::enter_used_try`).
 pub(crate) struct UsedTry {
-    /// The scope name the TryFunctionWrite error names; `None` where it is not pinned.
-    scope: Option<String>,
+    /// What the TryFunctionWrite error names; `None` where it is not pinned.
+    scope: Option<TryScope>,
     /// `tx_world` when the call began.
-    world: usize,
+    pub(crate) world: usize,
     /// `Codeunit.Run` calls begun inside the call that have not ended.
     runs: usize,
     /// The number of frames when the call began: the TryFunction's own frame is at this index.
@@ -144,6 +145,11 @@ const COMMIT_PROHIBITED: &str =
 /// for Modify, Delete, DeleteAll, ModifyAll, Rename and Truncate.
 pub(crate) const NO_TRANSACTION: &str = "A transaction must be started before changes can be made to the database.";
 const NO_TRANSACTION_CODE: &str = "DB:BWTMissing";
+
+/// The error of a write, or a LockTable, that finds no transaction.
+pub(crate) fn no_transaction_error() -> Signal {
+    al_error_code(NO_TRANSACTION, NO_TRANSACTION_CODE)
+}
 
 /// corpus:"Probe Codeunit Run Texts"/Count, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Unguarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_TestCodeunitFromTest_Guarded_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode: the two sentences joined by
 /// one space, with the code `TestCodeUnitNestedInvocation`.
@@ -298,39 +304,9 @@ impl Session {
         self.tx.open.deferred_insert.take().map(|d| d.error)
     }
 
-    /// A TryFunction call whose result is used begins: `consumer` is the frame count of the caller that uses the
-    /// result. What the TryFunctionWrite error names is the caller of that procedure: the test method when a helper
-    /// of it uses the result (corpus:"LT CU Try Tests"/TryInsertThenError_IfNotForm), the test
-    /// runner's root scope when the test method uses it itself (corpus:"LT CU Try Tests"/MaskRunnerScope and corpus commit ff42e3d3: 'RunTests' under the
-    /// classic runner on BC 27.5, 'RootMethodScope' under the TestRunnerHub runner on 28.5/29.0). Any other caller is not pinned:
-    /// the error is raised with an unpinned text.
+    /// A call of TryFunction `routine` of `object` whose result the running routine uses begins.
     pub(crate) fn enter_used_try(&mut self, object: usize, routine: usize) {
-        let base = self.test_frame_base();
-        let handler = self.snapshot_handler_scope();
-        let scope = match self.call_stack.len() - base {
-            _ if handler.is_some() => handler,
-            // The runner's name per major (al_version::test_runner_root_scope, corpus commit ff42e3d3).
-            0 | 1 => {
-                let name = al_version::test_runner_root_scope(self.engine.target.as_ref());
-                Some(al_builtins::assumptions::inherited_in(self.engine.target.as_ref(), name).to_string())
-            }
-            // The OnRun of a guarded `Codeunit.Run` uses the result: what is named is the routine that called the run, when a
-            // helper of the test method did (errors/Y68Small.al:191-201, 221-225 'RunMode'). The test method
-            // calling the run itself is not pinned.
-            n if self.tx.guarded_runs.last() == Some(&(base + n - 1)) => {
-                let (o, r) = (self.frames[base], self.call_stack[base].routine);
-                (n == 3 && self.is_test_method(o, r)).then(|| {
-                    let (o1, r1) = (self.frames[base + 1], self.call_stack[base + 1].routine);
-                    self.engine.program.objects[o1].routines[r1].name.clone()
-                })
-            }
-            2 => {
-                let (o, r) = (self.frames[base], self.call_stack[base].routine);
-                self.is_test_method(o, r)
-                    .then(|| self.engine.program.objects[o].routines[r].name.clone())
-            }
-            _ => None,
-        };
+        let scope = self.used_try_scope();
         self.tx.used_tries.push(UsedTry {
             scope,
             world: self.tx.tx_world,
@@ -403,9 +379,11 @@ impl Session {
         Err(match &t.scope {
             Some(scope) => Signal::Error(Box::new(AlError {
                 message: format!(
-                    "Call to the function '{function}' is not allowed inside the call to '{scope}' when it is used as a TryFunction."
+                    "Call to the function '{function}' is not allowed inside the call to '{}' when it is used as a TryFunction.",
+                    scope.name()
                 ),
                 code: TRY_FUNCTION_WRITE.into(),
+                read_hits: scope.read_hits(),
                 ..Default::default()
             })),
             None => Signal::Error(Box::new(AlError {
@@ -814,9 +792,9 @@ impl Session {
         // Codeunit.Run begins a transaction of its own, so a write is allowed inside it even
         // under TransactionModel::None, and the transaction ends with the run
         // (codeunits/TestWriteTxTestBoundary.al:Test10_ARunCodeunitMayWriteUnderNone).
-        // So it is in the request page handler of a Snapshot report: the run's row stays when the handler's own write is refused
-        // later (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
-        let from_handler = self.in_snapshot_handler();
+        // So it is in the own code of a request page handler: the run's row stays when the handler's own write is refused later
+        // (corpus PR 2472, ReportSnapshotWritePlaces.al: Snapshot_Handler_CodeunitRunThenInsert_*).
+        let from_handler = self.in_request_handler();
         let began_world = from_handler || self.no_transaction();
         let marks_before = if guarded { self.mark_snapshot() } else { Vec::new() };
         let commits_before = self.commits;
@@ -912,8 +890,8 @@ impl Session {
             }
             Ok(_) => {
                 if began_world {
-                    if from_handler {
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
+                    if from_handler && self.in_write_transaction()? {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestPageHandlerNoTransaction);
                     }
                     self.refuse_inconsistent_end("Codeunit.Run")?;
                     self.commit_as(crate::CommitBy::Other);
@@ -934,7 +912,7 @@ impl Session {
                 Err(Signal::Error(e))
             }
             Err(Signal::Error(mut e)) if guarded => {
-                self.add_top_frame(&mut e);
+                self.trap_in_guarded_run(&mut e);
                 // The run's writes since its last Commit are undone, the error becomes the last
                 // error and the call returns false (corpus:"Test Codeunit Run Guard"/GuardedRun_TrapsInnerError_ReturnsFalse,
                 // :GuardedRun_InstanceForm_CommitThenError_KeepsCommittedRowOnly).
@@ -957,18 +935,11 @@ impl Session {
     /// `Insert` is pinned (codeunits/TestWriteTxTestBoundary.al:Test09_NoneTestCannotWriteDirectly);
     /// the other writes are refused as unsupported rather than given a guessed outcome.
     pub(crate) fn gate_write(&self, method: RecordOp) -> Result<(), Signal> {
-        if !self.no_transaction() && !self.report.request_only_page {
-            if !self.in_snapshot_handler() {
-                return Ok(());
-            }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TransactionTypeReadOnlyWrites);
-            // In a TryFunction of the handler the write raises that error, not this one (`gate_used_try_write`), unless writes are
-            // allowed there.
-            if !self.engine.write_in_try_allowed
-                && self.tx.used_tries.last().is_some_and(|t| t.world == self.tx.tx_world)
-            {
-                return Ok(());
-            }
+        if !self.no_transaction() && !self.request_handler_refuses_write(method) {
+            return Ok(());
+        }
+        if method == RecordOp::Insert && self.isolated_subscriber_in_used_try() {
+            return Ok(());
         }
         match method {
             RecordOp::Insert
@@ -977,7 +948,7 @@ impl Session {
             | RecordOp::DeleteAll
             | RecordOp::ModifyAll
             | RecordOp::Rename
-            | RecordOp::Truncate => Err(al_error_code(NO_TRANSACTION, NO_TRANSACTION_CODE)),
+            | RecordOp::Truncate => Err(no_transaction_error()),
             m => unsupported(format!(
                 "{} under TransactionModel::None (the refusal is not pinned)",
                 m.name()
@@ -1010,14 +981,15 @@ impl Session {
     /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
     /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
-    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3), so
-    /// `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
+    /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3) and
+    /// the Restarts ([`Session::note_restarts_rolled_back`]), so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
         let (store, demo_written) = restored;
         self.store = store;
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
+        self.note_restarts_rolled_back();
         self.cap_tx_end(crate::TxEndOp::Rollback, Some(crate::TxEndBy::IsolatedSubscriber));
     }
 

@@ -21,8 +21,9 @@ pub struct DiagIndex {
 }
 
 /// The checker's notes that refuse the whole routine they lie in: AR1010, a record field of an Enum read where the file
-/// finds another enum by the enum's name, in a shape no probe measured (`check/field_enum.rs`). Every use of the field
-/// depends on which enum it has, so the routine refuses rather than one expression.
+/// finds another enum by the enum's name, and the field's enum is in the global namespace or lacks the member where no
+/// must-not-compile case exists (`check/field_enum.rs`). Every use of the field depends on which enum it has, so the
+/// routine refuses rather than one expression.
 pub const ROUTINE_REFUSALS: &[&str] = &["AR1010"];
 
 impl DiagIndex {

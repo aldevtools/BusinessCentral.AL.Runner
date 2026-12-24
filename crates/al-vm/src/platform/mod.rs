@@ -543,13 +543,15 @@ impl Providers {
                 let blob = al_builtins::stream::new_blob();
                 al_builtins::stream::write_bytes(&blob, &o.bytes);
                 if let Some(mark) = placeholder {
-                    blob.borrow_mut().render_pending = Some(mark.clone());
+                    blob.borrow_mut().put_mark(mark.clone());
                 } else if al_builtins::media::jpg_holding_png(o) {
-                    blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
+                    blob.borrow_mut()
+                        .put_mark(al_builtins::stream::MEDIA_JPG_HOLDING_PNG.into());
                 } else if al_builtins::media::png_size(&o.bytes).is_some() {
                     // BC stores an imported PNG re-encoded (onprem the file header of corpus:"LT US App Logo", the Icon of an app's logo; corpus:"W7 Media Probes"/ExportStream_OfAnImportedPicture):
                     // a look at the bytes is refused.
-                    blob.borrow_mut().render_pending = Some(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
+                    blob.borrow_mut()
+                        .put_mark(al_builtins::stream::MEDIA_PNG_STORED_REENCODED.into());
                 }
                 row[pos(t, 3)] = Value::Blob(blob);
                 row[pos(t, 4)] = Value::Text(mime.into());
@@ -608,6 +610,25 @@ impl Providers {
             ));
         }
         self.listed(t, Virtual::TenantMedia)
+    }
+
+    /// The rows of Tenant Media Set a scan or count reads: none, for a read filtered on exactly the ID (field 1) of a set no
+    /// MediaSet of the session holds (corpus PR 2085 TenantMediaInsertAndSetReads.al:740 TMS_UnusedId_Reads: FindSet,
+    /// FindFirst, FindLast, Find, IsEmpty, Count and Next on `SetRange(ID, CreateGuid())` find nothing and raise nothing;
+    /// assumption `media-text-guid-and-tenant-media`). Every other read is refused: the rows of a held set, an unfiltered read, a
+    /// filter on another field or on more than the ID, and the null ID are not measured.
+    fn tenant_media_set_rows(&self, t: &TableDef, filters: &[FieldFilter]) -> Result<mat::Mat, StoreError> {
+        let unused = match (filters, media_id_filter(t, filters)) {
+            ([_], Some(Value::Guid(id))) => id != [0; 16] && !self.media.sets.borrow().contains_key(&id),
+            _ => false,
+        };
+        if !unused {
+            return Err(refused(
+                "Tenant Media Set: only a read filtered on the ID of a set no MediaSet holds is measured",
+            ));
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
+        Ok(mat::Mat::new(t, Vec::new()))
     }
 
     /// The Feature Key rows: the served ones, with the rows a Modify stored (`Enabled`) over them.
@@ -764,6 +785,12 @@ impl Providers {
                     "API Webhook Entity: the entities of the API pages are listed by the platform and no corpus test pins them",
                 ));
             }
+            // A listing of every row, or a read by key: only the read of one unused set ID is measured (`tenant_media_set_rows`).
+            Virtual::TenantMediaSet => {
+                return Err(refused(
+                    "Tenant Media Set: only a read filtered on the ID of a set no MediaSet holds is measured",
+                ));
+            }
             Virtual::Unprovided => {
                 return Err(refused(format!(
                     "platform table '{}' ({}) has no provider",
@@ -831,7 +858,11 @@ impl Providers {
     /// The rows a provider fills for the table of `kind`.
     fn provided_rows(&self, t: &TableDef, kind: Virtual) -> Vec<mat::Entry> {
         match kind {
-            Virtual::ApiWebhookEntity | Virtual::TenantMedia | Virtual::Media | Virtual::Unprovided => {
+            Virtual::ApiWebhookEntity
+            | Virtual::TenantMedia
+            | Virtual::TenantMediaSet
+            | Virtual::Media
+            | Virtual::Unprovided => {
                 unreachable!("refused or listed before")
             }
             // No rows (corpus:"LT Y21 Env Columns"/Y21_Printer_NoRows).
@@ -1129,6 +1160,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.next(t, scan),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.next(t, scan),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.next(t, scan),
+            Virtual::TenantMediaSet => self.tenant_media_set_rows(t, scan.filters)?.next(t, scan),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.next(t, scan),
             // A read in key order that chooses between two controls of a page: what the chosen row serves is decided by
             // `pages::page_control_field_chosen_in_key_order`. One read by Sequence is pinned
@@ -1204,6 +1236,7 @@ impl VirtualTables for Providers {
             Virtual::FeatureKey => self.feature_key_listing(store, cx, t)?.count(t, filters),
             Virtual::ActiveSession => self.active_session_listing(store, cx, t)?.count(t, filters),
             Virtual::TenantMedia => self.tenant_media_scan(store, cx, t)?.count(t, filters),
+            Virtual::TenantMediaSet => self.tenant_media_set_rows(t, filters)?.count(t, filters),
             Virtual::ReportLayoutList => self.report_layout_listing(store, cx, t)?.count(t, filters),
             Virtual::Media => self
                 .media_of_id(t, media_id_filter(t, filters).as_ref())?

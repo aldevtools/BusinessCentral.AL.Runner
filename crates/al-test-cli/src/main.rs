@@ -1530,7 +1530,7 @@ fn run_version_inner(
     if !pass.main {
         all_cases.clear();
     }
-    // When real BC ran each test codeunit: the run clock of a codeunit starts there, so what the oracle recorded from
+    // When real BC ran each test codeunit: the run clock of a codeunit starts on that day, so what the oracle recorded from
     // `Today` is what the run sees.
     let mut clocks = oracle::parse_clocks(&junit_text).map_err(|e| format!("{}: {e}", junit_path.display()))?;
     // The other test apps: each against its own oracle, pinned like the main one (ADR-007).

@@ -70,6 +70,22 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
     }
 }
 
+/// An operator's result on registers `$a` and `$b` in `run_range`. An error goes on, unless it is a comparison without an answer in
+/// the condition of an `if` or a `case` that needs none (`open_branch`, asked by the `RANGED` loop only): then the code after the
+/// statement runs next. The names of the loop are passed in, as a macro cannot name them.
+macro_rules! or_open {
+    ([$s:tt $chunk:ident $f:ident $pc:ident], $result:expr, $a:expr, $b:expr) => {
+        match $result {
+            Ok(v) => v,
+            Err(e) if !RANGED => return Err(e),
+            Err(e) => {
+                $pc = $s.open_branch($chunk, $f, $pc - 1, ($a, $b), e)?;
+                continue;
+            }
+        }
+    };
+}
+
 impl Session {
     /// `Op::ReadPlace`: the value of place `p` into register `d`.
     #[inline(always)]
@@ -160,7 +176,13 @@ impl Session {
     /// loop that runs a trigger or a subscriber per row) stops at its next call (al-runner issue 9941).
     pub(crate) fn run_chunk(&mut self, chunk: &Chunk, f: &mut Frame) -> Result<(), Signal> {
         self.check_stop()?;
-        self.run_range::<false>(chunk, f, 0, chunk.code.len()).map(|_| ())
+        let end = chunk.code.len();
+        // Only the `RANGED` loop asks `open_branch`: the other one stays without that arm (`perf_vm`, IntLoop).
+        if chunk.open_branches.is_empty() {
+            self.run_range::<false>(chunk, f, 0, end).map(|_| ())
+        } else {
+            self.run_range::<true>(chunk, f, 0, end).map(|_| ())
+        }
     }
 
     /// Runs the instructions `start..end` and returns where it stopped: `end` when the code ran off its end, otherwise
@@ -195,7 +217,7 @@ impl Session {
                     let r = *x $cmp *y;
                     f.locals[d as usize] = Value::Boolean(r);
                 } else {
-                    self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false)?;
+                    or_open!([self chunk f pc], self.typed_fallback(ir::BinOp::$op, &Value::Null, d, a, b, f, nl, false), a, b);
                 }
             }};
         }
@@ -209,7 +231,7 @@ impl Session {
                     }
                 } else {
                     Self::note_typed_fallback();
-                    let v = Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize])?;
+                    let v = or_open!([self chunk f pc], Self::binary_op(ir::BinOp::$op, &f.locals[a as usize], &f.locals[b as usize]), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     if !ops::truthy(&v)? {
@@ -263,7 +285,8 @@ impl Session {
                 Op::StoreVarSectionValue { p, a } => self.store_var_section(chunk, p, take(f, a, nl), f)?,
                 Op::StoreVariantCopy { s, a } => self.variant_copy_op(chunk, s, a, f)?,
                 Op::Bin { op, d, a, b } => {
-                    let v = Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?;
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    let v = or_open!([self chunk f pc], Self::binary_op(op, x, y), a, b);
                     release(f, a, nl);
                     release(f, b, nl);
                     set(&mut f.locals[d as usize], v);
@@ -294,7 +317,9 @@ impl Session {
                     };
                     let v = match fast {
                         Some(v) => v,
-                        None => Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize])?,
+                        None => {
+                            or_open!([self chunk f pc], Self::binary_op(op, &f.locals[a as usize], &f.locals[b as usize]), a, b)
+                        }
                     };
                     release(f, a, nl);
                     release(f, b, nl);
@@ -465,24 +490,23 @@ impl Session {
                 }
                 Op::CharAt { d, a, b } => self.op_char_at(f, d, a, b, nl)?,
                 Op::BlobFieldRead { r, read } => self.op_blob_field_read(f, r, read)?,
-                Op::CrmIntoVariant { i } => self.crm_into_variant_op(&f.locals[i as usize])?,
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
-                    if ops::compare(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Equal {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare(x, y), a, b) == std::cmp::Ordering::Equal {
                         pc = t as usize;
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
                 Op::JumpLt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])? == std::cmp::Ordering::Less
-                    {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Less {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
-                    if ops::compare_range_end(&f.locals[a as usize], &f.locals[b as usize])?
-                        == std::cmp::Ordering::Greater
-                    {
+                    let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
+                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Greater {
                         pc = t as usize;
                     }
                 }
@@ -538,7 +562,7 @@ impl Session {
     }
 
     /// `asserterror`: runs the body `pc..stop`; returns where the code goes on. Its end without an error passes
-    /// `refuse_pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
+    /// `pending_at_assert_end`; an `exit` with a value that left it is refused. The lowering turns every other leave into a
     /// refusal that runs where the leave would (al-sema `refuse_assert_error_leaves`).
     #[inline(never)]
     fn op_assert(
@@ -548,19 +572,21 @@ impl Session {
         pc: usize,
         stop: usize,
         from: u16,
-        lone: bool,
+        lone: LoneBody,
     ) -> Result<usize, Signal> {
         let nl = chunk.nlocals;
         let open = self.cap_open_now();
         self.tx.assert_frames.push(self.call_stack.len());
         // Whether this body is one `FieldRef.Value` write (`Session::lone_assert`), restored when it ends.
-        let outer = std::mem::replace(&mut self.lone_assert, lone.then_some(self.tx.assert_frames.len()));
+        let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
+        let outer = std::mem::replace(&mut self.lone_assert, lone_write);
+        let pending_before = self.tx.open.deferred_insert.is_some();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
         match body {
             Ok(at) if at == stop => {
-                self.refuse_pending_at_assert_end()?;
+                self.pending_at_assert_end(lone == LoneBody::Insert, pending_before)?;
                 Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "An error was expected inside an ASSERTERROR statement.".into(),
                     code: "AssertError".into(),
@@ -1038,11 +1064,6 @@ impl Session {
         if !site.field_reads.is_empty() {
             self.call_field_reads(site, &mut values, f)?;
         }
-        for &i in &site.crm_into_variant {
-            if let Some(Value::Record(rec)) = values.get(usize::from(i)) {
-                self.handover_connection_check(rec)?;
-            }
-        }
         // Taken once by the callee's frame (`records::ByValueCall`); cleared here too when the call ends before its frame.
         let from_page = self.engine.program.objects[f.object].kind == ir::ObjKind::Page;
         self.next_call = crate::records::NextCall {
@@ -1113,7 +1134,7 @@ impl Session {
             });
         }
         if al_builtins::placeholder_output::sizes_made() {
-            al_builtins::placeholder_output::size_guard("a DotNet member", None, &values)?;
+            al_builtins::placeholder_output::size_guard(self, "a DotNet member", None, &values)?;
         }
         let rendered = if al_builtins::rendered_text::active() {
             self.rendered_dotnet_guard(site.ty, &recv, &site.op, &values)?
@@ -1234,7 +1255,10 @@ impl Session {
             crate::sqlcount::guard(site.id, recv, values)?;
         }
         if al_builtins::placeholder_output::sizes_made() {
-            al_builtins::placeholder_output::size_guard(site.id.name(), recv, values)?;
+            let answer = al_builtins::placeholder_output::size_guard(self, site.id.name(), recv, values)?;
+            if answer.is_some() {
+                return Ok(answer);
+            }
         }
         if al_builtins::rendered_text::active() {
             al_builtins::rendered_text::guard(site.id.name(), recv, values, site.ret_used)?;

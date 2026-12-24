@@ -16,7 +16,7 @@
 //!   these checks.
 //!
 //! The codes the checker itself reports (`check/`, where types are known) are AL0118, AL0122, AL0135, AL0139,
-//! AL0132, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
+//! AL0132, AL0136, AL0161 and AL0398 (and AL0175 for Char - Text, AL0172 for unary minus on an Enum, Option or Duration; AL0126, AL0129 and AL0133 for the assignment form of a builtin method); they are listed in [`IMPLEMENTED`] or, where only some shapes are decided, [`NOT_CHECKED`].
 //! The implicit-conversion rules of `check/conv.rs` add AL0129, AL0130, AL0133, AL0174, AL0175, AL0369, AL0698 and AL0777
 //! for the shapes the compile matrix measured; those are listed in [`NOT_CHECKED`], with what is decided.
 //!
@@ -118,7 +118,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0122",
-        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs)",
+        "an enum assigned to an enum of another type whose target does not state AssignmentCompatibility = true; an Integer variable assigned to a Text; a text literal of two or more characters assigned to an Integer; an Enum variable, enum value or Enum field to a Decimal; Decimal or Integer to Boolean, Date to Text, Boolean, Text or Decimal to Date, Variant or a one-character literal to an Enum, a Record to an Integer; `CurrPage.Caption` to an Integer (cases 3211, 3212), a call without arguments of an own procedure returning an Integer to a Text (case 3214), `P.M()` on a local Page variable of a procedure returning nothing (case 3215); and every rejected cell of the implicit-conversion compile matrix in the contexts `:=`, `+=`, `exit`, `x in [...]`, a case label and the false branch of `c ? a : b` (check/conv.rs, tests/conversion_matrix.rs); an empty start literal or a two-character end literal of a `for ... to` loop over a local Char variable, the other bound a one-character literal (check/for_loop.rs; cases 3801, 3802)",
     ),
     (
         "AL0124",
@@ -135,6 +135,10 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     (
         "AL0335",
         "a text attribute after a text element inside the same xmlport element (case 2253); none when alc skips it after the AL0104 and AL0198 pair (alcodes/member_order.rs `Unread`; case 4657, assumption `property-after-section`)",
+    ),
+    (
+        "AL0136",
+        "a `for ... to` loop over a local Text variable without a length, the bounds two one-character or two integer literals (check/for_loop.rs; cases 0288, 3803); other holders, types, bounds and `downto` are not judged",
     ),
     (
         "AL0161",
@@ -286,7 +290,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0797",
-        "reported only for a Record variable, parameter or return value by plain name or id (alcodes/moved_stub_variables.rs) and `Database::` by name (check/infer.rs) that finds a Moved stub from an app that names the stub's app and does not see the live table's app (cases 4120 to 4132 and 4136 to 4138 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`); a member of the stub only (4139) is checked against the live table",
+        "reported only for a Record variable, parameter or return value by plain name or id (alcodes/moved_stub_variables.rs) and `Database::` by name (check/infer.rs) that finds a Moved stub from an app that names the stub's app and does not see the live table's app (cases 4120 to 4132 and 4136 to 4138 of corpus pull request 1939, assumption `moved-table-stub-of-dependency`); a member of the stub only (4139) is checked against the live table; a table that is Moved, with a `MovedTo`, that the naming app sees and no table of its name is in view, named by a relation, a formula, a data item, a Permissions entry of a table, page, XmlPort, query, codeunit, report or permission set, a SourceTable, a TableNo, a Record type or `Database::` (alcodes/moved_table_references.rs, `Workspace::moved_table_named`; the shapes listed under assumption `moved-table-without-live-app`), not when the table that holds a Record variable, relation, formula or Permissions entry is Moved, nor when the field that holds it is Moved, and `Database::` follows the member that holds it alone (`Naming::held_at`, `Workspace::judged_by_holder`); not for an id in a relation, a formula or `Database::` (a syntax error), and not for an app in view that is not loaded",
     ),
     (
         "AL0185",
@@ -686,6 +690,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             keyword_option_members::check_last_member(ws, oi, &types, &offsets, &mut out);
         }
         keyword_member_names::check(ws, oi, &obj, &mut out);
+        moved_table_references::check(ws, oi, &obj, &mut out);
         match o.kind {
             ObjKind::XmlPort => xmlport_elements(ws, o.file, obj.sections(), &unread, &mut out),
             ObjKind::PageExtension => {
@@ -2737,6 +2742,7 @@ mod member_order;
 mod var_recovery;
 pub(crate) use member_order::Unread;
 mod moved_stub_variables;
+mod moved_table_references;
 mod page_layout_properties;
 mod page_views;
 mod permissions_property;

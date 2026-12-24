@@ -60,6 +60,7 @@ impl Session {
         st.borrow_mut().left_view_test_filter = Default::default();
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
+        st.borrow_mut().part_open_row = None;
         st.borrow_mut().part_first_fill = None;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
@@ -166,6 +167,7 @@ impl Session {
             self.open_page_as(&child, mode, None, None, true)?;
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
+            self.note_part_open_row(&child);
         }
         Ok(())
     }
@@ -1175,6 +1177,8 @@ impl Session {
     /// Points part `child` (control `control` of `host`) at the host's current row and loads its
     /// first row.
     pub(in crate::pages) fn sync_part(&mut self, host: &St, control: usize, child: &St) -> Result<(), Signal> {
+        // Any read ends what the part's OnOpenPage left on Rec (`host_moved_part_rec.rs`), also one that returns before it reads.
+        let open_row = child.borrow_mut().part_open_row.take();
         // Any sync ends the part's first fill, also one that returns before it fills; the fill below reads it.
         let first_fill = std::mem::take(&mut child.borrow_mut().part_first_fill);
         if !child.borrow().open {
@@ -1234,9 +1238,11 @@ impl Session {
                 .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
             r.filters.extend(fresh);
         }
-        // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened on a
-        // record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2 out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2`
-        // after CurrPage.Update).
+        // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
+        // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
+        // out, corpus:"LT Y37 LF Tests"/LT_C311_Link_ValueChangedOnPage `LP.c B2` after CurrPage.Update). The part
+        // still holds the rows of the host's row before, which the cell's facts read (`moved_rec_linked_return`).
+        let linked_return = self.moved_rec_linked_return(host, control, child)?;
         let inserted_before = std::mem::take(&mut child.borrow_mut().inserted_before_host_action);
         let from_row = {
             let c = child.borrow();
@@ -1259,6 +1265,7 @@ impl Session {
             s.refused = false;
             s.pending = None;
         }
+        self.part_rec_back_to_open_row(host, control, child, open_row)?;
         let mode = child.borrow().mode;
         // The refill runs the CaptionClass expressions with its first row only (corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenEdit_HostSteps, corpus:"LT QD CaptionClass Areas"/QO_Doc_OpenNew
         // QO_Doc_OpenEdit_HostSteps `host_next = rest=70@3;71@3;`, `host_next_exprA = Line 3`).
@@ -1268,7 +1275,10 @@ impl Session {
             c.field_captions_fill_first = true;
             c.part_first_fill = first_fill;
         }
-        let loaded = self.load_first_row(child, mode, from_row);
+        let loaded = match linked_return {
+            Some(rows) => self.load_moved_rec_linked_return(child, rows),
+            None => self.load_first_row(child, mode, from_row),
+        };
         {
             let mut c = child.borrow_mut();
             c.part_first_fill = None;
@@ -1818,7 +1828,13 @@ impl Session {
             if self.part_refresh_find_forward(host, c, st)? {
                 return Ok(true);
             }
-            if !self.part_keeps_later_row(st)? {
+            // A part that opened on the row its OnOpenPage left Rec on and stands there still is on its first row for
+            // main (main reads it from row 1): it takes main's path, no refusal and no keep (review of runner PR 10543,
+            // round 10; as round 8c for the host's Update, `part_on_later_row`).
+            if !self.moved_rec_validate_update(st)?
+                && !self.moved_rec_part_on_opened_row(st)?
+                && !self.part_keeps_later_row(st)?
+            {
                 self.sync_part(host, c, st)?;
             }
             return Ok(true);
@@ -2259,6 +2275,14 @@ impl Session {
             let h = host.borrow();
             h.open && h.host.is_none() && h.dirty && !h.draft && h.cursor == Cursor::Row
         };
+        // No cell calls a second part after a served call (PR 2646). The mark stays when the host saves in between, so a later
+        // edit is refused the same way.
+        if edited && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
+            return unsupported(
+                "a first call on a second part without a source table while its host holds a typed, unsaved edit (whether \
+                 the host saves is not measured)",
+            );
+        }
         if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
             return Ok(());
         }

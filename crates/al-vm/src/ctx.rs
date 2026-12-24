@@ -46,8 +46,19 @@ impl al_builtins::format::FormatCtx for Session {
     }
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         let t = self.engine.tables.get(table as usize)?.clone()?;
-        if self.caption_checked(&t).is_err() && !self.record_id_name_measured(table as usize) {
-            return None;
+        // Format 9 runs for a table whose caption read step 1 never refused, and for the one measured extended shape; a
+        // table an extension extends whose caption step 1 refuses stays refused (an own-app extension too: format 9 is not
+        // served for it). The measured shape decides before the caption read, which would otherwise mark an assumption
+        // format 9 does not use.
+        if !self.record_id_name_measured(table as usize) {
+            let extended_refused = self.extended(table as usize) && self.caption_refused(table as usize).is_some();
+            if self
+                .caption_checked(&t, crate::translations::CaptionReader::Other)
+                .is_err()
+                || extended_refused
+            {
+                return None;
+            }
         }
         Some(self.engine.program.objects[table as usize].namespace.clone())
     }
@@ -166,9 +177,8 @@ impl al_builtins::native::Ctx for Session {
     fn supported_major(&self) -> bool {
         Session::supported_major(self)
     }
-    fn http_probe_1424_measured(&self) -> bool {
-        let target = self.engine.target.as_ref();
-        al_builtins::assumptions::measured_in(target, al_version::http_probe_1424_measured(target))
+    fn http_handler_response_measured(&self) -> bool {
+        al_version::http_handler_response_measured(self.engine.target.as_ref())
     }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
@@ -415,6 +425,9 @@ impl al_builtins::native::Ctx for Session {
     }
     fn held_by_temporary_table_test_local(&self, b: &al_builtins::stream::BlobRef) -> bool {
         self.test_local_blob_fields.holds(b)
+    }
+    fn is_temporary_table(&self, table: u32) -> bool {
+        self.engine.object_facts[table as usize].table_type == Some(ir::TableType::Temporary)
     }
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.engine.target.as_ref();

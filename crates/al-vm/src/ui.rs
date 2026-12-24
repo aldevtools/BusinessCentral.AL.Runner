@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::clientless::NoClientDialog;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
 use al_builtins::value::{Instance, RtType, Value};
@@ -171,6 +172,22 @@ impl Session {
                 .map(|h| (h.object, h.routine))
                 .collect()
         })
+    }
+
+    /// Whether the running test method has no handler function.
+    pub(crate) fn no_handler_bound(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
+    }
+
+    /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
+    /// the last dialog none took, and the page handlers running (al-vm `setup_ask_left.rs`).
+    pub(crate) fn handlers_line(&self) -> String {
+        let scope = self.ui_state.scope.as_ref().map(|s| {
+            let fired: Vec<bool> = s.handlers.iter().map(|h| h.fired).collect();
+            (fired, s.in_handler, s.last_unhandled.clone())
+        });
+        let answered = &self.ui_state.dev_endpoint.answered;
+        crate::state_render::content(&(scope, self.ui_state.page_handler_depth, answered.len()))
     }
 
     /// Checks that routine `routine` of `object` has the signature BC requires
@@ -429,7 +446,26 @@ impl Session {
         // An error raised inside a Message or Confirm handler comes out of the dialog call with the test framework's prefix
         // on its code (corpus:"Probe Unhandled Ui"/ErrorInsideHandler_ComesOutOfTheMessageCall_AsTestWrappedDialog: text as raised, code TestWrapped:Dialog). A StrMenu
         // handler's error keeps its own code (corpus:"LT PnC Unhandled Ui"/Handler_Error_StrMenu `Dialog`).
+        // The missing transaction of a write below a request page handler keeps its code too (corpus PR 2504, B1, B2, B4 and B5), as does
+        // a TryFunctionWrite there (corpus PR 2523, S6).
         match result {
+            Err(Signal::Error(e))
+                if matches!(
+                    e.code.as_str(),
+                    "DB:BWTMissing" | crate::transactions::TRY_FUNCTION_WRITE
+                ) && self.in_request_handler() =>
+            {
+                assume(Assumption::RequestPageHandlerNoTransaction);
+                Err(Signal::Error(e))
+            }
+            // The TryFunctionWrite keeps it without a request page handler too (corpus PR 2532, C2 and C3; C4, a plain Error, is wrapped).
+            Err(Signal::Error(mut e))
+                if matches!(kind, UiKind::Message | UiKind::Confirm)
+                    && e.code == crate::transactions::TRY_FUNCTION_WRITE =>
+            {
+                e.read_hits = e.read_hits.with(Assumption::TryFunctionWriteCallerName);
+                Err(Signal::Error(e))
+            }
             Err(Signal::Error(mut e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm) && !e.code.starts_with("TestWrapped") =>
             {
@@ -460,7 +496,6 @@ impl Session {
             && matches!(kind, UiKind::Message | UiKind::Confirm | UiKind::StrMenu)
             && !self.tx.guarded_runs.is_empty()
         {
-            use al_builtins::assumptions::{Assumption, assume};
             assume(Assumption::UnhandledUiInTestOnrun);
             return Signal::Error(Box::new(AlError {
                 message: format!("Unhandled UI: {} {shown}", kind.label()),
@@ -593,7 +628,8 @@ impl Session {
         if !bound {
             return Ok(None);
         }
-        let (answer, mut finals) = self.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response])?;
+        let (answer, mut finals) =
+            self.in_http_handler(|s| s.dispatch_ui_returning(UiKind::HttpClient, "", vec![request, response]))?;
         let response = finals.pop().unwrap_or(Value::Null);
         Ok(Some((answer, response)))
     }

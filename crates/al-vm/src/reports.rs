@@ -815,8 +815,9 @@ impl Session {
             object,
         };
         match &schema.engine.program.objects[object].report {
-            Some(r) => match r.run_refusal().cloned().or_else(|| self.excel_sheets_refusal(inst, r)) {
+            Some(r) => match r.run_refusal() {
                 None => {
+                    self.report_property_uses_assumed(inst);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }
@@ -875,6 +876,7 @@ impl Session {
     /// First use of an instance: its globals are made and, for a report, `OnInitReport` runs once.
     pub(crate) fn first_use(&mut self, inst: &Inst, routine: usize) -> Result<(), Signal> {
         self.variable_procedure_ran(inst);
+        self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
         // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
         // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
@@ -1413,6 +1415,7 @@ impl Session {
             base: base.clone(),
             exts,
             dataset,
+            rows: Default::default(),
         }
     }
 
@@ -1462,6 +1465,7 @@ impl Session {
             base: inst.clone(),
             exts,
             dataset: false,
+            rows: Default::default(),
         };
         for r in run.all_items() {
             self.apply_item_view(&run, r, zero_date_pinned)?;
@@ -1680,6 +1684,7 @@ impl Session {
             let filters = rec.borrow().filters.clone();
             kept.push((rec, filters));
         }
+        self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
             if self.report_trigger_call(run.object, r, run.base.clone(), TrigKind::Pre)? == Some(Flow::Quit) {
                 return Ok(false);
@@ -1699,7 +1704,7 @@ impl Session {
             rec.borrow_mut().filters = filters;
         }
         for (i, item) in report.items.iter().enumerate() {
-            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[])? {
+            if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
                 return Ok(false);
             }
         }
@@ -1756,6 +1761,8 @@ impl Session {
         r: ItemRef,
         parent_rec: Option<Rec>,
         enclosing: &[(ItemRef, Rec)],
+        // The last child of a record with columns: the row count before that record's children.
+        parent_uncarried: Option<u64>,
     ) -> Result<bool, Signal> {
         let item = run.item(r);
         let (owner, object) = run.owner(r);
@@ -1895,10 +1902,20 @@ impl Session {
                 }
                 let mut inside = enclosing.to_vec();
                 inside.push((r, rec.clone()));
-                for child in run.children(r) {
-                    if self.report_item(run, child, Some(rec.clone()), &inside)? {
+                // A record with columns that no child row carries counts as one row (`dataset_limit.rs`): before the
+                // OnPostDataItem of its last child when that has columns, else after its children.
+                let carries = !item.columns.is_empty() && !item.print_only_if_detail;
+                let before = run.rows.get();
+                let children = run.children(r);
+                let in_last = carries && children.last().is_some_and(|&c| !run.item(c).columns.is_empty());
+                for (n, &child) in children.iter().enumerate() {
+                    let owed = (in_last && n + 1 == children.len()).then_some(before);
+                    if self.report_item(run, child, Some(rec.clone()), &inside, owed)? {
                         return Ok(true);
                     }
+                }
+                if carries && !in_last {
+                    self.count_uncarried_row(run, before)?;
                 }
                 if run.dataset {
                     self.report
@@ -1928,6 +1945,9 @@ impl Session {
         }
         // `OnPostDataItem` of the base, with the extensions' OnBefore/OnAfterPostDataItem around it
         // (corpus:"W3 ExtProc Probe"/SaveAs_AddedItem_RunsAfterTheParentsNestedItems_Order, BC 27.5 and 29.0).
+        if let Some(before) = parent_uncarried {
+            self.count_uncarried_row(run, before)?;
+        }
         for &(k, m) in &modifies {
             if let Some(t) = m.before_post {
                 let (ext_inst, e) = &run.exts[k];
@@ -1967,6 +1987,8 @@ pub(crate) struct Run {
     exts: Vec<(Inst, usize)>,
     /// The run writes the dataset of a `SaveAs` (into `Session::dataset`).
     pub(crate) dataset: bool,
+    /// The dataset rows counted against `MaximumDatasetSize` (`dataset_limit.rs`).
+    rows: std::cell::Cell<u64>,
 }
 
 impl Run {
@@ -2376,6 +2398,10 @@ impl Session {
                 return Err(Signal::Error(Box::new(e)));
             }
         }
+        // A limit is measured for SaveAs to a stream only (`dataset_limit.rs`).
+        if matches!(target, SaveTarget::File(_)) {
+            self.dataset_limit_refuses_output(&schema)?;
+        }
         // ADR-040 and its amendments: the save table (`report_save`).
         if format != "Xml" {
             match self.static_or_variable_save(&schema, &format, (&target, save_call), result_used, custom.is_some())? {
@@ -2385,6 +2411,9 @@ impl Session {
                     return Ok(Value::Boolean(false));
                 }
             }
+        }
+        if format == "Excel" && custom.is_some() {
+            self.excel_sheets_merger_refused(&inst, &schema)?;
         }
         if schema.report().processing_only {
             let stream = matches!(target, SaveTarget::Stream(_)) && record_ref.is_none() && parameters.is_empty();
@@ -2406,59 +2435,7 @@ impl Session {
             None => (None, None),
         };
         let language = variable_language.unwrap_or(self.global_language());
-        let pinned = matches!(
-            (self.global_language(), variable_language, variable_region.as_deref()),
-            (1033, None | Some(1033), None | Some("de-DE")) | (1031, None, None) | (1033, Some(1031), None)
-        );
-        if !pinned {
-            return unsupported(format!(
-                "Report.SaveAs with the session language {}, the report variable's Language {} and FormatRegion {} (only en-US, \
-                 GlobalLanguage 1031, Language := 1031 and FormatRegion := 'de-DE' on the variable are pinned)",
-                self.global_language(),
-                variable_language.map_or("not set".to_string(), |l| l.to_string()),
-                variable_region.as_deref().unwrap_or("not set")
-            ));
-        }
-        if (language != 1033 || variable_region.is_some())
-            && (format != "Xml" || schema.report().format_region.is_some())
-        {
-            return unsupported(format!(
-                "Report.SaveAs as {format} in language {language} or with the variable's FormatRegion of a report{} (only the Xml \
-                 dataset of a report without the FormatRegion property is pinned)",
-                if schema.report().format_region.is_some() {
-                    " with the FormatRegion property"
-                } else {
-                    ""
-                }
-            ));
-        }
-        if language != 1033 {
-            // What the dataset writes in German beyond the values: labels and captions (the Labels block, and on BC 29 the report
-            // caption and the company captions of the header) are not pinned.
-            let labels = !schema.report().labels.is_empty()
-                || schema
-                    .report()
-                    .items
-                    .iter()
-                    .any(|i| i.columns.iter().any(|c| c.include_caption))
-                || schema.report().extensions.iter().any(|&e| {
-                    self.engine.program.objects[e]
-                        .report_ext
-                        .as_ref()
-                        .is_some_and(|x| !x.labels.is_empty())
-                });
-            if labels {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} of a report with a Labels block (its texts in that language are not pinned)"
-                ));
-            }
-            if self.has(al_version::Gate::ReportSaveAsXmlHeaderHasCompanyBlock) && self.compiled_table(79).is_some() {
-                return unsupported(format!(
-                    "Report.SaveAs in language {language} with the company block in the header (the report caption and the company captions of the \
-                     header in that language are not pinned)"
-                ));
-            }
-        }
+        self.save_culture_refusals(&schema, &format, variable_language, variable_region.as_deref())?;
         // The FormatRegion property sets the culture of the Xml dataset and of Format in the triggers that write it, for the
         // regions reports/runtime/YReportPropsTests.al:34-148 and corpus:"BD Region Tests" measure;
         // any other region is refused. What a region writes on a version that did not measure it is refused where the text is
@@ -2700,7 +2677,7 @@ impl Session {
         use al_builtins::value::LibraryValue;
         let stream = |name: &str, v: LibraryValue| Value::Library(name.into(), Rc::new(RefCell::new(v)));
         let document = al_builtins::stream::new_blob();
-        document.borrow_mut().render_pending = Some(schema.name().into());
+        document.borrow_mut().put_mark(schema.name().into());
         let output = al_builtins::stream::new_blob();
         let names: Vec<String> = ["ObjectId", "ObjectPayload", "DocumentStream", "TargetStream", "Success"]
             .iter()
@@ -3650,8 +3627,10 @@ mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;
 mod request_caption;
 mod request_flag;
+pub(crate) mod request_handler;
 mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
+mod dataset_limit;
 mod request_unshown;
 mod running;
 mod save_processing_only;

@@ -9,6 +9,7 @@ use super::arena::{Frozen, NodeId};
 use super::freeze::{Holder, Walker, deferred, never};
 use super::thaw::Maker;
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::recordref_closed::ClosedBy;
 use al_builtins::text::Txt;
 use al_builtins::value::{
     CollectedInternal, CookieState, EmptiedRef, ErrorInfoBuilt, ErrorInfoState, HandlerContext, LibraryValue,
@@ -22,7 +23,7 @@ pub(crate) enum LibraryNode {
     Empty(Option<al_builtins::xml::Emptied>),
     ClearedStream,
     XmlNodeOfUnassignedElement,
-    ClosedRecordRef,
+    ClosedRecordRef(ClosedBy),
     HandedContext,
     XmlNameTable,
     /// A TextBuilder's or BigText's text as the cell holds it: a `Txt` keeps a lone surrogate half, a `String` would
@@ -62,6 +63,7 @@ pub(crate) enum OwnedLibrary {
     SessionSettings(SessionSettingsState),
     Notification(NotificationState),
     ModuleInfo(ModuleInfoState),
+    ModuleInfoNotFound,
     DataTransfer(Option<(i32, i32)>),
     Cookie(CookieState),
     XmlReadOptions {
@@ -117,7 +119,7 @@ impl Walker<'_> {
             L::Empty => N::Empty(al_builtins::xml::emptied_of(cell)),
             L::ClearedStream => N::ClearedStream,
             L::XmlNodeOfUnassignedElement => N::XmlNodeOfUnassignedElement,
-            L::ClosedRecordRef => N::ClosedRecordRef,
+            L::ClosedRecordRef(by) => N::ClosedRecordRef(*by),
             L::HandedContext => N::HandedContext,
             L::XmlNameTable => N::XmlNameTable,
             L::Text(_) if *kind == LibraryKind::SecretText => return Err(never(path, "SecretText")),
@@ -157,6 +159,7 @@ impl Walker<'_> {
             L::SessionSettings(s) => N::Owned(OwnedLibrary::SessionSettings(s.clone())),
             L::Notification(s) => N::Owned(OwnedLibrary::Notification(s.clone())),
             L::ModuleInfo(s) => N::Owned(OwnedLibrary::ModuleInfo(s.clone())),
+            L::ModuleInfoNotFound => N::Owned(OwnedLibrary::ModuleInfoNotFound),
             L::DataTransfer(s) => N::Owned(OwnedLibrary::DataTransfer(*s)),
             L::Cookie(s) => N::Owned(OwnedLibrary::Cookie(s.clone())),
             L::XmlReadOptions { preserve_whitespace } => N::Owned(OwnedLibrary::XmlReadOptions {
@@ -246,7 +249,7 @@ impl Maker<'_> {
             N::Empty(_) => L::Empty,
             N::ClearedStream => L::ClearedStream,
             N::XmlNodeOfUnassignedElement => L::XmlNodeOfUnassignedElement,
-            N::ClosedRecordRef => L::ClosedRecordRef,
+            N::ClosedRecordRef(by) => L::ClosedRecordRef(*by),
             N::HandedContext => L::HandedContext,
             N::XmlNameTable => L::XmlNameTable,
             N::Text(t) => L::Text(t.clone()),
@@ -283,6 +286,7 @@ impl Maker<'_> {
                 OwnedLibrary::SessionSettings(s) => L::SessionSettings(s.clone()),
                 OwnedLibrary::Notification(s) => L::Notification(s.clone()),
                 OwnedLibrary::ModuleInfo(s) => L::ModuleInfo(s.clone()),
+                OwnedLibrary::ModuleInfoNotFound => L::ModuleInfoNotFound,
                 OwnedLibrary::DataTransfer(s) => L::DataTransfer(*s),
                 OwnedLibrary::Cookie(s) => L::Cookie(s.clone()),
                 OwnedLibrary::XmlReadOptions { preserve_whitespace } => L::XmlReadOptions {

@@ -2,6 +2,7 @@
 //!
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
+use crate::workspace::Subscription;
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -811,7 +812,20 @@ impl Lowerer<'_> {
         // The kind as the scan of a dependency file reads it (`Workspace::subscribers_of`): `ObjectType::Table` names a table.
         let kind = ObjKind::from_keyword(kind.rsplit("::").next().unwrap_or_default().trim().trim_matches('"'));
         match subscriber_publisher_parts(publisher) {
-            Some(parts) => self.ws.subscriber_publisher(self.file, kind, &parts),
+            Some(parts) => {
+                let manual = a.syntax().ancestors().find_map(ast::Object::cast).is_some_and(|o| {
+                    o.properties().any(|p| {
+                        p.name().eq_ignore_ascii_case("EventSubscriberInstance")
+                            && p.value_text().eq_ignore_ascii_case("Manual")
+                    })
+                });
+                let sub = Subscription {
+                    event: args.get(2).map_or("", String::as_str),
+                    element: args.get(3).map_or("", String::as_str),
+                    manual,
+                };
+                self.ws.subscriber_publisher(self.file, kind, &parts, &sub)
+            }
             None => ir::PublisherRef::Unread,
         }
     }
@@ -1664,7 +1678,7 @@ impl Lowerer<'_> {
                 let id = match id.as_str() {
                     "FieldRef.Value#1" => {
                         let recv = member.then(|| kids[0].children().next()).flatten();
-                        self.fieldref_value_written_id(recv.as_ref(), Some(&kids[1]))
+                        self.fieldref_written_id(&id, recv.as_ref(), Some(&kids[1]))
                             .map_or(id, str::to_string)
                     }
                     _ => id,
@@ -2554,7 +2568,7 @@ fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
         if let ir::Stmt::Expr(ir::Expr::Builtin { id, .. }) = s
-            && id.written_base() == FIELDREF_VALUE_1
+            && *id == al_builtins::builtin_id::ids::FIELDREF_VALUEINTEGER_1
         {
             *id = FIELDREF_VALUE_1;
         }

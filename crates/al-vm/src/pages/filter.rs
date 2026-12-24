@@ -262,11 +262,7 @@ impl Session {
                 for i in 0..args.len() {
                     wanted.push(field_arg(args, i)?);
                 }
-                let Some(key) = table
-                    .keys
-                    .iter()
-                    .position(|k| k.len() >= wanted.len() && k[..wanted.len()] == wanted[..])
-                else {
+                let Some(key) = self.first_key_starting_with(table.object, &table.keys, &wanted) else {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
                 rec.borrow_mut().key = key;

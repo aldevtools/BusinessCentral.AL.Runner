@@ -100,8 +100,26 @@ struct Parked {
     hub_disabled: bool,
     isolation_from_hub: bool,
     error_scopes: errorcollect::Scopes,
+    request_handler: Option<crate::reports::request_handler::RequestHandler>,
     /// The starting session opens the company; the new session does not (`Session::opening_company`).
     opening_company: bool,
+}
+
+/// What decides the end of a failed session `StartSession` started: whether it called something no cell measured, and the
+/// numbers it took with `NumberSequence.Next`. When the session then fails they stay taken,
+/// while its rows are gone: S05, S06 and S07 of BgSessionBoundaries.al (corpus-pr2405:"TxB Session Tests", assumption
+/// `failed-session-number-stays`). The shape: a sequence of the session company that existed before the session, with no
+/// step of the starter open; a Next after a write of the transaction the error then rolls back.
+#[derive(Debug, Default)]
+pub(crate) struct BgNotes {
+    /// The session called something whose end in a failed session no cell measured.
+    pub(crate) unmeasured: bool,
+    /// The starting session had inserted, restarted or deleted a sequence and not committed.
+    starter_step_open: bool,
+    /// The sequences (company, name).
+    taken: std::collections::BTreeSet<(String, String)>,
+    /// The session's counts of commits and rollbacks when it took them: one transaction.
+    taken_at: Option<(u64, u64)>,
 }
 
 impl Session {
@@ -129,6 +147,7 @@ impl Session {
             return refuse("a start while the starting session holds an uncommitted write or a lock");
         }
         let mut plain_record = false;
+        let no_record = record.is_none();
         let record = match record {
             None => None,
             Some(Value::Record(rc)) => {
@@ -177,8 +196,11 @@ impl Session {
             }
         };
         let id = self.next_background_session_id();
-        self.background_unmeasured = false;
         self.background_measured_at = self.store.mutations();
+        self.background_notes = BgNotes {
+            starter_step_open: self.sequence_step_open(),
+            ..Default::default()
+        };
         let media_before: std::collections::HashSet<_> = self.media.objects.borrow().keys().copied().collect();
         let tx = TxState {
             committed_row_version: self.tx.committed_row_version,
@@ -199,6 +221,7 @@ impl Session {
             hub_disabled: std::mem::replace(&mut self.hub_disabled, false),
             isolation_from_hub: std::mem::replace(&mut self.isolation_from_hub, false),
             error_scopes: std::mem::take(&mut self.error_scopes),
+            request_handler: self.report.request_handler.take(),
             opening_company: std::mem::replace(&mut self.opening_company, false),
         };
         self.background_session = true;
@@ -221,7 +244,7 @@ impl Session {
         // A media imported in the session: BC drops the Tenant Media row of an import its failure rolls back (cells Q01, Q02), the
         // runtime keeps it (`rollback_transaction` restores removed media only), so such a session is not served.
         if self.media.objects.borrow().keys().any(|id| !media_before.contains(id)) {
-            self.background_unmeasured = true;
+            self.background_notes.unmeasured = true;
         }
         // A write that no site of `bg_write_done` took in is one no cell measured (an allow list: the kinds of write the matrix
         // BgSessionMatrix.al runs are the ones that note themselves; every other write of the store is unmeasured).
@@ -249,6 +272,7 @@ impl Session {
         self.hub_disabled = parked.hub_disabled;
         self.isolation_from_hub = parked.isolation_from_hub;
         self.error_scopes = parked.error_scopes;
+        self.report.request_handler = parked.request_handler;
         self.opening_company = parked.opening_company;
         // BC stops a session at its Timeout while the starting session runs on, and `IsSessionActive` answers true until
         // then (Y30StartSessionIsolDisabled.al Y30_StartSession_Timeout): a session that runs alongside the starting one
@@ -267,40 +291,92 @@ impl Session {
         }
         match ran {
             Ok(Value::Boolean(true)) => Ok(id),
-            Ok(Value::Boolean(false)) if self.failed_session_served(&session_error, timeout_ms, plain_record) => Ok(id),
-            Ok(_) | Err(Signal::Error(_)) => refuse("an error in the new session"),
+            Ok(Value::Boolean(false))
+                if self.failed_session_served(&session_error, false, timeout_ms, plain_record, no_record) =>
+            {
+                Ok(id)
+            }
+            // An error no AL code catches ends the session as any other: the run did not trap it, so it is the signal.
+            Err(Signal::Uncatchable(e))
+                if self.failed_session_served(&e, true, timeout_ms, plain_record, no_record) =>
+            {
+                Ok(id)
+            }
+            Ok(_) => refuse("an error in the new session"),
+            Err(e) if e.raised().is_some() => refuse("an error in the new session"),
             Err(other) => Err(other),
         }
     }
 
     /// Whether the session that failed with `e` is one whose end BC measured: whatever it wrote since its last Commit is
     /// rolled back (`codeunit_run` did that: the rollback of a failed run) and what it committed stays; the starting session
-    /// sees no error. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
+    /// sees no error. `no_record` is a call that hands no Record over. Measured on BC 28.5 and 29.0, the same on both (assumption `failed-session-rolls-back`): any number of
     /// Insert, Modify and Delete calls on one or two tables, with 0 to 10 Commits, with a Commit before a Modify or a Delete,
     /// ModifyAll, DeleteAll, Truncate and Rename, the same writes through a RecordRef, record links (AddLink, DeleteLink,
     /// DeleteLinks, CopyLinks on a Record and a RecordRef), scheduled tasks (CreateTask), IsolatedStorage (every scope), a
     /// nested `Codeunit.Run` that commits or fails. Served for a call with no Timeout, a plain Record handed over and an
-    /// error of the kinds below; a call of TaskScheduler.CancelTask or NumberSequence (a sequence is rolled back by a rule of its own, which the cells
-    /// show to depend on the writes before it) keeps main's answer.
-    fn failed_session_served(&self, e: &AlError, timeout_ms: Option<i64>, plain_record: bool) -> bool {
+    /// error of the kinds below (with no Record, for an `uncatchable` one only). A number NumberSequence.Next took stays taken
+    /// ([`BgNotes`]), also in a session that ends with an `uncatchable` error (assumption `failed-session-number-stays`). A call of
+    /// TaskScheduler.CancelTask or of any other NumberSequence method (a Restart, Delete or Insert is rolled back by a rule of
+    /// its own, which depends on the writes before it) keeps main's answer.
+    fn failed_session_served(
+        &mut self,
+        e: &AlError,
+        uncatchable: bool,
+        timeout_ms: Option<i64>,
+        plain_record: bool,
+        no_record: bool,
+    ) -> bool {
         use al_builtins::native::ExceptionKind as K;
         // The error kinds, each by a cell: `Error` with a literal text (every cell of the matrix, BgSessionMatrix.al; BR03-BR06),
         // with a Label (BgSessionBoundaries.al S14), a Text variable and a format text with an argument (E03, E04); `Get`
         // without a row (E01); a division by zero (E02); an Insert of an existing key, the one `Unknown` kind with the code
         // `DB:RecordExists` (S15). Any other error raised in the session keeps main's answer.
-        let measured_error = match e.exception {
-            K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
-            K::Unknown => e.code == "DB:RecordExists",
-            _ => false,
-        };
-        let shape = timeout_ms.is_none() && plain_record && measured_error && !self.background_unmeasured;
+        // `uncatchable`: the error arrived as `Signal::Uncatchable`, the .NET exception of a `ModuleInfo` read, its one
+        // raise site. By the StartSession cells of its assumption, without and with a Commit before the read, with no Record
+        // and with a Record handed over. An AL `Error` with the same text is not it.
+        let measured_error = uncatchable
+            || match e.exception {
+                K::Dialog | K::DialogComputed | K::RecordNotFound | K::DivideByZero => true,
+                K::Unknown => e.code == "DB:RecordExists",
+                _ => false,
+            };
+        let measured_record = plain_record || (no_record && uncatchable);
+        let notes = std::mem::take(&mut self.background_notes);
+        // A number stays (BgSessionBoundaries.al S05-S07 for an `Error`; the number cells of the `ModuleInfo` read's
+        // assumption for its error): the one rollback since the Next is the session's own, and no commit came between.
+        let now = (self.commits, self.rollbacks_made());
+        let numbers_stay = (notes.taken_at).is_none_or(|(commits, rollbacks)| (commits, rollbacks + 1) == now);
+        let shape = timeout_ms.is_none() && measured_record && measured_error && !notes.unmeasured && numbers_stay;
         let target = self.engine.target.as_ref();
         let served = shape
             && al_builtins::assumptions::measured_in(target, al_version::failed_session_rollback_measured(target));
         if served {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionRollsBack);
+            for key in &notes.taken {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FailedSessionNumberStays);
+                self.assume_sequence(key, al_builtins::assumptions::Assumption::FailedSessionNumberStays);
+            }
         }
         served
+    }
+
+    /// `NumberSequence.Next` took a number from the sequence `key`. In the shape of [`BgNotes`] the call leaves the session
+    /// as measured as it was before it (`unmeasured_before`).
+    pub(crate) fn bg_next_taken(&mut self, key: &(String, String), unmeasured_before: bool) {
+        let at = (self.commits, self.rollbacks_made());
+        let notes = &mut self.background_notes;
+        // `has_uncommitted`: a write of the open transaction; a write of a kind no cell measures marks the session itself.
+        if self.background_session
+            && self.store.has_uncommitted()
+            && !notes.starter_step_open
+            && notes.taken_at.is_none_or(|t| t == at)
+            && key.0 == *self.cx.company
+        {
+            notes.taken.insert(key.clone());
+            notes.taken_at = Some(at);
+            notes.unmeasured = unmeasured_before;
+        }
     }
 
     /// The one rule for the writes of a session `StartSession` started: notes a write of kind `write` to `table`, and whether a
@@ -308,7 +384,7 @@ impl Session {
     /// (the record method, then its store write) keeps the stricter answer.
     fn bg_note_write(&mut self, write: BgWrite, table: BgTable) {
         if self.background_session && !write.measured_on(table) {
-            self.background_unmeasured = true;
+            self.background_notes.unmeasured = true;
         }
     }
 
@@ -320,7 +396,7 @@ impl Session {
         }
         match BgWrite::of(method) {
             Some(write) => self.bg_note_write(write, self.bg_table(t)),
-            None => self.background_unmeasured = true,
+            None => self.background_notes.unmeasured = true,
         }
     }
 
@@ -345,18 +421,15 @@ impl Session {
     /// profile write, a rename cascade) and that no cell measured, so the failed session is not served.
     fn bg_write_check(&mut self) {
         if self.background_session && self.store.mutations() != self.background_measured_at {
-            self.background_unmeasured = true;
+            self.background_notes.unmeasured = true;
         }
     }
 
     fn bg_table(&self, t: &al_data::TableDef) -> BgTable {
         let object = t.object as usize;
-        let id = self.engine.program.objects[object].id;
-        let table_type = &self.engine.object_facts[object].table_type;
-        if id == Some(crate::RECORD_LINK) {
+        if self.engine.program.objects[object].id == Some(crate::RECORD_LINK) {
             BgTable::RecordLink
-        } else if id.is_some_and(|id| id < 2_000_000_000) && matches!(table_type, None | Some(al_ir::TableType::Normal))
-        {
+        } else if self.application_table(object) {
             BgTable::App
         } else {
             BgTable::Other
@@ -373,7 +446,7 @@ impl Session {
     /// The session `StartSession` started called NumberSequence or CancelTask: what a failed session leaves of it is not served.
     pub(crate) fn note_background_unmeasured(&mut self) {
         if self.background_session {
-            self.background_unmeasured = true;
+            self.background_notes.unmeasured = true;
         }
     }
 

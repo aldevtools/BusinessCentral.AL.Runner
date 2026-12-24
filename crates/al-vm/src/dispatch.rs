@@ -127,12 +127,17 @@ impl Session {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let copy = self.record_by_value_unmeasured(&rc);
-                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
-                    if matches!(
+                    let variant = matches!(
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
-                    ) {
+                    );
+                    let copy = if variant {
+                        self.record_into_variant(&rc)
+                    } else {
+                        self.record_by_value_unmeasured(&rc)
+                    };
+                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
+                    if variant {
                         crate::consistent_marks::page_view_into_variant(&rc, &copy);
                     }
                     copy
@@ -227,6 +232,7 @@ impl Session {
         self.frames.push(object);
         self.call_stack.push(crate::CallFrame {
             event: true,
+            subscriber: false,
             routine,
             pos: al_ir::NO_POS,
             instance: std::ptr::null(),
@@ -466,6 +472,8 @@ impl Session {
             self.events.next_event_args.clear();
             self.events.next_var_lens.clear();
             let (_, finals) = match called {
+                // An isolated event does not contain a `Signal::Uncatchable`: the publisher fails and later subscribers
+                // do not run (assumption `module-info-read-after-failed-lookup`).
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
@@ -1142,54 +1150,61 @@ fn reaches(a: usize, b: usize, apps: &[usize], before: &dyn Fn(usize, usize) -> 
     false
 }
 
+/// The apps reached by a depth-first walk from `roots`, in the order the walk leaves them: each app's dependencies before it
+/// (`graph.direct`, ascending app id), the roots in the order given. An app is placed once.
+pub(crate) fn dependency_walk(apps: usize, graph: crate::app_graph::View<'_>, roots: &[usize]) -> Vec<usize> {
+    let mut placed = vec![false; apps];
+    let mut entered = vec![false; apps];
+    let mut out = Vec::with_capacity(apps);
+    let children = |a: usize| {
+        let mut d = graph.direct(a).to_vec();
+        d.reverse(); // popped from the end
+        d
+    };
+    // Depth first with an explicit stack: (app, its dependencies still to visit).
+    for &root in roots {
+        if entered[root] {
+            continue;
+        }
+        entered[root] = true;
+        let mut stack: Vec<(usize, Vec<usize>)> = vec![(root, children(root))];
+        while let Some((a, rest)) = stack.last_mut() {
+            match rest.pop() {
+                Some(d) if !entered[d] => {
+                    entered[d] = true;
+                    stack.push((d, children(d)));
+                }
+                Some(_) => {}
+                None => {
+                    let a = *a;
+                    stack.pop();
+                    if !placed[a] {
+                        placed[a] = true;
+                        out.push(a);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The apps' lower-cased ids, the key of "ascending app id".
+pub(crate) fn app_id_keys(apps: &[al_ir::AppInfo]) -> Vec<String> {
+    apps.iter().map(|a| a.id.to_ascii_lowercase()).collect()
+}
+
 pub(crate) fn visit_orders(
     apps: &[al_ir::AppInfo],
     graph: crate::app_graph::View<'_>,
 ) -> Vec<(&'static str, Vec<usize>)> {
     // Each app's dependencies that are apps here, in ascending app id (`app_graph.rs`).
-    let keys: Vec<String> = apps.iter().map(|a| a.id.to_ascii_lowercase()).collect();
+    let keys = app_id_keys(apps);
     let key = |a: usize| keys[a].as_str();
-    let deps: Vec<&[usize]> = (0..apps.len()).map(|a| graph.direct(a)).collect();
-    let deps_of = |a: usize| -> Vec<usize> { deps[a].to_vec() };
     let depended_on: Vec<bool> = (0..apps.len())
-        .map(|a| (0..apps.len()).any(|o| o != a && deps[o].contains(&a)))
+        .map(|a| (0..apps.len()).any(|o| o != a && graph.direct(o).contains(&a)))
         .collect();
-    let visit = |roots: Vec<usize>| -> Vec<usize> {
-        let mut placed = vec![false; apps.len()];
-        let mut entered = vec![false; apps.len()];
-        let mut out = Vec::with_capacity(apps.len());
-        let children = |a: usize| {
-            let mut d = deps_of(a);
-            d.reverse(); // popped from the end
-            d
-        };
-        // Depth first with an explicit stack: (app, its dependencies still to visit).
-        for root in roots {
-            if entered[root] {
-                continue;
-            }
-            entered[root] = true;
-            let mut stack: Vec<(usize, Vec<usize>)> = vec![(root, children(root))];
-            while let Some((a, rest)) = stack.last_mut() {
-                match rest.pop() {
-                    Some(d) if !entered[d] => {
-                        entered[d] = true;
-                        stack.push((d, children(d)));
-                    }
-                    Some(_) => {}
-                    None => {
-                        let a = *a;
-                        stack.pop();
-                        if !placed[a] {
-                            placed[a] = true;
-                            out.push(a);
-                        }
-                    }
-                }
-            }
-        }
-        out
-    };
+    let visit = |roots: Vec<usize>| dependency_walk(apps.len(), graph, &roots);
     let mut all: Vec<usize> = (0..apps.len()).collect();
     all.sort_by_key(|&a| key(a));
     let mut tops: Vec<usize> = all.iter().copied().filter(|&a| !depended_on[a]).collect();
