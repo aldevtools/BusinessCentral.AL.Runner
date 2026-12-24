@@ -180,7 +180,7 @@ pub(crate) fn holds_stop(buf: &BlobBuf, enc: Encoding, kept: &str) -> bool {
 }
 
 /// `CopyStream` without a count from `src` into `out`. From the start of another Blob its bytes replace what a stop kept, also
-/// when there are none; from the same Blob it reads from the position they share. A source read before is not measured (one with
+/// when there are none; from the same Blob it reads from the position they share. Another Blob's InStream read before is not measured (one with
 /// nothing left cuts the Blob at the position, as `stream_copy_cut` measured it), nor is
 /// a copy after another writer went on from the stop.
 pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {

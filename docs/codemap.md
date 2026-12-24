@@ -165,6 +165,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
 - `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
+- `xml/first_stops.rs`: The measured WriteTo calls that raise where main wrote. Entry: `row`.
 - `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
 - `xmlport.rs`: Document side of XmlPort import and export. Entry: `Elem`.
 

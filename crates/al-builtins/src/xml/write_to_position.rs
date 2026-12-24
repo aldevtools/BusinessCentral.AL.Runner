@@ -19,7 +19,7 @@ pub(super) const UTF8_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
 /// with `XmlDeclaration.Create('1.0', 'utf-8', '')` (`DeclarationUtf8_*`) or `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`
 /// (`DeclarationLatin1_*`); or without a declaration, a processing instruction and then the root element (77586 form 31,
 /// XmlWriteToStreamReceivers.al:380).
-fn document_form(h: &Handle) -> Option<Written> {
+pub(super) fn document_form(h: &Handle) -> Option<Written> {
     let (decl, kids) = with(h, |d| match d {
         XData::Document { decl, children } => Some((decl.clone(), children.clone())),
         _ => None,
@@ -362,8 +362,8 @@ pub(super) fn kept_before_value(
     Ok(Some((value, placed)))
 }
 
-/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document or element that raises at `bad` (`write_to.rs`,
-/// `raises_with_options`, `element_raises_with_options`): what was written up to the start of the value, into the stream the corpus measured
+/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document or element that raises at `bad` (a row of
+/// `first_stops`): what was written up to the start of the value, into the stream the corpus measured
 /// (corpus:"Xml Invalid Chars Paths", corpus:"Xml Invalid Chars Elem Paths", observation `DocOptStream`): one OutStream made
 /// without an encoding on an empty Temp Blob, nothing written, or the same stop once before (`stream_after_stop`). `None` for every other stream, which keeps main's result.
 pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {

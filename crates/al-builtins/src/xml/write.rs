@@ -680,7 +680,7 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
 /// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
 /// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
 /// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
-/// With XmlWriteOptions the caller raises only in the pinned shapes (`write_to.rs`, `raises_with_options`).
+/// With XmlWriteOptions the caller raises only in the pinned shapes (`first_stops`).
 /// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
 /// or declaration written on its own is not checked.
 pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {

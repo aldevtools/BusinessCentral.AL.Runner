@@ -1,5 +1,6 @@
 //! `WriteTo` natives.
 
+use super::first_stops::{self, Target, preserves_whitespace};
 use super::write_to_position::{Placed, Receiver};
 use super::*;
 
@@ -58,7 +59,7 @@ fn is_pinned_document(doc: &Handle) -> bool {
 ///   document type or declaration raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised `uninit2`).
 /// - A document or element with `PreserveWhitespace(true)` is written unindented, as by `WriteTo(XmlWriteOptions, OutStream)`
 ///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
-/// - A character XML 1.0 does not allow raises in the shapes of [`raises_with_options`] and leaves the Text as it was.
+/// - A character XML 1.0 does not allow raises in the calls of [`first_stops`] and leaves the Text as it was.
 /// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
 pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     write_to_text_options_as(Receiver::Own, c.ret_used(), r, a)
@@ -67,44 +68,6 @@ pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
 /// [`write_to_text_options`] through an XmlNode.
 pub(super) fn node_write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     write_to_text_options_as(Receiver::Node, c.ret_used(), r, a)
-}
-
-/// Whether `WriteTo` with XmlWriteOptions raises where the check stopped at `bad`, as pinned by
-/// corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" (observations `DocOptText`, `DocOptStream`):
-/// a document through its own type, without a declaration, its only child the root element, with `PreserveWhitespace(true)`;
-/// the root holds nothing but the value ([`holds_one_thing`]); the character
-/// - one of [`MEASURED_IN_TEXT`] in a text of the root;
-/// - U+0001 in a comment, CDATA or processing instruction of the root, or in the root's first attribute or namespace.
-///
-/// Every cell calls it as a statement, so the callers ask only when the result is not used (what a used result answers is not
-/// measured). Every other shape keeps main's result, the text written whole without an error.
-fn raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
-    let Some((_, place)) = &bad.value_start else {
-        return false;
-    };
-    let measured_value = match (place, bad.level) {
-        (Place::TextInElement, 1) => MEASURED_IN_TEXT.contains(&bad.c),
-        (Place::MarkupInElement | Place::PiInTree, 1) | (Place::OwnAttribute | Place::OwnNamespace, 0) => {
-            bad.c == '\u{1}'
-        }
-        _ => false,
-    };
-    // With options, `AddUtf8` is a document without a declaration, one root element and `PreserveWhitespace(true)`.
-    let measured_document = recv == Receiver::Own
-        && kind(h) == "XmlDocument"
-        && matches!(outstream_declaration(h, Some(options)), Some(OutDecl::AddUtf8))
-        && children_of(h).iter().all(holds_one_thing);
-    measured_value && measured_document
-}
-
-/// Whether `XmlElement.WriteTo(XmlWriteOptions, OutStream)` with `PreserveWhitespace(true)` raises at `bad`: U+0001 in the
-/// namespace of the element, which holds nothing else (corpus PR 2742, first write `StoppedElemOptNamespace`, assumption
-/// `xml-write-to-after-stop`). Measured as a statement and into an OutStream only: a Text keeps main's result.
-fn element_raises_with_options(recv: Receiver, h: &Handle, options: &Value, bad: &Unwritable) -> bool {
-    let own_namespace = matches!(bad.value_start, Some((_, Place::OwnNamespace)));
-    (recv, bad.c, bad.level, own_namespace) == (Receiver::Own, '\u{1}', 0, true)
-        && holds_one_thing(h)
-        && preserves_whitespace(options)
 }
 
 fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -127,7 +90,9 @@ fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a
         }
         "XmlDocument" | "XmlElement" => match serialize_checked(&h, indent)? {
             Ok(text) => text,
-            Err(bad) if !used && raises_with_options(recv, &h, &a[0], &bad) => return Err(nav_argument()),
+            Err(bad) if first_stops::row(recv, &h, Some(&a[0]), Target::Text, used, &bad).is_some() => {
+                return Err(nav_argument());
+            }
             Err(_) => serialize_with(&h, indent)?,
         },
         _ => serialize(&h)?,
@@ -240,6 +205,8 @@ fn write_node_to_outstream(
     let mut clean = false;
     let resets_shared = resets_shared_position(&h, options.is_none());
     let with_options = options.is_some();
+    // The row of a call that raises where main did not.
+    let mut stop = None;
     let (mut text, mut bad, mut keep) = match options {
         Some(options) => match serialize_checked(&h, indent)? {
             Ok(text) => {
@@ -247,12 +214,10 @@ fn write_node_to_outstream(
                 (text, None, Keep::Whole)
             }
             Err(bad) => {
-                let raises = raises_with_options(recv, &h, options, &bad)
-                    || element_raises_with_options(recv, &h, options, &bad);
-                let kept = if !used && raises {
-                    super::write_to_position::kept_with_options(&a[stream], &bad)?
-                } else {
-                    None
+                stop = first_stops::row(recv, &h, Some(options), Target::Stream, used, &bad);
+                let kept = match stop {
+                    Some(_) => super::write_to_position::kept_with_options(&a[stream], &bad)?,
+                    None => None,
                 };
                 match kept {
                     Some(kept) => {
@@ -271,19 +236,23 @@ fn write_node_to_outstream(
                 clean = true;
                 (text, None, Keep::Whole)
             }
-            // A bad namespace is measured only as a statement (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths): a used
-            // result keeps main's write.
-            Err(bad) if used && matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
-                (serialize_with(&h, indent)?, None, Keep::Whole)
+            // Main writes a bad namespace whole, without an error.
+            Err(bad) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
+                stop = first_stops::row(recv, &h, None, Target::Stream, used, &bad);
+                let kept = match stop {
+                    Some(_) => super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)?,
+                    None => None,
+                };
+                let main = serialize_with(&h, indent)?;
+                match kept {
+                    Some((kept, _)) => {
+                        *whole = Some((super::write_to_position::says_utf8(&main), resets_shared));
+                        (kept, Some(bad), Keep::BeforeValue)
+                    }
+                    None => (main, None, Keep::Whole),
+                }
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
-                Some((kept, _)) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
-                    *whole = Some((
-                        super::write_to_position::says_utf8(&serialize_with(&h, indent)?),
-                        resets_shared,
-                    ));
-                    (kept, Some(bad), Keep::BeforeValue)
-                }
                 Some((kept, p)) => {
                     *placed = Some(p);
                     (kept, Some(bad), Keep::BeforeValue)
@@ -328,14 +297,14 @@ fn write_node_to_outstream(
         } else {
             super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
         }
-        // With options only a pinned document gets here (`raises_with_options`), or an element 2742 measured.
-        if with_options && kind(&h) == "XmlElement" {
-            crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToAfterStop);
-        }
-        return Err(if with_options {
-            nav_argument()
-        } else {
-            unwritable(&h, bad)
+        return Err(match stop {
+            Some(row) => {
+                if let Some(assumed) = row.assumed {
+                    crate::assumptions::assume(assumed);
+                }
+                nav_argument()
+            }
+            None => unwritable(&h, bad),
         });
     }
     if bad.is_some() && utf16 {
@@ -525,17 +494,6 @@ pub(super) enum OutDecl {
     /// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`, no options: ISO-8859-1 bytes without a byte order mark (assumed
     /// pinned, XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*`, `write_to_position`).
     Latin1,
-}
-
-/// XmlWriteOptions on which `PreserveWhitespace(true)` was set.
-fn preserves_whitespace(options: &Value) -> bool {
-    matches!(options, Value::Library(_, cell) if matches!(
-        &*cell.borrow(),
-        LibraryValue::XmlWriteOptions {
-            preserve_whitespace: true,
-            unindented: true
-        }
-    ))
 }
 
 /// The pinned shapes, all of a document with one root element and nothing else:

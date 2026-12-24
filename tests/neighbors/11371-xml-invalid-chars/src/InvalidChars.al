@@ -1103,8 +1103,9 @@ codeunit 78626 "NB XI NextWrite"
         Line: Label '#13;#10;', Locked = true;
 
     // 1 and 2: a document with options, U+0001 in the text and in the namespace; 3: a document without options, 4 and 5: the root
-    // element of a document, without and with options, 6: an element in no document (not measured on its own), with options; all
-    // in the namespace.
+    // element of a document, without and with options; 6: an element in no document, 7 and 8: a child of the root of a document
+    // and of an element in no document, with options; 9 and 10: an element in no document and a child element, without options;
+    // 11: the root through an XmlNode. 2 to 11: in the namespace (4 to 11: corpus codeunit "Xml Stop Element Position").
     [TryFunction]
     local procedure TryStop(Kind: Integer; var Target: OutStream)
     var
@@ -1126,7 +1127,30 @@ codeunit 78626 "NB XI NextWrite"
                 Root.WriteTo(Opt, Target);
             6:
                 XmlElement.Create('a', L.Bad(1)).WriteTo(Opt, Target);
+            7:
+                Child(true).WriteTo(Opt, Target);
+            8:
+                Child(false).WriteTo(Opt, Target);
+            9:
+                XmlElement.Create('a', L.Bad(1)).WriteTo(Target);
+            10:
+                Child(true).WriteTo(Target);
+            11:
+                Root.AsXmlNode().WriteTo(Target);
         end;
+    end;
+
+    local procedure Child(InDocument: Boolean): XmlElement
+    var
+        Parent: XmlElement;
+        Node: XmlNode;
+    begin
+        Parent := XmlElement.Create('p');
+        Parent.Add(XmlElement.Create('a', L.Bad(1)));
+        if InDocument then
+            L.InDoc(Parent).GetRoot(Parent);
+        Parent.GetChildNodes().Get(1, Node);
+        exit(Node.AsXmlElement());
     end;
 
     local procedure Stop(Kind: Integer; var Target: OutStream)
@@ -1157,7 +1181,7 @@ codeunit 78626 "NB XI NextWrite"
                 exit(Mark + Head + '<a xmlns="');
             3:
                 exit(Mark + Head + Line + '<a xmlns="');
-            4, 5, 6:
+            4 .. 11:
                 exit(Mark + '<a xmlns="');
         end;
     end;
@@ -1266,7 +1290,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 6 do
+        for Kind := 1 to 11 do
             XmlWrites(Kind, true);
     end;
 
@@ -1275,7 +1299,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 6 do
+        for Kind := 1 to 11 do
             Copies(Kind, true);
     end;
 
@@ -1284,7 +1308,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 1 to 6 do
+        for Kind := 1 to 11 do
             OtherWrites(Kind, true);
     end;
 
@@ -1293,7 +1317,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 4 to 6 do begin
+        for Kind := 4 to 11 do begin
             XmlWrites(Kind, false);
             After(Kind, false);
             OutS.WriteText('t');
@@ -1308,7 +1332,7 @@ codeunit 78626 "NB XI NextWrite"
         InS: InStream;
         Kind: Integer;
     begin
-        for Kind := 4 to 6 do begin
+        for Kind := 4 to 11 do begin
             Copies(Kind, false);
             After(Kind, false);
             Source('', InS);
@@ -1326,7 +1350,7 @@ codeunit 78626 "NB XI NextWrite"
     var
         Kind: Integer;
     begin
-        for Kind := 4 to 6 do begin
+        for Kind := 4 to 11 do begin
             OtherWrites(Kind, false);
             After(Kind, false);
             OutS.WriteText('t');
@@ -1336,6 +1360,15 @@ codeunit 78626 "NB XI NextWrite"
             OutS.WriteText('');
             Over(Kind, '');
         end;
+    end;
+
+    // A document in an XmlNode has no cell for the namespace: main's result.
+    [Test]
+    procedure Kept_DocumentAsNode()
+    begin
+        Fresh();
+        L.InDoc(XmlElement.Create('a', L.Bad(1))).AsXmlNode().WriteTo(OutS);
+        L.Same(Mark + Head + Line + '<a xmlns="x#1;y" />', L.Bytes(Row));
     end;
 
     // Two OutStreams used in turn: no cell measures it. Main's result: the whole element, and one position for both streams.

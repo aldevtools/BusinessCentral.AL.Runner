@@ -35,6 +35,7 @@ mod dom;
 mod edit;
 mod emptied;
 mod end_tag;
+mod first_stops;
 mod lists;
 mod manager;
 mod names;
