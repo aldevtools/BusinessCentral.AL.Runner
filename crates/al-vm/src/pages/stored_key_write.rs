@@ -1,15 +1,17 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
-//! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
-//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests"). One
-//! rule on the row the page is left on: it holds a stored row (loaded, or inserted by the page), not a new one, and the
+//! The control keeps its value and nothing is raised, also for a text longer than the field. In a part, a new host row and
+//! a sibling part's pending edit are stored all the same (corpus-pr2730:"TVR Tests"). (Assumption
+//! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
+//! corpus-pr2730:"TVR Tests".) One rule on the row the page is left on: it holds a stored row (loaded, or inserted by the
+//! page), not a blank new line nor a blank key on a new record's page, and the
 //! control shows its single Code primary key. Page triggers and what they left, properties, extensions, subscribers,
-//! `CurrPage.Editable`, pending edits, parts and the way the page was opened make no difference (the same cells). A field
-//! outside the key is written. Not measured, so written as before: a composite key, a key of another type, a validate
+//! `CurrPage.Editable`, pending edits and the way the row was reached make no difference (the same cells). A part counts on a
+//! Card or Document host. A field outside the key is written. Not measured, so written as before: a composite key, a key of another type, a validate
 //! trigger or subscriber or TableRelation on the key, a property on the key, its control or their groups beyond names and
-//! captions, a lookup page, a request page and other page types.
+//! captions, a lookup page, a request page, other page types and other hosts.
 //!
-//! Entry point: `stored_key_write_ignored` (by `test_control_op` in `controls.rs`).
+//! Entry point: `ignore_stored_key_write` (by `test_control_op` in `controls.rs`).
 
 use al_ir::PageType;
 
@@ -23,7 +25,21 @@ fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
 }
 
 impl Session {
-    pub(super) fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+    /// Whether the write is one BC ignores; if so, does what BC does for it all the same.
+    pub(super) fn ignore_stored_key_write(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        if !self.stored_key_write_ignored(st, idx)? {
+            return Ok(false);
+        }
+        // A control write ends the shape `next_held_row_read` reads in, as in `set_value_reading_held_row`.
+        st.borrow_mut().next_held_row = None;
+        if st.borrow().host.is_some() {
+            self.save_unsaved_host_first(st)?;
+            self.save_sibling_parts(st)?;
+        }
+        Ok(true)
+    }
+
+    fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         {
             let s = st.borrow();
             // A blank new line takes the key (corpus-pr2702:"TVS Tests"); a lookup page is not measured.
@@ -35,6 +51,18 @@ impl Session {
             return Ok(false);
         }
         let engine = self.engine();
+        // A part is measured on a Card and a Document host (corpus-pr2702:"TVS Tests", corpus-pr2730:"TVR Tests").
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        if host.is_some_and(|h| {
+            let h = h.borrow();
+            h.lookup
+                || !matches!(
+                    engine.object_facts[h.object as usize].page_type,
+                    Some(PageType::Card | PageType::Document)
+                )
+        }) {
+            return Ok(false);
+        }
         let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
         if !matches!(
             page_type,

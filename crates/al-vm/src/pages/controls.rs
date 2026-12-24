@@ -1780,8 +1780,8 @@ impl Session {
             // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
-            // The key field of a loaded row keeps its value (`stored_key_write.rs`).
-            PageMethod::SetValue if self.stored_key_write_ignored(st, idx)? => {
+            // The key field of a stored row keeps its value (`stored_key_write.rs`).
+            PageMethod::SetValue if self.ignore_stored_key_write(st, idx)? => {
                 assume(Assumption::TestpageStoredKeySetvalue);
                 Ok(Value::Null)
             }

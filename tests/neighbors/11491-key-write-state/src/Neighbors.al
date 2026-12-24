@@ -607,6 +607,60 @@ page 50733 "NB Validated Card"
     }
 }
 
+page 50734 "NB Stored Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50735 "NB Two Part Host"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Stored Part") { ApplicationArea = All; }
+            part(Temps; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 50736 "NB Dialog Host"
+{
+    PageType = StandardDialog;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -1102,5 +1156,53 @@ codeunit 50715 "NB Tests"
         P.IdCtl.SetValue('K');
         if P.IdCtl.Value() <> 'H' then
             Error('value %1', P.IdCtl.Value());
+    end;
+
+    [Test]
+    procedure SiblingPendingPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Two Part Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.NameCtl.SetValue('typed');
+        P.Temps.IdCtl.SetValue('K');
+        R.Get('H');
+        if R.Name <> 'typed' then
+            Error('name %1', R.Name);
+    end;
+
+    [Test]
+    procedure UnsavedHostPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Part Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenNew();
+        P.IdCtl.SetValue('N');
+        P.Lines.IdCtl.SetValue('K');
+        if not R.Get('N') then
+            Error('host not stored');
+    end;
+
+    [Test]
+    procedure DialogHostPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Dialog Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'H' then
+            Error('value %1', P.Lines.IdCtl.Value());
     end;
 }
