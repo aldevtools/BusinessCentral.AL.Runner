@@ -79,3 +79,32 @@ fn a_where_relation_lookup_is_filtered_and_refuses_a_page_that_filters_itself() 
         "{refused}"
     );
 }
+
+/// A lookup list with `ShowCaption = false` on its repeater and `Image` on its action group and action is served; a
+/// `ShowCaption` anywhere else is not.
+#[test]
+fn a_where_relation_lookup_list_may_hide_the_repeater_caption_and_give_actions_images() {
+    let list = |repeater: &str, field: &str| {
+        SRC.replace(
+            "layout { area(Content) { repeater(Rows) { field(CodeCtl; Rec.\"Code\") { } } } }\n}\npage 50103",
+            &format!(
+                "layout {{ area(Content) {{ repeater(Rows) {{ {repeater} field(CodeCtl; Rec.\"Code\") {{ {field} }} }} }} }}
+    actions {{ area(navigation) {{ group(G) {{ Image = Bins; action(A) {{ Image = BinContent; }} }} }} }}
+}}
+page 50103"
+            ),
+        )
+    };
+    let pick = |src: &str| {
+        let o = outcomes_in(src, "T");
+        format!(
+            "{:?}",
+            o.iter().find(|(n, _)| n == "PicksTheFilteredRow").map(|(_, x)| x)
+        )
+    };
+    assert_eq!(pick(&list("ShowCaption = false;", "")), "Some(Pass)");
+    for (repeater, field) in [("ShowCaption = true;", ""), ("", "ShowCaption = false;")] {
+        let refused = pick(&list(repeater, field));
+        assert!(refused.contains("NotRun"), "{repeater}{field}: {refused}");
+    }
+}
