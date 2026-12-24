@@ -83,7 +83,9 @@ pub(super) fn starts_a_member(word: &str, names: &[String], shown: &[String]) ->
 /// name with `@` before it or `*` at one end (corpus:"LT FRM Scalar Tests"/Filter_Opt_Wild,
 /// corpus:"LT FRM Scalar Tests"/Filter_Enum_Wild). BC reads each as a value, not as a pattern. `None` for every other text.
 fn pattern_value<'a>(text: &'a str, names: &[String]) -> Option<&'a str> {
-    let named = |x: Option<&str>| x.is_some_and(|x| names.iter().any(|n| n == x));
+    // A name of letters: another character or a blank in it is not measured.
+    let named =
+        |x: Option<&str>| x.is_some_and(|x| names.iter().any(|n| n == x) && x.bytes().all(|b| b.is_ascii_alphabetic()));
     match text {
         "*" | "?" => Some(text),
         "<>*" => Some("*"),

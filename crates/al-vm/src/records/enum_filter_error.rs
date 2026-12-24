@@ -39,6 +39,7 @@ impl Session {
         {
             return None;
         }
+        self.note_enum(id);
         let by_language = self.enum_ml_captions(id, None).ok()?;
         match self.global_language() {
             1033 => {}
