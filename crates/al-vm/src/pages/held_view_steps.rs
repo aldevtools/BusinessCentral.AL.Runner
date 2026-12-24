@@ -142,8 +142,8 @@ impl Session {
     /// The client holds the whole view, from its first row to its end, of a list page on its own, unfiltered, in plain order,
     /// with no row being typed. A list with parts is measured only from a window of rows on; a list with the blank line not
     /// with OnNewRecord or OnFindRecord, and no list with only one of OnFindRecord and OnNextRecord.
-    /// A row trigger that only a page extension declares is not measured (corpus:"LT SS Page Caption Assign"/
-    /// Caption_AssignedInPageAndExtension_List runs one at every step): the moves of `rows.rs` answer.
+    /// A row trigger that only a page extension declares is not measured: the moves of `rows.rs` answer. One runs at every step
+    /// in corpus:"LT SS Page Caption Assign"/Caption_AssignedInPageAndExtension_List.
     fn holds_view(&mut self, st: &St) -> bool {
         let s = st.borrow();
         // A block shorter than a load ended its view; a longer one holds it whole once a read showed the end.
@@ -266,9 +266,9 @@ impl Session {
             // That nothing asks a find page for the row before the first one is measured by the probe only.
             HeldStep::Previous if finds && pos.at == Some(0) => false,
             HeldStep::GoTo(_) if !current => reads_rows || !finds || !loaded,
-            // A find page without row triggers is asked nothing (pages/triggers corpus:"LT QC Find View Tests"/
-            // ViewList_FirstNextLastPrevious `walk_log`, `last_log`, `previous_log`, `first_log` empty; the open and GoToKey on an
-            // unfiltered one: corpus:"LT ListRows OpenNone"/OpenView_FindNext5Rows_ReadsAtOpen).
+            // A find page without row triggers is asked nothing: `walk_log`, `last_log`, `previous_log`, `first_log` are empty in
+            // corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious (pages/triggers). The open and GoToKey on an unfiltered
+            // one: corpus:"LT ListRows OpenNone"/OpenView_FindNext5Rows_ReadsAtOpen.
             HeldStep::Next | HeldStep::Previous | HeldStep::First | HeldStep::Last if !current && !loaded => true,
             HeldStep::FindPrevious if !current && pos.at.is_none() => !reads_rows,
             HeldStep::FindPrevious if !current && finds && loaded => false,
@@ -279,8 +279,8 @@ impl Session {
             // `next` = 25|).
             HeldStep::Next => !finds || !st.borrow().window.holds_one_load(),
             HeldStep::First | HeldStep::Previous => true,
-            // From a later row the client starts again at the first one, as the miss of corpus:"LT Y61 GoToKey Edges"/
-            // G613_Find_25Rows_Miss_FromLaterRow does (`miss log`).
+            // From a later row the client starts again at the first one, as a miss does (`miss log`):
+            // corpus:"LT Y61 GoToKey Edges"/G613_Find_25Rows_Miss_FromLaterRow.
             HeldStep::GoTo(row) if finds => match pos.at {
                 Some(0) => row > 0,
                 at => loaded && at.is_some(),
