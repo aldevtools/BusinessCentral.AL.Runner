@@ -314,12 +314,16 @@ const HAND_OVER: &str = "CurrPage.Added.Page.SetMessage(Rec.Message);";
 
 /// `SIBLINGS` with an action of the page extension that runs `body`, invoked in place of the host's.
 fn with_action(body: &str) -> String {
+    with_action_in(SIBLINGS, body)
+}
+
+fn with_action_in(base: &str, body: &str) -> String {
     let action = format!(
         "    actions\n    {{\n        addlast(Processing)\n        {{\n            action(Ask)\n            {{\n                \
          ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n                    \
          {body}\n                end;\n            }}\n        }}\n    }}\n\n{EXT_AGCR}"
     );
-    let added = changed_in(SIBLINGS, EXT_AGCR, &action);
+    let added = changed_in(base, EXT_AGCR, &action);
     changed_in(&added, "Doc.Noop.Invoke();", "Doc.Ask.Invoke();")
 }
 
@@ -431,6 +435,25 @@ fn more_than_one_of_each_beside_the_part_is_served() {
 fn another_hidden_part_shown_or_another_extension_asking_is_refused() {
     let (outcome, marks) = only_test_in(PAGES, &with_second_hidden("true"), SIB);
     assert_refused_by_the_gate("second hidden part shown", &outcome, &marks);
+    let shows = format!("ShowOther := true;\n                    {HAND_OVER}");
+    let asking_action = with_action_in(&with_second_hidden("false"), &shows);
+    let (outcome, marks) = only_test_in(PAGES, &asking_action, SIB);
+    assert_refused_by_the_gate("shown by the asking action", &outcome, &marks);
+    // Shown by an earlier action, still shown when the next one starts, hidden by the asking action before it asks.
+    let earlier = changed_in(&asking_action, &format!("                    {HAND_OVER}\n"), "");
+    let earlier = changed_in(&earlier, "        ShowOther := false;\n", "");
+    let earlier = changed_in(
+        &earlier,
+        "Doc.Ask.Invoke();",
+        "Doc.Ask.Invoke();\n        Doc.Noop.Invoke();\n        Doc.Later.Invoke();",
+    );
+    let later = format!(
+        "            action(Later)\n            {{\n                ApplicationArea = All;\n\n                trigger OnAction()\n                \
+         begin\n                    ShowOther := false;\n                    {HAND_OVER}\n                end;\n            }}\n            action(Ask)\n"
+    );
+    let earlier = changed_in(&earlier, "            action(Ask)\n", &later);
+    let (outcome, marks) = only_test_in(PAGES, &earlier, SIB);
+    assert_refused_by_the_gate("shown by an earlier action", &outcome, &marks);
     let second_asks = changed_in(SECOND_EXT, "    begin\n", &format!("    begin\n        {HAND_OVER}\n"));
     let quiet_first = changed_in(SIBLINGS, &format!("        {HAND_OVER}\n"), "");
     let (outcome, marks) = only_test_in(PAGES, &format!("{quiet_first}{second_asks}"), SIB);

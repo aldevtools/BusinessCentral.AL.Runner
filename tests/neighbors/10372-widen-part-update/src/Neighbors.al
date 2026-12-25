@@ -385,9 +385,11 @@ codeunit 79915 "NSP Check"
         Row.DeleteAll();
         Row."No." := 'R1';
         Row.Message := 'Hello from R1';
+        Row.Num := 1;
         Row.Insert();
         Row."No." := 'R2';
         Row.Message := 'Hello from R2';
+        Row.Num := 2;
         Row.Insert();
     end;
 

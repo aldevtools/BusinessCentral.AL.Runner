@@ -555,6 +555,9 @@ pub struct PageState {
     /// A part a Visible expression hid at open has been visible since, at one of the times the runner looks: the refill as
     /// the host opens, a later refill, before or after an action's body (`provider_hidden.rs`).
     pub seen_visible: bool,
+    /// A part without a source table or record triggers has been visible at the open or at an action start
+    /// (`provider_hidden.rs`), also when `seen_visible` was lowered since.
+    pub shown_since_open: bool,
     /// Such a part was visible at its host's last refill (`provider_hidden.rs`).
     pub visible_at_sync: bool,
     /// The body of the action running on the host turned this part of the journal shape visible: the database store's change

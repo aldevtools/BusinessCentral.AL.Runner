@@ -96,11 +96,14 @@ impl Session {
         let Some((asking, _)) = hidden.iter().find(|(_, st)| Rc::ptr_eq(st, part)) else {
             return false;
         };
-        if !hidden
-            .iter()
-            .all(|(i, st)| self.measured_hidden(&host_page.controls[*i], st, Rc::ptr_eq(st, part)))
-        {
-            return false;
+        for (idx, st) in &hidden {
+            let asking = Rc::ptr_eq(st, part);
+            let control = &host_page.controls[*idx];
+            if !self.measured_hidden(control, st, asking)
+                || (!asking && !matches!(self.control_visible(host, *idx), Ok(false)))
+            {
+                return false;
+            }
         }
         for (idx, sibling) in &shown {
             if !self.measured_sibling(host, *idx, &host_page.controls[*idx], sibling) {
@@ -120,7 +123,8 @@ impl Session {
     }
 
     /// Whether the hidden part at `control` is as the cells have it: a CardPart in the FactBoxes a page extension adds,
-    /// without UpdatePropagation, parts, row triggers or subscriber; the `asking` one shown since the open, any other never.
+    /// without UpdatePropagation, parts, row triggers or subscriber; the `asking` one shown since the open, any other not at
+    /// the open or at an action start.
     fn measured_hidden(&self, control: &ir::Control, st: &St, asking: bool) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
@@ -131,13 +135,16 @@ impl Session {
             && parts_of(st).is_empty()
             && !ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(st, t))
             && !engine.events.any_subscriber_of(object)
-            && st.borrow().seen_visible == asking
+            && match asking {
+                true => st.borrow().seen_visible,
+                false => !st.borrow().seen_visible && !st.borrow().shown_since_open,
+            }
     }
 
     /// Whether a cell has the part `sibling`, at `control` of the host, beside the asking one:
     /// - a CardPart in the FactBoxes without a source table, link, parts, row triggers or subscriber;
-    /// - a ListPart, `Editable = false`, one row, linked by one `field()` alone, without parts, subscriber or
-    ///   `SIBLING_PROPERTIES`: outside the FactBoxes with only OnAfterGetRecord, or in them with only
+    /// - a ListPart, `Editable = false`, one row loaded and one in its source, a link as `measured_link` has it, without
+    ///   parts, subscriber or `SIBLING_PROPERTIES`: outside the FactBoxes with only OnAfterGetRecord, or in them with only
     ///   OnAfterGetCurrRecord.
     fn measured_sibling(&mut self, host: &St, index: usize, control: &ir::Control, sibling: &St) -> bool {
         let engine = self.engine();
