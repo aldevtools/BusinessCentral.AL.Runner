@@ -18,75 +18,6 @@ codeunit 78966 "NBF Miss After Delete"
     end;
 
     [Test]
-    procedure Card_GoToRecord_Stmt()
-    var
-        P: TestPage "NBF Card";
-        Row: Record "NBF Row";
-    begin
-        Setup('A,B');
-        P.OpenView();
-        Row."Code" := 'Z';
-        asserterror
-        begin
-            P.GoToRecord(Row);
-            Error('noerr');
-        end;
-        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
-            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
-    end;
-
-    [Test]
-    procedure Card_GoToKey_Lowercase()
-    var
-        P: TestPage "NBF Card";
-        Row: Record "NBF Row";
-    begin
-        Setup('A,B');
-        P.OpenView();
-        asserterror
-        begin
-            P.GoToKey('b');
-            Error('noerr');
-        end;
-        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
-            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
-    end;
-
-    [Test]
-    procedure Card_GoToKey_WrongType()
-    var
-        P: TestPage "NBF Card";
-        Row: Record "NBF Row";
-    begin
-        Setup('A,B');
-        P.OpenView();
-        asserterror
-        begin
-            P.GoToKey(1);
-            Error('noerr');
-        end;
-        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
-            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
-    end;
-
-    [Test]
-    procedure Card_GoToKey_Edit_Lowercase()
-    var
-        P: TestPage "NBF Card";
-        Row: Record "NBF Row";
-    begin
-        Setup('A,B');
-        P.OpenEdit();
-        asserterror
-        begin
-            P.GoToKey('b');
-            Error('noerr');
-        end;
-        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
-            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
-    end;
-
-    [Test]
     procedure Card_Prev4_Miss()
     var
         P: TestPage "NBF Card";
@@ -209,6 +140,75 @@ codeunit 78966 "NBF Miss After Delete"
             Error('noerr');
         end;
         if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=C' then
+            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
+    end;
+
+    [Test]
+    procedure Card_GoToRecord_Stmt()
+    var
+        P: TestPage "NBF Card";
+        Row: Record "NBF Row";
+    begin
+        Setup('A,B');
+        P.OpenView();
+        Row."Code" := 'Z';
+        asserterror
+        begin
+            P.GoToRecord(Row);
+            Error('noerr');
+        end;
+        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
+            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
+    end;
+
+    [Test]
+    procedure Card_GoToKey_Lowercase()
+    var
+        P: TestPage "NBF Card";
+        Row: Record "NBF Row";
+    begin
+        Setup('A,B');
+        P.OpenView();
+        asserterror
+        begin
+            P.GoToKey('b');
+            Error('noerr');
+        end;
+        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
+            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
+    end;
+
+    [Test]
+    procedure Card_GoToKey_WrongType()
+    var
+        P: TestPage "NBF Card";
+        Row: Record "NBF Row";
+    begin
+        Setup('A,B');
+        P.OpenView();
+        asserterror
+        begin
+            P.GoToKey(1);
+            Error('noerr');
+        end;
+        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
+            Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
+    end;
+
+    [Test]
+    procedure Card_GoToKey_Edit_Lowercase()
+    var
+        P: TestPage "NBF Card";
+        Row: Record "NBF Row";
+    begin
+        Setup('A,B');
+        P.OpenEdit();
+        asserterror
+        begin
+            P.GoToKey('b');
+            Error('noerr');
+        end;
+        if StrSubstNo('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value()) <> 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=A' then
             Error('OBS|%1|%2|cur=%3', GetLastErrorText(), GetLastErrorCode(), P."Code".Value());
     end;
 }

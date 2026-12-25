@@ -6,7 +6,13 @@ CardStatementKeyMiss => {
     awaiting: Awaiting {
         issues: &[7614],
         cases: &[
-
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_Edit"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_EditTyped"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_View"#,
+            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_Edit_Lowercase"#,
+            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_Lowercase"#,
+            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_WrongType"#,
+            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToRecord_Stmt"#,
         ],
         since: "2026-12-25",
     },

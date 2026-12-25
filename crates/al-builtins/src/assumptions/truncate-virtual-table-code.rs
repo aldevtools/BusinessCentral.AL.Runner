@@ -6,7 +6,14 @@ TruncateVirtualTableCode => {
     awaiting: Awaiting {
         issues: &[11182],
         cases: &[
-
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/AllObj_Outside_Stmt"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/AllObj_Outside_Used"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/AllObj_Try_Stmt"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/AllObj_Try_Used"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/Integer_Outside_Stmt"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/Integer_Outside_Used"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/Integer_Try_Stmt"#,
+            r#"corpus-pr2779:"LT FFD GoTo Truncate"/Integer_Try_Used"#,
         ],
         since: "2026-12-25",
     },

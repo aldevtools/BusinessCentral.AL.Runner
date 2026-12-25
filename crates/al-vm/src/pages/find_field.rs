@@ -4,6 +4,7 @@
 use super::*;
 use al_builtins::assumptions::{assume, Assumption};
 use al_builtins::page_op::PageMethod;
+use crate::pages::blank_record::NoRow;
 
 impl Session {
     /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
