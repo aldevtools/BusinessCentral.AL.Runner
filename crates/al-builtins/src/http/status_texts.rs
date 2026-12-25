@@ -1,7 +1,7 @@
 //! The two texts of a mocked HTTP status that BC refuses (`messages.rs::status_refusal`), in every language BC translates them to.
 
 /// The translations: the ids of table Windows Language that share one, the text for a code from 300 to 399 and the text for any
-/// other code, `%1` the code. The other 204 of the 248 ids show the English texts. Measured on BC 28.5 and 29.0:
+/// other code, `%1` the code. The other 204 of the 248 ids show the English texts. Measured on the two newest majors:
 /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_EveryWindowsLanguage (which ids share a translation),
 /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_OtherLanguages and
 /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_EveryTranslation (the texts).
