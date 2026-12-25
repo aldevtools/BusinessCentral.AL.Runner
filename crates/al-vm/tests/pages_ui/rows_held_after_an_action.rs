@@ -118,7 +118,7 @@ fn after_action(kind: &str, rows: i32, steps: &str) -> String {
 fn runs_of_rows(log: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut run: Vec<i32> = Vec::new();
-    let mut flush = |run: &mut Vec<i32>, out: &mut Vec<String>| {
+    let flush = |run: &mut Vec<i32>, out: &mut Vec<String>| {
         match run.as_slice() {
             [] => {}
             [a] => out.push(a.to_string()),
