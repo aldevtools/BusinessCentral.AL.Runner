@@ -1568,6 +1568,7 @@ impl Session {
             // has no type flag left); the native clears a value to the default of its own kind.
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
+                    self.dropped_view_outlives_clear(p, v, f);
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
                 }

@@ -37,6 +37,19 @@ report 61506 "RH Saved"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
 }
+report 61507 "RH Marks Read"
+{
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() begin if Row.Mark() then; end; } }
+}
+report 61508 "RH Closing"
+{
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
+    requestpage
+    {
+        trigger OnOpenPage() var L: Codeunit "RH Log"; begin L.Add('RP OnOpenPage'); end;
+        trigger OnClosePage() var L: Codeunit "RH Log"; begin L.Add('RP OnClosePage'); end;
+    }
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -151,4 +164,32 @@ fn a_save_as_in_the_handler_reads_the_view_of_a_marked_only_record() {
         test("WithThePage", "true")
     );
     assert_eq!(marks(&tests), [vec![], vec![Assumption::ReportHandlerRecordArgument]]);
+}
+
+/// Marks of a record argument without MarkedOnly choose no row and stand in no filter text: dropping them counts only where the
+/// report's code reads marks.
+#[test]
+fn dropped_marks_without_marked_only_mark_the_test_only_where_the_report_reads_marks() {
+    let test = |name: &str, report: &str| {
+        format!(
+            "[ReportHandler] procedure {name}Handler(var R: Report \"{report}\") var B: Record \"RH Blob\" temporary; O: OutStream;
+                begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end;
+            [Test] [HandlerFunctions('{name}Handler')] procedure {name}() var R: Record \"RH Row\"; begin Seed(); R.Get(2); R.Mark(true);
+                Report.Run(Report::\"{report}\", false, false, R); end;"
+        )
+    };
+    let tests = test("NamesTheItem", "RH Saved") + &test("ReadsTheMark", "RH Marks Read");
+    assert_eq!(marks(&tests), [vec![], vec![Assumption::ReportHandlerRecordArgument]]);
+}
+
+/// A SaveAs with parameters that reads a MarkedOnly record runs the request page's OnOpenPage (corpus pull request 2707); with an
+/// OnClosePage too, what runs is not measured: neither does, and the pass stays clean.
+#[test]
+fn a_save_as_with_parameters_in_the_handler_runs_no_trigger_of_a_page_with_on_close_page() {
+    let tests = "[ReportHandler] procedure SaveHandler(var R: Report \"RH Closing\") var B: Record \"RH Blob\" temporary; O: OutStream; X: Text;
+            begin B.Data.CreateOutStream(O); X := '<?xml version=\"1.0\" standalone=\"yes\"?><ReportParameters name=\"RH Closing\" id=\"61508\"><DataItems>'
+                + '<DataItem name=\"Row\">VERSION(1) SORTING(Field1)</DataItem></DataItems></ReportParameters>'; R.SaveAs(X, ReportFormat::Xml, O); end;
+        [Test] [HandlerFunctions('SaveHandler')] procedure WithOnClosePage() var R: Record \"RH Row\"; begin Seed(); R.Get(2); R.Mark(true);
+            R.MarkedOnly(true); Report.Run(Report::\"RH Closing\", false, false, R); Check('row 2;', L.Take()); end;";
+    assert_eq!(marks(tests), [vec![]]);
 }

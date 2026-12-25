@@ -94,19 +94,6 @@ fn has_layout(report: &ir::Report) -> bool {
         || report.output.iter().any(|r| r.contains("(a layout)"))
 }
 
-/// The record of a table view given to a report: a Record, or a RecordRef, which filters the data item over its table the way a
-/// record does (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
-pub(crate) fn report_view_record(view: Option<&Value>) -> Result<Rec, Signal> {
-    match view {
-        Some(Value::Record(view)) => Ok(view.clone()),
-        Some(Value::Library(_, h)) => match &*h.borrow() {
-            al_builtins::value::LibraryValue::RecordRef(rec) => Ok(rec.clone()),
-            other => unsupported(format!("a table view of {}", other.describe())),
-        },
-        other => unsupported(format!("a table view of {}", other.describe())),
-    }
-}
-
 /// The report instance's object, kept alive independently of the session.
 pub(crate) struct Schema {
     engine: Arc<crate::Engine>,
@@ -1382,7 +1369,9 @@ impl Session {
             typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
             request_page: Default::default(),
         });
-        let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
+        let ran = self.report_in_world(enters, |s| {
+            s.report_body(inst, schema, shows_page, None, record_ref, false)
+        });
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
@@ -1563,6 +1552,7 @@ impl Session {
         shows_page: bool,
         save_as: Option<&str>,
         record_ref: Option<Value>,
+        kept_view: bool,
     ) -> Result<bool, Signal> {
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
@@ -1580,9 +1570,9 @@ impl Session {
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
-            // A SaveAs with parameters and a RecordRef runs the request page's OnOpenPage (`request_page_open_close_unshown`);
-            // without a RecordRef it is not pinned and runs neither, as before.
-            let opens = record_ref.is_some();
+            // A SaveAs with parameters and a RecordRef, or a kept view (`dropped_view_saved`), runs the request page's OnOpenPage;
+            // with neither it is not pinned and runs neither, as before.
+            let opens = record_ref.is_some() || kept_view && self.save_opens_page(schema);
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::SaveAs, record_ref)?;
             if opens {
                 self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs)?;
@@ -2513,7 +2503,7 @@ impl Session {
         } else {
             RefCall::StaticSaveAs
         };
-        self.dropped_view_saved(&inst, &schema)?;
+        let kept_view = self.dropped_view_saved(&inst, &schema)?;
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
@@ -2539,7 +2529,7 @@ impl Session {
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
-            s.report_body(&inst, &schema, false, Some(&parameters), deferred)
+            s.report_body(&inst, &schema, false, Some(&parameters), deferred, kept_view)
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
@@ -3661,6 +3651,7 @@ pub(crate) mod dependency_items;
 use dependency_items::item_anchor;
 mod execute_args;
 use execute_args::RefCall;
+pub(crate) use execute_args::report_view_record;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]

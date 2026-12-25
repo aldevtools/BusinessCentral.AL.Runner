@@ -200,3 +200,16 @@ impl Session {
         }
     }
 }
+
+/// The record of a table view given to a report: a Record, or a RecordRef, which filters the data item over its table the way a
+/// record does (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
+pub(crate) fn report_view_record(view: Option<&Value>) -> Result<Rec, Signal> {
+    match view {
+        Some(Value::Record(view)) => Ok(view.clone()),
+        Some(Value::Library(_, h)) => match &*h.borrow() {
+            al_builtins::value::LibraryValue::RecordRef(rec) => Ok(rec.clone()),
+            other => unsupported(format!("a table view of {}", other.describe())),
+        },
+        other => unsupported(format!("a table view of {}", other.describe())),
+    }
+}

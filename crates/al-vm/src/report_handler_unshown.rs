@@ -12,12 +12,14 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{Instance, RecordState, Value};
+use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_ir::Place;
 
+use crate::named_places::{stmts_name, stmts_read_marks};
 use crate::reports::{Schema, report_view_record};
 use crate::ui::UiKind;
-use crate::{Session, Signal};
+use crate::var_option::ArrayOf;
+use crate::{Frame, Session, Signal};
 
 type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<RecordState>>;
@@ -31,21 +33,23 @@ pub(crate) struct DroppedView {
     /// A record of the database with MarkedOnly, as it was at the call: a SaveAs of the instance still reads its view
     /// (`dropped_view_saved`).
     marked_only: Option<RecordState>,
+    /// The view is its marks and nothing else, over a data item that has no view: without MarkedOnly they choose no row and
+    /// stand in no filter text, so only code that reads marks sees them.
+    only_marks: bool,
     /// The run showed its request page.
     with_page: bool,
     /// The data item got another view, or the report was cleared: only that SaveAs still reads this one.
     ended: bool,
 }
 
-/// What `report_set_view` copies to a data item record, each at its value in a new variable.
-fn has_no_view(r: &RecordState) -> bool {
+/// What `report_set_view` copies to a data item record besides the marks, each at its value in a new variable.
+fn has_no_view_but_marks(r: &RecordState) -> bool {
     r.filters.is_empty()
         && r.filter_group == 0
         && r.key == 0
         && r.adhoc.is_none()
         && r.ascending
         && r.field_descending == 0
-        && r.marks.is_empty()
         && !r.marked_only
 }
 
@@ -102,15 +106,19 @@ impl Session {
                 assume(Assumption::ReportHandlerRecordArgument);
                 return Ok(());
             }
-            Ok(target) if has_no_view(&view.borrow()) && has_no_view(&target.borrow()) => return Ok(()),
-            Ok(target) => Rc::downgrade(&target),
+            Ok(target) => target,
         };
         let view = view.borrow();
+        let only_marks = has_no_view_but_marks(&view) && has_no_view_but_marks(&target.borrow());
+        if only_marks && view.marks.is_empty() && target.borrow().marks.is_empty() {
+            return Ok(());
+        }
         self.report.dropped_views.retain(|d| d.inst.strong_count() > 0);
         self.report.dropped_views.push(DroppedView {
             inst: Rc::downgrade(inst),
-            record: target,
+            record: Rc::downgrade(&target),
             marked_only: (view.marked_only && !view.temporary).then(|| view.clone()),
+            only_marks,
             with_page: shows_page,
             ended: false,
         });
@@ -119,31 +127,60 @@ impl Session {
 
     /// A SaveAs of the instance starts. A record argument with MarkedOnly was not dropped for it: its whole view (marks, filters,
     /// key and direction) is in force from here on, also over a view the handler set and after a Clear of the report. Without
-    /// the request page and those two the view always reached the SaveAs here: that does not rest on the entry.
-    pub(crate) fn dropped_view_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
+    /// the request page and those two the view always reached the SaveAs here: that does not rest on the entry. Returns whether
+    /// there was one.
+    pub(crate) fn dropped_view_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let saved = self
             .report
             .dropped_views
             .iter()
             .position(|d| d.marked_only.is_some() && d.inst.ptr_eq(&Rc::downgrade(inst)));
         let Some(at) = saved else {
-            return Ok(());
+            return Ok(false);
         };
         let dropped = self.report.dropped_views.swap_remove(at);
         if dropped.with_page || dropped.ended {
             assume(Assumption::ReportHandlerRecordArgument);
         }
         let view = dropped.marked_only.map(|r| Value::Record(Rc::new(RefCell::new(r))));
-        self.report_set_view(inst, schema, view.as_ref())
+        self.report_set_view(inst, schema, view.as_ref())?;
+        Ok(true)
+    }
+
+    /// The handler clears its report parameter, which gives `v` a fresh instance: a SaveAs of that one still reads the MarkedOnly
+    /// record. The instance is made here, so that the native `Clear` finds an unused one and keeps it.
+    pub(crate) fn dropped_view_outlives_clear(&mut self, p: &Place, v: &mut Value, f: &Frame) {
+        let (Value::Codeunit(old), ArrayOf::VarParameter) = (&*v, self.array_of(p, f)) else {
+            return;
+        };
+        let views = &mut self.report.dropped_views;
+        let Some(d) = views
+            .iter()
+            .find(|d| d.marked_only.is_some() && d.inst.ptr_eq(&Rc::downgrade(old)))
+        else {
+            return;
+        };
+        let fresh = Value::default_for(&RtType::Codeunit(old.borrow().object));
+        let Value::Codeunit(inst) = &fresh else { return };
+        let outlives = DroppedView {
+            inst: Rc::downgrade(inst),
+            record: Weak::new(),
+            marked_only: d.marked_only.clone(),
+            only_marks: false,
+            with_page: d.with_page,
+            ended: true,
+        };
+        views.push(outlives);
+        *v = fresh;
     }
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
     pub(crate) fn dropped_view_runs(&mut self, inst: &Inst) {
-        self.dropped_view_seen(|d| d.inst.ptr_eq(&Rc::downgrade(inst)));
+        self.dropped_view_seen(|d| !d.only_marks && d.inst.ptr_eq(&Rc::downgrade(inst)));
     }
 
     /// Code of a report or of its extension starts while the view is missing (`call_inner`): it sees that where it names the
-    /// data item. Each procedure it calls comes here on its own.
+    /// data item, or where it reads marks when nothing else is missing. Each procedure it calls comes here on its own.
     pub(crate) fn dropped_view_named(&mut self, instance: &Inst, object: usize, routine: usize) {
         let engine = self.engine.clone();
         let code = instance.borrow();
@@ -155,7 +192,8 @@ impl Session {
             let of_report = |i: &Inst| d.inst.ptr_eq(&Rc::downgrade(i));
             (of_report(instance) || base.as_ref().is_some_and(of_report))
                 && engine.program.objects[object].routines[routine].body.read(|stmts| {
-                    crate::named_places::stmts_name(stmts, &|p| match p {
+                    let sees = if d.only_marks { stmts_read_marks } else { stmts_name };
+                    sees(stmts, &|p| match p {
                         Place::Global(n) => holds(&code.globals, *n),
                         Place::BaseGlobal(n) => base.as_ref().is_some_and(|b| holds(&b.borrow().globals, *n)),
                         // A variable of another extension: which record it holds is not looked up.
