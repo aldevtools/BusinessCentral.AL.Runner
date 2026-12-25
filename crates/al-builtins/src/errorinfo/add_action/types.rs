@@ -1,5 +1,5 @@
 //! What AddAction does with a procedure that has one parameter, by the type the source names. One row for each type the compiler
-//! takes for a parameter, so no declared type is left out. Measured in corpus PR 2753 and corpus PR 9999.
+//! takes for a parameter, so no declared type is left out. Measured in corpus PR 2753 and corpus PR 2788.
 
 use crate::native::DeclaredParameter;
 
@@ -18,7 +18,7 @@ use Parameter::{Handles, PassedOver, Unknown};
 /// The type as AL names it, what a parameter of it does, and the .NET type of it in the error for an array and for `Unknown`.
 ///
 /// Corpus PR 2753: the types of the codeunits "ERR AddAct Run Others" and "ERR AddAct Run More Others" (`PassedOver`),
-/// ErrorInfo_AddAction_OptionTypeParameter_RefusesWithTheTypeName_1 and _2 (`Unknown`). Corpus PR 9999: Action and TransactionModel
+/// ErrorInfo_AddAction_OptionTypeParameter_RefusesWithTheTypeName_1 and _2 (`Unknown`). Corpus PR 2788: Action and TransactionModel
 /// (ErrorInfo_AddAction_OtherNameEveryType_*), ControlAddIn (ErrorInfo_AddAction_OwnRunWithControlAddIn_TakesTheAction), DotNet
 /// (ErrorInfo_AddAction_DotNetParameter_TakesTheAction), the array of each (ErrorInfo_AddAction_ArrayOfEveryType_*).
 const TYPES: [(&str, Parameter, &str); 107] = [

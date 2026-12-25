@@ -162,7 +162,7 @@ fn add_beside(lib: &str, kind: AppKind, roots: Roots, codeunit: &str, method: &s
     answer(lowered)
 }
 
-/// corpus PR 2753: ErrorInfo_AddAction_MemberNamesOnDependencyCodeunit_Refuse; corpus PR 9999:
+/// corpus PR 2753: ErrorInfo_AddAction_MemberNamesOnDependencyCodeunit_Refuse; corpus PR 2788:
 /// ErrorInfo_AddAction_OwnProcedureOfAnotherApp_Counts.
 #[test]
 fn procedures_nobody_calls_count_in_a_dependency_app_and_in_a_compile_for_selected_tests() {
@@ -210,7 +210,7 @@ fn a_platform_option_type_raises_the_error_that_names_it() {
     assert_eq!(add(50112, "OfUserVerbosity", ""), "taken *");
 }
 
-/// corpus PR 9999: ErrorInfo_AddAction_ArrayOfOtherShape_RefusesWithTheTypeName.
+/// corpus PR 2788: ErrorInfo_AddAction_ArrayOfOtherShape_RefusesWithTheTypeName.
 #[test]
 fn an_array_of_two_dimensions_raises_the_same_error() {
     assert_eq!(
