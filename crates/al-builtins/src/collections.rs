@@ -811,12 +811,12 @@ fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Valu
     }
 }
 
-/// A change to a read-only list that is not pinned is refused (`ListVec::read_only`).
 /// A change of the read-only list of `Enum.Names()` or `Enum.Ordinals()` ([`ListVec::read_only`]).
 pub(crate) fn read_only_error<T>() -> Result<T, Signal> {
     error_code("The requested operation is not supported.", "NotSupportedOperation")
 }
 
+/// A change to a read-only list that is not pinned is refused (`ListVec::read_only`).
 fn refuse_read_only(r: &Option<&mut Value>, what: &str) -> Result<(), Signal> {
     match r {
         Some(Value::List(l)) if l.borrow().read_only => Err(Signal::unsupported(format!(

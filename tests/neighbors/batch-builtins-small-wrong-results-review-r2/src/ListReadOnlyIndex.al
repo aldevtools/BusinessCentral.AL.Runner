@@ -927,4 +927,61 @@ codeunit 59973 "LT List Read Only Index"
         R := Msg + '|' + Code + '|' + Format(L.Count());
         Check(R, 'No|An invalid argument was passed to a ''List'' data type method.|ArgumentOutOfRange|3');
     end;
+
+    [Test]
+    procedure ORD_FOREACH_ADD()
+    var
+        L: List of [Integer];
+        x: Integer;
+        Seen, Info : Text;
+    begin
+        L := Enum::"LT RO List Color".Ordinals();
+        ClearLastError();
+        foreach x in L do begin
+            Seen += Format(x) + ',';
+            if x = 0 then begin
+                asserterror L.Add(9);
+                Info := GetLastErrorText() + '|' + GetLastErrorCode();
+            end;
+        end;
+        Check(Seen + '|' + Info + '|' + Format(L.Count()), '0,1,2,|The requested operation is not supported.|NotSupportedOperation|3');
+    end;
+
+    [Test]
+    procedure ORD_FOREACH_REVERSE()
+    var
+        L: List of [Integer];
+        x: Integer;
+        Seen, Info : Text;
+    begin
+        L := Enum::"LT RO List Color".Ordinals();
+        ClearLastError();
+        foreach x in L do begin
+            Seen += Format(x) + ',';
+            if x = 0 then begin
+                asserterror L.Reverse();
+                Info := GetLastErrorText() + '|' + GetLastErrorCode();
+            end;
+        end;
+        Check(Seen + '|' + Info + '|' + Format(L.Get(1)), '0,1,2,|The requested operation is not supported.|NotSupportedOperation|0');
+    end;
+
+    [Test]
+    procedure NAMES_FOREACH_REVERSE()
+    var
+        L: List of [Text];
+        x: Text;
+        Seen, Info : Text;
+    begin
+        L := Enum::"LT RO List Color".Names();
+        ClearLastError();
+        foreach x in L do begin
+            Seen += Format(x) + ',';
+            if x = 'Red' then begin
+                asserterror L.Reverse();
+                Info := GetLastErrorText() + '|' + GetLastErrorCode();
+            end;
+        end;
+        Check(Seen + '|' + Info + '|' + Format(L.Get(1)), 'Red,Green,Blue,|The requested operation is not supported.|NotSupportedOperation|Red');
+    end;
 }

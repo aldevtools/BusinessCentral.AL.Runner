@@ -147,6 +147,57 @@ codeunit 59974 "LT GetValues Names Error"
     end;
 
     [TryFunction]
+    [Test]
+    procedure EMPTY_NAME_REQUEST()
+    var
+        Request: HttpRequestMessage;
+        Headers: HttpHeaders;
+        Names: List of [Text];
+        Used, Stmt2 : Text;
+    begin
+        Request.GetHeaders(Headers);
+        ClearLastError();
+        Used := Format(Headers.GetValues('', Names)) + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Names.Count());
+        ClearLastError();
+        asserterror Headers.GetValues('', Names);
+        Stmt2 := GetLastErrorText() + '|' + GetLastErrorCode();
+        Check(Used + '|' + Stmt2, 'No|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader|0|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader');
+    end;
+
+    [Test]
+    procedure EMPTY_NAME_RESPONSE()
+    var
+        Response: HttpResponseMessage;
+        Headers: HttpHeaders;
+        Names: List of [Text];
+        Used, Stmt2 : Text;
+    begin
+        Headers := Response.Headers();
+        ClearLastError();
+        Used := Format(Headers.GetValues('', Names)) + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Names.Count());
+        ClearLastError();
+        asserterror Headers.GetValues('', Names);
+        Stmt2 := GetLastErrorText() + '|' + GetLastErrorCode();
+        Check(Used + '|' + Stmt2, 'No|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader|0|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader');
+    end;
+
+    [Test]
+    procedure EMPTY_NAME_CLIENT()
+    var
+        Client: HttpClient;
+        Headers: HttpHeaders;
+        Names: List of [Text];
+        Used, Stmt2 : Text;
+    begin
+        Headers := Client.DefaultRequestHeaders();
+        ClearLastError();
+        Used := Format(Headers.GetValues('', Names)) + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Names.Count());
+        ClearLastError();
+        asserterror Headers.GetValues('', Names);
+        Stmt2 := GetLastErrorText() + '|' + GetLastErrorCode();
+        Check(Used + '|' + Stmt2, 'No|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader|0|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader');
+    end;
+
     local procedure Stmt(Headers: HttpHeaders; Name: Text; var Names: List of [Text])
     begin
         Headers.GetValues(Name, Names);

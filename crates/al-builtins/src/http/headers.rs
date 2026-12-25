@@ -500,14 +500,14 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let name = text(a, 0)?;
     // A content header name asked of request, response or client headers is no header there: GetValues answers false
     // (corpus:"LT P87 Header Matrix" `get=No/n=0`), where Contains raises.
-    let (values, kind, restricted) = with_bag(r.as_deref(), |b| {
+    let values = with_bag(r.as_deref(), |b| {
         cookie_header_guard(b, Some(&name))?;
         if restricted_lookup(b, &name).is_err() {
-            return Ok::<_, Signal>((None, b.kind, true));
+            return Ok::<_, Signal>(None);
         }
         assume_read(&b.items, &name, Read::Values);
         let values = find(&b.items, &name).filter(|h| !h.secret).map(|h| h.values.clone());
-        Ok((values, b.kind, false))
+        Ok(values)
     })??;
     let Some(values) = values else {
         let error = crate::native::AlError {
@@ -515,31 +515,9 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             code: "InvalidHeader".into(),
             ..Default::default()
         };
-        // A statement on request and client headers for a token name that is not there raises the same text and code as on content
-        // headers: its first 80 characters and the code are pinned by corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders,
-        // corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_DefaultRequestHeaders (`get=E[Exception of type '...NavNclInvalidHeaderEx|InvalidHeader]` after an Add answered false).
-        let pinned_missing = matches!(kind, HeaderKind::Request | HeaderKind::Default) && !restricted && !c.ret_used();
-        if kind != HeaderKind::Content && !pinned_missing {
-            // On request, response and client headers a statement raises too, for a name that is not there, no token or a content
-            // header (corpus:"LT AY Header Add Result" `get=E` after every refused Add, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 through corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4). The text and code are
-            // measured on content headers only: the error carries none, and any read of them is refused (probe
-            // http-get-values-missing-error in docs/probes-needed.md). With the result used nothing about the last error is
-            // measured on request and response headers; it is left as it was.
-            if c.ret_used() {
-                // DefaultRequestHeaders leave the missing-name error as the last error, as content headers do (corpus PR
-                // 2770, MISS_*_USED cells). Only a reader of the last error runs through it.
-                if kind == HeaderKind::Default && !restricted {
-                    let mut error = error;
-                    error.read_hits =
-                        crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
-                    c.set_last_error(error);
-                }
-                return Ok(Value::Boolean(false));
-            }
-            return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
-                "http-get-values-missing-error",
-            ))));
-        }
+        // A name that is not there raises this error as a statement, and leaves it as the last error when the result is used,
+        // for every kind of headers, also a name that is no token or a content header (corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ClientHeaders,
+        // corpus:"LT AY Header Add Result"/PY_GetValues_Statement_RequestHeaders, corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ResponseHeaders).
         if c.ret_used() {
             c.set_last_error(error);
             return Ok(Value::Boolean(false));
