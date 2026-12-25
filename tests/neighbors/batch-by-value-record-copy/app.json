@@ -1,0 +1,11 @@
+{
+  "id": "b7a1c5d2-6f0e-4c1b-9a55-111364119901",
+  "name": "Probe by value record copy",
+  "publisher": "al-runner probe",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 50100, "to": 50149 } ],
+  "dependencies": []
+}
