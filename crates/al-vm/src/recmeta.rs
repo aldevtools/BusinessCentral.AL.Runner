@@ -1201,11 +1201,7 @@ impl Session {
         d.auto_calc_dropped = s.auto_calc_dropped;
         d.failed_insert_id = s.failed_insert_id;
         // SetLoadFields comes over with Copy (corpus:"LT RcA LoadFields"/SetLoadFields_Copy_And_Assignment).
-        d.load.list = s.load.list;
-        d.load.buffer = s.load.buffer;
-        d.load.partial = s.load.partial;
-        d.load.write_mark = s.load.write_mark;
-        d.load.by_value_load = s.load.by_value_load;
+        d.load = s.load;
         if share && s.temporary {
             d.temp_id = s.temp_id.clone();
             if let Some(id) = d.temp_id.as_ref().filter(|_| by_record) {

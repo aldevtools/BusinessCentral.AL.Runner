@@ -2286,19 +2286,17 @@ impl Session {
         // A Clear leaves the record's record of what it fetched: the fields in hand stay loaded for a later
         // partial fetch (corpus:"PA Misc Contracts"/PartialRecords_AreFieldsLoaded: a full Get,
         // Clear, SetLoadFields(Cd) and Get still reports Txt loaded).
-        let (mut buffer, partial) = (r.load.buffer.take(), r.load.partial);
+        let mut load = std::mem::take(&mut r.load);
         // The SystemId is the null Guid main gives too, and the row-cache answer was the fetch's, not the cleared buffer's.
         r.failed_insert_id = false;
-        if let Some(b) = buffer.as_mut() {
+        if let Some(b) = load.buffer.as_mut() {
             b.row_cache = Default::default();
             if b.row.is_none() {
                 b.row = old_row_id.clone();
             }
             b.cleared = true;
         }
-        r.load = Default::default();
-        r.load.buffer = buffer;
-        r.load.partial = partial;
+        r.load.take_loaded(load);
         Ok(Value::Null)
     }
 

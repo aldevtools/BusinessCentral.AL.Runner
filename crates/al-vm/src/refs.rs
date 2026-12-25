@@ -1782,8 +1782,7 @@ impl Session {
             d.ascending = s.ascending;
             d.position = s.position.clone();
             d.take_buffer_marks(&s);
-            d.load.buffer = s.load.buffer.clone();
-            d.load.partial = s.load.partial;
+            d.load.take_loaded(s.load.clone());
             d.load.write_mark = s.load.write_mark;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote

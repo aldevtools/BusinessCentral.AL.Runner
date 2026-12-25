@@ -94,7 +94,8 @@ pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
         row_cache: Default::default(),
     });
     r.load.partial = false;
-    r.load.by_value_load = r.load.by_value_load.after_full_fetch();
+    // A temporary record loads every field whatever its request is.
+    r.load.loaded_otherwise = r.load.list.left_request().is_some() && !r.temporary;
 }
 
 /// An `Insert` stored the row of the partial record `r`: the row it holds is the inserted one, so a read of a field that
@@ -278,6 +279,17 @@ impl Session {
             unsure.extend(t.keys[0].iter().copied().filter(|p| !have.contains(p)));
         }
         let new_row = row_id(&t, row);
+        // The fields held before count for a Get of the same row and for another row, not for a Find of the same row and not
+        // for another row after a Clear (the cases below).
+        let loaded_otherwise = r.load.loaded_otherwise && {
+            let old = r.load.buffer.as_ref();
+            let old_row = old.and_then(|b| b.row.clone()).unwrap_or_else(|| row_id(&t, &r.fields));
+            if old_row == new_row {
+                via_get
+            } else {
+                !old.is_some_and(|b| b.cleared)
+            }
+        };
         let buffer = match &r.load.buffer {
             None => Buffer {
                 have: FieldSet::Of(have),
@@ -371,6 +383,7 @@ impl Session {
         let mut r = rec.borrow_mut();
         r.load.partial = !matches!(buffer.have, FieldSet::All);
         r.load.buffer = Some(buffer);
+        r.load.loaded_otherwise = loaded_otherwise;
         Ok(())
     }
 
@@ -556,6 +569,9 @@ impl Session {
                         "the result of SetBaseLoadFields on a partial record (only the statement form is pinned)",
                     );
                 }
+                if self.ret_used && rec.borrow().load.list.left_request().is_some() {
+                    assume(Assumption::ByValueRecordCopy);
+                }
                 rec.borrow_mut().load.list.replace(None);
                 Ok(if self.ret_used {
                     Value::Boolean(false)
@@ -568,8 +584,8 @@ impl Session {
                     return unsupported("AreFieldsLoaded without fields");
                 }
                 let wanted: Vec<usize> = wanted.into_iter().filter(|&p| stored(p)).collect();
-                if rec.borrow().load.by_value_load.answers_differ() {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+                if rec.borrow().load.loaded_otherwise {
+                    assume(Assumption::ByValueRecordCopy);
                 }
                 // A FlowField reads as loaded on a record that fetched a partial request, whether or not it was requested
                 // (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal flow_only_cnt_loaded, mixed_cnt_loaded; corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal cnt_loaded). A

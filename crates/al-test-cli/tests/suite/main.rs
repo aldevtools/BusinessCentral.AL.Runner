@@ -39,6 +39,7 @@ mod by_value_hand_on_cells;
 mod by_value_hand_on_item_row;
 mod by_value_hand_on_reads;
 mod by_value_hand_on_view;
+mod by_value_load_marks;
 mod by_value_page_procedure;
 mod by_value_page_rec;
 mod by_value_report_procedure;

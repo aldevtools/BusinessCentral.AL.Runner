@@ -258,9 +258,8 @@ impl Session {
         d.buffer_assumption = None;
         d.is_dirty_base = dirty_base;
         // The copy holds what the source's buffer held, if that is known.
-        d.load.buffer = load.buffer;
-        d.load.partial = load.partial;
         d.load.write_mark = load.write_mark;
+        d.load.take_loaded(load);
         Ok(())
     }
 

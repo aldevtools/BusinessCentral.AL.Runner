@@ -17,12 +17,17 @@ use al_ir::ObjKind;
 /// for a caller in another company and in the session company (`Group1`: `g0={} g1={Id: 2..4}`; `AutoCalc`: `auto=0`), and
 /// ByValueCompanyRoutes.al (a field the caller did not load is loaded).
 pub(crate) fn fresh_copy(st: &mut RecordState) {
+    fresh_but_request(st);
+    st.load.list.replace(None);
+}
+
+/// [`fresh_copy`] without the SetLoadFields request, for a copy whose request [`drop_load_request`] drops.
+pub(super) fn fresh_but_request(st: &mut RecordState) {
     let kept = st.filters.iter().filter(|f| f.group == 1).cloned().collect();
     primary_view(st);
     st.filters = kept;
     default_read_isolation(st);
     drop_auto_calc(st);
-    st.load.list.replace(None);
 }
 
 /// A by-value copy does not take its caller's SetAutoCalcFields. A row read of it rests on `by-value-record-no-auto-calc`
@@ -34,13 +39,11 @@ pub(crate) fn drop_auto_calc(st: &mut RecordState) {
     }
 }
 
-/// A copy [`Session::record_copy_measured`] or [`Session::other_event_measured`] names does not take its caller's SetLoadFields request. `AreFieldsLoaded` of it
-/// rests on `by-value-record-copy` after its own fetch (`LoadState::by_value_load`).
+/// A copy [`Session::record_copy_measured`] or [`Session::other_event_measured`] names does not take its caller's
+/// SetLoadFields request. What reads the request or the fields the copy then fetches rests on `by-value-record-copy`
+/// (`LoadList::left_request`, `LoadState::loaded_otherwise`).
 pub(super) fn drop_load_request(st: &mut RecordState) {
-    if st.load.list.request().is_some() {
-        st.load.list.replace(None);
-        st.load.by_value_load = st.load.by_value_load.after_request_dropped();
-    }
+    st.load.list.leave_with_caller();
 }
 
 /// Gives `later`, the copy an event argument gets before a subscriber after the first one, everything but the row of

@@ -7,7 +7,7 @@
 use crate::assumptions::{Assumption, assume};
 
 /// `SetLoadFields`: the field positions requested; `None` is the table's default (all).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct LoadList {
     request: Option<Vec<usize>>,
     /// `request` is empty and a Get after a full Get of the row through another variable reads every field loaded
@@ -19,7 +19,21 @@ pub struct LoadList {
     /// `load-fields-set-table-list`. A list the record sets itself ([`LoadList::replace`]) and `Clear` drop it;
     /// `AddLoadFields` with fields keeps it, the list still starts from the handed-on one.
     set_table_list: bool,
+    /// `request` is the one a by-value copy did not take from its caller's record (assumption `by-value-record-copy`): the
+    /// copy reads it as no request, and it is only kept for the reads whose answer it would change
+    /// ([`LoadList::left_request`]). It moves with the list, and every call that replaces the list ends it.
+    left_with_caller: bool,
 }
+
+/// Two lists are equal when a record reads them alike: a request left with the caller is no request.
+impl PartialEq for LoadList {
+    fn eq(&self, other: &LoadList) -> bool {
+        let read = |l: &LoadList| (l.empty_served, l.set_table_list);
+        self.taken() == other.taken() && read(self) == read(other)
+    }
+}
+
+impl Eq for LoadList {}
 
 /// The list RecordRef.Get(RecordId) sets aside while the ref fetches the full row ([`LoadList::set_aside`]).
 #[must_use]
@@ -36,7 +50,24 @@ impl LoadList {
     /// The requested field positions; `None` is the full load.
     pub fn request(&self) -> Option<&Vec<usize>> {
         self.mark();
-        self.request.as_ref()
+        self.taken()
+    }
+
+    fn taken(&self) -> Option<&Vec<usize>> {
+        self.request.as_ref().filter(|_| !self.left_with_caller)
+    }
+
+    /// The request this list would hold if the by-value copy had taken its caller's; `None` where nothing was left.
+    pub fn left_request(&self) -> Option<&Vec<usize>> {
+        self.request.as_ref().filter(|_| self.left_with_caller)
+    }
+
+    /// The by-value copy that holds this list does not take the request in it.
+    pub fn leave_with_caller(&mut self) {
+        if self.request().is_some() {
+            self.left_with_caller = true;
+            self.set_table_list = false;
+        }
     }
 
     /// See the field: an empty request a Get after a full Get of the row serves fully loaded.
@@ -50,6 +81,7 @@ impl LoadList {
     pub fn replace(&mut self, request: Option<Vec<usize>>) {
         self.request = request;
         self.set_table_list = false;
+        self.left_with_caller = false;
     }
 
     pub fn set_empty_served(&mut self, empty_served: bool) {
@@ -70,13 +102,11 @@ impl LoadList {
     /// RecordRef.SetTable hands `src`'s list on (refs.rs `set_table_load_list` cites the pins); an empty one is served. A
     /// list equal to the record's own changes nothing and is not marked.
     pub fn hand_on(&mut self, src: &LoadList) {
-        let empty_served = src.empty_served || src.request.as_ref().is_some_and(Vec::is_empty);
-        if (&self.request, self.empty_served) == (&src.request, empty_served) {
-            return;
-        }
+        let empty_served = src.empty_served || src.taken().is_some_and(Vec::is_empty);
+        self.set_table_list |= (self.taken(), self.empty_served) != (src.taken(), empty_served);
         self.request = src.request.clone();
         self.empty_served = empty_served;
-        self.set_table_list = true;
+        self.left_with_caller = src.left_with_caller;
     }
 
     /// Takes the list out, leaving the full load, until [`LoadList::restore`].

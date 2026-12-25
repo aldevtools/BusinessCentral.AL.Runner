@@ -3,7 +3,6 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
-pub use crate::by_value_load::ByValueLoad;
 pub use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -1786,11 +1785,20 @@ pub struct LoadState {
     /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
     /// `AreFieldsLoaded` (al-vm `partial.rs`).
     pub write_mark: crate::load_write_mark::WriteMark,
-    /// Where the loaded fields of a by-value copy rest on `by-value-record-copy` ([`ByValueLoad`]).
-    pub by_value_load: ByValueLoad,
+    /// The loaded fields are other ones than without assumption `by-value-record-copy`: a by-value copy fetched a whole row
+    /// where the request it left with its caller names some fields, or a later subscriber's copy holds other loaded fields
+    /// than the first one's. `AreFieldsLoaded` records the assumption. It moves with the buffer.
+    pub loaded_otherwise: bool,
 }
 
 impl LoadState {
+    /// Takes the loaded fields of `from`, not its request: an assignment, `RecordRef.SetTable`, a `Clear`.
+    pub fn take_loaded(&mut self, from: LoadState) {
+        self.buffer = from.buffer;
+        self.partial = from.partial;
+        self.loaded_otherwise = from.loaded_otherwise;
+    }
+
     /// A field of the buffer was read: an omitted one is loaded on demand
     /// (corpus:"Test Record Partial Load"/PartialLoad_ReadOmittedField_JitLoadsRealValue, corpus:"Test Record Partial Load"/PartialLoad_CurrentKeyFields_AreForceLoaded).
     pub fn touch(&mut self, pos: usize) {

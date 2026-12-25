@@ -86,8 +86,8 @@ mod fresh_call;
 mod fresh_copy;
 mod hand_on;
 mod ref_source;
-use fresh_copy::drop_load_request;
 pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_view};
+use fresh_copy::{drop_load_request, fresh_but_request};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -1494,7 +1494,7 @@ impl Session {
     /// - Else, with no mark on `source`, the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a read of its view
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
     /// - Last, whichever case gave the view: a copy [`Session::record_copy_measured`] names holds no SetLoadFields request.
-    ///   `AreFieldsLoaded` of one that drops it here rests on `by-value-record-copy` (`LoadState::by_value_load`).
+    ///   `AreFieldsLoaded` of one that drops it here rests on `by-value-record-copy` (`LoadState::loaded_otherwise`).
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
         let s = source.borrow();
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
@@ -1646,7 +1646,7 @@ impl Session {
                 c.view_assumptions = [Assumption::ByValueSessionCompany].into();
             }
             None if copy_measured => {
-                fresh_copy(&mut c);
+                fresh_but_request(&mut c);
                 c.view_assumptions = [Assumption::ByValueRecordCopy].into();
             }
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
@@ -1814,7 +1814,7 @@ impl Session {
             drop_auto_calc(&mut st);
             drop_load_request(&mut st);
             if !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
-                fresh_copy(&mut st);
+                fresh_but_request(&mut st);
                 st.view_assumptions = [Assumption::ByValueRecordCopy].into();
                 return Value::Record(Rc::new(RefCell::new(st)));
             }
