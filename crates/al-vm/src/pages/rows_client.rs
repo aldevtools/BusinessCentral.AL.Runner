@@ -152,10 +152,33 @@ impl Session {
             && self.moves_by_loads(st)
             && !self.declares(st, "onfindrecord")
             && (self.current_record_heard(st) || self.row_follows_the_last_held(st)?);
-        if loads {
+        // Every step has its pin, so the chain counts as measured: the step loads at arrival as a GoToKey step onto the last
+        // row held does (corpus:"LT TW Block Edge Tests"/GoToKeyLastRowOfFullBlockFullBlockAfter) and as Next does on a find
+        // list without row triggers (corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_25Rows). The whole chain agrees with
+        // cells Curr_45V_N19 and Plain_45V_N19 of corpus PR 2632.
+        if loads && !self.own_listener_or_none(st) {
             assume(Assumption::LastLongListCode);
         }
         Ok(loads)
+    }
+
+    /// Nobody outside the page's own code hears the current row.
+    fn own_listener_or_none(&self, st: &St) -> bool {
+        matches!(
+            self.current_record_listener(st),
+            CurrentListener::Nobody | CurrentListener::Page
+        )
+    }
+
+    /// Flags a move between the rows of several loads, which only corpus PR 2632 measures (cells Curr_45V_G20_P_L,
+    /// Plain_45V_G20_N_L). Next onto a held row that is not the last one is pinned: without a listener nothing is read
+    /// (corpus:"LT TW Block Edge Tests"/GoToKeyInsideBlockControl), and the page's own triggers read the row as on any list
+    /// (corpus:"LT PnG Refresh"/BW_GetRow2_FromRow3_InsideFirstWindow, `log-next`).
+    pub(super) fn assume_move_over_loads(&mut self, st: &St, how: PageMethod, target: usize) {
+        let pinned = how == PageMethod::Next && target + 1 < st.borrow().window.len() && self.own_listener_or_none(st);
+        if !pinned {
+            assume(Assumption::LastLongListCode);
+        }
     }
 
     /// Whether the view has a row after the last one the client holds; no trigger runs and Rec is left as it was.

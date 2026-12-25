@@ -1741,8 +1741,7 @@ impl Session {
             self.arrive_held(st, target)?;
             return Ok(Some(true));
         } else if over_a_load {
-            // Only corpus PR 2632 measures the moves between the rows of several loads (cells Curr_45V_G20_P_L, Plain_45V_G20_N_L).
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            self.assume_move_over_loads(st, how, target);
         }
         let once_more = matches!(how, PageMethod::Next | PageMethod::Previous) && self.still_reads_once_more(st);
         if once_more {

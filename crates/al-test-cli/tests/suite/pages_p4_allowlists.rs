@@ -25,6 +25,8 @@
 //! An action since the open and a table the platform computes (a virtual table) run, as the walk reads only the state it
 //! starts from (neighbor rows `Part_OpenView_41Rows_ActionThenLast`, `Virtual_OpenView_Last` in
 //! tests/neighbors/6924-long-list-last).
+//! GoToKey past the first window and then `Last` reads on from the row moved to (NGoToKey45_T, assumption
+//! `last-long-list-code`; this case measured on BC 28.5, corpus PR 2632).
 //!
 //! A function column on a page without parts runs in the walk of `Last`:
 //! - with OnAfterGetCurrRecord: NFnC41_T, NFnFind41_T, NFnCLookup41_T; NFnCPrevious41_T runs the Previous after it, read from
