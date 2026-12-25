@@ -891,8 +891,8 @@ fn a_part_write_after_a_second_field_is_not_refused() {
     al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
 }
 
-/// The part read after a second field and a restored first one raises nothing (this routine on a local BC of the 28
-/// series, minor 5, with `ApplicationArea = All`: BC does not show the controls without it).
+/// The part read after a second field and a restored first one raises nothing (local BC of the 28 series, minor 5: this
+/// routine with a page-level `ApplicationArea = All`, and New_SecondFieldRestored_LinesValue with it on the controls, as here).
 #[test]
 fn a_part_read_after_a_second_field_and_a_restore_runs() {
     let src = crate::with_control_application_area(SRC);
