@@ -104,6 +104,22 @@ impl SplitLines {
         lower.is_some_and(|n| n < D::ZERO) || upper.is_some_and(|n| n < D::ZERO)
     }
 
+    /// The current line stands between two rows of one document whose Integer numbers are 1 apart: the pinned list without room
+    /// (corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit: 10 and 11, 1 and 2,
+    /// 10000 and 10001). `New()` itself raises there: corpus/tests/al-language/pages/lifecycle/TpmDelayedInsertAutoSplitKey.al:673,
+    /// `New 14` between 10000 and 10001.
+    fn between_adjacent_rows(&self, ty: &RtType) -> bool {
+        let listed = |i: usize| self.rows.get(i)?.as_ref()?.split_last();
+        match (self.cur.checked_sub(1).and_then(listed), listed(self.cur + 1)) {
+            (Some((a, above)), Some((b, below))) => {
+                matches!(ty, RtType::Integer)
+                    && Session::same_key(above, below)
+                    && key_number(a).zip(key_number(b)).is_some_and(|(a, b)| b - a == D::ONE)
+            }
+            _ => false,
+        }
+    }
+
     /// The number of the current line before the store is asked whether it is taken.
     fn formula(&self, ty: &RtType) -> Result<D, Signal> {
         let (lower, upper) = self.neighbors();
@@ -232,10 +248,12 @@ impl Session {
     /// `New()`: the line goes below the current one, a listed row or a blank line. An empty list already shows a blank line
     /// (20000, corpus:"ASK Tests"), and so does a list `Next()` left for its blank line (30000 below 10000,
     /// corpus:"LT CD TestPage Leads"/Item59_EnumSubPageLink_NewLine).
-    pub(in crate::pages) fn split_lines_at_new(&mut self, st: &St) -> Result<(), Signal> {
+    ///
+    /// `true`: the list was read for this `New()`.
+    pub(in crate::pages) fn split_lines_at_new(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_auto_split_key(st) {
             st.borrow_mut().split = SplitLines::default();
-            return Ok(());
+            return Ok(false);
         }
         let (blank, placeholder) = {
             let s = st.borrow();
@@ -246,6 +264,7 @@ impl Session {
         let key = self.row_key(&self.page_rec(st))?;
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
         lines.drop_deleted();
+        let mut read = false;
         if on_row || rec_on_row {
             // The end of a list longer than a load may have rows behind it.
             let inside = |i: usize| lines.rows.len() < load_size() || (i > 0 && i + 1 < lines.rows.len());
@@ -254,7 +273,10 @@ impl Session {
                 .filter(|&i| on_row && !lines.read_again && inside(i))
             {
                 Some(i) => lines.cur = i,
-                None => lines = self.split_list(st, true)?,
+                None => {
+                    lines = self.split_list(st, true)?;
+                    read = true;
+                }
             }
             lines.start_line(on_row);
             lines.pinned &= lines.place() == (1, 1);
@@ -267,7 +289,7 @@ impl Session {
         }
         (lines.read_again, lines.first_value, lines.number) = (false, false, None);
         st.borrow_mut().split = lines;
-        Ok(())
+        Ok(read)
     }
 
     /// `New()` between two rows without a free number for the line raises before the line starts (corpus:"PG SK Split Key Other
@@ -275,7 +297,7 @@ impl Session {
     /// corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit). The page then stands on the
     /// row below, without one on the line above. Measured on a page whose reads no trigger sees; another page in primary key
     /// order raises at the insert, and one in another order stays where it is.
-    pub(in crate::pages) fn split_room_at_new(&mut self, st: &St) -> Result<(), Signal> {
+    pub(in crate::pages) fn split_room_at_new(&mut self, st: &St, read: bool) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let in_view = Self::reads_in_view_order(&rec);
         let own = ["autosplitkey", "delayedinsert", "sourcetableview"];
@@ -294,7 +316,7 @@ impl Session {
         let mut lines = std::mem::take(&mut st.borrow_mut().split);
         let pinned = match in_view {
             true => self.auto_split_part_pinned(st, &rec)?,
-            false => lines.neighbors().1.is_some(),
+            false => read && lines.pinned && lines.between_adjacent_rows(&ty),
         };
         if !pinned {
             assume(Assumption::AutoSplitKeyListedLines);
@@ -375,10 +397,14 @@ impl Session {
             let s = st.borrow();
             s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
         };
-        untouched
+        let measured = untouched
             && page_type == Some(al_ir::PageType::Worksheet)
             && self.has_auto_split_key(st)
-            && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
+            && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]);
+        if measured {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+        measured
     }
 
     fn on_listed_row(st: &St) -> bool {
@@ -587,7 +613,7 @@ impl Session {
             let stored = split_formula(lower, below, place, &ty).and_then(|n| ops::convert(Value::Decimal(n), &ty));
             match (number, &stored) {
                 (Ok(a), Ok(b)) => pinned && key_number(a) == key_number(b),
-                (Err(_), Err(_)) => true,
+                (Err(_), Err(_)) => pinned,
                 _ => false,
             }
         };
