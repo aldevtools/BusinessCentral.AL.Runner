@@ -2,7 +2,7 @@
 //!
 //! One rule for `/` of a Decimal, an Integer, a BigInteger and a Duration's milliseconds: each side keeps 18 significant
 //! digits, then the quotient does (`whole_quotient`). `duration_divide` adds `div` and `mod`, which are exact between two whole
-//! numbers (assumption `duration-div-mod-exact`).
+//! numbers (assumption `duration-quotients`).
 
 use super::{Arith, keep_18_digits};
 use crate::assumptions::{Assumption, assume};
@@ -45,27 +45,52 @@ pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal
 /// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first, the quotient is too, and the result is a Decimal.
 ///
 /// A zero divisor raises for each of them (corpus:"LT Dur Div Duration", its _ZeroDivisor tests).
+///
+/// `pinned_by_operands` are the shapes that need no assumption. A `/` outside them runs only for the operands
+/// `duration-quotients` measures; the rest answer `None`, which refuses. An Option arrives here as an Integer.
 pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<Value, Signal>> {
     let durations = [l, r].iter().filter(|v| matches!(v, Value::Duration(_))).count();
     if durations == 0 || !matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) {
         return None;
     }
     let (a, b) = (number(l)?, number(r)?);
+    let pinned_by_operands = matches!(l, Value::Duration(_))
+        && (matches!(r, Value::Integer(_) | Value::BigInteger(_) | Value::Duration(_))
+            || (op == Arith::Div && matches!(r, Value::Decimal(_))));
+    if op == Arith::Div && !pinned_by_operands {
+        // types/duration/DurationDivModLargeQuotient.al: `90000 / DurH19`, `Dec2 / DurH19`, `DurH19 / Chr`, `DurH19 / Byt`.
+        let measured = matches!(
+            (l, r),
+            (Value::Integer(_) | Value::Decimal(_), Value::Duration(_))
+                | (Value::Duration(_), Value::Char(_) | Value::Byte(_))
+        );
+        if !measured || b.is_zero() {
+            return None;
+        }
+        assume(Assumption::DurationQuotients);
+    }
     if b.is_zero() {
+        if !pinned_by_operands {
+            assume(Assumption::DurationQuotients);
+        }
         return Some(raise("Attempted to divide by zero.", "AL:DivideByZero"));
     }
     if op == Arith::Div {
         return Some(whole_quotient((l, a), (r, b)).map(Value::Decimal));
     }
     if matches!(l, Value::Decimal(_)) || matches!(r, Value::Decimal(_)) {
-        assume(Assumption::DurationDivModExact);
+        assume(Assumption::DurationQuotients);
         let (a, b) = (keep_18_digits(a), keep_18_digits(b));
         let result = if op == Arith::IntDiv {
-            keep_18_digits((a / b).trunc())
+            a.checked_div(b).map(|q| keep_18_digits(q.trunc()))
         } else {
-            a % b
+            a.checked_rem(b)
         };
-        return Some(Ok(Value::Decimal(result)));
+        return Some(
+            result
+                .map(Value::Decimal)
+                .ok_or_else(|| Signal::Unsupported("decimal overflow".into())),
+        );
     }
     let (a, b) = (a.to_i64()?, b.to_i64()?);
     let whole = if op == Arith::IntDiv {
@@ -79,11 +104,8 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
         )));
     };
     let quotient = (op == Arith::IntDiv && durations == 1).then(|| keep_18_digits(Decimal::from(whole)));
-    let pinned = matches!(l, Value::Duration(_))
-        && matches!(r, Value::Integer(_) | Value::BigInteger(_) | Value::Duration(_))
-        && quotient.is_none_or(|q| q == Decimal::from(whole));
-    if !pinned {
-        assume(Assumption::DurationDivModExact);
+    if !(pinned_by_operands && quotient.is_none_or(|q| q == Decimal::from(whole))) {
+        assume(Assumption::DurationQuotients);
     }
     Some(Ok(quotient.map_or(Value::BigInteger(whole), Value::Decimal)))
 }
@@ -92,7 +114,6 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
 fn number(v: &Value) -> Option<Decimal> {
     match v {
         Value::Duration(ms) => Some(Decimal::from(*ms)),
-        Value::Option(n, _) => Some(Decimal::from(*n)),
         other => super::as_decimal(other),
     }
 }
@@ -115,7 +136,25 @@ mod tests {
     }
 
     /// The matrix of issue 11715: a Duration of 19 digits next to each kind of number, on either side
-    /// (types/duration/DurationDivModLargeQuotient.al, the corpus file of assumption `duration-div-mod-exact`).
+    /// (types/duration/DurationDivModLargeQuotient.al, the corpus file of assumption `duration-quotients`).
+    /// A `/` shape no cell measures keeps the refusal; a tiny Decimal divisor refuses and does not panic.
+    #[test]
+    fn a_duration_quotient_that_no_cell_measures_refuses() {
+        use Value::{BigInteger as Big, Duration as Dur, Integer as Int};
+        for (op, l, r) in [
+            (Arith::Div, Big(2), Dur(7)),
+            (Arith::Div, Value::Byte(2), Dur(7)),
+            (Arith::Div, Value::Char(2), Dur(7)),
+            (Arith::Div, Int(2), Dur(0)),
+            (Arith::IntDiv, Dur(MAX), Value::Decimal(Decimal::new(1, 28))),
+        ] {
+            assert!(
+                matches!(arith(op, &l, &r), Err(crate::native::Signal::Unsupported(_))),
+                "{op:?} {l:?} {r:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_duration_of_19_digits_divides_exactly_by_a_whole_number_and_by_18_digits_next_to_a_decimal() {
         use Arith::{Div, IntDiv, Mod};
