@@ -358,7 +358,7 @@ impl Session {
         // A page that shows one record and no line to type in reads the one it was handed by its key.
         let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
             && typable == Some(false)
-            && (used || self.handed_by_set_record(st));
+            && (used || st.borrow().run_on_held_row || self.handed_by_set_record(st));
         let nothing_shown = !on_row && !on_new;
         // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
         if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {

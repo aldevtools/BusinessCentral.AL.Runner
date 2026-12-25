@@ -1068,7 +1068,7 @@ impl Session {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
                     crate::records::handed_back::note_read(r);
-                    st.borrow_mut().selection_assumed = false;
+                    Self::set_record_over_left_record(st, r);
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
                     // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
                     if !st.borrow().typed_handler && !st.borrow().open {

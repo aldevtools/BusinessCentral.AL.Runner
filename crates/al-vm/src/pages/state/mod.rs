@@ -799,6 +799,8 @@ pub struct PageState {
     pub selection: Option<Vec<Value>>,
     /// `selection` comes from the measured rule of `modal_answer` where main left the caller's record alone.
     pub selection_assumed: bool,
+    /// The current `RunModal` of a Page variable began with the row its earlier run closed on in `Rec` (`page_var_run_modal`).
+    pub run_on_held_row: bool,
     pub pending: Option<Vec<Value>>,
     /// Opened by AL code (`Page.RunModal`, `Page.Run`) and answered by a handler, not by the test.
     pub modal: bool,

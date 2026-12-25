@@ -162,6 +162,7 @@ closed_check! {
     lookup_kind: untouched(lookup_kind),
     lookup_before_open_trigger: lookup_before_open_trigger.is_none(),
     selection_assumed: !*selection_assumed,
+    run_on_held_row: !*run_on_held_row,
     relation_origin: relation_origin.is_none(),
     relation_close: relation_close.is_none(),
     result: result.is_none(),

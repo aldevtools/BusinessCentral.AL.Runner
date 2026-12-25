@@ -14,9 +14,10 @@ impl Session {
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.build_cleared_for_setting(st)?;
-        st.borrow_mut().selection_assumed = false;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        // The view is no read of the buffer, and the buffer of the copy is replaced below.
+        crate::records::handed_back::end(&mut copy.borrow_mut());
         copy.borrow_mut().crm_opened.into_new_record();
         // The view is its filters and sorting only: the rows of a temporary record stay with it (Item Tracking Summary is handed
         // `SetTableView(TempGlobalEntrySummary)` and then fills its own temporary Rec; the page must keep that Rec).
@@ -54,7 +55,11 @@ impl Session {
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
         s.run_asserted = asserted;
-        s.selection_assumed = false;
+        let left_the_view = std::mem::take(&mut s.selection_assumed);
+        if left_the_view {
+            s.selection = None;
+        }
+        s.run_on_held_row = s.ran && s.cursor == Cursor::Row && !s.draft && !left_the_view;
         drop(s);
         self.note_kept_run_modal(st);
         let handed_row = self.handed_by_set_record(st);
@@ -72,6 +77,39 @@ impl Session {
             st.borrow_mut().opened_on_no_row = no_row;
         }
         result
+    }
+
+    /// `SetRecord(r)` after a cancelled run whose row had left the view: `GetRecord` hands back `r` then, not the noted record.
+    /// In a trigger of the closing page the noted record is dropped, as before that rule.
+    pub(super) fn set_record_over_left_record(st: &St, r: &Rec) {
+        let mut s = st.borrow_mut();
+        if s.selection_assumed && !s.open {
+            s.selection = Some(r.borrow().fields.clone().into_vec());
+        } else {
+            s.selection_assumed = false;
+        }
+    }
+
+    /// After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it; after
+    /// OK it does not (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_LookupMode, P106_Inst_RunModal_List). The filters an
+    /// earlier `SetTableView` gave stay with the variable, on assumption `modal-builtin-ok-cancel-shapes`: the next run flags.
+    pub(super) fn hold_row_after_lookup_ok(&mut self, st: &St) {
+        let slot = self.engine.program.objects[st.borrow().object as usize].rec_slot;
+        let (Some(inst), Some(slot)) = (st.borrow().instance.clone(), slot) else {
+            return;
+        };
+        let Value::Record(src) = inst.borrow().globals[slot].clone() else {
+            return;
+        };
+        let view = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
+        if let Some(view) = view.filter(|v| !v.borrow().filters.is_empty()) {
+            RecordState::copy_buffer(&view, &src);
+            crate::records::handed_back::mark(&mut view.borrow_mut());
+            return;
+        }
+        let mut copy = src.borrow().clone();
+        copy.filters.clear();
+        st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
     }
 
     /// Whether `SetRecord` handed the Page variable a record; `SetTableView` alone keeps a blank one beside its view.
