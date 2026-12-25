@@ -997,10 +997,7 @@ fn an_action_on_a_card_that_had_no_row_keeps_the_rule() {
     // The action filtered nothing away: the Card stays open and reads on
     // (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_card_step_action).
     take_hits();
-    assert_eq!(
-        text(run_in(SRC, "T", "ActionOnACardTheTestFilteredToNoRow")),
-        "1"
-    );
+    assert_eq!(text(run_in(SRC, "T", "ActionOnACardTheTestFilteredToNoRow")), "1");
     assert!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread));
 }
 
