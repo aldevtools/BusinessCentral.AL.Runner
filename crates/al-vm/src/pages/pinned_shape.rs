@@ -526,6 +526,8 @@ impl Session {
             (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
             _ => Served::No,
         };
+        let typed_over =
+            (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -574,6 +576,7 @@ impl Session {
         }
         r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
+        r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -595,6 +598,11 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let typed_over = root.borrow_mut().fields_typed_over.take();
+        let value_changed = typed_over.is_some_and(|before| {
+            let after = self.page_rec(&root).borrow().fields.clone().into_vec();
+            !before.iter().zip(&after).all(|(b, a)| b.identical(a))
+        });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
         let progress = pending.map(|(on_part, call)| {
@@ -606,6 +614,9 @@ impl Session {
             }
         });
         let mut r = root.borrow_mut();
+        if value_changed {
+            r.calls_after_open.mark_host_value_changed();
+        }
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
