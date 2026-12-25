@@ -88,6 +88,31 @@ fn an_integer_of_four_digits_and_one_next_to_an_element_become_their_text() {
     }
 }
 
+/// The number of child nodes of `<r>` after `call` on the XmlText `x` in it, and whether `xml-content-of-values` ran.
+fn nodes_behind_text(call: &str) -> (String, bool) {
+    al_builtins::assumptions::clear_hits();
+    let r = run(&format!(
+        "E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); E.GetChildNodes().Get(1, N); N.{call}; exit(Format(E.GetChildNodes().Count()));"
+    ));
+    let flagged = al_builtins::assumptions::take_hits().iter().any(|a| a.info().id == "xml-content-of-values");
+    (r, flagged)
+}
+
+#[test]
+fn a_sibling_call_without_a_value_keeps_its_strings_as_nodes() {
+    // corpus:"LT P104 Tree1 CData"/P104_AddAfterSelf_Contents and P104_AddAfterSelf_OtherValues pass through these calls
+    // without an assumption (al-runner issue 11782 is the join BC makes).
+    for call in ["AddAfterSelf('plain text')", "AddAfterSelf(42)"] {
+        assert_eq!(nodes_behind_text(call), ("2".to_string(), false), "{call}");
+    }
+}
+
+#[test]
+fn a_sibling_call_with_a_value_joins_its_strings() {
+    // corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`.
+    assert_eq!(nodes_behind_text("AddAfterSelf('s', 20260305D)"), ("1".to_string(), true));
+}
+
 #[test]
 fn an_unassigned_node_argument_of_a_text_like_node_raises_not_initialized() {
     // corpus:"LT P90 CData Edit"/AfterSelf_UninitialisedArgument AfterSelf_UninitialisedArgument (attached `j0`, detached `j1`).

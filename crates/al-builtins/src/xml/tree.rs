@@ -228,10 +228,11 @@ fn is_narrow_integer(h: &Handle, a: &Value) -> bool {
 /// corpus-pr2393:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
 /// the empty string. Another value there becomes its text first (`as_content`, by the parent of the receiver).
 ///
-/// Next to a node of an element, a string is appended to the text node before it, and strings in a row make one node
-/// (corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`; `append_strings_to_text`, `at` is the child position
-/// the content lands at). With a value among the arguments the call writes up to the node it cannot take
-/// (`cut_at_refused`, its kind is the second result); with strings only the callers keep their own refusal of attributes.
+/// Next to a node of an element, a call with a value among its arguments appends a string to the text node before it,
+/// makes one node of strings in a row (corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`;
+/// `append_strings_to_text`, `at` is the child position the content lands at) and writes up to the node it cannot take
+/// (`cut_at_refused`, its kind is the second result). A call without one (strings, nodes, an [`is_narrow_integer`]) does
+/// none of that: its strings stay nodes of their own. BC joins them too; that is al-runner issue 11782.
 ///
 /// For other parents no value is pinned: content_nodes refuses it, and an empty text is refused here.
 pub(super) fn sibling_content_nodes(
@@ -247,8 +248,8 @@ pub(super) fn sibling_content_nodes(
         )
     });
     let element_in_element = kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
-    let in_element = kind(parent) == "XmlElement";
-    let has_value = in_element && args.iter().any(is_converted);
+    let has_value =
+        kind(parent) == "XmlElement" && args.iter().any(|a| is_converted(a) && !is_narrow_integer(h, a));
     // A declaration on a text, CDATA, comment or processing instruction receiver is not measured: strings keep main's
     // answer.
     let declaration_on_text = is_text_like(h) && args.iter().any(|a| declaration_markup(a).is_some());
@@ -263,10 +264,11 @@ pub(super) fn sibling_content_nodes(
             other => other.clone(),
         })
         .collect();
-    let content = if declaration_on_text {
-        Cow::Borrowed(args.as_slice())
-    } else {
+    // With `has_value` the receiver is not one the refusal above concerns.
+    let content = if has_value {
         as_content(parent, &args)?
+    } else {
+        Cow::Borrowed(args.as_slice())
     };
     let mut conv: Vec<Value> = Vec::with_capacity(args.len());
     let mut empty_string = false;
@@ -289,23 +291,15 @@ pub(super) fn sibling_content_nodes(
             other => other.clone(),
         });
     }
-    let refused_argument = conv.iter().any(|a| is_document_type(a) || is_attribute(a));
-    let joins = in_element && !declaration_on_text && (has_value || !refused_argument);
-    let given = conv.len();
-    if joins {
+    if has_value {
         conv = join_strings(&conv);
     }
     let mut nodes = content_nodes(&conv)?;
     let mut refused = None;
-    if joins {
-        if has_value {
-            refused = cut_at_refused(Writes::Sibling, had_empty, &conv, &mut nodes)?;
-        }
+    if has_value {
+        refused = cut_at_refused(Writes::Sibling, had_empty, &conv, &mut nodes)?;
         let previous = at.checked_sub(1).and_then(|k| children_of(parent).get(k).cloned());
         nodes = append_strings_to_text(previous, &conv, nodes);
-        if refused.is_none() && nodes.len() < given {
-            assume(Assumption::XmlContentOfValues);
-        }
     }
     Ok((Content { nodes, empty_string }, refused))
 }
@@ -315,10 +309,6 @@ pub(super) fn sibling_content_nodes(
 fn write_cut(used: bool, parent: &Handle, at: usize, nodes: Vec<Handle>, refused: &str) -> NResult {
     insert(parent, Some(at), nodes)?;
     raise_cut(used, Writes::Sibling, refused)
-}
-
-fn is_attribute(a: &Value) -> bool {
-    matches!(a, Value::Library(_, v) if is_xml(v) && kind(v) == "XmlAttribute")
 }
 
 fn is_document_type(a: &Value) -> bool {

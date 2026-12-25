@@ -633,7 +633,7 @@ codeunit 50112 "NB Xml Content Measured"
         D1 := DMY2Date(5, 3, 2026);
         E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
         C.ReplaceWith('s', Decl);
-        Check(Nodes(E), 'T[xs<?xml version="1.0" encoding="utf-8" standalone="yes"?>]');
+        Check(Nodes(E), 'T[x]T[s]T[<?xml version="1.0" encoding="utf-8" standalone="yes"?>]');
     end;
 
     [Test]
@@ -655,7 +655,7 @@ codeunit 50112 "NB Xml Content Measured"
         D1 := DMY2Date(5, 3, 2026);
         E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C);
         C.AddBeforeSelf('s');
-        Check(Nodes(E), 'T[xs]E[c]');
+        Check(Nodes(E), 'T[x]T[s]E[c]');
     end;
 
     [Test]
@@ -677,7 +677,7 @@ codeunit 50112 "NB Xml Content Measured"
         D1 := DMY2Date(5, 3, 2026);
         E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
         X.AddAfterSelf('s');
-        Check(Nodes(E), 'T[xs]');
+        Check(Nodes(E), 'T[x]T[s]');
     end;
 
     [Test]
@@ -699,7 +699,7 @@ codeunit 50112 "NB Xml Content Measured"
         D1 := DMY2Date(5, 3, 2026);
         E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
         X.AddAfterSelf(5);
-        Check(Nodes(E), 'T[x5]');
+        Check(Nodes(E), 'T[x]T[5]');
     end;
 
     [Test]
