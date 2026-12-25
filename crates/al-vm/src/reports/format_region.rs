@@ -39,10 +39,19 @@ impl Session {
         Ok(self.report.variable_culture.len() - 1)
     }
 
+    /// Starts the language of an OnInitReport: none of its own, and it reads the one of the report around it. Returns that
+    /// report's `curr_report_language` and `run_language` for [`Self::keep_init_language`].
+    pub(super) fn enter_init_language(&mut self) -> (Option<i32>, Option<i32>) {
+        let outer = (self.report.curr_report_language.take(), self.report.run_language);
+        self.report.run_language = outer.0.or(outer.1);
+        outer
+    }
+
     /// Ends an OnInitReport of `inst`: the language it set stays with the instance, and the code around it gets its own
-    /// language `outer` back.
-    pub(super) fn keep_init_language(&mut self, inst: &Inst, outer: Option<i32>) -> Result<(), Signal> {
-        let set = std::mem::replace(&mut self.report.curr_report_language, outer);
+    /// languages `outer` back.
+    pub(super) fn keep_init_language(&mut self, inst: &Inst, outer: (Option<i32>, Option<i32>)) -> Result<(), Signal> {
+        let set = std::mem::replace(&mut self.report.curr_report_language, outer.0);
+        self.report.run_language = outer.1;
         if set.is_some() {
             let i = self.variable_culture(inst)?;
             self.report.variable_culture[i].init_language = set;
@@ -50,15 +59,23 @@ impl Session {
         Ok(())
     }
 
-    /// Starts the language of a run of `inst`: the one its OnInitReport set, else none (assumption
-    /// `report-language-member-column`, corpus-pr2793:"LT RLE Tests"/EnumColumn_OnInitReport_2067_CaptionsNLB). Returns the
-    /// language of the run around it, which the caller puts back.
+    /// Starts the language of a run of `inst` (assumption `report-language-member-column`): none of its own where the variable
+    /// has one (`Language :=` runs OnInitReport first, so it is the later of the two), else the one its OnInitReport set, else,
+    /// for a SaveAs in a trigger of a SaveAs, the one of the report around it. Returns the language of the run around it, which
+    /// the caller puts back.
     pub(super) fn start_report_language(&mut self, inst: &Inst) -> Result<Option<i32>, Signal> {
-        let kept = self
-            .variable_culture_of(inst)
-            .and_then(|(i, _, _)| self.report.variable_culture[i].init_language);
-        let outer = std::mem::replace(&mut self.report.curr_report_language, kept);
-        if let Some(n) = kept {
+        use crate::state::ReportStart::SaveAs;
+        let (variable, init) = match self.variable_culture_of(inst) {
+            Some((i, language, _)) => (language, self.report.variable_culture[i].init_language),
+            None => (None, None),
+        };
+        let around = self
+            .report
+            .curr_report_language
+            .filter(|_| matches!(self.report.report_preview_pinned.as_slice(), [.., SaveAs, SaveAs]));
+        let start = init.or(around).filter(|_| variable.is_none());
+        let outer = std::mem::replace(&mut self.report.curr_report_language, start);
+        if let Some(n) = start {
             if n != self.global_language() {
                 assume(Assumption::ReportLanguageMemberColumn);
             }

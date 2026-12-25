@@ -168,7 +168,8 @@ impl Session {
                 let i = self.variable_culture(&inst)?;
                 match args.first() {
                     None => {
-                        let set = self.report.variable_culture[i].language;
+                        let culture = &self.report.variable_culture[i];
+                        let set = culture.language.or(culture.init_language);
                         Ok(Value::Integer(set.unwrap_or(self.global_language())))
                     }
                     Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
@@ -949,7 +950,7 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
-        let outer_language = self.report.curr_report_language.take();
+        let outer_language = self.enter_init_language();
         let r = self.call(object, on_init, inst.clone(), Vec::new());
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
