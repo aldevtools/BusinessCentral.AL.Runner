@@ -248,6 +248,12 @@ impl super::Lowerer<'_> {
     }
 }
 
+/// The raise of the guard that found a Variant's content (`source`) not going into a Text or (`code`) a Code place:
+/// `Variant.Into#1`, which knows a held Option field and the session language.
+pub(super) fn variant_raises(source: al_ir::Place, code: bool) -> super::L<al_ir::Expr> {
+    into_call(al_ir::Expr::Load(source), al_builtins::conv::raising_code(code))
+}
+
 fn into_call(value: al_ir::Expr, code: i32) -> super::L<al_ir::Expr> {
     Ok(al_ir::Expr::Builtin {
         id: super::call::builtin_id("Variant.Into#1")?,
