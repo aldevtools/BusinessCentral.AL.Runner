@@ -680,7 +680,7 @@ pub(crate) fn ref_reads_view(kind: &str, method: &str, rec: &Rec) {
             rec.borrow_mut().view_assumptions.remove(&ID);
         }
         ("FieldRef", "SetRange" | "SetFilter") => {}
-        _ if crate::records::by_value_view::ref_reads_no_view(kind, method) => {}
+        _ if crate::records::ref_reads_no_view(kind, method) => {}
         _ => assume(ID),
     }
 }

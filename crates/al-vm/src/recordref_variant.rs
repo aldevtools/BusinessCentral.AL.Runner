@@ -50,12 +50,12 @@ pub(crate) struct VariantRefs {
     handed_back: Vec<HandedBack>,
     /// The record a `FilterPageBuilder` control holds while its `[FilterPageHandler]` runs (filterpage.rs): the
     /// builder's two holds on it are no other RecordRef, since the control takes what the handler's RecordRef ends on.
-    filter_page_record: Option<std::rc::Weak<RefCell<RecordState>>>,
+    filter_page_record: Option<Weak<RefCell<RecordState>>>,
     /// The RecordRef that handler was given: `:=` into it writes this handle (`assign_to_handed`).
     filter_page_handed: Option<WeakLib>,
     /// The caller's RecordRefs of `AddRecordRef` that a `[FilterPageHandler]` left on another record, or not open (`None`),
     /// each with that record (`note_filter_page_left`).
-    filter_page_left: Vec<(WeakLib, Option<Weak<RecordState>>)>,
+    filter_page_left: Vec<(WeakLib, Option<Weak<RefCell<RecordState>>>)>,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
