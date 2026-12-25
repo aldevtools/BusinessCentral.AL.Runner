@@ -892,10 +892,10 @@ fn a_part_write_after_a_second_field_is_not_refused() {
 }
 
 /// The part read after a second field and a restored first one raises nothing (this routine on a local BC of the 28
-/// series, minor 5, with `ApplicationArea = All` on the pages: BC does not show their controls without it).
+/// series, minor 5, with `ApplicationArea = All`: BC does not show the controls without it).
 #[test]
 fn a_part_read_after_a_second_field_and_a_restore_runs() {
-    let src = crate::with_application_area(SRC);
+    let src = crate::with_control_application_area(SRC);
     al_testkit::run_in(&src, "C", "PartReadAfterSecondFieldAndRestore").unwrap();
 }
 
@@ -939,7 +939,7 @@ fn a_part_read_after_enabled_runs() {
 /// New_IntegerRestored_LinesValue, New_FreeAsInteger_FreeValue).
 #[test]
 fn the_first_part_read_stores_the_typed_new_row_whatever_came_between() {
-    let src = crate::with_application_area(SRC);
+    let src = crate::with_control_application_area(SRC);
     for (routine, log) in [
         ("LogEnabledPartValue", "H.OnInsert://; call H.OnModify:/N1/; close "),
         ("LogCodeRestoredPartValue", "H.OnInsert://; call H.OnModify://; close "),

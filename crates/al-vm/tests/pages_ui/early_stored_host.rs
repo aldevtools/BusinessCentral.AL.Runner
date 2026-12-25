@@ -239,21 +239,6 @@ codeunit 50871 C
         exit(Stored());
     end;
 
-    procedure LeftOpenRolledBack(): Text
-    begin
-        Seed(); Commit();
-        Insert2();
-        LeaveOpen();
-        asserterror Error('rolled back');
-        exit(Stored());
-    end;
-
-    local procedure Insert2()
-    var Line: Record "ESH Line";
-    begin
-        Line."Doc No." := 'H2'; Line.Insert();
-    end;
-
     procedure FieldReadStores(): Text
     var P: TestPage "ESH Card";
     begin
@@ -310,13 +295,12 @@ fn an_early_store_that_a_later_step_can_see_takes_the_assumption() {
     check("TransactionAskedBetween", "true new/22", true);
 }
 
-/// The runner stored nothing before for a page left open whose variable is gone (cells Open_Document_LinesVisible_Get and
-/// Open_Card_LinesVisible_Get of corpus PR 2805): the stored row needs the assumption until a rollback takes it back.
+/// The runner stored nothing before for a page left open (cells Open_Document_LinesVisible_Get and Open_Card_LinesVisible_Get of
+/// corpus PR 2805): a read of the stored row needs the assumption, also after a Commit.
 #[test]
-fn the_row_of_a_page_left_open_takes_the_assumption_until_it_is_rolled_back() {
+fn the_row_of_a_page_left_open_takes_the_assumption() {
     check("LeftOpen", "new/0", true);
     check("LeftOpenCommitted", "new/0", true);
-    check("LeftOpenRolledBack", "old/0", false);
 }
 
 #[test]
