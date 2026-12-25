@@ -56,7 +56,7 @@ const PICTURE_EXTENSIONS: [&str; 14] = [
     "png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp", "dib", "tif", "tiff", "webp", "ico", "emf", "wmf",
 ];
 
-fn has_picture_extension(file_name: &str) -> bool {
+pub(crate) fn has_picture_extension(file_name: &str) -> bool {
     file_name
         .rsplit_once('.')
         .is_some_and(|(_, ext)| PICTURE_EXTENSIONS.iter().any(|p| p.eq_ignore_ascii_case(ext)))
@@ -64,8 +64,8 @@ fn has_picture_extension(file_name: &str) -> bool {
 
 /// The bytes BC did not load as a picture: none of [`PICTURE_SIGNATURES`] starts them, or they are one of
 /// [`SIGNATURE_ONLY_NOT_A_PICTURE`]. The start of a longer signature raises too, alone or followed by other bytes
-/// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). No bytes are none too: the source without bytes is answered
-/// before (`media::empty_import`), so here it is one with nothing left (corpus PR 2771, assumption `media-import-nothing-left`).
+/// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). No bytes are none too (an import
+/// without a MIME type of a source with nothing left; a picture MIME type there is `media_nothing_left`'s).
 fn measured_not_a_picture(bytes: &[u8]) -> bool {
     let signed = PICTURE_SIGNATURES.iter().any(|s| bytes.starts_with(s));
     SIGNATURE_ONLY_NOT_A_PICTURE.contains(&bytes) || !signed
@@ -92,10 +92,15 @@ pub(crate) fn note_not_a_picture(c: &mut dyn Ctx, bytes: &[u8]) {
 pub(crate) fn check(c: &mut dyn Ctx, bytes: &[u8], mime: &str, file_name: &str) -> Result<bool, Signal> {
     let picture = MEASURED_PICTURE_MIMES.contains(&mime) || (mime.is_empty() && has_picture_extension(file_name));
     if picture && measured_not_a_picture(bytes) && c.media_image_mime_validated() {
-        assume(Assumption::MediaImageMimeValidated);
-        return fail_load(c, NOT_AN_IMAGE, NOT_AN_IMAGE_CODE);
+        return fail_not_a_picture(c);
     }
     Ok(true)
+}
+
+/// The load of content that is no picture, under a type BC loads as one.
+pub(crate) fn fail_not_a_picture(c: &mut dyn Ctx) -> Result<bool, Signal> {
+    assume(Assumption::MediaImageMimeValidated);
+    fail_load(c, NOT_AN_IMAGE, NOT_AN_IMAGE_CODE)
 }
 
 /// An import whose content BC fails to load: a statement raises; a call whose result is used raises nothing, keeps the error

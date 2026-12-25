@@ -399,9 +399,7 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         )?,
     };
     // [`empty_import`] answered a source without bytes, so this one has some and nothing left: BC imports 0 bytes.
-    if pending.is_none() && bytes.is_empty() {
-        crate::assumptions::assume(crate::assumptions::Assumption::MediaImportNothingLeft);
-    }
+    let nothing_left = pending.is_none() && bytes.is_empty();
     let description = text_arg(a, 1)?;
     let mime = match a.get(2) {
         None | Some(Value::Null) => String::new(),
@@ -413,8 +411,13 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
     };
     // No MIME type: the argument is left out or ''. With four arguments that is not measured for the load error below.
     let mime_omitted = mime.is_empty() && given_args(a) <= 3;
-    crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
-    if pending.is_none() && !crate::media_image_mime::check(c, &bytes, &mime, &file_name)? {
+    let loads = if nothing_left {
+        crate::media_nothing_left::check(c, &mime, &file_name)?
+    } else {
+        crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
+        pending.is_some() || crate::media_image_mime::check(c, &bytes, &mime, &file_name)?
+    };
+    if !loads {
         return Ok(None);
     }
     let file_name_given = !matches!(a.get(3), None | Some(Value::Null));
@@ -423,18 +426,13 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         into_empty_media: empty_media,
     };
     let word = match pending {
-        None => crate::media_word_package::stream_import(&bytes, &mime, file_name_given, empty_media)?,
-        Some(_) => None,
+        None if !nothing_left => crate::media_word_package::stream_import(&bytes, &mime, file_name_given, empty_media)?,
+        _ => None,
     };
     // A rendered output and a zip have their own handling: neither is measured for the error below.
     let plain = pending.is_none() && word.is_none() && !bytes.starts_with(b"PK\x03\x04");
     let pending = match word {
         Some(crate::media_word_package::StreamImport::Nothing) => return Ok(None),
-        Some(crate::media_word_package::StreamImport::Corrupt) => {
-            let message = crate::media_word_package::corrupt_header(&mime);
-            crate::media_image_mime::fail_load(c, &message, crate::media_word_package::UNSUPPORTED_FORMAT)?;
-            return Ok(None);
-        }
         Some(crate::media_word_package::StreamImport::Rezipped) => Some(crate::stream::MEDIA_DOCX_REZIPPED.into()),
         None => pending,
     };

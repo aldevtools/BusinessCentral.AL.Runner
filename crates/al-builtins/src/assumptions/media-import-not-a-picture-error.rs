@@ -4,7 +4,7 @@ MediaImportNotAPictureError => {
     tests: "Corpus PR 2771 (open): tests/al-language/datatypes/media/importstream/MediaImportStreamEnd.al (Unread, PartlyRead, ReadToEnd, AtCutEnd and Mime_ cells).",
     probe: "Corpus PR 2771.",
     awaiting: Awaiting {
-        issues: &[10004],
+        issues: &[10777],
         cases: &[r#"corpus-pr2771:"REC MediaEos Tests""#],
         since: "2026-12-25",
     },

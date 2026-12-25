@@ -42,8 +42,6 @@ pub(crate) enum StreamImport {
     Rezipped,
     /// No media: the call returns the null Guid and the field keeps no value.
     Nothing,
-    /// The load fails with [`corrupt_header`]: no media, the field stays as it is.
-    Corrupt,
 }
 
 pub(crate) const UNSUPPORTED_FORMAT: &str = "MediaUnsupportedFormat";
@@ -154,11 +152,6 @@ pub(crate) fn stream_import(
         // MediaDocxRezip.al:959 Docx_MediaImportStream_NotAPackageDocxMime.
         assume(Assumption::MediaWordImportNotAPackage);
         return Ok(Some(StreamImport::Nothing));
-    }
-    // No bytes left in a source that has some (`media::empty_import` answers one without): the load fails (corpus PR 2771,
-    // assumption `media-import-nothing-left`, its Word MIME cells).
-    if [DOCX_MIME, DOTX_MIME, DOCM_MIME].contains(&mime) && !file_name_given && bytes.is_empty() {
-        return Ok(Some(StreamImport::Corrupt));
     }
     Err(Signal::Unsupported(
         "ImportStream of content that is no zip package with a Word MIME type: only plain text with the lower-case Word document \
