@@ -46,3 +46,11 @@ NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login
 NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	29
 NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	28
 NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	29
+NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	28
+NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	29
+NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	28
+NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	29
+NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	28
+NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	29
+NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit a later codeunit takes the answer the login got; corpus PR 2755 measures it on the hub	28
+NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit a later codeunit takes the answer the login got; corpus PR 2755 measures it on the hub	29
