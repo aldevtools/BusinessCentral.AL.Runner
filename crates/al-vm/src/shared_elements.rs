@@ -104,7 +104,7 @@ impl Session {
 
     /// `p := v` for a Notification variable: its object takes the content, so a by-value argument it came from and a Variant
     /// that holds it show the new content (corpus-pr2811:"COL ASO NT Tests"/Notification_ValueParameter_Variable_Assign_InCallee,
-    /// corpus-pr2811:"COL ASO NT Tests"/Notification_Variant_KeepsOrFollows_AssignedVariable). False when `p` is no such variable; an element has
+    /// corpus-pr2811:"COL ASO NT Tests"/Notification_Variant_FollowsAssignedVariable). False when `p` is no such variable; an element has
     /// [`Self::store_into_shared_element`].
     pub(crate) fn assign_notification(&mut self, p: &Place, v: &Value, f: &mut Frame) -> Result<bool, Signal> {
         if !matches!(v, Value::Library(LibraryKind::Notification, _))
