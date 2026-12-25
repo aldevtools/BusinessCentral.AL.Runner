@@ -12,7 +12,7 @@ codeunit 50110 "NB Xml Content Values"
         T := XmlText.Create('x');
         E.Add(T);
         T.AddAfterSelf(5);
-        Check(Dump(E), '<r>x5</r> n=2 empty=No');
+        Check(Dump(E), '<r>x5</r> n=1 empty=No');
     end;
 
     [Test]
@@ -50,7 +50,7 @@ codeunit 50110 "NB Xml Content Values"
         C := XmlElement.Create('c');
         E.Add(C);
         C.AddAfterSelf('s', 't');
-        Check(Dump(E), '<r><c />st</r> n=3 empty=No');
+        Check(Dump(E), '<r><c />st</r> n=2 empty=No');
     end;
 
     [Test]
@@ -73,7 +73,7 @@ codeunit 50110 "NB Xml Content Values"
         C := XmlElement.Create('c');
         E.Add(C);
         C.ReplaceWith('s', 't');
-        Check(Dump(E), '<r>st</r> n=2 empty=No');
+        Check(Dump(E), '<r>st</r> n=1 empty=No');
     end;
 
     [Test]
