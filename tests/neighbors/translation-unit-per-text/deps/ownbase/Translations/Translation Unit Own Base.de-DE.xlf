@@ -7,6 +7,16 @@
           <source>Own</source>
           <target>Eigen</target>
         </trans-unit>
+        <trans-unit id="Enum 1703463999 - EnumValue 229761720 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Own base two</source>
+          <target>Own base two DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Own Base Enum - EnumValue Two - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 4215973024 - EnumValue 1019254201 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Sibling two</source>
+          <target>Sibling two DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Own Sibling Enum - EnumValue Mb - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

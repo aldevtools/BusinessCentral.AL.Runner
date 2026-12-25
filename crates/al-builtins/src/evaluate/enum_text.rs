@@ -34,13 +34,8 @@ pub(super) fn enum_text(
     // The captions a translation file could change in the language in force are refused (ADR-053 step 1).
     let read = CaptionsRead::of(c, *id)?;
     let found = named_member(text, ordinal, &members, &read.in_force, read.source.as_deref());
-    // The marks of the files stay only on an answer the files change.
-    let plain = read
-        .source
-        .as_deref()
-        .map(|source| named_member(text, ordinal, &members, source, None));
-    if plain != Some(found) {
-        add_hit_bits(read.marks);
+    if read.marks != HitBits::EMPTY {
+        add_hit_bits(read.marks_of_answer(c, *id, (text, ordinal), &members, found));
     }
     let no_value_has_it = ordinal.is_some_and(|v| found == Some(v) && !members.iter().any(|(o, _)| *o == v));
     if no_value_has_it && read.file.is_some_and(|f| f != EnumCaptionFile::EnUsOnly) {
@@ -72,8 +67,13 @@ pub(super) fn enum_text(
         Some(o) => Parsed::Value(Value::Enum(*id, o)),
         None if c.ret_used() => Parsed::Rejected,
         // The source caption that an en-US unit replaces: `Evaluate` answers false for it, and a statement whose `Evaluate` answers
-        // false raises this code (corpus:"LT FM Eval Enum"/Evaluate_Enum_2 `abc|st`). No probe measures the words.
-        None if plain.is_some_and(|p| p.is_some()) => {
+        // false raises this code (corpus:"LT FM Eval Enum"/Evaluate_Enum_2 `abc|st`). Under 1031 BC writes the words in German
+        // with the captions in force (corpus PR 2733, TlCaptionEvaluate.al:1324); the runner has no German text.
+        None if read
+            .source
+            .as_deref()
+            .is_some_and(|source| named_member(text, ordinal, &members, source, None).is_some()) =>
+        {
             return Err(Signal::Error(Box::new(unpinned_text_error(
                 "InvalidOptionString",
                 "corpus PR 2733: the error of Evaluate into an Enum whose captions the en-US file changes",
@@ -134,6 +134,41 @@ impl CaptionsRead {
                 unsupported(why)
             }
         }
+    }
+
+    /// The marks that the answer `found` of `Evaluate` rests on. An answer that the en-US file changes keeps every mark of the
+    /// read. Every other answer keeps the marks of the files of the language in force; the mark of an irregular file only where
+    /// that file decides the caption that gives the answer, or where the text is rejected.
+    fn marks_of_answer(
+        &self,
+        c: &dyn Ctx,
+        id: u32,
+        (text, ordinal): (&str, Option<i32>),
+        members: &[(i32, String)],
+        found: Option<i32>,
+    ) -> HitBits {
+        let source = self.source.as_deref().unwrap_or(&self.in_force);
+        let (captions, marks): (Vec<_>, Vec<_>) = source
+            .iter()
+            .map(|(v, caption)| {
+                let (unit, marks) = with_marks_apart(|| c.enum_caption_of_language(id, *v));
+                ((*v, unit.unwrap_or_else(|| caption.clone())), marks)
+            })
+            .unzip();
+        if named_member(text, ordinal, members, &captions, Some(source)) != found {
+            return self.marks;
+        }
+        let all = marks.iter().fold(HitBits::EMPTY, |all, m| all | *m);
+        let Some(value) = found else {
+            return all;
+        };
+        let without_irregular = all.without(HitBits::EMPTY.with(Assumption::XliffIrregularBody));
+        // An ordinal or a member name answers without a caption.
+        if named_member(text, ordinal, members, &[], None) == found {
+            return without_irregular;
+        }
+        let own = captions.iter().position(|(v, _)| *v == value).map(|i| marks[i]);
+        without_irregular | own.unwrap_or(HitBits::EMPTY)
     }
 }
 

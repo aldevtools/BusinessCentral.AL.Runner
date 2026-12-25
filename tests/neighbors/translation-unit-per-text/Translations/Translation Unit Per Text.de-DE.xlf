@@ -76,6 +76,21 @@
           <target>Reader page DE</target>
           <note from="Xliff Generator" annotates="general" priority="3">Page TUT Reader Card - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Enum 1872457629 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>M one</source>
+          <target>M one DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT M Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 2945581775 - EnumValue 1019254201 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>S two</source>
+          <target>S two DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT S Enum - EnumValue Mb - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="EnumExtension 2134487776 - EnumValue 3321806260 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>S added</source>
+          <target>S added DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">EnumExtension TUT S Enum Ext - EnumValue Added - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

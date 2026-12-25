@@ -506,6 +506,11 @@ pub trait Ctx: FormatCtx {
     fn enum_caption_file(&self, _id: u32) -> EnumCaptionFile {
         EnumCaptionFile::Other
     }
+    /// The caption that a file of the language in force gives value `ordinal` of enum `id`, without the en-US file; `None`
+    /// when none does.
+    fn enum_caption_of_language(&self, _id: u32, _ordinal: i32) -> Option<String> {
+        None
+    }
     /// Builtins that read or change session state (number sequences, the transaction state): the
     /// VM implements them. `id` is the catalog overload id (`NumberSequence.Next#1`); `args` holds
     /// the call's arguments, with `var` parameters written back in place.

@@ -63,6 +63,11 @@
           <target>Reader page US</target>
           <note from="Xliff Generator" annotates="general" priority="3">Page TUT Reader Card - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Enum 1872457629 - EnumValue 1019254201 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>M two</source>
+          <target>M two US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT M Enum - EnumValue Mb - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

@@ -142,9 +142,9 @@ pub(crate) fn extensions_of<'a>(
 }
 
 /// Whether the file of extension `e`'s app takes part in the read of the text `part` of `o` when it has no unit for it. Not
-/// for an enum value or a field caption of `o` that `e` leaves alone, nor, where the app of `o` ships no file of the
-/// language, for any value of the enum or a field caption the extension modifies: the source or the own app's unit
-/// gives those (corpus:"LT R7184 Base App Caption", corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch).
+/// for an enum value or a field caption of `o` that `e` leaves alone, nor for a field that another extension declares, nor,
+/// where the app of `o` ships no file of the language, for any value of the enum or a field caption the extension modifies:
+/// the source or the own app's unit gives those (corpus:"LT R7184 Base App Caption", corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch).
 fn extension_file_decides(p: &al_ir::Program, o: &al_ir::Object, e: &al_ir::Object, part: &str, language: i32) -> bool {
     let own_file = p.apps.get(o.app as usize).is_none_or(|a| translates_into(a, language));
     match (o.kind, o.table.as_ref()) {
@@ -159,8 +159,12 @@ fn extension_file_decides(p: &al_ir::Program, o: &al_ir::Object, e: &al_ir::Obje
                 .find(|f| part == member_part("Field", &f.name, "Caption"));
             field.is_none_or(|f| {
                 let declared_in = f.declared_in.and_then(|i| p.objects.get(i as usize));
-                declared_in.is_none_or(|d| d.kind != al_ir::ObjKind::Table)
-                    || own_file && (f.caption_modified || has_property(&f.properties, "CaptionClass"))
+                match declared_in {
+                    // Only the file of the extension that declares the field is asked ([`Session::declaring_extension`]).
+                    Some(d) if d.kind != al_ir::ObjKind::Table => std::ptr::eq(d, e),
+                    Some(_) => own_file && (f.caption_modified || has_property(&f.properties, "CaptionClass")),
+                    None => true,
+                }
             })
         }
         _ => true,
@@ -682,10 +686,7 @@ impl Session {
     pub(crate) fn enum_caption_file_of(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
         use al_builtins::native::EnumCaptionFile;
         let o = &self.engine.program.objects[id as usize];
-        let of_language = |(v, n): &(i32, String)| {
-            self.enum_unit_in_force(id, *v, n)
-                .is_some_and(|(app, xliff)| matches!(self.app_translation(app, &xliff, &String::new), Ok(Some(_))))
-        };
+        let of_language = |(v, _): &(i32, String)| self.enum_caption_unit_of_language(id, *v).is_some();
         if !o.enum_values.iter().any(of_language) {
             return EnumCaptionFile::EnUsOnly;
         }
@@ -693,6 +694,15 @@ impl Session {
             return EnumCaptionFile::OfLanguage;
         }
         EnumCaptionFile::Other
+    }
+
+    /// The unit that a file of the language in force has for the caption of value `ordinal` of enum `id`, without the en-US
+    /// file ([`Self::caption_in_force`]).
+    pub(crate) fn enum_caption_unit_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        let o = self.engine.program.objects.get(id as usize)?;
+        let (_, name) = o.enum_values.iter().find(|(v, _)| *v == ordinal)?;
+        let (app, xliff) = self.enum_unit_in_force(id, ordinal, name)?;
+        self.app_translation(app, &xliff, &String::new).ok().flatten()
     }
 
     /// The en-US file's unit of value `ordinal` of enum `id`, where it gives another text than the value's source caption.
@@ -732,12 +742,11 @@ impl Session {
         let own_unit = enum_value_unit("Enum", &o.name, name);
         let same_app = |e: &al_ir::Object| e.app == o.app;
         let extensions: Vec<&al_ir::Object> = extensions_of(p, o).collect();
-        let measured = extensions.iter().all(|e| {
-            same_app(e)
-                || p.apps
-                    .get(e.app as usize)
-                    .is_some_and(|a| !may_have_unit(a, language, &own_unit, UnreadBody::MayHaveIt))
-        });
+        // A file without a unit under the enum's name does not decide this value, so it leaves no mark.
+        let has_own_unit = |a| with_marks_apart(|| may_have_unit(a, language, &own_unit, UnreadBody::MayHaveIt)).0;
+        let measured = extensions
+            .iter()
+            .all(|e| same_app(e) || p.apps.get(e.app as usize).is_some_and(|a| !has_own_unit(a)));
         if !measured {
             return None;
         }

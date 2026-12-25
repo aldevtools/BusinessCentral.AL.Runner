@@ -33,6 +33,12 @@ table 52132 "TUT Empty Base Row"
     keys { key(PK; "Entry No.") { } }
 }
 
+table 52133 "TUT Two Ext Row"
+{
+    fields { field(1; "Entry No."; Integer) { } }
+    keys { key(PK; "Entry No.") { } }
+}
+
 page 52135 "TUT Cap None Card"
 {
     PageType = Card;

@@ -129,6 +129,11 @@
           <source>AltWithSource source</source>
           <target>own</target><alt-trans><source>zz</source><target>ALT</target></alt-trans>
         </trans-unit>
+        <trans-unit id="Enum 2406109160 - EnumValue 1019254201 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Choice two</source>
+          <target>Choice two DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TIB Choice - EnumValue Mb - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>
@@ -138,6 +143,11 @@
         <trans-unit id="Table 4190165967 - Field 3420903906 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
           <source>SecondFile source</source>
           <target>SecondFile translated</target>
+        </trans-unit>
+        <trans-unit id="Enum 2406109160 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Choice one</source>
+          <target>Choice one DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TIB Choice - EnumValue Ma - Property Caption</note>
         </trans-unit>
       </group>
     </body>

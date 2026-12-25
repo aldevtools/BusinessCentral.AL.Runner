@@ -32,3 +32,6 @@ TIB Tests::Target_SelfClosedThenTarget	ASSUMED xliff-irregular-body (corpus PR 2
 TIB Tests::Target_TargetThenEmpty	ASSUMED xliff-irregular-body (corpus PR 2733)
 TIB Tests::Target_TwoTargets	ASSUMED xliff-irregular-body (corpus PR 2733)
 TIB Enu File::Enum_Unit_1033	ASSUMED xliff-irregular-body (corpus PR 2733)
+TIB Enu File::Evaluate_SecondFile_SourceCaption	ASSUMED xliff-irregular-body (corpus PR 2733)
+TIB Enu File::Evaluate_SecondFile_SkippedUnit	ASSUMED xliff-irregular-body (corpus PR 2733)
+TIB Enu File::Evaluate_SecondFile_OrdinalAndName	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a member name

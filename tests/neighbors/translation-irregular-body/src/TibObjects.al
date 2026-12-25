@@ -40,6 +40,13 @@ table 52180 "TIB Row"
     }
 }
 
+// The first `<file>` of the de-DE file has a unit of `Mb`, the second one a unit of `Ma`.
+enum 52183 "TIB Choice"
+{
+    value(0; Ma) { Caption = 'Choice one'; }
+    value(1; Mb) { Caption = 'Choice two'; }
+}
+
 // The en-US file repeats the id of one value and has no unit of the other.
 enum 52182 "TIB Enum"
 {

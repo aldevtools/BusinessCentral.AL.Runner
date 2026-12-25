@@ -429,6 +429,61 @@ codeunit 52183 "TIB Enu File"
         Same('Plain source', Format(E::Plain));
     end;
 
+    [Test]
+    procedure Evaluate_NoUnit_IrregularEnUsFile()
+    var
+        E: Enum "TIB Enu Body";
+        Ok: Boolean;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        E := E::Enu;
+        Ok := Evaluate(E, 'Plain source');
+        A := Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Ok := Evaluate(E, 'nonsense');
+        A += Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Same('true0|false0|', A);
+    end;
+
+    [Test]
+    procedure Evaluate_SecondFile_SourceCaption()
+    var
+        E: Enum "TIB Choice";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        E := E::Mb;
+        Ok := Evaluate(E, 'Choice one');
+        Same('true0', Format(Ok, 0, 9) + Format(E.AsInteger()));
+    end;
+
+    [Test]
+    procedure Evaluate_SecondFile_SkippedUnit()
+    var
+        E: Enum "TIB Choice";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        E := E::Mb;
+        Ok := Evaluate(E, 'Choice one DE');
+        Same('false1', Format(Ok, 0, 9) + Format(E.AsInteger()));
+    end;
+
+    [Test]
+    procedure Evaluate_SecondFile_OrdinalAndName()
+    var
+        E: Enum "TIB Choice";
+        Ok: Boolean;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(E, '1');
+        A := Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Ok := Evaluate(E, 'Ma');
+        A += Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Same('true1|true0|', A);
+    end;
+
     local procedure Same(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

@@ -941,6 +941,9 @@ impl al_builtins::native::Ctx for Session {
     fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
         self.enum_caption_file_of(id)
     }
+    fn enum_caption_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        self.enum_caption_unit_of_language(id, ordinal)
+    }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()
     }

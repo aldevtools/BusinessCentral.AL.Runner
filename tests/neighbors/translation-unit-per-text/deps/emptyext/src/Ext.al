@@ -12,6 +12,10 @@ tableextension 52151 "TUT Own Base Row Ext" extends "TUT Own Base Row"
     fields { modify(Changed) { Caption = 'Own ext changed'; } }
 }
 
+tableextension 52156 "TUT Two Ext Row E2" extends "TUT Two Ext Row"
+{
+}
+
 enumextension 52155 "TUT Own Base Ext" extends "TUT Own Base Enum"
 {
     value(52155; Six) { Caption = 'Own added six'; }

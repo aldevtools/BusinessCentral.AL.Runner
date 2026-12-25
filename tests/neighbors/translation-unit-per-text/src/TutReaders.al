@@ -17,6 +17,27 @@ enum 52112 "TUT B Enum"
     value(1; Mb) { Caption = 'B two'; }
 }
 
+// A de-DE unit of `Ma` and an en-US unit of `Mb`.
+enum 52113 "TUT M Enum"
+{
+    value(0; Ma) { Caption = 'M one'; }
+    value(1; Mb) { Caption = 'M two'; }
+}
+
+// The de-DE file has a unit of `Mb` and, under the extension's name, one of `Added`.
+enum 52114 "TUT S Enum"
+{
+    Extensible = true;
+
+    value(0; Ma) { Caption = 'S one'; }
+    value(1; Mb) { Caption = 'S two'; }
+}
+
+enumextension 52114 "TUT S Enum Ext" extends "TUT S Enum"
+{
+    value(52114; Added) { Caption = 'S added'; }
+}
+
 // The de-DE file of this app has a unit of another enum extension.
 enumextension 52102 "TUT Enu Base Ext" extends "TUT Enu Base Enum"
 {
@@ -43,11 +64,68 @@ page 52112 "TUT Reader Card"
     Caption = 'Reader page';
 }
 
-// Reads that main answers, with the same answer and no mark. The value of the last test is main's (issue 11834).
+// Reads that main answers, with the same answer and the same marks (main marks the tests `_MainMarks`).
 codeunit 52105 "TUT Readers Same"
 {
     Subtype = Test;
     TestPermissions = Disabled;
+
+    [Test]
+    procedure FieldCaption_FieldOfOtherExtension_IrregularBodyOfExtension()
+    var
+        R: Record "TUT Two Ext Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Declared by one', R.FieldCaption(Declared));
+    end;
+
+    [Test]
+    procedure Evaluate_SameAppExtension_MainMarks()
+    var
+        E: Enum "TUT S Enum";
+        Ok: Boolean;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(E, 'S added');
+        A := Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Ok := Evaluate(E, 'S added DE');
+        A += Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Same('true52114|false52114|', A);
+    end;
+
+    [Test]
+    procedure Evaluate_UnitOfSiblingCulture_MainMarks()
+    var
+        E: Enum "TUT Own Sibling Enum";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        E := E::Mb;
+        Ok := Evaluate(E, 'Sibling one');
+        Same('true0', Format(Ok, 0, 9) + Format(E.AsInteger()));
+    end;
+
+    [Test]
+    procedure Enum_OwnFile_Unit_ExtensionFileWithIrregularBody()
+    var
+        E: Enum "TUT Own Base Enum";
+    begin
+        GlobalLanguage(1031);
+        Same('Own base two DE', Format(E::Two));
+    end;
+
+    [Test]
+    procedure Evaluate_DeDeCaption_OtherValueEnUs()
+    var
+        E: Enum "TUT M Enum";
+        Ok: Boolean;
+    begin
+        GlobalLanguage(1031);
+        E := E::Mb;
+        Ok := Evaluate(E, 'M one DE');
+        Same('true0', Format(Ok, 0, 9) + Format(E.AsInteger()));
+    end;
 
     [Test]
     procedure Evaluate_OrdinalOfNoValue_EnUsUnitOnly()
@@ -257,7 +335,8 @@ codeunit 52105 "TUT Readers Same"
     end;
 }
 
-// Values: a BC 28.5 container (2026-12-25), but for the statement form (a chain: Evaluate answers false).
+// Values: a BC 28.5 container (2026-12-25), but for the statement form (a chain: Evaluate answers false) and the test
+// `Evaluate_OwnFile_ExtensionFileWithIrregularBody` (its row in differences.tsv names the pin).
 codeunit 52107 "TUT Readers"
 {
     Subtype = Test;
@@ -422,6 +501,22 @@ codeunit 52107 "TUT Readers"
         GlobalLanguage(1031);
         R."No." := 1;
         Same('Reader tab US: 1', Format(R.RecordId(), 0, 1));
+    end;
+
+    // Main refuses this `Evaluate` for the added value `Six`.
+    [Test]
+    procedure Evaluate_OwnFile_ExtensionFileWithIrregularBody()
+    var
+        E: Enum "TUT Own Base Enum";
+        Ok: Boolean;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        Ok := Evaluate(E, 'Own base two DE');
+        A := Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Ok := Evaluate(E, 'Own base one');
+        A += Format(Ok, 0, 9) + Format(E.AsInteger()) + '|';
+        Same('true1|true0|', A);
     end;
 
     [Test]
