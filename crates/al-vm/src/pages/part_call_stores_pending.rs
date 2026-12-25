@@ -60,9 +60,7 @@ impl Session {
         if !list && !Self::pending_siblings(host, child).is_empty() {
             assume(Assumption::FirstPartCallStoresPendingRow);
             for sibling in Self::pending_siblings(host, child) {
-                if !Self::held_until_close(&sibling) {
-                    self.save_at_part_call(host, &sibling)?;
-                }
+                self.save_at_part_call(host, &sibling)?;
             }
         }
         let (edited, new) = {
@@ -193,15 +191,16 @@ impl Session {
         held
     }
 
-    /// Close of page `st` stores its held edit before the pending row of a part (F_Card_Name_Name_ExtrasSetValue,
-    /// H_Card_Name_Name_LinesSetValue `close`); every other host edit follows its parts. `true`: the host's row was stored.
+    /// Close of page `st` stores the host's pending row before those of its parts when one of them is a held edit, the host's
+    /// (F_Card_Name_Name_ExtrasSetValue, H_Card_Name_Name_LinesSetValue `close`) or a part's (C_Card_HeldSibling_Name `close`);
+    /// every other host edit follows its parts. `true`: the host's row was stored.
     pub(super) fn close_saves_held_edit_first(&mut self, st: &St) -> Result<bool, Signal> {
-        let part_pending = st
-            .borrow()
-            .parts
-            .iter()
-            .any(|(_, c)| c.borrow().open && c.borrow().dirty);
-        if !part_pending || !Self::held_until_close(st) {
+        let pending: Vec<St> = {
+            let h = st.borrow();
+            let parts = h.parts.iter().map(|(_, c)| c.clone());
+            parts.filter(|c| c.borrow().open && c.borrow().dirty).collect()
+        };
+        if pending.is_empty() || !st.borrow().dirty || !pending.iter().chain([st]).any(Self::held_until_close) {
             return Ok(false);
         }
         match self.save_row(st) {

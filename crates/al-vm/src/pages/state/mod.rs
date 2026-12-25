@@ -2083,10 +2083,10 @@ pub enum LiteralClassesAtOpen {
 }
 
 /// The failure of the save that the first call on a part made, which BC swallowed (`part_save_swallowed.rs`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SwallowedSave {
-    /// Any error but a TestField one: the page and its parts store nothing any more.
-    Error,
+    /// Any error but a TestField one, with its text: the page and its parts store nothing any more.
+    Error(Rc<str>),
     /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
     TestField,
 }

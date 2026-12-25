@@ -956,7 +956,7 @@ impl Session {
         let h = host.borrow();
         let parts = h.parts.iter().map(|(_, c)| c.clone());
         parts
-            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty)
+            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty && !Self::held_until_close(c))
             .collect()
     }
 
@@ -2143,7 +2143,7 @@ impl Session {
                 let c = child.borrow();
                 c.open && c.dirty
             };
-            if pending {
+            if pending && !Self::held_until_close(&child) {
                 let o = st.borrow().object as usize;
                 if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) {
                     // Pinned for a card host stored with its blank key (corpus:"LT Y80 NH Tests"

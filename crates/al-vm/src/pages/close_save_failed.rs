@@ -534,7 +534,12 @@ impl Session {
         assigns: bool,
     ) -> Result<(), Signal> {
         self.refuse_after_part_insert(&c.page, None, self.static_caption_read(c, method.method()))?;
-        self.refuse_after_swallowed_part_save(&c.page, method.method(), Some(&c.target))?;
+        // `Ctl.Value := x` is a SetValue.
+        let call = match method.method() {
+            PageMethod::Value if assigns => PageMethod::SetValue,
+            m => m,
+        };
+        self.refuse_after_swallowed_part_save(&c.page, call, Some(&c.target))?;
         // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
         // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
         let measured_call = match (method.method(), &c.target) {

@@ -108,7 +108,7 @@ impl Session {
         let kind = if e.code == "TestField" {
             SwallowedSave::TestField
         } else {
-            SwallowedSave::Error
+            SwallowedSave::Error(e.message.as_str().into())
         };
         st.borrow_mut().dirty = silent || kind == SwallowedSave::TestField;
         if !silent {
@@ -119,7 +119,7 @@ impl Session {
 
     /// Whether a failed save of a part call ended every later save of `st`'s page (module header).
     pub(super) fn stores_nothing_after_swallow(st: &St) -> bool {
-        Self::tree_root(st).0.borrow().part_save_swallowed == Some(SwallowedSave::Error)
+        matches!(Self::tree_root(st).0.borrow().part_save_swallowed, Some(SwallowedSave::Error(_)))
     }
 
     /// TestPage.Close() of `st` after the swallowed save of a part call: after a TestField error it is refused, corpus PR 2213
@@ -133,20 +133,65 @@ impl Session {
         Ok(())
     }
 
-    /// The answer of the host's Next(), Previous(), First(), Last() or New() `m` on `st` after a swallowed error: none moves the
-    /// page or runs a trigger (module header). `None`: another call, or another state.
-    pub(super) fn host_move_after_swallowed_part_save(&self, st: &St, m: PageMethod) -> Option<Value> {
-        if st.borrow().part_save_swallowed != Some(SwallowedSave::Error) {
-            return None;
-        }
-        let answer = match m {
-            PageMethod::Next | PageMethod::Previous | PageMethod::Last => Value::Boolean(false),
-            PageMethod::First => Value::Boolean(true),
-            PageMethod::New => Value::Null,
-            _ => return None,
+    /// What call `m` on `st` (on `target` of it, or on the page itself) answers after a swallowed error, where BC does not
+    /// answer it as before the failure (module header): the page neither moves nor runs an action, and its parts take no new
+    /// row. `None`: the call goes its usual way (GoToRecord and GoToKey: `shown_row_after_swallowed_part_save`).
+    pub(super) fn answer_after_swallowed_part_save(
+        &mut self,
+        st: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+        args: &[Value],
+    ) -> Result<Option<Value>, Signal> {
+        use PageMethod::*;
+        let host = Self::tree_root(st).0;
+        let Some(SwallowedSave::Error(text)) = host.borrow().part_save_swallowed.clone() else {
+            return Ok(None);
+        };
+        let on_part = !Rc::ptr_eq(&host, st);
+        let kind = self.target_kind(st, target);
+        let answer = match (on_part, target, m) {
+            (false, None, Next | Previous | Last) => Value::Boolean(false),
+            (false, None, First) => Value::Boolean(true),
+            (false, None, FindFirstField | FindNextField | FindPreviousField) => {
+                self.go_to_key_miss(st, self.ret_used)?
+            }
+            (false, None, ValidationErrorCount) => Value::Integer(1),
+            (false, None, GetValidationError) if args.is_empty() => Value::Text(text.as_ref().into()),
+            (false, None, New)
+            | (false, Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => Value::Null,
+            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" => Value::Null,
+            (false, _, Invoke) if kind == Some(ir::ControlKind::Action) => Value::Null,
+            (true, None, New) => return Err(self.new_denied_error(st)?),
+            (true, _, Editable) if kind == Some(ir::ControlKind::Field) => Value::Boolean(false),
+            _ => return Ok(None),
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
-        Some(answer)
+        Ok(Some(answer))
+    }
+
+    /// GoToRecord or GoToKey to the key `want` on host `st` after a swallowed error: whether it is the row the page shows, the
+    /// only one BC answers Yes for. `None`: another state.
+    pub(super) fn shown_row_after_swallowed_part_save(
+        &mut self,
+        st: &St,
+        want: &[Value],
+    ) -> Result<Option<bool>, Signal> {
+        if st.borrow().host.is_some() || !Self::stores_nothing_after_swallow(st) {
+            return Ok(None);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
+        let shown = self.page_rec(st);
+        let table = self.table(&shown)?;
+        let shown = table.primary_key(&shown.borrow().fields);
+        Ok(Some(Self::same_key(want, &shown)))
+    }
+
+    fn target_kind(&self, st: &St, target: Option<&ControlTarget>) -> Option<ir::ControlKind> {
+        match target {
+            Some(&ControlTarget::Control(idx)) => Some(page_of(&self.engine(), st).controls[idx].kind.clone()),
+            _ => None,
+        }
     }
 
     /// A call `m` on `st` (on `target` of it, or on the page itself) after the swallowed save of a part call: only the calls
@@ -159,24 +204,64 @@ impl Session {
     ) -> Result<(), Signal> {
         use PageMethod::*;
         let host = Self::tree_root(st).0;
-        let Some(kind) = host.borrow().part_save_swallowed else {
+        let Some(swallowed) = host.borrow().part_save_swallowed.clone() else {
             return Ok(());
         };
         let on_part = !Rc::ptr_eq(&host, st);
-        let any_error = kind == SwallowedSave::Error;
+        let any_error = swallowed != SwallowedSave::TestField;
         let measured = match (on_part, target) {
-            (false, None) => m == Close || (any_error && matches!(m, Next | Previous | First | Last | New)),
-            (true, None) => {
-                any_error
-                    && matches!(
-                        m,
-                        Visible | Editable | Next | Previous | First | Last | GoToRecord | GoToKey
-                    )
+            _ if !any_error => !on_part && m == if target.is_none() { Close } else { Value },
+            (false, None) => matches!(
+                m,
+                Close
+                    | OK
+                    | Cancel
+                    | View
+                    | Next
+                    | Previous
+                    | First
+                    | Last
+                    | New
+                    | GoToRecord
+                    | GoToKey
+                    | FindFirstField
+                    | FindNextField
+                    | FindPreviousField
+                    | Filter
+                    | Caption
+                    | Editable
+                    | ValidationErrorCount
+                    | GetValidationError
+            ),
+            (true, None) => matches!(
+                m,
+                Visible
+                    | Editable
+                    | Enabled
+                    | Caption
+                    | ValidationErrorCount
+                    | Next
+                    | Previous
+                    | First
+                    | Last
+                    | New
+                    | GoToRecord
+                    | GoToKey
+                    | FindFirstField
+                    | FindNextField
+                    | Filter
+            ),
+            (_, Some(ControlTarget::Filter)) => {
+                m == SetFilter || (!on_part && matches!(m, SetCurrentKey | GetFilter | CurrentKey | Ascending))
             }
-            (_, Some(&ControlTarget::Control(idx))) => match m {
-                Value => any_error || !on_part,
-                SetValue if any_error && self.control_runs_no_validate(st, idx) => true,
-                SetValue if any_error && !on_part && !self.is_list(st) => {
+            (_, Some(ControlTarget::BuiltIn(name))) => {
+                !on_part && m == Invoke && matches!(name.as_str(), "OK" | "Cancel" | "View")
+            }
+            (_, Some(&ControlTarget::Control(idx))) => match (self.target_kind(st, target), m) {
+                (Some(ir::ControlKind::Action), Invoke) => true,
+                (Some(ir::ControlKind::Action), Visible | Enabled) => !on_part,
+                (_, SetValue) if self.control_runs_no_validate(st, idx) => true,
+                (_, SetValue) if !on_part && !self.is_list(st) => {
                     // No hint on the ListPlus host, the hint on the Card and the Document host.
                     let engine = self.engine();
                     let name = page_of(&engine, st).controls[idx].name.clone();
@@ -184,9 +269,13 @@ impl Session {
                     let hint = *page_type != Some(ir::PageType::ListPlus);
                     return Err(super::dirty_step::key_fields_not_valid(&name, hint));
                 }
-                _ => false,
+                (Some(ir::ControlKind::Field), DrillDown | Lookup | AssistEdit | ValidationErrorCount) => !on_part,
+                (
+                    Some(ir::ControlKind::Field),
+                    Caption | Visible | Editable | Enabled | ShowMandatory | HideValue | AssertEquals | Activate,
+                ) => true,
+                (_, m) => Self::field_read(m),
             },
-            _ => false,
         };
         if measured {
             return Ok(());

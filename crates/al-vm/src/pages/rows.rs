@@ -2084,6 +2084,13 @@ impl Session {
             Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
             Err(e) => return Err(e),
         };
+        if let Some(shown) = self.shown_row_after_swallowed_part_save(st, &want)? {
+            return if shown {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss(st, result_used)
+            };
+        }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
