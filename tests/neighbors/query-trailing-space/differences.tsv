@@ -34,3 +34,10 @@ NQT Tests::Group_LeftOuterChildFilter	ASSUMED query-text-trailing-blanks
 NQT Tests::Plain_BlankElement	ASSUMED query-text-trailing-blanks,error-text-procedure-result
 NQT Tests::Relation_Star_Space	ASSUMED query-text-trailing-blanks
 NQT Tests::Group_FilterDropsRolledTime	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::KeyHoldsAFlowField	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::KeyOnAParentItem	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::KeyOverTwoItems	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::NonTextColumnDiffers	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::OtherColumnDiffers	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::OtherColumnDiffersRolledTime	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::TwoFiltersCrossedValues	ASSUMED query-text-trailing-blanks

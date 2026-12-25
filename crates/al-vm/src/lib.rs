@@ -169,6 +169,7 @@ mod queries;
 mod query_cache;
 mod query_date_filter;
 mod query_getter_pins;
+mod query_group_key;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;

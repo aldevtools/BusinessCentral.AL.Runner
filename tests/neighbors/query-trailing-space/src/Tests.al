@@ -651,6 +651,19 @@ codeunit 50112 "NQT Group Key Tests"
     end;
 
     [Test]
+    procedure KeyOfAPlatformTable()
+    var
+        Q: Query "NQT Grouped Virtual";
+        Out: Text;
+    begin
+        Q.SetFilter(Name, '*Grouped Virtual');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.Name + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
     procedure OtherColumnDiffers()
     var
         Row: Record "NQT Row";
@@ -789,19 +802,6 @@ codeunit 50112 "NQT Group Key Tests"
         Q.Open();
         while Q.Read() do
             Out += '[' + Q.G + '|' + Format(Q.Heads) + '|' + Format(Q.Cnt) + ']';
-        Error(Out);
-    end;
-
-    [Test]
-    procedure KeyOfAPlatformTable()
-    var
-        Q: Query "NQT Grouped Virtual";
-        Out: Text;
-    begin
-        Q.SetFilter(Name, '*Grouped Virtual');
-        Q.Open();
-        while Q.Read() do
-            Out += '[' + Q.Name + '|' + Format(Q.Cnt) + ']';
         Error(Out);
     end;
 }

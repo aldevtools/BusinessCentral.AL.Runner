@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::query_getter_pins;
+use crate::query_group_key::{ScanKeys, group_columns};
 use crate::query_reopen::ReopenCall;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
@@ -188,6 +189,8 @@ struct Plan {
     outer: Vec<(usize, usize, FilterExpr)>,
     /// Filters on group columns that act on the value a group returns (`filters_group_value`).
     group_values: GroupValueFilters,
+    /// The whole group keys `group_values.scan` lets through, where one dataitem holds the key.
+    keys: Option<ScanKeys>,
 }
 
 /// The filters of `filters_group_value`, each checked the way a row filter at its place is: as a store's scan reads a
@@ -1315,6 +1318,7 @@ impl Session {
             having: Vec::new(),
             outer: Vec::new(),
             group_values: GroupValueFilters::default(),
+            keys: None,
         };
         for (i, item) in def.items.iter().enumerate() {
             let fields = &engine.program.objects[item.table].table.as_ref().expect("table").fields;
@@ -1828,6 +1832,9 @@ impl Session {
             let cx = self.cx.clone();
             self.refuse_filter_over_rolled(&cx, &t, &filters)?;
             self.each_row(&cx, &t, &filters, |row| {
+                if plan.keys.as_ref().is_some_and(|k| !k.admits(level, row)) {
+                    return Ok(());
+                }
                 // A query over a Time a database column holds past the day: its value and order are not probed (`sqltime`).
                 if row.iter().any(crate::sqltime::is_rolled) {
                     return unsupported("a query over a Time stored as 23:59:59.999 (not probed)");
@@ -2048,7 +2055,8 @@ impl Session {
     /// Turns the group filters of a dataitem's scan (`GroupValueFilters::scan`) into scan conditions. A first read, with
     /// them as row filters, finds the values that pass; the query's read then admits the rows that hold one of them, up
     /// to trailing spaces. So the store drops a row that no passing group can hold before any other check, and checks
-    /// the other rows of a passing group.
+    /// the other rows of a passing group. Where one dataitem holds the whole group key, its scan drops the rows of every
+    /// other key too, before the check of a Time past the day (`ScanKeys`).
     fn admit_passing_values(&mut self, def: &ir::Query, plan: &mut Plan) -> Result<(), Signal> {
         if plan.group_values.scan.is_empty() {
             return Ok(());
@@ -2068,6 +2076,13 @@ impl Session {
         }
         let passing = self.joined_rows(def, plan)?;
         plan.scan = without;
+        // A filter after the join (`GroupValueFilters::outer`) lets keys through that this read does not know.
+        if plan.group_values.outer.is_empty() {
+            let item = conditions[0].0;
+            let table = self.engine.program.objects[def.items[item].table].table.as_ref();
+            let fields = &table.expect("table").fields;
+            plan.keys = ScanKeys::of(def, item, |f| fields.get(f).map(|f| &f.ty), &passing);
+        }
         for (item, filter) in conditions {
             let values: HashSet<String> = passing
                 .iter()
@@ -2117,13 +2132,7 @@ impl Session {
     /// its first joined row, the lowest primary key (assumption `query-text-trailing-blanks`).
     fn group_rows(&mut self, def: &ir::Query, plan: &Plan, joined: Vec<JoinedRow>) -> Result<Vec<QueryRow>, Signal> {
         use ir::QueryMethod as M;
-        let group_cols: Vec<usize> = def
-            .columns
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.method.is_none() && !c.filter_element)
-            .map(|(i, _)| i)
-            .collect();
+        let group_cols = group_columns(def);
         // (group key, the projected rows and their source rows)
         let mut keyed: Vec<(Vec<Value>, JoinedRow)> = Vec::new();
         for j in joined {
