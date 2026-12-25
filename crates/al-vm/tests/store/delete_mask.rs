@@ -272,8 +272,8 @@ fn other_reads_in_the_row_code_stay_refused() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// `IsEmpty` of another table is measured, alone and next to Base App's webhook one (corpus-pr2642:"DRO Probe"/
-/// RowCodeReads_OtherTableIsEmpty_Order, whose OnDatabaseDelete rows also run that subscriber).
+/// `IsEmpty` of another table is measured, alone and next to Base App's webhook one, which also runs for the rows of
+/// corpus-pr2642:"DRO Probe"/RowCodeReads_OtherTableIsEmpty_Order.
 #[test]
 fn an_is_empty_of_another_table_is_served_next_to_the_webhook_one() {
     for routine in ["OtherTable", "ThenOtherTable", "AfterOtherTable"] {
