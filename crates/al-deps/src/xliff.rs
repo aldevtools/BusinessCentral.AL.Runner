@@ -79,8 +79,9 @@ pub fn target_language(start: &[u8]) -> Result<String, String> {
 }
 
 /// Parses an XLIFF 1.2 file, as BC was measured to read it (assumption `xliff-irregular-body` for the forms an app's own
-/// generated file lacks): only the first `<file>` counts; of the units with one id the first that gives a text stands; in a
-/// `<target>` with `<g>`, `<x>` or a comment the last piece of text stands ([`Target`]). A file with no
+/// generated file lacks): only the first `<file>` counts, also a self-closed one; of the units with one id the first that
+/// gives a text stands; of a unit's `<target>`s the first outside `<alt-trans>` counts; in a `<target>` with `<g>`, `<x>` or a
+/// comment the last piece of text stands ([`Target`]). A file with no
 /// `<file target-language>` first, or with another element inside a `<target>`, is an error.
 pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     use quick_xml::events::Event;
@@ -98,9 +99,12 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     };
     let mut language: Option<String> = None;
     let mut units = Vec::new();
-    // The unit being read: its id and whether it is translated.
-    let mut unit: Option<(String, bool)> = None;
+    // The unit being read: its id, whether it is translated and whether its own first `<target>` was seen.
+    let mut unit: Option<(String, bool, bool)> = None;
     let mut target: Option<Target> = None;
+    // Whether the open `<target>` is the one BC reads: the first of its unit, outside `<alt-trans>`.
+    let mut read = false;
+    let mut alternative = false;
     let mut ids = std::collections::HashSet::new();
     let mut irregular = false;
     // Whether the first `<file>` has ended. BC reads nothing after it; the XML still has to be well formed.
@@ -138,20 +142,30 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                     b"file" => {
                         let l = attr(&e, b"target-language")?.ok_or("a <file> without target-language")?;
                         language = Some(l);
+                        first_file_read = empty;
                     }
+                    b"alt-trans" => alternative = !empty,
                     b"trans-unit" if !empty => {
                         let id = attr(&e, b"id")?.ok_or("a <trans-unit> without id")?;
                         let translate = attr(&e, b"translate")?.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
                         irregular |= !ids.insert(id.clone());
-                        unit = Some((id, translate));
+                        unit = Some((id, translate, false));
                     }
-                    b"target" if !empty && unit.is_some() => {
-                        target = Some(Target::default());
-                        state = match attr(&e, b"state")? {
-                            None => al_ir::UnitState::Absent,
-                            Some(v) if v == "translated" => al_ir::UnitState::Translated,
-                            Some(v) => al_ir::UnitState::Other(v),
-                        };
+                    b"target" => {
+                        if let Some((_, _, seen)) = unit.as_mut() {
+                            read = !alternative && !*seen;
+                            *seen |= !alternative;
+                            if !empty {
+                                target = Some(Target::default());
+                                if read {
+                                    state = match attr(&e, b"state")? {
+                                        None => al_ir::UnitState::Absent,
+                                        Some(v) if v == "translated" => al_ir::UnitState::Translated,
+                                        Some(v) => al_ir::UnitState::Other(v),
+                                    };
+                                }
+                            }
+                        }
                     }
                     _ => {}
                 }
@@ -179,14 +193,19 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
             }
             Event::End(e) => match e.name().as_ref() {
                 b"target" => {
-                    if let (Some(t), Some((id, translate))) = (target.take(), &unit) {
+                    if let (Some(t), Some((id, translate, _))) = (target.take(), &unit) {
                         let (text, cut) = t.finish();
                         irregular |= cut;
                         if *translate && !text.is_empty() {
-                            units.push((id.clone(), text, std::mem::take(&mut state)));
+                            if read {
+                                units.push((id.clone(), text, std::mem::take(&mut state)));
+                            } else {
+                                irregular = true;
+                            }
                         }
                     }
                 }
+                b"alt-trans" => alternative = false,
                 b"trans-unit" => unit = None,
                 b"file" => first_file_read = true,
                 _ => {}
@@ -371,6 +390,47 @@ mod tests {
             assert!(x.irregular);
         }
         assert!(!parse(FILE.as_bytes()).unwrap().irregular);
+    }
+
+    /// Cells of the second round of probes: of a unit's targets only the first counts, and `<alt-trans>` is not read.
+    #[test]
+    fn only_the_first_target_of_a_unit_is_read() {
+        const ALT: &str = "<alt-trans><source>s</source><target>ALT</target></alt-trans>";
+        for (body, text, irregular) in [
+            ("<target>t1</target><target>t2</target>", Some("t1"), true),
+            ("<target></target><target>t2</target>", None, true),
+            ("<target/><target>t2</target>", None, true),
+            ("<target>t1</target><target></target>", Some("t1"), false),
+            (&*format!("<target>own</target>{ALT}"), Some("own"), true),
+            (&*format!("{ALT}<target>own</target>"), Some("own"), true),
+            (ALT, None, true),
+            (&*format!("<target></target>{ALT}"), None, true),
+            (&*format!("<target/>{ALT}"), None, true),
+            (&*format!("{ALT}<target></target>"), None, true),
+            ("<target>own</target><alt-trans><source>s</source></alt-trans>", Some("own"), false),
+        ] {
+            let file = format!(
+                r#"<xliff><file target-language="de-DE"><trans-unit id="u">{body}</trans-unit></file></xliff>"#
+            );
+            let x = parse(file.as_bytes()).unwrap();
+            assert_eq!(x.units.first().map(|u| u.1.as_str()), text, "{body}");
+            assert_eq!(x.irregular, irregular, "{body}");
+        }
+    }
+
+    /// Nothing is read after a self-closed first `<file/>`, whatever the language of the next one.
+    #[test]
+    fn a_self_closed_first_file_is_the_first_file() {
+        for language in ["de-DE", "fr-FR"] {
+            let file = format!(
+                r#"<xliff><file target-language="de-DE"/><file target-language="{language}"><trans-unit id="a"><target>A</target></trans-unit></file></xliff>"#
+            );
+            let x = parse(file.as_bytes()).unwrap();
+            assert_eq!(x.target_language, "de-DE");
+            assert!(x.units.is_empty(), "{language}");
+            assert!(x.irregular);
+        }
+        assert!(!parse(br#"<xliff><file target-language="de-DE"/></xliff>"#).unwrap().irregular);
     }
 
     #[test]

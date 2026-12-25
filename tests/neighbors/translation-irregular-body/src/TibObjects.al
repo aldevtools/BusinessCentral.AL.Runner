@@ -21,6 +21,18 @@ table 52180 "TIB Row"
         field(17; FirstFile; Integer) { Caption = 'FirstFile source'; }
         field(18; SecondFile; Integer) { Caption = 'SecondFile source'; }
         field(19; NoLanguageFile; Integer) { Caption = 'NoLanguageFile source'; }
+        field(20; TwoTargets; Integer) { Caption = 'TwoTargets source'; }
+        field(21; EmptyThenTarget; Integer) { Caption = 'EmptyThenTarget source'; }
+        field(22; SelfClosedThenTarget; Integer) { Caption = 'SelfClosedThenTarget source'; }
+        field(23; TargetThenEmpty; Integer) { Caption = 'TargetThenEmpty source'; }
+        field(24; AltAfter; Integer) { Caption = 'AltAfter source'; }
+        field(25; AltBefore; Integer) { Caption = 'AltBefore source'; }
+        field(26; AltOnly; Integer) { Caption = 'AltOnly source'; }
+        field(27; AltAfterEmpty; Integer) { Caption = 'AltAfterEmpty source'; }
+        field(28; AltBeforeEmpty; Integer) { Caption = 'AltBeforeEmpty source'; }
+        field(29; AltAfterSelfClosed; Integer) { Caption = 'AltAfterSelfClosed source'; }
+        field(30; AltWithSource; Integer) { Caption = 'AltWithSource source'; }
+        field(31; AfterSelfClosedFile; Integer) { Caption = 'AfterSelfClosedFile source'; }
     }
     keys
     {

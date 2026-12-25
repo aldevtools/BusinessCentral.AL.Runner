@@ -85,6 +85,50 @@
           <source>FirstFile source</source>
           <target>FirstFile translated</target>
         </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 1594129842 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TwoTargets source</source>
+          <target>t1</target><target>t2</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2692522189 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>EmptyThenTarget source</source>
+          <target></target><target>t2</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2076824428 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SelfClosedThenTarget source</source>
+          <target/><target>t2</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 1530798845 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TargetThenEmpty source</source>
+          <target>t1</target><target></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 169959199 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltAfter source</source>
+          <target>own</target><alt-trans><target>ALT</target></alt-trans>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 1693548908 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltBefore source</source>
+          <alt-trans><target>ALT</target></alt-trans><target>own</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2508102351 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltOnly source</source>
+          <alt-trans><target>ALT</target></alt-trans>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2113250596 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltAfterEmpty source</source>
+          <target></target><alt-trans><target>ALT</target></alt-trans>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2942404447 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltBeforeEmpty source</source>
+          <alt-trans><target>ALT</target></alt-trans><target></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 4051806989 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltAfterSelfClosed source</source>
+          <target/><alt-trans><target>ALT</target></alt-trans>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3866391594 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>AltWithSource source</source>
+          <target>own</target><alt-trans><source>zz</source><target>ALT</target></alt-trans>
+        </trans-unit>
       </group>
     </body>
   </file>

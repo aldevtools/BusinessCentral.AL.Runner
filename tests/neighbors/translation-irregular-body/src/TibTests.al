@@ -214,6 +214,149 @@ codeunit 52181 "TIB Tests"
     end;
 
     [Test]
+    procedure Target_TwoTargets()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(TwoTargets);
+        Same('t1', A);
+    end;
+
+    [Test]
+    procedure Target_EmptyThenTarget()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(EmptyThenTarget);
+        Same('EmptyThenTarget source', A);
+    end;
+
+    [Test]
+    procedure Target_SelfClosedThenTarget()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(SelfClosedThenTarget);
+        Same('SelfClosedThenTarget source', A);
+    end;
+
+    [Test]
+    procedure Target_TargetThenEmpty()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(TargetThenEmpty);
+        Same('t1', A);
+    end;
+
+    [Test]
+    procedure Target_AltAfter()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltAfter);
+        Same('own', A);
+    end;
+
+    [Test]
+    procedure Target_AltBefore()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltBefore);
+        Same('own', A);
+    end;
+
+    [Test]
+    procedure Target_AltOnly()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltOnly);
+        Same('AltOnly source', A);
+    end;
+
+    [Test]
+    procedure Target_AltAfterEmpty()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltAfterEmpty);
+        Same('AltAfterEmpty source', A);
+    end;
+
+    [Test]
+    procedure Target_AltBeforeEmpty()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltBeforeEmpty);
+        Same('AltBeforeEmpty source', A);
+    end;
+
+    [Test]
+    procedure Target_AltAfterSelfClosed()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltAfterSelfClosed);
+        Same('AltAfterSelfClosed source', A);
+    end;
+
+    [Test]
+    procedure Target_AltWithSource()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := R.FieldCaption(AltWithSource);
+        Same('own', A);
+    end;
+
+    [Test]
+    procedure SelfClosedFile_SameLanguage()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1030);
+        A := R.FieldCaption(AfterSelfClosedFile);
+        Same('AfterSelfClosedFile source', A);
+    end;
+
+    [Test]
+    procedure SelfClosedFile_OtherLanguage()
+    var
+        R: Record "TIB Row";
+        A: Text;
+    begin
+        GlobalLanguage(1053);
+        A := R.FieldCaption(AfterSelfClosedFile);
+        Same('AfterSelfClosedFile source', A);
+    end;
+
+    [Test]
     procedure InnerElement_Unit()
     var
         R: Record "TIB Inner Row";

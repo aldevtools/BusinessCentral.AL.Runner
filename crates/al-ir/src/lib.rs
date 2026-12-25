@@ -516,7 +516,8 @@ pub struct TranslationFile {
     #[serde(default)]
     pub states: Vec<UnitState>,
     /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
-    /// `<target>`, a second `<file>`. A read that consults such a file is flagged (assumption `xliff-irregular-body`).
+    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
+    /// `xliff-irregular-body`).
     #[serde(default)]
     pub irregular: bool,
 }
