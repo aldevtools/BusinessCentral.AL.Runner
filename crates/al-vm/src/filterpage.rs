@@ -72,7 +72,8 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
 /// own builder back.
 pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment: bool) -> Lib {
-    let itself = (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell));
+    let itself =
+        by_assignment && (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell));
     let answered = replaced.map(|r| r.answered);
     let copy = match &*cell.borrow() {
         LibraryValue::FilterPageBuilder(s) if itself => LibraryValue::FilterPageBuilder(s.assigned_to_itself()),
