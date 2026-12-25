@@ -79,29 +79,39 @@ codeunit 65933 "NRF HC Land Tests" {
     [Test] [HandlerFunctions('Next')] procedure NoRecordAndNoBlankRowWithOnNextRecord()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Page.RunModal(Page::"NRF HC Land Next"); Is('3;'); end;
-    // BC opens on row 0 where the trigger finds it (S_FM_L_0). Where it answers no, main's row 3 stays.
-    [Test] [HandlerFunctions('Skips')] procedure NoRecordAndTheTriggerDeclinesTheBlankRow()
-    var Row: Record "NRF HC Land Row";
-    begin Handed(Row); Row.Id := 0; Row.Insert(); Page.RunModal(Page::"NRF HC Land Skips"); Is('3;'); end;
-    // The same, and what the trigger did to Rec before its no is undone.
-    [Test] [HandlerFunctions('Narrows')] procedure NoRecordAndTheTriggerNarrowsAndDeclines()
-    var Row: Record "NRF HC Land Row";
-    begin Handed(Row); Row.Id := 0; Row.Insert(); Page.RunModal(Page::"NRF HC Land Narrows"); Is('3;'); end;
-    [Test] [HandlerFunctions('LooksUp')] procedure TheLookupOfABlankFieldWithATableRelation()
-    var Row: Record "NRF HC Land Row"; Host: Record "NRF HC Land Host"; P: TestPage "NRF HC Land Host";
-    begin
-        Handed(Row); Row.Id := 0; Row.Insert(); Host.DeleteAll(); Host.Id := 1; Host.Insert();
-        P.OpenEdit(); P.RefCtl.Lookup(); Is('3;');
-    end;
-    // Refused, so it stands last: what runs after a refused step names that.
     [Test] [HandlerFunctions('Declines')] procedure TheTriggerDeclinesAShownRow()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Page.RunModal(Page::"NRF HC Land Declines", Row); Is('1;'); end;
-    [ModalPageHandler] procedure Narrows(var P: TestPage "NRF HC Land Narrows") begin Seen += P.IdCtl.Value() + ';'; end;
-    [ModalPageHandler] procedure LooksUp(var P: TestPage "NRF HC Land Lookup") begin Seen += P.IdCtl.Value() + ';'; P.OK().Invoke(); end;
-    [ModalPageHandler] procedure Skips(var P: TestPage "NRF HC Land Skips") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Next(var P: TestPage "NRF HC Land Next") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Declines(var P: TestPage "NRF HC Land Declines") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure First(var P: TestPage "NRF HC Land First") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Last(var P: TestPage "NRF HC Land Last") begin Seen += P.IdCtl.Value() + ';'; end;
+}
+// Rows 0 to 3, and main's row 3 everywhere. In a codeunit of their own: main refuses a case above, and what runs after a refused
+// step in the same codeunit is flagged.
+codeunit 65928 "NRF HC Keep Tests" {
+    Subtype = Test;
+    var Seen: Text;
+    local procedure Seed()
+    var Row: Record "NRF HC Land Row"; I: Integer;
+    begin
+        Seen := ''; Row.DeleteAll();
+        for I := 0 to 3 do begin Row.Id := I; Row.Insert(); end;
+    end;
+    local procedure Is(Expected: Text) begin if Seen <> Expected then Error('seen %1', Seen); end;
+    // BC opens on row 0 where the trigger finds it (S_FM_L_0). Where it answers no, main's row 3 stays.
+    [Test] [HandlerFunctions('Skips')] procedure NoRecordAndTheTriggerDeclinesTheBlankRow()
+    begin Seed(); Page.RunModal(Page::"NRF HC Land Skips"); Is('3;'); end;
+    // The same, and what the trigger did to Rec before its no is undone.
+    [Test] [HandlerFunctions('Narrows')] procedure NoRecordAndTheTriggerNarrowsAndDeclines()
+    begin Seed(); Page.RunModal(Page::"NRF HC Land Narrows"); Is('3;'); end;
+    [Test] [HandlerFunctions('LooksUp')] procedure TheLookupOfABlankFieldWithATableRelation()
+    var Host: Record "NRF HC Land Host"; P: TestPage "NRF HC Land Host";
+    begin
+        Seed(); Host.DeleteAll(); Host.Id := 1; Host.Insert();
+        P.OpenEdit(); P.RefCtl.Lookup(); Is('3;');
+    end;
+    [ModalPageHandler] procedure Skips(var P: TestPage "NRF HC Land Skips") begin Seen += P.IdCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure Narrows(var P: TestPage "NRF HC Land Narrows") begin Seen += P.IdCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure LooksUp(var P: TestPage "NRF HC Land Lookup") begin Seen += P.IdCtl.Value() + ';'; P.OK().Invoke(); end;
 }
