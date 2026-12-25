@@ -20,7 +20,7 @@ pub(crate) fn run(code: &str, capture: CaptureConfig) -> al_testrun::runtime::Te
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],

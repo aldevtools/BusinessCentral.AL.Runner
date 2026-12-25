@@ -237,6 +237,7 @@ impl Session {
             .iter()
             .any(|(k, v)| k.eq_ignore_ascii_case("PopulateAllFields") && is_true(v));
         let rec = self.page_rec(st);
+        Self::mark_handed_view_read(&rec);
         let table = self.table(&rec)?;
         let mut stamped: Vec<(usize, Value)> = Vec::new();
         for pos in 0..table.fields.len() {
