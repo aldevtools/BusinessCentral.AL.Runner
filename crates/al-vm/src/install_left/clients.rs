@@ -56,6 +56,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        lookup_calls,
         scope_unpinned,
         unlinked_part_unserved,
         bg_worker,
@@ -104,6 +105,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         onvalidate_pages,
     } = p;
     action_tally.is_none()
+        && lookup_calls.borrow().is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
@@ -427,6 +429,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_by_variable,
         system_printer,
         set_view_filters,
+        // Back to its old value when the call ends, and read only for a date filter text.
+        report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
         dataset,
