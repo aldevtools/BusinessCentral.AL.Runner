@@ -8,8 +8,11 @@
 //! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull requests 2830 and 2850)
 //! holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
-//! First. A step of the test that neither measures is refused from there on (`FilterLine::only_measured`). Entry points:
-//! `filter_refresh_from_new_line` and `refuse_first_row_left_filter_line` (by `refresh_after_validate_filter`),
+//! First. A step without a rule (`no_rule`) refuses on a page that refused the first filter before these rules
+//! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line refuses
+//! (`FilterLine::left_rules`). A row trigger of a page extension or a subscriber counts as the page's own
+//! (`runs_row_trigger`) and takes the assumption id. Entry points:
+//! `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
 //! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`).
@@ -41,6 +44,10 @@ pub struct FilterLine {
     main_refuses: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
+    /// A SetValue on the line ended without a rule on a page without `main_refuses`: the page goes on as any page on a
+    /// new-row line. Only the refresh of a header control's filter still reads this state, and refuses
+    /// (`filter_refresh_from_new_line`).
+    left_rules: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
     /// Rec and its filters when the trigger of an action began.
@@ -66,6 +73,9 @@ struct ActionStart {
 
 /// `CurrPage.Update` on a page that shows no stored row, and every step `filter_new_line.rs` does not serve from there.
 pub(super) const UPDATE_ON_NO_ROW: &str = "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)";
+
+/// The triggers of a row and of the new-row line.
+const ROW_TRIGGERS: [&str; 3] = ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"];
 
 /// A step from the page of `FilterLine` that has no rule, the state already taken off the page: what the page did before
 /// these rules.
@@ -105,15 +115,25 @@ impl Session {
         if line.running {
             return no_rule(&line);
         }
-        if Self::call_reads_row(call) {
+        if Self::call_reads_row(call) || (line.left_rules && matches!(call, TestCall::Write(_))) {
             st.borrow_mut().filter_line = Some(line);
+            return Ok(());
+        }
+        if line.left_rules {
             return Ok(());
         }
         let on_line = line.cursor.is_none();
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
             TestCall::Page(Close) => true,
-            TestCall::Page(Next | First) => on_line || (line.main_refuses && line.server_on_cursor()),
+            // On a row: the pinned page declares its triggers itself (QvUpdateEmptyValidate.al:27-416).
+            TestCall::Page(Next | First) => {
+                on_line
+                    || (line.main_refuses
+                        && line.server_on_cursor()
+                        && ROW_TRIGGERS.map(|t| self.declares(st, t))
+                            == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)))
+            }
             _ => on_line && change && matches!(control, Some(ControlTarget::Control(_))),
         };
         let rec = self.page_rec(st);
@@ -136,7 +156,8 @@ impl Session {
             return Ok(());
         };
         if line.running {
-            return no_rule(&line);
+            no_rule(&line)?;
+            (line.running, line.left_rules) = (false, true);
         }
         line.writes = self.tx.write_log_mark();
         st.borrow_mut().filter_line = Some(line);
@@ -163,12 +184,28 @@ impl Session {
     ///   Inserts into other tables;
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
+    ///
+    /// On the line of an earlier such refresh, a refresh these rules do not serve is refused: the page never stood on that
+    /// line before these rules (the cells BothByRank_Three_One_First, Both_Three_TypeB1_One_First and
+    /// Both_Three_TypeY1_One_First of corpus pull request 2850 show other steps than the refresh of any other new-row line
+    /// gives).
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
+        let from_line = st.borrow().cursor == Cursor::NewLine && st.borrow().filter_line.is_some();
+        if self.filter_line_refresh(st, start, without_curr)? {
+            return Ok(true);
+        }
+        if from_line && start.ran.as_ref().is_some_and(|r| !r.saves.is_empty()) {
+            return unsupported(UPDATE_ON_NO_ROW);
+        }
+        Ok(false)
+    }
+
+    fn filter_line_refresh(&mut self, st: &St, start: &ValidateStart, without_curr: bool) -> Result<bool, Signal> {
         use CurrPageSave::{SaveRecord, Update};
         let on_line = {
             let s = st.borrow();
@@ -178,7 +215,7 @@ impl Session {
                 && s.placeholder_line
                 && s.new_line
                 && !s.dirty
-                && (s.window.is_empty() || s.filter_line.is_some())
+                && (s.window.is_empty() || s.filter_line.as_ref().is_some_and(|l| !l.left_rules))
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
         };
@@ -190,14 +227,10 @@ impl Session {
             && self.has_source(st)
             && self.page_property_true(st, "DelayedInsert")
             && !self.page_property_true(st, "AutoSplitKey");
-        let [curr, get, new, find, next] = [
-            "onaftergetcurrrecord",
-            "onaftergetrecord",
-            "onnewrecord",
-            "onfindrecord",
-            "onnextrecord",
-        ]
-        .map(|t| self.declares(st, t));
+        // The page's own triggers decide what it did before these rules; what runs decides the steps.
+        let own = ROW_TRIGGERS.map(|t| self.declares(st, t));
+        let [curr, get, new] = ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t));
+        let [find, next] = ["onfindrecord", "onnextrecord"].map(|t| self.declares(st, t));
         let stays = match (ran.saves.as_slice(), (curr, get, new)) {
             ([Update(false)], _) => true,
             ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
@@ -253,6 +286,7 @@ impl Session {
             bookmark: None,
             main_refuses: false,
             running: false,
+            left_rules: false,
             writes: self.tx.write_log_mark(),
             at_action: None,
         });
@@ -269,11 +303,15 @@ impl Session {
         // without rows on a line that held none reads as it did before this refresh on a page with OnAfterGetRecord alone
         // or with all three triggers (the `_NoRow*` tests of tests/neighbors/list-new-line-refresh give the same text on
         // both binaries), so it takes no id there either.
-        let pinned_set = matches!(
-            (curr, get, new),
-            (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)
-        );
-        let unchanged = rows == 0 && matches!((curr, get, new), (false, true, false) | (true, true, true)) && !held;
+        // Its pages declare their triggers themselves: a trigger of a page extension or a subscriber takes the id.
+        let own_set = own == [curr, get, new];
+        let pinned_set = own_set
+            && matches!(
+                (curr, get, new),
+                (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)
+            );
+        let unchanged =
+            own_set && rows == 0 && matches!((curr, get, new), (false, true, false) | (true, true, true)) && !held;
         let pinned_view = {
             let r = rec.borrow();
             r.key == 0 && r.ascending && r.field_descending == 0 && !exceeds_a_load(rows as usize)
@@ -281,10 +319,18 @@ impl Session {
         if !(unchanged || (rows > 0 && !again && pinned_set && pinned_view)) {
             assume(Assumption::ListHeaderFilterNewLine);
         }
-        line.main_refuses |= rows > 0 && !(curr && get);
+        line.main_refuses |= rows > 0 && !(own[0] && own[1]);
         line.running = false;
         st.borrow_mut().filter_line = Some(line);
         Ok(true)
+    }
+
+    /// Whether row trigger `name` (lower case) runs code on the page: its own trigger, a page extension's, or a subscriber
+    /// of its event (corpus pull request 2850: the RecNewExtCurr, CurrExtGet, BareExtGet, RecNewExtTwo and RecNewSubCurr
+    /// cells show the steps of the page that declares that trigger itself).
+    fn runs_row_trigger(&self, st: &St, name: &str) -> bool {
+        let object = st.borrow().object as usize;
+        self.declares_or_ext_declares(st, name) || self.engine().events.is_subscribed(object, &format!("{name}event"))
     }
 
     /// OnAfterGetRecord for one stored row: the server stands on it.
@@ -327,8 +373,13 @@ impl Session {
         let key = self.table(&rec)?.primary_key(row);
         line.cursor = Some(key.clone());
         st.borrow_mut().cursor = Cursor::Row;
-        if !self.declares_or_ext_declares(st, "onaftergetcurrrecord") {
-            let shown = st.borrow().window.iter().find(|w| Self::same_key(&w.key, &key)).map(|w| w.shown.clone());
+        if !self.runs_row_trigger(st, "onaftergetcurrrecord") {
+            let shown = st
+                .borrow()
+                .window
+                .iter()
+                .find(|w| Self::same_key(&w.key, &key))
+                .map(|w| w.shown.clone());
             if let Some(shown) = shown {
                 rec.borrow_mut().fields = shown.into();
             }
@@ -402,7 +453,11 @@ impl Session {
             None => {
                 let probe = Rc::new(RefCell::new(rec.borrow().clone()));
                 self.ret_used = true;
-                let found = self.record_op(al_builtins::record_op::RecordOp::Find, &probe, &mut [Value::Text("=><".into())])?;
+                let found = self.record_op(
+                    al_builtins::record_op::RecordOp::Find,
+                    &probe,
+                    &mut [Value::Text("=><".into())],
+                )?;
                 let nearest = self.row_key(&probe)?;
                 match position(&nearest).filter(|_| matches!(found, Value::Boolean(true))) {
                     Some(at) if at == 0 || at + 1 == rows.len() => at,
@@ -446,7 +501,9 @@ impl Session {
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.filter_line.as_ref().is_some_and(|l| l.cursor.is_none())
+        s.filter_line
+            .as_ref()
+            .is_some_and(|l| l.cursor.is_none() && !l.left_rules)
             && s.cursor == Cursor::NewLine
             && s.placeholder_line
             && !s.dirty
@@ -461,7 +518,7 @@ impl Session {
         if !self.on_filter_line(st) {
             return Ok(false);
         }
-        let both = self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord");
+        let both = ["onaftergetrecord", "onaftergetcurrrecord"].map(|t| self.runs_row_trigger(st, t)) == [true, true];
         if both {
             assume(Assumption::ListHeaderFilterNewLine);
             self.read_row_off_new_line(st)?;
@@ -485,7 +542,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let due = test_close
             && st.borrow().cursor == Cursor::Row
-            && ["onaftergetcurrrecord", "onaftergetrecord"].map(|t| self.declares(st, t)) == [false, true];
+            && ["onaftergetcurrrecord", "onaftergetrecord"].map(|t| self.runs_row_trigger(st, t)) == [false, true];
         let Some(mut line) = st.borrow_mut().filter_line.take().filter(|_| due) else {
             return Ok(());
         };
