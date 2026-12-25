@@ -409,7 +409,6 @@ macro_rules! session_fields {
                 permission_opening_source => |s: &Session| s.permission_opening_source.is_none(),
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
-                query_receiver => |s: &Session| s.query_receiver.is_none(),
                 keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,

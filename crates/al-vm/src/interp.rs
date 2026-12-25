@@ -100,14 +100,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<Value, Signal> {
         self.ret_used = ret_used;
-        // The global a query method is called on, for `query_reopen`; cleared once the native returns.
-        let query_call = matches!(recv, Some(Value::Query(_)));
-        if query_call {
-            self.query_receiver = match receiver {
-                Some(ir::Arg::Ref(ir::Place::Global(g))) => Some((f.object, *g)),
-                _ => None,
-            };
-        }
         // The variable a KeyRef method is called on, for `keyref_unassigned_measured`; cleared once the native returns.
         let keyref_call = matches!(
             recv,
@@ -121,9 +113,6 @@ impl Session {
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
-        if query_call {
-            self.query_receiver = None;
-        }
         if keyref_call {
             self.keyref_receiver_local = false;
         }
@@ -1841,6 +1830,9 @@ impl Session {
         let mut r = rc.borrow_mut();
         if let Some(why) = r.unpinned_buffer {
             crate::records::held_part_field_write(why)?;
+            if how != Store::HandedBack {
+                r.uncreated_import.end();
+            }
         }
         let transfer = if assign {
             crate::blob_transfer::assign_into(&r, &v)
@@ -2011,6 +2003,7 @@ impl Session {
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         let assign = how.assigns();
+        al_builtins::xml::note_stored(&v, assign, matches!(p, ir::Place::Index(..)));
         // A column a platform row leaves unknown never reaches a variable: every read of one is refused where it happens; this
         // catches a reader that missed it.
         if let Value::Unknown(why) = &v {
@@ -2079,6 +2072,9 @@ impl Session {
                             self.single_replaced(&f.instance, *i);
                         }
                         self.assign_record_fields(&dst, src)?;
+                    } else if how == Store::Assign {
+                        // `R := R` writes nothing here; after a media import it is not measured.
+                        dst.borrow_mut().uncreated_import.end();
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);

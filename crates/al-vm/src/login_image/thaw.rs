@@ -515,7 +515,7 @@ fn fill(m: &mut Maker<'_>) {
                 s.instance = q.instance.map(|i| m.instance(i));
                 s.in_before_open = q.in_before_open;
                 s.closed = q.closed;
-                s.reopen = q.reopen.clone();
+                s.plain_variable = q.plain_variable;
             }
             (Node::DotNet(super::arena::DotNetNode::Internal { state, .. }), Made::DotNet(d)) => {
                 if let al_builtins::value::DotNetKind::Internal { state: cell, .. } = &d.kind {

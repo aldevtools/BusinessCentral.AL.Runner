@@ -93,6 +93,7 @@ fn copy_elements(a: &[Value], copy: fn(&Value) -> Value) -> NResult {
         if let Value::Unknown(why) = &src[pos + i] {
             return unsupported(why.to_string());
         }
+        crate::xml::note_collected(&src[pos + i]);
         dst[i] = copy(&src[pos + i]);
     }
     Ok(Value::Null)

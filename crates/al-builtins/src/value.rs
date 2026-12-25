@@ -121,18 +121,29 @@ pub enum TextConstFrom {
     TextConst,
 }
 
-/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
-/// field's table (whose app decides whether a translation file gives other captions).
+/// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
+/// (`conv::option_field_variant`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionSource {
+    /// The field named in the code. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value Variant parameter.
+    Field { assigned: bool },
+    /// `FieldRef.Value`, read while `language` was the language in force.
+    FieldRef { language: i32 },
+}
+
+/// What `Value::CaptionedOption` holds: the ordinal, the names a reader outside the measured ones gets, the numbers of the
+/// field and its table (they give the captions in the language in force) and the read it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionedOption {
     pub ordinal: i32,
     pub members: std::sync::Arc<[String]>,
-    pub captions: std::sync::Arc<[String]>,
     pub table: i32,
+    pub field: i32,
+    pub source: OptionSource,
 }
 
 impl CaptionedOption {
-    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    /// The Option with the names it was read with: the value a reader outside the measured ones gets.
     pub fn members_value(&self) -> Value {
         Value::Option(self.ordinal, self.members.clone())
     }
@@ -166,8 +177,8 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
-    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
-    /// `conv::option_field_variant`.
+    /// An Option field with an OptionCaption put into a Variant, or read by `FieldRef.Value`: only a Variant ever holds it;
+    /// what every reader gets is `conv::option_field_variant`.
     CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),
@@ -344,7 +355,7 @@ pub struct QueryState {
     /// `SecurityFiltering(x)` as a member index of the platform option; `None` before any call.
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
-    pub run: Option<QueryRun>,
+    pub run: Option<crate::query_run::QueryRun>,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -354,8 +365,10 @@ pub struct QueryState {
     /// `Close` ran since the last `Open`: a filter element read then is not pinned (only before `Open` is,
     /// assumption query-filter-element-read-without-row).
     pub closed: bool,
-    /// Where the variable stands in the pinned sequence of a second `Open` while rows are left (`al-vm` `query_reopen`).
-    pub reopen: crate::query_reopen_step::ReopenStep,
+    /// The state belongs to one plain query variable: a local or global that is no array, declared without an attribute and
+    /// never assigned or passed by value (al-vm `slot_default` sets it, `ops::convert` takes it away, `Clear` keeps it). Read
+    /// by al-vm `query_reopen`.
+    pub plain_variable: bool,
 }
 
 impl QueryState {
@@ -372,58 +385,9 @@ impl QueryState {
             instance: None,
             in_before_open: false,
             closed: false,
-            reopen: Default::default(),
+            plain_variable: false,
         }
     }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryRun {
-    /// Whether the query has run. `Open` does not run it: the first `Read` does, so a row written
-    /// in between is read (corpus:"Probe Query Outer Desc SaveAs").
-    pub started: bool,
-    /// A SetRange or SetFilter came after `Open` and before the first `Read`: `Read` raises until the query is opened again
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead, SetRangeBeforeOpen_ThenChangedBeforeFirstRead).
-    pub filters_changed: bool,
-    /// The rows still to read, in the query's order.
-    pub rows: Vec<QueryRow>,
-    pub next: usize,
-    /// The column values of the row `Read` returned last (`None` before the first and after the last).
-    pub current: Option<Vec<Value>>,
-    /// Sort key of the last row returned: after a write the result is read again from there.
-    pub last_key: Option<Vec<Value>>,
-    /// Rows returned since `Open`, against `TopNumberOfRows`.
-    pub returned: usize,
-    /// Version of each table the query reads (table object, stamp) when `rows` were read.
-    pub stamps: Vec<(u32, u64)>,
-    /// The filters the first `Read` found rest on assumption `query-column-filter-removal`: each row and column value read
-    /// marks it.
-    pub removal_assumed: bool,
-}
-
-impl QueryRun {
-    /// What `Open` leaves: opened, not run yet.
-    pub fn opened() -> QueryRun {
-        QueryRun {
-            started: false,
-            filters_changed: false,
-            rows: Vec::new(),
-            next: 0,
-            current: None,
-            last_key: None,
-            returned: 0,
-            stamps: Vec::new(),
-            removal_assumed: false,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct QueryRow {
-    /// One value per query column (`Null` for filter elements).
-    pub columns: Vec<Value>,
-    /// The sort key: the `OrderBy` columns, then the primary key of each dataitem.
-    pub key: Vec<Value>,
 }
 
 /// The identity of the private table of a temporary record. Records that share the table (a record
@@ -846,6 +810,8 @@ pub struct RecordState {
     /// Every use of the record refuses with this reason: what its buffer holds is not pinned (the row a page closed on after
     /// `Page.RunModal(Id, Rec)` called as a statement, see `hand_back_selection`).
     pub unpinned_buffer: Option<&'static str>,
+    /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
+    pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
     /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.
@@ -1057,6 +1023,8 @@ pub struct OwnReadAt {
     pub commits: u64,
     /// The change counter of the record's store after the Insert.
     pub store_changes: u64,
+    /// The Insert was a statement outside a used TryFunction: where it ran.
+    pub statement: Option<crate::stream_cleared::CallMoment>,
 }
 
 /// Where a buffer's row version came from, read by the Modify after a failed guarded Insert (al-vm
@@ -2441,8 +2409,8 @@ pub enum LibraryValue {
     XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
-    /// An XmlNameTable (opaque).
-    XmlNameTable,
+    /// An XmlNameTable that was used or came from a document (an untouched one is `Empty`).
+    XmlNameTable(crate::xml::NameTable),
     /// An `XmlWriteOptions` that has been set: `PreserveWhitespace`.
     /// An `XmlReadOptions` that has been set: `PreserveWhitespace` (what is read does not depend on it).
     XmlReadOptions { preserve_whitespace: bool },
@@ -2624,7 +2592,9 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new((0..n).map(|_| Value::default_for(el)).collect())))
+                let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
+                crate::xml::share_array_elements(&mut cells);
+                Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,
