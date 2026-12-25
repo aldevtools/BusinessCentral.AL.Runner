@@ -24,11 +24,10 @@
 //! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
 //!   opened with OpenEdit or OpenView and shows none, also after a filter that leaves no row (`NoRowRoSrc`,
 //!   `BareSrc_OpenView_NoRow`, `Two_*_FilterNone`); the test's calls on it are
-//!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `Last`, `GoToKey` and a
-//!   filter, also on a host that shows no row and a move that fails (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
-//!   `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`); `First`, `Previous` and `GoToRecord` only over a table from a row
-//!   (`Two_*_Host*`); without a source table `Next` and `Last` (`Bare_*_Host*`; `GoToKey` and a filter do not run
-//!   there);
+//!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `First`, `Previous`, `Next`,
+//!   `Last`, `GoToKey`, `GoToRecord` and a filter, also on a host that shows no row and a move that fails (`HostReadsRo*`,
+//!   `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`); without a source table `First`, `Previous`,
+//!   `Next` and `Last` (`Bare_*_Host*`; `GoToKey` and a filter do not run there);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but Caption, PageType, SourceTable,
 //!   InsertAllowed, ModifyAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed,
@@ -198,12 +197,9 @@ impl Session {
         let moved = calls.page_any(moves_host);
         // Still as opened: after the View action `test_open_view` is true too, and no cell moves such a host.
         let opened = h.still_as_opened() && (h.test_open_edit() || h.test_open_view());
-        let on_row = over_table && (h.test_open_new() || h.cursor == Cursor::Row);
-        let stands = !over_table || on_row || opened;
+        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || opened;
         stands
             && (!moved || opened)
-            // `First`, `Previous` and `GoToRecord` are measured only over a table, on a row (`Two_*_Host*`).
-            && (on_row || !calls.page_any(steps_from_row))
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -283,21 +279,19 @@ fn takes_view_action(c: &TestCall) -> bool {
     )
 }
 
-/// A move the cells make only from a row.
-fn steps_from_row(call: &TestCall) -> bool {
-    matches!(
-        call,
-        TestCall::Page(PageMethod::First | PageMethod::Previous | PageMethod::GoToRecord)
-    )
-}
-
 /// A call of the test that moves the host's row, as the cells have them.
 fn moves_host(c: &TestCall) -> bool {
     matches!(
         c,
-        TestCall::Page(PageMethod::Next | PageMethod::Last | PageMethod::GoToKey)
-            | TestCall::Other(PageMethod::SetFilter)
-    ) || steps_from_row(c)
+        TestCall::Page(
+            PageMethod::First
+                | PageMethod::Previous
+                | PageMethod::Next
+                | PageMethod::Last
+                | PageMethod::GoToKey
+                | PageMethod::GoToRecord
+        ) | TestCall::Other(PageMethod::SetFilter)
+    )
 }
 
 /// The host is open on a route a cell has (see the module header): the test's own open, still as opened or switched
