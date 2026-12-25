@@ -61,6 +61,60 @@ codeunit 78623 "NB BSS Tests"
     // The exact numbers are those of corpus pull request 2813 (LTPnABlobLength.Codeunit.al) for the same content, except where a
     // comment says otherwise.
 
+    // The next four answer on every version. They stand before the first test that refuses on BC 27 and 28.
+
+    [Test]
+    procedure ComparedWithZeroDirectly()
+    var
+        Row: Record "NB BSS Row";
+    begin
+        StoreText('This is a sample Error.');
+        Row.Get(1);
+        if Row.Data.Length = 0 then
+            Error('empty');
+    end;
+
+    [Test]
+    procedure UncompressedFiveBytesThroughRecordRef()
+    var
+        Row: Record "NB BSS Row";
+        Back: Record "NB BSS Row";
+        Ref: RecordRef;
+    begin
+        StorePlain('hello');
+        Row.Get(1);
+        Ref.GetTable(Row);
+        Ref.SetTable(Back);
+        AreEqual(5, Back.Plain.Length);
+    end;
+
+    [Test]
+    procedure UncompressedFieldThroughRecordRef()
+    var
+        Row: Record "NB BSS Row";
+        Back: Record "NB BSS Row";
+        Ref: RecordRef;
+    begin
+        StorePlain('This is a sample Error.');
+        Row.Get(1);
+        Ref.GetTable(Row);
+        Ref.SetTable(Back);
+        AreEqual(23, Back.Plain.Length);
+    end;
+
+    [Test]
+    procedure ComparedWithZeroThroughVariable()
+    var
+        Size: Integer;
+    begin
+        StoreText('This is a sample Error.');
+        Size := SizeOf(1);
+        if not (Size > 0) then
+            Error('empty');
+        if Size < 7 then
+            Error('too small');
+    end;
+
     [Test]
     procedure SmallText()
     begin
@@ -270,34 +324,6 @@ codeunit 78623 "NB BSS Tests"
     end;
 
     [Test]
-    procedure UncompressedFieldThroughRecordRef()
-    var
-        Row: Record "NB BSS Row";
-        Back: Record "NB BSS Row";
-        Ref: RecordRef;
-    begin
-        StorePlain('This is a sample Error.');
-        Row.Get(1);
-        Ref.GetTable(Row);
-        Ref.SetTable(Back);
-        AreEqual(23, Back.Plain.Length);
-    end;
-
-    [Test]
-    procedure UncompressedFiveBytesThroughRecordRef()
-    var
-        Row: Record "NB BSS Row";
-        Back: Record "NB BSS Row";
-        Ref: RecordRef;
-    begin
-        StorePlain('hello');
-        Row.Get(1);
-        Ref.GetTable(Row);
-        Ref.SetTable(Back);
-        AreEqual(5, Back.Plain.Length);
-    end;
-
-    [Test]
     procedure UncompressedFieldOfAssignedRecord()
     var
         Row: Record "NB BSS Row";
@@ -370,30 +396,6 @@ codeunit 78623 "NB BSS Tests"
         Row.Get(1);
         Row.CalcFields(Data);
         AreEqual(23, Row.Data.Length);
-    end;
-
-    [Test]
-    procedure ComparedWithZeroDirectly()
-    var
-        Row: Record "NB BSS Row";
-    begin
-        StoreText('This is a sample Error.');
-        Row.Get(1);
-        if Row.Data.Length = 0 then
-            Error('empty');
-    end;
-
-    [Test]
-    procedure ComparedWithZeroThroughVariable()
-    var
-        Size: Integer;
-    begin
-        StoreText('This is a sample Error.');
-        Size := SizeOf(1);
-        if not (Size > 0) then
-            Error('empty');
-        if Size < 7 then
-            Error('too small');
     end;
 
     [Test]
