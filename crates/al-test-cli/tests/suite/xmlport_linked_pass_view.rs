@@ -142,9 +142,10 @@ fn a_second_export_starts_from_what_the_first_left_or_goes_back() {
     check(&last(SET_ID), "", true, "| 110 120 210 | 110 120 210 ", false);
     check(&last(&group_2), "", true, "| 110 120 210 | 110 120 210 220 ", true);
     check("", &group_2, true, "| 110 120 210 | 110 120 210 ", false);
-    let and_parent = format!("{group_2} L.SetFilter(Parent, '<>30');");
-    // Assumed: a filter on the link field of the code's own stands beside the link.
-    check(&last(&and_parent), "", true, "| 110 120 210 | 110 120 210 ", true);
+    // A filter on the link field of the code's own stands beside the link: no assumption while it lets the same rows through.
+    let and_parent = |id: i32| format!("{group_2} L.SetFilter(Parent, '<>{id}');");
+    check(&last(&and_parent(30)), "", true, "| 110 120 210 | 110 120 210 ", false);
+    check(&last(&and_parent(20)), "", true, "| 110 120 | 110 120 ", true);
 }
 
 /// The group a trigger left current stays when it has other filters than GetFilters listed before.
@@ -174,11 +175,11 @@ fn a_filter_in_the_group_of_the_link_replaces_it() {
     check("", group_4, false, "| 110 120 210 220 ", true);
 }
 
-/// The first pass has the link of row 10: the filter of the code's own is the same one.
+/// The first pass has the link of row 10, so the filter of the code's own changes nothing there. It does not reach the second pass.
 #[test]
-fn a_filter_equal_to_the_link_is_no_assumption() {
+fn a_filter_equal_to_the_link_does_not_reach_the_next_pass() {
     let group_4 = "if Pass = 1 then begin L.FilterGroup(4); L.SetRange(Parent, 10); L.FilterGroup(0); end;";
-    check(group_4, "", false, "| 110 120 210 220 ", false);
+    check(group_4, "", false, "| 110 120 210 220 ", true);
 }
 
 #[test]

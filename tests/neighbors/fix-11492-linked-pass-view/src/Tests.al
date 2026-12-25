@@ -266,13 +266,6 @@ codeunit 78966 "NV Tests"
     end;
 
     [Test]
-    procedure ThriceFilterThenGroup2FilterText()
-    begin
-        S.Start('P', 'FilterThenGroup2Filter', 2, 4);
-        RunText('', 3);
-    end;
-
-    [Test]
     procedure TwiceLastPassGroup2FilterKeyText()
     begin
         S.Start('P', 'Group2FilterKey', 2, 2);
@@ -294,38 +287,10 @@ codeunit 78966 "NV Tests"
     end;
 
     [Test]
-    procedure TwiceLastPassGroup4Text()
-    begin
-        S.Start('P', 'Group4', 2, 2);
-        RunText('', 1);
-    end;
-
-    [Test]
-    procedure TwiceLastPassGroup2FilterGroup4Text()
-    begin
-        S.Start('P', 'Group2FilterGroup4', 2, 2);
-        RunText('', 1);
-    end;
-
-    [Test]
     procedure RefTextFirstPassHeadField()
     begin
         S.Start('P', 'HeadRef', 1, 1);
         RunShape('Ref Text', '', false, false);
-    end;
-
-    [Test]
-    procedure RefTextSecondPassGroup4LinkRange()
-    begin
-        S.Start('P', 'Group4LinkRange', 2, 2);
-        RunShape('Ref Text', '', false, false);
-    end;
-
-    [Test]
-    procedure RefTextGivenGroup4LinkRange()
-    begin
-        S.Start('', '', 0, 0);
-        RunShape('Ref Text', 'Group4LinkRange', false, false);
     end;
 
     [Test]
@@ -469,20 +434,6 @@ codeunit 78966 "NV Tests"
     end;
 
     [Test]
-    procedure TwiceOnceTextNoCode()
-    begin
-        S.Start('', '', 0, 0);
-        RunShape('Once Text', '', true, false);
-    end;
-
-    [Test]
-    procedure TwiceOnceTextLastRowFilter()
-    begin
-        S.Start('G', 'Filter', 2, 2);
-        RunShape('Once Text', '', true, false);
-    end;
-
-    [Test]
     procedure TwiceOnceXmlNoCode()
     begin
         S.Start('', '', 0, 0);
@@ -531,14 +482,6 @@ codeunit 78966 "NV Tests"
     begin
         S.Start('P', 'Group4IdFilter', 1, 1);
         RunXml('', 0);
-    end;
-
-    [Test]
-    procedure NoLinesHeadFieldText()
-    begin
-        Cut := Cut::Lines;
-        S.Start('P', 'HeadRef', 1, 1);
-        RunShape('Ref Text', '', false, false);
     end;
 
     [Test]
@@ -662,13 +605,6 @@ codeunit 78966 "NV Tests"
     end;
 
     [Test]
-    procedure SecondPassMarkedOnlyBackText()
-    begin
-        S.Start('P', 'MarkedOnlyBack', 1, 2);
-        RunText('', 0);
-    end;
-
-    [Test]
     procedure SecondPassMarkedOnlyBackXml()
     begin
         S.Start('P', 'MarkedOnlyBack', 1, 2);
@@ -687,6 +623,70 @@ codeunit 78966 "NV Tests"
     begin
         S.Start('P', 'Group4', 2, 2);
         RunHeldFilters();
+    end;
+
+    [Test]
+    procedure ThriceFilterThenGroup2FilterText()
+    begin
+        S.Start('P', 'FilterThenGroup2Filter', 2, 4);
+        RunText('', 3);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup4Text()
+    begin
+        S.Start('P', 'Group4', 2, 2);
+        RunText('', 1);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup2FilterGroup4Text()
+    begin
+        S.Start('P', 'Group2FilterGroup4', 2, 2);
+        RunText('', 1);
+    end;
+
+    [Test]
+    procedure RefTextSecondPassGroup4LinkRange()
+    begin
+        S.Start('P', 'Group4LinkRange', 2, 2);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefTextGivenGroup4LinkRange()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Ref Text', 'Group4LinkRange', false, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceTextNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Once Text', '', true, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceTextLastRowFilter()
+    begin
+        S.Start('G', 'Filter', 2, 2);
+        RunShape('Once Text', '', true, false);
+    end;
+
+    [Test]
+    procedure NoLinesHeadFieldText()
+    begin
+        Cut := Cut::Lines;
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure SecondPassMarkedOnlyBackText()
+    begin
+        S.Start('P', 'MarkedOnlyBack', 1, 2);
+        RunText('', 0);
     end;
 
     local procedure RunShape(Name: Text; Given: Text; Twice: Boolean; Held: Boolean)
