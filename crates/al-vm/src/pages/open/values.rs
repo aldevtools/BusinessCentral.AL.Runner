@@ -39,6 +39,9 @@ pub(crate) struct Saved {
     /// A close that only assumption `report-ext-save-values` serves decided what is stored, and a reader sees it: whoever takes
     /// the values passes through the assumption, in a later test too.
     assumed: bool,
+    /// The own data items (global slots) that `SaveAsXml` of the request page stored with what the report body set on them. BC
+    /// stores what the page held (None_F_S); that is not served yet, so a start without the page takes no view of them.
+    pub(super) body_set: Vec<usize>,
 }
 
 impl std::ops::Deref for Saved {
@@ -351,9 +354,9 @@ impl Session {
         let items = self.item_view_copies(inst);
         let mut changed = Vec::new();
         for (owner, slot, v) in stored.iter() {
-            if let (None, Value::Record(stored)) = (owner, v) {
+            if let (None, Value::Record(item), false) = (owner, v, stored.body_set.contains(slot)) {
                 if let Value::Record(held) = &inst.borrow().globals[*slot] {
-                    self.item_takes_stored(held, stored)?;
+                    self.item_takes_stored(held, item)?;
                 }
             }
             if matches!(v, Value::Record(_)) || !self.changes_run(object, *owner) {
@@ -621,6 +624,7 @@ impl Session {
             values: saved,
             moved,
             assumed,
+            body_set: Vec::new(),
         };
         self.pages.saved_values.insert(object, saved);
         Ok(())

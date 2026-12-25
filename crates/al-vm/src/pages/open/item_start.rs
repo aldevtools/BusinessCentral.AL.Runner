@@ -93,22 +93,38 @@ fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
     own
 }
 
-/// Puts the view a request page stored over the view `r` holds: its filters replace those of group 0, also when it has none, its key
-/// replaces the key, and the direction is descending when either is. The other filter groups, the marks and `MarkedOnly` of `r` stay;
-/// those of the stored record are not kept. Of two filters on one field the request page shows the first: the stored filters go after
-/// what OnInitReport set and before the `DataItemTableView` (Init_G2B_GF_P, Init_N_GF_P), but after both where OnInitReport set a
-/// filter in group 2 (Init_G2_GF_P).
+/// The filters of `filters` that a request page stores from an item with filter group `active` active, given as those of group 0. BC
+/// holds the filters of a `DataItemTableView` in group 2, so they are stored with that group (Stored_WGF_U).
+fn stored_filters(filters: &[FieldFilter], active: i32) -> Vec<FieldFilter> {
+    let of_view = |f: &&FieldFilter| active == 2 && f.group == crate::reports::ITEM_VIEW_GROUP;
+    (filters.iter().filter(|f| f.group == active || of_view(f)))
+        .map(|f| FieldFilter { group: 0, ..f.clone() })
+        .collect()
+}
+
+/// Puts the view a request page stored over the view `r` holds. It stored the filters of the filter group active on its item, and they
+/// replace those of the group active on `r`, also when it stored none (Stored_IGS_U, Stored_WGF_U, Init_G_F_U, Init_G3_F_U,
+/// Init_GS_V_U). Its key replaces the key, and the direction is descending when either is. The other filter groups, the marks and
+/// `MarkedOnly` of `r` stay; those of the stored record are not kept. In group 2 the filters of the `DataItemTableView` replace a stored
+/// filter on their field. Of two filters on one field the request page shows the first: the stored filters go after what OnInitReport set and before the `DataItemTableView` (Init_G2B_GF_P, Init_N_GF_P), but after
+/// both where OnInitReport set a filter in group 2 (Init_G2_GF_P).
 fn merge_stored(r: &mut RecordState, stored: &RecordState) {
+    let to = r.filter_group;
     let of_view = |f: &&FieldFilter| f.group == crate::reports::ITEM_VIEW_GROUP;
     let over = |held: &[FieldFilter], new: &[FieldFilter]| -> Vec<FieldFilter> {
-        let mut out: Vec<FieldFilter> = (held.iter().filter(|f| f.group != 0 && !of_view(f))).cloned().collect();
+        let mut out: Vec<FieldFilter> = (held.iter().filter(|f| f.group != to && !of_view(f)))
+            .cloned()
+            .collect();
         let view_first = out.iter().any(|f| f.group == 2);
-        let stored = new.iter().filter(|f| f.group == 0).cloned();
-        let view = held.iter().filter(of_view).cloned();
+        let view: Vec<FieldFilter> = held.iter().filter(of_view).cloned().collect();
+        let stored: Vec<FieldFilter> = (stored_filters(new, stored.filter_group).into_iter())
+            .filter(|f| to != 2 || view.iter().all(|v| v.field != f.field))
+            .map(|f| FieldFilter { group: to, ..f })
+            .collect();
         if view_first {
-            out.extend(view.chain(stored));
+            out.extend(view.into_iter().chain(stored));
         } else {
-            out.extend(stored.chain(view));
+            out.extend(stored.into_iter().chain(view));
         }
         out
     };
@@ -121,8 +137,11 @@ fn merge_stored(r: &mut RecordState, stored: &RecordState) {
     r.ascending &= stored.ascending;
 }
 
-/// The stored record of the report's own data item in global `slot`.
-fn stored_item(stored: &Saved, slot: usize) -> Option<Rec> {
+/// The stored record of the report's own data item in global `slot` that a start takes, with the request page (`page`) or without it.
+fn stored_item(stored: &Saved, slot: usize, page: bool) -> Option<Rec> {
+    if !page && stored.body_set.contains(&slot) {
+        return None;
+    }
     match stored.iter().find(|(o, s, _)| o.is_none() && *s == slot) {
         Some((.., Value::Record(r))) => Some(r.clone()),
         _ => None,
@@ -152,9 +171,29 @@ pub(super) enum ItemStart {
 
 impl Session {
     /// The view of each of the report's own data items of `inst`, in the order of the report; empty for an object that is no report.
-    pub(super) fn item_view_copies(&self, inst: &Rc<RefCell<Instance>>) -> Vec<View> {
+    pub(in crate::pages) fn item_view_copies(&self, inst: &Rc<RefCell<Instance>>) -> Vec<View> {
         let own = self.own_item_records(inst);
         own.iter().map(|(_, rec)| View::of(&rec.borrow())).collect()
+    }
+
+    /// `SaveAsXml` of a request page stored the values of `inst` after the run; its data items had the views `before` at the start.
+    /// Notes the items the report body left with another view to store (`Saved::body_set`).
+    pub(in crate::pages) fn note_body_views(&mut self, inst: &Rc<RefCell<Instance>>, before: &[View]) {
+        let changed = |rec: &RecordState, before: &View| {
+            !crate::records::same_filters(
+                &stored_filters(&rec.filters, rec.filter_group),
+                &stored_filters(&before.filters, before.filter_group),
+            ) || (rec.key, &rec.adhoc, rec.ascending) != (before.key, &before.adhoc, before.ascending)
+        };
+        let own = self.own_item_records(inst);
+        let slots = (own.iter().zip(before))
+            .filter(|((_, rec), before)| changed(&rec.borrow(), before))
+            .map(|((slot, _), _)| *slot)
+            .collect();
+        let object = inst.borrow().object;
+        if let Some(saved) = self.pages.saved_values.get_mut(&object) {
+            saved.body_set = slots;
+        }
     }
 
     /// The report's own data items of `inst`: (global slot, record).
@@ -226,7 +265,7 @@ impl Session {
             let items = self.own_item_records(&inst);
             let at = items.iter().position(|(_, own)| Rc::ptr_eq(own, rec))?;
             let slot = items[at].0;
-            let (first, stored) = (t.items.get(at)?, stored_item(&t.stored, slot)?);
+            let (first, stored) = (t.items.get(at)?, stored_item(&t.stored, slot, false)?);
             Some(OnStored {
                 inst,
                 slot,
@@ -244,6 +283,14 @@ impl Session {
         copy.view_assumptions.clear();
         without_stored(&rec.borrow(), first, &stored).put(&mut copy);
         Some(Rc::new(RefCell::new(copy)))
+    }
+
+    /// Whether data item `rec`, which took a stored view, shows that view to a method that reads its filters only.
+    pub(crate) fn stored_filters_show(&self, rec: &Rec) -> bool {
+        self.without_stored_view(rec).is_none_or(|own| {
+            let (own, rec) = (own.borrow(), rec.borrow());
+            !(crate::records::same_filters(&own.filters, &rec.filters) && same_order(&own.filters, &rec.filters))
+        })
     }
 
     /// Whether data item `rec` runs descending only because its stored view does, so that `SetAscending(.., false)` on a primary key
@@ -286,6 +333,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
         let taken = self.taken_of(inst).map(|t| (t.items.clone(), t.stored.clone()));
+        let page = start == ItemStart::Page;
         let mut assumed = false;
         for (at, (slot, rec)) in self.own_item_records(inst).into_iter().enumerate() {
             let by_caller = self.report.view_filters_of(&rec).is_some();
@@ -293,9 +341,9 @@ impl Session {
             rec.borrow_mut()
                 .view_assumptions
                 .remove(&Assumption::ReportExtSaveValues);
-            let stored_now = now.and_then(|s| stored_item(s, slot));
+            let stored_now = now.and_then(|s| stored_item(s, slot, page));
             let (copy, stored) = match &taken {
-                Some((items, stored)) => (items.get(at), stored_item(stored, slot)),
+                Some((items, stored)) => (items.get(at), stored_item(stored, slot, page)),
                 None => (None, stored_now.clone()),
             };
             // What a run without the assumption starts from: the item without what it took from the stored view at its first use.
@@ -312,7 +360,7 @@ impl Session {
             ) {
                 pinned.filters = self.without_procedure_filters(&rec)?.0;
             }
-            if start == ItemStart::Page && !(by_caller && !rec.borrow().filters.is_empty()) {
+            if page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = View::of(&s.borrow());
                 }
@@ -333,7 +381,7 @@ impl Session {
                 if let Some(stored) = stored {
                     merge_stored(&mut rec.borrow_mut(), &stored.borrow());
                 }
-                if start == ItemStart::Page {
+                if page {
                     rec.borrow_mut().field_descending = 0;
                 }
             }

@@ -574,6 +574,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
+        let items = self.item_view_copies(&inst);
         let (written, run) = self.request_page_report_run(st, object, &inst, &schema, (true, None))?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
@@ -589,6 +590,7 @@ impl Session {
         // SaveValues: the close stores the values of the page and of its extensions; the next run opens with them (al-language-onprem/
         // corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun).
         self.store_page_values(st, false)?;
+        self.note_body_views(&inst, &items);
         self.mark_closed(st);
         Ok(Value::Null)
     }
