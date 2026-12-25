@@ -64,6 +64,12 @@ impl Session {
             // A part on the row its OnOpenPage left Rec on: the read of the row after the rows above comes at its next
             // read or its host's close (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
             // `OpenEdit_ListPlus_NoAsk_PlainPartGetDay2` `open` ends `P2;P1;`, `close` `P2;`).
+        } else if self.get_record_only_on_last_start_row(st, &rec)? {
+            // The client does not read the row again: it still shows what the first read of the row gave.
+            let first = st.borrow().window.first().map(|row| row.shown.clone());
+            if let Some(shown) = first {
+                rec.borrow_mut().fields = shown.into();
+            }
         } else {
             self.populate_current_pair_first(st)?;
         }
