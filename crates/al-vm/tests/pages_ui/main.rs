@@ -41,6 +41,7 @@ mod drilldown_marked_only_part;
 mod drilldown_marked_only_update;
 mod drilldown_marked_rec_left;
 mod drilldown_marked_refill_other_key;
+mod early_stored_host;
 mod empty_list_action;
 mod empty_to_empty_batch_switch;
 mod empty_tree_part_landing_shape;

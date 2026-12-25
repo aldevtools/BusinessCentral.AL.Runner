@@ -1,8 +1,28 @@
-// Which first call on a page part stores what is pending on the page (issues 10828, 11600, 11696). Expected values: BC 28.5, measured
-// with a standalone app of the same 60 cells. A = edited stored host row, B = part reached before, C = other edits, D = new host row
-// with its key typed, E = edited or new sibling part row.
+// BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/devenv-testing-pages
+// Scope: in-scope
+// Fixtures used: none
+// local object: the host pages (their type, the area of their parts, their triggers), their four parts and the tables below are under
+//   test (tables 62500-62503, log codeunit 62500, pages 62500-62531, test codeunit 62501). The other PendingRows*.al files use the
+//   same tables, parts and log codeunit.
+// Probe: which test call on a page part stores what is pending on the page: the edited or new host row, and the edited or new row of
+//   another part? LinkedPartCallSavesHostEdit.al and NewHostTypedPartCallShapes.al measure it for a host with one part. This file
+//   has five parts on one page (Lines, linked to the host's key; Others without a link; Extras, a CardPart; Fbx and FbxExtras in the
+//   FactBoxes) and varies the call, the page type, the route that opened the page, and which part the test reached before.
+//   Each cell records the log of the table and page triggers and what the calls answer at each step, and the stored rows at the end
+//   (H host, L line, O other, E extra; .I insert, .M modify; P page trigger).
+// Result: asserted; the values of one observe run on 28.5.
+//   A_*, B_*, C_*: the first call on a part in the content area modifies the edited host row, also when the test typed the old value
+//     again (C_Card_SetBack). A part in the FactBoxes leaves the edit for Close. A later call on the same part stores nothing.
+//   C_Card_Fails: an error of OnModify is not raised at the call. C_Card_KeyRenamed: a typed key is not stored.
+//   D_*: the first call on a part in the content area inserts a new host row whose key was typed.
+//   E_*: the first call on a part, also in the FactBoxes, stores the edited or new row of another part.
+// Not measured: a new host row on a List or Worksheet; a part with a Provider, a SubPageView or a link to a constant; a temporary
+//   table; a new host whose part shows rows of the blank key.
+// BC versions: 27-29
 
-codeunit 50100 "PPH Log"
+// singleinstance-shared-on-purpose: the PendingRows* test codeunits read one trigger log. The text is its only state, and
+//   Setup() empties it (Log.Take()) at the start of each test, so no test reads what another one left.
+codeunit 62500 "PPH Log"
 {
     SingleInstance = true;
 
@@ -24,7 +44,7 @@ codeunit 50100 "PPH Log"
     end;
 }
 
-table 50100 "PPH Host"
+table 62500 "PPH Host"
 {
     DataClassification = SystemMetadata;
 
@@ -42,13 +62,53 @@ table 50100 "PPH Host"
     trigger OnInsert()
     begin
         Log.Add('H.I:' + Format(Rec."No.") + '/' + Format(Rec."Name") + '/' + Format(Rec."Qty"));
+        if Rec."No." = 'FAIL' then
+            Error('PPH insert failed');
+        if Rec."No." = 'DUP' then begin
+            Extra.Code := 'E1';
+            Extra.Insert();
+        end;
     end;
 
     trigger OnModify()
     begin
         Log.Add('H.M:' + Format(Rec."No.") + '/' + Format(Rec."Name") + '/' + Format(Rec."Qty"));
-        if Rec.Name = 'FAIL' then
-            Error('PPH modify failed');
+        case Rec.Name of
+            'FAIL':
+                Error('PPH modify failed');
+            'EMPTY':
+                Error('');
+            'DIV':
+                Rec.Qty := 1 div Zero;
+            'FERR':
+                Rec.FieldError(Name);
+            'GET':
+                Extra.Get('NONE');
+            'EVAL':
+                Evaluate(Zero, 'x');
+            'CHANGE':
+                begin
+                    Rec.Qty := 9;
+                    Error('PPH modify failed');
+                end;
+            'DUP':
+                begin
+                    Extra.Code := 'E1';
+                    Extra.Insert();
+                end;
+            'DUPREAD':
+                begin
+                    Extra.Code := 'E1';
+                    Extra.Insert();
+                    Extra.FindFirst();
+                end;
+            'WRITE':
+                begin
+                    Extra.Code := 'W';
+                    Extra.Insert();
+                    Error('PPH modify failed');
+                end;
+        end;
     end;
 
     trigger OnRename()
@@ -58,9 +118,11 @@ table 50100 "PPH Host"
 
     var
         Log: Codeunit "PPH Log";
+        Extra: Record "PPH Extra";
+        Zero: Integer;
 }
 
-table 50101 "PPH Line"
+table 62501 "PPH Line"
 {
     DataClassification = SystemMetadata;
 
@@ -94,7 +156,7 @@ table 50101 "PPH Line"
         Log: Codeunit "PPH Log";
 }
 
-table 50102 "PPH Other"
+table 62502 "PPH Other"
 {
     DataClassification = SystemMetadata;
 
@@ -116,6 +178,12 @@ table 50102 "PPH Other"
     trigger OnModify()
     begin
         Log.Add('O.M:' + Format(Rec."Code") + '/' + Format(Rec."Note"));
+        if Rec.Note = 'FAIL' then
+            Error('PPH other failed');
+        if Rec.Note = 'DUP' then begin
+            Extra.Code := 'E1';
+            Extra.Insert();
+        end;
     end;
 
     trigger OnRename()
@@ -125,9 +193,10 @@ table 50102 "PPH Other"
 
     var
         Log: Codeunit "PPH Log";
+        Extra: Record "PPH Extra";
 }
 
-table 50103 "PPH Extra"
+table 62503 "PPH Extra"
 {
     DataClassification = SystemMetadata;
 
@@ -160,7 +229,7 @@ table 50103 "PPH Extra"
         Log: Codeunit "PPH Log";
 }
 
-page 50110 "PPH Lines"
+page 62500 "PPH Lines"
 {
     PageType = ListPart;
     SourceTable = "PPH Line";
@@ -197,7 +266,7 @@ page 50110 "PPH Lines"
         Log: Codeunit "PPH Log";
 }
 
-page 50111 "PPH Others"
+page 62501 "PPH Others"
 {
     PageType = ListPart;
     SourceTable = "PPH Other";
@@ -234,7 +303,7 @@ page 50111 "PPH Others"
         Log: Codeunit "PPH Log";
 }
 
-page 50112 "PPH Extras"
+page 62504 "PPH Extras"
 {
     PageType = CardPart;
     SourceTable = "PPH Extra";
@@ -268,7 +337,7 @@ page 50112 "PPH Extras"
         Log: Codeunit "PPH Log";
 }
 
-page 50120 "PPH Card"
+page 62507 "PPH Card"
 {
     PageType = Card;
     SourceTable = "PPH Host";
@@ -302,7 +371,7 @@ page 50120 "PPH Card"
     }
 }
 
-page 50121 "PPH Document"
+page 62508 "PPH Document"
 {
     PageType = Document;
     SourceTable = "PPH Host";
@@ -336,7 +405,7 @@ page 50121 "PPH Document"
     }
 }
 
-page 50122 "PPH ListPlus"
+page 62509 "PPH ListPlus"
 {
     PageType = ListPlus;
     SourceTable = "PPH Host";
@@ -370,7 +439,7 @@ page 50122 "PPH ListPlus"
     }
 }
 
-page 50123 "PPH List"
+page 62520 "PPH List"
 {
     PageType = List;
     SourceTable = "PPH Host";
@@ -407,7 +476,7 @@ page 50123 "PPH List"
     }
 }
 
-page 50124 "PPH Worksheet"
+page 62521 "PPH Worksheet"
 {
     PageType = Worksheet;
     SourceTable = "PPH Host";
@@ -444,7 +513,7 @@ page 50124 "PPH Worksheet"
     }
 }
 
-page 50125 "PPH Traced Card"
+page 62522 "PPH Traced Card"
 {
     PageType = Card;
     SourceTable = "PPH Host";
@@ -506,7 +575,7 @@ page 50125 "PPH Traced Card"
         Log: Codeunit "PPH Log";
 }
 
-page 50126 "PPH Traced Document"
+page 62531 "PPH Traced Document"
 {
     PageType = Document;
     SourceTable = "PPH Host";
@@ -568,7 +637,7 @@ page 50126 "PPH Traced Document"
         Log: Codeunit "PPH Log";
 }
 
-codeunit 50150 "PPH Tests"
+codeunit 62501 "PPH Tests"
 {
     Subtype = Test;
 
