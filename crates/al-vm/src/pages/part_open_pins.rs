@@ -13,8 +13,9 @@
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`), after
 //! an earlier open of the host or with none (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, merged, not yet in the pin,
 //! codeunit 69904 "PAG CF Cold Open Tests"). The calls after it are those of probe PR 2747
-//! (pages/parts/PartOpenReadsTwiceAfterMoves.al, open) and probe PR 2768
-//! (pages/parts/PartOpenReadsTwiceAfterHostCalls.al, open).
+//! (pages/parts/PartOpenReadsTwiceAfterMoves.al, merged, not yet in the pin), probe PR 2768
+//! (pages/parts/PartOpenReadsTwiceAfterHostCalls.al, merged, not yet in the pin) and probe PR 2790
+//! (pages/parts/PartOpenReadsTwiceAfterMisses.al, open).
 //!
 //! Entry points: `open_cell` (by `part_refill_at_open.rs` `refill_part_asked_at_open`), `open_cell_first_read_forward`
 //! (by `open/first_row_which.rs`, before the part's open read).

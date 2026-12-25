@@ -740,6 +740,27 @@ impl Session {
         }
     }
 
+    /// A GoToRecord or GoToKey of `host` answered No and refilled a `=>` cell's part while it ran: BC reads the host's row
+    /// once there and the runner twice, so the part's reads are not BC's (probe PR 2790
+    /// pages/parts/PartOpenReadsTwiceAfterMisses.al `*_HostGoToRecordMissing_ReadsPartOnce` `U(G);R30;F(=>)=Y:30;W30;`, the
+    /// same for `*_HostGoToKeyMissing_ReadsPartOnce`).
+    pub(super) fn refuse_missed_forward_move(host: &St, name: PageMethod, result: &Value) -> Result<(), Signal> {
+        let missed =
+            matches!(name, PageMethod::GoToRecord | PageMethod::GoToKey) && matches!(result, Value::Boolean(false));
+        let refilled = (host.borrow().parts.iter()).any(|(_, p)| {
+            matches!(
+                p.borrow().host_refill,
+                HostRefill::Done(RefillFrom::ForwardMoveRunning, _)
+            )
+        });
+        if missed && refilled {
+            return unsupported(
+                "GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.
     pub(super) fn end_host_move_refills(host: &St) {
         for (_, part) in &host.borrow().parts {

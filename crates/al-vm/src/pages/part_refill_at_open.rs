@@ -619,8 +619,10 @@ impl Session {
             // (`*_HostFirst_Close`), its Previous and Next that answer No read nothing (`*_HostPrevious_Close`,
             // `*_HostNextTwice_Close`), and so do a typed value (`*_HostTypeCode_Close`), the OK after a part move
             // (`*_PartNextThenOK`) and host moves mixed with part moves (`*_PartNextThenHostNext_Close`,
-            // `*_HostNextThenPartNext_Close`). The value typed is the one the field holds: another one was not measured, and nor
-            // was a First, Last or GoToRecord that answers No.
+            // `*_HostNextThenPartNext_Close`), and the host's First after the part's Next refills the part from the row it left
+            // it on (probe PR 2790 `*_PartNextThenHostFirst_RefillsFromRow31`). Another value typed into the host is left
+            // refused: BC ignores it there (`*_HostTypeOtherCode_KeepsTheRow`), which the runner does not serve. A
+            // GoToRecord or GoToKey that answers No is refused at the move (`refuse_missed_forward_move`).
             RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
                 let measured = Moves {
                     host_ok: false,

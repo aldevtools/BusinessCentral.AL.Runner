@@ -30,6 +30,18 @@ codeunit 70430 "NB PF Tests"
             Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
     end;
 
+    local procedure WindowFromDay31() Result: Text
+    var
+        Day: Integer;
+    begin
+        Result := 'R31;';
+        for Day := 32 to 50 do
+            Result += 'N(1)=1:' + Format(Day) + ';R' + Format(Day) + ';';
+        Result += 'R31;';
+        for Day := 30 downto 11 do
+            Result += 'N(-1)=-1:' + Format(Day) + ';R' + Format(Day) + ';';
+    end;
+
     // The log of the call and of the close after it, as BC reads them (probe PR 2747).
     local procedure ExpectLogs(CallLog: Text; Want: Text; CloseLog: Text; CloseWant: Text)
     begin
@@ -548,6 +560,26 @@ codeunit 70430 "NB PF Tests"
         CallLog := Walker.Take();
         Host.Close();
         ExpectLogs(CallLog, '', Walker.Take(), 'R31;');
+    end;
+
+    [Test]
+    procedure After_PartNextThenHostFirst()
+    var
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Lines.Next();
+        Walker.Take();
+        Host.First();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, 'U(G);R31;F(=>)=Y:31;' + WindowFromDay31(), Walker.Take(), 'R31;');
     end;
 
     [Test]
