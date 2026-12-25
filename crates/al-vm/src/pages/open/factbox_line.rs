@@ -57,17 +57,6 @@ impl Session {
         1
     }
 
-    /// CurrPage.Update or CurrPage.SaveRecord of part `st` itself while it stands on such a line: BC then validates the link value once,
-    /// which no cell has.
-    pub(in crate::pages) fn refuse_update_of_factbox_line(st: &St) -> Result<(), Signal> {
-        if on_factbox_line(st) {
-            return unsupported(
-                "an update of a part in the FactBoxes area by its own code while its link value was not validated as the host opened (not pinned)",
-            );
-        }
-        Ok(())
-    }
-
     /// The answer of the test call `name` on part `st` while it stands on such a line; `None`: the call runs as usual.
     pub(in crate::pages) fn call_on_factbox_line(
         &mut self,
@@ -129,16 +118,11 @@ pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: 
             assume(Assumption::PartLinkErrorSwallowed);
             return Err(row_not_found());
         }
-        PageMethod::AsBoolean
-        | PageMethod::AsDate
-        | PageMethod::AsDateTime
-        | PageMethod::AsDecimal
-        | PageMethod::AsInteger
-        | PageMethod::AsTime => {
-            return unsupported(format!(
-                "TestField.{name} on a part without a row in the FactBoxes area whose link value was not validated as the host opened (not pinned)"
-            ));
-        }
+        PageMethod::AsBoolean => Value::default_for(&RtType::Boolean),
+        PageMethod::AsDate => Value::default_for(&RtType::Date),
+        PageMethod::AsDecimal => Value::default_for(&RtType::Decimal),
+        PageMethod::AsInteger => Value::default_for(&RtType::Integer),
+        PageMethod::AsTime => Value::default_for(&RtType::Time),
         _ => return Ok(None),
     };
     assume(Assumption::PartLinkErrorSwallowed);

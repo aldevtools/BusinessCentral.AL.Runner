@@ -652,8 +652,7 @@ impl Session {
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
                     let on_factbox_line = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
-                        && super::open::on_factbox_line(child)
-                        && self.view_row_count(child)? == 0;
+                        && super::open::on_factbox_line(child);
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)

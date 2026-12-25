@@ -212,8 +212,8 @@ impl Session {
         controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() == 1
     }
 
-    /// Whether part `control` of `host` has the form of every part of the cells with two or more: a visible ListPart with AutoSplitKey
-    /// and DelayedInsert, linked by one field or not at all, whose page and control set nothing else that can matter.
+    /// Whether part `control` of `host` has the form of the parts of the cells: a visible ListPart, linked by one field or not at all,
+    /// whose page and control set nothing else that can matter. AutoSplitKey and DelayedInsert change no answer.
     pub(super) fn part_measured_beside(&self, host: &St, control: usize) -> bool {
         // The properties the cells set, and those that only name, describe or place the page or the control.
         const PAGE: [&str; 13] = [
@@ -250,15 +250,8 @@ impl Session {
         };
         let object = part.borrow().object as usize;
         let properties = &engine.program.objects[object].properties;
-        let on = |name: &str| {
-            properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case(name) && is_true(v))
-        };
         let only = |known: &[&str], name: &str| known.contains(&name.to_ascii_lowercase().as_str());
         engine.object_facts[object].page_type_lower() == "listpart"
-            && on("AutoSplitKey")
-            && on("DelayedInsert")
             && properties.iter().all(|(k, _)| only(&PAGE, k))
             && at_host.props.iter().all(|(k, _)| only(&CONTROL, k))
             && !self.declares(part, "onfindrecord")
@@ -452,7 +445,9 @@ impl Session {
             return Ok(Some(Value::Boolean(false)));
         }
         let rec = self.page_rec(st);
-        if !st.borrow().dirty && self.on_last_row_of_view(&rec)? {
+        // A typed change stays on the row, not stored, as Next answers No.
+        let typed_next = name == PageMethod::Next && !self.in_factboxes(st);
+        if (typed_next || !st.borrow().dirty) && self.on_last_row_of_view(&rec)? {
             // On the last row both stay and read nothing: Last answers Yes, Next answers No, for there is no new-row line.
             assume(Assumption::PartLinkErrorSwallowed);
             return Ok(Some(Value::Boolean(name == PageMethod::Last)));
