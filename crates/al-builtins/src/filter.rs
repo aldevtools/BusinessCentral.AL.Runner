@@ -1957,6 +1957,9 @@ pub const OR_GROUP: i32 = -1;
 /// The global group: a filter set in it holds for every record of the table in the session (al-vm `group1_sessions.rs`).
 pub const GLOBAL_GROUP: i32 = 1;
 
+/// The one negative group but the OR group whose holder `CopyFilters` may write into (corpus-pr2778:"LT CFG Group Cells").
+pub const COPY_TARGET_NEGATIVE_GROUP: i32 = -5;
+
 /// The refusal of a read that selects rows through `filters`, when one of them has a matching that is not pinned.
 pub fn unpinned_match(filters: &[FieldFilter]) -> Option<String> {
     filters.iter().find_map(|f| f.expr.unpinned_match())

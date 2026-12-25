@@ -18,7 +18,24 @@ codeunit 79990 "Nb CFG Target Group"
         Assert.AreEqual('1', T.GetFilter(A), 'filter');
     end;
 
-    // Filters in groups 3 and 7 come over as on main.
+    // Both records stand in -5: the group does not move, and main refused the copy.
+    [Test]
+    procedure TargetInGroupMinus5_SourceInGroupMinus5()
+    var
+        S: Record "Nb CFG Row";
+        T: Record "Nb CFG Row";
+        Assert: Codeunit Assert;
+    begin
+        S.SetRange(A, 1);
+        S.FilterGroup(-5);
+        T.FilterGroup(-5);
+        T.CopyFilters(S);
+        Assert.AreEqual(-5, T.FilterGroup(), 'group');
+        T.FilterGroup(0);
+        Assert.AreEqual('1', T.GetFilter(A), 'filter');
+    end;
+
+    // Filters in groups 3 and 7 come over, and the group moves to 7.
     [Test]
     procedure FiltersInGroups3And7_ComeOver()
     var

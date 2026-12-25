@@ -50,3 +50,4 @@ Nb CFG Target Group::FiltersInGroups3And7_ComeOver	ASSUMED copy-filters-filter-g
 Nb CFG Target Group::TargetInGroupMinus5_NoOwnFilter	ASSUMED copy-filters-filter-group (corpus PR 2778)
 Nb CFG Target Group::TargetOwnGroup1Filter_Stays	ASSUMED copy-filters-filter-group (corpus PR 2778)
 LT CFG Group Cells::EmptySource_G1_TgtG0	REFUSED GetFilters on a record of a table with a filter in filter group 1
+Nb CFG Target Group::TargetInGroupMinus5_SourceInGroupMinus5	ASSUMED copy-filters-filter-group (corpus PR 2778)

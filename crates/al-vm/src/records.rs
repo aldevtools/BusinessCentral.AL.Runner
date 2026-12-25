@@ -2808,7 +2808,7 @@ impl Session {
         let group = rec.borrow().filter_group;
         // CopyFilters on a target standing in group -5 writes none into it: it takes the source's group
         // (corpus-pr2778:"LT CFG Group Cells").
-        if method == RecordOp::CopyFilters && group == -5 {
+        if method == RecordOp::CopyFilters && group == al_builtins::filter::COPY_TARGET_NEGATIVE_GROUP {
             return Ok(());
         }
         if sets_filter && group < 0 && group != al_builtins::filter::OR_GROUP {
