@@ -329,7 +329,7 @@ impl Session {
             return Ok(());
         }
         let stored = self.pages.saved_values.get(&object).cloned();
-        let stored = self.saved_through_row(object, stored)?.unwrap_or_default();
+        let stored = self.saved_through_row(object, stored, false)?.unwrap_or_default();
         self.note_put_back_open(object);
         if stored.assumed {
             assume(Assumption::ReportExtSaveValues);
@@ -451,7 +451,7 @@ impl Session {
             }
             return Ok(());
         }
-        let Some(stored) = self.saved_through_row(object, Some(stored))? else {
+        let Some(stored) = self.saved_through_row(object, Some(stored), false)? else {
             return Ok(());
         };
         self.note_put_back_open(object);
@@ -566,7 +566,7 @@ impl Session {
         }
         let mut saved = self.pages.saved_values.get(&object).cloned();
         if reader != Reader::Page {
-            saved = self.saved_through_row(object, saved)?;
+            saved = self.saved_through_row(object, saved, true)?;
         }
         self.note_put_back_open(object);
         let Some(saved) = saved else {

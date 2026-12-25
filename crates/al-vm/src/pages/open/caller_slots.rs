@@ -186,3 +186,97 @@ fn leaves(body: &[Stmt]) -> bool {
         _ => false,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use al_ir::Const;
+
+    const HELD: [usize; 2] = [0, 1];
+
+    fn routine(body: Vec<Stmt>) -> Routine {
+        Routine {
+            name: "R".into(),
+            field: None,
+            container: None,
+            is_trigger: false,
+            attributes: vec![],
+            params: 0,
+            by_var: vec![],
+            locals: vec![],
+            ret: None,
+            ret_local: None,
+            pos: 0,
+            end_pos: al_ir::NO_POS,
+            begin_pos: al_ir::NO_POS,
+            body: body.into(),
+            expr_tys: vec![],
+            reads_var_max_len: false,
+            has_with: false,
+            local: false,
+            internal: false,
+        }
+    }
+
+    fn held(body: Vec<Stmt>) -> Option<Vec<usize>> {
+        let left = held_after(&[routine(body)], 0, 0, HELD.into())?;
+        let mut left: Vec<usize> = left.into_iter().collect();
+        left.sort();
+        Some(left)
+    }
+
+    fn yes() -> Expr {
+        Expr::Const(Const::Boolean(true))
+    }
+
+    fn set(slot: usize, e: Expr) -> Stmt {
+        Stmt::Assign(Place::Global(slot), e)
+    }
+
+    fn global(slot: usize) -> Expr {
+        Expr::Load(Place::Global(slot))
+    }
+
+    #[test]
+    fn a_plain_setter_shows_nothing_and_leaves_the_slots_it_does_not_write() {
+        assert_eq!(held(vec![set(0, yes())]), Some(vec![1]));
+        assert_eq!(held(vec![set(0, yes()), set(1, global(0))]), Some(vec![]));
+        assert_eq!(held(vec![set(7, yes())]), Some(vec![0, 1]));
+    }
+
+    #[test]
+    fn a_called_procedure_of_the_same_object_counts() {
+        let call = |object| {
+            Stmt::Expr(Expr::Call {
+                object,
+                routine: 1,
+                instance: None,
+                args: vec![],
+                try_call: false,
+            })
+        };
+        let after = |object| {
+            let routines = [routine(vec![call(object)]), routine(vec![set(0, yes())])];
+            held_after(&routines, 0, 0, HELD.into())
+        };
+        assert_eq!(after(0), None);
+        assert_eq!(after(1), Some(HELD.into()));
+    }
+
+    #[test]
+    fn a_routine_that_reads_a_held_slot_or_may_not_write_it_shows_it() {
+        for (what, body) in [
+            ("getter", vec![Stmt::Exit(Some(global(0)))]),
+            ("any exit counts", vec![Stmt::Exit(Some(global(7)))]),
+            ("reads itself", vec![set(0, global(0))]),
+            ("reads another one", vec![set(0, global(1))]),
+            ("writes in a branch", vec![Stmt::If(yes(), vec![set(0, yes())], vec![])]),
+            (
+                "leaves before the write",
+                vec![Stmt::If(yes(), vec![Stmt::Exit(None)], vec![]), set(0, yes())],
+            ),
+        ] {
+            assert_eq!(held(body), None, "{what}");
+        }
+    }
+}
