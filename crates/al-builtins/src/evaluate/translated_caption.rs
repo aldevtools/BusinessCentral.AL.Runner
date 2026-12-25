@@ -1,9 +1,9 @@
 //! `Evaluate` into an Option field whose OptionCaption a translation file of its app changes (ADR-053 step 2): the text the
-//! Evaluate reads in the language in force (`translated_member_text`), and the shapes it reads against the translated captions
-//! itself under the probe language (`field`, fifth argument `option_captions::TRANSLATABLE`).
+//! Evaluate reads in the language in force (`translated_member_text`), and the Evaluate that reads the captions in force
+//! itself (`field`, fifth argument `option_captions::TRANSLATABLE`).
 
 use super::unsupported;
-use crate::format::under_probe_language;
+use crate::conv::option_field_variant::{captions_or_main, member_texts};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -39,67 +39,94 @@ pub fn translated_member_text(
 }
 
 /// `Evaluate` into an Option field with a plain OptionCaption of table `a[5]`, field `a[6]` (`a[..4]` as for
-/// `option_captions` without a fifth argument). Under [`crate::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], when a translation file gives
-/// the field's captions, three shapes main refused read the translated captions (assumption `xliff-evaluate-option-translated`,
-/// corpus PR 1862 TranslatedCaptionsDa.al EvaluateIntoOption, the field set to Draft first): a member name in any case that
-/// no caption names (`Posted`, `posted`: true, 1), an ordinal of a member that nothing else names (`1`: true, 1), and a text only
-/// a source caption names (`Posted Cap`, `Draft Cap`: false, the field unchanged). Each needs format 0, the result used and a
-/// text that is not blank. Every other shape and language is main's answer: the text read as `translated_member_text` gives
-/// it, against the source captions.
+/// `option_captions` without a fifth argument). Where the captions in force (`Ctx::option_captions_in_force`) are not the
+/// source captions, a caption in force, a member name and an ordinal name their member, and every other text gives false,
+/// the field unchanged (assumption `translated-option-fieldref-value-text`, corpus PR 2594
+/// TranslatedOptionCaptionEvaluateDa.al). Three of these shapes keep the id of the earlier measurement
+/// `xliff-evaluate-option-translated` (corpus PR 1862 TranslatedCaptionsDa.al EvaluateIntoOption). The new rule needs
+/// format 0, the result used and a text that is not blank; every other form is [`by_translated_names`].
 pub(super) fn field(c: &mut dyn Ctx, a: &mut [Value], named: super::Named) -> Result<Value, Signal> {
     let (Some(Value::Integer(table)), Some(Value::Integer(field))) = (a.get(5).cloned(), a.get(6).cloned()) else {
         return unsupported("Evaluate into an Option field without its table and field numbers");
-    };
-    let translated = match under_probe_language(c.language()) {
-        true => c.translated_option_caption(table, field)?,
-        false => None,
-    };
-    let Some(list) = translated else {
-        return super::option_field(c, &mut a[..4], named);
     };
     let (Some(text), Some(Value::Text(source)), Value::Option(_, names)) =
         (crate::native::text_of(&a[1]), a.get(3).cloned(), a[0].clone())
     else {
         return unsupported("Evaluate into an Option field without its captions");
     };
-    let captions: Vec<String> = list.split(',').map(str::to_string).collect();
-    let sources: Vec<&str> = source.split(',').collect();
     let t = text.trim();
-    let served = matches!(a.get(2), Some(Value::Integer(0)))
-        && c.ret_used()
-        && !t.is_empty()
-        && captions.len() == names.len()
-        && sources.len() == names.len();
+    let form = matches!(a.get(2), Some(Value::Integer(0))) && c.ret_used() && !t.is_empty();
+    let sources: Vec<&str> = source.split(',').collect();
+    let source_texts = member_texts(&names, &source);
+    let shown = match form && !source.is_empty() {
+        true => captions_or_main(c, table, field),
+        false => None,
+    };
+    let Some(shown) = shown.filter(|s| s.texts.len() == names.len() && s.texts[..] != source_texts[..]) else {
+        return by_translated_names(c, a, named, (table, field), &names, &source);
+    };
     let at = |list: &[String]| list.iter().position(|x| x.eq_ignore_ascii_case(t));
-    let by_caption = at(&captions);
+    let by_caption = at(&shown.texts);
     let by_name = at(&names);
     let by_source = sources.iter().position(|x| x.eq_ignore_ascii_case(t));
     let ordinal = (t.bytes().all(|b| b.is_ascii_digit()))
         .then(|| t.parse::<usize>().ok())
         .flatten()
         .filter(|n| *n < names.len());
-    // `Some(Some(i))`: member i; `Some(None)`: false, the field unchanged; `None`: main's answer.
-    let answer = match (by_caption, by_name, ordinal, by_source) {
-        (None, Some(i), None, None) | (None, None, Some(i), None) => Some(Some(i)),
-        (None, None, None, Some(_)) => Some(None),
-        _ => None,
+    let member = match (by_caption, by_name, ordinal) {
+        (Some(i), None, None) | (None, Some(i), None) | (None, None, Some(i)) => Some(i),
+        (Some(i), Some(j), None) if i == j => Some(i),
+        (None, None, None) => None,
+        // A text that names two members, by caption, name or ordinal: not measured.
+        _ => return by_translated_names(c, a, named, (table, field), &names, &source),
     };
-    match (served, answer) {
-        (true, Some(member)) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::XliffEvaluateOptionTranslated);
-            match member {
-                Some(i) => {
-                    a[0] = Value::Option(i as i32, names);
-                    Ok(Value::Boolean(true))
-                }
-                None => Ok(Value::Boolean(false)),
-            }
-        }
-        _ => {
-            a[1] = translated_member_text(&a[1], &captions, &names.join(","), &source)?;
-            super::option_field(c, &mut a[..4], named)
-        }
+    // The earlier measurement's shapes: a member name or ordinal that nothing else names, and a source caption only.
+    let earlier = sources.len() == names.len()
+        && by_caption.is_none()
+        && match member {
+            Some(_) => by_source.is_none(),
+            None => by_source.is_some(),
+        };
+    if earlier {
+        crate::assumptions::assume(crate::assumptions::Assumption::XliffEvaluateOptionTranslated);
     }
+    // The pinned read: a translated caption, or a member name that is its source caption, of a plain field.
+    let plain = shown.pinned
+        && sources.len() == names.len()
+        && sources.iter().all(|s| !s.is_empty())
+        && match (member, by_caption) {
+            (Some(_), Some(_)) => by_name.is_none(),
+            (Some(i), None) => by_name == Some(i) && by_source == Some(i),
+            (None, _) => false,
+        };
+    if !shown.pinned || !(plain || earlier) {
+        crate::assumptions::assume(crate::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+    }
+    match member {
+        Some(i) => {
+            a[0] = Value::Option(i as i32, names);
+            Ok(Value::Boolean(true))
+        }
+        None => Ok(Value::Boolean(false)),
+    }
+}
+
+/// The Evaluate where the captions in force are the source captions, or in a form the captions were not measured in: under
+/// a language with a translation unit ([`Ctx::translated_option_caption`]) the text is read as [`translated_member_text`]
+/// gives it, then against the source captions.
+fn by_translated_names(
+    c: &mut dyn Ctx,
+    a: &mut [Value],
+    named: super::Named,
+    (table, field): (i32, i32),
+    names: &[String],
+    source: &str,
+) -> Result<Value, Signal> {
+    if let Some(list) = c.translated_option_caption(table, field)? {
+        let captions: Vec<String> = list.split(',').map(str::to_string).collect();
+        a[1] = translated_member_text(&a[1], &captions, &names.join(","), source)?;
+    }
+    super::option_field(c, &mut a[..4], named)
 }
 
 #[cfg(test)]

@@ -12,15 +12,6 @@ use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 
-/// What a test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (`Session::test_method_state`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum MethodState {
-    /// The codeunit's property stands, or the method says Disabled too.
-    Disabled,
-    /// The method's attribute says Restrictive or NonRestrictive.
-    Attribute,
-}
-
 /// Who calls a record method that the permission gate checks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum RecordCaller {
@@ -271,40 +262,26 @@ impl Session {
         }
     }
 
-    /// What the running test method says of TestPermissions in a test codeunit with `TestPermissions = Disabled` (the method's attribute
-    /// wins for the runner, `effective_test_permissions`, and decides whether the runner assigns its sets): `Disabled` is the state of
-    /// every cell of corpus PR 2136 but cell 28, `Attribute` that of cell 28 (`[TestPermissions(Restrictive)]` and `(NonRestrictive)`,
-    /// Twin10 G5_28 :3246-:3345; BC's answer to the attribute differs by host, No on a local Windows BC 29.0 container and Yes on the Linux CI container, so it is not measurable and stays refused). A codeunit without the property, and any other value, is no cell's state: `None`. Outside a test method
-    /// of the running test codeunit, the codeunit's property alone.
-    pub(crate) fn test_method_state(&self) -> Option<MethodState> {
-        if !self.test_permissions_disabled() {
-            return None;
-        }
-        match &self.test_method_permissions {
-            Some((object, v)) if *object == self.test_object() => match v.to_ascii_lowercase().as_str() {
-                "disabled" => Some(MethodState::Disabled),
-                "restrictive" | "nonrestrictive" => Some(MethodState::Attribute),
-                _ => None,
-            },
-            _ => Some(MethodState::Disabled),
-        }
-    }
-
     /// The test codeunit has `TestPermissions = Disabled` and the running method does not override it: the state of the lowered arm's
-    /// cells (corpus PR 2075) and of the unlowered arm's but cell 28 (`test_method_state`).
+    /// cells (corpus PR 2075). True outside a test method (an install, an OnRun) when the codeunit has it.
     pub(crate) fn test_method_permissions_disabled(&self) -> bool {
-        self.test_method_state() == Some(MethodState::Disabled)
+        let method = self
+            .test_method_permissions
+            .as_ref()
+            .filter(|(object, _)| *object == self.test_object());
+        self.test_permissions_disabled() && method.is_none_or(|(_, v)| v.eq_ignore_ascii_case("Disabled"))
     }
 
     /// Whether the test codeunit of the running test (its first frame) has `TestPermissions = Disabled`.
     pub(crate) fn test_permissions_disabled(&self) -> bool {
+        self.codeunit_test_permissions().eq_ignore_ascii_case("Disabled")
+    }
+
+    /// The TestPermissions of the test codeunit of the running test (its first frame).
+    fn codeunit_test_permissions(&self) -> &str {
         let heads = self.engine.program.objects.heads();
-        self.frames.get(self.test_frame_base()).is_some_and(|&t| {
-            heads[t]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("TestPermissions") && v.trim().eq_ignore_ascii_case("Disabled"))
-        })
+        let codeunit = self.frames.get(self.test_frame_base()).map(|&t| &heads[t]);
+        crate::test_runner_host::codeunit_test_permissions(codeunit.map_or(&[], |c| c.properties.as_slice()))
     }
 
     /// The code that makes the access in a shape the no-match probes measured:
