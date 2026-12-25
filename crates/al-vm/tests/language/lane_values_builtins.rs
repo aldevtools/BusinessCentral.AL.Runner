@@ -523,8 +523,6 @@ codeunit 50191 C
 {
     local procedure Unloaded(N: Integer): Text
     var
-        Rec: Record "Blob Row";
-        Got: Record "Blob Row";
         OutS: OutStream;
     begin
         Rec.DeleteAll();
@@ -541,28 +539,59 @@ codeunit 50191 C
     procedure Five(): Text begin exit(Unloaded(5)); end;
     procedure Six(): Text begin exit(Unloaded(6)); end;
     procedure Hundred(): Text begin exit(Unloaded(100)); end;
+    procedure FiveIsNine(): Boolean begin Unloaded(5); exit(Got.Data.Length() = 9); end;
+    procedure FiveIsEleven(): Boolean begin Unloaded(5); exit(Got.Data.Length() = 11); end;
+    procedure ThousandIsFifteen(): Boolean begin Unloaded(1000); exit(Got.Data.Length() = 15); end;
+    procedure ThousandIsSixteen(): Boolean begin Unloaded(1000); exit(Got.Data.Length() = 16); end;
+
+    procedure OneByte(): Integer
+    var
+        OutS: OutStream;
+        Single: Byte;
+    begin
+        // The byte of the corpus helper WriteBytes(OutS, 1): 12345 * 16807 mod 2147483647 mod 256.
+        Single := 47;
+        Rec.DeleteAll();
+        Rec.Code := 'K';
+        Rec.Data.CreateOutStream(OutS);
+        OutS.Write(Single);
+        Rec.Insert();
+        Got.Get('K');
+        exit(Got.Data.Length());
+    end;
+
+    var
+        Rec: Record "Blob Row";
+        Got: Record "Blob Row";
 }
 "#;
 
 #[test]
-fn the_stored_length_of_a_blob_is_given_only_for_the_pinned_sizes() {
-    // corpus:"LT PnA Blob Length"/Length_ByStoredSize (Length_ByStoredSize, BC 29 only): 1 and 2 bytes are n + 6, 100 bytes and more
-    // are compressed. corpus:"Probe Streams Contracts"/Blob_Length_WithoutCalcFields_ReportsTheStoredSize: 5 bytes are 11 on every major.
+fn the_stored_length_of_a_blob_is_its_size_when_every_host_stores_the_same() {
+    // corpus:"LT PnA Blob Length"/Length_ByStoredSize (from the 29 series): 1, 5 and 100 `x` are 7, 11 and 10.
     let r = |bc: &str, routine: &str| out(run_on(bc, BLOB_LENGTH, routine));
     assert_eq!(r("29.0", "One"), "7");
     assert_eq!(r("29.0", "Five"), "11");
+    assert_eq!(r("29.0", "Hundred"), "10");
     // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify ('new' 9, every major).
     assert_eq!(r("27.5", "Three"), "9");
-    // 100 `x` are 10 on BC 29 (PnABlobLength.al:55); on BC 27 and 28 that content is not measured.
-    assert_eq!(r("29.0", "Hundred"), "10");
-    // 6 `x`: 9 (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter6_IsDeflatePlus4), by `blob-stored-size-rule`.
+    // By `blob-stored-size-rule`: corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter6_IsDeflatePlus4 (6 `x`) and
+    // Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4 (one byte, every major).
     assert_eq!(r("29.0", "Six"), "9");
-    // In the 27 and 28 series these contents have no number (ADR-040, amendment of 2026-12-25). 5 `x` is 9 on Windows (the run
-    // made for corpus codeunit 95042, LTBSSProbe.Codeunit.al) and 11 on Linux there (corpus PR 2813,
-    // Blob_LengthBeforeCalcFields_SameLetter5_IsDeflatePlus4, which now asserts it from the 29 series only).
-    for (bc, routine) in [("27.5", "One"), ("28.5", "One"), ("27.5", "Five"), ("27.5", "Hundred")] {
-        let shown = r(bc, routine);
-        assert!(shown.parse::<i32>().is_err(), "{bc} {routine}: {shown}");
+    for bc in ["27.5", "28.5", "29.0"] {
+        assert_eq!(r(bc, "OneByte"), "7", "{bc}");
+    }
+    // Two hosts, two sizes in the 27 and 28 series (ADR-040, amendment of 2026-12-25), so neither number is given: on Windows 5 `x`
+    // are 9 and 1000 `x` are 15 (discussion of corpus PR 2813), on Linux 11 and 16 (its cells SameLetter5 and SameLetter1000).
+    for bc in ["27.5", "28.5"] {
+        for routine in ["FiveIsNine", "FiveIsEleven", "ThousandIsFifteen", "ThousandIsSixteen"] {
+            let shown = r(bc, routine);
+            let reason = "of the byte size of a stored Blob read without CalcFields (the stored size is not pinned";
+            assert!(
+                shown.starts_with("refused:") && shown.contains(reason),
+                "{bc} {routine}: {shown}"
+            );
+        }
     }
 }
 

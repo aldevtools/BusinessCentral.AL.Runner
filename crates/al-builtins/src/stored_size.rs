@@ -1,10 +1,10 @@
 //! The stored size of a compressed Blob: what `Blob.Length` gives before CalcFields for content that is not empty
 //! (al-runner issue 11854). Entry: [`of`].
 //!
-//! From the 29 series on it is 4 bytes plus the length of the content as a raw deflate stream (zlib-ng, level 6), on every host
-//! ([`by_rule`]). In the 27 and 28 series the host decides which library compresses, so the same content has another size on Windows
-//! than on Linux: only the contents the corpus pins have a number there, any other size is unknown and at least [`LEAST`]
-//! (ADR-040, amendment of 2026-12-25). An empty Blob (0) and a field with `Compressed = false` (the content's size) do not come here:
+//! From the 29 series on it is 4 bytes plus the length of the content as a raw deflate stream (zlib-ng, level 6; [`by_rule`]). In the 27
+//! and 28 series the host decides which library compresses, so Windows and Linux can store the same content in other sizes (14 of the 46
+//! contents of corpus PR 2813). There a content has a number when the corpus pins it or when no library finds anything to shorten in it
+//! ([`has_three_bytes_twice`]); any other size is unknown and at least [`LEAST`] (ADR-040, amendment of 2026-12-25). An empty Blob (0) and a field with `Compressed = false` (the content's size) do not come here:
 //! `stream::blob_length_of` answers them on every version.
 
 use std::io::Write;
@@ -23,9 +23,11 @@ pub(crate) fn of(b: &[u8], from_29: bool) -> Value {
         return Value::Integer(size);
     }
     assume(Assumption::BlobStoredSizeRule);
-    match from_29 {
-        true => Value::Integer(by_rule(b)),
-        false => crate::placeholder_output::stored_size_at_least(LEAST),
+    // Up to 4 bytes only four equal bytes have a repeat, and they are 10 on every version (corpus PR 2813, SameLetter4).
+    if from_29 || b.len() <= 4 || !has_three_bytes_twice(b) {
+        Value::Integer(by_rule(b))
+    } else {
+        crate::placeholder_output::stored_size_at_least(LEAST)
     }
 }
 
@@ -46,7 +48,7 @@ fn by_rule(b: &[u8]) -> i32 {
 ///   `modified length before calcfields`);
 /// - 3 MB of `x` and 7 `y`: 3072 (corpus:"LT Y57 Blob Length Integer"/BlobLength_IntoInteger `after_get_int`);
 /// - from the 29 series, 1, 2, 5, 100, 10000 and 100000 `x`: 7, 8, 11, 10, 31, 118 (corpus:"LT PnA Blob Length"/Length_ByStoredSize);
-/// - content of 2 to 5, 8 and 12 bytes that does not shrink: 6 more than its length (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify
+/// - content of 2 to 5, 8 and 12 bytes in which no three bytes occur twice: 6 more than its length (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify
 ///   'ab', RF_GetWithoutCalcFields_ShorterWrite_Modify 'new'; corpus:"LT StT Streams"/LengthNeedsCalcFields 'abcd';
 ///   corpus:"Probe Streams Contracts"/Blob_Length_WithoutCalcFields_ReportsTheStoredSize 'hello';
 ///   corpus:"LT BAC Tests"/Persistent_InsertedRecord_Blob 'inserted', Persistent_WithoutSetAutoCalcFields_Blob 'bravo-longer').
@@ -56,6 +58,7 @@ fn pinned(b: &[u8], from_29: bool) -> Option<i32> {
     match (b, b.len()) {
         (b"0123456789012345678901234567890123456789", _) => return Some(19),
         (b"stored" | b"into field" | b"a long stored value", _) => return Some(n as i32 + 6),
+        (b"xxxxx", _) if from_29 => return Some(11),
         (_, 100) if from_29 && one_letter() => return Some(10),
         (_, 10_000) if from_29 && one_letter() => return Some(31),
         (_, 100_000) if from_29 && one_letter() => return Some(118),
@@ -63,15 +66,16 @@ fn pinned(b: &[u8], from_29: bool) -> Option<i32> {
         _ => {}
     }
     let measured_length = matches!(n, 2..=5 | 8 | 12) || (n == 1 && from_29);
-    // Where the host decides, content is stored alike only when no library finds anything to shorten: up to 4 bytes (3 and 4 times
-    // one letter: corpus PR 2813), else no three bytes twice. Searched only for the measured lengths, so never in a large content.
-    let is_measured = measured_length && (from_29 || n <= 4 || !has_three_bytes_twice(b)) && by_rule(b) == n as i32 + 6;
+    // The contents of these pins have no repeat, so one with a repeat is not among them, also when it gets no shorter.
+    let is_measured = measured_length && !has_three_bytes_twice(b) && by_rule(b) == n as i32 + 6;
     is_measured.then_some(n as i32 + 6)
 }
 
+/// Three bytes are the shortest repeat a deflate library shortens. Without one, only the letter counts decide the length of the
+/// stream, so every library writes the same length.
 fn has_three_bytes_twice(b: &[u8]) -> bool {
-    let threes: Vec<_> = b.windows(3).collect();
-    threes.iter().enumerate().any(|(i, t)| threes[..i].contains(t))
+    let mut seen = std::collections::HashSet::new();
+    !b.windows(3).all(|three| seen.insert(three))
 }
 
 /// 3 MB of `x` and 7 `y`, the content of [`pinned`]'s 3072.
@@ -117,31 +121,110 @@ mod tests {
         }
     }
 
-    /// Cells of corpus PR 2813 (LTPnABlobLength.Codeunit.al): the same letter, and content nothing repeats in.
-    #[test]
-    fn the_rule_gives_the_sizes_of_the_open_probe() {
-        for (n, size) in [
-            (3, 9),
-            (4, 10),
-            (6, 9),
-            (10, 9),
-            (258, 10),
-            (259, 10),
-            (260, 9),
-            (1000, 16),
-        ] {
-            assert_eq!(by_rule(&x(n)), size, "{n} x");
-        }
-        assert_eq!(by_rule(b"This is a sample Error."), 29);
-        assert_eq!(by_rule(b"ABCDxyzuvABCD"), 19);
-        assert_eq!(
-            by_rule(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-"),
-            70
-        );
+    /// The pseudo-random numbers of the corpus helpers `WriteLetters` and `WriteBytes` (LTPnABlobLength.Codeunit.al).
+    fn random(n: usize, modulus: u64) -> impl Iterator<Item = u8> {
+        std::iter::successors(Some(12345u64), |v| Some(v * 16807 % 2_147_483_647))
+            .skip(1)
+            .take(n)
+            .map(move |v| (v % modulus) as u8)
     }
 
-    /// Limit of ADR-040 (amendment of 2026-12-25): from the 29 series every content has a number; before it only a pinned one has,
-    /// and no content is stored in less than the least size.
+    fn letters(n: usize) -> Vec<u8> {
+        random(n, 26).map(|v| b'a' + v).collect()
+    }
+
+    /// `XmlText` of the same codeunit.
+    fn xml(target: usize) -> Vec<u8> {
+        let mut text = String::from(r#"<?xml version="1.0" encoding="utf-8"?><Import>"#);
+        for line in 1.. {
+            if text.len() >= target - 9 {
+                break;
+            }
+            text += &format!("<Line><No>{line:05}</No><Desc>Item description</Desc></Line>");
+        }
+        (text + "</Import>").into_bytes()
+    }
+
+    /// The 46 cells of corpus PR 2813, Blob_LengthBeforeCalcFields_* (LTPnABlobLength.Codeunit.al): the content, its stored size, and
+    /// whether the corpus asserts that size in the 27 and 28 series too. The other 14 are asserted from the 29 series only.
+    fn cells() -> Vec<(Vec<u8>, i32, bool)> {
+        const CALL_STACK: &str = "\"ERR Tests\"(CodeUnit 50100).CreateLog line 12 - My App by My Publisher version 1.0.0.0\\\
+                                  \"ERR Tests\"(CodeUnit 50100).OnRun(Trigger) line 3 - My App by My Publisher version 1.0.0.0";
+        const NO_REPEAT: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-";
+        const SENTENCE: &[u8] = b"This is a sample Error.";
+        let mut cells: Vec<(Vec<u8>, i32, bool)> = Vec::new();
+        for n in [6, 7, 9, 10, 11, 13, 16, 20, 24, 32, 48, 64] {
+            cells.push((NO_REPEAT[..n].to_vec(), n as i32 + 6, true));
+        }
+        // Sentence23 and the four `Way` cells (Modify, two writes, a temporary record, rewritten shorter) store the same content.
+        for _ in 0..5 {
+            cells.push((SENTENCE.to_vec(), 29, false));
+        }
+        cells.push(([SENTENCE, &[0]].concat(), 30, false));
+        cells.push((b"ABxyAB".to_vec(), 12, true));
+        cells.push((b"ABCABC".to_vec(), 12, true));
+        cells.push((b"ABCxyzuvABC".to_vec(), 17, true));
+        cells.push((b"ABCDxyzuvABCD".to_vec(), 19, false));
+        cells.push((CALL_STACK.into(), 111, true));
+        for (n, size) in [(3, 9), (4, 10), (6, 9), (10, 9), (258, 10), (259, 10), (260, 9)] {
+            cells.push((x(n), size, true));
+        }
+        cells.push((x(5), 11, false));
+        cells.push((x(1000), 16, false));
+        for (n, size, before_29) in [
+            (50, 51, true),
+            (100, 81, true),
+            (200, 141, true),
+            (400, 260, false),
+            (1000, 620, false),
+            (4000, 2414, false),
+        ] {
+            cells.push((letters(n), size, before_29));
+        }
+        for (n, size) in [(1, 7), (8, 14), (24, 31), (100, 109), (1000, 1009), (40_000, 40_019)] {
+            cells.push((random(n, 256).collect(), size, true));
+        }
+        cells.push((xml(600), 133, false));
+        cells.push((xml(3800), 277, false));
+        cells
+    }
+
+    #[test]
+    fn the_rule_gives_the_sizes_of_the_open_probe() {
+        let cells = cells();
+        assert_eq!(cells.len(), 46);
+        assert_eq!(cells.iter().filter(|(.., before_29)| !before_29).count(), 14);
+        for (b, size, _) in &cells {
+            let shown = String::from_utf8_lossy(&b[..b.len().min(30)]);
+            assert_eq!(by_rule(b), *size, "{} bytes, {shown}", b.len());
+            assert!(
+                matches!(of(b, true), Value::Integer(i) if i == *size),
+                "{} bytes, {shown}",
+                b.len()
+            );
+        }
+    }
+
+    /// Before the 29 series a measured content has its number when no library finds anything to shorten. That is never one of the 14
+    /// contents that Windows and Linux store in another size. The other 9 with one size stay unknown.
+    #[test]
+    fn a_content_without_a_repeat_has_one_size_on_every_host() {
+        let mut numbers = 0;
+        for (b, size, before_29) in cells() {
+            match of(&b, false) {
+                Value::Integer(i) => {
+                    assert!(before_29 && i == size, "{} bytes: {i}", b.len());
+                    numbers += 1;
+                }
+                Value::PlaceholderSize(_) => assert!(has_three_bytes_twice(&b), "{} bytes", b.len()),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(numbers, 46 - 14 - 9);
+    }
+
+    /// Limit of ADR-040 (amendment of 2026-12-25): from the 29 series every content has a number, before it only one that is stored
+    /// alike on every host. No content is stored in less than the least size.
     #[test]
     fn the_size_is_unknown_only_before_the_29_series() {
         let mixed: Vec<u8> = (0..5000u32).map(|i| (i * i % 251) as u8).collect();
@@ -152,19 +235,25 @@ mod tests {
                     matches!(of(&b, true), Value::Integer(i) if i == by_rule(&b)),
                     "{n} bytes"
                 );
-                let known = pinned(&b, false).is_some();
+                let known = b.len() <= 4 || !has_three_bytes_twice(&b);
                 assert_eq!(matches!(of(&b, false), Value::PlaceholderSize(_)), !known, "{n} bytes");
             }
         }
     }
 
-    /// The old list gave 6 more than the length to every content of 5, 8 and 12 bytes, also to one that shrinks.
+    /// The old list gave 6 more than the length to every content of 5, 8 and 12 bytes, also to one that shrinks. A content of a pinned
+    /// length in which three bytes occur twice is not pinned, also when nothing gets shorter: the pins have no such content.
     #[test]
-    fn a_short_content_that_shrinks_is_not_pinned_by_its_length() {
-        assert_eq!(pinned(&x(12), true), None);
-        assert_eq!(by_rule(&x(12)), 9);
-        for n in [5, 8, 12] {
-            assert_eq!(pinned(&x(n), false), None, "{n} x");
+    fn a_short_content_with_a_repeat_is_not_pinned_by_its_length() {
+        for from_29 in [false, true] {
+            for b in [b"xxxx".to_vec(), b"abcxyabc".to_vec(), x(8), x(12)] {
+                assert_eq!(pinned(&b, from_29), None, "{} bytes, {from_29}", b.len());
+            }
         }
+        assert_eq!(pinned(&x(5), false), None);
+        assert_eq!(by_rule(&x(12)), 9);
+        // The number main gave stays: 4 bytes (SameLetter4 of corpus PR 2813), and from the 29 series 8 bytes that do not shrink.
+        assert!(matches!(of(b"xxxx", false), Value::Integer(10)));
+        assert!(matches!(of(b"abcxyabc", true), Value::Integer(14)));
     }
 }
