@@ -12,6 +12,17 @@ pub enum ModuleLookup {
     OutsideWorkspace,
 }
 
+/// The translation file that changes the captions of an enum under [`Ctx::enum_source_captions`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EnumCaptionFile {
+    /// Only the en-US file: no file of the language in force has a unit for a value.
+    EnUsOnly,
+    /// A file of the language in force, for an enum whose values all declare a `Caption` and none a `CaptionML`.
+    OfLanguage,
+    /// Any other enum.
+    Other,
+}
+
 /// What a codeunit id names, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CodeunitShape {
@@ -276,6 +287,12 @@ pub trait Ctx: FormatCtx {
     fn http_handler_response_measured(&self) -> bool {
         true
     }
+    /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
+    /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other
+    /// than a session does not validate.
+    fn media_image_mime_validated(&self) -> bool {
+        false
+    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
@@ -494,6 +511,15 @@ pub trait Ctx: FormatCtx {
     /// The declared (source) captions of enum `id` when [`Self::enum_captions`] gives translated ones in the language in
     /// force (ADR-053 step 2); `None` when they are the source captions.
     fn enum_source_captions(&self, _id: u32) -> Option<Vec<(i32, String)>> {
+        None
+    }
+    /// Which translation file changes the captions of enum `id`, where [`Self::enum_source_captions`] is `Some`.
+    fn enum_caption_file(&self, _id: u32) -> EnumCaptionFile {
+        EnumCaptionFile::Other
+    }
+    /// The caption that a file of the language in force gives value `ordinal` of enum `id`, without the en-US file; `None`
+    /// when none does.
+    fn enum_caption_of_language(&self, _id: u32, _ordinal: i32) -> Option<String> {
         None
     }
     /// Builtins that read or change session state (number sequences, the transaction state): the
