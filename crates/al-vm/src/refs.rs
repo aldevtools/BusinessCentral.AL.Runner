@@ -262,7 +262,6 @@ impl Session {
     }
 }
 
-
 /// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
 #[derive(Debug)]
 pub(crate) struct FieldOrder {

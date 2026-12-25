@@ -574,12 +574,6 @@ codeunit 50100 "KP Rows"
     end;
 
     [Test]
-    procedure PkTrue_RowCount()
-    begin
-        Assert.AreEqual(3, RowCount(Database::"KP C"), 'rows of the Key table');
-    end;
-
-    [Test]
     procedure PkTrue_Row01()
     begin
         Assert.AreEqual('Entry No.|||true|true|false|true|0', Row(Database::"KP C", 1), 'key 1');
@@ -646,12 +640,6 @@ codeunit 50100 "KP Rows"
     end;
 
     [Test]
-    procedure PkFalseNoOther_RowCount()
-    begin
-        Assert.AreEqual(3, RowCount(Database::"KP E"), 'rows of the Key table');
-    end;
-
-    [Test]
     procedure PkFalseNoOther_Row01()
     begin
         Assert.AreEqual('Entry No.|||true|true|false|true|0', Row(Database::"KP E", 1), 'key 1');
@@ -667,12 +655,6 @@ codeunit 50100 "KP Rows"
     procedure PkFalseNoOther_Row03()
     begin
         Assert.AreEqual('$systemId||$systemId|true|true|false|false|0', Row(Database::"KP E", 3), 'key 3');
-    end;
-
-    [Test]
-    procedure PkSqlIndex_RowCount()
-    begin
-        Assert.AreEqual(3, RowCount(Database::"KP F"), 'rows of the Key table');
     end;
 
     [Test]
@@ -739,12 +721,6 @@ codeunit 50100 "KP Rows"
     procedure DisabledAndSqlIndex_Row07()
     begin
         Assert.AreEqual('$systemId||$systemId|true|true|false|false|0', Row(Database::"KP H", 7), 'key 7');
-    end;
-
-    [Test]
-    procedure NoKeys_RowCount()
-    begin
-        Assert.AreEqual(2, RowCount(Database::"KP I"), 'rows of the Key table');
     end;
 
     [Test]
@@ -927,24 +903,6 @@ codeunit 50100 "KP Rows"
         Ref.Open(Database::"KP T");
         Assert.AreEqual(17, Ref.KeyCount(), 'KeyCount of a TableType = Temporary table');
     end;
-
-    [Test]
-    procedure Ref_NormalTableHasTheSystemIdKey()
-    var
-        Ref: RecordRef;
-    begin
-        Ref.Open(Database::"KP A");
-        Assert.AreEqual(18, Ref.KeyCount(), 'KeyCount of an ordinary table with the same keys');
-    end;
-
-    [Test]
-    procedure Ref_TemporaryRecordOfNormalTableKeepsTheSystemIdKey()
-    var
-        Ref: RecordRef;
-    begin
-        Ref.Open(Database::"KP D", true);
-        Assert.AreEqual(7, Ref.KeyCount(), 'KeyCount of a temporary record of a Normal table');
-    end;
 }
 
 codeunit 50101 "KP Assert"
@@ -1040,5 +998,64 @@ codeunit 50102 "KP Neighbors"
     begin
         KeyRow.Get(Database::"KP Crm", 2);
         Assert.AreEqual('', KeyRow.SQLIndex, 'not measured');
+    end;
+}
+
+// Counts and KeyRef reads that refuse on neither side: apart, so that main runs them without a refused test before them.
+codeunit 50103 "KP Counts"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit "KP Assert";
+
+    local procedure RowCount(TableNo: Integer): Integer
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, TableNo);
+        exit(KeyRow.Count());
+    end;
+
+    [Test]
+    procedure NoKeys_RowCount()
+    begin
+        Assert.AreEqual(2, RowCount(Database::"KP I"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure PkFalseNoOther_RowCount()
+    begin
+        Assert.AreEqual(3, RowCount(Database::"KP E"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure PkSqlIndex_RowCount()
+    begin
+        Assert.AreEqual(3, RowCount(Database::"KP F"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure PkTrue_RowCount()
+    begin
+        Assert.AreEqual(3, RowCount(Database::"KP C"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure Ref_NormalTableHasTheSystemIdKey()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"KP A");
+        Assert.AreEqual(18, Ref.KeyCount(), 'KeyCount of an ordinary table with the same keys');
+    end;
+
+    [Test]
+    procedure Ref_TemporaryRecordOfNormalTableKeepsTheSystemIdKey()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"KP D", true);
+        Assert.AreEqual(7, Ref.KeyCount(), 'KeyCount of a temporary record of a Normal table');
     end;
 }

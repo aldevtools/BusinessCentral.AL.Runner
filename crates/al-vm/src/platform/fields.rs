@@ -779,7 +779,10 @@ fn key_row(
     // `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
     let maintain_sql = kprop("MaintainSQLIndex").is_none_or(truthy);
     if measured_type {
-        let sql_index = kprop("SQLIndex").filter(|_| maintain_sql).map(name_list).unwrap_or_default();
+        let sql_index = kprop("SQLIndex")
+            .filter(|_| maintain_sql)
+            .map(name_list)
+            .unwrap_or_default();
         r[pos(t, 6)] = Value::Text(sql_index.into());
         r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
     } else {
@@ -825,7 +828,11 @@ fn key_row(
 
 /// The names of a key property that lists fields (`SumIndexFields`, `SQLIndex`), comma-joined without blanks and quotes.
 fn name_list(value: &str) -> String {
-    value.split(',').map(|n| n.trim().trim_matches('"')).collect::<Vec<_>>().join(",")
+    value
+        .split(',')
+        .map(|n| n.trim().trim_matches('"'))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
