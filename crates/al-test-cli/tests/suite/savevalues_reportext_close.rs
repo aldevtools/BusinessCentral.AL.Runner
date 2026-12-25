@@ -105,3 +105,45 @@ codeunit 50867 T
     assert_eq!(read_held_by_a_later_test(false), []);
     assert_eq!(read_held_by_a_later_test(true), [Assumption::ReportExtSaveValues]);
 }
+
+/// Each test's ids, with every test passing.
+fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
+    let o = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
+    for (name, outcome, _) in &o {
+        assert_eq!(outcome, &Outcome::Pass, "{name}");
+    }
+    move |test| o.iter().find(|(name, ..)| name == test).unwrap().2.clone()
+}
+
+/// A run that starts on the values its variable took at its first use rests on the assumption, also where nothing was stored in
+/// between, without the request page, and after a DeleteAll took the stored values away (assumption `report-ext-save-values`).
+#[test]
+fn a_run_on_values_taken_at_first_use_is_flagged() {
+    let ids = ids(include_str!("../fixtures/savevalues-taken-values.al"));
+    for test in [
+        "UseRequestPage_RunModal",
+        "UseRequestPage_Execute",
+        "UseRequestPage_ExecuteLeavingTheFieldOut",
+        "UseRequestPage_SaveAs",
+        "SetterOfTheOtherVariable_RunWithoutPage",
+        "DeleteAll_AfterUseRequestPage_RunModalWithPage",
+        "DeleteAll_AfterAGetter_RunModalWithPage",
+        "DeleteAll_AfterASetter_RunModalWithPage",
+        "DeleteAll_AfterUseRequestPage_RunWithoutPage",
+        "DeleteAll_AfterAGetter_RunWithoutPage",
+        "DeleteAll_AfterASetter_RunWithoutPage",
+    ] {
+        assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
+    }
+    // Control: a variable that never held a stored value.
+    assert_eq!(ids("NothingStored_RunWithoutPage"), []);
+}
+
+/// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
+#[test]
+fn the_mark_of_an_assumed_close_survives_a_close_that_changes_nothing() {
+    let ids = ids(include_str!("../fixtures/savevalues-assumed-mark.al"));
+    for t in ["A_AssumedClose", "B_PinnedCloseUnchanged", "C_Reads"] {
+        assert_eq!(ids(t), [Assumption::ReportExtSaveValues], "{t}");
+    }
+}

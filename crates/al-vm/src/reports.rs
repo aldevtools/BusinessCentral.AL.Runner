@@ -1581,7 +1581,10 @@ impl Session {
         let execute_parameters = self.report.execute_parameters.take();
         let given = execute_parameters.is_some() || save_as.is_some_and(|xml| !xml.is_empty());
         self.refuse_ext_saved_values_start(inst, shows_page)?;
-        self.taken_starts(inst);
+        // Without the page the run starts on what the variable took at its first use.
+        if self.taken_starts(inst) && !shows_page {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtSaveValues);
+        }
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {

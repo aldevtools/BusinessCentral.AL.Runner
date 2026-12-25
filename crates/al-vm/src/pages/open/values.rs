@@ -536,12 +536,15 @@ impl Session {
         }
         self.pages.test_end_values.note_stored(object);
         let before = self.pages.saved_values.get(&object).cloned().unwrap_or_default();
+        // A value the page did not change keeps the mark of the assumed close it comes from.
+        let assumed = before.assumed
+            && (saved.iter()).any(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
         let moved = before.assumed
             || !(saved.iter()).all(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
         let saved = Saved {
             values: saved,
             moved,
-            assumed: false,
+            assumed,
         };
         self.pages.saved_values.insert(object, saved);
         Ok(())
@@ -569,28 +572,42 @@ impl Session {
             saved = self.saved_through_row(object, saved, true)?;
         }
         self.note_put_back_open(object);
-        let Some(saved) = saved else {
+        let Some(inst) = st.borrow().instance.clone() else {
             return Ok(());
         };
-        let Some(inst) = st.borrow().instance.clone() else {
+        let Some(saved) = saved else {
+            self.assume_kept(&inst, &exts, &Saved::default());
             return Ok(());
         };
         self.restore_values(&inst, &exts, saved, reader)
     }
 
-    /// The report variable of a run took the values `then` at its first use and goes on with what it holds, whatever is stored
-    /// `now`. That rests on assumption `report-ext-save-values` where it shows: another run stored in between, or the variable is
-    /// one of an extension. The caller's value over a stored one is pinned (`take_stored_values`, P147).
-    fn assume_kept(&self, inst: &Rc<RefCell<Instance>>, exts: &Exts, then: &Saved, now: &Saved) {
+    /// The report variable of a run took stored values at its first use and goes on with what it holds, whatever is stored `now`.
+    /// That rests on assumption `report-ext-save-values` where it shows: another run stored in between, the variable is one of an
+    /// extension, or a DeleteAll took the stored value. The caller's value over a stored one is pinned (`take_stored_values`, P147).
+    fn assume_kept(&mut self, inst: &Rc<RefCell<Instance>>, exts: &Exts, now: &Saved) {
+        let Some(then) = self.taken_of(inst).map(|t| t.stored.clone()) else {
+            return;
+        };
         let object = inst.borrow().object;
+        let holds = |owner: Option<usize>, slot: usize, v: &Value| {
+            Self::same_value(&held_by(inst, exts, owner).borrow().globals[slot], v)
+        };
         let shows = |(owner, slot, v): &(Option<usize>, usize, Value)| {
             !matches!(v, Value::Record(_))
                 && self.changes_run(object, *owner)
-                && !Self::same_value(&held_by(inst, exts, *owner).borrow().globals[*slot], v)
-                && (owner.is_some()
-                    || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && Self::same_value(t, v)))
+                && !holds(*owner, *slot, v)
+                && (owner.is_some() || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && Self::same_value(t, v)))
         };
-        if now.iter().any(shows) {
+        let mut shown = now.iter().any(shows);
+        for (owner, slot, v) in then.iter() {
+            let gone = !matches!(v, Value::Record(_))
+                && self.changes_run(object, *owner)
+                && !(now.iter()).any(|(o, s, _)| (o, s) == (owner, slot));
+            // A variable that holds its first value shows the same as one that never took a stored value.
+            shown |= gone && holds(*owner, *slot, v) && !self.shows_already(object, &Saved::default(), *owner, *slot, v);
+        }
+        if shown {
             assume(Assumption::ReportExtSaveValues);
         }
     }
@@ -605,11 +622,8 @@ impl Session {
         reader: Reader,
     ) -> Result<(), Signal> {
         let object = inst.borrow().object;
-        let taken = self.taken_of(inst);
-        if let Some(t) = taken {
-            self.assume_kept(inst, exts, &t.stored, &saved);
-        }
-        let taken = taken.is_some();
+        self.assume_kept(inst, exts, &saved);
+        let taken = self.taken_of(inst).is_some();
         if saved.assumed {
             assume(Assumption::ReportExtSaveValues);
         }
