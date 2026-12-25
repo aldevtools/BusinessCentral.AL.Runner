@@ -281,7 +281,9 @@ pub fn check_probes_table(
     if text == regenerated {
         Ok(None)
     } else if must_be_current {
-        Err(format!("a generated table of docs/probes-needed.md is out of date: run `{command}` and commit the file"))
+        Err(format!(
+            "a generated table of docs/probes-needed.md is out of date: run `{command}` and commit the file"
+        ))
     } else {
         Ok(Some(format!(
             "note: a generated table of docs/probes-needed.md is stale; the merge train regenerates it (`{command}`)"
@@ -341,8 +343,13 @@ mod tests {
         }
         let error = check_probes_table("old", "new", true, "regen").unwrap_err();
         assert!(error.contains("out of date") && error.contains("`regen`"), "{error}");
-        let note = check_probes_table("old", "new", false, "regen").unwrap().expect("a note");
-        assert!(note.contains("merge train regenerates it") && !note.contains('\n'), "{note}");
+        let note = check_probes_table("old", "new", false, "regen")
+            .unwrap()
+            .expect("a note");
+        assert!(
+            note.contains("merge train regenerates it") && !note.contains('\n'),
+            "{note}"
+        );
     }
 
     #[test]
