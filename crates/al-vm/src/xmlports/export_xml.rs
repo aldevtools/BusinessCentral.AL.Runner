@@ -69,7 +69,10 @@ impl Session {
         let n = schema.node(node);
         let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
         let hide = |filters: &mut [FieldFilter], link: i32| {
-            for f in filters.iter_mut().filter(|f| f.group == link && links.contains(&f.field)) {
+            for f in filters
+                .iter_mut()
+                .filter(|f| f.group == link && links.contains(&f.field))
+            {
                 f.group = XP_VIEW_GROUP;
             }
         };

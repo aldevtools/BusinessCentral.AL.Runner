@@ -306,6 +306,237 @@ codeunit 78966 "NV Tests"
         RunText('', 1);
     end;
 
+    [Test]
+    procedure RefTextFirstPassHeadField()
+    begin
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefTextSecondPassGroup4LinkRange()
+    begin
+        S.Start('P', 'Group4LinkRange', 2, 2);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefTextGivenGroup4LinkRange()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Ref Text', 'Group4LinkRange', false, false);
+    end;
+
+    [Test]
+    procedure RefTextRowLinkClear()
+    begin
+        S.Start('G', 'LinkClear', 1, 1);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefTextRowGroup4LinkClear()
+    begin
+        S.Start('G', 'Group4LinkClear', 1, 1);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefTextEveryPassCount()
+    begin
+        S.Start('P', 'Count', 1, 9);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure RefXmlFirstPassHeadField()
+    begin
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Ref Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure RefXmlSecondPassGroup4LinkRange()
+    begin
+        S.Start('P', 'Group4LinkRange', 2, 2);
+        RunShape('Ref Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure RefXmlGivenGroup4LinkRange()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Ref Xml', 'Group4LinkRange', false, false);
+    end;
+
+    [Test]
+    procedure RefXmlRowLinkClear()
+    begin
+        S.Start('G', 'LinkClear', 1, 1);
+        RunShape('Ref Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure RefXmlEveryPassCount()
+    begin
+        S.Start('P', 'Count', 1, 9);
+        RunShape('Ref Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure BetweenXmlFirstPassHeadField()
+    begin
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Between Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure BetweenXmlFirstPassFilter()
+    begin
+        S.Start('P', 'Filter', 1, 1);
+        RunShape('Between Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure BetweenXmlReadFilters()
+    begin
+        S.Start('P', 'Read', 1, 9);
+        RunShape('Between Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure BetweenXmlNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Between Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpTextFirstPassHeadField()
+    begin
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Two Up Text', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpTextFirstPassFilter()
+    begin
+        S.Start('P', 'Filter', 1, 1);
+        RunShape('Two Up Text', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpTextReadFilters()
+    begin
+        S.Start('P', 'Read', 1, 9);
+        RunShape('Two Up Text', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpTextNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Two Up Text', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpXmlFirstPassHeadField()
+    begin
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Two Up Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpXmlFirstPassFilter()
+    begin
+        S.Start('P', 'Filter', 1, 1);
+        RunShape('Two Up Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpXmlReadFilters()
+    begin
+        S.Start('P', 'Read', 1, 9);
+        RunShape('Two Up Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure TwoUpXmlNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Two Up Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceTextNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Once Text', '', true, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceTextLastRowFilter()
+    begin
+        S.Start('G', 'Filter', 2, 2);
+        RunShape('Once Text', '', true, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceXmlNoCode()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Once Xml', '', true, false);
+    end;
+
+    [Test]
+    procedure TwiceOnceXmlLastRowFilter()
+    begin
+        S.Start('G', 'Filter', 2, 2);
+        RunShape('Once Xml', '', true, false);
+    end;
+
+    [Test]
+    procedure OnceTextHeldCount()
+    begin
+        S.Start('', '', 0, 0);
+        RunShape('Once Text', '', false, true);
+    end;
+
+    [Test]
+    procedure ViewHeldFilters()
+    begin
+        S.Start('', '', 0, 0);
+        RunHeldFilters();
+    end;
+
+    [Test]
+    procedure ViewHeldFiltersGroup4Left()
+    begin
+        S.Start('P', 'Group4', 2, 2);
+        RunHeldFilters();
+    end;
+
+    local procedure RunShape(Name: Text; Given: Text; Twice: Boolean; Held: Boolean)
+    var
+        Shapes: Codeunit "NV Shapes";
+    begin
+        Seed();
+        Shapes.RunPort(Name, Given, Twice, Held);
+    end;
+
+    local procedure RunHeldFilters()
+    var
+        TempBlob: Codeunit "Temp Blob";
+        Port: XmlPort "NV View";
+        OutS: OutStream;
+    begin
+        Seed();
+        TempBlob.CreateOutStream(OutS);
+        Port.SetDestination(OutS);
+        Port.Export();
+        Error('rows=%1 held=%2', S.Got(), Port.HeldFilters());
+    end;
+
     local procedure RunXml(Given: Text; More: Integer)
     var
         L: Record "NV Line";
@@ -383,11 +614,20 @@ codeunit 78966 "NV Tests"
     local procedure Seed()
     var
         H: Record "NV Head";
+        M: Record "NV Mid";
     begin
         H.Id := 10;
+        H.Ref := 10;
         H.Insert();
         H.Id := 20;
+        H.Ref := 20;
         H.Insert();
+        M.Id := 1010;
+        M.Parent := 10;
+        M.Insert();
+        M.Id := 2010;
+        M.Parent := 20;
+        M.Insert();
         AddLine(110, 10, 2);
         AddLine(120, 10, 1);
         AddLine(210, 20, 2);

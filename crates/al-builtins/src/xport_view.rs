@@ -108,15 +108,23 @@ impl XportNote {
     }
 }
 
-/// The filters `r` would hold on `fields` without a group of its own for the link.
-pub fn without_link_group(r: &RecordState, fields: &[usize]) -> Vec<FieldFilter> {
+/// The filters `r` would hold without a group of its own for the link.
+fn held_without(r: &RecordState) -> impl Iterator<Item = &FieldFilter> {
     let slots = &r.filters.xport.without;
     (r.filters.iter())
         .filter(|f| !slots.iter().any(|s| (s.field, s.group) == (f.field, f.group)))
         .chain(slots.iter().flat_map(|s| &s.filters))
-        .filter(|f| fields.contains(&f.field))
-        .cloned()
-        .collect()
+}
+
+/// The filters `r` would hold on `fields` without a group of its own for the link.
+pub fn without_link_group(r: &RecordState, fields: &[usize]) -> Vec<FieldFilter> {
+    let on = held_without(r).filter(|f| fields.contains(&f.field));
+    on.cloned().collect()
+}
+
+/// Whether every filter of `r` would stand in `group` without a group of its own for the link.
+pub fn all_in_without_link_group(r: &RecordState, group: i32) -> bool {
+    held_without(r).all(|f| f.group == group)
 }
 
 /// Notes that `r` would hold `filters` on `fields` without a group of its own for the link.
@@ -148,10 +156,12 @@ pub fn rows_read(r: &RecordState) {
     let fields: Vec<_> = slots.iter().map(|s| s.field).collect();
     let without = without_link_group(r, &fields);
     let now: Vec<_> = r.filters.iter().filter(|f| fields.contains(&f.field)).collect();
-    let among = |f: &FieldFilter, of: &mut dyn Iterator<Item = &FieldFilter>| {
-        of.any(|o| o.field == f.field && (o.group == f.group || o.group >= 0 && f.group >= 0) && o.expr.identical(&f.expr))
+    let alike = |a: &FieldFilter, b: &FieldFilter| {
+        a.field == b.field && (a.group == b.group || a.group >= 0 && b.group >= 0) && a.expr.identical(&b.expr)
     };
-    if !now.iter().all(|f| among(f, &mut without.iter())) || !without.iter().all(|f| among(f, &mut now.iter().copied())) {
+    let gone = without.iter().any(|w| !now.iter().any(|n| alike(w, n)));
+    let new = now.iter().any(|n| !without.iter().any(|w| alike(w, n)));
+    if gone || new {
         assume(Assumption::XmlportLinkedPassView);
     }
 }

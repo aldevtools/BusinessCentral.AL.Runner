@@ -1,6 +1,6 @@
 table 78960 "NV Head"
 {
-    fields { field(1; Id; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Ref; Integer) { } }
     keys { key(PK; Id) { } }
 }
 table 78961 "NV Line"
@@ -138,6 +138,11 @@ xmlport 78964 "NV View"
         S.At('I', L);
     end;
 
+    procedure HeldFilters(): Text
+    begin
+        exit(L.GetFilters());
+    end;
+
     var
         S: Codeunit "NV State";
 }
@@ -175,6 +180,22 @@ codeunit 78965 "NV State"
         Hits += 1;
         if Hits in [First .. Last] then
             Act(What, L);
+    end;
+
+    procedure AtHead(var H: Record "NV Head"; var L: Record "NV Line")
+    begin
+        if What <> 'HeadRef' then begin
+            At('P', L);
+            exit;
+        end;
+        Hits += 1;
+        if Hits in [First .. Last] then
+            H.Ref := 20;
+    end;
+
+    procedure Held(var L: Record "NV Line")
+    begin
+        Log += 'held ' + Format(L.Count()) + ' ';
     end;
 
     procedure Act(Name: Text; var L: Record "NV Line")
@@ -262,6 +283,26 @@ codeunit 78965 "NV State"
             'LinkField':
                 begin
                     L.SetRange(Parent, 10);
+                end;
+            'Group4LinkRange':
+                begin
+                    L.FilterGroup(4);
+                    L.SetRange(Parent, 10);
+                    L.FilterGroup(0);
+                end;
+            'Group4LinkClear':
+                begin
+                    L.FilterGroup(4);
+                    L.SetRange(Parent);
+                    L.FilterGroup(0);
+                end;
+            'LinkClear':
+                begin
+                    L.SetRange(Parent);
+                end;
+            'Count':
+                begin
+                    Log += '[n' + Format(L.Count()) + ']';
                 end;
             'Read':
                 begin

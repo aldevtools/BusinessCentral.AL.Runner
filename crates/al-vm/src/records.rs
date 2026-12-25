@@ -17,6 +17,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::xport_view;
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -2314,18 +2315,16 @@ impl Session {
         let group0 = rec.borrow().filter_group == 0;
         // GetFilters reads '' while only the view's own filters are set (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10|filters=`: a linked element with a SourceTableView).
-        if method == RecordOp::GetFilters
+        // The link has a group of its own (corpus-pr2678:"LT XTN View Tests"), which shows it.
+        let view_and_link = method == RecordOp::GetFilters
             && args.is_empty()
             && self.xp_link_hidden.contains(&(Rc::as_ptr(rec) as usize))
-            && rec
-                .borrow()
-                .filters
-                .iter()
-                .all(|f| f.group == crate::reports::ITEM_VIEW_GROUP)
-        {
+            && xport_view::all_in_without_link_group(&rec.borrow(), crate::reports::ITEM_VIEW_GROUP);
+        if view_and_link && rec.borrow().filter_group != xport_view::LINK_GROUP {
             return Ok(Value::Text("".into()));
         }
         let pinned = match method {
+            RecordOp::GetFilters => view_and_link,
             RecordOp::Count | RecordOp::Reset | RecordOp::SetCurrentKey => true,
             RecordOp::GetView => matches!(args, [Value::Boolean(false)]),
             RecordOp::SetRange | RecordOp::SetFilter => group0,

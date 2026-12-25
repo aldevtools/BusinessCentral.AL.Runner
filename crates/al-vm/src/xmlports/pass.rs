@@ -788,7 +788,10 @@ pub(super) fn nested_table(schema: &Schema, node: usize) -> bool {
 /// table element between (`Session::xp_pass_start`, `Session::xp_link_filter`; corpus-pr2678:"LT XTN View Tests").
 pub(super) fn linked_below(schema: &Schema, node: usize) -> bool {
     let n = schema.node(node);
-    n.kind == ir::XmlNodeKind::Table && n.link_node.is_some() && !n.link_fields.is_empty() && !link_sibling(schema, node)
+    n.kind == ir::XmlNodeKind::Table
+        && n.link_node.is_some()
+        && !n.link_fields.is_empty()
+        && !link_sibling(schema, node)
 }
 
 /// The filter group the link of element `n` stood in before every nested link had one ([`linked_below`]): the port of

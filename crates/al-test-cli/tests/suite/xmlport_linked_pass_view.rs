@@ -163,3 +163,31 @@ fn a_view_given_between_two_exports_replaces_the_first() {
     );
     check(at, given, false, "| 110 120 210 | 110 120 210 220 ", false);
 }
+
+/// The link is the filter on the link field in group 4, set before OnPreXmlItem: another filter there replaces it, and one there
+/// before is replaced.
+#[test]
+fn a_filter_in_the_group_of_the_link_replaces_it() {
+    let group_4 = "L.FilterGroup(4); L.SetRange(Parent, 10); L.FilterGroup(0);";
+    let second = format!("if Pass = 2 then begin {group_4} end;");
+    check(&second, "", false, "| 110 120 110 120 ", true);
+    check("", group_4, false, "| 110 120 210 220 ", true);
+}
+
+/// The first pass has the link of row 10: the filter of the code's own is the same one.
+#[test]
+fn a_filter_equal_to_the_link_is_no_assumption() {
+    let group_4 = "if Pass = 1 then begin L.FilterGroup(4); L.SetRange(Parent, 10); L.FilterGroup(0); end;";
+    check(group_4, "", false, "| 110 120 210 220 ", false);
+}
+
+#[test]
+fn rows_that_the_link_counts_alone_are_no_assumption() {
+    check(
+        "Log += Format(L.Count()) + ':';",
+        "",
+        false,
+        "| 2:110 120 2:210 220 ",
+        false,
+    );
+}
