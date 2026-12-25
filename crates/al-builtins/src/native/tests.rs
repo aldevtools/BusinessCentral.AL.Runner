@@ -199,6 +199,7 @@ fn every_registered_id_is_in_the_catalog() {
         "System.EvaluateOptionField#1",
         "System.EvaluateIsolationLevelVariable#1",
         "System.EvaluateLocalVariable#1",
+        "System.EvaluateDateFormulaVariable#1",
         "System.EvaluateNumber#1",
         "System.EvaluateOtherNumber#1",
         "System.FormatVariant#1",

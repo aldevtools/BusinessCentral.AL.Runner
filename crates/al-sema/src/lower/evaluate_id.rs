@@ -66,6 +66,12 @@ impl Lowerer<'_> {
         if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
             return "System.EvaluateLocalVariable#1";
         }
+        // A DateFormula variable of the routine's `var` section or `var` parameter: the texts of corpus:"LT GL Date Formula"/TryEvaluate
+        // and corpus:"LT GL Date Formula"/TryEvaluate9 were measured on these targets only (al-builtins
+        // `date_formula_language::EvaluateCall`). Every other target keeps the plain id.
+        if matches!(self.ty_of(a), Ty::DateFormula) && (self.declared_local(a) || self.var_parameter(a)) {
+            return "System.EvaluateDateFormulaVariable#1";
+        }
         // A number without a format number: the filter texts of al-builtins `evaluate/filter_text.rs` were measured on these
         // targets only.
         if arity == 2 && self.pinned_number_target(a) {

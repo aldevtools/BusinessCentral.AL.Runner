@@ -1495,7 +1495,8 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 /// `short_us_date`, else [`evaluate`]), into an Enum variable of the routine's `var` section
 /// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable), or into a Guid or a RecordId
 /// variable of the routine's `var` section or `var` parameter (`System.EvaluateLocalVariable#1`: `guid_hex_groups` and the
-/// table number of `into_record_id`).
+/// table number of `into_record_id`), or into a DateFormula one (`System.EvaluateDateFormulaVariable#1`: the texts of
+/// `date_formula_language::EvaluateCall`).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
 }
@@ -1558,8 +1559,8 @@ pub fn evaluate_other_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
     /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter), `System.EvaluateEnumVariable#1` (an Enum
-    /// variable of the routine's `var` section) or `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
-    /// routine's `var` section or `var` parameter).
+    /// variable of the routine's `var` section), `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
+    /// routine's `var` section or `var` parameter) or `System.EvaluateDateFormulaVariable#1` (a DateFormula one).
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
@@ -2180,6 +2181,35 @@ fn pinned_number(number: i64, target: &Value, variable_option: bool) -> Option<i
     pinned.then_some(number)
 }
 
+/// `Evaluate` into a DateFormula; `measured_form`: `date_formula_language::EvaluateCall`.
+/// The blank-like texts store the empty formula; garbage fails and leaves the value
+/// (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
+/// The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
+fn date_formula(c: &dyn Ctx, text: &str, number: i64, measured_form: bool) -> Result<Parsed, Signal> {
+    use crate::datefns::Evaluated;
+    let ret_used = c.ret_used();
+    // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
+    // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer
+    // false (corpus:"LT Y71 Evaluate Dashed Dates" FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
+    // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
+    if ret_used && date_forms::operator_before_slashed_date(text) {
+        return Ok(Parsed::Rejected);
+    }
+    let call = crate::date_formula_language::EvaluateCall {
+        ret_used,
+        measured_form,
+    };
+    match crate::date_formula_language::evaluate(text, c, number, call)? {
+        Evaluated::Stored(f) => Ok(Parsed::Value(Value::DateFormula(f))),
+        // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
+        Evaluated::Rejected(Some(m)) | Evaluated::Failed(m) if !ret_used => crate::native::raise(m, "Evaluate"),
+        // With the result used, both kinds of error answer false and leave the value
+        // (corpus:"LT P128 CalcDate Forms"/P128_Evaluate_DateFormula_DateText: date texts, "should include a
+        // time unit"; corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+': `<1D>+`, "should include a number").
+        Evaluated::Rejected(_) | Evaluated::Failed(_) => Ok(Parsed::Rejected),
+    }
+}
+
 /// `place`: the target the lowering chose the id for.
 fn evaluate_with_max(
     c: &mut dyn Ctx,
@@ -2321,28 +2351,9 @@ fn evaluate_with_max(
         Value::Option(_, members) if platform_options::reads(members) => platform_options::read(c, members, &text)?,
         Value::Option(_, members) if variable_option => option_text::variable(c, members, &text)?,
         Value::Option(_, members) => option_text::field(c, members, &text)?,
-        // The blank-like texts store the empty formula; garbage fails and leaves the value
-        // (corpus:"Probe DateFormula Duration"/DateFormula_EvaluateEmptyText_Succeeds_PrintsEmpty_CalcDateReturnsTheDate, corpus:"Probe DateFormula Duration"/DateFormula_Evaluate_BlankLikeTexts_AndGarbage, corpus:"Probe DateFormula Leftovers").
-        // The letters of the global language (corpus:"LT Y62 DateFormula Format", `date_formula_language`).
-        // A comparison operator before a slashed date is no formula, with the result used: Filter Tokens.MakeDateFilter gives
-        // `<=11/09/26`, `>=11/09/26` and `<=11/09/2026` back unchanged, which needs its Evaluate into a DateFormula to answer
-        // false (corpus:"LT Y71 Evaluate Dashed Dates" FilterTokens_MakeDateFilter_OperatorTexts, corpus PR 1247; System
-        // Application Filter Tokens Impl.ResolveDateFilterToken). The statement form is not pinned.
-        Value::DateFormula(_) if c.ret_used() && date_forms::operator_before_slashed_date(&text) => Parsed::Rejected,
         Value::DateFormula(_) => {
-            match crate::date_formula_language::evaluate(&text, c.language(), number, c.ret_used())? {
-                crate::datefns::Evaluated::Stored(f) => Parsed::Value(Value::DateFormula(f)),
-                // A statement form raises the formula's error (corpus:"LT Date Formula Edges"/SignsAndDigits_ErrorTexts).
-                crate::datefns::Evaluated::Rejected(Some(m)) if !c.ret_used() => {
-                    return crate::native::raise(m, "Evaluate");
-                }
-                crate::datefns::Evaluated::Rejected(_) => Parsed::Rejected,
-                crate::datefns::Evaluated::Failed(m) if !c.ret_used() => return crate::native::raise(m, "Evaluate"),
-                // With the result used, both errors of this kind answer false and leave the value
-                // (corpus:"LT P128 CalcDate Forms"/P128_Evaluate_DateFormula_DateText: date texts, "should include a
-                // time unit"; corpus:"LT P131 CalcDate"/P131_EvaluateDateFormula_OddBrackets#'<1D>+': `<1D>+`, "should include a number").
-                crate::datefns::Evaluated::Failed(_) => Parsed::Rejected,
-            }
+            let own_variable = place == Place::Variable && matches!(a[1], Value::Text(_));
+            date_formula(c, &text, number, own_variable && (a.len() == 2 || number == 9))?
         }
         other => return unsupported(format!("Evaluate into {} (not pinned by the corpus)", other.describe())),
     };

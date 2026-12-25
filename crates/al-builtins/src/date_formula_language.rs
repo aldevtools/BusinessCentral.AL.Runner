@@ -1,96 +1,188 @@
 //! The letters of a date formula in the global language: `Format(DateFormula, 0, 0)` and `Format(DateFormula, 0, 1)` print them,
 //! Evaluate reads a formula without angle brackets in them (corpus:"LT Y62 DateFormula Format", codeunit
 //! 93262, writer Y62; the same on the BC Linux legs and the SaaS sandbox).
+//!
+//! [`LANGUAGES`] holds the letters of the five measured languages, one row each. The lists of texts below say which formula and
+//! which call the corpus measures: [`format_call_text`] and [`measured_evaluate`] serve a call as corpus:"LT GL Date Formula"
+//! makes it; [`format_zero`], [`format_one`] and the rest of [`evaluate`] serve every caller, for fewer texts.
 
-use crate::native::{Signal, raise, unsupported};
+use crate::native::{Ctx, Signal, raise, unsupported};
 use crate::value::Value;
 
-/// The English letter of a unit and its letter in a language, for the languages and letters measured: Danish (1030) `U` for W,
-/// `Å` for Y, `L` for C, D and M unchanged (DateFormulaFormat_Std1And2_Danish: `-1U`, `-1Å`, `LM+1D`, `+LÅ-24M`); German (1031)
-/// `J` for Y, `L` for C, `T` for D, W and M unchanged (DateFormulaFormat_Std1_German: `-1W`, `-1M`, `-1J`, `LM+1T`).
-fn letters(language: i32) -> Option<&'static [(char, char)]> {
-    match language {
-        1030 => Some(&[('D', 'D'), ('W', 'U'), ('M', 'M'), ('Y', 'Å'), ('C', 'L')]),
-        1031 => Some(&[('D', 'T'), ('W', 'W'), ('M', 'M'), ('Y', 'J'), ('C', 'L')]),
-        _ => None,
+/// The letters of a date formula in one language.
+struct Letters {
+    language: i32,
+    /// The letters of D, W, M, Q and Y, in the order of [`UNITS`].
+    units: [char; 5],
+    /// The letter of C, the current period.
+    current: char,
+    /// The word of WD, the weekday.
+    weekday: &'static str,
+}
+
+const UNITS: [char; 5] = ['D', 'W', 'M', 'Q', 'Y'];
+
+/// Every letter is what `Format(DF)` shows in the cells of corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030,
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031,
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036,
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Norwegian1044 and
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Swedish1053.
+const LANGUAGES: [Letters; 5] = [
+    Letters {
+        language: 1030,
+        units: ['D', 'U', 'M', 'K', 'Å'],
+        current: 'L',
+        weekday: "UD",
+    },
+    Letters {
+        language: 1031,
+        units: ['T', 'W', 'M', 'Q', 'J'],
+        current: 'L',
+        weekday: "WT",
+    },
+    Letters {
+        language: 1036,
+        units: ['J', 'S', 'M', 'T', 'A'],
+        current: 'F',
+        weekday: "JS",
+    },
+    Letters {
+        language: 1044,
+        units: ['D', 'U', 'M', 'K', 'Å'],
+        current: 'N',
+        weekday: "UD",
+    },
+    Letters {
+        language: 1053,
+        units: ['D', 'V', 'M', 'K', 'Å'],
+        current: 'L',
+        weekday: "VD",
+    },
+];
+
+fn letters(language: i32) -> Option<&'static Letters> {
+    LANGUAGES.iter().find(|l| l.language == language)
+}
+
+impl Letters {
+    /// The formula `english` (English letters, no brackets) in the letters of the language. `None` when it holds a letter that
+    /// is none of a formula.
+    fn own_text(&self, english: &str) -> Option<String> {
+        self.translate(english, "WD", self.weekday, |c| {
+            if c == 'C' {
+                return Some(self.current);
+            }
+            UNITS.iter().position(|u| *u == c).map(|i| self.units[i])
+        })
+    }
+
+    /// The formula `own` (upper-case letters of the language, no brackets) in English letters. `None` when it holds a letter the
+    /// language does not use in a formula.
+    fn english_text(&self, own: &str) -> Option<String> {
+        self.translate(own, self.weekday, "WD", |c| {
+            if c == self.current {
+                return Some('C');
+            }
+            self.units.iter().position(|u| *u == c).map(|i| UNITS[i])
+        })
+    }
+
+    fn translate(
+        &self,
+        text: &str,
+        weekday: &str,
+        weekday_out: &str,
+        letter: impl Fn(char) -> Option<char>,
+    ) -> Option<String> {
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(c) = rest.chars().next() {
+            if let Some(after) = rest.strip_prefix(weekday) {
+                out.push_str(weekday_out);
+                rest = after;
+                continue;
+            }
+            out.push(if c.is_alphabetic() { letter(c)? } else { c });
+            rest = &rest[c.len_utf8()..];
+        }
+        Some(out)
     }
 }
 
-/// Format 0 of the stored formulas no rule above answers, as pinned (corpus:"LT GL Date Formula"):
-/// under 1030 `1K` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'1K') and `UD1` (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'UD1', corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030); under 1031 the Evaluate cells (corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031) and the cells after
-/// `Evaluate(DF, text, 9)` (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031). Danish `K` is Q and `UD` WD; German `T` is D, `J` Y, `L` C and `WT` WD. `None` for
-/// every other text.
-fn reported_format_zero(text: &str, language: i32) -> Option<&'static str> {
-    Some(match (language, text) {
-        (1030, "1Q") => "1K",
-        (1030, "WD1") => "UD1",
-        (1031, "1D") => "1T",
-        (1031, "1Y") => "1J",
-        (1031, "1Q") => "1Q",
-        (1031, "-1D") => "-1T",
-        (1031, "CM+1D") => "LM+1T",
-        (1031, "1Y+1M+1D") => "1J+1M+1T",
-        (1031, "-CW") => "-LW",
-        (1031, "WD1") => "WT1",
-        _ => return None,
-    })
+/// The global language of a call as corpus:"LT GL Date Formula" makes it: the language in force is the GlobalLanguage and no
+/// format region is. `None` in a report that sets another language or a region, which no cell covers.
+fn measured_language(ctx: &dyn Ctx) -> Option<i32> {
+    let global = ctx.session_locale()?.0;
+    let measured =
+        ctx.language() == global && ctx.region_unpinned().is_none() && crate::format::region_in_force(ctx).is_none();
+    measured.then_some(global)
 }
 
-/// The formula `text` (English letters, no brackets) in the letters of `language`, as format 1 prints it. Format 1 in English
-/// and the empty formula in any language print the text as it is (DateFormulaFormat_Std1_English). A letter or a language not
-/// measured is the error.
+/// `Format(DF)` of the stored formula `formula` under the five languages, for the formulas whose text is a cell of
+/// corpus:"LT GL Date Formula": the ones its `FormatAfterEvaluate9` tests store, `1Y` (the value a rejected Evaluate leaves), and
+/// `1D` and `CM` from its `DateFormula_Evaluate` tests (`CM` under 1030, 1031 and 1053 only). `None` leaves the call to
+/// [`format_zero`]. Only the `Format` builtin asks, with neither length nor format number: another reader of a DateFormula
+/// (StrSubstNo, a page control, a key text) is not measured.
+pub(crate) fn format_call_text(formula: &str, ctx: &dyn Ctx) -> Option<String> {
+    let language = measured_language(ctx)?;
+    let text = crate::datefns::formula_text(formula);
+    let measured = match text.as_str() {
+        "CM+1D" | "1Y+1M+1D" | "-CW" | "WD1" | "-1D" | "1M" | "1W" | "1Q" | "CQ+1Q" | "CY" | "CD" | "1Y" | "1D" => true,
+        "CM" => matches!(language, 1030 | 1031 | 1053),
+        _ => false,
+    };
+    letters(language).filter(|_| measured)?.own_text(&text)
+}
+
+/// The formula `text` (English letters, no brackets) in the letters of `language`, as format 1 prints it: `-1U`, `-1Å`, `LM+1D`
+/// and `+LÅ-24M` under 1030 (DateFormulaFormat_Std1And2_Danish), `-1W`, `-1M`, `-1J` and `LM+1T` under 1031
+/// (DateFormulaFormat_Std1_German). Format 1 in English and the empty formula in any language print the text as it is
+/// (DateFormulaFormat_Std1_English). Q, WD and every other language are not measured with format 1: the error.
 pub(crate) fn format_one(text: &str, language: i32) -> Result<String, String> {
     if language == 1033 || text.is_empty() {
         return Ok(text.to_string());
     }
-    let Some(map) = letters(language) else {
+    let Some(own) = letters(language).filter(|_| matches!(language, 1030 | 1031)) else {
         return Err(format!(
             "Format of a DateFormula with standard format 1 in the language {language} (not pinned)"
         ));
     };
-    if text.contains("WD") {
-        return Err(format!(
-            "Format of the date formula `{text}` in the language {language}: the word for WD is not pinned"
-        ));
-    }
-    text.chars()
-        .map(|c| {
-            if !c.is_ascii_alphabetic() {
-                return Ok(c);
-            }
-            map.iter().find(|(en, _)| *en == c).map(|(_, own)| *own).ok_or_else(|| {
-                format!(
-                    "Format of the date formula `{text}` in the language {language}: the letter for {c} is not pinned"
-                )
-            })
+    own.own_text(text)
+        .filter(|_| !text.contains('Q') && !text.contains("WD"))
+        .ok_or_else(|| {
+            format!("Format of the date formula `{text}` in the language {language}: a letter of it is not pinned")
         })
-        .collect()
 }
 
-/// Format 0 is format 1 in English and in Danish (DateFormulaFormat_Std0And9_English, _Std1And2_Danish). In another language it is
-/// pinned only where every reading gives the same text: a formula with no letter that a language may change.
+/// Format 0 for every caller. It is format 1 in English and in Danish (DateFormulaFormat_Std0And9_English, _Std1And2_Danish).
+/// Else the measured formulas under 1030 and 1031 (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030,
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030, corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031,
+/// corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_German1031) and a German one of only W and M, which are the English
+/// letters. [`format_call_text`] serves more for the `Format` builtin.
 pub(crate) fn format_zero(text: &str, language: i32) -> Result<String, String> {
     if language == 1033 || text.is_empty() || language == 1030 && !text.contains('Q') && !text.contains("WD") {
         return format_one(text, language);
     }
-    if letters(language).is_some_and(|map| {
-        text.chars()
-            .all(|c| !c.is_ascii_alphabetic() || map.iter().any(|(en, own)| *en == c && *own == c))
-    }) {
-        return Ok(text.to_string());
-    }
-    if let Some(shown) = reported_format_zero(text, language) {
-        return Ok(shown.to_string());
-    }
-    Err(format!(
-        "Format of a DateFormula with standard format 0 in the language {language} (not pinned)"
-    ))
+    let served = match language {
+        1030 => matches!(text, "1Q" | "WD1"),
+        1031 => {
+            matches!(text, "1D" | "1Y" | "1Q" | "-1D" | "CM+1D" | "1Y+1M+1D" | "-CW" | "WD1")
+                || text.chars().all(|c| !c.is_ascii_alphabetic() || matches!(c, 'W' | 'M'))
+        }
+        _ => false,
+    };
+    letters(language)
+        .filter(|_| served)
+        .and_then(|own| own.own_text(text))
+        .ok_or_else(|| {
+            format!("Format of a DateFormula with standard format 0 in the language {language} (not pinned)")
+        })
 }
 
 /// A formula without angle brackets that Evaluate reads in `language`, in English letters: `Ok(None)` when the text needs no
 /// change (English, or a text in brackets, which is always English: DateFormulaFormat_Std1And2_Danish evaluates `<-1W>` under
 /// 1030). Under 1030 the Danish letters read (`-1U` is -1W, `-1Å` -1Y, `LM+1D` CM+1D, DateFormulaFormat_Std1_Danish_EvaluateBack);
-/// the English letters W, Y, C and Q, and another language with letters, are not pinned.
+/// `K`, the English letters W, Y, C and Q, and another language with letters, are not pinned for every caller and text.
 pub(crate) fn evaluate_text(text: &str, language: i32) -> Result<Option<String>, String> {
     let t = text.trim();
     if language == 1033 || t.starts_with('<') || !t.chars().any(char::is_alphabetic) {
@@ -101,25 +193,72 @@ pub(crate) fn evaluate_text(text: &str, language: i32) -> Result<Option<String>,
             "Evaluate of the date formula `{text}` without brackets in the language {language} (not pinned)"
         ));
     }
-    let map = letters(1030).expect("Danish");
-    let mut out = String::with_capacity(t.len());
-    for c in t.chars() {
-        let up = c.to_uppercase().next().unwrap_or(c);
-        if !c.is_alphabetic() {
-            out.push(c);
-        } else if let Some((en, _)) = map.iter().find(|(_, own)| *own == up) {
-            out.push(*en);
-        } else {
-            return Err(format!(
-                "Evaluate of the date formula `{text}` under language 1030: the letter {c} is not pinned"
-            ));
-        }
-    }
-    Ok(Some(out))
+    let upper: String = t
+        .chars()
+        .map(|c| {
+            if c.is_alphabetic() {
+                c.to_uppercase().next().unwrap_or(c)
+            } else {
+                c
+            }
+        })
+        .collect();
+    letters(1030)
+        .filter(|_| !upper.contains('K'))
+        .and_then(|danish| danish.english_text(&upper))
+        .map(Some)
+        .ok_or_else(|| {
+            format!("Evaluate of the date formula `{text}` under language 1030: a letter of it is not pinned")
+        })
 }
 
-/// `Evaluate(DateFormula, text, 9)` under 1030 of a text without brackets that has a Danish letter (the letters of [`letters`]
-/// that are not their English letter: U, Å and L in either case). Format number 9 reads the English letters: the pinned texts
+/// How an `Evaluate` into a DateFormula is called.
+#[derive(Clone, Copy)]
+pub(crate) struct EvaluateCall {
+    pub ret_used: bool,
+    /// The target is a variable of the routine's `var` section or a `var` parameter, the source is a Text, and a format number
+    /// is given only when it is 9: the calls of corpus:"LT GL Date Formula"/TryEvaluate and corpus:"LT GL Date Formula"/TryEvaluate9.
+    pub measured_form: bool,
+}
+
+/// The texts of corpus:"LT GL Date Formula"/EvaluateTexts, read under each language.
+const EVALUATE_TEXTS: [&str; 27] = [
+    "1D", "1W", "1M", "1Q", "1Y", "1U", "1K", "1Å", "1T", "1J", "1S", "1A", "1V", "1Ä", "CM", "LM", "AM", "CW", "LU",
+    "CY", "LÅ", "LJ", "WD1", "UD1", "WT1", "-1D", "1Y+1M",
+];
+/// The texts of corpus:"LT GL Date Formula"/FormatAfterEvaluate9 without brackets, read with format number 9.
+const EVALUATE_NINE_TEXTS: [&str; 14] = [
+    "CM+1D", "1Y+1M+1D", "-CW", "WD1", "-1D", "1M", "1W", "1Q", "CQ+1Q", "CY", "1U", "1T", "1Å", "1J",
+];
+
+/// A call as corpus:"LT GL Date Formula" makes it, with the result used, of one of its texts: `Some(Some(english))` for a text
+/// read, `Some(None)` for a text rejected (the variable keeps its value), `None` for every other call. Without a format number
+/// the text is read in the letters of the language (the `DateFormula_Evaluate` tests), with number 9 in the English ones (the
+/// `DateFormula_FormatAfterEvaluate9` tests). Under 1033 only `1Ä` needs this: [`crate::datefns::evaluate_formula`] reads the others.
+fn measured_evaluate(text: &str, ctx: &dyn Ctx, number: i64, call: EvaluateCall) -> Option<Option<String>> {
+    if !(call.measured_form && call.ret_used) {
+        return None;
+    }
+    let language = measured_language(ctx)?;
+    if language == 1033 {
+        return (number == 0 && text == "1Ä").then_some(None);
+    }
+    let own = letters(language)?;
+    match number {
+        // `AM` holds two French letters, but no number: rejected (corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'AM').
+        0 if text == "AM" => Some(None),
+        0 if EVALUATE_TEXTS.contains(&text) => Some(own.english_text(text)),
+        9 if EVALUATE_NINE_TEXTS.contains(&text) => {
+            let english = text
+                .chars()
+                .all(|c| !c.is_alphabetic() || c == 'C' || UNITS.contains(&c));
+            Some(english.then(|| text.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// `Evaluate(DateFormula, text, 9)` under 1030 of a text without brackets that has a Danish letter (U, Å or L in either case). Format number 9 reads the English letters: the pinned texts
 /// `1U` and `1Å`, with the result used (corpus:"LT GL Date Formula"/TryEvaluate9), give false and leave the
 /// variable (corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030). `None` for every other language, number and text (main's reading); every other text with a Danish
 /// letter and the statement form refuse.
@@ -129,11 +268,7 @@ fn danish_letter_number_nine(
     number: i64,
     ret_used: bool,
 ) -> Option<Result<crate::datefns::Evaluated, crate::native::Signal>> {
-    let danish = letters(1030).expect("Danish");
-    let danish_letter = |c: char| {
-        let up = c.to_uppercase().next().unwrap_or(c);
-        danish.iter().any(|(en, own)| en != own && *own == up)
-    };
+    let danish_letter = |c: char| matches!(c.to_uppercase().next(), Some('U' | 'Å' | 'L'));
     let t = text.trim();
     if !(language == 1030 && number == 9) || t.starts_with('<') || !t.chars().any(danish_letter) {
         return None;
@@ -146,21 +281,17 @@ fn danish_letter_number_nine(
     ))))
 }
 
-/// The Evaluate cells without a format number, with the result used (localization/global-language/GlobalLanguageDateFormula.al:27;
-/// 1030 at :204, :206, :207, :209, :219, :220; 1031 at :239-243, :247, :248, :256): `Some(Some(english))` for a text read,
-/// `Some(None)` for a text rejected (the variable keeps its value), `None` for every other text.
-fn reported_evaluate(text: &str, language: i32) -> Option<Option<&'static str>> {
-    Some(match (language, text) {
-        (1030, "1K") => Some("1Q"),
-        (1030, "1W" | "1Q" | "1Y" | "CW" | "AM") => None,
-        (1031, "1T") => Some("1D"),
-        (1031, "1W") => Some("1W"),
-        (1031, "1M") => Some("1M"),
-        (1031, "1J") => Some("1Y"),
-        (1031, "1Q") => Some("1Q"),
-        (1031, "1D" | "1Y" | "CW") => None,
-        _ => return None,
-    })
+/// The Evaluate cells without a format number, with the result used, that every target reads
+/// (corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030, corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031):
+/// `Some(Some(english))` for a text read, `Some(None)` for a text rejected (the variable keeps its value), `None` for every
+/// other text. [`measured_evaluate`] reads more texts for the measured call.
+fn reported_evaluate(text: &str, language: i32) -> Option<Option<String>> {
+    let served = match language {
+        1030 => matches!(text, "1K" | "1W" | "1Q" | "1Y" | "CW" | "AM"),
+        1031 => matches!(text, "1T" | "1W" | "1M" | "1J" | "1Q" | "1D" | "1Y" | "CW"),
+        _ => false,
+    };
+    letters(language).filter(|_| served).map(|own| own.english_text(text))
 }
 
 /// The texts pinned with `Evaluate(DF, text, 9)` under 1030 and 1031, which read the English letters
@@ -174,14 +305,20 @@ fn reported_number_nine(text: &str, language: i32) -> bool {
     }
 }
 
-/// `Evaluate` of a DateFormula text in `language` (see [`evaluate_text`]) with format `number`; `ret_used`: the call's result
-/// is used.
+/// `Evaluate` of a DateFormula text in the language in force (see [`evaluate_text`]) with format `number`.
 pub(crate) fn evaluate(
     text: &str,
-    language: i32,
+    ctx: &dyn Ctx,
     number: i64,
-    ret_used: bool,
-) -> Result<crate::datefns::Evaluated, crate::native::Signal> {
+    call: EvaluateCall,
+) -> Result<crate::datefns::Evaluated, Signal> {
+    if let Some(read) = measured_evaluate(text, ctx, number, call) {
+        return match read {
+            Some(english) => crate::datefns::evaluate_formula(&english),
+            None => Ok(crate::datefns::Evaluated::Rejected(None)),
+        };
+    }
+    let (language, ret_used) = (ctx.language(), call.ret_used);
     if let Some(read) = danish_letter_number_nine(text, language, number, ret_used) {
         return read;
     }
@@ -195,7 +332,7 @@ pub(crate) fn evaluate(
             )));
         }
         return match read {
-            Some(english) => crate::datefns::evaluate_formula(english),
+            Some(english) => crate::datefns::evaluate_formula(&english),
             None => Ok(crate::datefns::Evaluated::Rejected(None)),
         };
     }
@@ -212,20 +349,25 @@ pub(crate) fn evaluate(
 /// CalcDate with a Text or Code formula, with or without a base date, under GlobalLanguage 1030, 1031, 1036, 1044 or 1053
 /// (corpus:"LT GL Date Formula"; the errors at corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Swedish1053 and
 /// corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Swedish1053, the text `1D` at corpus:"LT GL Date Formula"/CalcDate_Units_Danish1030, corpus:"LT GL Date Formula"/CalcDate_Units_German1031, corpus:"LT GL Date Formula"/CalcDate_Units_French1036, corpus:"LT GL Date Formula"/CalcDate_Units_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_Units_Swedish1053): the answer the language gives before or instead of the English
-/// reading, or `None` to keep it. `unit_error`: the English reading raised the should-include-a-time-unit error. Measured: a
+/// reading, or `None` to keep it. `unit_error`: the English reading raised the should-include-a-time-unit error; it has no answer
+/// for `<1Å>`, which is measured under 1033 too (corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_English1033) and answered here
+/// where [`measured_language`] holds and the base is a plain date. Measured: a
 /// formula `<1X>` with X one of U, K, Å, T, J, Z raises the language's text that lists the English units; the text `1D` without
 /// brackets reads the language's letters, the next day under 1030, 1044 and 1053, the language's text that lists its own units
 /// under 1031 and 1036. Every other text without brackets that has a letter refuses; a bracketed formula keeps the English reading.
-/// `text_with_base`: the formula is a Text value and a base date is given, the only call pinned (corpus:"LT GL Date Formula"/TryCalcDate); a Code formula or a call
+/// `text_base`: the base date where the formula is a Text value and a base date is given, the only call pinned (corpus:"LT GL Date Formula"/TryCalcDate); a Code formula or a call
 /// without a base date refuses where the language would answer.
 pub(crate) fn calcdate_text(
     formula: &str,
-    language: i32,
+    ctx: &dyn Ctx,
     unit_error: bool,
-    text_with_base: bool,
+    text_base: Option<&Value>,
 ) -> Option<Result<Value, Signal>> {
+    let language = ctx.language();
+    let ring_measured = || matches!(text_base, Some(Value::Date(1.., false))) && measured_language(ctx).is_some();
+    let unit_error = unit_error || formula == "<1Å>" && ring_measured();
     let answer = language_answer(formula, language, unit_error)?;
-    if text_with_base {
+    if text_base.is_some() {
         return Some(answer);
     }
     Some(unsupported(format!(
@@ -234,7 +376,10 @@ pub(crate) fn calcdate_text(
 }
 
 fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Result<Value, Signal>> {
-    if !matches!(language, 1030 | 1031 | 1036 | 1044 | 1053) || !formula.chars().any(char::is_alphabetic) {
+    if language == 1033 && unit_error && formula == "<1Å>" {
+        return Some(raise(crate::datefns::unit_error_text("1Å"), "Evaluate"));
+    }
+    if letters(language).is_none() || !formula.chars().any(char::is_alphabetic) {
         return None;
     }
     if let Some(f) = formula.strip_prefix('<').and_then(|f| f.strip_suffix('>')) {
@@ -287,6 +432,7 @@ fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::native::tests::TestCtx;
 
     #[test]
     fn danish_and_german_letters() {
@@ -296,24 +442,45 @@ mod tests {
         assert_eq!(evaluate_text("LM+1D", 1030).unwrap().as_deref(), Some("CM+1D"));
         assert_eq!(evaluate_text("<-1W>", 1030).unwrap(), None);
         assert!(evaluate_text("-1W", 1030).is_err());
+        assert!(evaluate_text("2K+1D", 1030).is_err());
+    }
+
+    // The weekday word is read and written as one word: French writes `JS`, not the letters of W and D in that order.
+    #[test]
+    fn every_language_reads_back_the_letters_it_writes() {
+        for own in &LANGUAGES {
+            for english in ["1D", "1W", "1M", "1Q", "1Y", "CD", "-CW", "CQ+1Q", "WD1"] {
+                let shown = own.own_text(english).unwrap();
+                assert_eq!(own.english_text(&shown).as_deref(), Some(english), "{}", own.language);
+            }
+        }
+        assert_eq!(letters(1036).unwrap().own_text("WD1").as_deref(), Some("JS1"));
+        assert_eq!(letters(1053).unwrap().own_text("WD1").as_deref(), Some("VD1"));
     }
 
     // corpus:"LT GL Date Formula"/CalcDate_Units_German1031 pins `1D` under 1031 only for a Text formula with a base date (corpus:"LT GL Date Formula"/TryCalcDate).
     #[test]
     fn the_language_answer_needs_a_text_formula_with_a_base_date() {
+        let calc = |formula: &str, language: i32, unit_error: bool, text_with_base: bool| {
+            let mut ctx = TestCtx::default();
+            ctx.language = Some(language);
+            calcdate_text(
+                formula,
+                &ctx,
+                unit_error,
+                text_with_base.then_some(&Value::Date(738_000, false)),
+            )
+        };
+        assert!(matches!(calc("1D", 1031, false, true), Some(Err(Signal::Error(_)))));
         assert!(matches!(
-            calcdate_text("1D", 1031, false, true),
-            Some(Err(Signal::Error(_)))
-        ));
-        assert!(matches!(
-            calcdate_text("1D", 1031, false, false),
+            calc("1D", 1031, false, false),
             Some(Err(Signal::Unsupported(_)))
         ));
         assert!(matches!(
-            calcdate_text("<1U>", 1030, true, false),
+            calc("<1U>", 1030, true, false),
             Some(Err(Signal::Unsupported(_)))
         ));
         // Out of scope: a formula without a letter keeps main's reading.
-        assert!(calcdate_text("-1", 1031, false, false).is_none());
+        assert!(calc("-1", 1031, false, false).is_none());
     }
 }
