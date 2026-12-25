@@ -4,6 +4,7 @@
 //! TableRelation lookups: the conditional relation arm, a control's own relation, the lookup page
 //! (`LookupKind::Relation`; refused onto a list with OnFindRecord) and the write-back of the pick.
 
+use super::relation_lookup_close::RelationOrigin;
 use super::*;
 
 impl Session {
@@ -234,10 +235,20 @@ impl Session {
             None
         };
         let blank = Rc::new(RefCell::new(self.page_rec(&related).borrow().clone()));
+        let close_only = self.relation_close_only(st, idx, field, &related);
         self.lookup_pre_open(&related, &blank, start)?;
-        let origin = self.relation_origin(st, idx, field, &related)?;
+        let origin = if close_only {
+            Some(RelationOrigin::List)
+        } else {
+            self.relation_origin(st, idx, field, &related)?
+        };
         related.borrow_mut().relation_origin = origin;
-        let outcome = match self.run_page_ui(&related, Some(blank), true) {
+        let before = close_only.then(|| self.relation_footprint(st));
+        let ran = self.run_page_ui(&related, Some(blank), true);
+        if let Some(before) = before {
+            self.relation_close_only_ran(st, idx, &related, before, &ran)?;
+        }
+        let outcome = match ran {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
