@@ -10,7 +10,7 @@
 //!   at its open: a field of Rec reads No, a page variable Yes, and a lock of the part page itself changes nothing. For edit
 //!   also on a host without a source table that opened for view.
 //! - The own lock, `CurrPage.Editable(false)` in the part's OnOpenPage, holds while the part control and its groups were
-//!   editable after every step of the host since the open (`measured_host_step`) and on every row a find or a GoToKey passed.
+//!   editable after the open and every step of the host since (`measured_host_step`) and on every row a find or a GoToKey passed.
 //!   Once one of them was not, the lock is gone (`control_was_not_editable`).
 //! - A field of Rec of a CardPart that shows no row reads No.
 //! - `CurrPage.Editable(false)` in an action or a row trigger, on the host or the part, changes no read.
@@ -31,11 +31,14 @@ use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 /// an expression to "not editable" with one step and back with the next, with no read between: `PartOpen_FlagFlagRead`,
 /// `_ValidateValidateRead`, `_MoveBackRead`, `_MoveToMoveBackToRead`, `PartStep_*_FindNextBack`, `_FindFirstBack`, `_NewBack`,
 /// `_RecordBack`, `_ValueBack`, `_Drill2`, `_Assist2`, `_Look2`, `_Pick2`, `_Set2`, `_Rel2`, `_Tab2`, `_Filter2`.
+/// The test's OpenEdit is a step too: the parts open before the host reads its first row, and an expression that is true until then
+/// and false on that row ends the lock (`PartFirst_*_Reopen`, `_ReadReopen`; true on both keeps it: `_OpenRow`).
 fn measured_host_step(method: PageMethod, target: Option<&ControlTarget>, writes: bool) -> bool {
     match target {
         None => matches!(
             method,
-            PageMethod::Next
+            PageMethod::OpenEdit
+                | PageMethod::Next
                 | PageMethod::Previous
                 | PageMethod::First
                 | PageMethod::Last
@@ -186,9 +189,10 @@ impl Session {
 
     /// Part `st` when the cells of the rule have its shape: a ListPart or a CardPart in the content area of a Card or a
     /// Document that is no part itself, opened for edit or for view on any route and still in that mode, no step of the test on
-    /// it since then raised an error (`host_step_ended`), no property of the part control changed by a page extension. On a host with a source table: linked by `field(..)` entries, or not linked
-    /// on a host that shows a row; the page does not say `Editable = false`. On a host without one: a ListPart, the test's
-    /// own OpenEdit or OpenView, no lock in the host's OnOpenPage.
+    /// it since then raised an error (`host_step_ended`), no property of the part control changed by a page extension. On a
+    /// host with a source table: linked by `field(..)` entries, or not linked on a host that shows a row; the page does not say
+    /// `Editable = false`. On a host without one: a ListPart, the test's own OpenEdit or OpenView, no lock in the host's
+    /// OnOpenPage.
     fn rule_part(&self, st: &St) -> Option<RulePart> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;

@@ -16,6 +16,7 @@ table 50400 "NB PLS Head"
             end;
         }
         field(4; Related; Code[10]) { Caption = 'Related'; }
+        field(5; Status; Option) { Caption = 'Status'; OptionMembers = Open,Released; OptionCaption = 'Open,Released'; }
     }
 
     keys
@@ -230,6 +231,18 @@ page 50402 "NB PLS Card"
                 Editable = Rec.Open;
                 SubPageLink = Head = field("No.");
             }
+            part(EdStatus; "NB PLS Lines")
+            {
+                ApplicationArea = All;
+                Editable = Rec.Status = Rec.Status::Open;
+                SubPageLink = Head = field("No.");
+            }
+            part(EdShown; "NB PLS Lines")
+            {
+                ApplicationArea = All;
+                Editable = Shown;
+                SubPageLink = Head = field("No.");
+            }
         }
     }
 
@@ -266,23 +279,37 @@ page 50402 "NB PLS Card"
                     Error('Stop');
                 end;
             }
+            action(Reopen)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Status := Rec.Status::Open;
+                    Rec.Modify(false);
+                    Shown := true;
+                end;
+            }
         }
     }
 
     trigger OnOpenPage()
     begin
         Flag := Mode.GetFlag();
+        Shown := true;
     end;
 
     trigger OnAfterGetCurrRecord()
     begin
         if Mode.MoveTurns() then
             Flag := Mode.GetFlag() <> (Rec."No." in ['H2', '']);
+        Shown := Rec.Status = Rec.Status::Open;
     end;
 
     var
         Mode: Codeunit "NB PLS Mode";
         Flag: Boolean;
+        Shown: Boolean;
         V1, V2, V3, V4, V5, V6, V7, V8, V9, V10: Text[30];
 }
 
@@ -440,6 +467,18 @@ page 50403 "NB PLS Document"
                 Editable = Rec.Open;
                 SubPageLink = Head = field("No.");
             }
+            part(EdStatus; "NB PLS Lines")
+            {
+                ApplicationArea = All;
+                Editable = Rec.Status = Rec.Status::Open;
+                SubPageLink = Head = field("No.");
+            }
+            part(EdShown; "NB PLS Lines")
+            {
+                ApplicationArea = All;
+                Editable = Shown;
+                SubPageLink = Head = field("No.");
+            }
         }
     }
 
@@ -476,23 +515,37 @@ page 50403 "NB PLS Document"
                     Error('Stop');
                 end;
             }
+            action(Reopen)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Status := Rec.Status::Open;
+                    Rec.Modify(false);
+                    Shown := true;
+                end;
+            }
         }
     }
 
     trigger OnOpenPage()
     begin
         Flag := Mode.GetFlag();
+        Shown := true;
     end;
 
     trigger OnAfterGetCurrRecord()
     begin
         if Mode.MoveTurns() then
             Flag := Mode.GetFlag() <> (Rec."No." in ['H2', '']);
+        Shown := Rec.Status = Rec.Status::Open;
     end;
 
     var
         Mode: Codeunit "NB PLS Mode";
         Flag: Boolean;
+        Shown: Boolean;
         V1, V2, V3, V4, V5, V6, V7, V8, V9, V10: Text[30];
 }
 
@@ -561,6 +614,7 @@ codeunit 50401 "NB PLS Card Tests"
         for I := 1 to Rows do begin
             Head."No." := CopyStr(StrSubstNo('H%1', I), 1, 10);
             Head.Open := Flag <> (I = 2);
+            Head.Status := Head.Status::Released;
             Head.Insert(false);
             Related."No." := Head."No.";
             Related.Insert(false);
@@ -570,6 +624,13 @@ codeunit 50401 "NB PLS Card Tests"
             Line.Insert(false);
         end;
         Mode.Start(Flag, Move);
+    end;
+
+    local procedure SetStatusOpen()
+    var
+        Head: Record "NB PLS Head";
+    begin
+        Head.ModifyAll(Status, Head.Status::Open, false);
     end;
 
     local procedure Check(Want: Text)
@@ -583,6 +644,12 @@ codeunit 50401 "NB PLS Card Tests"
         Mode.Put(' ' + Mode.YN(Host.Plain.Quantity.Editable()) + Mode.YN(Host.Plain.Quantity.Enabled()) + Mode.YN(Host.Plain.Free.Editable()));
         Mode.Put(' ' + Mode.YN(Host.EdFlag.Quantity.Editable()) + Mode.YN(Host.EdFlag.Quantity.Enabled()) + Mode.YN(Host.EdFlag.Free.Editable()));
         Mode.Put(' ' + Mode.YN(Host.EdRec.Quantity.Editable()) + Mode.YN(Host.EdRec.Quantity.Enabled()) + Mode.YN(Host.EdRec.Free.Editable()));
+    end;
+
+    local procedure ReadFirst(var Host: TestPage "NB PLS Card")
+    begin
+        Mode.Put(' ' + Mode.YN(Host.EdStatus.Quantity.Editable()) + Mode.YN(Host.EdStatus.Quantity.Enabled()) + Mode.YN(Host.EdStatus.Free.Editable()));
+        Mode.Put(' ' + Mode.YN(Host.EdShown.Quantity.Editable()) + Mode.YN(Host.EdShown.Quantity.Enabled()) + Mode.YN(Host.EdShown.Free.Editable()));
     end;
 
     [ModalPageHandler]
@@ -956,6 +1023,102 @@ codeunit 50401 "NB PLS Card Tests"
     end;
 
     [Test]
+    procedure Card_DrillErr1_Off()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.DrillErr.DrillDown();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Card_DrillErr1_On()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.DrillErr.DrillDown();
+        ReadParts(Host);
+        Check(' NYN NYN YYY');
+    end;
+
+    [Test]
+    procedure Card_ActErr1_Off()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.TurnErr.Invoke();
+        ReadParts(Host);
+        Check(' NYN YYY NYN');
+    end;
+
+    [Test]
+    procedure Card_ActErr1_On()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.TurnErr.Invoke();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Card_ValErr1_Off()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.ValErr.SetValue('A');
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Card_ValErr1_On()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.ValErr.SetValue('A');
+        ReadParts(Host);
+        Check(' NYN NYN NYY');
+    end;
+
+    [Test]
+    procedure Card_LookErr1_Off()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.LookErr.Lookup();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Card_LookErr1_On()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.LookErr.Lookup();
+        ReadParts(Host);
+        Check(' NYN NYN YYY');
+    end;
+
+    [Test]
     procedure Card_RecordOver_Off()
     var
         Row: Record "NB PLS Head";
@@ -1060,6 +1223,127 @@ codeunit 50401 "NB PLS Card Tests"
         Host.LookSet.Value := 'A';
         ReadParts(Host);
         Check(' NYN YYY NYN');
+    end;
+
+    [Test]
+    procedure PartFirst_Card_Read()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Check(' NYN NYN');
+    end;
+
+    [Test]
+    procedure PartFirst_Card_Reopen()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' YYY YYY');
+    end;
+
+    [Test]
+    procedure PartFirst_Card_ReadReopen()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' NYN NYN YYY YYY');
+    end;
+
+    [Test]
+    procedure PartFirst_Card_OpenRow()
+    var
+        Host: TestPage "NB PLS Card";
+    begin
+        Initialize(false, false, 1);
+        SetStatusOpen();
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' NYN NYN NYN NYN');
+    end;
+
+}
+
+codeunit 50402 "NB PLS Document Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mode: Codeunit "NB PLS Mode";
+
+    local procedure Initialize(Flag: Boolean; Move: Boolean; Rows: Integer)
+    var
+        Head: Record "NB PLS Head";
+        Related: Record "NB PLE Head";
+        Line: Record "NB PLE Line";
+        I: Integer;
+    begin
+        Head.DeleteAll(false);
+        Related.DeleteAll(false);
+        Line.DeleteAll(false);
+        for I := 1 to Rows do begin
+            Head."No." := CopyStr(StrSubstNo('H%1', I), 1, 10);
+            Head.Open := Flag <> (I = 2);
+            Head.Status := Head.Status::Released;
+            Head.Insert(false);
+            Related."No." := Head."No.";
+            Related.Insert(false);
+            Line."No." := CopyStr(StrSubstNo('L%1', I), 1, 20);
+            Line.Head := Head."No.";
+            Line.Quantity := I;
+            Line.Insert(false);
+        end;
+        Mode.Start(Flag, Move);
+    end;
+
+    local procedure SetStatusOpen()
+    var
+        Head: Record "NB PLS Head";
+    begin
+        Head.ModifyAll(Status, Head.Status::Open, false);
+    end;
+
+    local procedure Check(Want: Text)
+    begin
+        if Mode.Take() <> Want then
+            Error('want <%1> got <%2>', Want, Mode.Take());
+    end;
+
+    local procedure ReadParts(var Host: TestPage "NB PLS Document")
+    begin
+        Mode.Put(' ' + Mode.YN(Host.Plain.Quantity.Editable()) + Mode.YN(Host.Plain.Quantity.Enabled()) + Mode.YN(Host.Plain.Free.Editable()));
+        Mode.Put(' ' + Mode.YN(Host.EdFlag.Quantity.Editable()) + Mode.YN(Host.EdFlag.Quantity.Enabled()) + Mode.YN(Host.EdFlag.Free.Editable()));
+        Mode.Put(' ' + Mode.YN(Host.EdRec.Quantity.Editable()) + Mode.YN(Host.EdRec.Quantity.Enabled()) + Mode.YN(Host.EdRec.Free.Editable()));
+    end;
+
+    local procedure ReadFirst(var Host: TestPage "NB PLS Document")
+    begin
+        Mode.Put(' ' + Mode.YN(Host.EdStatus.Quantity.Editable()) + Mode.YN(Host.EdStatus.Quantity.Enabled()) + Mode.YN(Host.EdStatus.Free.Editable()));
+        Mode.Put(' ' + Mode.YN(Host.EdShown.Quantity.Editable()) + Mode.YN(Host.EdShown.Quantity.Enabled()) + Mode.YN(Host.EdShown.Free.Editable()));
+    end;
+
+    [ModalPageHandler]
+    procedure PickHead(var Heads: TestPage "NB PLS Heads")
+    begin
+        Heads.Last();
+        if Mode.Take() <> '' then
+            Heads.First();
+        Mode.Put('.');
+        Heads.OK().Invoke();
     end;
 
     [Test]
@@ -1423,6 +1707,102 @@ codeunit 50401 "NB PLS Card Tests"
     end;
 
     [Test]
+    procedure Document_DrillErr1_Off()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.DrillErr.DrillDown();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Document_DrillErr1_On()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.DrillErr.DrillDown();
+        ReadParts(Host);
+        Check(' NYN NYN YYY');
+    end;
+
+    [Test]
+    procedure Document_ActErr1_Off()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.TurnErr.Invoke();
+        ReadParts(Host);
+        Check(' NYN YYY NYN');
+    end;
+
+    [Test]
+    procedure Document_ActErr1_On()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.TurnErr.Invoke();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Document_ValErr1_Off()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.ValErr.SetValue('A');
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Document_ValErr1_On()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.ValErr.SetValue('A');
+        ReadParts(Host);
+        Check(' NYN NYN NYY');
+    end;
+
+    [Test]
+    procedure Document_LookErr1_Off()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 2);
+        Host.OpenEdit();
+        asserterror Host.LookErr.Lookup();
+        ReadParts(Host);
+        Check(' NYN NYN NYN');
+    end;
+
+    [Test]
+    procedure Document_LookErr1_On()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(true, false, 2);
+        Host.OpenEdit();
+        asserterror Host.LookErr.Lookup();
+        ReadParts(Host);
+        Check(' NYN NYN YYY');
+    end;
+
+    [Test]
     procedure Document_RecordOver_On()
     var
         Row: Record "NB PLS Head";
@@ -1527,6 +1907,56 @@ codeunit 50401 "NB PLS Card Tests"
         Host.LookSet.Value := 'A';
         ReadParts(Host);
         Check(' NYN NYN YYY');
+    end;
+
+    [Test]
+    procedure PartFirst_Document_Read()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Check(' NYN NYN');
+    end;
+
+    [Test]
+    procedure PartFirst_Document_Reopen()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' YYY YYY');
+    end;
+
+    [Test]
+    procedure PartFirst_Document_ReadReopen()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 1);
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' NYN NYN YYY YYY');
+    end;
+
+    [Test]
+    procedure PartFirst_Document_OpenRow()
+    var
+        Host: TestPage "NB PLS Document";
+    begin
+        Initialize(false, false, 1);
+        SetStatusOpen();
+        Host.OpenEdit();
+        ReadFirst(Host);
+        Host.Reopen.Invoke();
+        ReadFirst(Host);
+        Check(' NYN NYN NYN NYN');
     end;
 
 }
