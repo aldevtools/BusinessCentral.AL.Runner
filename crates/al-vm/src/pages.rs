@@ -362,6 +362,7 @@ mod lookup_next;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
+mod marked_only_action;
 mod marked_refill_goto;
 mod modal_answer;
 mod modify_denied;
@@ -612,6 +613,9 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onaftergetrecord" {
+            self.note_row_read(st)?;
+        }
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {

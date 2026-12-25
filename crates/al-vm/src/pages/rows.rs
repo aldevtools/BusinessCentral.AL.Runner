@@ -1909,6 +1909,7 @@ impl Session {
     }
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        self.marked_view_loads_for_move(st, how)?;
         self.refuse_descending_filtered_find_move(st)?;
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
@@ -2028,6 +2029,14 @@ impl Session {
         Ok(landed)
     }
 
+    /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
+    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+        if !found && !result_used {
+            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        }
+        Ok(Value::Boolean(found))
+    }
+
     /// GoToKey / GoToRecord: a forward scan from the first row of the view, populating every row it
     /// passes, so a row whose population fails stops the search there (corpus
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
@@ -2056,6 +2065,9 @@ impl Session {
         }
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, result_used);
+        }
+        if self.marked_view_go_to_shown(st, key)? {
+            return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
@@ -2094,6 +2106,7 @@ impl Session {
             return Ok(Value::Boolean(found));
         }
         st.borrow_mut().go_to_want = Some(want.clone());
+        self.marked_view_loads_for_key(st, &want)?;
         self.note_go_to_target(st, &want)?;
         if st.borrow().marked_refill_in_key.is_some() {
             return self.go_to_record_after_marked_refill(st, &want);
@@ -2136,19 +2149,13 @@ impl Session {
             );
         }
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         if let Some(found) = self.go_to_key_current_only(st, &want, result_used)? {
             return Ok(Value::Boolean(found));
         }
         if let Some(found) = self.go_to_key_in_client_rows(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
         // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord

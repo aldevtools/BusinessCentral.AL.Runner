@@ -860,6 +860,7 @@ impl Session {
         modified?;
         st.borrow_mut().dirty = false;
         self.set_xrec(st);
+        self.marked_row_saved(st, &rec)?;
         Ok(Some(PageModify {
             answered_true,
             changes_before,

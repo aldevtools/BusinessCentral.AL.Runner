@@ -567,7 +567,8 @@ impl Session {
         } else {
             None
         };
-        if let Some(left) = taken {
+        // A SetValue read the row already: only an action keeps the mark (`read_at_set_value`).
+        if let Some(left) = taken.filter(|left| !left.read() || name == PageMethod::Invoke) {
             let keep = |st: &St, left| st.borrow_mut().after_goto.keep(left);
             match name {
                 PageMethod::Invoke => keep(st, left),
@@ -609,6 +610,7 @@ impl Session {
             st.borrow_mut().settled_first_row = false;
         }
         let triggers_before = st.borrow().triggers_run;
+        let goto_from = self.row_before_go_to_key(st, name)?;
         let r = match self.stay_answer_or_move(method, st, args, before.as_ref(), &waiting) {
             // `CurrPage` and a `Page` variable are the page's own code, not a TestPage the test closed: BC does not raise
             // "The TestPage is not open." for them. What a method of a page that is not open (any more) does is not pinned, so
@@ -660,12 +662,12 @@ impl Session {
         if name == PageMethod::GoToKey
             && moved
             && st.borrow().open
+            && !Self::shows_marked_view(st)
             && self.is_list(st)
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
         {
-            let quiet = st.borrow().triggers_run == triggers_before;
-            st.borrow_mut().after_goto.moved(quiet);
+            self.note_go_to_key_moved(st, triggers_before, goto_from)?;
         }
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {
@@ -769,6 +771,7 @@ impl Session {
         // What `CurrPage.Update(true)` saved (al-vm pages/leave_new_line.rs, corpus:page:"PNL NR List").
         st.borrow_mut().saved_by_update = method != PageOp::PageSaveRecord;
         self.code_inserted_saved(st)?;
+        self.note_row_stored_by_save(st)?;
         Ok(Value::Null)
     }
 
@@ -1342,12 +1345,14 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
-                }
-                if !(method == PageOp::PageSaveRecord) {
+                } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
                     self.validate_step_update_false(st);
+                    return Ok(Value::Null);
+                }
+                if self.marked_action_update_back_to_row(st, method)? {
                     return Ok(Value::Null);
                 }
                 self.save_from_update(method, st)
