@@ -32,3 +32,4 @@ HSC Background Language::PinnedCodeInATaskAfterAProcedureSetGerman	ASSUMED http-
 HSC Background Language::SpanishErrorTextOfATask	ASSUMED http-mocked-status-refused (corpus PR 2818)
 HSC Platform Calls::PinnedCodeInAHandlerUnderGerman	ASSUMED http-mocked-status-refused (corpus PR 2818)
 HSC Background Language::LanguageAfterATaskThatSetDanish	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Task Error Code::CodeOfAGermanEvaluateError	ASSUMED http-mocked-status-refused (corpus PR 2818)

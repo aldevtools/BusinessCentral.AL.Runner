@@ -789,7 +789,7 @@ codeunit 50118 "HSC Background Language"
         Lib.Check(Got, 'true');
     end;
 
-    // The error trigger gets BC's text, never a marker of the runner.
+    // The error trigger gets BC's translated text of the status error.
     [Test]
     procedure SpanishErrorTextOfATask()
     var
