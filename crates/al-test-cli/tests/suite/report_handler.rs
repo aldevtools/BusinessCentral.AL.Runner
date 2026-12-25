@@ -245,7 +245,7 @@ fn a_nested_run_marks_the_test_where_the_outer_or_the_inner_run_shows_the_page()
 }
 
 /// A handler that takes one step per letter of `Steps`, and the runs that call it: `Marked` with a MarkedOnly record of row 2.
-/// The handler's own statements: S SaveAs, X Execute, W Print, U RunModal, C Clear, V UseRequestPage, I Insert, L LockTable.
+/// The handler's own statements: S SaveAs, X Execute, W Print, U RunModal, R Run, Q RunRequestPage, C Clear, V UseRequestPage, I Insert, L LockTable.
 /// What it calls: P a SaveAs in a procedure, E one in an event subscriber, J an Insert in a procedure. A handler that is called
 /// again while it runs only says so. Every log below is that of the named cell on Business Central (corpus pull request 2707).
 const FRAME: &str = r#"
@@ -259,6 +259,8 @@ const FRAME: &str = r#"
             'X': R.Execute('');
             'W': R.Print('');
             'U': R.RunModal();
+            'R': R.Run();
+            'Q': R.RunRequestPage();
             'C': begin Clear(R); L.Add('clear'); end;
             'V': begin R.UseRequestPage(false); L.Add('used'); end;
             'P': P.Save(R);
@@ -323,20 +325,41 @@ fn a_second_save_as_of_the_report_the_handler_got_raises() {
     frame_passes("FrameHandler", &["SS", "ES", "SP"].map(raises).concat());
 }
 
-/// Execute, Print and RunModal of the report the handler got call the handler again, any number of times and after a SaveAs. The
-/// record ends there: a SaveAs after them reads every row (cells Window_XuSu, _WuSu, _UuSu, _SuXu, _XuXu, and the same _Plain).
+/// Run, RunModal, Execute, Print and RunRequestPage of the report the handler got call the handler again, any number of times and
+/// after a SaveAs. The record ends there: a SaveAs after them reads every row (cells Window_XuSu, _WuSu, _UuSu, _SuXu, _XuXu, the
+/// same _Plain, Window_Marked_Run_SaveAs, Window_Marked_RequestPage_SaveAs; and Window_Plain_Execute_Run, _Run_Execute, _SaveAs_Run).
 #[test]
-fn execute_print_and_run_modal_in_the_handler_call_it_again_and_end_the_record() {
+fn run_execute_print_and_request_page_in_the_handler_call_it_again_and_end_the_record() {
     let ends = |s: &str| {
         format!("Go('{s}S', {{w}}, true, 'again;row 1;row 2;'); Go('{s}S', {{w}}, false, 'again;row 1;row 2;');")
     };
     let more = "Go('SX', {w}, true, 'row 2;again;'); Go('SX', {w}, false, 'row 1;row 2;again;'); Go('XX', {w}, true, 'again;again;');
         Go('XX', {w}, false, 'again;again;');";
-    frame_passes("FrameHandler", &(["X", "W", "U"].map(ends).concat() + more));
+    frame_passes("FrameHandler", &(["X", "W", "U", "R", "Q"].map(ends).concat() + more));
+    let pairs = ["XR", "XU", "XQ", "WR", "RX", "UR", "QR", "QX"];
+    let again = |steps: &str| {
+        format!("Go('{steps}', {{w}}, true, 'again;again;'); Go('{steps}', {{w}}, false, 'again;again;');")
+    };
+    frame_passes("FrameHandler", &pairs.map(again).concat());
+}
+
+/// A Clear first makes another instance: a Run, a RunModal or a RunRequestPage of it does not end the record (cells
+/// Window_Marked_Clear_Run_SaveAs, _Clear_RunModal_SaveAs, _Clear_RequestPage_SaveAs).
+#[test]
+fn a_run_after_a_clear_in_the_handler_keeps_the_record() {
+    let first_use = "clear;OnInitReport;RP OnInit;again;";
+    frame_passes(
+        "FrameHandler",
+        &format!(
+            "Go('CRS', {{w}}, true, '{first_use}OnInitReport;RP OnInit;row 2;'); Go('CUS', {{w}}, true, '{first_use}row 2;');
+             Go('CQS', {{w}}, true, '{first_use}row 2;');"
+        ),
+    );
 }
 
 /// The own code of a handler whose run shows the request page has no transaction, for a processing-only report too; without the
-/// page it writes (cells Page_RunModal_*, Proc_RunModal_Window_Insert).
+/// page it writes (cells Page_RunModal_*, Proc_RunModal_Window_Insert). A RunRequestPage is such a run, for a processing-only report
+/// too (cells Page_RequestPage_Static_Insert, Proc_RequestPage_Static_Insert, Proc_RequestPage_Variable_Insert).
 #[test]
 fn a_report_handler_writes_only_where_the_run_shows_no_request_page() {
     let none = "'A transaction must be started before changes can be made to the database.'";
@@ -347,11 +370,14 @@ fn a_report_handler_writes_only_where_the_run_shows_no_request_page() {
         [Test] [HandlerFunctions('FrameHandler')] procedure WithoutThePage() begin Go('I', false, false, 'written;'); Go('J', false, false, 'written;');
             Go('L', false, false, 'locked;'); end;
         [Test] [HandlerFunctions('ProcHandler')] procedure ProcessingOnly() begin Seed(); asserterror Report.RunModal(Report::\"RH Proc\", true, false);
-            Check({none}, GetLastErrorText()); Check('', L.Take()); end;"
+            Check({none}, GetLastErrorText()); Check('', L.Take()); end;
+        [Test] [HandlerFunctions('ProcHandler')] procedure ProcessingOnlyRequestPage() var R: Report \"RH Proc\"; X: Text; begin
+            Seed(); asserterror X := Report.RunRequestPage(Report::\"RH Proc\"); Check({none}, GetLastErrorText());
+            asserterror X := R.RunRequestPage(); Check({none}, GetLastErrorText()); end;"
     );
     let marks: Vec<_> = marks(&tests)
         .iter()
         .map(|m| m.contains(&Assumption::ReportHandlerReportKinds))
         .collect();
-    assert_eq!(marks, [true, false, true]);
+    assert_eq!(marks, [true, false, true, true]);
 }

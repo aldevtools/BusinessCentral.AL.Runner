@@ -196,6 +196,15 @@ impl Session {
             assume(Assumption::ReportHandlerNestedRun);
             return Ok(false);
         }
+        match inst.borrow().globals[schema.report().request_flag_slot] {
+            Value::Integer(flag @ (REQUEST_PAGE_ON_IN_HANDLER | REQUEST_PAGE_OFF_IN_HANDLER))
+                if self.in_handler_of_rendering_report(inst) =>
+            {
+                assume(Assumption::ReportHandlerNestedRun);
+                return Ok(flag == REQUEST_PAGE_ON_IN_HANDLER);
+            }
+            _ => {}
+        }
         Self::report_shows_page(inst, schema)
     }
 }

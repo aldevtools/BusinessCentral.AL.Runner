@@ -608,18 +608,7 @@ impl Session {
                     true => Ok(()),
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
                 };
-                // After an Execute the getter of a variable whose UseRequestPage was never set answers false
-                // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute#'getter', WithRP_UseFalse_Run_RunModal_Execute `getter`). What the triggers
-                // read during the Execute, and the getter after an explicit UseRequestPage(true), are not pinned.
-                // After an explicit UseRequestPage the getter is refused.
-                let slot = schema.report().request_flag_slot;
-                let after = match inst.borrow().globals[slot] {
-                    Value::Integer(REQUEST_PAGE_ON | REQUEST_PAGE_OFF | REQUEST_PAGE_OFF_UNPINNED_GETTER) => {
-                        REQUEST_PAGE_UNPINNED_GETTER
-                    }
-                    _ => REQUEST_PAGE_OFF,
-                };
-                inst.borrow_mut().globals[slot] = Value::Integer(after);
+                self.flag_after_execute(&inst, &schema);
                 result.map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_3 => {
@@ -1113,7 +1102,12 @@ impl Session {
         match inst.borrow().globals[schema.report().request_flag_slot] {
             Value::Integer(REQUEST_PAGE_ON) => Ok(true),
             Value::Integer(REQUEST_PAGE_OFF) => Ok(false),
-            Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER | REQUEST_PAGE_UNPINNED_GETTER) => unsupported(format!(
+            Value::Integer(
+                REQUEST_PAGE_OFF_UNPINNED_GETTER
+                | REQUEST_PAGE_UNPINNED_GETTER
+                | REQUEST_PAGE_ON_IN_HANDLER
+                | REQUEST_PAGE_OFF_IN_HANDLER,
+            ) => unsupported(format!(
                 "UseRequestPage of report \"{}\" after a static RunModal(id, false) or after an Execute of a variable \
                  whose UseRequestPage was set (not pinned)",
                 schema.name()
@@ -3667,7 +3661,10 @@ mod request_caption;
 mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
-use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
+use request_flag::{
+    REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_IN_HANDLER, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON,
+    REQUEST_PAGE_ON_IN_HANDLER, REQUEST_PAGE_UNPINNED_GETTER,
+};
 mod dataset_limit;
 mod request_unshown;
 mod running;
