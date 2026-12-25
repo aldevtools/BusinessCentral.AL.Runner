@@ -120,7 +120,10 @@ impl Session {
     /// The Execute check of a save of a query with OnBeforeOpen, before the trigger. Without Execute BC's answer depends on
     /// whether the query was used earlier in the session (issue #11841), so no trigger runs and the save ends as above.
     fn query_save_execute(&mut self, run: QueryReader) -> Result<(), Signal> {
-        let trigger = self.engine.program.objects[run.object].routines.iter().any(|r| r.is_trigger);
+        let trigger = self.engine.program.objects[run.object]
+            .routines
+            .iter()
+            .any(|r| r.is_trigger);
         if !trigger || !self.permission_checks() {
             return Ok(());
         }

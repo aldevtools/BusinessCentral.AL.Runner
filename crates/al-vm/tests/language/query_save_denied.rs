@@ -179,9 +179,6 @@ fn a_denied_save_as_csv_runs_the_trigger_writes_the_header_and_answers_no_or_rai
 fn a_save_without_execute_runs_no_trigger_and_is_denied_as_before() {
     let run = |routine: &str| Built::from_source(SRC).run_in("QD Probe", routine);
     let denied = "DB:ExecuteObjDenied";
-    assert_eq!(
-        text(run("NoExecute")),
-        format!("{denied} {denied} {denied} {denied} 0")
-    );
+    assert_eq!(text(run("NoExecute")), format!("{denied} {denied} {denied} {denied} 0"));
     assert!(matches!(run("NoExecuteStatic"), Err(Signal::Unsupported(_))));
 }
