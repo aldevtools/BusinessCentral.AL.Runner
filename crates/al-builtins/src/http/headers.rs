@@ -558,7 +558,8 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
                 // (corpus PR 2770 HttpHeadersGetValuesShort.al ShortArray_*_LastError). A blank array answering false is
                 // pinned, so only a reader of the last error runs through the assumption.
                 if let Err(Signal::Error(mut error)) = done {
-                    error.read_hits = crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+                    error.read_hits =
+                        crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
                     c.set_last_error(*error);
                 }
                 return Ok(Value::Boolean(false));
