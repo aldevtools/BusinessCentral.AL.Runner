@@ -1185,10 +1185,8 @@ impl Session {
                 return Ok(Value::Null);
             }
             self.split_lines_after_action(st)?;
-            if let Some(shape) = empty {
-                if self.empty_page_after_action(st, shape, tally.as_ref())? {
-                    return Ok(Value::Null);
-                }
+            if self.empty_page_after_action(st, empty, tally.as_ref())? {
+                return Ok(Value::Null);
             }
             if before.is_some() && self.reread_after_refill_to_fewer_rows(st, writes_before)? {
                 return Ok(Value::Null);
@@ -1697,12 +1695,12 @@ impl Session {
     fn empty_page_after_action(
         &mut self,
         st: &St,
-        shape: EmptyShape,
+        shape: Option<EmptyShape>,
         tally: Option<&super::action_tally::ActionTally>,
     ) -> Result<bool, Signal> {
-        if !st.borrow().open {
+        let Some(shape) = shape.filter(|_| st.borrow().open) else {
             return Ok(false);
-        }
+        };
         let n = self.view_row_count(st)?;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
@@ -1762,6 +1760,7 @@ impl Session {
             self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
             self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
             self.land_on_new_line(st)?;
+            self.split_lines_after_action(st)?;
             st.borrow_mut().set_row_behind(true, Vec::new(), false);
             return Ok(true);
         }

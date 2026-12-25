@@ -484,6 +484,7 @@ impl Session {
                     return self.first_after_empty_list_action(st);
                 }
                 _ if name == PageMethod::Close
+                    || (name == PageMethod::New && self.new_below_rows_behind_measured(st))
                     || self.one_row_behind_call_pinned(st, name, args, &rec_left, action_pinned)? => {}
                 _ => {
                     return unsupported(format!(

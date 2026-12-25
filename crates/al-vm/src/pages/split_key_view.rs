@@ -269,7 +269,12 @@ impl Session {
 
     /// The number of the first stored row of the part's leading key at `from` (`at_or_after`) or after it, in primary key order.
     /// `Ok(None)` when the key holds no number field; `Ok(Some(None))` when no such row exists.
-    pub(in crate::pages) fn split_stored_after(&mut self, rec: &Rec, from: D, at_or_after: bool) -> Result<Option<Option<D>>, Signal> {
+    pub(in crate::pages) fn split_stored_after(
+        &mut self,
+        rec: &Rec,
+        from: D,
+        at_or_after: bool,
+    ) -> Result<Option<Option<D>>, Signal> {
         let table = self.table(rec)?;
         let Some(&last) = table.keys[0].last() else {
             return Ok(None);

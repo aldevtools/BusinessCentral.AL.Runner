@@ -1,0 +1,404 @@
+codeunit 50110 "ANS Tests"
+{
+    Subtype = Test;
+
+    var
+        Hook: Codeunit "ANS Hook";
+
+    local procedure Seed(Rows: Text)
+    var
+        Row: Record "ANS Row";
+        Head: Record "ANS Head";
+    begin
+        Hook.Set('');
+        Row.DeleteAll();
+        Row.Change(Rows);
+        Head.DeleteAll();
+        Head.Id := 1;
+        Head.Insert();
+        Commit();
+    end;
+
+    local procedure Stored(Expected: Text)
+    var
+        Row: Record "ANS Row";
+        Found: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                Found += Format(Row."Line No.", 0, 9) + Row.Name + ' ';
+            until Row.Next() = 0;
+        if Found.TrimEnd() <> Expected then
+            Error('Stored: %1, expected: %2', Found, Expected);
+    end;
+
+    [Test]
+    procedure List_EmptyListTypedWithoutNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000n');
+    end;
+
+    [Test]
+    procedure List_EmptyListNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('20000n');
+    end;
+
+    [Test]
+    procedure List_BlankLineAfterLast_LastDeleted()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.Last();
+        P.Next();
+        Row.Change('-30000');
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 24000n');
+    end;
+
+    [Test]
+    procedure List_NewNew_BetweenRows()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 24666n 30000i');
+    end;
+
+    [Test]
+    procedure List_NewNew_AfterLast()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 30000i 50000n');
+    end;
+
+    [Test]
+    procedure List_NumberTakenByAHiddenRow()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +30000');
+        Row.Put(20000, 'h', false);
+        P.OpenEdit();
+        P.Filter.SetFilter(Shown, 'true');
+        P.First();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000h 25000n 30000i');
+    end;
+
+    [Test]
+    procedure List_ActionStoresRows_New()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.Load.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 40000n');
+    end;
+
+    [Test]
+    procedure List_ActionStoresRowsFindSet_New()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.LoadFindSet.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 15000n 20000i');
+    end;
+
+    [Test]
+    procedure List_ActionStoresRowsFindLast_New()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.LoadFindLast.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 30000n');
+    end;
+
+    [Test]
+    procedure List_RowAboveDeletedWhileBlank()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        Row.Change('-14000');
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000n 30000i');
+    end;
+
+    [Test]
+    procedure List_RowStoredBetweenWhileBlank()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        Row.Change('+16000');
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 16000i 22000n 30000i');
+    end;
+
+    [Test]
+    procedure List_RowStoredBehindLastWhileBlank()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        Row.Change('+35000');
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 30000i 35000i 40000n');
+    end;
+
+    [Test]
+    procedure List_OnlyRowDeletedByOnValidate()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        Hook.Set('-10000');
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000n');
+    end;
+
+    [Test]
+    procedure List_RowBelowDeletedAfterTyping()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.Name.SetValue('n');
+        Row.Change('-30000');
+        P.Close();
+        Stored('10000i 14000i 22000n');
+    end;
+
+    [Test]
+    procedure List_NoRoomBetweenRows()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('n');
+        asserterror P.Close();
+        if StrPos(GetLastErrorText(), 'The line cannot be split.') = 0 then
+            Error('Another error: %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure List_NewWithoutOtherChanges()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 22000n 30000i');
+    end;
+
+    [Test]
+    procedure Worksheet_ActionStoresRows_New()
+    var
+        P: TestPage "ANS Worksheet";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.Load.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 40000n');
+    end;
+
+    [Test]
+    procedure Worksheet_ActionStoresRowsFindSet_New()
+    var
+        P: TestPage "ANS Worksheet";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.LoadFindSet.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 15000n 20000i');
+    end;
+
+    /// <summary>What New() reads is not measured on a page whose triggers see it: refused on main and on the head.</summary>
+    [Test]
+    procedure Worksheet_OnAfterGetRecord_ActionStoresRows_New()
+    var
+        P: TestPage "ANS Worksheet With Trigger";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.Load.Invoke();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 40000n');
+    end;
+
+    [Test]
+    procedure Part_NewNew_BetweenRows()
+    var
+        P: TestPage "ANS Card";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.Lines.First();
+        P.Lines.Next();
+        P.Lines.New();
+        P.Lines.New();
+        P.Lines.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 24666n 30000i');
+    end;
+
+    [Test]
+    procedure Part_ActionStoresRows_New()
+    var
+        P: TestPage "ANS Card";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.Lines.Load.Invoke();
+        P.Lines.New();
+        P.Lines.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 40000n');
+    end;
+
+    [Test]
+    procedure Part_RowAboveDeletedWhileBlank()
+    var
+        P: TestPage "ANS Card";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.Lines.First();
+        P.Lines.Next();
+        P.Lines.New();
+        Row.Change('-14000');
+        P.Lines.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000n 30000i');
+    end;
+
+    [Test]
+    procedure Part_OnlyRowDeletedByOnValidate()
+    var
+        P: TestPage "ANS Card";
+    begin
+        Seed('+10000');
+        P.OpenEdit();
+        P.Lines.First();
+        P.Lines.New();
+        Hook.Set('-10000');
+        P.Lines.Name.SetValue('n');
+        P.Close();
+        Stored('10000n');
+    end;
+
+    /// <summary>Several blank lines are measured for an Integer key only: a Decimal key keeps the number main gives.</summary>
+    [Test]
+    procedure Decimal_NewNew_AfterLast()
+    var
+        P: TestPage "ANS Decimal List";
+        Row: Record "ANS Decimal";
+    begin
+        Row.DeleteAll();
+        Row."Line No." := 10000;
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Row.FindLast();
+        if Row."Line No." <> 20000 then
+            Error('Last line: %1', Row."Line No.");
+    end;
+}

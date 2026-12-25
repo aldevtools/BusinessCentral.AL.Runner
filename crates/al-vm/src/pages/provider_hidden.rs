@@ -303,12 +303,7 @@ impl Session {
         s.draft = false;
         s.dirty = false;
         s.window.clear();
-        (
-            s.placeholder_line,
-            s.typed_before_key,
-            s.split,
-            s.empty_part_xrec,
-        ) = saved;
+        (s.placeholder_line, s.typed_before_key, s.split, s.empty_part_xrec) = saved;
         drop(s);
         r
     }

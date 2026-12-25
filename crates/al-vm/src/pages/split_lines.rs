@@ -19,7 +19,7 @@ use rust_decimal::Decimal as D;
 use rust_decimal::prelude::ToPrimitive;
 
 /// The listed rows around a blank line and its place among the blank lines there.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default)]
 pub struct SplitLines {
     /// Primary keys of the listed rows above, the nearest first, at most a load of them.
     above: Vec<Vec<Value>>,
@@ -37,6 +37,11 @@ pub struct SplitLines {
 }
 
 impl SplitLines {
+    /// No new line was started (`PageState::is_closed`).
+    pub(in crate::pages) fn is_unset(&self) -> bool {
+        self.place == 0 && self.above.is_empty() && self.below.is_empty() && self.number.is_none()
+    }
+
     /// The blank line an empty list shows; `pinned` where the corpus types into it (a part, a list with key filter values).
     pub(in crate::pages) fn blank_of_empty_list(pinned: bool) -> Self {
         SplitLines {
@@ -130,11 +135,25 @@ impl Session {
         }
         let (above, below) = self.split_listed(st, false)?;
         let mut s = st.borrow_mut();
-        let same = above.len() == s.split.above.len()
-            && above.iter().zip(&s.split.above).all(|(a, b)| Self::same_key(a, b));
+        let same =
+            above.len() == s.split.above.len() && above.iter().zip(&s.split.above).all(|(a, b)| Self::same_key(a, b));
         s.split.pinned &= same;
         (s.split.above, s.split.below) = (above, below);
         Ok(())
+    }
+
+    /// `New()` right after an action stored rows behind the untouched new-row line of an empty Worksheet: measured with
+    /// AutoSplitKey, on a page whose reads no trigger sees. The line goes below the blank one, which is below the stored rows.
+    pub(in crate::pages) fn new_below_rows_behind_measured(&self, st: &St) -> bool {
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let untouched = {
+            let s = st.borrow();
+            s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+        };
+        untouched
+            && page_type == Some(al_ir::PageType::Worksheet)
+            && self.has_auto_split_key(st)
+            && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
     }
 
     fn on_listed_row(st: &St) -> bool {
@@ -195,7 +214,8 @@ impl Session {
         let mut keys = Vec::new();
         while keys.len() < load_size() {
             self.ret_used = true;
-            if !matches!(self.record_op(RecordOp::Next, &at, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0) {
+            if !matches!(self.record_op(RecordOp::Next, &at, &mut [Value::Integer(step)])?, Value::Integer(n) if n != 0)
+            {
                 break;
             }
             keys.push(self.row_key(&at)?);
@@ -217,7 +237,11 @@ impl Session {
             }
         }
         let whole = listed.len() < load_size();
-        Ok(listed.first().filter(|_| !whole).and_then(|k| k.last()).and_then(key_number))
+        Ok(listed
+            .first()
+            .filter(|_| !whole)
+            .and_then(|k| k.last())
+            .and_then(key_number))
     }
 
     /// The line got its first value: its number is fixed now, before other code stores or deletes rows. An error stays for
@@ -234,8 +258,10 @@ impl Session {
         if Self::reads_in_view_order(&rec) {
             return Ok(());
         }
-        if let Ok(number) = self.split_number(st, &rec) {
-            st.borrow_mut().split.number = number;
+        match self.split_number(st, &rec) {
+            Ok(number) => st.borrow_mut().split.number = number,
+            Err(Signal::Error(_) | Signal::Unsupported(_)) => {}
+            Err(other) => return Err(other),
         }
         Ok(())
     }
@@ -312,7 +338,13 @@ impl Session {
             Some(l) => self.split_stored_below(rec, l, &ty)?,
             None => None,
         };
-        let stored = split_formula(listed(&lines.above), below, lines.place.max(1), lines.blanks.max(1), whole);
+        let stored = split_formula(
+            listed(&lines.above),
+            below,
+            lines.place.max(1),
+            lines.blanks.max(1),
+            whole,
+        );
         let mut clean = lines.pinned && matches!((&number, &stored), (Ok(a), Ok(b)) if a == b);
         if let Ok(n) = &number
             && matches!(ty, RtType::Integer)
@@ -378,8 +410,10 @@ impl Session {
             }
             for &k in &table.keys[0][..table.keys[0].len() - 1] {
                 let own = Some(fields[k].clone());
-                p.filters
-                    .push(split_filter(k, al_builtins::filter::FilterExpr::Range(own.clone(), own)));
+                p.filters.push(split_filter(
+                    k,
+                    al_builtins::filter::FilterExpr::Range(own.clone(), own),
+                ));
             }
         }
         Ok(probe)

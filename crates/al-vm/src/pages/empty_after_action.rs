@@ -10,18 +10,12 @@
 //! Pinned for a list whose view had no filter before the action, read from a row of fewer rows than a window; any other shape is
 //! refused.
 //!
-//! Also the refusals of two shapes after an action that no corpus case pins: the first row of a list moved out of its view
-//! (al-runner issue 8343, `refuse_first_row_left_view_after_action`, with `stands_on_first_of_view`, `has_row_before`,
-//! `row_left_view`), and rows stored into an empty AutoSplitKey list with Rec left on one (al-runner issue 8344,
-//! `refuse_rows_stored_with_rec_on_one`).
+//! Also the refusal of a shape after an action that no corpus case pins: the first row of a list with exactly one row trigger
+//! moved out of its view, with OnAfterGetCurrRecord alone only when the action left the view as it was (al-runner issue 8343,
+//! `refuse_first_row_left_view_after_action`, by `action_invoke_body` before the refresh, with `stands_on_first_of_view`,
+//! `has_row_before`, `row_left_view`; `stands_on_first_of_view` also by `read_page_again`).
 //!
-//! a list an action left without rows (al-runner issue 6945, corpus:"PAG ActEmpty Tests"), and the
-//! refusals after an action of al-runner issues 8343 and 8344: the first row of a list with exactly
-//! one row trigger moved out of the view, with OnAfterGetCurrRecord alone only when the action left
-//! the view as it was (`refuse_first_row_left_view_after_action`, by `action_invoke_body` before the
-//! refresh; `stands_on_first_of_view` also by `read_page_again`), and rows stored into an empty
-//! AutoSplitKey list with Rec left on one (`refuse_rows_stored_with_rec_on_one`, by
-//! `empty_page_after_action`). Entry points: `value_reads_blank`, the two refusals.
+//! Entry points: `value_reads_blank`, `refuse_first_row_left_view_after_action`.
 
 use super::*;
 use al_builtins::record_op::RecordOp;

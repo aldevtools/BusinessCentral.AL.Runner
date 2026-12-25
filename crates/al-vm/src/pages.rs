@@ -17,7 +17,6 @@ use al_builtins::pagefmt::{self, Blank, ControlFormat};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::Store as _;
 use al_ir as ir;
-use rust_decimal::prelude::ToPrimitive;
 use state::row_block::{LoadRows, exceeds_a_load, fills_a_load, is_a_load, load_size, step_back_fills_a_load};
 use std::cell::RefCell;
 use std::rc::Rc;

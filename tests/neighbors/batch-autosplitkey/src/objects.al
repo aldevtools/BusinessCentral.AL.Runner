@@ -1,0 +1,317 @@
+table 50100 "ANS Row"
+{
+    fields
+    {
+        field(1; "Head Code"; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Name; Text[30])
+        {
+            trigger OnValidate()
+            var
+                Hook: Codeunit "ANS Hook";
+            begin
+                Change(Hook.Take());
+            end;
+        }
+        field(4; Shown; Boolean) { InitValue = true; }
+    }
+
+    keys
+    {
+        key(PK; "Head Code", "Line No.") { Clustered = true; }
+    }
+
+    /// <summary>Stores or deletes rows through another record variable: `+16000` stores one, `-14000` deletes one.</summary>
+    procedure Change(Steps: Text)
+    var
+        Other: Record "ANS Row";
+        Step: Text;
+        No: Integer;
+    begin
+        foreach Step in Steps.Split(' ') do
+            if Step <> '' then begin
+                Evaluate(No, CopyStr(Step, 2));
+                if Step[1] = '+' then
+                    Other.Put(No, 'i', true)
+                else begin
+                    Other.Get('', No);
+                    Other.Delete();
+                end;
+            end;
+    end;
+
+    procedure Put(No: Integer; NewName: Text[30]; NewShown: Boolean)
+    begin
+        Init();
+        "Line No." := No;
+        Name := NewName;
+        Shown := NewShown;
+        Insert();
+    end;
+}
+
+table 50101 "ANS Decimal"
+{
+    fields
+    {
+        field(1; "Line No."; Decimal) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+table 50102 "ANS Head"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Code; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+codeunit 50100 "ANS Hook"
+{
+    SingleInstance = true;
+
+    var
+        Steps: Text;
+
+    procedure Set(NewSteps: Text)
+    begin
+        Steps := NewSteps;
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Steps;
+        Steps := '';
+    end;
+}
+
+page 50100 "ANS List"
+{
+    PageType = List;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Load)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                end;
+            }
+            action(LoadFindSet)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                    Rec.FindSet();
+                end;
+            }
+            action(LoadFindLast)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                    Rec.FindLast();
+                end;
+            }
+        }
+    }
+}
+
+page 50101 "ANS Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Load)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                end;
+            }
+            action(LoadFindSet)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                    Rec.FindSet();
+                end;
+            }
+        }
+    }
+}
+
+page 50102 "ANS Worksheet With Trigger"
+{
+    PageType = Worksheet;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Load)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        Reads += 1;
+    end;
+
+    var
+        Reads: Integer;
+}
+
+page 50103 "ANS Part"
+{
+    PageType = ListPart;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Load)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    Rec.Change('+10000 +20000');
+                end;
+            }
+        }
+    }
+}
+
+page 50104 "ANS Card"
+{
+    PageType = Card;
+    SourceTable = "ANS Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            part(Lines; "ANS Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Head Code" = field(Code);
+            }
+        }
+    }
+}
+
+page 50105 "ANS Decimal List"
+{
+    PageType = List;
+    SourceTable = "ANS Decimal";
+    AutoSplitKey = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}

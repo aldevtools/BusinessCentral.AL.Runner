@@ -326,7 +326,7 @@ closed_check! {
     parts: parts.is_empty(),
     closed_parts: closed_parts.is_empty(),
     hidden_parts: hidden_parts.is_empty(),
-    split: untouched(split),
+    split: split.is_unset(),
     placeholder_line: !*placeholder_line,
     split_view_last: split_view_last.is_none(),
     reread_at_close: !*reread_at_close,

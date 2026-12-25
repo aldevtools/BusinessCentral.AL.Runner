@@ -1,6 +1,5 @@
 use super::*;
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// The part facts shared by the OpenEdit pin and the trapped Card probe.
