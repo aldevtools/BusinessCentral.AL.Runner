@@ -455,9 +455,7 @@ impl Session {
             s.refused = false;
             s.pending = None;
             s.result = None;
-            s.editable_off = false;
-            s.editable_off_in_open = false;
-            s.editable_set_later = None;
+            s.forget_editable_set_by_code();
             s.set_controls = Vec::new();
             s.agr_xrec = None;
             s.agcr_xrec = None;

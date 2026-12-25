@@ -1493,6 +1493,13 @@ impl PageState {
         self.part_opened_on_moved_rec = None;
     }
 
+    /// What page code did to `CurrPage.Editable` in an earlier open, cleared as the page opens.
+    pub fn forget_editable_set_by_code(&mut self) {
+        self.editable_off = false;
+        self.editable_off_in_open = false;
+        self.editable_set_later = None;
+    }
+
     /// What the page shows over its view: `Off` whenever the cursor stands on a row or the new-row line, so no reader sees a
     /// blank record behind a row (`blank_record.rs` table of states).
     pub fn no_row(&self) -> NoRow {
