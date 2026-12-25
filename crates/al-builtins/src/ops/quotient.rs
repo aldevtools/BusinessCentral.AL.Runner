@@ -42,7 +42,8 @@ pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal
 /// - `div` and `mod` of whole numbers are exact. `mod` is a BigInteger, which formats without separators (corpus:"LT DtT
 ///   Arithmetic"/Duration_Arithmetic `A mod 1000000`). `div` of two Durations is a BigInteger (corpus:"LT Dur Div Dur
 ///   Overflow"/Div_Duration_QuotientDoesNotFit); any other `div` is a Decimal of the exact quotient kept to 18 digits.
-/// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first, the quotient is too, and the result is a Decimal.
+/// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first and the result is a Decimal. `div` keeps the
+///   quotient to 18 digits and then truncates it (types/duration/DurationDivModLargeQuotient.al `DurE18 div 2.0`).
 ///
 /// A zero divisor raises for each of them (corpus:"LT Dur Div Duration", its _ZeroDivisor tests).
 ///
@@ -82,7 +83,7 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
         assume(Assumption::DurationQuotients);
         let (a, b) = (keep_18_digits(a), keep_18_digits(b));
         let result = if op == Arith::IntDiv {
-            a.checked_div(b).map(|q| keep_18_digits(q.trunc()))
+            a.checked_div(b).map(|q| keep_18_digits(q).trunc())
         } else {
             a.checked_rem(b)
         };
@@ -168,6 +169,7 @@ mod tests {
             (IntDiv, Big(MAX), Dur(2), "Decimal 4611686018427387900"),
             (Mod, Big(MAX), Dur(2), "BigInteger 1"),
             (IntDiv, Dur(MAX), dec(20, 1), "Decimal 4611686018427387910"),
+            (IntDiv, Dur(999_999_999_999_999_999), dec(20, 1), "Decimal 500000000000000000"),
             (Mod, Dur(MAX), dec(1_000_000, 1), "Decimal 75810.0"),
             (Mod, Dur(MAX), Int(100_000), "BigInteger 75807"),
             (IntDiv, Dur(MAX), Dur(2), "BigInteger 4611686018427387903"),
