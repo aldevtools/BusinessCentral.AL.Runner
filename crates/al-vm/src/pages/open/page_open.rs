@@ -1699,7 +1699,7 @@ impl Session {
     /// C with filter A..B, `O:C;R:B;C:B;`). In a key other than the primary key the row was read before (`read_rec_in_its_key`),
     /// and a list reads each row once more (`reads_once_more_in_its_key`). A list's open read goes on above the row (`read_rows_above_the_moved_rec`); its rows then start at the first row of the
     /// view. A view with no row is not pinned.
-    pub(super) fn open_on_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
+    pub(in crate::pages) fn open_on_rec_moved_by_onopenpage(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         // A temporary source in a key other than the primary key: a card keeps the read after the find it had.
         let temp_key = rec.borrow().key != 0 && rec.borrow().temporary;
