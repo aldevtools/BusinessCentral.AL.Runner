@@ -1375,11 +1375,15 @@ impl Session {
                     st.borrow_mut().refresh.read_without_curr();
                 }
                 st.borrow_mut().refresh.ask_after_action();
-            } else if read_after_goto && reads_rows && self.is_list(st) && !self.declares(st, "onaftergetcurrrecord") {
+            } else if (read_after_goto || self.list_page_reads_around(st)?)
+                && reads_rows
+                && self.is_list(st)
+                && !self.declares(st, "onaftergetcurrrecord")
+            {
                 // After such a GoToKey an action without CurrPage.Update on a list with OnFindRecord and OnNextRecord is followed by
                 // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice
                 // `R:R1003;R:R1003;A:act=R1003;R:R1003;F:=>=Yes;R:R1003;N:1=1;...` against corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenValueRead_ThenUpdateAction).
-                // Without that GoToKey it is not pinned and stays as it was.
+                // Without that GoToKey only the lists of `held_around_row.rs` do so.
                 st.borrow_mut().refresh.ask_after_action();
             }
             if !find_pinned {
@@ -2158,9 +2162,8 @@ impl Session {
         key: &[Value],
         read_first: bool,
     ) -> Result<(), Signal> {
-        let walked_past = !st.borrow().window.from_start;
-        let ok = self.declares(st, "onaftergetrecord") && self.reads_again_from_row_held(st, rec, key)?;
-        if !ok {
+        let around = read_first && self.reads_around_row(st, key);
+        if !self.declares(st, "onaftergetrecord") || !(around || st.borrow().window.from_start) {
             // Other shapes are not pinned: the refresh alone stays (docs/probes-needed.md).
             return Ok(());
         }
@@ -2222,6 +2225,9 @@ impl Session {
             let mut at = pk.clone();
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut at)?;
+        }
+        if around {
+            self.read_ahead_of_row_not_held(st, key)?;
         }
         if find {
             // The forward reads start with `=>` (pages/currpage/UpdateOnFindRecord.al:P168_List_UpdateFalse).
@@ -2288,6 +2294,9 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
                 block += 1;
+                if around && is_a_load(block) {
+                    break;
+                }
                 if is_a_load(block) && !find {
                     let stop = rec.borrow().fields.clone();
                     let here = self.row_key(rec)?;
@@ -2371,7 +2380,9 @@ impl Session {
             s.window.set_rows(back);
             s.window.from_start = true;
             s.window.whole = true;
-        } else if read_first && (self.view_changed_by_action(st) || walked_past) {
+        } else if around {
+            self.hold_rows_around(st, back, rows)?;
+        } else if read_first && self.view_changed_by_action(st) {
             // An action that changed the filters or the key: the client holds the rows of the new view this refresh read, from
             // the row it settled on, and the rows before it; the rows of the old view are gone (
             // testpage/Y5GoToKeyAfterActionKeyAndTriggers.al:273-303 with OnAfterGetRecord,
@@ -2380,8 +2391,7 @@ impl Session {
             // than a window, a page that reads its rows from the table holds what the refresh read: the way back reached the
             // first row of the view, so the rows are the new view's from its start (al-runner issue 6469:
             // corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25 `first` `true/A01 0:-`, `count` `25/A25`, `next`
-            // `true/A03`, `last after` `true/A25`). With OnFindRecord the rows are not pinned: the next move is refused. A list walked past
-            // its first window holds the first window of the view, as from inside it (`reads_again_from_row_held`).
+            // `true/A03`, `last after` `true/A25`). With OnFindRecord the rows are not pinned: the next move is refused.
             let held = exceeds_a_load(back.len() + rows.len());
             let mut s = st.borrow_mut();
             if held && find {
@@ -2391,7 +2401,6 @@ impl Session {
             } else {
                 back.reverse();
                 back.extend(rows);
-                back.truncate(if walked_past { load_size() } else { usize::MAX });
                 s.window.set_rows(back);
                 s.window.from_start = true;
             }

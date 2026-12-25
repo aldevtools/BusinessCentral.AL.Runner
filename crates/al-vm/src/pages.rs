@@ -249,6 +249,7 @@ mod grow_block;
 mod held_above;
 mod held_above_close;
 mod held_above_quiet_close;
+mod held_around_row;
 mod param_read;
 mod part_tree_typed;
 mod part_unsettled;

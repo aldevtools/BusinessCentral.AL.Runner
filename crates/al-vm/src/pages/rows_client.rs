@@ -129,6 +129,11 @@ impl Session {
         if !stands {
             return false;
         }
+        self.page_moves_by_loads(st) && self.held_rows_alive(st)
+    }
+
+    /// The page of `moves_by_loads`, the part no move changes.
+    pub(super) fn page_moves_by_loads(&mut self, st: &St) -> bool {
         let listener = self.current_record_listener(st);
         let finds = self.declares(st, "onfindrecord");
         listener != CurrentListener::Unmeasured
@@ -137,11 +142,11 @@ impl Session {
             && (!finds || listener == CurrentListener::Nobody)
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
+            && st.borrow().host.is_none()
             && Self::plain_order(&self.page_rec(st))
             && !(st.borrow().new_line && self.declares(st, "onnewrecord"))
             && !self.page_has_control_property(st, "styleexpr")
             && self.expression_columns(st, true).is_empty()
-            && self.held_rows_alive(st)
     }
 
     /// Whether Next onto row `target` makes the client read the next load first (cells Plain_45V_N19 `19..40`, Curr_45V_N19
@@ -211,9 +216,6 @@ impl Session {
         }
         assume(Assumption::LastLongListCode);
         self.arrive_held(st, target)?;
-        if loads {
-            st.borrow_mut().window.moved_on_a_load = true;
-        }
         Ok(Some(true))
     }
 

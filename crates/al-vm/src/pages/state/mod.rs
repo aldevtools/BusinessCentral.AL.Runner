@@ -45,7 +45,7 @@ pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use part_pass::PartPass;
 pub use refresh::{RefreshRequest, TakenRefresh};
-pub use row_block::RowBlock;
+pub use row_block::{AroundRow, RowBlock};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
 pub use tree_call_set::TreeCallSet;

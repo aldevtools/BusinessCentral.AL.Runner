@@ -1750,7 +1750,6 @@ impl Session {
             }
         } else if how == PageMethod::Next && self.move_loads_on(st, target)? {
             self.arrive_held(st, target)?;
-            st.borrow_mut().window.moved_on_a_load = true;
             return Ok(Some(true));
         } else if over_a_load {
             self.assume_move_over_loads(st, how, target);
@@ -1928,6 +1927,9 @@ impl Session {
     /// A move of the page.
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
+        if let Some(moved) = self.move_around_row(st, how)? {
+            return Ok(moved);
+        }
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
         }

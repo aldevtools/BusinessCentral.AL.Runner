@@ -8,7 +8,7 @@
 //! The load is 20 rows: the corpus pins it only between 20 and 24 (the file header of corpus:"AFT Expression Timing Tests":
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
-use super::{Window, WindowRow};
+use super::{Value, Window, WindowRow};
 use std::ops::{Deref, DerefMut};
 
 const LOAD: usize = 20;
@@ -61,6 +61,12 @@ impl LoadRows {
     }
 }
 
+/// What the client remembers of the reads around the row an action left.
+pub struct AroundRow {
+    /// The key of the row read last; `None` after a load that brought no row.
+    pub read_last: Option<Vec<Value>>,
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {
@@ -79,8 +85,9 @@ pub struct RowBlock {
     /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
     /// set of rows clears it.
     pub by_last: bool,
-    /// A Next or GoToKey onto the last row held made the client read the next load (`move_loads_on`, `go_to_key_by_loads`).
-    pub moved_on_a_load: bool,
+    /// The rows are those the client read around the row an action left (`held_around_row.rs`): the view may go on before
+    /// the first one, `from_start` says whether it does not.
+    pub around_row: Option<AroundRow>,
     /// `Last` ran over exactly one load, where nothing pins it (`last_walks_to_end`): a later step refuses once one of these
     /// rows is gone (`held_position`). It lives as long as the rows.
     pub last_over_one_load: bool,
@@ -108,7 +115,7 @@ impl RowBlock {
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
         self.by_last = false;
-        self.moved_on_a_load = false;
+        self.around_row = None;
         self.last_over_one_load = false;
         self.alive_at = None;
         self.dropped = 0;
@@ -122,7 +129,14 @@ impl RowBlock {
     /// A read showed the end of the view at the last row held, with every row from the first load on held.
     pub fn mark_end_known(&mut self) {
         self.eof = true;
-        self.whole = true;
+        self.whole = self.around_row.is_none() || self.from_start;
+    }
+
+    /// Takes rows read before the first one held, nearest first.
+    pub fn hold_before(&mut self, mut rows: Vec<WindowRow>) {
+        rows.reverse();
+        rows.append(&mut self.rows.take());
+        self.rows = rows.into();
     }
 
     /// Drops the last row held (the table no longer has it).
