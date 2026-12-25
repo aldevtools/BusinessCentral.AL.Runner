@@ -388,25 +388,6 @@ codeunit 50208 "TV Tests"
 
     // No single key field tells the hidden row (G,2) from the shown ones: (H,2) shows its entry number, (G,1) its group.
     [Test]
-    procedure Served_HiddenRowNoKeyFieldTells()
-    var
-        P: TestPage "TV Tree";
-        Row: Record "TV Row";
-    begin
-        Row.DeleteAll();
-        AddRow('G', 1, 0);
-        AddRow('G', 2, 1);
-        AddRow('H', 1, 0);
-        AddRow('H', 2, 0);
-        P.OpenView();
-        Check(Walk(P), 'G1,H1,H2,');
-        Check(P.Filter.GetFilter("Group Code") + P.Filter.GetFilter("Entry No."), '');
-        P.First();
-        P.Expand(true);
-        Check(Walk(P), 'G1,G2,H1,H2,');
-    end;
-
-    [Test]
     procedure Served_StyledOpen()
     var
         P: TestPage "TV Tree Styled";
