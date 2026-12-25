@@ -81,10 +81,12 @@ impl Session {
         self.global_language.set_by.push((call, language));
     }
 
-    /// The language of the platform's own texts: what `GlobalLanguage(n)` set in the running call or in one it runs under. A
+    /// The language of the text of a refused mocked HTTP status (another text needs its own probe): what `GlobalLanguage(n)` set in the running call or in one it runs under. A
     /// call that has returned or failed does not count, although `GlobalLanguage` keeps its value, and neither does an earlier
     /// test (assumption `http-mocked-status-refused`,
     /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetInACalledProcedure,
+    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByASubscriberOrTrigger,
+    /// corpus-pr2818:"LT AY Http Handler"/Handler_SetRefusedStatus_LanguageOfCallerAndHandler,
     /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByTheTestBefore).
     /// `None` in a session StartSession started: what it starts with is not measured.
     pub(crate) fn platform_text_language(&self) -> Option<i32> {

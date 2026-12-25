@@ -609,10 +609,10 @@ fn a_handler_that_sets_only_a_pinned_status_gives_its_reason_phrase_on_every_maj
 // AyHttpHandler.al:PY_ReasonPhrase_2 and _3 (:515-583, BC 29; Windows BC 27.5 and 28.5 give the same values): a handler that sets
 // one of these statuses raises "The value 'n' is not a valid HTTP status code." (InvalidValue). The codes from 300 to 399 raise the
 // redirect text, every other code that is not accepted the first text, both through the entry `http-mocked-status-refused` (al-runner
-// issue 11355). In a language without a measured text the code is readable and the text is refused.
+// issue 11355). The text is in the session language.
 #[test]
 fn a_handler_setting_an_invalid_status_raises_invalid_value() {
-    let tests = r#"
+    let tests = r##"
     var NextStatus: Integer;
     [HttpClientHandler]
     procedure StatusHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
@@ -662,17 +662,14 @@ fn a_handler_setting_an_invalid_status_raises_invalid_value() {
         GlobalLanguage(1034);
         if TryStatus(418) then Error('no error');
         Check(GetLastErrorCode(), 'InvalidValue');
-        Check(GetLastErrorText(), 'x');
-    end;"#;
+        Check(GetLastErrorText(), 'El valor "418" no es válido para el código de estado HTTP.');
+    end;"##;
     for bc in ["27.5", "28.5", "29.0"] {
         let got = ay_on(bc, tests);
-        for (name, outcome) in &got[..4] {
+        assert_eq!(got.len(), 5);
+        for (name, outcome) in &got {
             assert_eq!(*outcome, Outcome::Pass, "{bc}: {name}");
         }
-        assert!(
-            matches!(&got[4].1, Outcome::NotRun(w) if w.contains("not pinned")),
-            "{bc}: {got:?}"
-        );
     }
 }
 

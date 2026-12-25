@@ -420,8 +420,7 @@ codeunit 50109 "HSC Clean Reads"
     end;
 }
 
-// Which text each kind of language id gets: the French one, and the English one under an id without a translation. Not every
-// translation is served: reading the Spanish text is refused. Last, since a refused test marks the later ones.
+// Which text each kind of language id gets: a translation, or the English one under an id without a translation.
 codeunit 50105 "HSC Language Text"
 {
     Subtype = Test;
@@ -506,8 +505,7 @@ codeunit 50105 "HSC Language Text"
     [Test]
     procedure SpanishTextOfAPinnedCode()
     begin
-        if OutcomeIn(1034, 418) = '' then
-            Error('no text');
+        Lib.Check(OutcomeIn(1034, 418), 'El valor "418" no es válido para el código de estado HTTP.|InvalidValue');
     end;
 }
 
@@ -758,6 +756,22 @@ codeunit 50118 "HSC Background Language"
         GlobalLanguage(Language);
     end;
 
+    // The error trigger gets BC's text, never a marker of the runner.
+    [Test]
+    procedure SpanishErrorTextOfATask()
+    var
+        TaskCard: TestPage "HSC Task Card 418";
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(1034);
+        TaskCard.OpenEdit();
+        Got := TaskCard.SeenField.Value();
+        GlobalLanguage(Before);
+        Lib.Check(Got, 'El valor "418" no es válido para el código de estado HTTP.');
+    end;
+
     // Main's answer, without a mark.
     [Test]
     procedure PinnedCodeInAnEnglishTask()
@@ -779,6 +793,124 @@ codeunit 50118 "HSC Background Language"
         SetLanguage(1031);
         TaskCard.OpenEdit();
         Got := TaskCard.SeenField.Value();
+        GlobalLanguage(Before);
+        Lib.Check(Got, 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.');
+    end;
+}
+
+// A language set by code that the platform runs: a subscriber, OnValidate of a field, a handler.
+table 50110 "HSC Language Row"
+{
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Language; Integer)
+        {
+            trigger OnValidate()
+            begin
+                GlobalLanguage(Language);
+            end;
+        }
+    }
+}
+
+codeunit 50119 "HSC Platform Calls"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+        HandlerLanguage: Integer;
+
+    [HttpClientHandler]
+    procedure LanguageHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
+    var
+        Status: Integer;
+    begin
+        Status := 418;
+        if HandlerLanguage <> 0 then
+            GlobalLanguage(HandlerLanguage)
+        else
+            Response.HttpStatusCode := Status;
+        exit(false);
+    end;
+
+    [TryFunction]
+    local procedure TryGet()
+    var
+        Client: HttpClient;
+        Response: HttpResponseMessage;
+    begin
+        Client.Get('https://example.invalid/s', Response);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnBeforeStatus()
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"HSC Platform Calls", OnBeforeStatus, '', false, false)]
+    local procedure SetGerman()
+    begin
+        GlobalLanguage(1031);
+    end;
+
+    // Main's answer, without a mark, in the next three.
+    [Test]
+    procedure PinnedCodeAfterASubscriberSetGerman()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        OnBeforeStatus();
+        Got := Format(GlobalLanguage(), 0, 9) + Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, '1031' + Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure PinnedCodeAfterOnValidateSetGerman()
+    var
+        TempRow: Record "HSC Language Row" temporary;
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        TempRow.Validate(Language, 1031);
+        Got := Format(GlobalLanguage(), 0, 9) + Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, '1031' + Lib.NotValid(418));
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageHandler')]
+    procedure PinnedCodeAfterAHandlerSetGerman()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        HandlerLanguage := 1031;
+        if TryGet() then;
+        Got := Format(GlobalLanguage(), 0, 9) + Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, '1031' + Lib.NotValid(418));
+    end;
+
+    [Test]
+    [HandlerFunctions('LanguageHandler')]
+    procedure PinnedCodeInAHandlerUnderGerman()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(1031);
+        ClearLastError();
+        if TryGet() then;
+        Got := GetLastErrorText();
         GlobalLanguage(Before);
         Lib.Check(Got, 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.');
     end;

@@ -616,7 +616,7 @@ impl Session {
         }
         // Pinned by corpus:"LT UJ Page Ext Bg Tests" (was assumption `pageext-background-task-triggers`).
         al_builtins::native::refuse_unpinned(e, "OnPageBackgroundTaskError")?;
-        e.mark_text();
+        al_builtins::native::refuse_unpinned_text(e, "OnPageBackgroundTaskError")?;
         let mut handled = false;
         for (obj, routine, ext) in routines {
             let inst = match ext {
