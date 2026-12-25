@@ -489,6 +489,23 @@ codeunit 50105 "HSC Language Text"
     end;
 
     [Test]
+    procedure PinnedCodeAfterAnAssertErrorBlockSetGerman()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        asserterror
+        begin
+            GlobalLanguage(1031);
+            Error('x');
+        end;
+        Got := Format(GlobalLanguage(), 0, 9) + Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, '1031' + Lib.NotValid(418));
+    end;
+
+    [Test]
     procedure PinnedCodeInGermanAfterAProcedureSetEnglish()
     var
         Before: Integer;
@@ -756,6 +773,22 @@ codeunit 50118 "HSC Background Language"
         GlobalLanguage(Language);
     end;
 
+    // The language a worker sets ends with it, for GlobalLanguage() too.
+    [Test]
+    procedure LanguageAfterATaskThatSetDanish()
+    var
+        TaskCard: TestPage "HSC Danish Task Card";
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        TaskCard.OpenEdit();
+        TaskCard.Close();
+        Got := Format(GlobalLanguage() = Before, 0, 9);
+        GlobalLanguage(Before);
+        Lib.Check(Got, 'true');
+    end;
+
     // The error trigger gets BC's text, never a marker of the runner.
     [Test]
     procedure SpanishErrorTextOfATask()
@@ -914,5 +947,25 @@ codeunit 50119 "HSC Platform Calls"
         Got := GetLastErrorText();
         GlobalLanguage(Before);
         Lib.Check(Got, 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.');
+    end;
+}
+
+codeunit 50120 "HSC Danish Worker"
+{
+    trigger OnRun()
+    begin
+        GlobalLanguage(1030);
+    end;
+}
+
+page 50120 "HSC Danish Task Card"
+{
+    PageType = Card;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        TaskId: Integer;
+    begin
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"HSC Danish Worker");
     end;
 }

@@ -26,6 +26,7 @@ pub(crate) struct SessionLanguage {
 
 /// The test session's part of [`SessionLanguage`] while a page background task's worker runs.
 pub(crate) struct ParkedLanguage {
+    language: i32,
     set_by: Vec<(u64, i32)>,
     started_with: Option<i32>,
 }
@@ -42,20 +43,37 @@ impl SessionLanguage {
 
     /// The worker of a page background task starts in the language `GlobalLanguage()` answers in the test session, whichever
     /// call set it (corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_InsideABackgroundTask).
-    pub(crate) fn enter_worker(&mut self) -> ParkedLanguage {
+    fn enter_worker(&mut self) -> ParkedLanguage {
         ParkedLanguage {
+            language: self.language,
             set_by: std::mem::take(&mut self.set_by),
             started_with: self.started_with.replace(self.language),
         }
     }
 
-    pub(crate) fn leave_worker(&mut self, parked: ParkedLanguage) {
+    fn leave_worker(&mut self, parked: ParkedLanguage) {
         self.set_by = parked.set_by;
         self.started_with = parked.started_with;
     }
 }
 
 impl Session {
+    /// A page background task's worker starts (`SessionLanguage::enter_worker`).
+    pub(crate) fn language_enter_worker(&mut self) -> ParkedLanguage {
+        self.global_language.enter_worker()
+    }
+
+    /// The worker has ended: the test session goes on in its own language, whatever the worker set (same test, `1031, after
+    /// that task`).
+    pub(crate) fn language_leave_worker(&mut self, parked: ParkedLanguage) {
+        if self.global_language() != parked.language {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HttpMockedStatusRefused);
+            self.events.caption_context_revision += 1;
+            self.set_language(parked.language);
+        }
+        self.global_language.leave_worker(parked);
+    }
+
     /// The session's `GlobalLanguage`.
     pub(crate) fn global_language(&self) -> i32 {
         self.global_language.language
@@ -79,6 +97,26 @@ impl Session {
         };
         self.global_language.set_by.retain(|(serial, _)| *serial != call);
         self.global_language.set_by.push((call, language));
+    }
+
+    /// The language the running call has set, `None` when it has set none: what an `asserterror` block in it goes back to.
+    pub(crate) fn language_set_by_call(&self) -> Option<i32> {
+        let call = self.call_stack.last()?.serial;
+        let set = self.global_language.set_by.iter().rev().find(|(s, _)| *s == call);
+        set.map(|(_, language)| *language)
+    }
+
+    /// The error of an `asserterror` block takes back what the block set in the running call; `GlobalLanguage()` keeps its
+    /// value (corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetInACalledProcedure `set in an
+    /// asserterror block`).
+    pub(crate) fn restore_language_set_by_call(&mut self, before: Option<i32>) {
+        let Some(call) = self.call_stack.last().map(|f| f.serial) else {
+            return;
+        };
+        self.global_language.set_by.retain(|(serial, _)| *serial != call);
+        if let Some(language) = before {
+            self.global_language.set_by.push((call, language));
+        }
     }
 
     /// The language of the text of a refused mocked HTTP status (another text needs its own probe): what `GlobalLanguage(n)` set in the running call or in one it runs under. A
