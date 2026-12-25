@@ -2639,12 +2639,7 @@ impl Session {
                         && al_builtins::conv::raises_into_text(&a) =>
                 {
                     let code = matches!(r.locals[i].ty, RtType::Code(_));
-                    return Err(match a {
-                        Value::CaptionedOption(_) => {
-                            al_builtins::conv::option_field_variant::held_argument_error(self.global_language(), code)
-                        }
-                        _ => self.variant_to_text_error(code),
-                    });
+                    return Err(self.variant_to_text_error(&a, code));
                 }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
@@ -2797,12 +2792,14 @@ impl Session {
         Ok((value, frame.locals))
     }
 
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a by-value Text or Code. The text
-    /// follows the session language (`conv::text_conversion_text`); a language without a pinned text refuses.
-    pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
+    /// The TypeConversion a Variant holding `v`, which is no text, raises at a by-value Text or (`code`) Code parameter. The text
+    /// follows the session language (`conv::argument_conversion_text`); a language without a known text refuses.
+    fn variant_to_text_error(&self, v: &Value, code: bool) -> Signal {
         let lang = self.global_language();
-        // Danish is measured for a held Option field only; any other content keeps the refusal there.
-        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
+        if matches!(v, Value::CaptionedOption(_)) {
+            return al_builtins::conv::option_field_variant::held_argument_error(lang, code);
+        }
+        match al_builtins::conv::argument_conversion_text(lang, v, code) {
             Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
             None => Signal::unsupported(format!(
                 "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",

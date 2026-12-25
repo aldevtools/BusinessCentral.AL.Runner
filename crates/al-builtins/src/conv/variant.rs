@@ -104,7 +104,7 @@ pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 /// it. English, German and French of a by-value argument (corpus:"LT AZ Error Texts"/VariantToText_Language1031_IntDec,
 /// corpus:"LT AZ Error Texts"/VariantToText_Language1036_IntDec); Danish (corpus PR 2594,
 /// localization/app-xliff/TranslatedOptionSwitchDa.al, measured for a held Option field).
-pub fn text_conversion_text(language: i32, code: bool) -> Option<String> {
+pub(super) fn text_conversion_text(language: i32, code: bool) -> Option<String> {
     let nav = if code { "NavCode" } else { "NavText" };
     let source = "Microsoft.Dynamics.Nav.Runtime.NavIndirectValue";
     let target = format!("Microsoft.Dynamics.Nav.Runtime.{nav}");
@@ -115,6 +115,23 @@ pub fn text_conversion_text(language: i32, code: bool) -> Option<String> {
         1030 => format!("Udtrykket {source} kan ikke typekonverteres til en {target}-v\u{e6}rdi."),
         _ => return None,
     })
+}
+
+/// Whether `language` is an English one (primary language 9).
+pub(super) fn is_english(language: i32) -> bool {
+    language & 0x3ff == 9
+}
+
+/// The text of the TypeConversion of a Variant holding `v` handed to a by-value Text or (`code`) Code parameter: the pinned
+/// languages (not Danish, known for a held Option field only). An Option and a Duration keep the English text in every English
+/// language, as the runner always gave it; `None` elsewhere.
+pub fn argument_conversion_text(language: i32, v: &Value, code: bool) -> Option<String> {
+    let english = is_english(language) && matches!(v, Value::Option(..) | Value::Duration(_));
+    match language {
+        1033 | 1031 | 1036 => text_conversion_text(language, code),
+        _ if english => text_conversion_text(1033, code),
+        _ => None,
+    }
 }
 
 /// The code of `Variant.Into#1` for a Variant used as an AL condition (`if V then`, `while`, `until`, `not V`).

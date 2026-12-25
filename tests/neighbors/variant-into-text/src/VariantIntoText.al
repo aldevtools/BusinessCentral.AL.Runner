@@ -492,6 +492,13 @@ codeunit 50345 "VIT Tests"
     end;
 
     [Test]
+    procedure BritishArgument_OptionAndDuration()
+    begin
+        InLanguage(2057, 'argument text', AnOption(), 'The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.NavText value.');
+        InLanguage(2057, 'argument code', ADuration(), 'The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.NavCode value.');
+    end;
+
+    [Test]
     procedure PageField_SetBoolean()
     var
         Row: Record "VIT Row";

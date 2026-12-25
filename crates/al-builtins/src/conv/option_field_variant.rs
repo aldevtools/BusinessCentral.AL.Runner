@@ -169,27 +169,28 @@ pub(super) fn conversion_error(
     result: Result<Value, Signal>,
 ) -> Result<Value, Signal> {
     match result {
-        Err(Signal::Error(e))
-            if !source_text(language) && e.code == "TypeConversion" && (held || text_target.is_some()) =>
-        {
+        Err(Signal::Error(e)) if e.code == "TypeConversion" && (held || text_target.is_some()) => {
+            if source_text(language, held) {
+                return Err(Signal::Error(e));
+            }
             Err(translated_conversion_error(language, held, text_target))
         }
         other => other,
     }
 }
 
-/// Whether `language` is an English one (primary language 9), which keeps the source's text: pinned for 1033, and what the
-/// runner always gave for the others.
-fn source_text(language: i32) -> bool {
-    language & 0x3ff == 9
+/// Whether the TypeConversion keeps the source's English text in `language`: in 1033, and for a content that is no held Option
+/// field in every English language (primary language 9), as the runner always gave it there.
+fn source_text(language: i32, held: bool) -> bool {
+    language == 1033 || (!held && super::variant::is_english(language))
 }
 
 /// The TypeConversion of a Variant into a Text or Code (`code`) where `Variant.Into#1` raises it.
 pub(super) fn text_conversion_error(language: i32, held: bool, code: bool) -> Signal {
-    if !source_text(language) {
-        return translated_conversion_error(language, held, Some(code));
+    if source_text(language, held) {
+        return type_conversion(super::variant::text_conversion_text(1033, code));
     }
-    type_conversion(super::variant::text_conversion_text(1033, code))
+    translated_conversion_error(language, held, Some(code))
 }
 
 /// The TypeConversion of a held Option field handed to a by-value Text or Code (`code`) parameter.
@@ -198,11 +199,12 @@ pub fn held_argument_error(language: i32, code: bool) -> Signal {
 }
 
 /// The TypeConversion in a language other than the source's, whose text BC translates. For a held Option field it is raised
-/// with the known text of the language (corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al). Any other content
-/// is pinned for a by-value argument only (al-vm `variant_to_text_error`), so here just a read of the text refuses.
+/// with the text of the language in Danish and, into a Text, in German (assumption `translated-option-fieldref-value-text`;
+/// corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al). Any other content has a pinned text for a by-value
+/// argument only (`variant::argument_conversion_text`), so here just a read of the text refuses.
 fn translated_conversion_error(language: i32, held: bool, text_target: Option<bool>) -> Signal {
     let text = text_target
-        .filter(|_| held)
+        .filter(|code| held && matches!((language, code), (1030, _) | (1031, false)))
         .and_then(|code| super::variant::text_conversion_text(language, code));
     if text.is_some() {
         assume(Assumption::TranslatedOptionFieldrefValueText);
@@ -427,7 +429,9 @@ mod tests {
         // A language without a known text, and any content that is no held Option field outside English: raised, the text not
         // readable.
         for s in [
-            text_conversion_error(1043, true, false),
+            text_conversion_error(1036, true, false),
+            text_conversion_error(1031, true, true),
+            text_conversion_error(2057, true, false),
             text_conversion_error(1031, false, false),
             text_conversion_error(1030, false, true),
         ] {
