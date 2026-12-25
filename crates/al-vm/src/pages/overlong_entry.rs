@@ -497,9 +497,10 @@ impl Session {
     }
 
     /// Whether the call `name` fails the save of page `st`, which holds an entry itself, and what it answers; `answer` is that of
-    /// a call that looks for another row. A page without a repeater saves at every move, one that stays on its row too. A list
-    /// saves at Last and at the first step that leaves its row ([`Walk::steps`]); without one the entry stays held. A call that
-    /// looks for the row the page stands on answers Yes in both cases. Measured on a local BC 28.5, corpus cells not written yet.
+    /// a call that looks for another row. A page without a repeater saves at every call, one that stays on its row too. A list
+    /// saves at the first step that leaves its row ([`Walk::steps`]), and at Last() on its last row when it has the line for a new
+    /// row; else the entry stays held. A call that looks for the row the page stands on answers Yes in both cases
+    /// (corpus-pr2633:"LT OVN Own Row Tests").
     fn step_with_own_entry(
         &mut self,
         st: &St,
@@ -511,50 +512,114 @@ impl Session {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
-        let goes_to = matches!(name, PageMethod::GoToKey | PageMethod::GoToRecord);
+        // A search from the row on starts with the step Next() or Previous() takes; that one decides.
+        let step = match name {
+            PageMethod::FindNextField => PageMethod::Next,
+            PageMethod::FindPreviousField => PageMethod::Previous,
+            other => other,
+        };
+        let looks_for_row = matches!(
+            step,
+            PageMethod::GoToKey | PageMethod::GoToRecord | PageMethod::FindFirstField
+        );
         let one_step = matches!(
-            name,
+            step,
             PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
         );
-        if !on_row || !(goes_to || one_step) || !self.has_source(st) {
+        if !on_row || !(looks_for_row || one_step) || !self.has_source(st) {
             return Ok((true, answer));
         }
+        let result_used = self.ret_used;
         let rec = self.page_rec(st);
         let own = self.row_key(&rec)?;
         let found = match args.first() {
+            _ if !looks_for_row => false,
             Some(Value::Record(r)) => Self::same_key(&self.row_key(r)?, &own),
+            _ if name == PageMethod::FindFirstField => self.first_match_is_own_row(st, args, &own)?,
             _ => Self::same_key(args, &own),
         };
-        let back = matches!(name, PageMethod::First | PageMethod::Previous);
+        let back = matches!(step, PageMethod::First | PageMethod::Previous);
         let other_row = one_step && self.gate_read(|s| s.host_row_beyond(&rec, if back { -1 } else { 1 }))?;
-        let walk = self.walk(st, name, &own, found.then_some(&own), other_row)?;
-        let answer = if (goes_to && found) || (name == PageMethod::First && !other_row) {
+        let walk = self.walk(st, step, &own, found.then_some(&own), other_row)?;
+        let answer = if found || (name == PageMethod::First && !other_row) {
             Value::Boolean(true)
         } else {
             answer
         };
-        if !walk.list || name == PageMethod::Last || !walk.steps(name).is_empty() {
+        if !walk.list || !walk.steps(step).is_empty() || (name == PageMethod::Last && walk.new_line) {
             return Ok((true, answer));
         }
-        if [
-            "onfindrecord",
-            "onnextrecord",
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-        ]
-        .iter()
-        .any(|t| self.declares(st, t))
-        {
-            return unsupported(format!(
-                "TestPage.{}() that stays on the row of a page with a row trigger while the page holds an entry longer than its field (not pinned)",
-                name.name()
-            ));
-        }
         assume(Assumption::OverlongEntryHeldForSave);
-        if goes_to && !found {
-            return Ok((false, self.go_to_key_miss(st, self.ret_used)?));
+        if looks_for_row && !found {
+            let miss = if name == PageMethod::FindFirstField {
+                Self::find_field_miss(result_used)
+            } else {
+                self.go_to_key_miss(st, result_used)
+            };
+            return Ok((false, miss?));
         }
         Ok((false, answer))
+    }
+
+    /// Whether FindFirstField(`args`) stops on the row of page `st`, whose key is `own`: the control shows the value there and on
+    /// no earlier row of the view (corpus-pr2633:"LT OVN Own Row Tests"/L_FindSame, L_FindSame2).
+    fn first_match_is_own_row(&mut self, st: &St, args: &[Value], own: &[Value]) -> Result<bool, Signal> {
+        let (Some(Value::TestControl(c)), Some(wanted)) = (args.first(), args.get(1)) else {
+            return Ok(false);
+        };
+        let ControlTarget::Control(idx) = control_of(c).target else {
+            return Ok(false);
+        };
+        if st.borrow().held_entries.text(idx).is_some() {
+            return unsupported("FindFirstField on the control that holds an entry longer than its field (not pinned)");
+        }
+        if !Self::variant_matches(&self.control_value(st, idx)?, wanted) {
+            return Ok(false);
+        }
+        let stored = self.control_field(st, idx).is_some_and(|f| f.stored);
+        let field = match page_of(&self.engine(), st).controls[idx].binding {
+            ir::Binding::Field(pos) if stored => Some(pos),
+            _ => None,
+        };
+        let rec = self.page_rec(st);
+        let shown = field.map(|pos| rec.borrow().fields[pos].clone());
+        for fields in self.gate_read(|s| s.view_rows(&rec, usize::MAX))? {
+            let row = Rc::new(RefCell::new(rec.borrow().clone()));
+            row.borrow_mut().fields = fields.into();
+            if Self::same_values(&self.row_key(&row)?, own) {
+                break;
+            }
+            let (Some(pos), Some(shown)) = (field, &shown) else {
+                return unsupported(
+                    "FindFirstField on a control without a stored field from a later row while the page holds an entry longer than its field (not pinned)",
+                );
+            };
+            if Self::same_values(&[row.borrow().fields[pos].clone()], std::slice::from_ref(shown)) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The first call on a part since its host opened saves the host. On an entry the host holds the save fails, nothing is raised
+    /// and the call goes on (corpus-pr2633:"LT OVN Own Row Tests"/L_ReadPart, C_ReadPart, D_ReadPart, L_PartFirst, C_PartFirst).
+    /// Whether that is what happened; a later call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext).
+    pub(super) fn first_part_call_fails_host(
+        &mut self,
+        host: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+        field_read: bool,
+    ) -> Result<bool, Signal> {
+        if !Self::holds_unsaved(host) || (target.is_some() && !field_read) {
+            return Ok(false);
+        }
+        if target.is_none() && m != PageMethod::First {
+            return unsupported(format!(
+                "TestPart.{m} as the first call on a part of a host that holds an entry longer than its field (not pinned)"
+            ));
+        }
+        self.fail_at_step(host).map(|()| true)
     }
 
     /// The [`Walk`] of the call `name` on page `st` from the row with key `start`. Only a GoToKey or GoToRecord, which finds the

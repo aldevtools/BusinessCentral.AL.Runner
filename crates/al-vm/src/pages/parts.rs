@@ -2373,7 +2373,10 @@ impl Session {
             return Ok(());
         }
         let hrec = self.page_rec(&host);
-        if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
+        if hrec.borrow().temporary
+            || self.stored_row(&hrec)?.is_none()
+            || (self.has_source(child) && self.first_part_call_fails_host(&host, m, target, field_read)?)
+        {
             return Ok(());
         }
         // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.

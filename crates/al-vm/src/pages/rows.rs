@@ -2368,13 +2368,20 @@ impl Session {
         }
         let mut key = origin;
         self.page_go_to_key(st, &mut key)?;
-        // A Find...Field whose result is not used raises when no row carries the value
-        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
-        // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
-        if !result_used && searched {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        if searched {
+            return Self::find_field_miss(result_used);
         }
         Ok(Value::Boolean(false))
+    }
+
+    /// The answer of a Find...Field that looked at a row and found none. It raises when its result is not used
+    /// (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
+    /// FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
+    pub(super) fn find_field_miss(result_used: bool) -> Result<Value, Signal> {
+        if result_used {
+            return Ok(Value::Boolean(false));
+        }
+        Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"))
     }
 
     pub(super) fn variant_matches(here: &Value, wanted: &Value) -> bool {
