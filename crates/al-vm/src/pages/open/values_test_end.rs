@@ -29,8 +29,6 @@ pub enum FunctionRunner {
 pub(crate) struct TestEndValues {
     /// The pages that stored values since the checkpoint or the last test end (`Session::store_page_values`).
     stored: HashSet<u32>,
-    /// The reports whose stored values a DeleteAll on the Object Options rows took (`Session::saved_rows_deleted`).
-    deleted: HashSet<u32>,
     /// The pages a test end put back: a later open of one shows what main would not, and passes through the assumption.
     put_back: HashSet<u32>,
     /// A put-back ran on a BC version that inherits the measured ones (al-version
@@ -42,19 +40,14 @@ impl TestEndValues {
     pub(crate) fn is_as_new(&self) -> bool {
         let TestEndValues {
             stored,
-            deleted,
             put_back,
             inherited,
         } = self;
-        stored.is_empty() && deleted.is_empty() && put_back.is_empty() && !inherited
+        stored.is_empty() && put_back.is_empty() && !inherited
     }
 
     pub(in crate::pages) fn note_stored(&mut self, object: u32) {
         self.stored.insert(object);
-    }
-
-    pub(in crate::pages) fn note_deleted(&mut self, object: u32) {
-        self.deleted.insert(object);
     }
 }
 
@@ -109,13 +102,6 @@ impl Session {
     /// serves. On a BC version no cell ran on, the nearest measured one decides (al-version
     /// `page_save_values_function_measured`); a run with no BC version keeps main's result.
     pub fn put_back_page_values(&mut self, cp: &PageValuesCheckpoint, runner: FunctionRunner, end: TestEnd) {
-        // The rollback of the test brings the deleted rows back, and the values with them.
-        for object in std::mem::take(&mut self.pages.test_end_values.deleted) {
-            if let Some(values) = cp.0.get(&object) {
-                self.pages.saved_values.insert(object, values.clone());
-                self.pages.saved_values_committed.insert(object, values.clone());
-            }
-        }
         let stored = std::mem::take(&mut self.pages.test_end_values.stored);
         if !test_end_served(end) {
             return;

@@ -299,7 +299,6 @@ impl Session {
             if al_builtins::filter::row_passes(&row, &filters)? {
                 self.pages.saved_values.remove(&object);
                 self.pages.saved_rows.remove(&object);
-                self.pages.test_end_values.note_deleted(object);
             }
         }
         Ok(())
