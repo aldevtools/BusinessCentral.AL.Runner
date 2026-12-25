@@ -24,10 +24,10 @@ LT WR3 H1 ListPlus Tests::H1_none_delother	ASSUMED list-validate-filter-get-reco
 LT WR3 H1 ListPlus Tests::H1_none_insert	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 LT WR3 H1 ListPlus Tests::H1_none_nochg	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 LT WR3 H1 ListPlus Tests::H1_none_noupd_insert	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-LT WR3 H1 ListPlus Tests::H1_norow_clear	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-LT WR3 H1 ListPlus Tests::H1_norow_insmatch	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+LT WR3 H1 ListPlus Tests::H1_norow_clear	REFUSED CurrPage.Update on a page that shows no row
+LT WR3 H1 ListPlus Tests::H1_norow_insmatch	REFUSED CurrPage.Update on a page that shows no row
 LT WR3 H1 ListPlus Tests::H1_norow_noupd_clear	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-LT WR3 H1 ListPlus Tests::H1_norow_reset	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+LT WR3 H1 ListPlus Tests::H1_norow_reset	REFUSED CurrPage.Update on a page that shows no row
 LT WR3 H1 ListPlus Tests::H1_rows_clear	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 LT WR3 H1 ListPlus Tests::H1_rows_delother	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 LT WR3 H1 ListPlus Tests::H1_rows_insert	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)

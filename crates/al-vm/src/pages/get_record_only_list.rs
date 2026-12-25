@@ -20,7 +20,8 @@ impl Session {
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
-    /// on that line, the others stand on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`).
+    /// on that line, a Worksheet and a List stand on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`); a Card
+    /// and a ListPlus on no row are refused (`get_record_only_validate_refresh`).
     pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.get_record_only_triggers(st) {
             return Ok(false);
@@ -50,6 +51,14 @@ impl Session {
             return Ok(false);
         }
         Ok(!self.get_record_only_reads_top(st) || self.get_record_only_card_view(st, &rec)?)
+    }
+
+    /// The cells `refresh_after_validate_filter` serves. A Card or a ListPlus only where it stands on a row when the filters
+    /// change: on none, BC reads rows at the open and before the change that the runner does not (corpus pull request 2703,
+    /// H1_norow_clear, H1_norow_insmatch, H1_norow_reset), so it keeps the refusal of every page that shows no row.
+    pub(super) fn get_record_only_validate_refresh(&mut self, st: &St) -> Result<bool, Signal> {
+        let host = self.get_record_only_reads_top(st);
+        Ok((!host || st.borrow().cursor == Cursor::Row) && self.get_record_only_cell(st)?)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
