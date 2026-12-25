@@ -9,6 +9,7 @@
 //! (corpus pull request 2830). Entry points: `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
 //! `filter_line_before_action`, `filter_line_after_action` (by `actions.rs`).
 
+use super::refresh_new_line::MoreCalls;
 use super::*;
 use crate::pages::state::{CurrPageSave, ValidateStart};
 use al_builtins::assumptions::{Assumption, assume};
@@ -37,9 +38,10 @@ impl Session {
     /// - the page: a List with DelayedInsert, without AutoSplitKey (corpus:"LT Y50 NL Tests", with AutoSplitKey, leaves the
     ///   line), over a database table, opened by the test with OpenEdit, no part, no OnFindRecord or OnNextRecord;
     /// - the row triggers it declares (OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord): one of the four pinned sets;
-    /// - the test's calls since the open: value reads and the running SetValue of a page variable's control;
+    /// - the test's calls since the open: value reads and the running SetValue of a page variable's control, and at most one
+    ///   DeleteAll of another table between two of them (`Log.Clear()` in the cells);
     /// - that OnValidate changed the filters, each a single value on a field outside the primary key, moved Rec by no record
-    ///   call, assigned no field of Rec and wrote nothing to the store;
+    ///   call, assigned no field of Rec and wrote nothing to the store but Inserts into other tables;
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
     pub(super) fn filter_refresh_from_new_line(
@@ -84,12 +86,17 @@ impl Session {
             ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => (false, false),
             _ => return Ok(false),
         };
-        if !page_ok || find || next || !self.only_var_control_written(st, false) {
+        if !page_ok || find || next || !self.var_control_written_after(st, false, MoreCalls::OtherTableDeleted) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
         let now = rec.borrow().filters.to_vec();
-        let key = self.table(&rec)?.keys[0].clone();
+        let table = self.table(&rec)?;
+        let key = &table.keys[0];
+        // The log Inserts of the cells' OnValidate (`Log.Add`, pages/list-order/AiFixtures.al:41).
+        let only_logged = self
+            .other_table_writes_since(ran, table.object)
+            .is_some_and(|w| self.only_single_inserts(w, ran.changes));
         let single = |f: &FieldFilter| match &f.expr {
             FilterExpr::Eq(_) => true,
             FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
@@ -97,7 +104,7 @@ impl Session {
         };
         if rec.borrow().temporary
             || ran.positioned.is_some()
-            || self.store.change_counter() != ran.changes
+            || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now.iter().all(|f| single(f) && !key.contains(&f.field))
             || crate::records::same_filters(&start.filters, &now)
@@ -158,6 +165,19 @@ impl Session {
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
         let s = st.borrow();
         s.filter_line.is_some() && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+    }
+
+    /// First from the line landed on the first row: whether the page declares OnAfterGetRecord and OnAfterGetCurrRecord and so
+    /// read it as First off the line `New()` starts does (`read_row_off_new_line`). The step from this line: codeunit 78862,
+    /// QV_Edit_G2_Both_Four `first` = Yes and the first row; corpus pull request 2830 shows its reads, `R:B1;R:B1;C:B1`.
+    pub(super) fn first_off_filter_line(&mut self, st: &St) -> Result<bool, Signal> {
+        let both = self.on_filter_line(st)
+            && self.declares(st, "onaftergetrecord")
+            && self.declares(st, "onaftergetcurrrecord");
+        if both {
+            self.read_row_off_new_line(st)?;
+        }
+        Ok(both)
     }
 
     /// Before the trigger of an action on the line: a page that read rows when it came to the line reads the blank Rec once

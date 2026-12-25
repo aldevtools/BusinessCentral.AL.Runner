@@ -18,8 +18,10 @@
 //! filter that leaves no row) and `window_at_settled_row` (the rows the client holds after it).
 
 use super::pinned_shape::PLAIN_PROPERTIES;
+use super::refresh_new_line::MoreCalls;
 use super::*;
-use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
+use crate::pages::state::{ControlOnValidate, CurrPageSave, LookupKind, OpenEditable, ValidateStart};
+use crate::state::TxWrite;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
@@ -124,7 +126,7 @@ impl Session {
             && !without_curr
             && onvalidate.positioned.is_none()
             && Self::same_values(&start.fields, &rec.borrow().fields)
-            && self.var_control_written_after(st, false, true))
+            && self.var_control_written_after(st, false, MoreCalls::OtherTableDeletedAndGoToKey))
         {
             return Ok(None);
         }
@@ -153,14 +155,7 @@ impl Session {
             }
             _ => return Ok(None),
         }
-        // Nothing of the page's table written since the OnValidate began (a write to another table, the log of the corpus pages, does
-        // not move the view); a Commit or rollback since then emptied the log: not measured.
-        let page_table = table.object;
-        if !self
-            .tx
-            .writes_since(onvalidate.record_writes)
-            .is_some_and(|w| w.iter().all(|w| w.table != page_table))
-        {
+        if self.other_table_writes_since(&onvalidate, table.object).is_none() {
             return Ok(None);
         }
         let r = rec.borrow();
@@ -202,6 +197,15 @@ impl Session {
         // after the Update in filter group 2.
         let ends_pinned = open_view || combo == (2, false);
         Ok(single_filter.then_some(LeftRow { ends_pinned, assumed }))
+    }
+
+    /// The Record writes since `onvalidate` began, when none of them is of the page's table `page_table`: a write to another
+    /// table, the log of the corpus pages, does not move the view. `None` also after a Commit or rollback since then, which
+    /// emptied the log: not measured.
+    pub(super) fn other_table_writes_since(&self, onvalidate: &ControlOnValidate, page_table: u32) -> Option<&[TxWrite]> {
+        self.tx
+            .writes_since(onvalidate.record_writes)
+            .filter(|w| w.iter().all(|w| w.table != page_table))
     }
 
     /// Whether the page's extensions are the ones the cells measure: none, or one (of the page's app, E1 to E6, or of another

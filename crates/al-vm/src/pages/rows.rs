@@ -2015,6 +2015,9 @@ impl Session {
             _ => unreachable!(),
         };
         if landed {
+            if how == PageMethod::First && self.first_off_filter_line(st)? {
+                return Ok(true);
+            }
             st.borrow_mut().cursor = Cursor::Row;
             self.arrive(st)?;
         } else if how == PageMethod::First {

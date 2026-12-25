@@ -184,7 +184,7 @@ impl Session {
     }
 
     /// The row Rec landed on is read twice, then OnAfterGetCurrRecord runs. The rows the client holds stay as they are.
-    fn read_row_off_new_line(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn read_row_off_new_line(&mut self, st: &St) -> Result<(), Signal> {
         let before = self.xrec_before_move(st);
         {
             let mut s = st.borrow_mut();

@@ -36,6 +36,17 @@ const POSITIONING: [RecordOp; 16] = [
     RecordOp::Delete,
 ];
 
+/// What `var_control_written_after` accepts besides value reads and the running SetValue.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MoreCalls {
+    None,
+    /// One gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
+    /// `filter_new_line.rs`.
+    OtherTableDeleted,
+    /// That gap, and `GoToKey` among the earlier calls: the left-row cells (`validate_left_row.rs`).
+    OtherTableDeletedAndGoToKey,
+}
+
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FoundRowSave {
@@ -478,17 +489,16 @@ impl Session {
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
     pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
-        self.var_control_written_after(st, after_one_failed, false)
+        self.var_control_written_after(st, after_one_failed, MoreCalls::None)
     }
 
-    /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) when `left_row_cell`: `GoToKey`
-    /// calls among the earlier calls, and one gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`).
-    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, left_row_cell: bool) -> bool {
+    /// `only_var_control_written`, with the calls `more` names as well.
+    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, more: MoreCalls) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
         let known = !s.tree_calls_unknown
-            || (left_row_cell
+            || (more != MoreCalls::None
                 && s.tree_gap == crate::pages::tree_gap::TreeGap::DeletedOtherTable
                 && crate::pages::pinned_shape::tree_calls_all_kept(&s));
         if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
@@ -499,7 +509,7 @@ impl Session {
         };
         let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
             (c.call == TestCall::Read
-                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
+                || (more == MoreCalls::OtherTableDeletedAndGoToKey && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
                 && !c.no
         });
         let failed: Vec<(usize, TestCall)> = earlier
