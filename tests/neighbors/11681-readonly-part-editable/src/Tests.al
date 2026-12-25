@@ -450,6 +450,18 @@ codeunit 81911 "NB Tests"
             Error('page variable reads Editable() Yes');
     end;
 
+    [Test]
+    procedure Bare_NoRow_First()
+    var
+        Host: TestPage "NB Host Bare";
+    begin
+        Initialize(0);
+        Host.OpenView();
+        if Host.First() then;
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
     local procedure Initialize(Heads: Integer)
     var
         Head: Record "NB Head";

@@ -24,14 +24,16 @@
 //! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
 //!   opened with OpenEdit or OpenView and shows none, also after a filter that leaves no row (`NoRowRoSrc`,
 //!   `BareSrc_OpenView_NoRow`, `Two_*_FilterNone`); the test's calls on it are
-//!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `GoToKey` and a filter
-//!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`, also a move that fails;
-//!   `Last` too; no move but a filter on a host that shows no row; without a source table only OpenEdit's moves,
-//!   without `Last`);
+//!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `Last`, `GoToKey` and a
+//!   filter, also on a host that shows no row and a move that fails (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
+//!   `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`); `First`, `Previous` and `GoToRecord` only over a table from a row
+//!   (`Two_*_Host*`); without a source table `Next` and `Last` (`Bare_*_Host*`), `GoToKey` and a filter only after
+//!   OpenEdit (main's answer, no cell);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but Caption, PageType, SourceTable,
-//!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
-//!   nothing: each absent, true or false (corpus PR 2759, al-runner issue 11681, same file, `Bare*`, `Two*`);
+//!   InsertAllowed, ModifyAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed,
+//!   ModifyAllowed and DeleteAllowed change nothing: absent or set (corpus PR 2759, al-runner issue 11681, same file,
+//!   `Bare*`, `Two*`, `NoMod_*`);
 //! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
 //!   Caption, `UpdatePropagation = Both`, a SubPageLink, Visible, Enabled and Editable from a variable that is true,
 //!   `Enabled = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`, `EnVarCells`,
@@ -115,6 +117,7 @@ const PART_PAGE_PROPS: &[(&str, Option<&str>)] = &[
     ("pagetype", None),
     ("sourcetable", None),
     ("insertallowed", None),
+    ("modifyallowed", None),
     ("deleteallowed", None),
     ("editable", None),
     ("applicationarea", None),
@@ -185,9 +188,8 @@ impl Session {
     }
 
     /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record; its
-    /// OpenEdit or OpenView: also on no row, `NoRowRoSrc`, `BareSrc_OpenView_NoRow`). The test's calls on it are reads of
-    /// the page and its controls and, after its OpenEdit or OpenView, `Next`, `Last`, `GoToKey` and a filter it sets
-    /// (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`). A filter may leave it on no row (`Two_*_FilterNone`).
+    /// OpenEdit or OpenView: also on no row). The test's calls on it are reads of the page and its controls and, after its
+    /// OpenEdit or OpenView, the moves and the filter of the module header.
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
@@ -196,13 +198,14 @@ impl Session {
         let moved = calls.page_any(moves_host);
         // Still as opened: after the View action `test_open_view` is true too, and no cell moves such a host.
         let opened = h.still_as_opened() && (h.test_open_edit() || h.test_open_view());
-        // No cell moves a host that shows no row: only a filter may have left it there.
-        let stands =
-            !over_table || h.test_open_new() || h.cursor == Cursor::Row || (opened && !calls.page_any(steps_host));
-        // No cell moves a host without a source table; main's OpenEdit moves are kept, without `Last`.
-        let move_stands = opened && (over_table || (h.test_open_edit() && !calls.page_any(is_last)));
+        let on_row = over_table && (h.test_open_new() || h.cursor == Cursor::Row);
+        let stands = !over_table || on_row || opened;
         stands
-            && (!moved || move_stands)
+            && (!moved || opened)
+            // `First`, `Previous` and `GoToRecord` are measured only over a table, on a row (`Two_*_Host*`).
+            && (on_row || !calls.page_any(steps_from_row))
+            // Without a source table `GoToKey` and a filter are main's: after OpenEdit only.
+            && (over_table || h.test_open_edit() || !calls.page_any(finds_row))
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -282,14 +285,20 @@ fn takes_view_action(c: &TestCall) -> bool {
     )
 }
 
-/// A call that moves the host from row to row: every move but a filter.
-fn steps_host(call: &TestCall) -> bool {
-    moves_host(call) && !matches!(call, TestCall::Other(PageMethod::SetFilter))
+/// A move the cells make only from a row.
+fn steps_from_row(call: &TestCall) -> bool {
+    matches!(
+        call,
+        TestCall::Page(PageMethod::First | PageMethod::Previous | PageMethod::GoToRecord)
+    )
 }
 
-/// `Last` on the host.
-fn is_last(call: &TestCall) -> bool {
-    matches!(call, TestCall::Page(PageMethod::Last))
+/// A move that looks for a row by its values.
+fn finds_row(call: &TestCall) -> bool {
+    matches!(
+        call,
+        TestCall::Page(PageMethod::GoToKey) | TestCall::Other(PageMethod::SetFilter)
+    )
 }
 
 /// A call of the test that moves the host's row, as the cells have them.
@@ -298,7 +307,7 @@ fn moves_host(c: &TestCall) -> bool {
         c,
         TestCall::Page(PageMethod::Next | PageMethod::Last | PageMethod::GoToKey)
             | TestCall::Other(PageMethod::SetFilter)
-    )
+    ) || steps_from_row(c)
 }
 
 /// The host is open on a route a cell has (see the module header): the test's own open, still as opened or switched
