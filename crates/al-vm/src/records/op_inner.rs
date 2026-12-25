@@ -69,13 +69,20 @@ impl Session {
     /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
     /// MarkedOnly.
     pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
-        !r.temporary
-            && r.company.is_none()
+        !r.temporary && r.filters.is_empty() && Self::only_filters_in_own_company(r)
+    }
+
+    /// A record in the session's own company whose view differs from a declared variable's in its filters and its order only.
+    pub(super) fn only_filters_in_own_company(r: &RecordState) -> bool {
+        !r.marked_only && Self::only_filters_and_marks_in_own_company(r)
+    }
+
+    /// [`Self::only_filters_in_own_company`], or one with MarkedOnly.
+    pub(super) fn only_filters_and_marks_in_own_company(r: &RecordState) -> bool {
+        r.company.is_none()
             && !r.change_company_called
-            && r.filters.is_empty()
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && !r.marked_only
             && r.view_assumptions.is_empty()
     }
 
@@ -147,9 +154,12 @@ impl Session {
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
         let start = self.tx_call_begins();
-        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+        let row_read = self.row_code_read_starts(method, rec, &t, args);
+        let table = t.clone();
+        let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
@@ -2155,7 +2165,6 @@ impl Session {
             n
         };
         let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
-        self.note_row_code_not_empty(method, n as usize);
         Ok(if method == RecordOp::Count {
             Value::Integer(n as i32)
         } else {
