@@ -241,7 +241,7 @@ macro_rules! session_fields {
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
                 // Weak handles of this session's own arrays (`returned_array.rs`).
-                array_rows,
+                array_origins,
                 ret_used,
                 receiver,
                 exited_with_value,

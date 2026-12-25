@@ -76,7 +76,7 @@ impl Session {
         v
     }
 
-    pub(crate) fn returned_value(&self, value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
+    pub(crate) fn returned_value(&mut self, value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
         let value = Self::returned_record(&r.ret, value);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);

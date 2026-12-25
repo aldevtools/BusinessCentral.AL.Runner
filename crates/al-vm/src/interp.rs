@@ -1704,7 +1704,7 @@ impl Session {
                         return match self.row_range(base, idx, f)? {
                             Some((arr, start, len)) => {
                                 let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
-                                self.array_rows.note(&row, &arr, start);
+                                self.array_origins.note(&row, &arr, start);
                                 Ok(Value::Array(row))
                             }
                             None => Err(Signal::unsupported(m)),
@@ -2533,9 +2533,10 @@ impl Session {
         for (d, i) in dims.iter().zip(ints) {
             flat = Self::flat_step(flat, *d, *i, dims.len(), false)?;
         }
+        self.array_origins.held(a)?;
         let cells = a.borrow();
         Self::cell_in_range(flat, cells.len(), dims)?;
-        self.array_rows.unchanged(a, flat, &cells[flat])?;
+        self.array_origins.unchanged(a, flat, &cells[flat])?;
         crate::returned_array::alive(cells[flat].clone())
     }
 

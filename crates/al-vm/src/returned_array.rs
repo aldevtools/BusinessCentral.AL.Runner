@@ -69,10 +69,15 @@ pub(crate) fn alive(element: Value) -> Result<Value, Signal> {
 
 type Cells = Rc<RefCell<Vec<Value>>>;
 
-/// The rows of arrays of two or more dimensions that were handed on as arguments (`Echo(G[1])`), each with the array it is a
-/// row of and its first position there. In BC the row is that array's memory; here it is an array of its own.
+/// Where the arrays that procedures hand on come from.
 #[derive(Default)]
-pub(crate) struct ArrayRows(Vec<ArrayRow>);
+pub(crate) struct ArrayOrigins {
+    /// The rows of arrays of two or more dimensions that were handed on as arguments (`Echo(G[1])`), each with the array it is
+    /// a row of and its first position there. In BC the row is that array's memory; here it is an array of its own.
+    rows: Vec<ArrayRow>,
+    /// The arrays, of an element type that dies, that something else held when a procedure returned them.
+    lent: Vec<Weak<RefCell<Vec<Value>>>>,
+}
 
 struct ArrayRow {
     row: Weak<RefCell<Vec<Value>>>,
@@ -80,15 +85,15 @@ struct ArrayRow {
     start: usize,
 }
 
-impl ArrayRows {
+impl ArrayOrigins {
     /// Notes `row`, just made of the cells of `of` from `start` on. A row of a row is noted as one of the whole array.
     pub(crate) fn note(&mut self, row: &Cells, of: &Cells, start: usize) {
-        self.0.retain(|r| r.row.strong_count() > 0);
+        self.rows.retain(|r| r.row.strong_count() > 0);
         let (of, start) = match self.origin(of) {
             Some((whole, at)) => (Rc::downgrade(&whole), at + start),
             None => (Rc::downgrade(of), start),
         };
-        self.0.push(ArrayRow {
+        self.rows.push(ArrayRow {
             row: Rc::downgrade(row),
             of,
             start,
@@ -97,8 +102,37 @@ impl ArrayRows {
 
     /// The array `a` is a row of and the row's first position there, while that array lives.
     fn origin(&self, a: &Cells) -> Option<(Cells, usize)> {
-        let row = self.0.iter().find(|r| std::ptr::eq(r.row.as_ptr(), Rc::as_ptr(a)))?;
+        let row = self.rows.iter().find(|r| std::ptr::eq(r.row.as_ptr(), Rc::as_ptr(a)))?;
         Some((row.of.upgrade()?, row.start))
+    }
+
+    /// Notes whether something else than the returning frame holds `a`, which a procedure returns.
+    fn note_lent(&mut self, a: &Cells, lent: bool) {
+        self.lent
+            .retain(|l| l.strong_count() > 0 && !std::ptr::eq(l.as_ptr(), Rc::as_ptr(a)));
+        if lent {
+            self.lent.push(Rc::downgrade(a));
+        }
+    }
+
+    fn is_lent(&self, a: &Cells) -> bool {
+        self.lent.iter().any(|l| std::ptr::eq(l.as_ptr(), Rc::as_ptr(a)))
+    }
+
+    /// Refuses an element read off the returned array `a` when what held it is gone by now and no cell measures that holder: a
+    /// record, a page, a report, an interface, an array of codeunits, the result of a call. A row goes by the array it is a row
+    /// of. (A holder the cells measure left dead elements at the return, [`Session::returned_array`].)
+    pub(crate) fn held(&self, a: &Cells) -> Result<(), Signal> {
+        let gone = match self.rows.iter().find(|r| std::ptr::eq(r.row.as_ptr(), Rc::as_ptr(a))) {
+            Some(row) => row.of.strong_count() == 0,
+            None => Rc::strong_count(a) == 1,
+        };
+        if gone && self.is_lent(a) {
+            return Err(Signal::unsupported(
+                "an element of a returned array whose holder is gone, with a holder that is not measured",
+            ));
+        }
+        Ok(())
     }
 
     /// Refuses the read of `cell`, element `at` of the returned array `a`, when `a` is a row whose array holds something else
@@ -125,59 +159,92 @@ fn same_cell(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Counts in `seen` the references to each array, collection and codeunit instance that `v` gives. One whose every reference is
-/// counted dies with the frame, so what it holds is counted too: a List or Dictionary of the frame keeps no instance alive.
-fn count_dying(v: &Value, seen: &mut HashMap<usize, usize>) {
-    let mut all_counted = |at: usize, holders: usize| {
-        let refs = seen.entry(at).or_default();
-        *refs += 1;
-        *refs == holders
-    };
-    match v {
-        Value::Array(a) if all_counted(Rc::as_ptr(a) as usize, Rc::strong_count(a)) => {
-            a.borrow().iter().for_each(|e| count_dying(e, seen));
-        }
-        Value::List(l) if all_counted(Rc::as_ptr(l) as usize, Rc::strong_count(l)) => {
-            l.borrow().iter().for_each(|e| count_dying(e, seen));
-        }
-        Value::Dictionary(d) if all_counted(Rc::as_ptr(d) as usize, Rc::strong_count(d)) => {
-            d.borrow().iter().for_each(|(_, e)| count_dying(e, seen));
-        }
-        Value::Codeunit(c) if all_counted(Rc::as_ptr(c) as usize, Rc::strong_count(c)) => {
-            c.borrow().globals.iter().for_each(|g| count_dying(g, seen));
-        }
-        _ => {}
-    }
+/// Who holds an array when the frame that returns it ends.
+#[derive(PartialEq)]
+enum Holder {
+    /// The array is the procedure's own named result, which passes to the caller.
+    Result,
+    /// Only variables of the frame that the cells measure: the elements die.
+    Frame,
+    /// Anything else: something that lives on, or a holder of the frame no cell measures ([`ArrayOrigins::held`]).
+    Other,
 }
 
 impl Session {
-    /// Whether `a`, which the frame of `r` with the slots `locals` returns, outlives that frame: it is the procedure's own
-    /// result, or something that does not die with the frame holds it too (a global of an instance that lives on, a variable of
-    /// a caller). A row lives as long as the array it is a row of.
-    fn outlives_frame(&self, a: &Cells, locals: &[Value], r: &al_ir::Routine) -> bool {
+    /// Counts in `seen` the references to each array, collection and codeunit instance that the variable `v` declared
+    /// `declared` gives. One whose every reference is counted dies with the frame, so what it holds is counted too. Only the
+    /// holders the cells measure are followed: a variable declared Codeunit (also a global of such a codeunit), a List and a
+    /// Dictionary of them. An array counts itself, not what its elements hold.
+    fn count_dying(&self, v: &Value, declared: &RtType, seen: &mut HashMap<usize, usize>) {
+        let mut all_counted = |at: usize, holders: usize| {
+            let refs = seen.entry(at).or_default();
+            *refs += 1;
+            *refs == holders
+        };
+        match (v, declared) {
+            (Value::Array(a), _) => {
+                all_counted(Rc::as_ptr(a) as usize, Rc::strong_count(a));
+            }
+            (Value::List(l), RtType::List(e)) if all_counted(Rc::as_ptr(l) as usize, Rc::strong_count(l)) => {
+                l.borrow().iter().for_each(|v| self.count_dying(v, e, seen));
+            }
+            (Value::Dictionary(d), RtType::Dictionary(_, e))
+                if all_counted(Rc::as_ptr(d) as usize, Rc::strong_count(d)) =>
+            {
+                d.borrow().iter().for_each(|(_, v)| self.count_dying(v, e, seen));
+            }
+            (Value::Codeunit(c), RtType::Codeunit(object)) => {
+                let object = &self.engine.program.objects[*object as usize];
+                // An xmlport or report variable is an instance too; no cell has one.
+                if object.kind == al_ir::ObjKind::Codeunit && all_counted(Rc::as_ptr(c) as usize, Rc::strong_count(c)) {
+                    let instance = c.borrow();
+                    let globals = instance.globals.iter().zip(&object.globals);
+                    globals.for_each(|(g, slot)| self.count_dying(g, &slot.ty, seen));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Who holds `a`, which the frame of `r` with the slots `locals` returns. A row is held as the array it is a row of.
+    fn holder(&self, a: &Cells, locals: &[Value], r: &al_ir::Routine) -> Holder {
         if r.ret_local
             .is_some_and(|l| matches!(&locals[l], Value::Array(x) if Rc::ptr_eq(x, a)))
         {
-            return true;
+            return Holder::Result;
         }
         let mut seen = HashMap::new();
-        locals.iter().for_each(|v| count_dying(v, &mut seen));
-        // `own`: the one reference that is no holder (the returned value, or the handle `origin` made).
-        let held = |x: &Cells, own: usize| {
-            Rc::strong_count(x) > own + seen.get(&(Rc::as_ptr(x) as usize)).copied().unwrap_or(0)
-        };
-        held(a, 1) || self.array_rows.origin(a).is_some_and(|(whole, _)| held(&whole, 1))
+        (locals.iter().zip(&r.locals)).for_each(|(v, slot)| self.count_dying(v, &slot.ty, &mut seen));
+        let counted = |x: &Cells| seen.get(&(Rc::as_ptr(x) as usize)).copied().unwrap_or(0);
+        // One reference is no holder: the returned value, or the handle `origin` made.
+        let held = |x: &Cells| Rc::strong_count(x) > 1 + counted(x);
+        let whole = self.array_origins.origin(a).map(|(whole, _)| whole);
+        if held(a) || whole.as_ref().is_some_and(held) {
+            return Holder::Other;
+        }
+        // Nothing of this frame ever held it, something else did when a call returned it: that holder died within the frame
+        // (`exit(Make().Arr())`).
+        let of_the_frame = counted(a) > 0 || whole.as_ref().is_some_and(|w| counted(w) > 0);
+        if !of_the_frame && self.array_origins.is_lent(a) {
+            return Holder::Other;
+        }
+        Holder::Frame
     }
 
     /// The array `value` that `r` returns, with dead elements when its frame owns it.
-    pub(crate) fn returned_array(&self, value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
+    pub(crate) fn returned_array(&mut self, value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
         let (Value::Array(a), Some(RtType::Array(_, element))) = (&value, &r.ret) else {
             return value;
         };
-        if !dies(element) || self.outlives_frame(a, locals, r) {
+        if !dies(element) {
             return value;
         }
-        let dead = vec![Value::Unknown(DEAD.into()); a.borrow().len()];
-        Value::Array(Rc::new(RefCell::new(dead)))
+        let holder = self.holder(a, locals, r);
+        if holder == Holder::Frame {
+            let dead = vec![Value::Unknown(DEAD.into()); a.borrow().len()];
+            return Value::Array(Rc::new(RefCell::new(dead)));
+        }
+        self.array_origins.note_lent(a, holder == Holder::Other);
+        value
     }
 }

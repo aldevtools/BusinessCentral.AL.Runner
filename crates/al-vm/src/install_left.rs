@@ -208,7 +208,7 @@ impl Session {
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,
-            array_rows: _,
+            array_origins: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
