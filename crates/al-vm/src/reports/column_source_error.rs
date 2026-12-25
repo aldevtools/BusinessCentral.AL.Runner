@@ -19,22 +19,37 @@
 //!    answers false and leaves it as the last error, a TryFunction or asserterror catches it as for any error); every other cell
 //!    refuses, whatever the layout. No output is written.
 //!
-//! The cells (Report.SaveAs static or on a variable, to a stream or, OnPrem, SaveAsPdf, SaveAsXml, SaveAsExcel and SaveAsWord to
-//! a file; with or without a parameters text or a RecordRef):
-//! - Xml: a report with no layout, an RDLC layout file or `DefaultLayout = RDLC` without one, alone or with one report extension
-//!   that adds columns, a trigger or an RDLC layout; a Word layout alone. Not a processing-only report.
-//! - Pdf, Excel and Word: the column error only where the platform reaches the dataset: a report with an RDLC layout file, alone
-//!   or with such an extension, or one without a layout whose extension adds an RDLC layout. A report without a layout (with
-//!   an extension that adds a trigger or columns), `DefaultLayout = RDLC` without a file, a processing-only report and the format
-//!   Html get an error before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly), which is the save
-//!   table's and not this file's.
-//! - Not measured, so refused: a real Word or Excel layout in any other format than Xml, a successful RDLC render, an extension
-//!   with a layout of another kind or several extensions, a layout selection row or a stored layout, the company build, an
-//!   allow-listed report, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
+//! The served set. `Report.SaveAs` static or on a variable, to a stream or a file, with or without a parameters text or a
+//! RecordRef. Never: a processing-only report, the company build, an allow-listed report. The default layout decides, not how
+//! many layouts the report declares or in which order. The "RXE" codeunits are in corpus pull request 2670, measured on the 28
+//! series, minor 5.
+//!
+//! | Report | Format | Selection | Evidence |
+//! |---|---|---|---|
+//! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus PR 2460; with a selection: corpus PR 2670, the "RXE" codeunits |
+//! | no extension, an RDLC layout file | Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
+//! | no extension, an RDLC and a Word layout (properties or a rendering section) and a default that names the RDLC one | Pdf, Excel, Word | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
+//! | no extension, the same with a default that names the Word one, or `WordLayout` alone with `DefaultLayout = Word` | Pdf, Word, Html | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
+//! | no extension, any other RDLC, Word or Excel default layout | Pdf, Word, Excel, Html where the save table runs the report | none, company row, tenant row | corpus PR 2670: "RXE Property Tests", "RXE Rendering Tests", "RXE All Rdlc Tests", "RXE All Word Tests", "RXE All Excel Tests" (an `ExcelLayout` property: "RXE Property Tests", `EP_*`) |
+//! | no extension, a Custom default layout | Pdf, Word, Excel, Html | none, a tenant row of a Custom layout | corpus PR 2670: "RXE Rendering Tests" (no tenant row), "RXE All Custom Tests" |
+//! | one extension that adds columns, a trigger or an RDLC layout ([`Session::extended_column_cell_served`]) | Xml, Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
+//!
+//! Every other save refuses, as before the assumption:
+//! - a format other than Xml while "Design-time Report Selection" holds a name (the measuring app held the name for the first
+//!   save of a state only, and the save uses it up);
+//! - a Custom default layout under a row of another layout, a company "Custom Layout" row with a code is one
+//!   ([`Session::custom_layout_renders`]);
+//! - any other extension, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
+//!
+//! A format that BC refuses before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly) is the save
+//! table's answer, not this file's. So is a report with an RDLC and a Word layout and no default: BC takes the RDLC one
+//! (corpus PR 2752, `BothNoDefault_*`), the save table refuses every format but Xml. A request page save serves the same rows for a failing format expression only
+//! ([`Session::request_page_save_error`]); a failing source is refused there (issue 11594).
 
 use super::save_trigger_error::FailedSave;
 use super::*;
-use crate::report_save::{self as save, Extensions};
+use crate::report_placeholder::SaveOutput;
+use crate::report_save::{self as save, Declares, Extensions, Selection, Stored};
 use crate::state::ColumnError;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_builtins::native::{AlError, Collection, RaisedBy};
@@ -45,7 +60,8 @@ const EMPTY_MESSAGE: &str =
     "Exception of type 'Microsoft.Dynamics.Nav.Types.Exceptions.NavNCLDialogException' was thrown.";
 
 /// The error codes the cells measure as wrapped when they leave a column's source call (ColumnSourceErrorsRaise.al: 74 raise sites
-/// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0). Each code is
+/// in a procedure of the report, of a table and of a codeunit, 16 in the arguments; BC 27.5, 28.5 and 29.0), and the two index and
+/// range codes, which corpus-pr2670:"RX Cnt Tests" measures in a source and in a format expression (BC 28.5, open). Each code is
 /// the code of the error the runner gives the raise site the cell names, and each is served only by equality with it; a code
 /// that is not here keeps main's refusal until a cell measures it (the test framework's `MissingUIHandler`, a
 /// `DB:RecordExists`, every other `DB:` code, ...).
@@ -59,6 +75,8 @@ const WRAPPED_CODES: &[&str] = &[
     "StringLengthExceeded", // a text too long for a Text[5] or Code[3] parameter
     "AL:DivideByZero", // an operator in the body or in the arguments
     "AL:Overflow", // an overflow in the body or in the arguments
+    "IndexOutOfBounds", // an array index out of range
+    "OutsidePermittedRange", // CopyStr at position 0, DMY2Date with an invalid part
     "DB:RecordNotFound", // Get, Modify, Delete, Rename and GetBySystemId of a missing row
     "DB:NothingInsideFilter", // FindFirst and FindSet of a missing row
 ];
@@ -127,12 +145,201 @@ enum Ext {
     RdlcLayout,
 }
 
+/// Whether evaluating `e` only reads constants and places, so that no test can see whether it ran.
+fn reads_only(e: &ir::Expr) -> bool {
+    fn place(p: &ir::Place) -> bool {
+        use ir::Place;
+        match p {
+            Place::Local(_) | Place::Global(_) | Place::BaseGlobal(_) | Place::ExtGlobal(..) => true,
+            Place::RecGlobal(p, ..) | Place::Field(p, _) => place(p),
+            Place::Index(p, at) => place(p) && at.iter().all(reads_only),
+        }
+    }
+    match e.unconverted() {
+        ir::Expr::Const(_) => true,
+        ir::Expr::Load(p) => place(p),
+        _ => false,
+    }
+}
+
+/// The table of save routes: how often a save evaluates a column's format expression per Decimal value. `xml`: the save writes
+/// the dataset as Xml. `renders_once`: a Word or Custom layout renders the save ([`Session::layout_evaluates_once`]). Cells (BC
+/// 28.5, corpus-pr2670:"RX AFP Tests", open):
+/// - Xml: Report.SaveAs once, `TestRequestPage.SaveAsXml` twice, whatever the layout.
+/// - any other format, Report.SaveAs and request page alike: once when a Word or Custom layout renders, twice for an RDLC
+///   or Excel layout, one a reportextension adds too (Word, Pdf, Excel). Which layout renders decides, not how it was selected.
+/// - `None`: not evaluated, the answer from before the assumption.
+pub(crate) fn format_evaluations(request_page: bool, xml: bool, renders_once: Option<bool>) -> u8 {
+    match renders_once {
+        _ if xml => 1 + u8::from(request_page),
+        Some(once) => 2 - u8::from(once),
+        None => 0,
+    }
+}
+
+/// Which layout renders one save: found once before the run and kept for what fails after it, so that one save raises
+/// SelectReportLayoutCode at most once.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SaveLayout {
+    /// [`format_evaluations`]'s `renders_once`.
+    pub(crate) once: Option<bool>,
+    /// Under a Custom default layout, whether a Custom layout renders; `None`: the selection was not read.
+    custom: Option<bool>,
+}
+
+impl SaveLayout {
+    fn once(once: bool) -> Self {
+        SaveLayout {
+            once: Some(once),
+            custom: None,
+        }
+    }
+}
+
 impl Session {
+    /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the layout the selection facts name (a
+    /// temporary selection's user-defined Word layout, the company's RDLC row, the built-in layout of the other kind), else the
+    /// default layout. `None`: a Custom default layout under a selection of another layout ([`Session::custom_layout_renders`]),
+    /// and every Xml save (`xml`), where BC reads no layout selection
+    /// (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_First, PW_RaisedEvents_SaveAsForms).
+    pub(crate) fn layout_evaluates_once(
+        &mut self,
+        output: Option<&SaveOutput>,
+        schema: &Schema,
+        xml: bool,
+    ) -> Result<SaveLayout, Signal> {
+        if xml {
+            return Ok(SaveLayout::default());
+        }
+        let report = schema.report();
+        let default_kind = report.default_layout_kind.as_str();
+        // Reading the selection raises ReportManagement's event: only where a format expression can run.
+        let formats = !report.extensions.is_empty()
+            || (report.items.iter()).any(|i| i.columns.iter().any(|c| c.format_routine.is_some()));
+        if default_kind == "custom" && formats {
+            let custom = self.custom_layout_renders(output, schema)?;
+            return Ok(SaveLayout {
+                once: custom.then_some(true),
+                custom: Some(custom),
+            });
+        }
+        if let Some(SaveOutput::Rendered(plan)) = output {
+            let facts = plan.facts();
+            if facts.selection == Selection::TempWord {
+                return Ok(SaveLayout::once(true));
+            }
+            if facts.stored == Stored::RdlcBuiltin {
+                return Ok(SaveLayout::once(false));
+            }
+            if facts.selection == Selection::RowOnExcel {
+                return Ok(SaveLayout::once(plan.row_kind() == Some("word")));
+            }
+            if facts.selection == Selection::OtherKind {
+                return Ok(SaveLayout::once(default_kind == "rdlc"));
+            }
+        }
+        Ok(SaveLayout::once(matches!(default_kind, "word" | "custom")))
+    }
+
+    /// Whether a report whose default layout is Custom is rendered by a Custom layout: nothing selects a layout, or the one
+    /// tenant row names a Custom layout. A company "Custom Layout" row with a code is a row of another layout:
+    /// SelectReportLayoutCode answers the code, while SelectedBuiltinLayoutType answers None as without a row (cells
+    /// `MC_RowCustom*` of corpus pull request 2670; with an empty code the save is as without a row). The runner merges
+    /// every save of such a report with the Custom layout, and BC renders the layout a row or a held name selects: those
+    /// saves keep main's answer (no format expression runs, a failing column refuses).
+    fn custom_layout_renders(&mut self, output: Option<&SaveOutput>, schema: &Schema) -> Result<bool, Signal> {
+        if self.design_time_selection().is_some() {
+            return Ok(false);
+        }
+        let renders = |selection, row_kind: Option<&str>| selection == Selection::None || row_kind == Some("custom");
+        match output {
+            // A request page save the ADR-040 allow-list discards: its plan read the selection and is gone.
+            None => return Ok(false),
+            Some(SaveOutput::Rendered(plan)) => {
+                if let Some((selection, row_kind)) = plan.read_selection() {
+                    return Ok(renders(selection, row_kind));
+                }
+            }
+            Some(_) => {}
+        }
+        let facts = self.selection_fact(schema, Some(Declares::Other))?;
+        Ok(renders(facts.selection, facts.row_kind.as_deref()))
+    }
+
+    /// An error that leaves the run of a request page save: the error of a column's format expression leaves the handler as
+    /// it is; every other one is [`Session::page_save_error`]'s. That refuses the error of a column's source: BC raises it
+    /// only after the handler has ended, and the runner runs the report at the save call (issue 11594).
+    pub(crate) fn request_page_save_error(
+        &mut self,
+        e: Box<AlError>,
+        schema: &Schema,
+        xml: bool,
+        (output, layout): (Option<&SaveOutput>, SaveLayout),
+    ) -> Signal {
+        let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat
+            && e.code == "ReportSourceExpression";
+        let served = wrapped && self.column_session(schema);
+        match served.then(|| self.column_selection_served(schema, xml, output, layout)) {
+            Some(Ok(true)) => {}
+            Some(Err(signal)) => return signal,
+            Some(Ok(false)) | None => return self.page_save_error(e),
+        }
+        assume(Assumption::ReportColumnSourceError);
+        self.report.page_save_raised = Some(e.code.clone());
+        Signal::Error(e)
+    }
+
+    /// Evaluates the AutoFormatExpression of column `c` for a Decimal value, right after the column's source: BC does it once per
+    /// value or twice ([`format_evaluations`]), whatever the expression calls; a failing
+    /// call ends it, and its error is the column's, whatever the source is (corpus-pr2670:"RX AFP Tests", open: the assumption). An expression that only reads leaves nothing to see, so it is assumed only when it fails.
+    /// What it answers is not used yet (`column_formatter.rs`).
+    pub(super) fn evaluate_column_format(
+        &mut self,
+        c: &ir::ReportColumn,
+        name: &str,
+        object: usize,
+        format: usize,
+        owner: &Inst,
+    ) -> Result<(), Signal> {
+        let times = self.report.dataset.as_ref().map_or(1, |d| d.format_evaluations);
+        if times == 0 {
+            return Ok(());
+        }
+        let silent = self.engine.program.objects[object].routines[format]
+            .body
+            .read(|stmts| matches!(stmts, [ir::Stmt::Exit(Some(e))] if reads_only(e)));
+        if !silent {
+            assume(Assumption::ReportColumnFormatProcedure);
+        }
+        for _ in 0..times {
+            match self.call(object, format, owner.clone(), Vec::new()) {
+                Ok(_) => {}
+                Err(Signal::Error(e)) => {
+                    assume(Assumption::ReportColumnFormatProcedure);
+                    let signal = self.column_source_error(c, name, true, e);
+                    if self.report.column_error == ColumnError::Wrapped {
+                        self.report.column_error = ColumnError::WrappedFormat;
+                    }
+                    return Err(signal);
+                }
+                Err(other) => return Err(other),
+            }
+        }
+        Ok(())
+    }
+
     /// What a failed column source leaves: the conversion error wrapped as pinned, any other error of a source that calls a
     /// procedure wrapped under the assumption (a fresh error: only the text and the code are measured, not the exception, the
     /// origin or the frames of the wrapped error), the error of an operator of the arguments left as it is on a BC major that does not wrap it, and
     /// an error with no message other than `Error('')` refused.
-    pub(super) fn column_source_error(&mut self, c: &ir::ReportColumn, name: &str, mut e: Box<AlError>) -> Signal {
+    /// `measured`: the expression that failed is a source that calls a procedure, or a format expression (`evaluate_column_format`).
+    pub(super) fn column_source_error(
+        &mut self,
+        c: &ir::ReportColumn,
+        name: &str,
+        measured: bool,
+        mut e: Box<AlError>,
+    ) -> Signal {
         let wrap = |message: &str| {
             format!("The SourceExpr for report control '{name}' is not valid. The following error occurred: {message}")
         };
@@ -141,7 +348,7 @@ impl Session {
             e.code = "ReportSourceExpression".into();
             return Signal::Error(e);
         }
-        if !c.source_calls_procedure {
+        if !measured {
             return Signal::unsupported(format!(
                 "report column {}: an error in its source expression ({}): only a conversion error and the error of a source that \
                  calls a procedure are pinned",
@@ -207,7 +414,7 @@ impl Session {
     pub(super) fn save_column_error(&mut self, e: Box<AlError>, schema: &Schema, call: &FailedSave) -> ColumnSave {
         let kind = std::mem::take(&mut self.report.column_error);
         let left = match kind {
-            ColumnError::Wrapped => e.code == "ReportSourceExpression",
+            ColumnError::Wrapped | ColumnError::WrappedFormat => e.code == "ReportSourceExpression",
             ColumnError::Unwrapped => argument_operator_error_code(&e.code),
             ColumnError::None => false,
         };
@@ -215,13 +422,22 @@ impl Session {
             return ColumnSave::Other(e);
         }
         let served = match kind {
-            ColumnError::Wrapped => self.column_cell_served(schema, call),
+            ColumnError::Wrapped | ColumnError::WrappedFormat => match self.column_cell_served(schema, call) {
+                Ok(served) => served,
+                Err(signal) => return ColumnSave::Answer(Err(signal)),
+            },
             _ => self.operator_cell_served(schema, call),
         };
         if !served {
+            // The one refusal whose shape the layout alone does not show.
+            let shape = if schema.report().default_layout_kind == "custom" {
+                "the report, the layout, a held design-time name or a selection row of another layout (a company \"Custom Layout\" \
+                 row with a code is one) or the call"
+            } else {
+                "the report, the layout or the call"
+            };
             return ColumnSave::Answer(Err(Signal::unsupported(format!(
-                "an error in the source of a column of report \"{}\" in a SaveAs as {} (the report, the layout or the call is not one \
-                 the cells measure): {}",
+                "an error in the source of a column of report \"{}\" in a SaveAs as {} ({shape} is not one the cells measure): {}",
                 schema.name(),
                 call.format,
                 e.message
@@ -235,9 +451,46 @@ impl Session {
         ColumnSave::Answer(self.hold_error(*e).map(|()| Value::Boolean(false)))
     }
 
-    /// Whether the cells measure a wrapped column error for this SaveAs (the table in the file header): the session facts the
-    /// cells share, the format, and the report's layout and extension.
-    fn column_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
+    /// The facts every served save of a report without an extension shares (the table in the file header).
+    fn column_session(&self, schema: &Schema) -> bool {
+        !schema.report().processing_only
+            && !self.company_build
+            && !self.output_is_ignored(schema)
+            && self.column_ext(schema) == Some(Ext::None)
+    }
+
+    /// Whether the selection of a save of a report without an extension is a row of the table in the file header.
+    fn column_selection_served(
+        &mut self,
+        schema: &Schema,
+        xml: bool,
+        output: Option<&SaveOutput>,
+        layout: SaveLayout,
+    ) -> Result<bool, Signal> {
+        if xml {
+            return Ok(true);
+        }
+        if schema.report().default_layout_kind == "custom" {
+            return match layout.custom {
+                Some(renders) => Ok(renders),
+                None => self.custom_layout_renders(output, schema),
+            };
+        }
+        Ok(matches!(output, Some(SaveOutput::Rendered(plan)) if matches!(
+            plan.facts().selection,
+            Selection::None | Selection::SameKind | Selection::OtherKind | Selection::RowOnExcel
+        )))
+    }
+
+    /// Whether a wrapped column error is served for this SaveAs: a row of the table in the file header.
+    fn column_cell_served(&mut self, schema: &Schema, call: &FailedSave) -> Result<bool, Signal> {
+        if !matches!(call.output, SaveOutput::Discard) && self.column_session(schema) {
+            return self.column_selection_served(schema, call.format == "Xml", Some(call.output), call.layout);
+        }
+        Ok(self.extended_column_cell_served(schema, call))
+    }
+
+    fn extended_column_cell_served(&self, schema: &Schema, call: &FailedSave) -> bool {
         let report = schema.report();
         let (Some(base), Some(ext)) = (self.column_base(schema), self.column_ext(schema)) else {
             return false;
@@ -245,14 +498,15 @@ impl Session {
         if report.processing_only || !self.plain_session(schema, call) {
             return false;
         }
-        matches!(
-            (call.format, base, ext),
-            ("Xml", Base::NoLayout | Base::RdlcFile, _)
-                | ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns)
-                | ("Xml", Base::Word, Ext::None)
-                | ("Pdf" | "Excel" | "Word", Base::RdlcFile, _)
-                | ("Pdf" | "Excel" | "Word", Base::NoLayout, Ext::RdlcLayout)
-        )
+        ext != Ext::None
+            && matches!(
+                (call.format, base, ext),
+                ("Xml", Base::NoLayout | Base::RdlcFile, _)
+                    | ("Xml", Base::RdlcNoFile, Ext::None | Ext::Columns)
+                    | ("Xml", Base::Word, Ext::None)
+                    | ("Pdf" | "Excel" | "Word", Base::RdlcFile, _)
+                    | ("Pdf" | "Excel" | "Word", Base::NoLayout, Ext::RdlcLayout)
+            )
     }
 
     /// Whether the cells measure the unwrapped operator error (BC 27): Report.SaveAs of the plain static call as Xml, of a report with

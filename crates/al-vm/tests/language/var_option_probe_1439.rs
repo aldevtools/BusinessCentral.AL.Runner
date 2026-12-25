@@ -1237,6 +1237,17 @@ fn heard(routine: &str) -> String {
     out
 }
 
+/// Runs `routine` and answers its text, asserting that it ran through `var-option-heard-memberless-subscriber` (corpus PR 2651).
+fn heard_subscriber(routine: &str) -> String {
+    assumptions::clear_hits();
+    let out = text(al_testkit::run_in(SRC, "C", routine));
+    assert!(
+        assumptions::take_hits().contains(&assumptions::Assumption::VarOptionHeardMemberlessSubscriber),
+        "{routine}: not flagged"
+    );
+    out
+}
+
 fn refused(routine: &str, reason: &str) {
     match al_testkit::run_in(SRC, "C", routine) {
         Err(Signal::Unsupported(why)) => assert!(why.contains(reason), "{routine}: {why}"),
@@ -1404,7 +1415,10 @@ fn base_application_shapes_the_probes_do_not_measure_refuse() {
         "NumericCaptionFieldToPublisher",
         "handed directly to an event publisher's",
     );
-    refused("DirectCallersToMembersPublisher", "caller the probe does not measure");
+    assert_eq!(
+        clean("DirectCallersToMembersPublisher"),
+        "Second|1#Third|2@Second|1#Third|2@Second|1#Third|2"
+    );
     // A memberless local through a memberless `var` hop to a parameter with members: the callee reads the value's (no) list
     // (corpus PR 1569, OptionVarMembersCallee.al VarHop_Memberless_Local), flagged (var_option_carried.rs).
     assumptions::clear_hits();
@@ -1434,16 +1448,11 @@ fn caption_fields_and_var_parameters_with_members_refuse() {
     ] {
         refused(routine, "OptionCaption");
     }
-    refused(
-        "DirectCaptionFieldToMembersPublisher",
-        "caller the probe does not measure",
-    );
+    // BC 28.5, standalone app: the subscriber reads the caption.
+    assert_eq!(heard_subscriber("DirectCaptionFieldToMembersPublisher"), "One|0");
     // OptionVarMemberlessCallers.al:290 through RaiseWithMembers (al-runner issue 8316): the subscriber would show the member
     // name, BC shows the caption.
-    refused(
-        "EventCaptionFieldMembersPublisher",
-        "from a caller the probe does not measure",
-    );
+    assert_eq!(heard_subscriber("EventCaptionFieldMembersPublisher"), "Two|1");
     for routine in [
         "EventMembersVarParamMemberlessPublisher",
         "InterfaceMembersVarParam",
