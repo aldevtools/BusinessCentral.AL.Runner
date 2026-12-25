@@ -12,6 +12,8 @@
 
 use crate::Session;
 use crate::query_getter_pins;
+use crate::query_opening::SaveRead;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr};
@@ -23,16 +25,13 @@ use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
 use al_builtins::value::{QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
-
-/// The refusal of a query over the Field table other than `Query.Open` of one Field data item and no trigger.
-const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than Query.Open of one Field data item and no trigger (not measured; docs/probes-needed.md, relation-field-no-readers)";
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 use std::sync::Arc;
 
-type Qs = Rc<RefCell<QueryState>>;
+pub(crate) type Qs = Rc<RefCell<QueryState>>;
 /// One row of each dataitem's table, in dataitem order.
 type JoinedRow = Vec<Vec<Value>>;
 /// (table object, version) of each table a query reads.
@@ -174,9 +173,9 @@ const NO_MATCH: Vec<Value> = Vec::new();
 
 /// The query object a run reads, and whether a static `Query.SaveAsCsv` or `Query.SaveAsXml` runs it (`Session::query_rows`).
 #[derive(Clone, Copy)]
-struct QueryReader {
-    object: usize,
-    static_save: bool,
+pub(crate) struct QueryReader {
+    pub(crate) object: usize,
+    pub(crate) static_save: bool,
 }
 
 impl QueryReader {
@@ -193,6 +192,15 @@ impl QueryReader {
             static_save: true,
         }
     }
+}
+
+/// BC's error for a call OnBeforeOpen may not make on its own query.
+fn illegal_in_before_open() -> Signal {
+    Signal::Error(Box::new(AlError {
+        message: "It is not possible to execute the current query from within the 'OnBeforeOpen' trigger.".into(),
+        code: "QueryIllegalCallInTrigger".into(),
+        ..Default::default()
+    }))
 }
 
 impl Session {
@@ -215,6 +223,24 @@ impl Session {
         }
         q.borrow_mut().instance = Some(inst.clone());
         inst
+    }
+
+    /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`; `true` when it
+    /// ran.
+    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<bool, Signal> {
+        let engine = self.engine.clone();
+        let Some(ri) = engine.program.objects[object]
+            .routines
+            .iter()
+            .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnBeforeOpen"))
+        else {
+            return Ok(false);
+        };
+        let inst = self.query_instance(object, qs.clone());
+        qs.borrow_mut().in_before_open = true;
+        let r = self.call(object, ri, inst, Vec::new());
+        qs.borrow_mut().in_before_open = false;
+        r.map(|_| true)
     }
 
     pub(crate) fn query_op(
@@ -252,13 +278,7 @@ impl Session {
                 // CurrQuery.Open and CurrQuery.Close inside OnBeforeOpen raise; the trigger does not run again
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsOpen, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsClose, OnBeforeOpen_CallsOpen / _CallsClose).
                 "Open" | "Close" => {
-                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                        message:
-                            "It is not possible to execute the current query from within the 'OnBeforeOpen' trigger."
-                                .into(),
-                        code: "QueryIllegalCallInTrigger".into(),
-                        ..Default::default()
-                    })));
+                    return Err(illegal_in_before_open());
                 }
                 // SaveAsXml there returns false after writing bytes the corpus only counts
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml): their content is not pinned.
@@ -269,7 +289,7 @@ impl Session {
                 }
                 // Read on a query opened for the first time returns false (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsRead); on a query
                 // that was open before, it is not pinned.
-                "Read" if qs.borrow().run.is_some() => {
+                "Read" if qs.borrow().run.is_some() || qs.borrow().changed_while_open => {
                     return unsupported(
                         "CurrQuery.Read inside OnBeforeOpen of a query that was already open (not pinned)",
                     );
@@ -283,36 +303,35 @@ impl Session {
             }
         }
         match method {
-            "Open" if self.field_table_query_open(def, object) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationFieldNoReaders);
-                Err(crate::transactions::al_error_code(
-                    "A query cannot be based on a virtual table. Please contact your system administrator.",
-                    "DB:Ok",
-                ))
-            }
-            "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
                 // Opening an open query is not an error (corpus:"Probe Query Contracts":
                 // Query_StateMisuse_DoesNotThrow); once rows were read: `query_reopen`.
                 let rows_left = self.query_open_started(def, &qs)?;
+                // `Open` ends the mark that a change before `Close` left.
+                if qs.borrow().run.is_none() {
+                    qs.borrow_mut().changed_while_open = false;
+                }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
-                if let Some(ri) = engine.program.objects[object]
-                    .routines
-                    .iter()
-                    .position(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnBeforeOpen"))
-                {
-                    let inst = self.query_instance(object, qs.clone());
-                    qs.borrow_mut().in_before_open = true;
-                    let r = self.call(object, ri, inst, Vec::new());
-                    qs.borrow_mut().in_before_open = false;
-                    self.reopening_trigger_ended(rows_left, &r)?;
-                    r?;
+                let trigger = self.query_before_open(object, &qs);
+                self.reopening_trigger_ended(rows_left, &trigger)?;
+                if let Err(Signal::Error(_)) = trigger {
+                    // An Open that raised leaves the query not open and without the change mark: Read returns false, also
+                    // for an open query that was not read and not changed (BC 28.5 probe,
+                    // corpus-pr2777:"Query Read After Failed Open"/NoChange_Unread_FailOpen). A failed save does not end it.
+                    let mut q = qs.borrow_mut();
+                    if q.run.take().is_some() {
+                        assume(Assumption::QueryChangeOutlivesClose);
+                    }
+                    q.changed_while_open = false;
                 }
+                trigger?;
+                self.refuse_open_over_virtual_table(def, &qs)?;
                 // Open does not run the query; the first Read does.
                 let mut q = qs.borrow_mut();
                 q.closed = false;
                 q.run = Some(QueryRun::opened(self.query_opened_at()));
+                q.changed_while_open = false;
                 Ok(Value::Boolean(true))
             }
             "Read" => self.query_read(def, &qs),
@@ -331,8 +350,8 @@ impl Session {
                 // corpus:"LT P131 Query SetRange"/P131_Query_SetFilterAfterRead_ThenReopen, SetFilter).
                 // The same after the last Read returned false: the filter is set and the next Read raises
                 // (corpus:"LT P131 Query SetRange"/P131_Query_SetRangeAfterLastRead_AndAfterClose, P131_Query_SetRangeAfterLastRead_AndAfterClose).
-                if let Some(run) = qs.borrow_mut().run.as_mut().filter(|r| r.started) {
-                    run.filters_changed = true;
+                if qs.borrow().run.as_ref().is_some_and(|r| r.started) {
+                    qs.borrow_mut().metadata_changed();
                 }
                 let ty = def.columns[col].ty.clone();
                 let expr = if method == "SetRange" {
@@ -374,9 +393,7 @@ impl Session {
                     )
                 };
                 let mut q = qs.borrow_mut();
-                if let Some(run) = q.run.as_mut().filter(|r| !r.started) {
-                    run.filters_changed = true;
-                }
+                q.metadata_changed();
                 let before = q.filters.iter().position(|(c, _)| *c == col);
                 let before = before.map(|i| q.filters.remove(i).1);
                 q.filter_replaced |= before.is_some();
@@ -442,12 +459,9 @@ impl Session {
                     // PX_TopNumberOfRows_AroundOpen: after Open, and after a Read that did not reach the end). After the
                     // last row the same (corpus:"LT PnA Q OpenRead" TH_TopAfterEmptyOpen_ThenReopen, TH_TopAfterFullRead_ThenReopen,
                     // TH_TopTwiceWhileOpen_LastValueCounts).
-                    if qs.borrow().run.is_some() {
-                        if let Some(run) = qs.borrow_mut().run.as_mut() {
-                            run.filters_changed = true;
-                        }
-                    }
-                    qs.borrow_mut().top = Some(n);
+                    let mut q = qs.borrow_mut();
+                    q.metadata_changed();
+                    q.top = Some(n);
                     Ok(Value::Null)
                 }
             },
@@ -483,11 +497,7 @@ impl Session {
                 }
             }
             "SaveAsXml" | "SaveAsJson" => self.query_save_as(def, &qs, method, args),
-            "SaveAsCsv" => {
-                let filters = qs.borrow().filters.clone();
-                let top = qs.borrow().top.unwrap_or(def.top);
-                self.query_save_csv(QueryReader::instance(object), def, &filters, top, args)
-            }
+            "SaveAsCsv" => self.query_save_csv(QueryReader::instance(object), def, &qs, args),
             other => unsupported(format!("Query.{other}")),
         }
     }
@@ -496,18 +506,15 @@ impl Session {
     /// (corpus:"Probe Query Outer Desc SaveAs"/Query_SaveAsXml_And_SaveAsJson_Output); the bytes are
     /// `query_save_as.rs`.
     fn query_save_as(&mut self, def: &ir::Query, qs: &Qs, method: &str, args: &[Value]) -> Result<Value, Signal> {
-        let filters = qs.borrow().filters.clone();
-        let top = qs.borrow().top.unwrap_or(def.top);
         let object = qs.borrow().object as usize;
-        self.query_save_as_with(QueryReader::instance(object), def, &filters, top, method, args.first())
+        self.query_save_as_with(QueryReader::instance(object), def, qs, method, args.first())
     }
 
     fn query_save_as_with(
         &mut self,
         run: QueryReader,
         def: &ir::Query,
-        filters: &[(usize, ColumnFilterState)],
-        top: i32,
+        qs: &Qs,
         method: &str,
         stream: Option<&Value>,
     ) -> Result<Value, Signal> {
@@ -526,13 +533,17 @@ impl Session {
             .iter()
             .map(|&c| (def.columns[c].name.as_str(), &def.columns[c].ty))
             .collect();
-        let (rows, _) = self.query_rows(run, def, filters)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs, false)?;
         let rows: Vec<Vec<&Value>> = rows
             .iter()
             .take(if top > 0 { top as usize } else { usize::MAX })
             .map(|r: &QueryRow| cols.iter().map(|&c| &r.columns[c]).collect())
             .collect();
-        let bytes = crate::query_save_as::render(method, &columns, &rows, method == "SaveAsJson")?;
+        let mut bytes = crate::query_save_as::render(method, &columns, &rows, method == "SaveAsJson")?;
+        if failed.is_some() && method == "SaveAsJson" {
+            // A JSON save that raises holds the opening bracket only, 1 byte.
+            bytes.truncate(1);
+        }
         let route = if method == "SaveAsJson" {
             Route::Unmeasured
         } else {
@@ -543,7 +554,7 @@ impl Session {
             _ => &bytes,
         };
         write_routed(&blob, bytes, route);
-        Ok(Value::Boolean(true))
+        self.query_save_answer(failed)
     }
 
     /// The query object of a static `Query.SaveAsXml` or `Query.SaveAsCsv` with the id `id`: `Some` for a compiled query,
@@ -595,14 +606,8 @@ impl Session {
             al_builtins::assumptions::assume(*a);
         }
         self.refuse_query_read_while_deferred(def, "SaveAsXml")?;
-        self.query_save_as_with(
-            QueryReader::static_save(object),
-            def,
-            &[],
-            def.top,
-            "SaveAsXml",
-            args.get(1),
-        )
+        let qs = Self::static_save_variable(object);
+        self.query_save_as_with(QueryReader::static_save(object), def, &qs, "SaveAsXml", args.get(1))
     }
 
     /// `Query.SaveAsCsv(Number, OutStream)`: the query of that id with no filters. An id no query has writes nothing and
@@ -622,7 +627,8 @@ impl Session {
             al_builtins::assumptions::assume(*a);
         }
         self.refuse_query_read_while_deferred(def, "SaveAsCsv")?;
-        self.query_save_csv(QueryReader::static_save(object), def, &[], def.top, &args[1..])
+        let qs = Self::static_save_variable(object);
+        self.query_save_csv(QueryReader::static_save(object), def, &qs, &args[1..])
     }
 
     /// A read of query `def` by `method` (Open, Read, SaveAsXml, SaveAsJson or SaveAsCsv, of an instance or static) while an
@@ -637,14 +643,7 @@ impl Session {
     /// The rows of a query as CSV: the column names, then a row per line, each line ended by a line feed. A text with a comma or a
     /// quote is quoted, a Boolean reads True or False, (corpus:"LT XpT Query Save").
     /// Other column types are not pinned.
-    fn query_save_csv(
-        &mut self,
-        run: QueryReader,
-        def: &ir::Query,
-        filters: &[(usize, ColumnFilterState)],
-        top: i32,
-        args: &[Value],
-    ) -> Result<Value, Signal> {
+    fn query_save_csv(&mut self, run: QueryReader, def: &ir::Query, qs: &Qs, args: &[Value]) -> Result<Value, Signal> {
         // Format 0 answers No and writes nothing; formats 1 and 2 with an empty FormatArgument write the default file, and
         // format 1 with a one-character FormatArgument separates the values with it
         // (reports/request-page/P105QryCsv.al:49-155, :250-268). Other formats and arguments, format 0
@@ -653,6 +652,17 @@ impl Session {
             (None, _) => ",".to_string(),
             (Some(Value::Integer(0)), Some(Value::Text(t))) if t.is_empty() && self.ret_used => {
                 return Ok(Value::Boolean(false));
+            }
+            // The answer dropped, of an open variable: the error; nothing is written, the trigger does not run and the open
+            // query keeps its rows. Of a variable that is not open and of a static save it is not measured.
+            (Some(Value::Integer(0)), Some(Value::Text(t)))
+                if t.is_empty() && !run.static_save && qs.borrow().run.is_some() =>
+            {
+                assume(Assumption::QuerySaveEndsOpenRows);
+                return Err(crate::transactions::al_error_code(
+                    "The query output cannot be saved. The following error occurred: Missing or invalid argument: Positions",
+                    "QuerySaveAs",
+                ));
             }
             (Some(Value::Integer(1 | 2)), Some(Value::Text(t))) if t.is_empty() => ",".to_string(),
             (Some(Value::Integer(1)), Some(Value::Text(t))) if t.chars().count() == 1 && t.as_str() != "\"" => {
@@ -688,7 +698,7 @@ impl Session {
                 ));
             }
         }
-        let (rows, _) = self.query_rows(run, def, filters)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs, true)?;
         // The file of corpus:"W7 Query Lifecycle"/SaveAsCsv_NonIntegerColumns (a Date column and a text with an accent) is 83 bytes
         // where this writes 81; which of the two accounts for the difference is not pinned, so neither is written.
         if rows.iter().any(|r| {
@@ -763,7 +773,7 @@ impl Session {
         write_routed(&blob, out.as_bytes(), Route::Stays);
         let len = blob.borrow().bytes.len();
         self.report.csv_written = Some((blob.clone(), len));
-        Ok(Value::Boolean(true))
+        self.query_save_answer(failed)
     }
 
     /// The value of column `column` in the row `Read` returned last.
@@ -781,7 +791,15 @@ impl Session {
             .as_ref()
             .expect("a query object");
         let qs = qs.borrow();
-        Self::refuse_in_reopening_trigger(&qs, "column read")?;
+        // In OnBeforeOpen only a save of a query with a current row has a column to read (assumption
+        // `query-save-runs-before-open`); every Open, and a save without a row, raises.
+        let has_row = qs.run.as_ref().is_some_and(|r| !r.reopening && r.current.is_some());
+        if qs.in_before_open {
+            assume(Assumption::QuerySaveRunsBeforeOpen);
+            if !has_row {
+                return Err(illegal_in_before_open());
+            }
+        }
         mark_removal(qs.run.as_ref());
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a
@@ -804,6 +822,12 @@ impl Session {
         match qs.run.as_ref().and_then(|r| r.current.as_ref()) {
             Some(row) => Ok(row[column].clone()),
             None => {
+                if qs.run.as_ref().is_some_and(|r| r.ended_by_save) {
+                    assume(Assumption::QuerySaveEndsOpenRows);
+                }
+                if qs.run.as_ref().is_some_and(|r| r.row_ended_by_change) {
+                    assume(Assumption::QueryChangeOutlivesClose);
+                }
                 // Before Open, after Open and before the first Read, and after the last row alike
                 // (corpus:"Probe Query Contracts"/Query_ColumnRead_WithoutARow_ThrowsQueryNoDataSet).
                 Err(Signal::Error(Box::new(AlError {
@@ -993,7 +1017,8 @@ impl Session {
         // Read on a query that is not open returns false
         // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
         // With the result unused the statement raises (corpus:"LT XpT Query Basic"/Read_BeforeOpen, Read_AfterClose).
-        if qs.borrow().run.is_none() {
+        let changed = qs.borrow().changed_while_open;
+        if qs.borrow().run.is_none() && !changed {
             if self.ret_used {
                 return Ok(Value::Boolean(false));
             }
@@ -1004,13 +1029,25 @@ impl Session {
                 ..Default::default()
             })));
         }
-        if qs.borrow().run.as_ref().is_some_and(|r| r.filters_changed) {
+        // After a save: false, or the metadata-changed error when the save's trigger set a filter.
+        let ended = qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save);
+        if ended {
+            assume(Assumption::QuerySaveEndsOpenRows);
+        }
+        if changed {
+            match &mut qs.borrow_mut().run {
+                Some(run) => run.row_ended_by_change |= run.current.take().is_some(),
+                None => assume(Assumption::QueryChangeOutlivesClose),
+            }
             return Err(Signal::Error(Box::new(AlError {
                 message: "The READ function is called on a query after query metadata has been changed by one of the following: SETFILTER, SETRANGE, SECURITYFILTERING, or TOPNUMBEROFROWS. After metadata changes, you must reopen the query by calling the OPEN function before calling the READ function.".into(),
                 code: "Query".into(),
                 call_stack: String::new(),
                 ..Default::default()
             })));
+        }
+        if ended {
+            return Ok(Value::Boolean(false));
         }
         mark_removal(qs.borrow().run.as_ref());
         if !qs.borrow().run.as_ref().expect("open").started {
@@ -1132,50 +1169,31 @@ impl Session {
     /// Execute permission and table reads are checked (the check of Query.Open, corpus:"LT Y24 Perm Execute"/Y24_P20_ExecuteTableDataOnly). What a static
     /// SaveAs of a query the set denies raises is not pinned: refused (docs/probes-needed.md, "Static Query.SaveAs under a
     /// set that denies the query").
-    /// Whether table object `table` is the Field table.
-    fn field_table_object(&self, table: usize) -> bool {
-        self.engine.program.objects[table].id == Some(crate::platform::relation_field_no_readers::FIELD_TABLE)
-    }
-
-    /// Whether a data item of query `def` is the Field table.
-    fn field_table_query(&self, def: &ir::Query) -> bool {
-        def.items.iter().any(|i| self.field_table_object(i.table))
-    }
-
-    /// `Query.Open` of query object `object` raises 'A query cannot be based on a virtual table. ...' (code DB:Ok) when its one
-    /// data item is the Field table and it has no trigger: plain columns, a run-time filter on RelationFieldNo, a
-    /// DataItemTableFilter and a ColumnFilter on it alike (corpus PR 1477, FieldRelationFieldNoReaders.al:27-73, :327-353; assumption
-    /// relation-field-no-readers). Every other query over the Field table is refused at Open and in `query_rows`.
-    fn field_table_query_open(&self, def: &ir::Query, object: usize) -> bool {
-        let one_field_item = matches!(def.items.as_slice(), [item] if self.field_table_object(item.table));
-        let triggers = self.engine.program.objects[object]
-            .routines
-            .iter()
-            .filter(|r| r.is_trigger)
-            .count();
-        one_field_item && triggers == 0
-    }
-
-    fn query_rows(
+    pub(crate) fn query_rows(
         &mut self,
         run: QueryReader,
         def: &ir::Query,
         runtime: &[(usize, ColumnFilterState)],
     ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
-        if self.permission_checks() {
-            let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
-            let gate = self.permission_gate_object_read(run.object, &tables);
-            if run.static_save && matches!(gate, Err(Signal::Error(_))) {
-                return unsupported(
-                    "a static Query.SaveAsCsv or Query.SaveAsXml of a query the permission set denies (its error is not pinned)",
-                );
-            }
-            gate?;
+        self.query_read_gate(run, def)?;
+        self.query_rows_allowed(def, runtime)
+    }
+
+    /// The permission check of `query_rows`.
+    pub(crate) fn query_read_gate(&mut self, run: QueryReader, def: &ir::Query) -> Result<(), Signal> {
+        if !self.permission_checks() {
+            return Ok(());
         }
-        // A query over the Field table that Open did not refuse (`field_table_query_open`): not measured.
-        if self.field_table_query(def) {
-            return unsupported(FIELD_TABLE_QUERY_REFUSAL);
-        }
+        let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
+        self.permission_gate_object_read(run.object, &tables)
+    }
+
+    /// `query_rows` after its permission check.
+    pub(crate) fn query_rows_allowed(
+        &mut self,
+        def: &ir::Query,
+        runtime: &[(usize, ColumnFilterState)],
+    ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);

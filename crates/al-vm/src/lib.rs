@@ -1,9 +1,7 @@
-//! Tree-walking interpreter over the typed IR (ADR-011). `Engine` is the
-//! immutable program (ADR-001); `Session` holds all mutable state.
+//! Tree-walking interpreter over the typed IR (ADR-011): `Engine`, the immutable program (ADR-001), and `Session`, all
+//! mutable state (grouped into the sub-states of `state.rs`), construction and the transaction entry points.
 //!
-//! Engine (immutable program) and Session (mutable state, grouped into the sub-states of `state.rs`),
-//! construction and the transaction entry points. The executor is the bytecode in `exec/`;
-//! `interp.rs` holds what both it and the rest of the VM use.
+//! The executor is the bytecode in `exec/`; `interp.rs` holds what both it and the rest of the VM use.
 
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal};
@@ -171,6 +169,7 @@ mod queries;
 mod query_cache;
 mod query_date_filter;
 mod query_getter_pins;
+mod query_opening;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
