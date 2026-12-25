@@ -64,11 +64,10 @@ impl OpenView {
             && self.filters_on(rec)
     }
 
-    /// Puts this view back on `rec`; whether the filters differed. Only then does it count as a filter write: marks,
-    /// MarkedOnly, key and direction do not move the counter.
-    fn put_back(self, rec: &mut al_builtins::value::RecordState) -> bool {
-        let filters_differed = !self.filters_on(rec);
-        if filters_differed {
+    /// Puts this view back on `rec`. It counts as a filter write only where the filters differed: marks, MarkedOnly, key
+    /// and direction do not move the counter.
+    fn put_back(self, rec: &mut al_builtins::value::RecordState) {
+        if !self.filters_on(rec) {
             rec.filter_generation.bump();
         }
         rec.filters.retain(|f| !self.covers(f.group));
@@ -82,7 +81,6 @@ impl OpenView {
             rec.marks = marks;
             rec.marked_only = only;
         }
-        filters_differed
     }
 }
 
@@ -115,21 +113,27 @@ impl Session {
     }
 
     /// Runs the OnInit of the page or part `st`, and takes what it wrote to Rec's view off again where the open brings it.
-    /// `true` when that replaced OnInit's filters with a handed record's, all groups: none of its filter writes is left, so
-    /// the open reads the handed filters as after an OnInit without one (corpus pull request 2568).
+    /// `true` after a handed record: its filters of every group stand whatever OnInit wrote, so the open reads them as
+    /// after an OnInit without a filter write (corpus pull request 2568).
     pub(super) fn page_oninit(&mut self, st: &St) -> Result<bool, Signal> {
-        let before = Self::open_brings(st)
-            .filter(|_| self.has_source(st))
-            .map(|brings| (brings, OpenView::of(&self.page_rec(st).borrow(), brings)));
+        let before = Self::open_brings(st).filter(|_| self.has_source(st)).map(|brings| {
+            let rec = self.page_rec(st);
+            let rec = rec.borrow();
+            (brings, OpenView::of(&rec, brings), rec.filter_generation.get())
+        });
         let r = self.page_trigger(st, "oninit", vec![]);
-        let mut handed_filters_back = false;
-        if let Some((brings, view)) = before {
+        let mut handed_record = false;
+        if let Some((brings, view, generation)) = before {
             let rec = self.page_rec(st);
             let mut r = rec.borrow_mut();
-            let group_back = matches!(brings, Brings::HandedRecord) && r.filter_group != 0;
-            let view_back = !view.is_on(&r);
+            handed_record = matches!(brings, Brings::HandedRecord);
+            // A filter write that leaves the handed filters as they were (the same SetRange, a FilterGroup round trip) is
+            // taken off too: the filter entry OnInit wrote does not stay.
+            let filter_write = handed_record && r.filter_generation.get() != generation;
+            let group_back = handed_record && r.filter_group != 0;
+            let view_back = filter_write || !view.is_on(&r);
             if view_back {
-                handed_filters_back = view.put_back(&mut r) && matches!(brings, Brings::HandedRecord);
+                view.put_back(&mut r);
             }
             if group_back {
                 r.filter_group = 0;
@@ -138,6 +142,6 @@ impl Session {
                 assume(Assumption::PageOpenDropsOninitView);
             }
         }
-        r.map(|_| handed_filters_back)
+        r.map(|_| handed_record)
     }
 }
