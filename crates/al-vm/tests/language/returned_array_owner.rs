@@ -100,6 +100,121 @@ fn an_array_the_returning_procedure_owns_is_dead() {
     );
 }
 
+/// Holders of an array that only the returning frame has. The cells of assumption `returned-array-element` measure a codeunit
+/// variable, a List and a Dictionary of them. Any other holder is not measured: the element read refuses, as main refuses it, and
+/// `CopyArray` keeps main's values.
+const HOLDERS: &str = r#"
+interface "X IHold" { procedure Seed(); procedure Boxes(): array[3] of Codeunit "X Box"; }
+codeunit 50102 "X Box" { var V: Text; procedure SetVal(T: Text) begin V := T; end; procedure GetVal(): Text begin exit(V); end; }
+codeunit 50103 "X Hold" implements "X IHold" {
+    var B: array[3] of Codeunit "X Box"; M: array[2, 3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); M[1, 2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure Row(): array[3] of Codeunit "X Box" begin exit(Echo(M[1])); end;
+    local procedure Echo(var A: array[3] of Codeunit "X Box"): array[3] of Codeunit "X Box" begin exit(A); end;
+}
+codeunit 50104 "X Rec Hold" { var R: Record "X Rec"; procedure Boxes(): array[3] of Codeunit "X Box" begin R.Seed(); exit(R.Boxes()); end; }
+table 50100 "X Rec" {
+    fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } }
+    var B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
+tableextension 50100 "X Ext" extends "X Rec" {
+    var E: array[3] of Codeunit "X Box";
+    procedure SeedE() begin E[2].SetVal('b'); end;
+    procedure BoxesE(): array[3] of Codeunit "X Box" begin exit(E); end;
+}
+page 50100 "X Page" {
+    var B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
+report 50100 "X Report" {
+    ProcessingOnly = true;
+    var B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
+codeunit 50101 Prov {
+    var GR: Record "X Rec";
+    procedure OfRecord(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.Seed(); exit(R.Boxes()); end;
+    procedure OfTemporary(): array[3] of Codeunit "X Box" var R: Record "X Rec" temporary; begin R.Seed(); exit(R.Boxes()); end;
+    procedure OfRecords(): array[3] of Codeunit "X Box" var R: array[2] of Record "X Rec"; begin R[1].Seed(); exit(R[1].Boxes()); end;
+    procedure OfExtension(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.SeedE(); exit(R.BoxesE()); end;
+    procedure OfPage(): array[3] of Codeunit "X Box" var P: Page "X Page"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure OfReport(): array[3] of Codeunit "X Box" var P: Report "X Report"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure OfNested(): array[3] of Codeunit "X Box" var H: Codeunit "X Rec Hold"; begin exit(H.Boxes()); end;
+    procedure OfInterface(): array[3] of Codeunit "X Box" var I: Interface "X IHold"; begin I := Make(); exit(I.Boxes()); end;
+    procedure OfVariant(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold"; V: Variant; begin H.Seed(); V := H; exit(H.Boxes()); end;
+    procedure OfCodeunits(): array[3] of Codeunit "X Box" var H: array[2] of Codeunit "X Hold"; begin H[1].Seed(); exit(H[1].Boxes()); end;
+    procedure OfCall(): array[3] of Codeunit "X Box" begin exit(Make().Boxes()); end;
+    procedure OfRow(): array[3] of Codeunit "X Box" var H: array[2] of Codeunit "X Hold"; begin H[1].Seed(); exit(H[1].Row()); end;
+    procedure Forwarded(): array[3] of Codeunit "X Box" begin exit(OfRecord()); end;
+    procedure OfCodeunit(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold"; begin H.Seed(); exit(H.Boxes()); end;
+    procedure OfVarRecord(var R: Record "X Rec"): array[3] of Codeunit "X Box" begin R.Seed(); exit(R.Boxes()); end;
+    procedure OfGlobal(): array[3] of Codeunit "X Box" begin GR.Seed(); exit(GR.Boxes()); end;
+    local procedure Make(): Codeunit "X Hold" var H: Codeunit "X Hold"; begin H.Seed(); exit(H); end;
+    local procedure Echo(var A: array[3] of Codeunit "X Box"): array[3] of Codeunit "X Box" begin exit(A); end;
+
+    procedure Read(): Text begin exit(@CALL@[2].GetVal()); end;
+    procedure Copied(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, @CALL@, 1); exit(L[2].GetVal()); end;
+    procedure ReadVar(): Text var R: Record "X Rec"; begin exit(OfVarRecord(R)[2].GetVal()); end;
+    procedure ReadDirect(): Text var R: Record "X Rec"; begin R.Seed(); exit(R.Boxes()[2].GetVal()); end;
+    procedure ReadNamed() A: array[3] of Codeunit "X Box" begin A[2].SetVal('b'); exit(Echo(A)); end;
+}
+"#;
+
+fn holder(call: &str, routine: &str) -> String {
+    match run_in(&HOLDERS.replace("@CALL@", call), "Prov", routine) {
+        Err(al_builtins::native::Signal::Unsupported(why)) => format!("refused: {}", why.into_reason()),
+        other => text(other),
+    }
+}
+
+#[test]
+fn an_array_whose_holder_is_not_measured_and_gone_refuses_the_element_read_only() {
+    let calls = [
+        "OfRecord()",
+        "OfTemporary()",
+        "OfRecords()",
+        "OfExtension()",
+        "OfPage()",
+        "OfReport()",
+        "OfNested()",
+        "OfInterface()",
+        "OfVariant()",
+        "OfCodeunits()",
+        "OfCall()",
+        "OfRow()",
+        "Forwarded()",
+    ];
+    let mut wrong = Vec::new();
+    for call in calls {
+        let (read, copied) = (holder(call, "Read"), holder(call, "Copied"));
+        if !(read.starts_with("refused: ") && read.contains("whose holder is gone")) || copied != "b" {
+            wrong.push(format!("{call}: read {read}, copied {copied}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The controls: the caller, a global or the named result holds the array, or the one measured holder that dies.
+#[test]
+fn an_array_a_live_record_holds_reads() {
+    for (call, routine) in [
+        ("OfGlobal()", "Read"),
+        ("OfGlobal()", "Copied"),
+        ("OfGlobal()", "ReadVar"),
+        ("OfGlobal()", "ReadDirect"),
+        ("ReadNamed()", "Read"),
+    ] {
+        assert_eq!(holder(call, routine), "b", "{call} {routine}");
+    }
+    let dead = holder("OfCodeunit()", "Read");
+    assert!(dead.contains("real BC raises an unexpected CLR exception"), "{dead}");
+}
+
 /// `Clear` of a JsonObject element changes nothing, in one dimension and in two (assumption `json-variable-object-and-node`;
 /// cell `JObj_Clear2` of the neighbor app 9890-element-of-returned-array-review-r10 reads the element off a returned array).
 #[test]
