@@ -1,0 +1,14 @@
+# key	entry
+FUN Served::Local_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::Local_SetRangeTwoTexts	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::Local_SetRangeTwoIntegers	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B
+FUN Served::Local_SetFilterEmpty	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range
+FUN Served::Placeholder_SetFilterInteger	PINNED corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B
+FUN Served::Local_GetRangeMax	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range
+FUN Served::IntegerVariable_SetRange	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::SecondCall_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::AfterItsValueWentToAnotherVariable_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::AfterAFailedAssignment_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::AfterAByValueCallThatClearedItsCopy_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::AfterClearOfAnotherVariable_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
+FUN Served::AfterClearAll_SetRangeInteger	PINNED corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms
