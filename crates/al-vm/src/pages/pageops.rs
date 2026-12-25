@@ -713,6 +713,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
+        Self::refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
     }
@@ -1064,7 +1065,10 @@ impl Session {
                 Some(v) => {
                     let on = ops::truthy(v)?;
                     self.build_cleared_for_setting(st)?;
-                    st.borrow_mut().set_lookup_mode(on);
+                    let mut s = st.borrow_mut();
+                    s.lookup_set_in_open |= s.opening;
+                    s.set_lookup_mode(on);
+                    drop(s);
                     Ok(Value::Null)
                 }
                 None => Ok(self.page_var_lookup_mode(st)),
@@ -1086,6 +1090,8 @@ impl Session {
                         st.borrow_mut().handler_set_record = true;
                         return Ok(Value::Null);
                     }
+                    let closed = !st.borrow().open && st.borrow().closed_by.is_some();
+                    st.borrow_mut().set_record_after_close |= closed;
                     let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
                     if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
                         al_builtins::value::RecordState::copy_buffer(&view, r);
@@ -1177,6 +1183,10 @@ impl Session {
                         st.borrow_mut().empty_selection_given = true;
                     }
                     if !(plain_dst && (held || empty_modal_worksheet || self.on_list_new_line_blank_key(st, &src)?)) {
+                        // The closed page variable is asked last: it flags, so it only takes a shape nothing else answers.
+                        if blank_rec && self.select_after_close_on_no_row(st, dst)? {
+                            return Ok(Value::Null);
+                        }
                         return unsupported(
                             "Page.SetSelectionFilter of a page on no row of a table that has rows (not pinned)",
                         );
@@ -1229,15 +1239,7 @@ impl Session {
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
-                let t = self.table(dst)?;
-                let group = dst.borrow().filter_group;
-                let mut d = dst.borrow_mut();
-                for &p in &t.keys[0] {
-                    let v = d.fields[p].clone();
-                    let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
-                    d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
-                }
-                drop(d);
+                self.filter_on_primary_key(dst, dst)?;
                 // The selected row ends as the only marked row: a fresh record gets it marked
                 // (corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_SourceTableViewDescending, corpus:"LT CD TestPage Leads"/Item60_SelectionFilter_AscendingFalseInOnOpenPage, Item60_SelectionFilter_*, `marked=2,`), and the marks of
                 // other rows are gone, with or without MarkedOnly (corpus:"LT AP TestPage Tests"/Ap15_SetSelectionFilter_IntoMarkedRecord,
@@ -1491,6 +1493,19 @@ impl Session {
             let d = dst.borrow();
             d.marks.is_empty() && !d.marked_only && d.filters.is_empty()
         }
+    }
+
+    /// Filters `dst` on each primary key field to the value `from` holds there, in `dst`'s filter group.
+    pub(super) fn filter_on_primary_key(&mut self, dst: &Rec, from: &Rec) -> Result<(), Signal> {
+        let t = self.table(dst)?;
+        for &p in &t.keys[0] {
+            let v = from.borrow().fields[p].clone();
+            let expr = al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v));
+            let mut d = dst.borrow_mut();
+            let group = d.filter_group;
+            d.filters.push(al_builtins::filter::FieldFilter::new(p, expr, group));
+        }
+        Ok(())
     }
 
     /// Whether the open page `st` hands its selection to a record `dst` without filters whose table holds no row.
