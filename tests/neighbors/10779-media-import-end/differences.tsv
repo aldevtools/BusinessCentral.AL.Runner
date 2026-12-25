@@ -1,0 +1,975 @@
+# key	entry
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Dropped_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Used_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Dropped_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Used_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Dropped_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Used_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_Media_EmptyField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Dropped_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Used_Mime	ASSUMED copystream-cuts-blob,media-import-nothing-left head gives the expected value
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::AtCutEnd_Media_FilledField_Used_TwoArgs	ASSUMED copystream-cuts-blob,media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_Empty_Media_Empty_Png	ASSUMED media-import-empty-stream head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Bmp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Bmp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Bmp	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Docm	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Docx	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Dotx	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Gif	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Gif	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Gif	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Icon	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Icon	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Icon	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Jpeg	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Jpeg	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Jpeg	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_NoMime	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_NoMime	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_NoMime	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Octet	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Pdf	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Png	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Png	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Png	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Tiff	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Tiff	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Tiff	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_UpperPng	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_UpperPng	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_UpperPng	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Webp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Webp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_MediaSet_Filled_Webp	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Bmp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Bmp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Bmp	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Docm	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Empty_Docx	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Empty_Dotx	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Empty_Gif	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Gif	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Gif	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Icon	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Icon	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Icon	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Jpeg	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Jpeg	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Jpeg	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_NoMime	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_NoMime	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_NoMime	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Octet	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Empty_Pdf	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Empty_Png	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Png	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Png	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Tiff	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Tiff	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Tiff	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_UpperPng	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_UpperPng	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_UpperPng	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Empty_Webp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Empty_Webp	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Empty_Webp	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Filled_DocmDropped	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Filled_DocxDropped	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Filled_DotxDropped	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::Mime_End_Media_Filled_NoMimeDropped	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Filled_NoMimeDropped	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Filled_NoMimeDropped	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_End_Media_Filled_PngDropped	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::Mime_End_Media_Filled_PngDropped	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::Mime_End_Media_Filled_PngDropped	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Mime_Unread_MediaSet_Filled_NoMime	ASSUMED media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Mime_Unread_MediaSet_Filled_NoMime	ASSUMED media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Mime_Unread_Media_Empty_NoMime	ASSUMED media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Mime_Unread_Media_Empty_NoMime	ASSUMED media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_Media_FilledField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::PartlyRead_Media_FilledField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::PartlyRead_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::PartlyRead_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::PartlyRead_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Dropped_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Used_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Dropped_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Used_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Dropped_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Used_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Dropped_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Used_Mime	ASSUMED media-import-nothing-left head gives the expected value
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Used_TwoArgs	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Tests::ReadToEnd_Media_FilledField_Used_TwoArgs	ASSUMED media-import-nothing-left on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_MediaSet_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_MediaSet_FilledField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_MediaSet_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_MediaSet_FilledField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_MediaSet_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_Media_EmptyField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_Media_EmptyField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_Media_EmptyField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_Media_EmptyField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_Media_FilledField_Dropped_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_Media_FilledField_Dropped_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Tests::Unread_Media_FilledField_Used_Mime	ASSUMED media-import-keeps-position head gives the expected value
+REC MediaEos Tests::Unread_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	27
+REC MediaEos Tests::Unread_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position,media-import-not-a-picture-error head gives the expected value	28
+REC MediaEos Tests::Unread_Media_FilledField_Used_TwoArgs	ASSUMED media-import-keeps-position on 29 the image load error is not served, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpegLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpegUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpegMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpgLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpgUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_JpgMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_GifLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_GifUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_GifMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BmpLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BmpUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BmpMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TiffLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TiffUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TiffMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_WebpLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_WebpUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_WebpMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_IconLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_IconUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_IconMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_SvgLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_SvgUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_SvgMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DotxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DotxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PptxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PptxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PptxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MswordLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MswordUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MswordMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MsexcelLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MsexcelUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MsexcelMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MspptLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MspptUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MspptMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_OctetLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_OctetUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_OctetMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TextLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TextUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_TextMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_UnknownLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_UnknownUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_UnknownMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_ME	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_ME	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_MF	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_SE	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_SE_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_SF	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngLo_A3_SF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_ME_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_MF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_MF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_SE	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_SE_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_SF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Blank_A3_SF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_ME_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_MF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_MF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_SE	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_SE_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_SF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_Omit_A2_SF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgEmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgWmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgXEmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgXWmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgAvifLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgHeicLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgNoneLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_ImgPjpegLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_VideoLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_OdtLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XltxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PpsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_OoNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_WordNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlsbLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DotmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PptmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_MsNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_VisioLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_RtfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngParamLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_PngSpaceLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_DocxSpaceLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllJpeg_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllJpe_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllJfif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllGif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllBmp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDib_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllTif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllTiff_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllWebp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllIco_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllEmf_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllWmf_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllSvg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllAvif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllHeic_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllXltx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXltm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpsx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPotx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPptm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlsb_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllRtf_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllOdt_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllVsdx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllOne_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllMp4_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllJson_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXml_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllCsv_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllHtml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllZip_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllMsg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllEml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllTrailingDot_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllBare_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllTwo_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_XlamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_PpamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_PotmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_PpsmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_SldxLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllDot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlt_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPps_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXla_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpa_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllPotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpsm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllPpam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllXlam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllSldx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllSldm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Type Tests::Nl_BlankAllThmx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllVsd_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllPub_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllMpp_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllXps_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllDocb_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllWbk_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_BlankAllXll_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Type Tests::Nl_PngLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpegLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpegUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpegMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpgLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpgUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_JpgMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_GifLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_GifUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_GifMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BmpLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BmpUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BmpMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TiffLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TiffUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TiffMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_WebpLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_WebpUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_WebpMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_IconLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_IconUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_IconMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_SvgLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_SvgUp_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_SvgMx_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DotxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DotxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PptxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PptxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PptxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MswordLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MswordUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MswordMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MsexcelLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MsexcelUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MsexcelMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MspptLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MspptUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MspptMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_OctetLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_OctetUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_OctetMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TextLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TextUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_TextMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_UnknownLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_UnknownUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_UnknownMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_ME	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_ME	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_MF	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_SE	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_SE_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_SF	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngLo_A3_SF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_ME_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_MF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_MF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_SE	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_SE_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_SF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Blank_A3_SF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_ME_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_MF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_MF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_SE	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_SE_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_SF	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_Omit_A2_SF_Drop	ASSUMED media-import-not-a-picture-error,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgEmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgWmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgXEmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgXWmfLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgAvifLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgHeicLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgNoneLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_ImgPjpegLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_VideoLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_OdtLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XltxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PpsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_OoNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_WordNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlsbLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DotmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PptmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_MsNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_VisioLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_RtfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngParamLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_PngSpaceLo_A3_ME	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_DocxSpaceLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllJpeg_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllJpe_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllJfif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllGif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllBmp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDib_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllTif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllTiff_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllWebp_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllIco_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllEmf_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllWmf_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllSvg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllAvif_A4_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllHeic_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllXltx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXltm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpsx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPotx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPptm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlsb_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllRtf_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllOdt_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllVsdx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllOne_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllMp4_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllJson_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXml_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllCsv_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllHtml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllZip_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllMsg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllEml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllTrailingDot_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllBare_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllTwo_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_XlamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_PpamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_PotmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_PpsmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_SldxLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllDot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlt_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPps_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXla_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpa_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllPotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpsm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllPpam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllXlam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllSldx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllSldm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Type Tests::Nl_BlankAllThmx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllVsd_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllPub_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllMpp_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllXps_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllDocb_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllWbk_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_BlankAllXll_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Type Tests::Nl_PngLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpegLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpegUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpegMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpgLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpgUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_JpgMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_GifLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_GifUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_GifMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BmpLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BmpUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BmpMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_TiffLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_TiffUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_TiffMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_WebpLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_WebpUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_WebpMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_IconLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_IconUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_IconMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_SvgLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_SvgUp_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_SvgMx_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DotxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DotxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PptxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PptxUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PptxMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsmUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsmMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsmCanon_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MswordLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MswordUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MswordMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MsexcelLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MsexcelUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MsexcelMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MspptLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MspptUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MspptMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_OctetLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_OctetUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_OctetMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_TextLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_TextUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_TextMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_UnknownLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_UnknownUp_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_UnknownMx_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_Blank_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_MF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_SE	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_SE_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_SF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngLo_A3_SF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DocxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsxLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_SE_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PdfLo_A3_SF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_Blank_A3_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_MF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_SE	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_SE_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_SF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Blank_A3_SF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_MF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_SE	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_SE_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_SF	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_Omit_A2_SF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllTxt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPdf_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllPng_A4_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllPngUp_A4_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllJpg_A4_MF_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDocx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDocxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsxUp_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPptx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDotx_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDocm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsm_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDoc_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXls_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllNoExt_A4_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_ImgEmfLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgWmfLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgXEmfLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgXWmfLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgAvifLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgHeicLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgNoneLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_ImgPjpegLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_VideoLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_OdtLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XltxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PpsxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PotxLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_OoNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_WordNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlsbLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_DotmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PptmLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_MsNoneLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_VisioLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_RtfLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_PngParamLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_PngSpaceLo_A3_ME	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_DocxSpaceLo_A3_ME	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllJpeg_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllJpe_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllJfif_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllGif_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllBmp_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllDib_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllTif_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllTiff_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllWebp_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllIco_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllEmf_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllWmf_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllSvg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllAvif_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllHeic_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllXltx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXltm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpsx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPotx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPptm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlsb_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllRtf_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllOdt_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllVsdx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllOne_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMp4_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllJson_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXml_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllCsv_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllHtml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllZip_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMsg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllEml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllTrailingDot_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllBare_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllTwo_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_XlamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_PpamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_PotmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_PpsmLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_SldxLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllDot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlt_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPps_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXla_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpa_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllPotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpsm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllPpam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllXlam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllSldx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllSldm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Type Tests::Nl_BlankAllThmx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllVsd_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllPub_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMpp_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllXps_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllDocb_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllWbk_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllXll_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_OfficePng_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficePng_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficePng_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficePng_ME_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficePng_ME_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficePng_ME_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficePng_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficePng_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficePng_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficePng_MF_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficePng_MF_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficePng_MF_Used	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Used	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Used	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficeTxt_ME_Used	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Drop	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Used	ASSUMED media-import-nothing-left head gives the expected value	27
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Used	ASSUMED media-import-nothing-left head gives the expected value	28
+REC MediaEos Four Tests::Four_OfficeTxt_MF_Used	ASSUMED media-import-nothing-left head gives the expected value	29
+REC MediaEos Four Tests::Four_PngDocx_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngDocx_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngDocx_ME_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngDocx_ME_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngDocx_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngDocx_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngDocx_MF_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngDocx_MF_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngTxt_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngTxt_ME_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngTxt_ME_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngTxt_ME_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngTxt_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngTxt_MF_Drop	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_PngTxt_MF_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	27
+REC MediaEos Four Tests::Four_PngTxt_MF_Used	ASSUMED media-image-mime-validated,media-import-nothing-left,ran-after-refused-step head gives the expected value	28
+REC MediaEos Four Tests::Four_TxtDocx_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtDocx_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtDocx_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtDocx_ME_Used	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtDocx_ME_Used	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtDocx_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtDocx_MF_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtDocx_MF_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtDocx_MF_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtDocx_MF_Used	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtDocx_MF_Used	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtDocx_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtPng_ME_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtPng_ME_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtPng_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtPng_ME_Used	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtPng_ME_Used	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtPng_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtPng_MF_Drop	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtPng_MF_Drop	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtPng_MF_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	27
+REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	28
+REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngTxt_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngDocx_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngDocx_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngDocx_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngDocx_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
