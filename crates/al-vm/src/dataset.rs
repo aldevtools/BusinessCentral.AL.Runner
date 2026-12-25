@@ -519,7 +519,7 @@ impl Dataset {
                 && plain_call,
             pdf: format == "Pdf",
             region,
-            language: (language == 1031).then(|| "de-DE".to_string()),
+            language: crate::reports::format_region::language_culture(language).map(str::to_string),
             ..Self::default()
         }
     }

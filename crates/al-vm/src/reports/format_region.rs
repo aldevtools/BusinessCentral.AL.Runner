@@ -12,6 +12,62 @@ impl Session {
         }
     }
 
+    /// `Language` (`set` is `None`) and `Language := set` of report variable `inst` outside a run.
+    pub(super) fn variable_language(&mut self, inst: &Inst, set: Option<&Value>) -> Result<Value, Signal> {
+        self.language_is_first_use(inst)?;
+        if let (None, Some(n)) = (set, self.language_after_save(inst)) {
+            return Ok(Value::Integer(n));
+        }
+        let i = self.variable_culture(inst)?;
+        match set {
+            None => {
+                let culture = &self.report.variable_culture[i];
+                let language = culture.language.or(culture.init_language);
+                Ok(Value::Integer(language.unwrap_or(self.global_language())))
+            }
+            Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
+                "Invalid language ID supplied: 0.",
+                "Argument",
+            )),
+            Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
+                self.report.variable_culture[i].language = Some(*n);
+                Ok(Value::Null)
+            }
+            Some(other) => unsupported(format!(
+                "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
+                other.describe()
+            )),
+        }
+    }
+
+    /// Reading or setting `Language` is a first use of the variable: a report with an OnInitReport runs it there, so the read
+    /// gives the language the trigger set (assumption `report-language-member-column`). Not measured after a `Run`, which
+    /// makes the variable new again: nothing runs at the read there.
+    fn language_is_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+        let (object, new) = {
+            let r = inst.borrow();
+            (r.object as usize, !r.initialized && !r.rerun)
+        };
+        let report = self.engine.program.objects[object].report.as_ref();
+        if new && report.is_some_and(|r| r.on_init.is_some()) {
+            assume(Assumption::ReportLanguageMemberColumn);
+            self.report_instance(Some(Value::Codeunit(inst.clone())), InitQuit::Refuses)?;
+        }
+        Ok(())
+    }
+
+    /// The language set on `inst` before a SaveAs, which the variable still has after it (assumption
+    /// `report-language-member-column`). Only for a variable without a region of its own; the rest is refused.
+    fn language_after_save(&self, inst: &Inst) -> Option<i32> {
+        let (i, language, region) = self.variable_culture_of(inst)?;
+        if !self.report.variable_culture[i].spent || region.is_some() {
+            return None;
+        }
+        let n = language?;
+        assume(Assumption::ReportLanguageMemberColumn);
+        Some(n)
+    }
+
     /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
     /// used is refused: what it keeps after that run is not pinned.
     pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
@@ -216,10 +272,6 @@ impl Session {
         };
         let target = match n {
             1033 => None,
-            1031 => Some("de-DE"),
-            // 2067 without a region: `language="nl-BE" formatRegion="en-US"` on the data item and the column values in en-US
-            // (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, SaveAs of a report variable and the static SaveAs).
-            2067 => Some("nl-BE"),
             _ => match language_culture(n) {
                 Some(c) => Some(c),
                 None => {
@@ -263,11 +315,7 @@ impl Session {
             && self.report.curr_report_language.is_none()
             && self.report.run_language.is_none();
         let culture = match n {
-            1033 => None,
-            1031 => Some("de-DE"),
-            1036 => Some("fr-FR"),
-            1043 => Some("nl-NL"),
-            2067 => Some("nl-BE"),
+            1033 | 1031 | 1036 | 1043 | 2067 => language_culture(n),
             _ => return,
         };
         let Some(ds) = self.report.dataset.as_mut().filter(|ds| in_save && ds.rows == 0) else {
@@ -297,17 +345,23 @@ fn region_setter_error(t: &str) -> Option<Signal> {
     }
 }
 
-/// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
-/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
-/// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
-fn language_culture(n: i32) -> Option<&'static str> {
+/// The culture name a dataset writes for language `n`: `None` for en-US, which it does not name, and for a language no case
+/// measured. The caller decides which of them stand without a region: 1031 does (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns),
+/// and 2067, `language="nl-BE" formatRegion="en-US"` with the column values in en-US (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067,
+/// SaveAs of a report variable and the static SaveAs); 1036 comes from `GlobalLanguage` in a trigger (assumption
+/// `report-language-member-column`). The others are pinned with a region set after them (reports/runtime/BdRegionTests.al: :1086
+/// `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`, :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
+pub(crate) fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
         1030 => "da-DK",
+        1031 => "de-DE",
         1034 => "es-ES",
+        1036 => "fr-FR",
         1043 => "nl-NL",
         1044 => "nb-NO",
         1053 => "sv-SE",
         2057 => "en-GB",
+        2067 => "nl-BE",
         3079 => "de-AT",
         _ => return None,
     })

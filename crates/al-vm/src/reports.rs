@@ -165,26 +165,7 @@ impl Session {
             // (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031, `read before run=1031`).
             ids::REPORT_LANGUAGE_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
-                match args.first() {
-                    None => {
-                        let culture = &self.report.variable_culture[i];
-                        let set = culture.language.or(culture.init_language);
-                        Ok(Value::Integer(set.unwrap_or(self.global_language())))
-                    }
-                    Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
-                        "Invalid language ID supplied: 0.",
-                        "Argument",
-                    )),
-                    Some(Value::Integer(n)) if *n > 0 && *n <= 0xFFFF => {
-                        self.report.variable_culture[i].language = Some(*n);
-                        Ok(Value::Null)
-                    }
-                    Some(other) => unsupported(format!(
-                        "Language := {} on a report variable (only a language id from 1 to 65535 is pinned there)",
-                        other.describe()
-                    )),
-                }
+                self.variable_language(&inst, args.first())
             }
             ids::REPORT_LANGUAGE_1 => match args.first() {
                 Some(Value::Integer(0)) => Err(crate::transactions::al_error_code(
