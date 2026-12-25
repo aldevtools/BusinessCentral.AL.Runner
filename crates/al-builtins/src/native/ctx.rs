@@ -12,6 +12,17 @@ pub enum ModuleLookup {
     OutsideWorkspace,
 }
 
+/// The translation file that changes the captions of an enum under [`Ctx::enum_source_captions`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EnumCaptionFile {
+    /// Only the en-US file: no file of the language in force has a unit for a value.
+    EnUsOnly,
+    /// A file of the language in force, for an enum whose values all declare a `Caption` and none a `CaptionML`.
+    OfLanguage,
+    /// Any other enum.
+    Other,
+}
+
 /// What a codeunit id names, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CodeunitShape {
@@ -19,8 +30,12 @@ pub enum CodeunitShape {
     Missing,
     /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
     Normal { on_run: bool },
-    /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
-    /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
+    /// A compiled codeunit that declares no `Subtype`, with `OnRun` or `TableNo` and not the other.
+    OnRunOrTableNo,
+    /// A compiled codeunit that declares `Subtype = Test`.
+    Test,
+    /// Any other codeunit, and why it is not `Normal`: it declares another `Subtype` (also `Normal`), it sets
+    /// `SingleInstance`, `EventSubscriberInstance` or `Access = Internal`, or it is a dependency shell that was not compiled.
     Other(&'static str),
 }
 
@@ -34,6 +49,31 @@ pub enum ProcedureLookup {
     Declared,
     /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
     NotDeclared { own_app: bool },
+}
+
+/// A procedure of a codeunit as declared, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DeclaredProcedure {
+    pub name: String,
+    pub signature: Signature,
+}
+
+/// The parameters a routine declares, as far as `ErrorInfo.AddAction` looks at them.
+#[derive(Clone, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Signature {
+    NoParameter,
+    One(DeclaredParameter),
+    /// More than one parameter, a `local` procedure or a trigger.
+    #[default]
+    Other,
+}
+
+/// The type of a parameter as its source names it. It does not depend on whether the runner compiled the procedure.
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct DeclaredParameter {
+    /// `Text`, `Record`, `ObjectType`, ... without length, object name or members; of an array the type of its elements.
+    pub type_name: String,
+    pub array: bool,
 }
 
 impl CodeunitShape {
@@ -247,6 +287,12 @@ pub trait Ctx: FormatCtx {
     fn http_handler_response_measured(&self) -> bool {
         true
     }
+    /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
+    /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other
+    /// than a session does not validate.
+    fn media_image_mime_validated(&self) -> bool {
+        false
+    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
@@ -412,6 +458,11 @@ pub trait Ctx: FormatCtx {
     fn copy_stream_dotnet(&mut self, _out: &Value, _src: &Value, _count: Option<i64>) -> Option<Result<(), Signal>> {
         None
     }
+    /// The member names of an Option that shows `shown`, the captions of the record field its variable is (a subscriber's
+    /// parameter without members). `None` for every other member list.
+    fn option_names_behind(&self, _shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
+        None
+    }
     /// `Evaluate(RecordId, Text)`: the RecordId the text names (a table name, then `:` and the key), `Ok(None)` where no table
     /// is named or the key is not a value of its type. `None` where the context has no program.
     fn evaluate_record_id(
@@ -460,6 +511,15 @@ pub trait Ctx: FormatCtx {
     /// The declared (source) captions of enum `id` when [`Self::enum_captions`] gives translated ones in the language in
     /// force (ADR-053 step 2); `None` when they are the source captions.
     fn enum_source_captions(&self, _id: u32) -> Option<Vec<(i32, String)>> {
+        None
+    }
+    /// Which translation file changes the captions of enum `id`, where [`Self::enum_source_captions`] is `Some`.
+    fn enum_caption_file(&self, _id: u32) -> EnumCaptionFile {
+        EnumCaptionFile::Other
+    }
+    /// The caption that a file of the language in force gives value `ordinal` of enum `id`, without the en-US file; `None`
+    /// when none does.
+    fn enum_caption_of_language(&self, _id: u32, _ordinal: i32) -> Option<String> {
         None
     }
     /// Builtins that read or change session state (number sequences, the transaction state): the
@@ -539,6 +599,11 @@ pub trait Ctx: FormatCtx {
     /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
     fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
         ProcedureLookup::Unknown
+    }
+    /// The procedures of codeunit `id` whose name `named` accepts, in source order. `None`: no compiled codeunit has this id,
+    /// or the session knows no program.
+    fn procedures_named(&self, _id: u32, _named: &dyn Fn(&str) -> bool) -> Option<Vec<DeclaredProcedure>> {
+        None
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {

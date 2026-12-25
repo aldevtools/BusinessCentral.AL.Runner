@@ -208,8 +208,8 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
-    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: a comparison is
+    /// answered only where it is certain (`crate::unknown_number`).
     PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 
@@ -356,6 +356,10 @@ pub struct QueryState {
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
     pub run: Option<crate::query_run::QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -382,11 +386,17 @@ impl QueryState {
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
             plain_variable: false,
         }
+    }
+
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
 }
 
@@ -2283,8 +2293,8 @@ pub struct HandlerContext {
     pub skip: Option<String>,
 }
 
-/// How a RecordRef or a KeyRef came to hold nothing ([`LibraryValue::EmptiedRef`]): a probe measured some members in the first
-/// three states, none in the others.
+/// How a RecordRef, a KeyRef or a FieldRef came to hold nothing ([`LibraryValue::EmptiedRef`]): what the corpus measured in each
+/// state is with its readers (al-vm `unopened_refs.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmptiedRef {
     /// A RecordRef that was open, after `Clear`.
@@ -2300,6 +2310,8 @@ pub enum EmptiedRef {
     OtherRecordRef,
     /// A KeyRef that held nothing, after `Clear`.
     OtherKeyRef,
+    /// A FieldRef after `Clear`, or assigned (also by the write-back of a `var` argument) from one that holds no field.
+    FieldRef,
 }
 
 /// State behind a library-type handle; grows with the builtins that need it.
@@ -2316,7 +2328,7 @@ pub enum LibraryValue {
     /// A RecordRef after `Close`, or that an `Open` or a `Get` left not open: not open, as one never opened (`Empty`), but the
     /// corpus measured other members of it, by what left it so (al-vm `unopened_refs.rs`); `recordref_closed::not_open`.
     ClosedRecordRef(crate::recordref_closed::ClosedBy),
-    /// A RecordRef or a KeyRef that holds nothing after a call that emptied it: it answers as one never opened or never assigned,
+    /// A RecordRef, a KeyRef or a FieldRef that holds nothing after a statement that emptied it: it answers as one never opened or never assigned,
     /// except the members the corpus measured only on a new variable (`recordref_closed`, al-vm `unopened_refs.rs`).
     EmptiedRef(EmptiedRef),
     /// A `DataSourceContext` or `TestHandlerContext` the test framework handed to a callback (ADR-059). Its members are
@@ -2456,6 +2468,18 @@ impl LibraryValue {
     /// An OutStream on `blob` that no `Blob.CreateOutStream` of a temporary record's field made.
     pub fn out_stream(blob: crate::stream::BlobRef, enc: crate::stream::Encoding) -> Self {
         LibraryValue::OutStream(blob, enc, None, None, Default::default())
+    }
+
+    /// The OutStream on `blob` that OnCustomDocumentMergerEx and OnDocumentReady hand to a subscriber. BC cuts a text there as on a
+    /// stream of the default encoding (`stream_write_len`), so the stream says what it is.
+    pub fn report_event_stream(blob: crate::stream::BlobRef) -> Self {
+        let view = crate::stream_live_view::View::of_report_event();
+        LibraryValue::OutStream(blob, crate::stream::Encoding::Utf8, None, None, view)
+    }
+
+    /// Whether a report event handed this OutStream to its subscriber.
+    pub(crate) fn is_report_event_stream(&self) -> bool {
+        matches!(self, LibraryValue::OutStream(.., view) if view.report_event)
     }
 }
 

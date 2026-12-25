@@ -9,7 +9,7 @@
 //! UhUntouchedStreamsAfter.al); a RecordRef keeps what left it not open
 //! (`after_open_attempt`, `close`); called from `refs.rs` (`ref_op`, `recordref_op`).
 //! Entry points: `record_not_open`, `recordref_not_open_measured`, `after_open_attempt`,
-//! `get_table_variant_not_record`, `keyref_unassigned_measured`.
+//! `get_table_variant_not_record`, `keyref_unassigned_measured`, `fieldref_never_assigned_filter`.
 //!
 //! `Page.Run(Card, V)` with a Variant that holds a RecordRef that is not open, where corpus:"LT RUO Page Run Tests" (73482)
 //! measures it: `page_run_of_unopened_ref`, called from `pages/pageops.rs`.
@@ -251,10 +251,10 @@ impl Session {
         let measured = match (lib, method) {
             (LibraryValue::Empty, "FieldCount" | "Active" | "Record") => args.is_empty(),
             (LibraryValue::Empty, "FieldIndex") => matches!(args, [Value::Integer(1)]),
-            // Only on the cleared variable itself (`keyref_receiver_measured`); a copy by assignment holds another state
-            // (`recordref_closed::keyref_assigned_copy`).
+            // Only on the cleared variable itself (`ref_receiver_measured`); a copy by assignment holds another state
+            // (`recordref_closed::ref_assigned_copy`).
             (LibraryValue::EmptiedRef(EmptiedRef::ClearedAssignedKeyRef), "Active") => {
-                args.is_empty() && self.keyref_receiver_local
+                args.is_empty() && self.ref_receiver_local
             }
             _ => false,
         };
@@ -275,16 +275,87 @@ impl Session {
 }
 
 impl Session {
-    /// Whether the receiver of a KeyRef method is the variable shape UhUntouchedStreamsAfter.al measured Active on after `Clear`: a declared
-    /// local variable of a procedure of a codeunit (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`), named as such
+    /// The error of a filter member the corpus measured only on a FieldRef variable never assigned, on that variable itself: a
+    /// declared local of a codeunit procedure (`ref_receiver_measured`). `None` to go on: a FieldRef cleared, assigned from one
+    /// that holds no field or handed back by a `var` parameter or a builtin (`EmptiedRef::FieldRef`), another variable and another form keep
+    /// the answer of `refs.rs`.
+    /// - SetRange with one Integer or two Texts (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms) or two Integers
+    ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setRange`), each written as a value of that type
+    ///   (`written`), not as a Variant or a `FieldRef.Value()`.
+    /// - SetFilter with an empty text, and GetRangeMax with its result used
+    ///   (corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range).
+    /// - SetFilter with a filter text that is not empty and one Integer value, written as one
+    ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setFilter`).
+    ///
+    /// The error names the FieldRef handle the call goes through, so the value of an argument is not part of the shape; an empty
+    /// Text among two is kept apart, as `refs.rs` keeps the one of `SetRange('')` apart.
+    pub(crate) fn fieldref_never_assigned_filter(
+        &self,
+        method: &str,
+        lib: &LibraryValue,
+        args: &[Value],
+        written: Option<crate::setrange_convert::Written>,
+    ) -> Option<Signal> {
+        if !(self.ref_receiver_local && matches!(lib, LibraryValue::Empty)) {
+            return None;
+        }
+        let typed = written == Some(crate::setrange_convert::Written::Typed);
+        let measured = match (method, args) {
+            ("SetRange", [Value::Integer(_)] | [Value::Integer(_), Value::Integer(_)]) => typed,
+            ("SetRange", [Value::Text(from), Value::Text(to)]) => typed && !from.is_empty() && !to.is_empty(),
+            ("SetFilter", [Value::Text(filter)]) => filter.is_empty(),
+            ("SetFilter", [Value::Text(filter), Value::Integer(_)]) => typed && !filter.is_empty(),
+            ("GetRangeMax", []) => self.ret_used,
+            _ => false,
+        };
+        measured.then(crate::refs::fieldref_not_initialized)
+    }
+
+    /// Whether the receiver of a KeyRef or FieldRef method is the variable shape the corpus measured Active on after `Clear`
+    /// (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`, `KR: KeyRef`) and the filter members of a FieldRef never assigned on
+    /// (corpus:"LT FrU Unassigned Filters"/TryMember, `Fld: FieldRef`): a declared local variable of a procedure of a codeunit, named as such
     /// (`blob_transfer::measured_local`). A parameter, a global, an array element and a returned value are not.
-    pub(crate) fn keyref_receiver_measured(&self, receiver: Option<&Arg>, f: &crate::Frame) -> bool {
+    pub(crate) fn ref_receiver_measured(&self, receiver: Option<&Arg>, f: &crate::Frame) -> bool {
         let slot = match receiver {
             Some(Arg::Ref(Place::Local(l)) | Arg::Value(Expr::Load(Place::Local(l)))) => *l,
             _ => return false,
         };
         let object = &self.engine.program.objects[f.object];
         crate::blob_transfer::measured_local(object.kind, &object.routines[f.routine], slot)
+    }
+}
+
+/// The value `:=` stores for `v`: a KeyRef cleared after it held a key and a FieldRef never assigned are another state in the
+/// target (`recordref_closed::ref_assigned_copy`), every other value is itself.
+pub(crate) fn ref_assigned(v: Value) -> Value {
+    use al_builtins::library_kind::LibraryKind;
+    let Value::Library(kind @ (LibraryKind::KeyRef | LibraryKind::FieldRef), cell) = &v else {
+        return v;
+    };
+    let copy = al_builtins::recordref_closed::ref_assigned_copy(kind, &cell.borrow());
+    match copy {
+        Some(copy) => Value::Library(kind.clone(), Rc::new(RefCell::new(copy))),
+        None => v,
+    }
+}
+
+/// The value a builtin leaves in a by-reference argument (`List.Get(1, F)`): a FieldRef never assigned is there as after `:=`
+/// ([`ref_assigned`]), since the corpus measured only a variable nothing was stored in.
+pub(crate) fn fieldref_handed_out(v: Value) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FieldRef, _) => ref_assigned(v),
+        v => v,
+    }
+}
+
+/// Whether a native called on `recv` asks where its receiver stands (`Session::ref_receiver_local`): a KeyRef method, and a
+/// method of a FieldRef never assigned, which runs no AL code.
+pub(crate) fn reads_receiver_local(recv: Option<&Value>) -> bool {
+    use al_builtins::library_kind::LibraryKind;
+    match recv {
+        Some(Value::Library(LibraryKind::KeyRef, _)) => true,
+        Some(Value::Library(LibraryKind::FieldRef, l)) => matches!(&*l.borrow(), LibraryValue::Empty),
+        _ => false,
     }
 }
 

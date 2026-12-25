@@ -9,8 +9,8 @@
 //! holder count (`RecordState::blob_copies_of`, the `Arc::strong_count` rules) sees the same holders as with a copy.
 //!
 //! One value of the buffer may carry a mark ([`ValueMark`]): the assumption that value rests on. Its one owner is al-vm
-//! `platform/relation_field_no_readers.rs` (the Field table's RelationFieldNo of a relation that names no field, issue
-//! 10396), which sets it, clears it on a write of that value and reads it. The mark goes with the values: a clone copies
+//! `platform/assumed_value.rs` (the Field table's RelationFieldNo of a relation that names no field, issue 10396, and
+//! AllObjWithCaption's Object Subtype of a CDS table), which sets it, clears it on a write of that value and reads it. The mark goes with the values: a clone copies
 //! it, and a buffer made from values (`Default`, `From<Vec<Value>>`, [`Fields::shared`]) has none. It is no part of
 //! the values: `Debug`, `into_vec` and the iterators give the values alone.
 
@@ -66,7 +66,7 @@ impl Fields {
         self.mark
     }
 
-    /// Sets or drops the mark (al-vm `platform/relation_field_no_readers.rs` only).
+    /// Sets or drops the mark (al-vm `platform/assumed_value.rs` only).
     #[inline]
     pub fn set_value_mark(&mut self, mark: Option<ValueMark>) {
         self.mark = mark;

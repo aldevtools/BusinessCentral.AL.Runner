@@ -9,9 +9,6 @@ pub struct QueryRun {
     /// Whether the query has run. `Open` does not run it: the first `Read` does, so a row written
     /// in between is read (corpus:"Probe Query Outer Desc SaveAs").
     pub started: bool,
-    /// A SetRange or SetFilter came after `Open` and before the first `Read`: `Read` raises until the query is opened again
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead, SetRangeBeforeOpen_ThenChangedBeforeFirstRead).
-    pub filters_changed: bool,
     /// The rows still to read, in the query's order.
     pub rows: Vec<QueryRow>,
     pub next: usize,
@@ -32,6 +29,12 @@ pub struct QueryRun {
     pub read_at: u64,
     /// `SaveAsXml`, `SaveAsJson` or `SaveAsCsv` ran on the variable since `Open` (al-vm `query_reopen`).
     pub saved_as: bool,
+    /// A save of the open query left no rows: `Read` returns false until `Open` runs the query again.
+    pub ended_by_save: bool,
+    /// A `Read` that raised the metadata-changed error took the row away (assumption `query-change-outlives-close`).
+    pub row_ended_by_change: bool,
+    /// An `Open` starts the query over while rows are left, and its trigger OnBeforeOpen runs (al-vm `query_reopen`).
+    pub reopening: bool,
 }
 
 impl QueryRun {
@@ -39,7 +42,6 @@ impl QueryRun {
     pub fn opened(opened_at: QueryOpenedAt) -> QueryRun {
         QueryRun {
             started: false,
-            filters_changed: false,
             rows: Vec::new(),
             next: 0,
             current: None,
@@ -50,6 +52,9 @@ impl QueryRun {
             opened_at,
             read_at: 0,
             saved_as: false,
+            ended_by_save: false,
+            row_ended_by_change: false,
+            reopening: false,
         }
     }
 }

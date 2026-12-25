@@ -495,7 +495,7 @@ impl Session {
         // group of its own. Every other port keeps the replacing SetRange.
         let anded = link_group(schema, n);
         for &(own, other) in &n.link_fields {
-            let v = parent.borrow().fields[other].clone();
+            let v = self.assumed_value_field(&parent, other);
             self.ret_used = false;
             let group = rec.borrow().filter_group;
             if let Some(anded) = anded {
@@ -516,7 +516,7 @@ impl Session {
         let table = parent.borrow().table as usize;
         let initial = self.initial_fields(table);
         for &(_, other) in &n.link_fields {
-            if ops::compare(&parent.borrow().fields[other], &initial[other])? != std::cmp::Ordering::Equal {
+            if ops::compare(&self.assumed_value_field(&parent, other), &initial[other])? != std::cmp::Ordering::Equal {
                 return Ok(false);
             }
         }

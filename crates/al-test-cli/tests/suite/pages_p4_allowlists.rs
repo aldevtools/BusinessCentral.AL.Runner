@@ -15,8 +15,9 @@
 //!     drops the edit and reads the view again; on another row that is refused (CWs2SecondRow_T, WsUpdOffFirstRow_T); a row
 //!     that was dirty before, and a second value, keep the earlier behavior (CWs2DirtyThenUpd_T, CWs2MDirtyThenUpd_T,
 //!     CWs2MDirtyThenUpdNext_T, CWs2EditTwice_T, CWs2EditThenWalk_T).
-//!   - A key typed on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
-//!     NPick2Pin_T); a later call of the test is refused (NPick2After_T).
+//!   - A key assigned (`Value :=`) on a `CurrPage.Run()` list is dropped (`currpage_run_typed_key.rs`, corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow: PinKeyNext_T,
+//!     NPick2Pin_T); a later call of the test is refused (NPick2After_T). `SetValue` on the key is another route
+//!     (`stored_key_write.rs`), which ignores it before any save.
 //!
 //! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
 //! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
