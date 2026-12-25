@@ -5,7 +5,7 @@ DecimalColumnCutsTwentyPlaces => {
     probe: "Corpus pull request 1427 (merged, pinned by this bump), tests/al-language/record/crud/RcAGetFind.al:749-778 (Insert), :780-799 (Modify), :801-842 (SetRange and SetFilter filters with the full and the cut value, read by Count); field shape corpus:table:\"LT RcA Main\" (field Amt with key ByAmt).",
     awaiting: Awaiting {
         issues: &[],
-        cases: &[r#"corpus-pr1427:"LT RcA GetFind"/Record_Insert_HighScaleDecimal_TruncatesStoredValue"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Modify_HighScaleDecimal_TruncatesStoredValue"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_SetFilter_HighScaleDecimal_UsesStoredPrecision"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Get_HighScaleDecimalKey_UsesStoredPrecision"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Insert_TemporaryDecimal_PreservesPrecision"#, r#"corpus-pr2778:"LT CFG Decimal Filter Copy""#],
+        cases: &[r#"corpus-pr1427:"LT RcA GetFind"/Record_Insert_HighScaleDecimal_TruncatesStoredValue"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Modify_HighScaleDecimal_TruncatesStoredValue"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_SetFilter_HighScaleDecimal_UsesStoredPrecision"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Get_HighScaleDecimalKey_UsesStoredPrecision"#, r#"corpus-pr1427:"LT RcA GetFind"/Record_Insert_TemporaryDecimal_PreservesPrecision"#, r#"corpus-pr2778:"LT CFG Keyed Decimal Copy""#],
         since: "2026-11-22",
     },
 }

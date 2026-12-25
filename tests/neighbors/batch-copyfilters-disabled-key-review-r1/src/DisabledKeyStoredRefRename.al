@@ -1,4 +1,4 @@
-// RecordRef.Rename and Record.Rename onto a duplicate of an enabled unique key, stored records, result used and not, with and without OnRename.
+// RecordRef.Rename and Record.Rename onto a duplicate of an enabled unique key, stored records, result used and not. Only Record.Rename runs with OnRename.
 // Values measured on BC 28.5.
 // BC Documentation: https://learn.microsoft.com/en-us/dynamics365/business-central/dev-itpro/developer/methods-auto/recordref/recordref-rename-method
 // Scope: in-scope

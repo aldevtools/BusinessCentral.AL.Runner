@@ -332,4 +332,243 @@ codeunit 73722 "LT CFG Negative Groups"
             R.Id := I; R.A := I; R.B := I; R.C := I; R.D := I; R.Insert();
         end;
     end;
+
+    [Test]
+    procedure SelfCopy_Minus2_Stored()
+    var
+        T: Record "LT CFG Neg";
+        I: Integer;
+    begin
+        T.DeleteAll();
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-2);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -2 count 3 g1 D: 3..5', L, 'SelfCopy_Minus2_Stored');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus2_Temporary()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-2);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -2 count 3 g1 D: 3..5', L, 'SelfCopy_Minus2_Temporary');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus2_Temporary_NoGroup1()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(-2);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        Assert.AreEqual('group -2 count 5', L, 'SelfCopy_Minus2_Temporary_NoGroup1');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus5_Stored()
+    var
+        T: Record "LT CFG Neg";
+        I: Integer;
+    begin
+        T.DeleteAll();
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-5);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -5 count 3 g1 D: 3..5', L, 'SelfCopy_Minus5_Stored');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus5_Temporary()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-5);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -5 count 3 g1 D: 3..5', L, 'SelfCopy_Minus5_Temporary');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus5_Temporary_NoGroup1()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(-5);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        Assert.AreEqual('group -5 count 5', L, 'SelfCopy_Minus5_Temporary_NoGroup1');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus100_Stored()
+    var
+        T: Record "LT CFG Neg";
+        I: Integer;
+    begin
+        T.DeleteAll();
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-100);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -100 count 3 g1 D: 3..5', L, 'SelfCopy_Minus100_Stored');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus100_Temporary()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(1);
+        T.SetRange(D, 3, 5);
+        T.FilterGroup(-100);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        T.FilterGroup(1);
+        T.SetRange(D);
+        Assert.AreEqual('group -100 count 3 g1 D: 3..5', L, 'SelfCopy_Minus100_Temporary');
+    end;
+
+    [Test]
+    procedure SelfCopy_Minus100_Temporary_NoGroup1()
+    var
+        T: Record "LT CFG Neg" temporary;
+        I: Integer;
+    begin
+        for I := 1 to 5 do begin
+            T.Id := I; T.A := I; T.B := I; T.D := I; T.Insert();
+        end;
+        T.SetRange(A, 1, 3);
+        T.FilterGroup(2);
+        T.SetRange(B, 2, 4);
+        T.FilterGroup(-100);
+        T.CopyFilters(T);
+        L := 'group ' + Format(T.FilterGroup()) + ' count ' + Format(T.Count());
+        foreach I in SelfGroups() do begin
+            T.FilterGroup(I);
+            if T.GetFilters() <> '' then
+                L += ' g' + Format(I) + ' ' + T.GetFilters();
+        end;
+        Assert.AreEqual('group -100 count 5', L, 'SelfCopy_Minus100_Temporary_NoGroup1');
+    end;
+
+    local procedure SelfGroups() G: List of [Integer]
+    begin
+        G.AddRange(-100, -6, -5, -4, -3, -2, -1, 0, 1, 2, 4);
+    end;
 }
