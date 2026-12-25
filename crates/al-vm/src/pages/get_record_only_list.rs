@@ -57,8 +57,8 @@ impl Session {
     /// change: on none, BC reads rows at the open and before the change that the runner does not (corpus pull request 2703,
     /// H1_norow_clear, H1_norow_insmatch, H1_norow_reset), so it keeps the refusal of every page that shows no row.
     pub(super) fn get_record_only_validate_refresh(&mut self, st: &St) -> Result<bool, Signal> {
-        let host = self.get_record_only_reads_start_row(st);
-        Ok((!host || st.borrow().cursor == Cursor::Row) && self.get_record_only_cell(st)?)
+        let card = self.get_record_only_reads_start_row(st);
+        Ok((!card || st.borrow().cursor == Cursor::Row) && self.get_record_only_cell(st)?)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
