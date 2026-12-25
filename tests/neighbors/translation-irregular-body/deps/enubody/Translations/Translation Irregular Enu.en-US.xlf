@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="en-US" original="Translation Irregular Enu">
+    <body>
+      <group id="body">
+        <trans-unit id="Enum 2087244843 - EnumValue 3725433954 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu source</source>
+        </trans-unit>
+        <trans-unit id="Enum 2087244843 - EnumValue 3725433954 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu source</source>
+          <target>Enu US</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

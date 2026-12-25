@@ -519,6 +519,11 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
+    /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
+    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
+    /// `xliff-irregular-body`).
+    #[serde(default)]
+    pub irregular: bool,
 }
 
 impl TranslationFile {

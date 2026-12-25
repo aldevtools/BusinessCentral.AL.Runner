@@ -12,6 +12,17 @@ pub enum ModuleLookup {
     OutsideWorkspace,
 }
 
+/// The translation file that changes the captions of an enum under [`Ctx::enum_source_captions`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EnumCaptionFile {
+    /// Only the en-US file: no file of the language in force has a unit for a value.
+    EnUsOnly,
+    /// A file of the language in force, for an enum whose values all declare a `Caption` and none a `CaptionML`.
+    OfLanguage,
+    /// Any other enum.
+    Other,
+}
+
 /// What a codeunit id names, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CodeunitShape {
@@ -500,6 +511,15 @@ pub trait Ctx: FormatCtx {
     /// The declared (source) captions of enum `id` when [`Self::enum_captions`] gives translated ones in the language in
     /// force (ADR-053 step 2); `None` when they are the source captions.
     fn enum_source_captions(&self, _id: u32) -> Option<Vec<(i32, String)>> {
+        None
+    }
+    /// Which translation file changes the captions of enum `id`, where [`Self::enum_source_captions`] is `Some`.
+    fn enum_caption_file(&self, _id: u32) -> EnumCaptionFile {
+        EnumCaptionFile::Other
+    }
+    /// The caption that a file of the language in force gives value `ordinal` of enum `id`, without the en-US file; `None`
+    /// when none does.
+    fn enum_caption_of_language(&self, _id: u32, _ordinal: i32) -> Option<String> {
         None
     }
     /// Builtins that read or change session state (number sequences, the transaction state): the
