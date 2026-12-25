@@ -61,6 +61,8 @@ impl MarkedAction {
             && !self.on_before
             && !self.had_view
             && !self.reads_unbuilt
+            && self.last_save == LastSave::None
+            && !self.save_seen
             && !self.refreshed
             && !self.kept
     }

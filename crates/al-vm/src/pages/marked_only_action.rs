@@ -7,6 +7,17 @@
 //! pages/marked-only-action-matrix/MarkedOnlyActionMatrix.al: a list with OnAfterGetRecord, opened by the test or run modally
 //! by a page variable, 0, 1, 2, 3, 19, 20, 21 and 60 marked rows. The `Cell_*` names are tests of corpus pull request 2675,
 //! pages/marked-only-action-rows/MarkedOnlyActionRows.al.
+//!
+//! What the last save of an action decides, on the list of `Session::save_measured_on` (`Run_*`, `Full_*` of 2675):
+//!
+//! | last save | Rec at the save | stored | after the action |
+//! |---|---|---|---|
+//! | none | any | as without a save | the refresh |
+//! | Update(true) or SaveRecord | on another row | nothing | Rec gets the shown key back, the refresh |
+//! | Update(true) | on the row shown | that row, once | the refresh, from the stored values |
+//! | SaveRecord | on the row shown | that row, once | no refresh: the client keeps its rows and reads that row once |
+//!
+//! What code assigns to Rec after the save is not stored.
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
