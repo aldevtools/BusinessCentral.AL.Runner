@@ -7102,9 +7102,6 @@
 96389 StandardFormatString_Length_2
 96389 StandardFormatString_Length_3
 96389 StandardFormatString_Length_4
-96391 Decimal_Prec11Sf0Comma_Length
-96391 Decimal_Sf1_Length
-96391 Decimal_Sf9_Length
 96391 StandardFormat0_EqualLength_Numbers
 96391 StandardFormat0_EqualLength_Others
 96391 Text_TextCode_Length
