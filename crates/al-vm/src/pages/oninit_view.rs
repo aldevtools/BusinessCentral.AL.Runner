@@ -138,8 +138,9 @@ impl Session {
             if view_back {
                 view.put_back(&mut r);
             }
-            // The handed filters of a Boolean or Integer field read as a measured writer's, whatever wrote them
-            // (corpus-pr2568:"LT SQX Handed Writer Tests", corpus pull request 2568; assumption testfilter-view-filter-number).
+            // The handed filters of a Boolean or Integer field read as a measured writer's: the writers
+            // the assumption testfilter-view-filter-number lists (corpus-pr2568:"LT SQX Handed Writer Tests",
+            // "LT SQY Trap Tests", corpus pull request 2568).
             // Here, before OnOpenPage: what page code writes from now on is noted again.
             if let Some(table) = table {
                 r.filters
