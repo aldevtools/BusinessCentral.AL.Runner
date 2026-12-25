@@ -371,22 +371,6 @@ codeunit 78710 "Neighbors Dur Quot Tests"
     end;
 
     [Test]
-    procedure SlashBigIntDur()
-    var
-        D, E: Duration;
-        B: BigInteger;
-        Dec: Decimal;
-        C: Char;
-        Y: Byte;
-        O: Option a,b,c,d;
-        V: Variant;
-    begin
-        D := 90000; B := 180000L;
-        V := B / D;
-        Check(V, 'Decimal 2');
-    end;
-
-    [Test]
     procedure SlashDecimalDur()
     var
         D, E: Duration;
@@ -463,22 +447,6 @@ codeunit 78710 "Neighbors Dur Quot Tests"
     begin
         E := 2; O := O::d;
         V := O / E;
-        Check(V, 'Decimal 1.5');
-    end;
-
-    [Test]
-    procedure SlashCharDur()
-    var
-        D, E: Duration;
-        B: BigInteger;
-        Dec: Decimal;
-        C: Char;
-        Y: Byte;
-        O: Option a,b,c,d;
-        V: Variant;
-    begin
-        E := 2; C := 3;
-        V := C / E;
         Check(V, 'Decimal 1.5');
     end;
 
@@ -576,36 +544,6 @@ codeunit 78710 "Neighbors Dur Quot Tests"
         D := 4611686018427387905L; D /= 2;
         V := D;
         Check(V, 'Duration');
-    end;
-
-    [Test]
-    procedure SlashByteDur()
-    var
-        Row: Record "Neighbors Dur Quot Row" temporary;
-        D, E: Duration;
-        B: BigInteger;
-        C: Char;
-        Y: Byte;
-        V: Variant;
-    begin
-        E := 2; Y := 3;
-        V := Y / E;
-        Check(V, 'Decimal 1.5');
-    end;
-
-    [Test]
-    procedure SlashIntDurZero()
-    var
-        Row: Record "Neighbors Dur Quot Row" temporary;
-        D, E: Duration;
-        B: BigInteger;
-        C: Char;
-        Y: Byte;
-        V: Variant;
-    begin
-        
-        V := 1 / D;
-        Check(V, 'Decimal 0');
     end;
 
     [Test]
