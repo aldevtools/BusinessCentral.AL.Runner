@@ -345,6 +345,10 @@ pub struct QueryState {
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
     pub run: Option<QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -369,11 +373,17 @@ impl QueryState {
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
             reopen: Default::default(),
         }
+    }
+
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
 }
 
@@ -382,9 +392,6 @@ pub struct QueryRun {
     /// Whether the query has run. `Open` does not run it: the first `Read` does, so a row written
     /// in between is read (corpus:"Probe Query Outer Desc SaveAs").
     pub started: bool,
-    /// A SetRange or SetFilter came after `Open` and before the first `Read`: `Read` raises until the query is opened again
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead, SetRangeBeforeOpen_ThenChangedBeforeFirstRead).
-    pub filters_changed: bool,
     /// The rows still to read, in the query's order.
     pub rows: Vec<QueryRow>,
     pub next: usize,
@@ -401,6 +408,8 @@ pub struct QueryRun {
     pub removal_assumed: bool,
     /// A save of the open query left no rows: `Read` returns false until `Open` runs the query again.
     pub ended_by_save: bool,
+    /// A `Read` that raised the metadata-changed error took the row away (assumption `query-change-outlives-close`).
+    pub row_ended_by_change: bool,
 }
 
 impl QueryRun {
@@ -408,7 +417,6 @@ impl QueryRun {
     pub fn opened() -> QueryRun {
         QueryRun {
             started: false,
-            filters_changed: false,
             rows: Vec::new(),
             next: 0,
             current: None,
@@ -417,6 +425,7 @@ impl QueryRun {
             stamps: Vec::new(),
             removal_assumed: false,
             ended_by_save: false,
+            row_ended_by_change: false,
         }
     }
 }

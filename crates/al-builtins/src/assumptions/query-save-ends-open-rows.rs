@@ -1,11 +1,11 @@
 QuerySaveEndsOpenRows => {
     id: "query-save-ends-open-rows",
-    assumed: "SaveAsXml, SaveAsCsv and SaveAsJson of a query variable that is open write the whole file and leave the variable without rows: the next Read returns false, or raises the metadata-changed error when OnBeforeOpen set a filter in that save, and a column has no row. Open runs the query again. A static save does not touch an open variable.",
+    assumed: "SaveAsXml, SaveAsCsv and SaveAsJson of a query variable that is open write the whole file and leave the variable without rows: the next Read returns false, or raises the metadata-changed error when OnBeforeOpen set a filter in that save, and a column has no row. Open runs the query again. A static save does not touch an open variable. A save that does not succeed keeps the rows: after an error of OnBeforeOpen, and after SaveAsCsv with format 0, the next Read goes on at the next row. SaveAsCsv with format 0 of an open variable writes nothing and does not run the trigger; it answers No when the result is used, else it raises the error 'Missing or invalid argument: Positions' (code QuerySaveAs). Not measured: format 0 with a dropped result on a variable that is not open or static, which is refused.",
     tests: "No Microsoft test: no save of an open query was found.",
-    probe: "Corpus pull request 2777, codeunit \"Query Save While Open\"",
+    probe: "Corpus pull request 2777, codeunits \"Query Save While Open\" and \"Query Save That Fails\"",
     awaiting: Awaiting {
         issues: &[],
-        cases: &[r#"corpus-pr2777:"Query Save While Open""#],
+        cases: &[r#"corpus-pr2777:"Query Save While Open""#, r#"corpus-pr2777:"Query Save That Fails""#],
         since: "2026-12-25",
     },
 }

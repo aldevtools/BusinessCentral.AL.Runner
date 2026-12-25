@@ -174,8 +174,8 @@ const NO_MATCH: Vec<Value> = Vec::new();
 /// The query object a run reads, and whether a static `Query.SaveAsCsv` or `Query.SaveAsXml` runs it (`Session::query_rows`).
 #[derive(Clone, Copy)]
 pub(crate) struct QueryReader {
-    object: usize,
-    static_save: bool,
+    pub(crate) object: usize,
+    pub(crate) static_save: bool,
 }
 
 impl QueryReader {
@@ -284,7 +284,7 @@ impl Session {
                 }
                 // Read on a query opened for the first time returns false (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsRead); on a query
                 // that was open before, it is not pinned.
-                "Read" if qs.borrow().run.is_some() => {
+                "Read" if qs.borrow().run.is_some() || qs.borrow().changed_while_open => {
                     return unsupported(
                         "CurrQuery.Read inside OnBeforeOpen of a query that was already open (not pinned)",
                     );
@@ -302,14 +302,19 @@ impl Session {
                 if qs.borrow().run.as_ref().is_some_and(|r| r.started) {
                     Self::query_open_started(&qs)?;
                 }
+                // `Open` ends the mark that a change before `Close` left.
+                if qs.borrow().run.is_none() {
+                    qs.borrow_mut().changed_while_open = false;
+                }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
                 self.query_before_open(object, &qs)?;
-                self.refuse_open_over_virtual_table(def, object)?;
+                self.refuse_open_over_virtual_table(def, &qs)?;
                 // Open does not run the query; the first Read does.
                 let mut q = qs.borrow_mut();
                 q.closed = false;
                 q.run = Some(QueryRun::opened());
+                q.changed_while_open = false;
                 Ok(Value::Boolean(true))
             }
             "Read" => self.query_read(def, &qs),
@@ -328,8 +333,8 @@ impl Session {
                 // corpus:"LT P131 Query SetRange"/P131_Query_SetFilterAfterRead_ThenReopen, SetFilter).
                 // The same after the last Read returned false: the filter is set and the next Read raises
                 // (corpus:"LT P131 Query SetRange"/P131_Query_SetRangeAfterLastRead_AndAfterClose, P131_Query_SetRangeAfterLastRead_AndAfterClose).
-                if let Some(run) = qs.borrow_mut().run.as_mut().filter(|r| r.started) {
-                    run.filters_changed = true;
+                if qs.borrow().run.as_ref().is_some_and(|r| r.started) {
+                    qs.borrow_mut().metadata_changed();
                 }
                 let ty = def.columns[col].ty.clone();
                 let expr = if method == "SetRange" {
@@ -371,9 +376,7 @@ impl Session {
                     )
                 };
                 let mut q = qs.borrow_mut();
-                if let Some(run) = q.run.as_mut().filter(|r| !r.started) {
-                    run.filters_changed = true;
-                }
+                q.metadata_changed();
                 let before = q.filters.iter().position(|(c, _)| *c == col);
                 let before = before.map(|i| q.filters.remove(i).1);
                 q.filter_replaced |= before.is_some();
@@ -439,12 +442,9 @@ impl Session {
                     // PX_TopNumberOfRows_AroundOpen: after Open, and after a Read that did not reach the end). After the
                     // last row the same (corpus:"LT PnA Q OpenRead" TH_TopAfterEmptyOpen_ThenReopen, TH_TopAfterFullRead_ThenReopen,
                     // TH_TopTwiceWhileOpen_LastValueCounts).
-                    if qs.borrow().run.is_some() {
-                        if let Some(run) = qs.borrow_mut().run.as_mut() {
-                            run.filters_changed = true;
-                        }
-                    }
-                    qs.borrow_mut().top = Some(n);
+                    let mut q = qs.borrow_mut();
+                    q.metadata_changed();
+                    q.top = Some(n);
                     Ok(Value::Null)
                 }
             },
@@ -516,7 +516,7 @@ impl Session {
             .iter()
             .map(|&c| (def.columns[c].name.as_str(), &def.columns[c].ty))
             .collect();
-        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs, false)?;
         let rows: Vec<Vec<&Value>> = rows
             .iter()
             .take(if top > 0 { top as usize } else { usize::MAX })
@@ -634,6 +634,17 @@ impl Session {
             (Some(Value::Integer(0)), Some(Value::Text(t))) if t.is_empty() && self.ret_used => {
                 return Ok(Value::Boolean(false));
             }
+            // The answer dropped, of an open variable: the error; nothing is written, the trigger does not run and the open
+            // query keeps its rows. Of a variable that is not open and of a static save it is not measured.
+            (Some(Value::Integer(0)), Some(Value::Text(t)))
+                if t.is_empty() && !run.static_save && qs.borrow().run.is_some() =>
+            {
+                assume(Assumption::QuerySaveEndsOpenRows);
+                return Err(crate::transactions::al_error_code(
+                    "The query output cannot be saved. The following error occurred: Missing or invalid argument: Positions",
+                    "QuerySaveAs",
+                ));
+            }
             (Some(Value::Integer(1 | 2)), Some(Value::Text(t))) if t.is_empty() => ",".to_string(),
             (Some(Value::Integer(1)), Some(Value::Text(t))) if t.chars().count() == 1 && t.as_str() != "\"" => {
                 t.to_string()
@@ -668,7 +679,7 @@ impl Session {
                 ));
             }
         }
-        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs)?;
+        let SaveRead { rows, top, failed } = self.query_save_read(run, def, qs, true)?;
         // The file of corpus:"W7 Query Lifecycle"/SaveAsCsv_NonIntegerColumns (a Date column and a text with an accent) is 83 bytes
         // where this writes 81; which of the two accounts for the difference is not pinned, so neither is written.
         if rows.iter().any(|r| {
@@ -791,6 +802,9 @@ impl Session {
             None => {
                 if qs.run.as_ref().is_some_and(|r| r.ended_by_save) {
                     assume(Assumption::QuerySaveEndsOpenRows);
+                }
+                if qs.run.as_ref().is_some_and(|r| r.row_ended_by_change) {
+                    assume(Assumption::QueryChangeOutlivesClose);
                 }
                 // Before Open, after Open and before the first Read, and after the last row alike
                 // (corpus:"Probe Query Contracts"/Query_ColumnRead_WithoutARow_ThrowsQueryNoDataSet).
@@ -984,8 +998,7 @@ impl Session {
     /// SetFilter_AfterLastRow_ThenOpenAndRead, Open_Twice_AfterLastRow). The one pinned Open while rows are left is
     /// `query_reopen`'s; any other is not pinned.
     fn query_open_started(qs: &Qs) -> Result<(), Signal> {
-        let filters_changed = qs.borrow().run.as_ref().is_some_and(|r| r.filters_changed);
-        if !Self::query_read_to_the_end(qs) && !filters_changed {
+        if !Self::query_read_to_the_end(qs) && !qs.borrow().changed_while_open {
             return unsupported("Open on a query that is already open and was read from (not pinned)");
         }
         if qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save) {
@@ -1007,7 +1020,8 @@ impl Session {
         // Read on a query that is not open returns false
         // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
         // With the result unused the statement raises (corpus:"LT XpT Query Basic"/Read_BeforeOpen, Read_AfterClose).
-        if qs.borrow().run.is_none() {
+        let changed = qs.borrow().changed_while_open;
+        if qs.borrow().run.is_none() && !changed {
             if self.ret_used {
                 return Ok(Value::Boolean(false));
             }
@@ -1023,7 +1037,11 @@ impl Session {
         if ended {
             assume(Assumption::QuerySaveEndsOpenRows);
         }
-        if qs.borrow().run.as_ref().is_some_and(|r| r.filters_changed) {
+        if changed {
+            match &mut qs.borrow_mut().run {
+                Some(run) => run.row_ended_by_change |= run.current.take().is_some(),
+                None => assume(Assumption::QueryChangeOutlivesClose),
+            }
             return Err(Signal::Error(Box::new(AlError {
                 message: "The READ function is called on a query after query metadata has been changed by one of the following: SETFILTER, SETRANGE, SECURITYFILTERING, or TOPNUMBEROFROWS. After metadata changes, you must reopen the query by calling the OPEN function before calling the READ function.".into(),
                 code: "Query".into(),
@@ -1159,16 +1177,25 @@ impl Session {
         def: &ir::Query,
         runtime: &[(usize, ColumnFilterState)],
     ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
-        if self.permission_checks() {
-            let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
-            let gate = self.permission_gate_object_read(run.object, &tables);
-            if run.static_save && matches!(gate, Err(Signal::Error(_))) {
-                return unsupported(
-                    "a static Query.SaveAsCsv or Query.SaveAsXml of a query the permission set denies (its error is not pinned)",
-                );
-            }
-            gate?;
+        self.query_read_gate(run, def)?;
+        self.query_rows_allowed(def, runtime)
+    }
+
+    /// The permission check of `query_rows`.
+    pub(crate) fn query_read_gate(&mut self, run: QueryReader, def: &ir::Query) -> Result<(), Signal> {
+        if !self.permission_checks() {
+            return Ok(());
         }
+        let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
+        self.permission_gate_object_read(run.object, &tables)
+    }
+
+    /// `query_rows` after its permission check.
+    pub(crate) fn query_rows_allowed(
+        &mut self,
+        def: &ir::Query,
+        runtime: &[(usize, ColumnFilterState)],
+    ) -> Result<(Vec<QueryRow>, Stamps), Signal> {
         let stamps = self.query_stamps(def);
         for (table, _) in &stamps {
             self.note_table_read(*table);

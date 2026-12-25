@@ -18,7 +18,7 @@ use crate::Session;
 use crate::platform::relation_field_no_readers::FIELD_TABLE;
 use crate::queries::{Qs, QueryReader};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::native::Signal;
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{QueryRow, QueryState, Value};
 use al_ir as ir;
 use std::cell::RefCell;
@@ -32,14 +32,49 @@ pub(crate) struct SaveRead {
 }
 
 impl Session {
-    /// The error of `Query.Open` of query object `object`, when a data item of its definition `def` is a virtual table.
-    pub(crate) fn refuse_open_over_virtual_table(&self, def: &ir::Query, object: usize) -> Result<(), Signal> {
+    /// Whether an app's install runs now.
+    fn runs_in_an_install(&self) -> bool {
+        self.in_install_scope() || self.installing_app().is_some()
+    }
+
+    /// Whether code around the tests runs now: the company opens, or a step of the test runner.
+    fn runs_around_the_tests(&self) -> bool {
+        self.opening_company || self.runner_steps > 0
+    }
+
+    /// Whether the running code is code where BC was measured to raise over a virtual table: the test session, and the
+    /// triggers of an install codeunit (standalone probes, both parts). A subscriber that runs in an install, the company-open
+    /// code and a step of the test runner are not measured.
+    fn virtual_table_error_measured_here(&self) -> bool {
+        if self.runs_in_an_install() {
+            let root = self.frames.first().zip(self.call_stack.first());
+            return root.is_some_and(|(&object, frame)| {
+                !frame.event && self.engine.program.objects[object].routines[frame.routine].is_trigger
+            });
+        }
+        !self.runs_around_the_tests()
+    }
+
+    /// The error of `Query.Open` of the query variable `qs`, when a data item of its definition `def` is a virtual table.
+    /// Code around the tests that is not measured keeps its rows; over Field no query ever opened there, so it raises.
+    pub(crate) fn refuse_open_over_virtual_table(&self, def: &ir::Query, qs: &Qs) -> Result<(), Signal> {
+        let (object, top) = (qs.borrow().object as usize, qs.borrow().top);
         let objects = &self.engine.program.objects;
+        let over_field = def.items.iter().any(|i| objects[i.table].id == Some(FIELD_TABLE));
+        if !over_field && !self.virtual_table_error_measured_here() {
+            return Ok(());
+        }
         let virtual_item = |i: &ir::QueryItem| objects[i.table].id.is_some_and(al_builtins::platform::computed_by_bc);
         if !def.items.iter().any(virtual_item) {
             return Ok(());
         }
-        let pinned = matches!(def.items.as_slice(), [item] if objects[item.table].id == Some(FIELD_TABLE))
+        // The pinned shape: one Field data item, plain columns, no row cap, no trigger, in the test session.
+        let pinned = !self.runs_in_an_install()
+            && !self.runs_around_the_tests()
+            && matches!(def.items.as_slice(), [item] if objects[item.table].id == Some(FIELD_TABLE))
+            && def.columns.iter().all(|c| c.method.is_none())
+            && def.top == 0
+            && top.is_none()
             && !objects[object].routines.iter().any(|r| r.is_trigger);
         if !pinned {
             assume(Assumption::QueryOverVirtualTable);
@@ -55,8 +90,30 @@ impl Session {
         Rc::new(RefCell::new(QueryState::new(object as u32)))
     }
 
-    /// Runs the trigger OnBeforeOpen on `qs` and reads the rows its filters leave.
-    pub(crate) fn query_save_read(&mut self, run: QueryReader, def: &ir::Query, qs: &Qs) -> Result<SaveRead, Signal> {
+    /// The read check of a save, after the trigger and the virtual-table error: a denied SaveAsCsv, of a variable or static,
+    /// ends as a save whose trigger raised (measured for an own table and a trigger that changes nothing). A denied SaveAsXml
+    /// or SaveAsJson, and a query without Execute, keep the runner's answer: a variable raises, a static save is refused.
+    fn query_save_gate(&mut self, run: QueryReader, def: &ir::Query, csv: bool) -> Result<Option<Signal>, Signal> {
+        match self.query_read_gate(run, def) {
+            Err(Signal::Error(denied)) if csv && denied.code == "DB:ClientReadDenied" => {
+                assume(Assumption::QuerySaveRunsBeforeOpen);
+                Ok(Some(Signal::Error(denied)))
+            }
+            Err(Signal::Error(_)) if run.static_save => unsupported(
+                "a static Query.SaveAsCsv or Query.SaveAsXml of a query the permission set denies (its error is not pinned)",
+            ),
+            other => other.map(|()| None),
+        }
+    }
+
+    /// Runs the trigger OnBeforeOpen on `qs` and reads the rows its filters leave; `csv`: the save is a SaveAsCsv.
+    pub(crate) fn query_save_read(
+        &mut self,
+        run: QueryReader,
+        def: &ir::Query,
+        qs: &Qs,
+        csv: bool,
+    ) -> Result<SaveRead, Signal> {
         let object = qs.borrow().object as usize;
         // An error of the trigger ends the save as the virtual-table error does: the start of the file, then No or the error.
         let trigger = match self.query_before_open(object, qs) {
@@ -67,11 +124,15 @@ impl Session {
             assume(Assumption::QuerySaveRunsBeforeOpen);
         }
         let top = qs.borrow().top.unwrap_or(def.top);
-        let failed = trigger.and_then(|_| {
-            self.refuse_open_over_virtual_table(def, object)
+        let raised = trigger.and_then(|_| {
+            self.refuse_open_over_virtual_table(def, qs)
                 .inspect_err(|_| assume(Assumption::QueryOverVirtualTable))
         });
-        if let Err(e) = failed {
+        let failed = match raised {
+            Ok(()) => self.query_save_gate(run, def, csv)?,
+            Err(e) => Some(e),
+        };
+        if let Some(e) = failed {
             return Ok(SaveRead {
                 rows: Vec::new(),
                 top,
@@ -79,7 +140,7 @@ impl Session {
             });
         }
         let filters = qs.borrow().filters.clone();
-        let (rows, _) = self.query_rows(run, def, &filters)?;
+        let (rows, _) = self.query_rows_allowed(def, &filters)?;
         // Only an open query has rows to lose; a static save reads a variable of its own.
         if let Some(open) = qs.borrow_mut().run.as_mut() {
             open.ended_by_save = true;

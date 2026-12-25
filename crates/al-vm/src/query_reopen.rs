@@ -128,7 +128,7 @@ impl Session {
         // Read once, rows left, nothing written since (:166, :174).
         let run = q.run.as_ref().filter(|r| {
             r.started
-                && !r.filters_changed
+                && !q.changed_while_open
                 && r.returned == 1
                 && r.current.is_some()
                 && r.next < r.rows.len()
