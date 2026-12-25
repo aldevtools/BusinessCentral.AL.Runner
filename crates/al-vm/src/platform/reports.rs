@@ -200,15 +200,10 @@ pub(super) fn apply_layout_overrides(
             if !matches!(row[f], Value::Boolean(true)) {
                 continue;
             }
-            set!(
-                e.row,
-                t,
-                target,
-                match (&row[v], &t.fields[to].ty) {
-                    (Value::Enum(_, ordinal), RtType::Enum(e)) => Value::Enum(*e, *ordinal),
-                    (other, _) => other.clone(),
-                }
-            );
+            e.row[to] = match (&row[v], &t.fields[to].ty) {
+                (Value::Enum(_, ordinal), RtType::Enum(e)) => Value::Enum(*e, *ordinal),
+                (other, _) => other.clone(),
+            };
         }
     }
     Ok(())
@@ -326,15 +321,10 @@ pub(super) fn user_layout_rows(p: &Providers, t: &TableDef, tenant: &TableDef, s
             set!(r, t, 15, Value::Boolean(true));
             for (id, member) in [(18, 0), (19, 0)] {
                 if let Some(at) = column(t, id) {
-                    set!(
-                        r,
-                        t,
-                        id,
-                        match &t.fields[at].ty {
-                            RtType::Enum(e) => Value::Enum(*e, member),
-                            _ => unknown(t, id, &whose),
-                        }
-                    );
+                    r[at] = match &t.fields[at].ty {
+                        RtType::Enum(e) => Value::Enum(*e, member),
+                        _ => unknown(t, id, &whose),
+                    };
                 }
             }
             Entry::ok(r)
