@@ -1,4 +1,5 @@
-// The 44 cells of corpus PR 2447 (XmlWriteToDeclaredEncodings.al, codeunit 69660), one test per cell, so that each one is
+// The 44 cells of corpus PR 2447 (XmlWriteToDeclaredEncodings.al, // Tests that main serves come first: after a refused one main flags the rest of the codeunit.
+codeunit 69660), one test per cell, so that each one is
 // compared on its own. Generated from that file; the values are BC's.
 codeunit 79601 "WDE Cells"
 {
@@ -15,13 +16,6 @@ codeunit 79601 "WDE Cells"
     end;
 
     [Test]
-    procedure P_utf8_mixed()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="Utf-8"?><r/>', 1);
-        Cell.Check('<?xml version="1.0" encoding="Utf-8"?>\r\n<r />', 48, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225574662D38223F3E0D0A3C72202F3E', 'ok');
-    end;
-
-    [Test]
     procedure P_declaration_without_encoding()
     begin
         Cell.Parsed('<?xml version="1.0"?><r/>', 1);
@@ -33,6 +27,69 @@ codeunit 79601 "WDE Cells"
     begin
         Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 1);
         Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
+    end;
+
+    [Test]
+    procedure P_utf8_non_ascii()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-8"?><r>' + Cell.NonAscii() + '</r>', 1);
+        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n<r><U+00E4><U+20AC></r>', 55, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A3C723EC3A4E282AC3C2F723E', 'ok');
+    end;
+
+    [Test]
+    procedure P_utf16_non_ascii()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r>' + Cell.NonAscii() + '</r>', 1);
+        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r><U+00E4><U+20AC></r>', 102, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C0072003E00E400AC203C002F0072003E00', 'error');
+    end;
+
+    [Test]
+    procedure L_utf8_lower()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-8"?>' + Cell.LF() + '<r/>', 1);
+        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n\r\n<r />', 50, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A0D0A3C72202F3E', 'ok');
+    end;
+
+    [Test]
+    procedure RT_utf8_parsed()
+    begin
+        Cell.RoundTrip('<?xml version="1.0" encoding="utf-8"?><r/>', '<?xml version="1.0" encoding="utf-8"?>\r\n<r />');
+        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n\r\n<r />', 50, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A0D0A3C72202F3E', 'ok');
+    end;
+
+    [Test]
+    procedure S_utf16_default_stream()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 0);
+        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
+    end;
+
+    [Test]
+    procedure S_utf16_UTF16_stream()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 2);
+        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
+    end;
+
+    [Test]
+    procedure S_utf16_Windows_stream()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 3);
+        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
+    end;
+
+    [Test]
+    procedure S_utf16_MSDos_stream()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 4);
+        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
+    end;
+
+    [Test]
+    procedure P_utf8_mixed()
+    begin
+        Cell.Parsed('<?xml version="1.0" encoding="Utf-8"?><r/>', 1);
+        Cell.Check('<?xml version="1.0" encoding="Utf-8"?>\r\n<r />', 48, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D225574662D38223F3E0D0A3C72202F3E', 'ok');
     end;
 
     [Test]
@@ -113,20 +170,6 @@ codeunit 79601 "WDE Cells"
     end;
 
     [Test]
-    procedure P_utf8_non_ascii()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-8"?><r>' + Cell.NonAscii() + '</r>', 1);
-        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n<r><U+00E4><U+20AC></r>', 55, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A3C723EC3A4E282AC3C2F723E', 'ok');
-    end;
-
-    [Test]
-    procedure P_utf16_non_ascii()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r>' + Cell.NonAscii() + '</r>', 1);
-        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r><U+00E4><U+20AC></r>', 102, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C0072003E00E400AC203C002F0072003E00', 'error');
-    end;
-
-    [Test]
     procedure P_iso_8859_1_non_ascii()
     begin
         Cell.Parsed('<?xml version="1.0" encoding="iso-8859-1"?><r>' + Cell.NonAscii() + '</r>', 1);
@@ -145,13 +188,6 @@ codeunit 79601 "WDE Cells"
     begin
         Cell.Parsed('<?xml version="1.0" encoding="us-ascii"?><r>' + Cell.NonAscii() + '</r>', 1);
         Cell.Check('<?xml version="1.0" encoding="us-ascii"?>\r\n<r>&#xE4;&#x20AC;</r>', 64, '3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D2275732D6173636969223F3E0D0A3C723E26237845343B262378323041433B3C2F723E', 'ok');
-    end;
-
-    [Test]
-    procedure L_utf8_lower()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-8"?>' + Cell.LF() + '<r/>', 1);
-        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n\r\n<r />', 50, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A0D0A3C72202F3E', 'ok');
     end;
 
     [Test]
@@ -187,13 +223,6 @@ codeunit 79601 "WDE Cells"
     begin
         Cell.RoundTrip('<r/>', '<?xml version="1.0" encoding="utf-16"?>\r\n<r />');
         Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n\r\n<r />', 98, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A000D000A003C00720020002F003E00', 'error');
-    end;
-
-    [Test]
-    procedure RT_utf8_parsed()
-    begin
-        Cell.RoundTrip('<?xml version="1.0" encoding="utf-8"?><r/>', '<?xml version="1.0" encoding="utf-8"?>\r\n<r />');
-        Cell.Check('<?xml version="1.0" encoding="utf-8"?>\r\n\r\n<r />', 50, 'EFBBBF3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D227574662D38223F3E0D0A0D0A3C72202F3E', 'ok');
     end;
 
     [Test]
@@ -243,34 +272,6 @@ codeunit 79601 "WDE Cells"
     begin
         Cell.Built('us-ascii', 1);
         Cell.Check('<?xml version="1.0" encoding="us-ascii" standalone=""?>\r\n<r />', 62, '3C3F786D6C2076657273696F6E3D22312E302220656E636F64696E673D2275732D617363696922207374616E64616C6F6E653D22223F3E0D0A3C72202F3E', 'ok');
-    end;
-
-    [Test]
-    procedure S_utf16_default_stream()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 0);
-        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
-    end;
-
-    [Test]
-    procedure S_utf16_UTF16_stream()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 2);
-        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
-    end;
-
-    [Test]
-    procedure S_utf16_Windows_stream()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 3);
-        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
-    end;
-
-    [Test]
-    procedure S_utf16_MSDos_stream()
-    begin
-        Cell.Parsed('<?xml version="1.0" encoding="utf-16"?><r/>', 4);
-        Cell.Check('<?xml version="1.0" encoding="utf-16"?>\r\n<r />', 94, 'FFFE3C003F0078006D006C002000760065007200730069006F006E003D00220031002E0030002200200065006E0063006F00640069006E0067003D0022007500740066002D003100360022003F003E000D000A003C00720020002F003E00', 'error');
     end;
 
     [Test]
