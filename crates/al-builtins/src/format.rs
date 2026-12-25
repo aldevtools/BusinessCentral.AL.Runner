@@ -697,7 +697,7 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         // A document type or an XML declaration formats as its markup (corpus:"LT P83 DocType Errors":
         // FormatOfUninitialisedAndInitialised); an unassigned one raises.
         Value::Library(name, l) if matches!(name.as_str(), "XmlDocumentType" | "XmlDeclaration") => {
-            match crate::xml::format_node(name, l) {
+            match crate::xml::format_node(l) {
                 Ok(s) => s,
                 Err(Signal::Error(e)) => {
                     return Err(FormatFail::Error {

@@ -1,0 +1,51 @@
+# key	entry
+# The writes main did without the error, and InnerXml with the raw character.
+NB XI Pinned::ControlCharacterInInnerXml	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI Pinned::InnerXml_CodeFFFF	PINNED corpus:"Xml Invalid Chars Elem Paths"/ElemText_InnerXml_Disallowed
+NB XI Pinned::InnerXml_TextNodeAdded	PINNED corpus:"Xml Invalid Chars Paths"/TextNode_u0001_AllPaths
+NB XI Pinned::Options_Attribute	PINNED corpus:"Xml Invalid Chars Paths"/SetAttrValue_u0001_AllPaths
+NB XI Pinned::Options_CData	PINNED corpus:"Xml Invalid Chars Paths"/CData_u0001_AllPaths
+NB XI Pinned::Options_Comment	PINNED corpus:"Xml Invalid Chars Paths"/Comment_u0001_AllPaths
+NB XI Pinned::Options_Namespace	PINNED corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths
+NB XI Pinned::Options_ProcessingInstruction	PINNED corpus:"Xml Invalid Chars Paths"/PIData_u0001_AllPaths
+NB XI Pinned::Options_Text	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+# Pinned too (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths); the error carries the entry of every WriteTo without options.
+NB XI Pinned::Namespace_StreamWithoutOptions	ASSUMED xml-invalid-chars
+# InnerXml beside other nodes and in child elements (corpus PRs 2644 and 2688).
+NB XI Inside::AttributeOfChildElement	ASSUMED xml-innerxml-char-refs
+NB XI Inside::TabInAttributeOfChildElement	ASSUMED xml-innerxml-char-refs
+NB XI Inside::TextBesideComment	ASSUMED xml-innerxml-char-refs
+NB XI Inside::TextBesideCommentWithIt	ASSUMED xml-innerxml-char-refs
+NB XI Inside::TextOfChildElement	ASSUMED xml-innerxml-char-refs
+NB XI Inside::TextOfGrandchildInNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeOfChildInNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeOfGrandchildBelowNamespace	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideCData	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideComment	ASSUMED xml-innerxml-char-refs
+NB XI Inside::AttributeBesideProcessingInstruction	ASSUMED xml-innerxml-char-refs
+# The stream after a WriteTo that raised (corpus PR 2704).
+NB XI AfterStop::CallsThatWriteNothing	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::CopyOfAnotherBlob	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::CopyOfTheSameBlob	ASSUMED copystream-same-blob-doubles,xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::SameStopAgain	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::SecondOutStream	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::TextThenValidDocument	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::TextWriters	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::ValidDocument	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::ValidDocumentWithoutOptions	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::ValidElement	ASSUMED xml-write-to-after-stop
+# The next write is main's; what the first one kept and raised is new.
+NB XI AfterStop::Kept_CopyWithCount	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_ElementAsNode	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_Utf8OutStream	PINNED corpus:"Xml Invalid Chars Paths"/ElemText_u0001_AllPaths
+NB XI AfterStop::Kept_WriteOfByte	ASSUMED xml-invalid-chars
+NB XI AfterStop::Kept_AfterWriteText	ASSUMED xml-write-to-after-stop
+NB XI AfterStop::Kept_CopyFromReadStream	ASSUMED copystream-cuts-blob,xml-invalid-chars,xml-write-to-after-stop
+NB XI AfterStop::Kept_CopyAfterMeasuredWriter	ASSUMED copystream-cuts-blob,xml-write-to-after-stop
+NB XI NextWrite::NewOutStream_XmlWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::NewOutStream_Copies	ASSUMED copystream-same-blob-doubles,xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::NewOutStream_OtherWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::ElementNamespace_XmlWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::ElementNamespace_Copies	ASSUMED copystream-same-blob-doubles,xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::ElementNamespace_OtherWrites	ASSUMED xml-invalid-chars,xml-write-to-after-stop
+NB XI NextWrite::Kept_OlderOutStream	ASSUMED xml-invalid-chars,xml-write-to-after-stop

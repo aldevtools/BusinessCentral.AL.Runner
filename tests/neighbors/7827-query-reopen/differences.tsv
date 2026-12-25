@@ -1,0 +1,70 @@
+# key	entry
+# The Kept_ tests hold one fact no cell measures: head refuses them as main does.
+NRO Tests::Served_Statement	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll
+NRO Tests::Served_ResultUsed	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenResultUsed_ThenReadAll
+NRO Tests::Served_InATryFunction	PINNED corpus:"W7 Query Lifecycle"/Open_AfterTheFirstRead
+NRO Tests::Served_ThroughAVarParameter	PINNED corpus:"W7 Query Lifecycle"/Open_AfterTheFirstRead
+NRO Tests::Served_Global	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll
+NRO Tests::Served_SingleInstanceGlobal	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll a global of a codeunit
+NRO Tests::Served_InASubscriber	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll a global of a codeunit
+NRO Tests::Served_TwoRowsRead	PINNED corpus:"QRY Reopen Rows Left Tests"/TwoRowsRead_OpenStatement_ThenReadAll
+NRO Tests::Served_ReadOpenReadOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the same step twice
+NRO Tests::Served_ReadToTheEndThenOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then corpus:"LT Query Read To End"/Open_Twice_AfterLastRow
+NRO Tests::Served_GettersBetween	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the getters change nothing
+NRO Tests::Served_ClearAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll the Clear of Seed in the test after it
+NRO Tests::Served_CloseAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_Open_ThenClose_ThenReadAll
+NRO Tests::Served_TopNumberOfRowsAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then corpus:"LT PnA Q OpenRead"/PX_TopNumberOfRows_AroundOpen
+NRO Tests::Served_SetRangeAfter	PINNED corpus:"LT Query Closed After Last Row"/Query_RowsLeft_OpenAgainAndSetRange
+NRO Tests::Served_CommitAfter	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_OpenStatement_ThenReadAll then the Commit after an Open, which main runs
+NRO Tests::Served_OneInsert	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll
+NRO Tests::Served_OneInsertBeforeTheRowsRead	PINNED corpus:"QRY Reopen Rows Left Tests"/RowsLeft_WriteThenOpen_ThenReadAll
+NRO Tests::Served_ReportedQuery	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead
+NRO Tests::Served_SumWithoutFilter	PINNED corpus:"QRY Reopen Rows Left Tests"/SumQuery_FilterBeforeOpen_ReopenAndRead
+NRO Tests::Served_ColumnTypes	PINNED corpus:"LT XpT Query Basic"/Open_TwiceAfterRead
+NRO Tests::Served_OnBeforeOpen	PINNED corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen
+NRO Probed Tests::Probed_LastRowReturned	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InsertThenRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_CaughtTryError	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TwoInserts	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_Modify	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_Delete	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_WriteToAnotherTable	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_Commit	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InsertWithASum	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SetRangeOnAColumnBefore	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SetFilterOnAColumnBefore	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SetRangeOnAFilterElementBefore	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TopNumberOfRowsBefore	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SecurityFilteringBetween	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ArrayElement	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ArrayElementAsVar	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_OpenedInTableCode	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_DeclaredSecurityFiltering	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TriggerSetsAFilter	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_Join	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TopNumberOfRowsProperty	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_OrderBy	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_DataItemTableFilter	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_QueryCaption	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_DateColumn	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_CountColumn	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ColumnFilterProperty	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ExtendedTable	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::MainRuns_PinnedOrderOverAnExtendedTable	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::MainRuns_PinnedOrderWithAWriteToAnotherTable	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SaveAsCsvBetween	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ReadStateProperty	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ReverseSign	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::MainRuns_PinnedOrderWithAWriteBeforeTheFirstRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ModifyThenRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TriggerSetsATextFilter	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TriggerSetsTheRowLimit	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SecurityFilteringIgnored	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SecurityFilteringDisallowed	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ReadShared	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_PropertiesThatChangeNoRow	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InTableOnInsert	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InPageOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InReportOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InXmlportTrigger	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Kept Tests::Kept_TriggerCatchesTheErrorOfARowLimit	ASSUMED query-reopen-rows-left corpus pull request 2750
