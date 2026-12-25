@@ -245,6 +245,8 @@ macro_rules! session_fields {
                 exited_with_value,
                 constants,
                 initial_cache,
+                // An answer about the rows as of one version of a table, looked up again when it is not there (install_facts.rs).
+                stamp_scan,
                 adhoc_tables,
                 resource_reads,
                 // Counts and insert stamps al-testrun compares within one test only (`sequence_start.rs`; install_left.rs

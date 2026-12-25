@@ -325,15 +325,48 @@ fn a_servers_request_reads_the_day_it_began_and_not_an_earlier_requests() {
         return;
     };
     let yday = date_text(SystemClock::wall() - DAY);
+    // The install row is stamped 1 hour before the run clock's start. BC measured the order: the session that runs the
+    // tests logs in after the install rows are written (corpus pull request 2395,
+    // InstallSession_LogSequence_EventsAndInstallCode). The size of 1 hour is our own choice, accepted by the owner on
+    // 2026-12-24.
     assert_eq!(
         before.0,
-        format!("Today={yday} Stamp={yday}T12:34:56.789Z"),
+        format!("Today={yday} Stamp={yday}T11:34:56.789Z"),
         "{before:?}"
     );
     assert_eq!(before.1, "Some(\"ran\")");
     // The next request, today, takes neither yesterday's clock nor yesterday's baseline (the day is in its key).
-    assert_eq!(after.0, format!("Today={day} Stamp={day}T12:34:56.789Z"), "{after:?}");
+    // Its row is stamped 1 hour before its run clock, as above (order measured by BC, the 1 hour our own choice).
+    assert_eq!(after.0, format!("Today={day} Stamp={day}T11:34:56.789Z"), "{after:?}");
     assert_eq!(after.1, "Some(\"ran\")");
     // And the request after it takes today's baseline, kept by the server.
     assert_eq!(again, (after.0.clone(), "Some(\"kept\")".to_string()));
+}
+
+/// ADR-045 amendment 2026-12-24, point 4: over the days of an oracle (`RunOptions::clock_starts`) the install code runs on the day the
+/// tests run on, one hour before them, also for a codeunit the oracle does not name: its `Today` is the day install code
+/// stored, as in a run without an oracle.
+#[test]
+fn install_code_stores_the_day_of_the_tests_also_over_an_oracle() {
+    let run = run_clock_start(SystemClock::wall());
+    let day = run.div_euclid(DAY) * DAY - 14 * DAY;
+    for (what, named, at) in [
+        ("22:00, this codeunit", 60101, day + 22 * 3_600_000),
+        ("22:00, another codeunit", 60999, day + 22 * 3_600_000),
+        ("shortly after midnight, this codeunit", 60101, day + 300_000),
+        ("shortly after midnight, another codeunit", 60999, day + 300_000),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = RunOptions {
+            run_clock: Some(RunClock::At(run)),
+            clock_starts: Some(std::sync::Arc::new([(named, at)].into())),
+            ..Default::default()
+        };
+        let today = date_text(day);
+        assert_eq!(
+            show_clock(Some(dir.path()), opts),
+            format!("Today={today} Stamp={today}T11:34:56.789Z"),
+            "{what}"
+        );
+    }
 }

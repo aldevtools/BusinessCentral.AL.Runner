@@ -311,6 +311,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
 - `slot_default.rs`: A variable's start value. Entry: `slot_default`.
 - `install_left.rs`: `reads.rs`: later reads. Entry: `Session::install_left`.
+- `install_facts.rs`: What install code leaves unknown, per table. Entry: `InstallFacts`.
 - `session_fields.rs`: Each `Session` field's class, one table. Entry: `Session::at_rest_why`.
 - `login_image.rs`: Session image after the raised login; a session holding it.
 - `login_image/json.rs`: JSON tree in the login image, node by node. Entry: `Walker::json`, `Maker::json`.

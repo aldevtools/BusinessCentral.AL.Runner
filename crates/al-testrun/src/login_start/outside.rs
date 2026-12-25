@@ -55,6 +55,8 @@
 //!   `field resources_read`, `field dotnet_called`: after (written by any session that reads a resource file or makes
 //!   such a `DotNet` call, and read only when the install baseline is kept, before a test session opens the company; a
 //!   replayed login writes neither).
+//!   `field tests_start_late_ms`: after (set where a session is made or restored, before the login, and read only after
+//!   the run, to say that the tests started late; the login reads nothing of it).
 //!
 //! Thread-local and process tables:
 //! - `crates/al-testrun/src/events.rs` `static CURRENT`: untouched (the hooks and reported names of the running test; the

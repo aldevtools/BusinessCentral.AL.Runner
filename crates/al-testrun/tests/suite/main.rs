@@ -49,6 +49,7 @@ mod impact_static;
 mod impact_trace;
 mod implied_compile_marks;
 mod incremental;
+mod install_clock;
 mod install_dep_package_data;
 mod install_hold_back;
 mod install_load_package_data;

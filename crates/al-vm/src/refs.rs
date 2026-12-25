@@ -1860,7 +1860,7 @@ impl Session {
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
     fn fieldref_value_get(&mut self, rec: &Rec, t: &al_data::TableDef, pos: usize) -> Result<Value, Signal> {
         let field = &t.fields[pos];
-        let v = rec.borrow().fields[pos].clone();
+        let v = self.record_value_out(rec, pos);
         // A column the platform row leaves unknown (its value nothing pins) is refused, naming the table and the field.
         if let Value::Unknown(why) = &v {
             return unsupported(why.to_string());

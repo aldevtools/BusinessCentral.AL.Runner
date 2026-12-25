@@ -1003,6 +1003,8 @@ impl CorpusRuntime {
         // The run's clock (`RunClock`), for its sessions, its baseline key and file; begun per run, so per request of a
         // server (al-runner issue 8457), unless the caller began it for several passes of one run.
         let clock = opts.run_clock.unwrap_or_else(crate::host::RunClock::begin);
+        // The clock of the install baseline, its key and its file.
+        let install_clock = opts.install_clock(clock);
         let Compiled {
             ws,
             lowered,
@@ -1117,7 +1119,7 @@ impl CorpusRuntime {
         let baseline_key = if baseline {
             // The install baseline depends on the compile, not on which of its tests a request runs: a warm server's
             // requests over one compile share it (al-runner issue 5856). In a run of one request the two are the same.
-            super::baseline_key::baseline_key(compiled, compiled_only, target, &dotnet, opts, clock)
+            super::baseline_key::baseline_key(compiled, compiled_only, target, &dotnet, opts, install_clock)
         } else {
             None
         };
@@ -1148,7 +1150,7 @@ impl CorpusRuntime {
                     false => crate::baseline_cache::read(&cc.dir, key).map(|(run, at)| (backed(run), at, false)),
                 }
             })
-            .filter(|(_, at, _)| clock.start() == Some(*at))
+            .filter(|(_, at, _)| install_clock.start() == Some(*at))
             .map(|(run, _, hit)| (run, hit));
         let baseline_kept = kept.as_ref().is_some_and(|(_, hit)| *hit);
         let kept = kept.map(|(run, _)| run);
@@ -1170,7 +1172,7 @@ impl CorpusRuntime {
                         opts.impact_trace || opts.narrow.is_some(),
                         opts.company_data.as_ref(),
                         &opts.perturb,
-                        clock,
+                        install_clock,
                         memory.halt_flag(),
                     )
                 })
@@ -1208,7 +1210,7 @@ impl CorpusRuntime {
             baseline_key.as_ref(),
             opts.compile_cache.as_ref(),
             baseline_run.as_ref(),
-            clock.start(),
+            install_clock.start(),
         ) {
             let (key, frame) = key;
             // The instant of this run, on the day its key holds.
@@ -1581,10 +1583,8 @@ impl CorpusRuntime {
             let thread_baseline = |snapshot: Option<&super::install_snapshot::InstallSnapshot>| {
                 let reset_started = std::time::Instant::now();
                 let own = baseline_engine.as_ref().and_then(|e| {
-                    snapshot.and_then(|s| s.thread_copy(e, first_origin)).or_else(|| {
-                        crate::baseline::run_traced(e, lowered, false, opts.company_data.as_ref(), &opts.perturb, clock)
-                            .map(|b| b.baseline)
-                    })
+                    let run_again = || crate::baseline::run_again(e, lowered, opts, install_clock);
+                    snapshot.and_then(|s| s.thread_copy(e, first_origin)).or_else(run_again)
                 });
                 let took = reset_started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
                 reset_ns.fetch_max(took, std::sync::atomic::Ordering::Relaxed);
@@ -1843,6 +1843,7 @@ impl CorpusRuntime {
         } else {
             Vec::new()
         };
+        crate::baseline::say_late_start(&engine, opts.quiet_baseline);
         let install_met = keep_or_retire_engines(
             (engine, baseline_engine, spare_engine),
             baseline.as_ref().and_then(|b| b.workspace_installs.as_deref()),
@@ -1953,7 +1954,8 @@ fn adopt_baseline(
     b: &crate::baseline::BaselineRun,
 ) {
     if let Some(marks) = &b.company_triggers_marks {
-        crate::company_open_marks::OtherOpens::restore(engine, lowered, opts.perturb.install_order, marks);
+        let order = opts.perturb.install_order;
+        crate::company_open_marks::OtherOpens::restore(engine, lowered, order, marks, &b.copied_into);
     }
     if let Some(e) = Arc::get_mut(engine) {
         e.unseeded = b.engine_unseeded();

@@ -156,9 +156,16 @@ impl OtherOpens {
     }
 
     /// The marks a baseline of the file followed.
-    pub fn restore(engine: &Engine, lowered: &Lowered, order: MethodOrder, marks: &BTreeSet<u32>) {
+    pub fn restore(
+        engine: &Engine,
+        lowered: &Lowered,
+        order: MethodOrder,
+        marks: &BTreeSet<u32>,
+        copied_into: &BTreeSet<u32>,
+    ) {
         crate::install::ensure_facts(engine, lowered, order);
         if let Some(facts) = engine.install_facts.get() {
+            facts.add_copied_tables(copied_into.iter().copied());
             let _ = facts.company_triggers_marks.set(marks.clone());
         }
     }

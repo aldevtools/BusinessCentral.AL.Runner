@@ -13,6 +13,7 @@
 //! has none. Everything else is refused.
 
 use crate::Session;
+use crate::hostvalues::stamp_copied_row;
 use al_builtins::datatransfer::Plan;
 use al_builtins::describe::Describe;
 use al_builtins::native::Signal;
@@ -285,9 +286,14 @@ impl Session {
         let fresh = self.initial_fields(object);
         self.dt_refuse_extensions(plan.destination)?;
         let cx = self.cx_for(&drec, &dt)?;
+        let at = self.copy_stamp();
+        if !rows.is_empty() {
+            self.note_copied_rows(dt.object);
+        }
         for source in rows {
             let mut row = fresh.clone();
             Self::dt_apply(plan, &st, &source, &dt, &mut row)?;
+            stamp_copied_row(&dt, &mut row, &at);
             let pk: Vec<Value> = dt.keys[0].iter().map(|&p| row[p].clone()).collect();
             if matches!(Store::get(&self.store, &cx, &dt, &pk), Ok(Some(_))) {
                 return refuse("DataTransfer.CopyRows onto a row that already exists (not pinned)");

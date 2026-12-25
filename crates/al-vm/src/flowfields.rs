@@ -638,7 +638,7 @@ impl Session {
                     _ => return refuse("a FlowFilter that is not one value or a closed range"),
                 }
             } else if pf.stored {
-                sets.push((c.field, ops::convert(rec.borrow().fields[*q].clone(), sty)?));
+                sets.push((c.field, ops::convert(self.record_value_out(rec, *q), sty)?));
             } else {
                 return refuse("a where-condition on a FlowField");
             }
@@ -724,6 +724,8 @@ impl Session {
         }
         let cx = self.cx_for(rec, &src_t)?;
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
+        let read = calc.field.into_iter().chain(filters.iter().map(|f| f.field));
+        self.note_install_stamps_read(&cx, &src_t, read);
         self.store
             .exists(&cx, &src_t, &filters)
             .map_err(|e| Signal::unsupported(format!("store error {e}")))
@@ -791,6 +793,8 @@ impl Session {
         }
         let cx = self.cx_for(rec, &src_t)?;
         self.refuse_filter_over_rolled(&cx, &src_t, &filters)?;
+        let read = calc.field.into_iter().chain(filters.iter().map(|f| f.field));
+        self.note_install_stamps_read(&cx, &src_t, read);
         let src_fields = &engine.program.objects[calc.table].table.as_ref().expect("table").fields;
         let (stored, flow): (Vec<FieldFilter>, Vec<FieldFilter>) = filters
             .iter()
@@ -1144,7 +1148,7 @@ impl Session {
                         let v = self.calc_value_in(rec, *q, stack, Asked::Other)?;
                         parts.push((c.field, FilterExpr::Eq(ops::convert(v, sty)?), false));
                     } else {
-                        let v = rec.borrow().fields[*q].clone();
+                        let v = self.record_value_out(rec, *q);
                         parts.push((c.field, FilterExpr::Eq(ops::convert(v, sty)?), false));
                     }
                 }

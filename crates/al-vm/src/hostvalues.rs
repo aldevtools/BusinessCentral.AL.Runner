@@ -18,6 +18,52 @@ use al_builtins::value::Value;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
+/// How far before the tests the install code of a run logs in (ADR-045 amendment 2026-12-24): on Business Central an app is
+/// installed before the session that runs its tests logs in (assumption `install-logs-in-before-tests`).
+/// Measured on the session clock (2026-12-24, BC 29): the install phase of the corpus app takes 21.3 s, of Microsoft's
+/// Tests-SCM and Tests-ERM 2.3 s, and of the Legacy lane, which builds the demo company, 289.0 s. 1 hour leaves room above
+/// the longest of them, and keeps the login on the day of the session for a run that starts at 12:34:56 or at the earliest
+/// start of the corpus runs on Business Central (08:03).
+pub const INSTALL_LEAD_MS: i64 = 60 * 60_000;
+
+/// The event statistics of a new session, its login time starting at the instant of `host`'s clock.
+pub(crate) fn new_event_stats(host: &al_host::Host) -> std::rc::Rc<crate::platform::EventStats> {
+    let stats = std::rc::Rc::new(crate::platform::EventStats::default());
+    stats.login.set(LoginTime {
+        start: host.clock.now_utc_millis(),
+        ..Default::default()
+    });
+    stats
+}
+
+/// When a session logged in, its one owner ([`Session::set_login_offset`]): the Session, Active Session and Server Instance
+/// rows show it (`platform/identity.rs`).
+#[derive(Default, Clone, Copy)]
+pub(crate) struct LoginTime {
+    /// The host's clock when the session was made, in milliseconds since the Unix epoch.
+    pub start: i64,
+    /// How much later than `start` it logged in: less than 0 while install code runs in it, more than 0 when the install
+    /// code it starts from ended after `start`.
+    pub offset: i64,
+    /// The install code whose data the session holds (`Baseline::install_run`); `None`: none ran.
+    pub install_run: Option<InstallRun>,
+}
+
+/// When install code ran, on the session clock (milliseconds since the Unix epoch): its login and its end, both included. What it
+/// stamps lies between them, and what a test session stamps is later.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct InstallRun {
+    pub from: i64,
+    pub end: i64,
+}
+
+impl LoginTime {
+    /// The login, in milliseconds since the Unix epoch.
+    pub(crate) fn millis(self) -> i64 {
+        self.start + self.offset
+    }
+}
+
 /// Day number (1 = 0001-01-01) of 1970-01-01.
 fn unix_epoch_day() -> i64 {
     i64::from(day_from_civil(1970, 1, 1))
@@ -44,6 +90,42 @@ impl Session {
     /// waited.
     pub(crate) fn now_millis(&self) -> i64 {
         self.host.clock.now_utc_millis() + self.waited_ms
+    }
+
+    /// Install code begins (`on`) or ends in this session (`Session::set_install_scope`, its one caller; ADR-045 amendment
+    /// 2026-12-24). It logs in [`INSTALL_LEAD_MS`] before the session was made, but not before a stamp the data holds. At its
+    /// end the session becomes the one that runs the tests ([`Session::log_in_after_install`]), its clock at its login.
+    pub(crate) fn move_install_clock(&mut self, on: bool) {
+        let login = self.events.event_stats.login.get();
+        if on {
+            let at = (login.start - INSTALL_LEAD_MS).max(self.last_stamp + 1);
+            self.set_login_offset(at - login.start);
+        } else {
+            let end = self.now_millis().max(self.last_stamp);
+            let from = login.install_run.map_or(login.millis(), |run| run.from);
+            self.last_stamp = end;
+            self.waited_ms = login.offset;
+            self.log_in_after_install(Some(InstallRun { from, end }));
+        }
+    }
+
+    /// The session logs in after `install_run`, the install code whose data it starts from: where it was made, or as many whole [`INSTALL_LEAD_MS`] later as that takes (install code that ran longer than the lead).
+    pub(crate) fn log_in_after_install(&mut self, install_run: Option<InstallRun>) {
+        let stats = self.events.event_stats.clone();
+        let login = stats.login.get();
+        stats.login.set(crate::hostvalues::LoginTime { install_run, ..login });
+        let steps = install_run.map_or(0, |run| {
+            ((run.end - login.start).div_euclid(INSTALL_LEAD_MS) + 1).max(0)
+        });
+        self.set_login_offset(steps * INSTALL_LEAD_MS);
+        (self.engine.tests_start_late_ms).fetch_max(steps * INSTALL_LEAD_MS, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Moves the login to `offset` after the session was made, and the clock with it.
+    fn set_login_offset(&mut self, offset: i64) {
+        let login = self.events.event_stats.login.get();
+        self.events.event_stats.login.set(LoginTime { offset, ..login });
+        self.waited_ms += offset - login.offset;
     }
 
     /// The clock now, in milliseconds since the Unix epoch, without moving it on.
@@ -423,6 +505,27 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
     })
 }
 
+/// Writes `values` (field id, value) into a row of `t`. Returns what they replaced.
+fn write_fields(t: &al_data::TableDef, row: &mut [Value], values: &[(u32, Value)]) -> Replaced {
+    let mut replaced = Vec::new();
+    for (id, v) in values {
+        if let Some(i) = position_of(t, *id) {
+            replaced.push((i, std::mem::replace(&mut row[i], v.clone())));
+        }
+    }
+    replaced
+}
+
+/// `SystemCreatedAt` and `SystemModifiedAt` of a row `DataTransfer.CopyRows` writes: the time of the call, one value for
+/// the rows of one call (assumption `install-stamps-at-the-statement`). The user fields are not measured and stay blank.
+pub(crate) fn stamp_copied_row(t: &al_data::TableDef, row: &mut [Value], at: &Value) {
+    write_fields(
+        t,
+        row,
+        &[(SYSTEM_CREATED_AT, at.clone()), (SYSTEM_MODIFIED_AT, at.clone())],
+    );
+}
+
 impl Session {
     /// `SystemCreatedAt/By` and `SystemModifiedAt/By` of a row the platform inserts: the clock and
     /// the user's security id, the same instant in both pairs (corpus:"ALT Page Save Data Layer"/PageSave_ModifiedRow_MovesModifiedStampAndLeavesCreatedStamp).
@@ -521,14 +624,12 @@ impl Session {
     /// Writes system fields only (`values` by id): never RelationFieldNo (field 22), so no mark is at stake
     /// (`relation_field_no_readers::al_write`); `unstamp` gives back the same fields.
     fn write_stamps(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec, values: &[(u32, Value)]) -> Replaced {
-        let mut replaced = Vec::new();
-        for (id, v) in values {
-            if let Some(i) = position_of(t, *id) {
-                let old = std::mem::replace(&mut rec.borrow_mut().fields[i], v.clone());
-                replaced.push((i, old));
-            }
-        }
-        replaced
+        write_fields(t, &mut rec.borrow_mut().fields, values)
+    }
+
+    /// The stamp of one `DataTransfer.CopyRows` call: every row it writes gets it ([`stamp_copied_row`]).
+    pub(crate) fn copy_stamp(&mut self) -> Value {
+        datetime_of_unix_millis(self.stamp_millis())
     }
 
     /// Gives back what `stamp_*` replaced, for a write the store refused.

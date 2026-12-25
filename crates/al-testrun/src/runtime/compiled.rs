@@ -307,13 +307,25 @@ impl RunOptions {
     }
 
     /// The clock of test codeunit `id`'s sessions in a run whose clock is `run`: the run clock of the day `clock_starts`
-    /// gives it (`host::run_clock_start`), else the run's. Only the day is the oracle's: codeunits of one day start at one
-    /// instant, so one login start serves them all (`login_replay::Key::clock`; ADR-045 amendment 2026-12-23).
+    /// gives it (`host::run_clock_start`), else the clock of the install baseline. Only the day is the oracle's: codeunits of
+    /// one day start at one instant, so one login start serves them all (`login_replay::Key::clock`; ADR-045 amendment
+    /// 2026-12-23).
     pub(crate) fn codeunit_clock(&self, id: u32, run: crate::host::RunClock) -> crate::host::RunClock {
-        self.clock_starts
-            .as_ref()
-            .and_then(|m| m.get(&id).copied())
-            .map_or(run, |at| crate::host::RunClock::At(crate::host::run_clock_start(at)))
+        match self.clock_starts.as_ref().and_then(|m| m.get(&id)) {
+            Some(&at) => crate::host::RunClock::At(crate::host::run_clock_start(at)),
+            None => self.install_clock(run),
+        }
+    }
+
+    /// The clock of the install baseline in a run whose clock is `run`: the start of the earliest codeunit of `clock_starts`,
+    /// so the install code ends before the login of every codeunit, on the day of the first; without `clock_starts` the
+    /// run's (ADR-045 amendment 2026-12-24, point 4). A selection of codeunits does not change it: `clock_starts` names all
+    /// that the oracle ran.
+    pub(crate) fn install_clock(&self, run: crate::host::RunClock) -> crate::host::RunClock {
+        match self.clock_starts.as_ref().and_then(|m| m.values().min()) {
+            Some(&at) => crate::host::RunClock::At(crate::host::run_clock_start(at)),
+            None => run,
+        }
     }
 }
 

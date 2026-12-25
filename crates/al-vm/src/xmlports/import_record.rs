@@ -54,7 +54,7 @@ impl Session {
                 parent.borrow_mut().fields = init;
             }
             for &(own, other) in &n.link_fields {
-                let v = parent.borrow().fields[other].clone();
+                let v = self.record_value_out(&parent, other);
                 relation_field_no_value_read(&parent.borrow().fields, other);
                 let ty = self.engine.tables[table]
                     .as_ref()

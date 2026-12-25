@@ -1752,7 +1752,7 @@ impl Session {
                         }
                     }
                 }
-                let v = r.fields[*pos].clone();
+                let v = self.value_out(r.table, &r.fields, *pos);
                 if let Value::Unknown(why) = &v {
                     return Err(Signal::unsupported(why.to_string()));
                 }
@@ -1782,7 +1782,7 @@ impl Session {
                         self.load_missing_fields(&rc, Some(*pos))?;
                         let r = rc.borrow();
                         relation_field_no_value_read(&r.fields, *pos);
-                        let v = r.fields[*pos].clone();
+                        let v = self.value_out(r.table, &r.fields, *pos);
                         if let Value::Unknown(why) = &v {
                             return Err(Signal::unsupported(why.to_string()));
                         }

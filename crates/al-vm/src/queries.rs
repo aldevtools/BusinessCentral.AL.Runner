@@ -1177,6 +1177,7 @@ impl Session {
         for (table, _) in &stamps {
             self.note_table_read(*table);
         }
+        self.note_install_stamps_of_query(def);
         // A page background task's worker does not see the rows the test session's insert queue holds (records/insert_buffer.rs).
         let hidden = self.hide_queued_from_query(def)?;
         let rows = self.query_rows_read(def, runtime);

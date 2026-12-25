@@ -49,6 +49,8 @@ mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
 mod storage_kind;
+pub use hostvalues::INSTALL_LEAD_MS;
+pub use install_facts::InstallFacts;
 pub use native_rows::TriggersAsked;
 pub use raise_watch::{AskChangers, RaiseChanges, WatchNotes};
 pub use sequence_start::{CommitBy, DataAccess, Interval, Reached, RefLoads, SequenceSite, SequenceStart};
@@ -136,6 +138,7 @@ mod hostvalues;
 mod http;
 mod http_prompt;
 pub mod impact;
+mod install_facts;
 mod install_left;
 mod login_image;
 mod option_captions;
@@ -301,6 +304,9 @@ pub struct Engine {
     pub resource_overrides: std::sync::RwLock<ResourceOverrides>,
     /// A session read the resource files of an app (`NavApp.GetResourceAsText` and the like).
     pub resources_read: std::sync::atomic::AtomicBool,
+    /// The most milliseconds a session of the run logged in later than it was made, because the install code it started from
+    /// ran longer than its lead (`Session::log_in_after_install`); the run says so. Set back to 0 for a kept engine's next run.
+    pub tests_start_late_ms: std::sync::atomic::AtomicI64,
     /// A session made a `DotNet` call that may answer from more than its arguments (`dotnet::pure`): files,
     /// environment variables, the machine's clock, the assemblies of `--dotnet-assembly-dir`. That is outside the
     /// program, so an install baseline whose code made one is not kept on disk (al-testrun `baseline_cache`).
@@ -379,41 +385,6 @@ pub struct Engine {
     /// What the install code of the program leaves that this runtime cannot know (ADR-046), worked out from the program
     /// once by the runner (`al-testrun` `install.rs`) before the first install routine runs.
     pub install_facts: std::sync::OnceLock<InstallFacts>,
-}
-
-/// The tables whose install rows a test may not read (ADR-046), found from the static closures of the install routines.
-#[derive(Debug, Default, Clone)]
-pub struct InstallFacts {
-    /// Table object -> why its rows are not known: a table whose rows depend on the order of the install routines of one
-    /// app and part (amendment 1, A2 items a to c). (Decision 4c, a shared table that per-company install code writes, is
-    /// gone: the default mode models a database with one company, amendment 4.) A read whose answer depends on the rows
-    /// is refused outside install code, as for `Engine::unseeded`.
-    pub unknown: std::collections::HashMap<usize, String>,
-    /// The tables of the apps under test (ADR-046 decision 5): under the opt-in, the only per-company tables answered in
-    /// a declared company other than the session company.
-    pub under_test_tables: std::collections::HashSet<usize>,
-    /// Table object -> why the order of its install rows is not known: tables an app with two or more install routines
-    /// in one part writes (A2 item d). A read of `SystemRowVersion`, `SystemCreatedAt` or `SystemModifiedAt` of a row
-    /// install code wrote is refused.
-    pub row_order: std::collections::HashMap<usize, String>,
-    /// Table object -> the assumptions its install rows rely on: the install session of an app under test raises Company
-    /// Triggers OnCompanyOpen(Completed) to the subscribers of every installed app (ADR-046 amendment 1, A4 item 4, owner
-    /// decision 2026-10-19), an assumption until probe Q3; the install order of ids above the probed range; an install
-    /// subscriber written with the bare id (al-testrun `install::assume_by_id_install_tables`). A test that touches the
-    /// table outside install code is a flagged pass, through each of them.
-    pub assumed: std::collections::HashMap<usize, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// Tables of the apps under test refused in a declared company other than the session company (decision 5): see
-    /// al-testrun `install::refuse_company_open_elsewhere`.
-    pub company_open_elsewhere: std::collections::HashSet<usize>,
-    /// App (index in `Program::apps`) -> the assumptions every test of its test codeunits carries: the apps whose
-    /// install rests on an assumption (al-testrun `install::assume_implied_install_order`).
-    pub assumed_apps: std::collections::HashMap<u32, std::collections::BTreeSet<al_builtins::assumptions::Assumption>>,
-    /// What the Company Triggers subscribers of other apps changed in each app's install session, as the install run saw
-    /// it (al-testrun `company_open_marks::OtherOpens`); the run's end turns it into `company_triggers_marks`.
-    pub opened_by_others: Arc<std::sync::Mutex<OpenedByOthers>>,
-    /// The tables the install run followed `install-company-triggers-all-apps` to: set by the end of the install run.
-    /// Until then, and where the run could not follow, `assumed` marks it (`InstallFacts::assumed_for`).
-    pub company_triggers_marks: std::sync::OnceLock<std::collections::BTreeSet<u32>>,
 }
 
 /// The tables (object indexes) the Company Triggers subscribers of apps other than the installing one changed, per
@@ -657,6 +628,7 @@ impl Engine {
             skipped_apps: Vec::new(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -711,6 +683,7 @@ impl Engine {
             skipped_apps: Vec::new(),
             resource_overrides: Default::default(),
             resources_read: Default::default(),
+            tests_start_late_ms: Default::default(),
             dotnet_called: Default::default(),
             test_data: None,
             license: None,
@@ -781,6 +754,7 @@ impl Engine {
             skipped_apps,
             resource_overrides,
             resources_read,
+            tests_start_late_ms,
             dotnet_called,
             test_data,
             license,
@@ -833,6 +807,7 @@ impl Engine {
             Err(e) => e.into_inner().clear(),
         }
         *resources_read.get_mut() = false;
+        *tests_start_late_ms.get_mut() = 0;
         *dotnet_called.get_mut() = false;
         *test_data = None;
         *license = None;
@@ -1200,6 +1175,8 @@ pub struct Session {
     /// The test session runs the code it runs when it opens the company: the Company Triggers subscribers and the login
     /// (set by al-testrun `install::test_session_company_open`, cleared on every exit). Read by `setup_ask_cells.rs`.
     pub opening_company: bool,
+    /// The last search for stamps of install code (install_facts.rs).
+    stamp_scan: Option<install_facts::StampScan>,
     /// The marks of install facts (`InstallFacts::assumed`) the code of that step reached by reading a table, kept for the
     /// tests that see what the step wrote (`Session::install_assumed`, al-testrun `install::company_open_marks`).
     pub company_open_assumed: std::cell::Cell<al_builtins::assumptions::HitBits>,
@@ -1533,8 +1510,7 @@ impl Session {
         let clock_key = al_host::seed::clock_key(host.run_seed, 0, "");
         let ident = session_ident(&engine, &host, &company);
         let companies = ident.companies.clone();
-        let backed_companies = backed_companies(&engine);
-        let event_stats = Rc::new(platform::EventStats::default());
+        let event_stats = hostvalues::new_event_stats(&host);
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
         let sequences = testdata::restored_sequences(&engine, &company);
@@ -1555,7 +1531,7 @@ impl Session {
             waited_ms: 0,
             resource_reads: Default::default(),
             companies,
-            backed_companies,
+            backed_companies: backed_companies(&engine),
             company_unknown: Default::default(),
             full_copies: Default::default(),
             restamped_rows: Vec::new(),
@@ -1691,6 +1667,7 @@ impl Session {
             tx_model: TxModel::default(),
             in_test_codeunit: false,
             opening_company: false,
+            stamp_scan: None,
             company_open_assumed: Default::default(),
             isolation_from_hub: false,
             iso_min: Default::default(),
@@ -1964,6 +1941,9 @@ impl Session {
     /// install code makes to rows the restored company holds are allowed and written down
     /// (ADR-020 amendment).
     pub fn set_install_scope(&mut self, on: bool) {
+        if on != self.install_scope {
+            self.move_install_clock(on);
+        }
         self.install_scope = on;
         self.store.record_restored_changes(on);
     }

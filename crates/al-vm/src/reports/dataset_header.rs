@@ -195,7 +195,7 @@ impl Session {
         let mut rows = Vec::new();
         if al_builtins::ops::truthy(&self.record_op(RecordOp::FindSet, &rec, &mut [])?)? {
             loop {
-                rows.push(pos.iter().map(|&p| rec.borrow().fields[p].clone()).collect());
+                rows.push(pos.iter().map(|&p| self.record_value_out(&rec, p)).collect());
                 if matches!(self.record_op(RecordOp::Next, &rec, &mut [])?, Value::Integer(0)) {
                     break;
                 }
@@ -228,8 +228,7 @@ impl Session {
         if !al_builtins::ops::truthy(&found)? {
             return Ok(None);
         }
-        let v = rec.borrow().fields[pos].clone();
-        Ok(Some(v))
+        Ok(Some(self.record_value_out(&rec, pos)))
     }
 
     /// The header of the dataset: what the report, its app, the session and the clock say.
