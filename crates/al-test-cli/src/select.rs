@@ -99,6 +99,7 @@ mod tests {
             ix.codeunits.insert(
                 id,
                 TestCodeunit {
+                    app: 0,
                     id,
                     name: format!("Test {id}"),
                     area: area.into(),
