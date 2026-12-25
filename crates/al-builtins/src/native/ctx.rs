@@ -19,8 +19,12 @@ pub enum CodeunitShape {
     Missing,
     /// A compiled codeunit that declares no `Subtype`, with both an `OnRun` trigger and `TableNo` (`on_run`) or neither.
     Normal { on_run: bool },
-    /// Any other codeunit, and why it is not `Normal`: it declares a `Subtype` (also `Normal`), it has `OnRun` without
-    /// `TableNo` or `TableNo` without `OnRun`, or it is a dependency shell that was not compiled.
+    /// A compiled codeunit that declares no `Subtype`, with `OnRun` or `TableNo` and not the other.
+    OnRunOrTableNo,
+    /// A compiled codeunit that declares `Subtype = Test`.
+    Test,
+    /// Any other codeunit, and why it is not `Normal`: it declares another `Subtype` (also `Normal`), it sets
+    /// `SingleInstance`, `EventSubscriberInstance` or `Access = Internal`, or it is a dependency shell that was not compiled.
     Other(&'static str),
 }
 
@@ -34,6 +38,31 @@ pub enum ProcedureLookup {
     Declared,
     /// The compiled codeunit declares no procedure of that name; `own_app`: it is a codeunit of the app under test.
     NotDeclared { own_app: bool },
+}
+
+/// A procedure of a codeunit as declared, for `ErrorInfo.AddAction` (`errorinfo::add_action`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DeclaredProcedure {
+    pub name: String,
+    pub signature: Signature,
+}
+
+/// The parameters a routine declares, as far as `ErrorInfo.AddAction` looks at them.
+#[derive(Clone, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Signature {
+    NoParameter,
+    One(DeclaredParameter),
+    /// More than one parameter, a `local` procedure or a trigger.
+    #[default]
+    Other,
+}
+
+/// The type of a parameter as its source names it. It does not depend on whether the runner compiled the procedure.
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct DeclaredParameter {
+    /// `Text`, `Record`, `ObjectType`, ... without length, object name or members; of an array the type of its elements.
+    pub type_name: String,
+    pub array: bool,
 }
 
 impl CodeunitShape {
@@ -197,12 +226,15 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
-    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
-    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
-    /// context without a program answers `false`.
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        let _ = table;
-        false
+    /// The captions of the Option field `field` of table `table` a reader sees in the language in force
+    /// (`conv::option_field_variant`); `None` keeps what the value was read with. A context without a program has none.
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<crate::conv::option_field_variant::CaptionsInForce>, Signal> {
+        let _ = (table, field);
+        Ok(None)
     }
 
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
@@ -224,6 +256,13 @@ pub trait Ctx: FormatCtx {
         false
     }
     fn set_last_error(&mut self, e: AlError);
+    /// Adds `a` to the marks the readers of the last error set (`AlError::read_hits`). The error stays as it is and nothing is
+    /// caught; a context that counts caught errors in [`Ctx::set_last_error`] sets the mark itself.
+    fn mark_last_error(&mut self, a: crate::assumptions::Assumption) {
+        let mut e = self.last_error();
+        e.read_hits = e.read_hits.with(a);
+        self.set_last_error(e);
+    }
     /// Whether the run has the newer behaviour of `gate` (ADR-015 3.4); a context with no target has every gate.
     fn gate(&self, _gate: al_version::Gate) -> bool {
         true
@@ -327,6 +366,9 @@ pub trait Ctx: FormatCtx {
     fn query(&mut self, method: &str, _recv: Option<&mut Value>, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("Query.{method} needs a query runtime")))
     }
+
+    /// A `MediaSet` import made `member` of `set`: a session `StartSession` started that fails later takes it out.
+    fn note_media_set_import(&mut self, _set: [u8; 16], _member: [u8; 16]) {}
 
     /// `RecordRef`, `FieldRef` and `KeyRef` methods need the table schema and
     /// the store, like record methods. `id` is the catalog overload id
@@ -526,6 +568,11 @@ pub trait Ctx: FormatCtx {
     /// Whether codeunit `id` declares a procedure named `name` (see [`ProcedureLookup`]).
     fn codeunit_procedure(&self, _id: u32, _name: &str) -> ProcedureLookup {
         ProcedureLookup::Unknown
+    }
+    /// The procedures of codeunit `id` whose name `named` accepts, in source order. `None`: no compiled codeunit has this id,
+    /// or the session knows no program.
+    fn procedures_named(&self, _id: u32, _named: &dyn Fn(&str) -> bool) -> Option<Vec<DeclaredProcedure>> {
+        None
     }
     /// Whether table `number` (`Database::"Name"`) is declared in the workspace.
     fn workspace_table(&self, _number: i32) -> bool {
@@ -729,6 +776,13 @@ pub trait Ctx: FormatCtx {
     /// return false instead of raising when it is).
     fn ret_used(&self) -> bool {
         true
+    }
+    /// How many handles the changed Json object `object` has when it has one name: the place it was read from (the
+    /// receiver, or `Evaluate`'s `var` argument) and the copy the native gets, or the copy only for a return value
+    /// (`List.Get(1).ReadFrom(..)`), and one handle for each `var` argument of a running call that is this object, since a
+    /// `var` parameter is the caller's variable. A holder beyond them is another name.
+    fn receiver_holders(&self, _object: &Value) -> usize {
+        2
     }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context

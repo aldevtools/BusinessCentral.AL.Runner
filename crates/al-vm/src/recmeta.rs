@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
@@ -450,12 +451,12 @@ impl Session {
             .unwrap_or_else(|| t.fields[pos].name.clone())
     }
 
-    /// The name a TestField or FieldError text gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
+    /// The name a TestField, FieldError or lone range error (`lone_range_filter.rs`) gives field `pos`: `timestamp` for the SystemRowVersion field, the caption for
     /// every other. Pinned for a temporary and for a database record: corpus:"TRV Reader Tests"/TestField_Fresh (`timestamp must
     /// have a value in TRV Row: Id=A. It cannot be zero or empty.`), corpus:"TRV Shown Tests"/TestField_WithValue (`timestamp
     /// must be equal to '<db>'  in TRV Row: ...`), corpus:"TRV Shown Tests"/FieldError_DbCopy (`timestamp must not be <db> in
     /// TRV Row Id='D1'.`, `timestamp is wrong in ...`), corpus:"TRV Shown Tests"/DbRecord_TestField_FromTemp.
-    fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
+    pub(crate) fn error_field_name(&self, t: &TableDef, pos: usize) -> String {
         if t.fields[pos].id == crate::hostvalues::SYSTEM_ROW_VERSION {
             "timestamp".into()
         } else {
@@ -1005,7 +1006,9 @@ impl Session {
                 ))
             }
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
-            RecordOp::GetFilters => self.get_filters(rec, t, true).map(|s| Value::Text(s.into())),
+            RecordOp::GetFilters => self
+                .get_filters(rec, t, crate::views::FiltersOf::Record)
+                .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
                 .field_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
@@ -1034,7 +1037,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -2177,7 +2180,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,
@@ -2583,7 +2586,9 @@ impl Session {
         p: usize,
         session_language: bool,
     ) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
+        let (_, list) = self
+            .members_of_field_in(t, p, session_language.then_some(CaptionRead::All))
+            .ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2630,7 +2635,7 @@ impl Session {
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured.then_some(CaptionRead::All))? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
