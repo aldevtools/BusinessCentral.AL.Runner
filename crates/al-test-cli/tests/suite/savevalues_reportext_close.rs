@@ -148,6 +148,30 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
     assert_eq!(ids("NothingStored_LaterGetter"), []);
 }
 
+/// BC keeps the filters, the sort key and the direction of a data item, as the variable found them at its first use, and no marks.
+/// The assumption is named only where the run then differs from one that restored all that is stored now, or without the page
+/// nothing; an item whose own view sorts is no difference.
+#[test]
+fn a_data_item_order_is_flagged_where_the_run_shows_it() {
+    let ids = ids(include_str!("../fixtures/savevalues-taken-order.al"));
+    for test in [
+        "NoPage_FreshVariable_Descending",
+        "Page_UsedBeforeADeleteAll_Descending",
+        "Page_UsedBeforeAnotherStore_Descending",
+        "Page_FreshVariable_Marks",
+    ] {
+        assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
+    }
+    for test in [
+        "NoPage_NothingOfTheUserStored",
+        "Page_FreshVariable_Descending",
+        "Page_StoredAgainUnchanged_Descending",
+        "Page_CallersView_Marks",
+    ] {
+        assert_eq!(ids(test), [], "{test}");
+    }
+}
+
 /// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
 #[test]
 fn the_mark_of_an_assumed_close_survives_a_close_that_changes_nothing() {

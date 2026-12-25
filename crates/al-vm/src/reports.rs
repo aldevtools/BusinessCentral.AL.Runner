@@ -936,7 +936,9 @@ impl Session {
             self.report
                 .stored_taken
                 .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
-            self.report.rests_on_stored.retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
+            self.report
+                .rests_on_stored
+                .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
             self.report
                 .rp_init_done
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));

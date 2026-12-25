@@ -1,6 +1,7 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{Instance, RtType};
+use al_builtins::filter::FieldFilter;
+use al_builtins::value::{Instance, RecordState, RtType};
 
 use std::rc::Weak;
 
@@ -27,7 +28,7 @@ pub(crate) struct Taken {
 #[derive(Clone, Default)]
 pub(crate) struct Saved {
     /// (owner, global slot, value) of each variable-bound control, the owner being the extension whose variable it is.
-    values: Vec<(Option<usize>, usize, Value)>,
+    values: Vec<Stored>,
     /// The page showed other values when this was stored: a reader sees whether the store ran.
     moved: bool,
     /// A close that only assumption `report-ext-save-values` serves decided what is stored, and a reader sees it: whoever takes
@@ -36,7 +37,7 @@ pub(crate) struct Saved {
 }
 
 impl std::ops::Deref for Saved {
-    type Target = Vec<(Option<usize>, usize, Value)>;
+    type Target = Vec<Stored>;
     fn deref(&self) -> &Self::Target {
         &self.values
     }
@@ -50,33 +51,38 @@ enum CloseServed {
     Assumed,
 }
 
-/// Whether a run or page sees no difference between the stored values `a` and `b`. A data item's record counts by its filters.
-fn unseen_change(a: &Value, b: &Value) -> bool {
+/// A variable of a page and the value stored for it: (owner, global slot, value).
+type Stored = (Option<usize>, usize, Value);
+
+/// The filters on the record of a data item that are not those of its `DataItemTableView`.
+fn user_filters(r: &RecordState) -> Vec<FieldFilter> {
+    (r.filters.iter())
+        .filter(|f| f.group != crate::reports::ITEM_VIEW_GROUP)
+        .cloned()
+        .collect()
+}
+
+/// Whether a run or page sees no difference between the stored values `a` and `b`. The record of a data item counts by what BC
+/// keeps of it: the user's filters, the sort key, also one no key of the table starts with, and the direction (corpus pull
+/// request 2736, "RPT SVS Kept Order Tests").
+fn same_kept(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Record(a), Value::Record(b)) => [a, b]
-            .into_iter()
-            .all(|r| (r.borrow().filters.iter()).all(|f| f.group == crate::reports::ITEM_VIEW_GROUP)),
+        (Value::Record(a), Value::Record(b)) => {
+            let (a, b) = (a.borrow(), b.borrow());
+            crate::records::same_filters(&user_filters(&a), &user_filters(&b))
+                && (a.key, &a.adhoc, a.ascending) == (b.key, &b.adhoc, b.ascending)
+        }
         _ => Session::same_value(a, b),
     }
 }
 
-/// Whether the stored data item records `a` and `b` give a run the same filters and sort order. An item only one list holds counts
-/// where it has no filter.
-fn same_item_filters(a: &[&(Option<usize>, usize, Value)], b: &[&(Option<usize>, usize, Value)]) -> bool {
-    let covers = |x: &[&(Option<usize>, usize, Value)], y: &[&(Option<usize>, usize, Value)]| {
-        x.iter().all(|(owner, slot, v)| {
-            let Value::Record(v) = v else { return false };
-            match y.iter().find(|(o, s, _)| (o, s) == (owner, slot)) {
-                Some((.., Value::Record(w))) => {
-                    let (v, w) = (v.borrow(), w.borrow());
-                    crate::records::same_filters(&v.filters, &w.filters) && v.key == w.key && v.ascending == w.ascending
-                }
-                Some(_) => false,
-                None => v.borrow().filters.is_empty(),
-            }
-        })
-    };
-    covers(a, b) && covers(b, a)
+/// Whether the record of a data item holds what BC does not keep: marks, `MarkedOnly`, or `SetAscending(Field, false)` ("RPT SVS Kept
+/// Order Tests" MM_*, MK_*, SP_*).
+fn holds_unkept(v: &Value) -> bool {
+    matches!(v, Value::Record(r) if {
+        let r = r.borrow();
+        r.marked_only || !r.marks.is_empty() || r.field_descending != 0
+    })
 }
 
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
@@ -140,11 +146,15 @@ fn held_by(inst: &Rc<RefCell<Instance>>, exts: &Exts, owner: Option<usize>) -> R
 impl Session {
     /// Whether a run without its request page puts the stored `v` into variable `slot` of `inst`: another value of a measured type
     /// (corpus pull request 2736, "RPT SVX Types Tests" RunWithoutPage_AfterOk_AllTypes, "RPT SVX Writer Tests" RunWithoutPage), or a
-    /// stored filter of a data item of the report's own (`own`; "RPT SVX Writer Tests" StoredFilter_WithoutPage). A variable of the
-    /// report's own takes any type, as on the page. Another type, and a filter of a data item, of an extension are refused.
+    /// stored filter or sort order of a data item of the report's own (`own`; "RPT SVX Writer Tests" StoredFilter_WithoutPage, "RPT SVS
+    /// Kept Order Tests" *_NoPage). A variable of the report's own takes any type, as on the page. Another type, and a filter of a data
+    /// item, of an extension are refused; an order of such an item alone is not taken (not measured).
     fn unshown_takes(&self, inst: &Rc<RefCell<Instance>>, own: bool, slot: usize, v: &Value) -> Result<bool, Signal> {
         let i = inst.borrow();
-        if Self::unshown_same(&i, slot, v) {
+        if same_kept(&i.globals[slot], v) {
+            return Ok(false);
+        }
+        if !own && matches!(v, Value::Record(r) if user_filters(&r.borrow()).is_empty()) {
             return Ok(false);
         }
         if !own && !ext_type_measured(&self.engine.program.objects[i.object as usize].globals[slot].ty) {
@@ -153,15 +163,6 @@ impl Session {
             );
         }
         Ok(true)
-    }
-
-    /// Whether variable `slot` of `i` holds what the stored `v` would give it; a stored record without a filter of the user's own
-    /// gives none.
-    fn unshown_same(i: &Instance, slot: usize, v: &Value) -> bool {
-        match v {
-            Value::Record(_) => unseen_change(v, v),
-            _ => Self::same_value(&i.globals[slot], v),
-        }
     }
 
     pub(in crate::pages) fn save_values(&self, st: &St) -> bool {
@@ -342,7 +343,7 @@ impl Session {
     /// "RPT SVX First Use Tests" Own_*, Ext_*). The caller's value over the stored one: corpus:"LT P147 SaveValues Tests"
     /// P147_Text_StoredVsCaller_Ok, P147_Boolean_CallerFalseOverStoredTrue, P147_Option_CallerSelectedOverStoredAll; a variable the
     /// caller leaves alone keeps the stored value: corpus:"LT SVO Tests" SaveValues_CallerProcedureOnly_EditableFalse_SecondRun.
-    /// The filters of the data items are taken here too and go on the records at the run (`with_taken_filters`). An extension that does not
+    /// The filters of the data items are taken here too and go on the records at the run (`with_taken_items`). An extension that does not
     /// change the run gets its instance, and its stored values, when the page opens.
     pub(crate) fn take_stored_values(&mut self, inst: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
         let object = inst.borrow().object;
@@ -489,18 +490,16 @@ impl Session {
             let Some(stored) = stored else {
                 return Ok(());
             };
-            let differs = |(owner, slot, v): &(Option<usize>, usize, Value)| {
-                !Self::unshown_same(&held_by(inst, &exts, *owner).borrow(), *slot, v)
-            };
-            let by_ext =
-                |(owner, ..): &(Option<usize>, usize, Value)| owner.is_some() && self.changes_run(object, *owner);
+            let differs =
+                |(owner, slot, v): &Stored| !same_kept(&held_by(inst, &exts, *owner).borrow().globals[*slot], v);
+            let by_ext = |(owner, ..): &Stored| owner.is_some() && self.changes_run(object, *owner);
             if stored.iter().any(by_ext) && stored.iter().any(differs) {
                 assume(Assumption::ReportExtSaveValues);
             }
             return Ok(());
         }
         let stored = self.saved_through_row(object, stored, false)?;
-        let Some(stored) = self.with_taken_filters(inst, stored) else {
+        let Some(stored) = self.with_taken_items(inst, &exts, stored, Reader::Unshown) else {
             return Ok(());
         };
         self.note_put_back_open(object);
@@ -552,11 +551,16 @@ impl Session {
     /// variable's first value where none is stored.
     fn shows_already(&mut self, object: u32, before: &Saved, owner: Option<usize>, slot: usize, v: &Value) -> bool {
         match before.iter().find(|(o, s, _)| (*o, *s) == (owner, slot)) {
-            Some((_, _, stored)) => unseen_change(stored, v),
+            Some((_, _, stored)) => same_kept(stored, v),
             None => {
                 let engine = self.engine();
-                let first = self.slot_default(&engine.program.objects[owner.unwrap_or(object as usize)].globals[slot]);
-                unseen_change(&first, v)
+                let holder = owner.unwrap_or(object as usize);
+                let first = self.slot_default(&engine.program.objects[holder].globals[slot]);
+                let prepared = match &first {
+                    Value::Record(r) => self.first_item_record(holder, slot, r).is_ok(),
+                    _ => true,
+                };
+                prepared && same_kept(&first, v)
             }
         }
     }
@@ -570,7 +574,7 @@ impl Session {
         if st.borrow().instance.is_none() {
             return Ok(());
         }
-        let saved: Vec<(Option<usize>, usize, Value)> = self
+        let saved: Vec<Stored> = self
             .var_slots(st)
             .into_iter()
             .map(|(owner, slot)| {
@@ -624,7 +628,7 @@ impl Session {
         let Some(inst) = st.borrow().instance.clone() else {
             return Ok(());
         };
-        let Some(saved) = self.with_taken_filters(&inst, saved) else {
+        let Some(saved) = self.with_taken_items(&inst, &exts, saved, reader) else {
             self.assume_kept(&inst, &exts, &Saved::default());
             return Ok(());
         };
@@ -632,30 +636,58 @@ impl Session {
     }
 
     /// What a start of report `inst` restores where `now` is stored. A variable that took the stored values at its first use
-    /// takes the data item filters of that moment, whatever is stored since, also after a DeleteAll (corpus pull request 2736,
-    /// "RPT SVS Kept Filter Tests"). That rests on assumption `report-ext-save-values` where it shows: the filters of that moment
-    /// are not the stored ones.
-    fn with_taken_filters(&self, inst: &Rc<RefCell<Instance>>, now: Option<Saved>) -> Option<Saved> {
-        let Some(taken) = self.taken_of(inst) else {
+    /// takes the data items of that moment, whatever is stored since, also after a DeleteAll (corpus pull request 2736,
+    /// "RPT SVS Kept Filter Tests", "RPT SVS Kept Order Tests"). A request page rests on assumption `report-ext-save-values` where an item
+    /// then differs from what is stored now, marks and SetAscending with it; a run without the page where it differs from what the
+    /// item holds (`restore_values`).
+    fn with_taken_items(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        exts: &Exts,
+        now: Option<Saved>,
+        reader: Reader,
+    ) -> Option<Saved> {
+        let is_item = |(.., v): &Stored| matches!(v, Value::Record(_));
+        let items = |s: &Saved| s.iter().filter(|e| is_item(e)).cloned().collect::<Vec<_>>();
+        let stored = now.as_ref().map(items).unwrap_or_default();
+        let taken = self.taken_of(inst).map(|t| (items(&t.stored), t.stored.assumed));
+        let then = taken.as_ref().map_or(&stored, |(then, _)| then);
+        if reader == Reader::RequestPage && self.items_differ(inst, exts, then, &stored) {
+            self.rests_on_stored(inst);
+        }
+        let Some((then, assumed)) = taken.filter(|(then, _)| !then.is_empty() || !stored.is_empty()) else {
             return now;
         };
-        let is_filter = |(.., v): &(Option<usize>, usize, Value)| matches!(v, Value::Record(_));
-        let then: Vec<_> = taken.stored.values.iter().filter(|e| is_filter(e)).cloned().collect();
-        let stored: Vec<_> = now
-            .iter()
-            .flat_map(|n| n.values.iter().filter(|e| is_filter(e)))
-            .collect();
-        if then.is_empty() && stored.is_empty() {
-            return now;
-        }
-        if !same_item_filters(&then.iter().collect::<Vec<_>>(), &stored) {
-            assume(Assumption::ReportExtSaveValues);
-        }
         let mut restored = now.unwrap_or_default();
-        restored.values.retain(|e| !is_filter(e));
+        restored.values.retain(|e| !is_item(e));
         restored.values.extend(then);
-        restored.assumed |= taken.stored.assumed;
+        restored.assumed |= assumed;
         Some(restored)
+    }
+
+    /// Whether the request page of `inst` shows a data item otherwise with `then` restored than with all of `now`, marks included. An
+    /// item neither list holds keeps what it has.
+    fn items_differ(&self, inst: &Rc<RefCell<Instance>>, exts: &Exts, then: &[Stored], now: &[Stored]) -> bool {
+        then.iter().chain(now).any(|(owner, slot, _)| {
+            let held = held_by(inst, exts, *owner).borrow().globals[*slot].clone();
+            let of = |list: &[Stored]| {
+                (list.iter().find(|(o, s, _)| (o, s) == (owner, slot))).map_or(held.clone(), |(.., v)| v.clone())
+            };
+            let (then, now) = (of(then), of(now));
+            !(owner.is_none() && self.callers_view_wins(&held, Reader::RequestPage))
+                && (!same_kept(&then, &now) || owner.is_none() && holds_unkept(&now))
+        })
+    }
+
+    /// Whether the data item `held` keeps the view the caller gave it (`SetTableView`, or the record of `Report.Run`/`RunModal`) over
+    /// what an earlier run stored. The view wins on the page and an OK stores it (corpus:"LT Y86 Filter Tests" Y86_StoredFilter_*;
+    /// corpus:"LT P147 SaveValues Filter"/P147_Filter_SetTableViewVsStored).
+    /// Microsoft's "Suggest Fin. Charge Memo Lines" (SaveValues) is run once per memo with that memo as the record.
+    /// Without a shown page an empty view wins too (corpus PR 2736 "RPT SVX Dataset Tests"/SaveAs_AfterSetTableViewUnfiltered);
+    /// the request page route is not measured for an empty view.
+    fn callers_view_wins(&self, held: &Value, reader: Reader) -> bool {
+        matches!(held, Value::Record(r) if (reader == Reader::Unshown || !r.borrow().filters.is_empty())
+            && self.report.view_filters_of(r).is_some())
     }
 
     /// The report variable of a run took stored values at its first use and goes on with what it holds, whatever is stored `now`.
@@ -669,7 +701,7 @@ impl Session {
         let holds = |owner: Option<usize>, slot: usize, v: &Value| {
             Self::same_value(&held_by(inst, exts, owner).borrow().globals[slot], v)
         };
-        let shows = |(owner, slot, v): &(Option<usize>, usize, Value)| {
+        let shows = |(owner, slot, v): &Stored| {
             !matches!(v, Value::Record(_))
                 && self.changes_run(object, *owner)
                 && !holds(*owner, *slot, v)
@@ -718,19 +750,9 @@ impl Session {
                 }
                 self.rests_on_stored(inst);
             }
-            // A data item the caller gave a view (`SetTableView`, or the record of `Report.Run`/`RunModal`) keeps that view over the
-            // filters stored from an earlier run. The view wins on the page and an OK stores it (corpus:"LT Y86 Filter Tests" Y86_StoredFilter_*;
-            // corpus:"LT P147 SaveValues Filter"/P147_Filter_SetTableViewVsStored).
-            // Microsoft's "Suggest Fin. Charge Memo Lines" (SaveValues) is run once per memo with that memo as the record.
-            // Without a shown page an empty view wins too (corpus PR 2736 "RPT SVX Dataset Tests"/SaveAs_AfterSetTableViewUnfiltered);
-            // the request page route is not measured for an empty view.
-            if owner.is_none() && reader != Reader::Page && filters {
-                if let Value::Record(cur) = &inst.borrow().globals[slot] {
-                    let narrowed = !cur.borrow().filters.is_empty();
-                    if (narrowed || reader == Reader::Unshown) && self.report.view_filters_of(cur).is_some() {
-                        continue;
-                    }
-                }
+            let held = holder.borrow().globals[slot].clone();
+            if owner.is_none() && reader != Reader::Page && filters && self.callers_view_wins(&held, reader) {
+                continue;
             }
             if reader == Reader::Unshown {
                 if !self.unshown_takes(&holder, owner.is_none(), slot, &v)? {
@@ -742,11 +764,11 @@ impl Session {
             // (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen).
             // A stored data item record is copied into the record the instance holds: a reportextension's triggers reach the base
             // data item through it (corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun, `ext line 1` in a run after a
-            // saved one).
-            let cur = holder.borrow().globals[slot].clone();
-            match (&cur, &v) {
+            // saved one). What BC does not keep of it (`holds_unkept`) stays out.
+            match (&held, &v) {
                 (Value::Record(c), Value::Record(s)) if owner.is_none() => {
                     let mut stored = s.borrow().clone();
+                    (stored.marks, stored.marked_only, stored.field_descending) = (Vec::new(), false, 0);
                     // The record of this run keeps the connection it was opened under in this run.
                     stored.crm_opened = c.borrow().crm_opened.clone();
                     *c.borrow_mut() = stored;

@@ -34,7 +34,7 @@ report 50867 "SVX Saved"
 
     dataset
     {
-        dataitem(Row; "SVX Row") { }
+        dataitem(Row; "SVX Row") { DataItemTableView = sorting("No.") order(descending); }
     }
 
     requestpage

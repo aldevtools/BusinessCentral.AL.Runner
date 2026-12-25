@@ -75,36 +75,7 @@ impl Session {
                 ..Default::default()
             })));
         }
-        // A view that only sorts leaves the filters a SetTableView gave the item in force
-        // (reports/TestReportRuntimeContracts.al:393-410).
-        let kept = Some(rec.borrow().filters.clone());
-        let clauses = crate::views::view_clauses(&view);
-        // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
-        // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
-        let kept_order = {
-            let r = rec.borrow();
-            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
-        };
-        // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
-        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
-        self.set_view_in(&rec, &t, &view, Some(ITEM_VIEW_GROUP), false, false, false)?;
-        if !clauses.sorting {
-            let mut r = rec.borrow_mut();
-            (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
-        }
-        if let Some(mut filters) = kept {
-            // A view that filters adds its own filters to the ones a SetTableView gave the item.
-            if clauses.filters {
-                filters.extend(
-                    rec.borrow()
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == ITEM_VIEW_GROUP)
-                        .cloned(),
-                );
-            }
-            rec.borrow_mut().filters = filters;
-        }
+        self.item_view_in_force(&rec, &t, &view)?;
         if let ItemRef::Base(i) = r {
             let filters = rec
                 .borrow()
@@ -125,6 +96,59 @@ impl Session {
             });
         }
         Ok(())
+    }
+
+    /// Puts `view`, the `DataItemTableView` of the item of `rec`, in force on the filters and the sort order `rec` has.
+    fn item_view_in_force(&mut self, rec: &Rec, t: &al_data::TableDef, view: &str) -> Result<(), Signal> {
+        // A view that only sorts leaves the filters a SetTableView gave the item in force
+        // (reports/TestReportRuntimeContracts.al:393-410).
+        let kept = Some(rec.borrow().filters.clone());
+        let clauses = crate::views::view_clauses(view);
+        // A view that only filters keeps the key and direction a SetTableView gave the item (corpus
+        // corpus:"LT P163 Report View"/P163_SetTableView_OverWhere_KeyOfTheView: key Txt, 4|3|2).
+        let kept_order = {
+            let r = rec.borrow();
+            (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
+        };
+        // The filters of a DataItemTableView are the report's, not the record's: GetFilters does not show them, in
+        // OnPostReport either (corpus:"PA Report Contracts"/TriggerOrder_NestedAndSecondItem).
+        self.set_view_in(rec, t, view, Some(ITEM_VIEW_GROUP), false, false, false)?;
+        if !clauses.sorting {
+            let mut r = rec.borrow_mut();
+            (r.key, r.adhoc, r.ascending, r.field_descending) = kept_order;
+        }
+        if let Some(mut filters) = kept {
+            // A view that filters adds its own filters to the ones a SetTableView gave the item.
+            if clauses.filters {
+                filters.extend(
+                    rec.borrow()
+                        .filters
+                        .iter()
+                        .filter(|f| f.group == ITEM_VIEW_GROUP)
+                        .cloned(),
+                );
+            }
+            rec.borrow_mut().filters = filters;
+        }
+        Ok(())
+    }
+
+    /// The record of the data item in variable `slot` of report or reportextension `object` as a first run holds it: its first
+    /// value `rec` with the item's view in force.
+    pub(crate) fn first_item_record(&mut self, object: usize, slot: usize, rec: &Rec) -> Result<(), Signal> {
+        let engine = self.engine.clone();
+        let o = &engine.program.objects[object];
+        let own = o.report.iter().flat_map(|r| &r.items);
+        let added = o.report_ext.iter().flat_map(|r| &r.added).map(|a| &a.item);
+        let Some(view) = own
+            .chain(added)
+            .find(|i| i.slot == Some(slot))
+            .and_then(|i| i.view.as_deref())
+        else {
+            return Ok(());
+        };
+        let t = self.table(rec)?;
+        self.item_view_in_force(rec, &t, &crate::views::property_view(view))
     }
 
     /// Whether `rec`, handed by value now, is the record of a data item of the innermost running report, handed from that
