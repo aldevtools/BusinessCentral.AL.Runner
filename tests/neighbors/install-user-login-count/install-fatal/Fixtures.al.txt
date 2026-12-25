@@ -1,0 +1,111 @@
+table 50100 "R4 Line"
+{
+    Caption = 'R4 Line Caption';
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+    }
+    keys { key(PK; K, No) { Clustered = true; } }
+}
+
+table 50101 "R4 Global Line"
+{
+    Caption = 'R4 Global Line Caption';
+    DataPerCompany = false;
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+    }
+    keys { key(PK; K, No) { Clustered = true; } }
+}
+
+// Shared table (rows A and B) whose own FlowField reads the per-company table R4 Line
+table 50102 "R4 Shared"
+{
+    Caption = 'R4 Shared Caption';
+    DataPerCompany = false;
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+        field(3; "Has Line"; Boolean) { FieldClass = FlowField; CalcFormula = exist("R4 Line" where(K = field(K))); }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+// The same shape, never filled
+table 50103 "R4 Shared Empty"
+{
+    Caption = 'R4 Shared Empty Caption';
+    DataPerCompany = false;
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+        field(3; "Has Line"; Boolean) { FieldClass = FlowField; CalcFormula = exist("R4 Line" where(K = field(K))); }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 50104 "R4 Leaf"
+{
+    Caption = 'R4 Leaf Caption';
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+    }
+    keys { key(PK; K, No) { Clustered = true; } }
+}
+
+// Per-company source table with an inner FlowField over a second per-company table
+table 50105 "R4 Mid"
+{
+    Caption = 'R4 Mid Caption';
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; No; Integer) { }
+        field(3; "Has Leaf"; Boolean) { FieldClass = FlowField; CalcFormula = exist("R4 Leaf" where(K = field(K))); }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 50106 "R4 Head"
+{
+    Caption = 'R4 Head Caption';
+    fields
+    {
+        field(1; K; Code[10]) { }
+        field(2; "To Date"; Date) { }
+        field(10; "Line Count"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Line" where(K = field(K))); }
+        field(11; "Global Count"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Global Line" where(K = field(K))); }
+        field(12; "Period Count"; Integer) { FieldClass = FlowField; CalcFormula = count("Accounting Period" where("Starting Date" = field(upperlimit("To Date")))); }
+        field(20; "Shared With Line"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Shared" where("Has Line" = const(true))); }
+        field(21; "SharedE With Line"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Shared Empty" where("Has Line" = const(true))); }
+        field(22; "Leaf Count"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Leaf" where(K = field(K))); }
+        field(23; "Shared By Own FF"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Shared" where(No = field("Line Count"))); }
+        field(24; "SharedE By Own FF"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Shared Empty" where(No = field("Line Count"))); }
+        field(25; "Mid With Leaf"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Mid" where("Has Leaf" = const(true))); }
+        field(26; "Mid By Own FF"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Mid" where(No = field("Leaf Count"))); }
+        field(27; "Mid Plain"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Mid"); }
+        field(28; "Shared Plain"; Integer) { FieldClass = FlowField; CalcFormula = count("R4 Shared"); }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+table 50110 "R4 Log"
+{
+    DataPerCompany = false;
+    fields
+    {
+        field(1; Grp; Text[30]) { }
+        field(2; Cell; Text[60]) { }
+        field(3; Facts; Text[250]) { }
+        field(4; "Error Code"; Text[100]) { }
+        field(5; "Error Text"; Text[2048]) { }
+    }
+    keys { key(PK; Grp, Cell) { Clustered = true; } }
+}
