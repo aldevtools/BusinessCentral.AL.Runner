@@ -13,21 +13,24 @@ use std::rc::Rc;
 pub(super) struct HeldPart {
     part: St,
     filters: Vec<FieldFilter>,
+    test_filters: Vec<(usize, String)>,
     updates_asked: u32,
 }
 
 impl Session {
-    /// The part of `st` whose group 0 filters are the test's, when `st` is a Card the test opened with OpenEdit and did not
-    /// switch. Measured: its one part an unlinked ListPart without a row trigger, the test's filters matching a row. With no
-    /// test filter, or with a filter page code added beside it, no cell says what BC does, and the part keeps what the action
-    /// leaves. Where the action leaves `Rec` decides nothing: it is on a blanked record after Copy ("LT FSR Test"/
+    /// The part of `st` whose group 0 filters are the test's. Measured: a Card the test did not switch, opened with OpenEdit,
+    /// or with OpenView when it has no source table and the part's is temporary (corpus PR 2776, NoSrcHostPartViewBlankLine.al
+    /// "PAG VBL Tests"/ValueFilter_BuildQuiet_FilterStillApplies); its one part an unlinked ListPart without a row trigger; the
+    /// part's primary key ascending, no marks, no other filter group; the test's filters matching a row. With no test filter,
+    /// or with a filter page code added beside it, no cell says what BC does, and the part keeps what the action leaves. Where
+    /// the action leaves `Rec` decides nothing: it is on a blanked record after Copy ("LT FSR Test"/
     /// TPart_One_Copy_HostAction_ViewKept).
     pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
         let page_type = |object: u32| engine.object_facts[object as usize].page_type.clone();
         let (idx, part) = {
             let host = st.borrow();
-            if !host.test_open_edit()
+            if !(host.test_open_edit() || host.test_open_view())
                 || host.mode_switched_since_open
                 || page_type(host.object) != Some(ir::PageType::Card)
             {
@@ -42,21 +45,30 @@ impl Session {
         if control
             .part_link
             .as_ref()
-            .is_some_and(|l| !l.entries.is_empty() || l.view.is_some() || l.provider.is_some())
+            .is_some_and(|l| !l.entries.is_empty() || l.view.is_some())
             || page_type(part.borrow().object) != Some(ir::PageType::Other("listpart".into()))
             || self.declares(&part, "onfindrecord")
             || self.declares(&part, "onnextrecord")
             || self.declares(&part, "onaftergetrecord")
             || self.declares(&part, "onaftergetcurrrecord")
+            || ["onaftergetrecordevent", "onaftergetcurrrecordevent"]
+                .iter()
+                .any(|e| engine.events.is_subscribed(part.borrow().object as usize, e))
         {
             return Ok(Vec::new());
         }
+        let view = st.borrow().test_open_view();
+        let sourceless = engine.program.objects[st.borrow().object as usize].rec_slot.is_none();
         let rec = self.page_rec(&part);
         let held = {
             let p = part.borrow();
             let r = rec.borrow();
             let filters: Vec<FieldFilter> = r.filters.iter().filter(|f| f.group == 0).cloned().collect();
-            let typed = !p.test_filters.is_empty()
+            let typed = (!view || sourceless && r.temporary)
+                && !p.save_record_called
+                && default_sorting(&r)
+                && filters.len() == r.filters.len()
+                && !p.test_filters.is_empty()
                 && filters.len() == p.test_filters.len()
                 && p.test_filters
                     .iter()
@@ -64,6 +76,7 @@ impl Session {
             typed.then(|| HeldPart {
                 part: part.clone(),
                 filters,
+                test_filters: typed_texts(&p),
                 updates_asked: p.updates_asked,
             })
         };
@@ -78,16 +91,21 @@ impl Session {
         Ok(if rows?.is_empty() { Vec::new() } else { vec![held] })
     }
 
-    /// Puts the test's filters back on each held part whose code asked no Update: every group 0 filter the action left goes,
+    /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
+    /// change the test's filters: every group 0 filter the action left goes,
     /// also one on another field ("LT FSR Test"/TPart_Range_SetRangeQty_HostAction_ViewKept). The host's own Update changes
     /// nothing here (TPart_One_Reset_HostAction_HostUpdateTrue_ViewKept).
     pub(super) fn restore_test_filtered_parts(&self, held: Vec<HeldPart>) {
         for h in held {
-            if h.part.borrow().updates_asked != h.updates_asked {
+            let p = h.part.borrow();
+            if p.updates_asked != h.updates_asked || p.save_record_called || typed_texts(&p) != h.test_filters {
                 continue;
             }
             let rec = self.page_rec(&h.part);
             let mut r = rec.borrow_mut();
+            if !default_sorting(&r) {
+                continue;
+            }
             let left = r.filters.iter().filter(|f| f.group == 0);
             if left.clone().count() == h.filters.len()
                 && left
@@ -101,4 +119,13 @@ impl Session {
             r.filters.extend(h.filters);
         }
     }
+}
+
+/// The primary key, ascending, without MarkedOnly.
+fn default_sorting(r: &al_builtins::value::RecordState) -> bool {
+    r.key == 0 && r.ascending && !r.marked_only
+}
+
+fn typed_texts(p: &PageState) -> Vec<(usize, String)> {
+    p.test_filters.iter().map(|t| (t.field, t.text.clone())).collect()
 }
