@@ -153,10 +153,7 @@ impl Session {
             LibraryValue::RecordRef(r) => r.clone(),
             // A RecordRef that is not open (:163-185 WC_SetTable_VariantHoldsClosedRecordRef): it stays not open.
             l if not_open(l) => {
-                return Err(crate::transactions::al_error_code(
-                    "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavRecordRef to Microsoft.Dynamics.Nav.Runtime.INavRecordHandle.",
-                    "Conversion",
-                ));
+                return Err(crate::unopened_refs::not_open_into_record());
             }
             _ => return unsupported("RecordRef.SetTable into a RecordRef opened on a system table (not pinned)"),
         };

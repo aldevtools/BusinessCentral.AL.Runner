@@ -630,6 +630,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
+                self.note_refs_into_var_variant((*object, *routine), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
@@ -669,6 +670,7 @@ impl<'a> Compiler<'a> {
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
+                let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| self.variable_ty(p));
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -677,7 +679,7 @@ impl<'a> Compiler<'a> {
                 }
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
-                let plain = plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
+                let plain = !page_run_variant && plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
                 let stream_local = native.and(stream_local(
                     *id,
                     receiver_reg,
@@ -700,6 +702,7 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
+                    page_run_variant,
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });
@@ -761,6 +764,9 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::IfaceResolve { r: recv, s });
                 }
                 let (arg_regs, site_args) = self.arg_regs(args)?;
+                if let Some(t) = targets.first() {
+                    self.note_refs_into_var_variant(*t, args, &arg_regs);
+                }
                 self.chunk.ifaces[s as usize].arg_regs = arg_regs;
                 self.chunk.ifaces[s as usize].args = site_args;
                 self.emit(Op::IfaceCall { s, d });
@@ -937,6 +943,34 @@ impl<'a> Compiler<'a> {
             out.push(arg);
         }
         Ok((regs, out))
+    }
+
+    /// Notes at run time each argument of a call that hands a RecordRef place to a `var` Variant parameter of `callee` (object,
+    /// routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
+    fn note_refs_into_var_variant(&mut self, callee: (usize, usize), args: &[ir::Arg], regs: &[u16]) {
+        let program = self.program;
+        let r = &program.objects[callee.0].routines[callee.1];
+        for (i, (a, reg)) in args.iter().zip(regs).enumerate() {
+            let into_var_variant =
+                r.by_var.get(i) == Some(&true) && matches!(r.locals.get(i).map(|s| &s.ty), Some(RtType::Variant));
+            // A variable known to be a Variant is what BC takes there; the type of every other place is read at run time.
+            if let ir::Arg::Ref(place) = a
+                && into_var_variant
+                && !matches!(self.variable_ty(place), Some(RtType::Variant))
+            {
+                let place = place.clone();
+                self.aux(AuxSite::IntoVarVariant { place }, *reg, *reg);
+            }
+        }
+    }
+
+    /// The declared type of a local variable, a parameter or a global; `None` for any other place.
+    fn variable_ty(&self, p: &ir::Place) -> Option<&RtType> {
+        match p {
+            ir::Place::Local(i) => self.locals_ty.get(*i),
+            ir::Place::Global(i) => self.program.objects[self.object].globals.get(*i).map(|g| &g.ty),
+            _ => None,
+        }
     }
 
     /// The register of one call or builtin argument. A local is used in place when the arguments after it cannot write
@@ -1681,7 +1715,8 @@ impl<'a> Compiler<'a> {
         Ok(true)
     }
 
-    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated. `Op::Call` must be the next instruction:
+    /// a trapped error of an argument skips exactly that one (`Session::op_try_args`).
     fn end_try_args(&mut self, guard: Option<usize>) {
         let Some(at) = guard else { return };
         let here = self.here();

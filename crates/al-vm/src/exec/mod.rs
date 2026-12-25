@@ -572,6 +572,8 @@ pub(crate) struct BuiltinSite {
     pub stream_local: Option<u16>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
+    /// A static `Page.Run` whose record is written as a Variant (`unopened_refs::page_run_names_variant`). Never `plain`.
+    pub page_run_variant: bool,
 }
 
 pub(crate) enum AuxSite {
@@ -599,6 +601,11 @@ pub(crate) enum AuxSite {
     VarParam {
         i: u16,
         store: Option<al_builtins::ops::VarStore>,
+    },
+    /// The value of `place`, which a call binds to a `var` Variant parameter: noted when the place is a RecordRef
+    /// (`VariantRefs::note_bound_to_var`).
+    IntoVarVariant {
+        place: ir::Place,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

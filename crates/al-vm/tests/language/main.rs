@@ -284,6 +284,7 @@ mod textbuilder_guid;
 mod textconst_languages;
 mod through_helper_other_codeunit;
 mod tree_free;
+mod try_args_var_variant;
 mod typed_ops;
 mod ui_caption_translate;
 mod undefined_datetime_sub;

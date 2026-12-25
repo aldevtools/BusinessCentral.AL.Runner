@@ -1722,11 +1722,6 @@
 73475 WriterText_AfterScenarios
 73478 Code1_Opt
 73478 Dec2_Bool
-73482 Card_AfterGetEmpty
-73482 Card_AfterGetMissing
-73482 Card_AfterOpenZero
-73482 Card_Closed
-73482 Card_NeverOpened
 73485 VariantInteger_Assign
 73485 VariantInteger_Value
 73487 Write_LocalMember_AssertError_Assign

@@ -906,6 +906,14 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::IntoVarVariant { place } => {
+                if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &v
+                    && matches!(self.place_type(place, f), al_builtins::value::RtType::Library(_))
+                {
+                    self.variant_refs.note_bound_to_var(h);
+                }
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {
@@ -1660,6 +1668,9 @@ impl Session {
             }
         }
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
+        if site.page_run_variant {
+            self.variant_refs.page_run_record = true;
+        }
         let result = self.run_native(
             native,
             site.id,
@@ -1671,6 +1682,9 @@ impl Session {
             site.ret_used,
             f,
         );
+        if site.page_run_variant {
+            self.variant_refs.page_run_record = false;
+        }
         if let (Some(open), Ok(_)) = (open, &result) {
             self.temp_blob_attach_open(*open);
         }

@@ -113,6 +113,7 @@ impl Session {
             }
             None if method == PageOp::PageRunStatic || method == PageOp::PageRunModalStatic => {
                 let used = self.ret_used;
+                let from_variant = std::mem::take(&mut self.variant_refs.page_run_record);
                 // The run names its page by id and hands a record (`PageRunCall::of_static`).
                 let (by_id, record_arg) = (
                     matches!(args.first(), Some(Value::Integer(_))),
@@ -164,6 +165,13 @@ impl Session {
                             ),
                             "Conversion",
                         ));
+                    }
+                    Some(Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, lib))
+                        if by_id
+                            && method == PageOp::PageRunStatic
+                            && self.page_run_of_unopened_ref(n, args.len(), from_variant, lib) =>
+                    {
+                        return Err(crate::unopened_refs::not_open_into_record());
                     }
                     None => None,
                     other => return unsupported(format!("Page.Run with {} as the record", other.describe())),
