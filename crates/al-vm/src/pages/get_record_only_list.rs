@@ -8,6 +8,76 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
+use al_ir::{Expr, Place};
+use std::collections::HashSet;
+
+/// The variables of a page that some of its routines use.
+#[derive(Default)]
+struct PageVars {
+    /// Loaded, or handed on by `var`.
+    read: HashSet<usize>,
+    /// Assigned, handed on by `var`, or the receiver of a call, which may change what the variable holds.
+    set: HashSet<usize>,
+    /// A `ClearAll()` resets every variable.
+    clear_all: bool,
+}
+
+impl PageVars {
+    /// The uses in the routines `follow` (object, routine) of page `page` or of its extensions, and in every procedure of the
+    /// page and its extensions they call.
+    fn of(program: &ir::Program, page: usize, mut follow: Vec<(usize, usize)>) -> PageVars {
+        let mut out = PageVars::default();
+        let mut seen = HashSet::new();
+        let extensions = program.objects[page].page.as_ref().map_or(&[][..], |p| &p.extensions);
+        while let Some((object, routine)) = follow.pop() {
+            if !seen.insert((object, routine)) {
+                continue;
+            }
+            let var = |p: &Place| match crate::capture::root_place(p) {
+                Place::Global(n) if object == page => Some(*n),
+                Place::BaseGlobal(n) if object != page => Some(*n),
+                _ => None,
+            };
+            let body = program.objects[object].routines[routine].body.stmts();
+            out.clear_all |= crate::effects::calls_clear_all(body);
+            al_ir::types::stmt_assigns(body, &mut |p, _| out.set.extend(var(p)));
+            al_ir::types::for_each_expr_post(body, &mut |e| {
+                al_ir::types::expr_refs(e, &mut |p| {
+                    out.set.extend(var(p));
+                    out.read.extend(var(p));
+                });
+                let receiver = match e {
+                    Expr::Load(p) => {
+                        out.read.extend(var(p));
+                        None
+                    }
+                    Expr::Call {
+                        object: called,
+                        routine,
+                        instance,
+                        ..
+                    } => {
+                        if *called == page || extensions.contains(called) {
+                            follow.push((*called, *routine));
+                        }
+                        instance.as_deref()
+                    }
+                    Expr::InterfaceCall { receiver, .. } => Some(receiver.as_ref()),
+                    Expr::DotNet { receiver, .. } => receiver.as_deref(),
+                    Expr::Builtin { receiver, .. } => match receiver.as_deref() {
+                        Some(ir::Arg::Value(v)) => Some(v),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(Expr::Load(p)) = receiver {
+                    out.set.extend(var(p));
+                }
+            });
+        }
+        out
+    }
+}
 
 impl Session {
     /// Whether page `st` is the page of the WR cells of corpus pull request 2571 (WrTests.al, variants W, X, L and LX), every
@@ -16,7 +86,8 @@ impl Session {
     ///   an extension), no part, no subscriber; run modally over a temporary record;
     /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field;
     /// - the page type: Worksheet or List. A Card and a ListPlus read one more row, the one Rec stood on before OnOpenPage, and
-    ///   keep the answer of every other page (al-runner issue 11905).
+    ///   keep the answer of every other page (al-runner issue 11905);
+    /// - no control outside the repeater shows a page variable that OnAfterGetRecord sets (`shows_row_variable_above_rows`).
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
@@ -35,7 +106,7 @@ impl Session {
             let s = st.borrow();
             s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary
         };
-        if !page || self.engine().events.any_subscriber_of(object) {
+        if !page || self.engine().events.any_subscriber_of(object) || self.shows_row_variable_above_rows(st) {
             return Ok(false);
         }
         let table = self.table(&rec)?;
@@ -45,6 +116,51 @@ impl Session {
         // A row that is gone from a view that still fills a load is in no cell.
         let on_row = st.borrow().cursor == Cursor::Row;
         Ok(view && !(on_row && self.stored_row(&rec)?.is_none() && fills_a_load(self.view_row_count(st)? as usize)))
+    }
+
+    /// Whether a control outside the repeater (a header field, a group, the repeater itself, an action) or the page's
+    /// DataCaptionExpression shows a page variable that OnAfterGetRecord may set, as its value or through a property. The client
+    /// shows such a control with the value of the row the page stands on (BC 28.5, a page over `HeaderTxt := Rec.Tag`), while
+    /// the reads of this cell leave the variable at the last row read: the page keeps the answer of every other page (al-runner
+    /// issue 11905). A control in the repeater shows its own row's value and does not count (WrPages.al:59 and :121).
+    fn shows_row_variable_above_rows(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let object = st.borrow().object as usize;
+        let Some((_, trigger)) = page.triggers.iter().find(|(n, _)| n == "onaftergetrecord") else {
+            return false;
+        };
+        let row = PageVars::of(&engine.program, object, vec![(object, *trigger)]);
+        if row.clear_all {
+            return true;
+        }
+        let mut shown: Vec<(usize, usize)> = engine.program.objects[object]
+            .routines
+            .iter()
+            .position(|r| r.name == ir::DATA_CAPTION_ROUTINE)
+            .map(|r| (object, r))
+            .into_iter()
+            .collect();
+        for (_, c) in page
+            .controls
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.in_repeater(st, *i))
+        {
+            if matches!(c.binding.var_slot(c.owner), Some((slot, None)) if row.set.contains(&slot)) {
+                return true;
+            }
+            let owner = c.owner.unwrap_or(object);
+            if let ir::Binding::Expr(r) = c.binding {
+                shown.push((owner, r));
+            }
+            shown.extend(c.props.iter().filter_map(|(_, v)| match v {
+                ir::PropVal::Lit(_) => None,
+                ir::PropVal::Routine(r) => Some((owner, *r)),
+                ir::PropVal::Ext(o, r) => Some((*o, *r)),
+            }));
+        }
+        !PageVars::of(&engine.program, object, shown).read.is_disjoint(&row.set)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.
@@ -179,18 +295,16 @@ impl Session {
         Ok(page && Self::primary_key_view(&r) && r.filters.is_empty())
     }
 
-    /// The page declares OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or
-    /// from an extension), over a source table.
+    /// The page itself declares OnAfterGetRecord, no extension does, and neither declares OnAfterGetCurrRecord, OnNewRecord,
+    /// OnFindRecord or OnNextRecord, over a source table.
     fn get_record_only_triggers(&self, st: &St) -> bool {
-        let triggers = [
-            "onaftergetrecord",
-            "onaftergetcurrrecord",
-            "onnewrecord",
-            "onfindrecord",
-            "onnextrecord",
-        ]
-        .map(|t| self.declares_or_ext_declares(st, t));
-        triggers == [true, false, false, false, false] && self.has_source(st)
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let own = page.triggers.iter().any(|(n, _)| n == "onaftergetrecord")
+            && !page.ext_triggers.iter().any(|(n, _, _)| n == "onaftergetrecord");
+        let others = ["onaftergetcurrrecord", "onnewrecord", "onfindrecord", "onnextrecord"]
+            .map(|t| self.declares_or_ext_declares(st, t));
+        own && others == [false; 4] && self.has_source(st)
     }
 
     /// Rec's view is the primary key ascending, without marks, in filter group 0.
