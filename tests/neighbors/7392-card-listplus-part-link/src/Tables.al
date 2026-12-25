@@ -27,6 +27,11 @@ table 78701 "NFL Line"
                         TestField(Descr);
                     'nested':
                         Log.Raise();
+                    'commit':
+                        begin
+                            Commit();
+                            Error('The link value %1 is refused.', "Head Code");
+                        end;
                     'write':
                         begin
                             Other.Init();

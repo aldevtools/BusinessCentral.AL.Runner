@@ -181,6 +181,27 @@ impl Session {
         }
     }
 
+    /// A test call `name` on control `c` while a part of the page, or the page as a part, holds a failed link.
+    pub(in crate::pages) fn control_call_after_failed_link(
+        &self,
+        c: &ControlRef,
+        name: PageMethod,
+        args: &[Value],
+    ) -> Result<(), Signal> {
+        self.refuse_after_failed_link(&c.page, name, true, args)?;
+        if !c.page.borrow().link_validate_failed {
+            return Ok(());
+        }
+        // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
+        // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_.
+        if name == PageMethod::SetValue {
+            return Err(row_not_found());
+        }
+        unsupported(format!(
+            "TestField.{name} on a part whose link value failed its validation as the host opened (not pinned)"
+        ))
+    }
+
     /// A test call on page `st`, the host or the part, after `measured_failed_link_host` served the open: refused unless the
     /// cells make it (module doc). `control`: the call is on a control of the page.
     pub(in crate::pages) fn refuse_after_failed_link(
@@ -197,7 +218,7 @@ impl Session {
         let measured = match page.host.as_ref().and_then(|(h, _)| h.upgrade()) {
             Some(host) if self.failed_link_off_document(&host, st) => {
                 // The other calls are refused as on a Document host (`part_call_after_link_validate_failed`,
-                // `test_control_op`); the cells store no line before these two.
+                // `control_call_after_failed_link`); the cells store no line before these two.
                 !matches!(name, PageMethod::Last | PageMethod::SetValue)
                     || (self.nothing_written_since_link_stamp(st) && self.page_call_of_own_used_try_alone())
             }

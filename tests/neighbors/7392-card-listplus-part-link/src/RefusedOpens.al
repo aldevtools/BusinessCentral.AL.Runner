@@ -1061,6 +1061,21 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
+    procedure ErrorAfterCommit()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('commit');
+        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Log.Take(), 'V(H1) NEW AGCR');
+        Assert(Format(TryStep83(P)), 'No');
+        Assert(Format(TryStep84(P)), 'No');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
     procedure OpenWithoutTryFunction()
     var
         P: TestPage "NFL Card Both";
