@@ -441,6 +441,30 @@ codeunit 63515 "NB LL Blocks"
         Check(S, 'open[F(=><);1;N(1)=1;2;N(1)=1;3;N(1)=1;4;N(1)=1;5;N(1)=1;6;N(1)=1;7;N(1)=1;8;N(1)=1;9;N(1)=1;10;N(1)=1;11;N(1)=1;12;N(1)=1;13;N(1)=1;14;N(1)=1;15;N(1)=1;16;N(1)=1;17;N(1)=1;18;N(1)=1;19;N(1)=1;20;1;N(-1)=0;] G5=Yes on 5 [] Last=Yes on 45 [5;20;N(1)=1;21;N(1)=1;22;N(1)=1;23;N(1)=1;24;N(1)=1;25;N(1)=1;26;N(1)=1;27;N(1)=1;28;N(1)=1;29;N(1)=1;30;N(1)=1;31;N(1)=1;32;N(1)=1;33;N(1)=1;34;N(1)=1;35;N(1)=1;36;N(1)=1;37;N(1)=1;38;N(1)=1;39;N(1)=1;40;N(1)=1;41;N(1)=1;42;N(1)=1;43;N(1)=1;44;N(1)=1;45;N(1)=0;] Previous=Yes on 44 []');
     end;
 
+    local procedure Rows(First: Integer; Last: Integer) Result: Text
+    var
+        i: Integer;
+    begin
+        for i := First to Last do
+            Result += Format(i) + ';';
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('actual %1, expected %2', Actual, Expected);
+    end;
+}
+
+// The cells of a find list page without a row trigger, in a codeunit of their own: a step that another codeunit's cells
+// refuse on main does not flag these.
+codeunit 63516 "NB LL NoRow Blocks"
+{
+    Subtype = Test;
+
+    var
+        Held: Codeunit "NB LL Held Log";
+
     [Test]
     procedure NoRow_3View_F_N_N_N()
     var P: TestPage "NB LL L FindNoRow"; S: Text;
@@ -563,7 +587,7 @@ codeunit 63515 "NB LL Blocks"
         Held.Fill(5);
         P.OpenView();
         S := 'open[' + Held.Take() + ']';
-        S += ' FindFirstField(r3)=' + Format(P.FindFirstField(Name, 'r3')) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' FindFirstField(r3)=' + Format(P.FindFirstField(Name, 'N3')) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
         S += ' Next=' + Format(P.Next()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
         S += ' Previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
         Check(S, 'open[F(=><);N(1)=1;N(1)=1;N(1)=1;N(1)=1;N(1)=0;N(-1)=0;] FindFirstField(r3)=Yes on 3 [] Next=Yes on 4 [] Previous=Yes on 3 []');
