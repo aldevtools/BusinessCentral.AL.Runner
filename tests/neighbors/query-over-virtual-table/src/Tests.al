@@ -485,6 +485,86 @@ codeunit 78710 "QVT Tests"
     end;
 
     [Test]
+    procedure OpenSave_Plain_ReadAnswersNo()
+    var
+        Q: Query "QVT Own Plain";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Check(Format(Q.Read()), Format(true));
+        Q.SaveAsCsv(Out);
+        Check(Format(Q.Read()), Format(false));
+    end;
+
+    [Test]
+    procedure OpenSave_Plain_ColumnHasNoRow()
+    var
+        Q: Query "QVT Own Plain";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SaveAsCsv(Out);
+        asserterror Error(Format(Q.Id));
+        Check(GetLastErrorText(), 'You have not yet retrieved a data row for this query. The value for column ''Id'' can only be accessed after a row is retrieved with a call to the READ function.');
+    end;
+
+    [Test]
+    procedure OpenSave_Plain_OpenAgainReads()
+    var
+        Q: Query "QVT Own Plain";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SaveAsCsv(Out);
+        Q.Open();
+        Q.Read();
+        Check(Format(Q.Id), '1');
+    end;
+
+    [Test]
+    procedure OpenSave_Trigger_ReadRaisesChanged()
+    var
+        Q: Query "QVT Own Trigger";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SaveAsCsv(Out);
+        asserterror Q.Read();
+        Check(CopyStr(GetLastErrorText(), 1, 60), CopyStr('The READ function is called on a query after query metadata has been changed', 1, 60));
+    end;
+
+    [Test]
+    procedure OpenSave_StaticSave_KeepsOpenRows()
+    var
+        Q: Query "QVT Own Plain";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Query.SaveAsCsv(Query::"QVT Own Plain", Out);
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
     procedure Save_Field_Xml_Dropped()
     var
         Q: Query "QVT Field";
