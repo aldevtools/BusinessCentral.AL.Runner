@@ -39,6 +39,8 @@ pub struct MarkedAction {
     /// last row of a full load whose end is not known (BC loads on at the GoToKey onto that row), or a GoToKey for the row
     /// already shown makes the action read it twice (`Cell_h3_Plain_s1`).
     pub reads_unbuilt: bool,
+    /// The refresh read the row the action's end reads first and left the rest to the refresh of any list.
+    pub end_read_done: bool,
     /// While an action runs: its last save.
     pub last_save: LastSave,
     /// While an action runs: the stored row as that save left it. The rules for what follows a save apply only while the stored

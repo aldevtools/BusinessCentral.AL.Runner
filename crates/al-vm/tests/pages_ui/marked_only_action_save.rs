@@ -309,7 +309,7 @@ fn a_refresh_that_reads_other_rows_than_any_list_is_flagged_at_close() {
         ("Marked19", false),
         ("Marked20", true),
         ("UnmarkedWhileRead", true),
-        ("LastUnmarkedWhileRead", true),
+        ("LastUnmarkedWhileRead", false),
     ] {
         take_hits();
         let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", name));

@@ -181,6 +181,7 @@ impl Session {
             return unsupported("an action on a row New opened on the marked rows an action left (not measured)");
         }
         s.marked_action.reads_unbuilt = at_load_end || s.after_goto.reads_shown_row_twice();
+        s.marked_action.end_read_done = false;
         s.marked_action.had_view = s.marked_action.view;
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
@@ -570,8 +571,31 @@ impl Session {
             }
             _ => {}
         }
-        if !self.reads_as_any_list(st, &rec, with_current)? {
+        let had_view = st.borrow().marked_action.had_view;
+        let any_list = self.reads_as_any_list(st, &rec, with_current)?;
+        if !was_empty {
+            self.populate_current(st)?;
+        }
+        // The read ran the page's OnAfterGetRecord, which can unmark the row or filter it out: the refresh of any list stays on
+        // that row.
+        let stays = matches!(self.settled_row(&rec)?, SettledRow::InView);
+        let shown = stays || self.settle_in_view(&rec)?;
+        // No row is left and no action before built the view: BC ends on a blank Rec, which is not built (al-runner issue 11929),
+        // so the refresh of any list answers. The read above is the one it starts with.
+        if !shown && !had_view {
+            // With OnAfterGetCurrRecord the action's end reads the row twice.
+            if with_current {
+                self.populate_current(st)?;
+            }
+            st.borrow_mut().marked_action.end_read_done = true;
+            return Ok(false);
+        }
+        if !any_list || !stays {
             assume(Assumption::MarkedOnlyActionRows);
+        }
+        if !shown {
+            st.borrow_mut().marked_action.unbuilt = true;
+            return Ok(true);
         }
         {
             let mut s = st.borrow_mut();
@@ -580,18 +604,6 @@ impl Session {
             s.marked_action.kept = false;
             s.cursor = Cursor::Row;
             s.empty_after_action = false;
-        }
-        if !was_empty {
-            self.populate_current(st)?;
-        }
-        // The read ran the page's OnAfterGetRecord, which can unmark the row or filter it out: the refresh of any list stays on
-        // that row.
-        if !matches!(self.settled_row(&rec)?, SettledRow::InView) {
-            assume(Assumption::MarkedOnlyActionRows);
-            if !self.settle_in_view(&rec)? {
-                st.borrow_mut().marked_action.unbuilt = true;
-                return Ok(true);
-            }
         }
         if rec.borrow().key != 0 {
             self.populate_current(st)?;

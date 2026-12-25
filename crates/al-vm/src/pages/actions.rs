@@ -1376,7 +1376,11 @@ impl Session {
             } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
                 // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
             } else if !find_page && !self.close_error_queued(st) {
-                self.refuse_first_row_left_view_after_action(st)?;
+                // `refresh_marked_only_action` read the row and left the rest to this refresh.
+                let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
+                if !read {
+                    self.refuse_first_row_left_view_after_action(st)?;
+                }
                 // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
                 // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
                 // Card_ReadsAfterEachAction, List_ReadsAfterEachAction, pinned for a card and a list of 3 rows on the first).
@@ -1384,7 +1388,7 @@ impl Session {
                 // (corpus:"LT P82 CurrPage"/SaveRecord_StoresPendingEdit and SaveRecord_InViewMode:
                 // `...;saved;OnAfterGetRecord(A)`). With an Update in the same action it is not pinned and stays as it was.
                 let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
-                if reads_rows && !saved {
+                if reads_rows && !saved && !read {
                     self.read_page_again_after_gone(st)?;
                 }
                 // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
