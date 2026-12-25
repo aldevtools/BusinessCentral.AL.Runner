@@ -1133,7 +1133,11 @@ impl Session {
                     *new = old.clone();
                 }
                 _ => {
-                    self.reset_held(&slot.ty, old, new, seen)?;
+                    // The record a codeunit ran on is the caller's: it is let go, not reset
+                    // (corpus-pr2811:"COL ASO Twice Tests"/ClearAllInCodeunit_HoldsCodeunitThatRanOnARecord).
+                    if Some(i) != o.rec_slot {
+                        self.reset_held(&slot.ty, old, new, seen)?;
+                    }
                     crate::interp::keep_temp_table(old, new);
                 }
             }

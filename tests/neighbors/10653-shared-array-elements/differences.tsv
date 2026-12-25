@@ -14,6 +14,8 @@ NSE Page Tests::NewRow_KeySetByAction_KeepsTheObject	ASSUMED array-elements-shar
 NSE Page Tests::NewRow_KeyTyped_IsStoredBeforeTheFill	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Page Tests::SaveAfterFill_KeepsTheObject	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Page Tests::SetValue_KeepsTheObject	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
+NSE Second Variable Tests::ClearRecord_SecondVariableSeesTheReset	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
+NSE Second Variable Tests::ResetRecord_SecondVariableSeesTheReset	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Shared Tests::Clear_IndexCall_RunsOnce	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Shared Tests::Error_OfAnotherElement	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Shared Tests::Event_ByValueArray_SubscriberClearsAndWrites	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)

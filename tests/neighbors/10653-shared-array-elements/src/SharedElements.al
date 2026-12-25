@@ -823,3 +823,87 @@ codeunit 50119 "NSE Holder Tests"
             Error('got %1', Result);
     end;
 }
+
+// A second variable on the held codeunit, and temporary rows beside the array.
+codeunit 50120 "NSE Shared Store"
+{
+    var
+        G: array[2] of TextBuilder;
+        Rows: Record "NSE Row" temporary;
+        Counter: Integer;
+
+    procedure Fill()
+    begin
+        G[1].Append('a');
+        Counter := 7;
+        Rows.Id := 1;
+        Rows.Insert();
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(G[2].ToText() + Format(Counter) + Format(Rows.Count()));
+    end;
+}
+
+table 50121 "NSE Store Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    var
+        Store: Codeunit "NSE Shared Store";
+
+    procedure Hand(var H: Codeunit "NSE Shared Store")
+    begin
+        H := Store;
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(Store.Read());
+    end;
+}
+
+codeunit 50122 "NSE Second Variable Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ClearRecord_SecondVariableSeesTheReset()
+    var
+        Row: Record "NSE Store Row";
+        Second: Codeunit "NSE Shared Store";
+    begin
+        Row.Hand(Second);
+        Second.Fill();
+        Clear(Row);
+        AreEqual('a01', Second.Read());
+        AreEqual('a01', Row.Read());
+    end;
+
+    [Test]
+    procedure ResetRecord_SecondVariableSeesTheReset()
+    var
+        Row: Record "NSE Store Row";
+        Second: Codeunit "NSE Shared Store";
+    begin
+        Row.Hand(Second);
+        Second.Fill();
+        Row.Reset();
+        AreEqual('a01', Second.Read());
+        AreEqual('a01', Row.Read());
+    end;
+
+    local procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+}
