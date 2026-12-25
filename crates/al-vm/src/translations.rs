@@ -59,7 +59,7 @@ fn family(c: &str) -> String {
 enum UnreadBody {
     MayHaveIt,
     /// Such a file counts as one without units, and an irregular body leaves no mark: for the two readers that only ask
-    /// whether an extension's file has a unit ([`Session::extension_decides_caption`],
+    /// whether an extension's file has a unit ([`Session::extension_decides_caption`] of a table,
     /// [`Session::only_foreign_translating_extensions_enum`]), and for an enum value under 1031, whose en-US unit
     /// `Session::enu_unit` reads and marks itself ([`Session::enum_caption_refusal`]).
     HasNone,
@@ -448,6 +448,7 @@ impl Session {
                     // Without one the source text stands, so an irregular en-US file leaves no mark.
                     self.text_may_have_unit(id as usize, &part, language)
                         || (language == 1031 && self.text_has_unit(id as usize, &part, 1033, UnreadBody::HasNone))
+                        || self.enum_value_enu_unit_open(o, n)
                 })
         };
         self.translated_read_refusal(id as usize, String::new)?;
@@ -621,18 +622,43 @@ impl Session {
         if o.kind != al_ir::ObjKind::Enum {
             return Err(why);
         }
+        if self.enum_value_enu_unit_open(o, &name) {
+            return Err(why);
+        }
         if self.only_foreign_translating_extensions_enum(id as usize, &name) {
             return Ok(None);
         }
-        let (app, xliff) = if self.extended(id as usize) {
-            self.extended_enum_unit(o, ordinal, &name).ok_or(why)?
-        } else {
-            (o.app as usize, enum_value_unit("Enum", &o.name, &name))
-        };
+        let (app, xliff) = self.enum_unit_in_force(id, ordinal, &name).ok_or(why)?;
         let source = o.enum_captions.iter().find(|(v, _)| *v == ordinal);
         self.caption_in_force(app, &xliff, source.map_or(&name, |(_, c)| c), &|| {
             format!("the caption of value {name} of enum {}", o.name)
         })
+    }
+
+    /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `id`; `None` keeps the step 1 refusal.
+    fn enum_unit_in_force(&self, id: u32, ordinal: i32, name: &str) -> Option<(usize, String)> {
+        let o = self.engine.program.objects.get(id as usize)?;
+        if self.extended(id as usize) {
+            return self.extended_enum_unit(o, ordinal, name);
+        }
+        Some((o.app as usize, enum_value_unit("Enum", &o.name, name)))
+    }
+
+    /// Which file gives the captions of enum `id` that [`Self::enum_captions_translated`] changes.
+    pub(crate) fn enum_caption_file_of(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        use al_builtins::native::EnumCaptionFile;
+        let o = &self.engine.program.objects[id as usize];
+        let of_language = |(v, n): &(i32, String)| {
+            self.enum_unit_in_force(id, *v, n)
+                .is_some_and(|(app, xliff)| matches!(self.app_translation(app, &xliff, &String::new), Ok(Some(_))))
+        };
+        if !o.enum_values.iter().any(of_language) {
+            return EnumCaptionFile::EnUsOnly;
+        }
+        if o.enum_captions_ml.is_empty() && o.enum_captions.len() == o.enum_values.len() {
+            return EnumCaptionFile::OfLanguage;
+        }
+        EnumCaptionFile::Other
     }
 
     /// The en-US file's unit of value `ordinal` of enum `id`, where it gives another text than the value's source caption.
@@ -1014,6 +1040,26 @@ impl Session {
         })
     }
 
+    /// Whether the caption of value `value` of enum `o` stays refused although no file of the language in force has a unit for
+    /// it: the enum's app ships no file of the language and an en-US file with a unit for the value, and a file of an
+    /// extension's app has a unit of an enum extension. Which text BC reads there is not pinned (issue 11834).
+    fn enum_value_enu_unit_open(&self, o: &al_ir::Object, value: &str) -> bool {
+        let p = &self.engine.program;
+        let language = al_builtins::format::FormatCtx::language(self);
+        let names_an_extension = |a: &al_ir::AppInfo| {
+            (0..a.translation_heads().len()).any(|i| {
+                let file = a.translation_file(i);
+                file.units.iter().any(|(k, _)| k.starts_with("EnumExtension "))
+            })
+        };
+        p.apps.get(o.app as usize).is_some_and(|a| {
+            !translates_into(a, language)
+                && may_have_unit(a, 1033, &enum_value_unit("Enum", &o.name, value), UnreadBody::HasNone)
+        }) && extensions_of(p, o)
+            .filter_map(|e| p.apps.get(e.app as usize))
+            .any(names_an_extension)
+    }
+
     /// The table extension that declares field `pos` of `t`, when one does (`al_ir::Field::declared_in`).
     pub(crate) fn declaring_extension(&self, t: &al_data::TableDef, pos: usize) -> Option<usize> {
         let objects = &self.engine.program.objects;
@@ -1110,7 +1156,7 @@ impl Session {
     /// (`Session::caption_refused`): `Ok(None)` for the source caption. The unit `Table <table> - Property Caption` of the
     /// table's app gives it, with the assumption a caller that shows the unit's text must mark (corpus:"LT TA Xliff Tests"/TA_Captions_And_Options TableCaption and corpus:"LT TA Xliff Tests"/TA_Captions_And_Options RecordRef.Caption under 1043, the
     /// source under 1031 at corpus:"LT TA Xliff Tests"/TA_Captions_Language_Without_File). Refused: a table with `CaptionML`, an
-    /// extension that decides its caption ([`Self::extension_decides_table_caption`] with `allow_own_app` or
+    /// extension that decides its caption ([`Self::extension_decides_caption`] with `allow_own_app` or
     /// `allow_foreign_extension`, else any extension [`Self::extended`]), and a caption step 1 refuses for another reason
     /// (`al_ir::CAPTION_REFUSED`).
     /// `allow_own_app`: a table that only its own app's extensions extend, none declaring a Caption or CaptionML, still
@@ -1205,8 +1251,9 @@ impl Session {
 
     /// Whether an extension of `object`, a table or a page, decides its caption against the owning app's own unit: it declares a
     /// `Caption` or `CaptionML`, or an extension of another app ships a translation file of the language in force that holds
-    /// this object's caption unit or could not be read (a package whose files are not read included) — which unit BC applies
-    /// there is not pinned. An extension of the owning app that declares no caption sets none, and the owning app's unit
+    /// this object's caption unit, or that cannot be listed or has an unreadable header — which unit BC applies there is not
+    /// pinned. A file whose header reads and whose body does not decides the caption of a page and not that of a table: no
+    /// probe measures such a file, and each keeps the answer it had. An extension of the owning app that declares no caption sets none, and the owning app's unit
     /// gives it (BC 27.5, GlobalLanguage 1031: table "No. Series" in Business Foundation, extended by that app's own
     /// tableextension 308, reads `Nummernserie` from the app's de-DE unit); one or more foreign extensions that declare no
     /// caption and whose files hold no such unit leave the owning app's unit too (`xliff-foreign-extension-base-unit`).
@@ -1223,6 +1270,10 @@ impl Session {
         let Some(xliff) = object_caption_unit(o) else {
             return false;
         };
+        let unread = match o.kind {
+            al_ir::ObjKind::Page => UnreadBody::MayHaveIt,
+            _ => UnreadBody::HasNone,
+        };
         o.id.is_some()
             && extensions_of(p, o).any(|e| {
                 if extension_declares_caption(e) {
@@ -1233,7 +1284,7 @@ impl Session {
                 }
                 p.apps
                     .get(e.app as usize)
-                    .is_some_and(|a| may_have_unit(a, language, &xliff, UnreadBody::HasNone))
+                    .is_some_and(|a| may_have_unit(a, language, &xliff, unread))
             })
     }
 
@@ -1254,7 +1305,7 @@ impl Session {
 }
 
 /// Whether extension object `e` declares a `Caption` or `CaptionML` (`record_id_caption_shape` and
-/// `extension_decides_table_caption`).
+/// `extension_decides_caption`).
 pub(crate) fn extension_declares_caption(e: &al_ir::Object) -> bool {
     e.properties
         .iter()

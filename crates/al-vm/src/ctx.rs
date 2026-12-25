@@ -938,6 +938,9 @@ impl al_builtins::native::Ctx for Session {
         matches!(self.enum_captions_translated(id), Ok(Some(_)))
             .then(|| self.engine.program.objects[id as usize].enum_captions.clone())
     }
+    fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        self.enum_caption_file_of(id)
+    }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()
     }

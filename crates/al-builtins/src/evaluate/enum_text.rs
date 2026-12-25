@@ -1,8 +1,8 @@
 //! `Evaluate` into an Enum.
 
 use super::{Parsed, Place, unsupported};
-use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal};
+use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
+use crate::native::{Ctx, EnumCaptionFile, Signal, unpinned_text_error};
 use crate::value::Value;
 
 /// An enum reads an ordinal (also one no member has), a member name in any case or a caption, with format 0 and with format 9
@@ -32,57 +32,34 @@ pub(super) fn enum_text(
     // A sign is allowed before the digits and an ordinal no member has is kept, with format 9 too
     // (corpus:"LT P86 Eval Enum": `+5`, `00`, `11`).
     // The captions a translation file could change in the language in force are refused (ADR-053 step 1).
-    if let Some(why) = c.enum_caption_refused(*id, None) {
-        return unsupported(why);
+    let read = CaptionsRead::of(c, *id)?;
+    let found = named_member(text, ordinal, &members, &read.in_force, read.source.as_deref());
+    // The marks of the files stay only on an answer the files change.
+    let plain = read
+        .source
+        .as_deref()
+        .map(|source| named_member(text, ordinal, &members, source, None));
+    if plain != Some(found) {
+        add_hit_bits(read.marks);
     }
-    let captions = c.enum_captions(*id);
-    // Under a translation file (ADR-053 step 2) a translated caption, a member name and the source caption of a value the
-    // file leaves untranslated are accepted; the source caption of a translated value is not
-    // (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate: `Vrijgegeven` true|1, `Released` false|0, `Rel` true|1, `Finished` true|2
-    // under 1043; al-runner issue 5772 under 2067). The ordinal step: the ordinal of a value reads that
-    // value (corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch: `10` true|10 under 1043, an extension value); the step reads no
-    // caption and no declaring app, so a base value and an enum no extension extends compose from it. An ordinal no value
-    // has, and the error a rejected text raises, are not pinned (ADR-053 P11).
-    let mut forced = None;
-    let source = c.enum_source_captions(*id);
-    let translated_file = source.is_some();
-    if let Some(source) = source {
-        let translated = captions.iter().find(|(o, n)| {
-            !text.is_empty() && n.eq_ignore_ascii_case(text) && source.iter().any(|(so, sn)| so == o && sn != n)
-        });
-        if let Some((o, _)) = translated {
-            forced = Some(*o);
-        } else if ordinal.is_some_and(|v| !members.iter().any(|(o, _)| *o == v)) {
+    let no_value_has_it = ordinal.is_some_and(|v| found == Some(v) && !members.iter().any(|(o, _)| *o == v));
+    if no_value_has_it && read.file.is_some_and(|f| f != EnumCaptionFile::EnUsOnly) {
+        if !ordinal_of_no_value_assumed(c, read.file, place, number) {
             return unsupported(format!(
                 "Evaluate of the ordinal `{text}`, which no value has, into an Enum whose captions a translation file changes (not pinned)"
             ));
         }
+        assume(Assumption::XliffCaptionWithoutUnit);
     }
-    let found = forced
-        .or(ordinal)
-        .or_else(|| {
-            members
-                .iter()
-                // A blank member matches the blank text (corpus:"BEI Blank Enum Init Tests":
-                // EvaluateMatchesBlankMemberAndRejectsNonMember).
-                // A value named `""` reads the blank text only while no Caption replaces its (empty) name; a value named `" "`
-                // reads it with or without a Caption (corpus:"LT OB Enum" EnumBlank_FQCap_Evaluate
-                // `ev_empty` No, EnumBlank_QS2Cap_Evaluate `ev_empty` Yes|2).
-                .find(|(o, n)| {
-                    n.trim().eq_ignore_ascii_case(text)
-                        && (!n.is_empty() || !captions.iter().any(|(co, cap)| co == o && !cap.is_empty()))
-                })
-                .map(|(o, _)| *o)
-        })
-        .or_else(|| {
-            captions
-                .iter()
-                .find(|(_, n)| !text.is_empty() && n.eq_ignore_ascii_case(text))
-                .map(|(o, _)| *o)
-        });
+    // Where only the en-US file changes a caption, a blank text and the error of a rejected text read the source captions, as
+    // without the file: no probe measures them there.
+    let (captions, translated_file) = match (&read.file, &read.source) {
+        (Some(EnumCaptionFile::EnUsOnly), Some(source)) => (source, false),
+        (file, _) => (&read.in_force, file.is_some()),
+    };
     let found = match found {
         None if text.is_empty() => {
-            named_blank_caption(c, *id, &members, &captions, &original, translated_file, (place, number))?
+            named_blank_caption(c, *id, &members, captions, &original, translated_file, (place, number))?
         }
         found => found,
     };
@@ -94,6 +71,13 @@ pub(super) fn enum_text(
     Ok(match found {
         Some(o) => Parsed::Value(Value::Enum(*id, o)),
         None if c.ret_used() => Parsed::Rejected,
+        // The source caption that an en-US unit replaces: rejected like any other text, with a text no probe measures.
+        None if plain.is_some_and(|p| p.is_some()) => {
+            return Err(Signal::Error(Box::new(unpinned_text_error(
+                "InvalidOptionString",
+                "corpus PR 2733: the error of Evaluate into an Enum whose captions the en-US file changes",
+            ))));
+        }
         // The error names every member by its caption, in ordinal order, and quotes the text as given.
         None => {
             let options: Vec<String> = members
@@ -114,6 +98,91 @@ pub(super) fn enum_text(
             );
         }
     })
+}
+
+/// The captions `Evaluate` compares with, as the translation files leave them.
+struct CaptionsRead {
+    in_force: Vec<(i32, String)>,
+    /// The declared captions, where a translation file changes one.
+    source: Option<Vec<(i32, String)>>,
+    /// The file that changes them; `Some` where `source` is.
+    file: Option<EnumCaptionFile>,
+    /// The marks of the read, taken off the run: the caller puts them back on an answer that rests on them.
+    marks: HitBits,
+}
+
+impl CaptionsRead {
+    fn of(c: &dyn Ctx, id: u32) -> Result<Self, Signal> {
+        let before = take_hit_bits();
+        let refused = c.enum_caption_refused(id, None);
+        let read = refused.is_none().then(|| {
+            let source = c.enum_source_captions(id);
+            let file = source.is_some().then(|| c.enum_caption_file(id));
+            (c.enum_captions(id), source, file)
+        });
+        let marks = take_hit_bits();
+        add_hit_bits(before);
+        match (read, refused) {
+            (Some((in_force, source, file)), _) => Ok(Self {
+                in_force,
+                source,
+                file,
+                marks,
+            }),
+            (None, why) => {
+                add_hit_bits(marks);
+                unsupported(why.unwrap_or_default())
+            }
+        }
+    }
+}
+
+/// The value `text` names. Under a translation file (ADR-053 step 2; `source`: the declared captions) a translated caption, a
+/// member name and the source caption of a value the file leaves untranslated are accepted; the source caption of a
+/// translated value is not (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate: `Vrijgegeven` true|1, `Released`
+/// false|0, `Rel` true|1, `Finished` true|2 under 1043; al-runner issue 5772 under 2067). The ordinal step: the ordinal of a
+/// value reads that value (corpus:"RX Xl Status Ext Tests"/Evaluate_Dutch: `10` true|10 under 1043, an extension value); the
+/// step reads no caption and no declaring app, so a base value and an enum no extension extends compose from it.
+fn named_member(
+    text: &str,
+    ordinal: Option<i32>,
+    members: &[(i32, String)],
+    captions: &[(i32, String)],
+    source: Option<&[(i32, String)]>,
+) -> Option<i32> {
+    let captioned = |v: &&(i32, String)| !text.is_empty() && v.1.eq_ignore_ascii_case(text);
+    let translated =
+        |v: &&(i32, String)| captioned(v) && source.is_some_and(|s| s.iter().any(|(o, n)| *o == v.0 && *n != v.1));
+    let member = || {
+        members.iter().find(|(o, n)| {
+            // A blank member matches the blank text (corpus:"BEI Blank Enum Init Tests":
+            // EvaluateMatchesBlankMemberAndRejectsNonMember).
+            // A value named `""` reads the blank text only while no Caption replaces its (empty) name; a value named `" "`
+            // reads it with or without a Caption (corpus:"LT OB Enum" EnumBlank_FQCap_Evaluate
+            // `ev_empty` No, EnumBlank_QS2Cap_Evaluate `ev_empty` Yes|2).
+            n.trim().eq_ignore_ascii_case(text)
+                && (!n.is_empty() || !captions.iter().any(|(co, cap)| co == o && !cap.is_empty()))
+        })
+    };
+    let value = |v: &(i32, String)| v.0;
+    captions
+        .iter()
+        .find(translated)
+        .map(value)
+        .or(ordinal)
+        .or_else(|| member().map(value))
+        .or_else(|| captions.iter().find(captioned).map(value))
+}
+
+/// Whether an ordinal no value has is read as it is where the file of the language in force changes a caption (assumption
+/// `xliff-caption-without-unit`): under 1031, into an Enum variable, without a format number and with the result used. The
+/// error a rejected text raises there is not pinned (ADR-053 P11).
+fn ordinal_of_no_value_assumed(c: &dyn Ctx, file: Option<EnumCaptionFile>, place: Place, number: i64) -> bool {
+    file == Some(EnumCaptionFile::OfLanguage)
+        && c.language() == 1031
+        && place == Place::Variable
+        && number == 0
+        && c.ret_used()
 }
 
 /// A blank text that matched no member name: the member with a name and a blank Caption it names, if any. With no such member it
