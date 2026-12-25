@@ -9,10 +9,77 @@ table 50100 "NCB Row"
     {
         field(1; Key1; Integer) { }
         field(2; Content; Blob) { }
-        field(3; Info; Text[30]) { }
+        field(3; Info; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                if Info = 'go' then
+                    AssignAndCalc();
+            end;
+        }
         field(4; Other; Blob) { }
+        field(5; Plain; Blob) { Compressed = false; }
     }
     keys { key(PK; Key1) { Clustered = true; } }
+
+    trigger OnModify()
+    begin
+        if Info = 'go' then
+            AssignAndCalc();
+    end;
+
+    trigger OnDelete()
+    begin
+        if Info = 'go' then
+            AssignAndCalc();
+    end;
+
+    // Assigns 'hello' of a stored row, then CalcFields. OnValidate is on Info.
+    procedure AssignAndCalc()
+    var
+        Src: Record "NCB Row";
+        OutS: OutStream;
+    begin
+        Src.Key1 := 2;
+        Src.Content.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        Src.Insert();
+        Clear(Src);
+        Src.Get(2);
+        Src.CalcFields(Content);
+        Rec.Content := Src.Content;
+        Rec.CalcFields(Content);
+    end;
+}
+
+tableextension 50102 "NCB Row Ext" extends "NCB Row"
+{
+    fields
+    {
+        field(50102; Added; Blob) { DataClassification = SystemMetadata; }
+    }
+}
+
+page 50103 "NCB Card"
+{
+    PageType = Card;
+    SourceTable = "NCB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Key1; Rec.Key1) { }
+            field(Info; Rec.Info)
+            {
+                trigger OnValidate()
+                begin
+                    if Rec.Info = 'page' then
+                        Rec.AssignAndCalc();
+                end;
+            }
+        }
+    }
 }
 
 codeunit 50101 "NCB Tests"
@@ -771,6 +838,158 @@ codeunit 50101 "NCB Tests"
         Row.Get(1);
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // The target renamed after its Insert.
+    [Test]
+    procedure InsRename_Calc()
+    var
+        Row: Record "NCB Row";
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Rename(8);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // A stream write, then another variable changes the row.
+    [Test]
+    procedure GetEmpty_StreamWrite_OtherModifiesField()
+    var
+        Row: Record "NCB Row";
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        W(Row, 'hello');
+        ChangeInfo();
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // A source field with Compressed = false.
+    [Test]
+    procedure GetEmpty_UncompressedSource()
+    var
+        Row: Record "NCB Row";
+        Tmp: Record "NCB Row" temporary;
+        OutS: OutStream;
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        Tmp.Key1 := 2;
+        Tmp.Plain.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        Tmp.Insert();
+        Row.Content := Tmp.Plain;
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // A source field of a table extension.
+    [Test]
+    procedure GetEmpty_ExtensionSource()
+    var
+        Row: Record "NCB Row";
+        Tmp: Record "NCB Row" temporary;
+        OutS: OutStream;
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        Tmp.Key1 := 2;
+        Tmp.Added.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        Tmp.Insert();
+        Row.Content := Tmp.Added;
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // The same through a Variant.
+    [Test]
+    procedure GetEmpty_ExtensionSource_Variant()
+    var
+        Row: Record "NCB Row";
+        Tmp: Record "NCB Row" temporary;
+        V: Variant;
+        OutS: OutStream;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Tmp.Key1 := 2;
+        Tmp.Added.CreateOutStream(OutS);
+        OutS.WriteText('hello');
+        Tmp.Insert();
+        V := Tmp.Added;
+        Row.Content := V;
+        Row.CalcFields(Content);
+        Report(Row);
+    end;
+
+    // In the OnValidate trigger of the record.
+    [Test]
+    procedure OnValidate_Calc()
+    var
+        Row: Record "NCB Row";
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        Row.Validate(Info, 'go');
+        Report(Row);
+    end;
+
+    // In the OnModify trigger of the record.
+    [Test]
+    procedure OnModify_Calc()
+    var
+        Row: Record "NCB Row";
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        Row.Info := 'go';
+        Row.Modify(true);
+        Report(Row);
+    end;
+
+    // In the OnDelete trigger of the record.
+    [Test]
+    procedure OnDelete_Calc()
+    var
+        Row: Record "NCB Row";
+    begin
+        Reset();
+        Store(1, '');
+        Row.Get(1);
+        Row.Info := 'go';
+        Row.Delete(true);
+        Report(Row);
+    end;
+
+    // The Rec of a page, a new row.
+    [Test]
+    procedure PageNewRow_Calc()
+    var
+        Row: Record "NCB Row";
+        Card: TestPage "NCB Card";
+    begin
+        Reset();
+        Card.OpenNew();
+        Card.Key1.SetValue(1);
+        Card.Info.SetValue('page');
+        Card.Close();
+        Row.Get(1);
         Row.CalcFields(Content);
         Report(Row);
     end;

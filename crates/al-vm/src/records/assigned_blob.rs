@@ -3,16 +3,21 @@
 //! is empty, reads the row when it holds content, and empties the Blob when there is no row.
 //!
 //! An assignment is served from the facts of the source buffer, the target field and the record ([`assigned`]) and leaves a note
-//! on the record variable (al-builtins `assigned_blob.rs`); so does CreateOutStream of an empty Blob a Get read. The note ends at every record method but `CalcFields`, every other
-//! write into the record, a Commit and a rollback, none of which a cell runs in between; what other variables do to the row
-//! does not end it (corpus:"LT BACF Neighbors"/Assign_OtherVarModifiesField_ThenCalcFields). Everything else is as before:
-//! `Session::load_blobs` decides from the buffer alone.
+//! on the record variable (al-builtins `assigned_blob.rs`); so does CreateOutStream of an empty Blob a Get read. The note ends
+//! at every record method but `CalcFields`, every other write into the record, a Commit and a rollback, none of which a cell
+//! runs in between; what other variables do to the row does not end it
+//! (corpus:"LT BACF Neighbors"/Assign_OtherVarModifiesField_ThenCalcFields).
+//!
+//! No note, so `Session::load_blobs` decides from the buffer alone, as it did before this rule: in a trigger or an event of the
+//! variable's own record method, for the `Rec` of a page, for a source or a target field of another kind than
+//! `FieldKind::Plain`, and for every state the cells do not hold. Its older branch for `BlobBuf::assigned_unsaved` keeps the
+//! value of corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns in those places too.
 
 use super::*;
 use crate::blob_transfer::{BlobMove, FieldKind};
 use al_builtins::assigned_blob::{AssignedBlob, AssignedCell, one_write_over_empty};
 use al_builtins::stream::{AssignedWrite, BlobBuf, BlobRef};
-use al_builtins::value::ReadBy;
+use al_builtins::value::{ReadBy, VersionHow};
 
 /// The measured sources: what the buffer of the assigned Blob holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,7 +75,7 @@ fn opened_unread_empty(b: &BlobBuf) -> bool {
 }
 
 fn source(b: &BlobBuf) -> Option<Source> {
-    if marked(b) || !b.loaded || b.bytes.is_empty() {
+    if marked(b) || b.from_other_field_kind || !b.loaded || b.bytes.is_empty() {
         return None;
     }
     match (b.db_row, b.persisted, b.inserted, b.written) {
@@ -89,6 +94,8 @@ fn target(b: &BlobBuf, r: &RecordState, commits: u64) -> Option<Target> {
     let own_insert = r.inserted
         && r.row_origin
             .is_some_and(|o| o.own_write && !o.read_in_write_tx && o.commits == commits);
+    // Its last write is its Insert, not a Rename.
+    let own_insert = own_insert && (r.temporary || written_by_insert(r));
     // The variable ran no method but `Init`: it never held a row.
     let never_used = r.row_origin.is_none() && (r.methods.others_are(&[]) || r.methods.others_are(&[RecordOp::Init]));
     // A Blob CalcFields loaded, or one emptied after a write, holds nothing too, but was edited: no cell assigns over it.
@@ -102,6 +109,11 @@ fn target(b: &BlobBuf, r: &RecordState, commits: u64) -> Option<Target> {
         (true, true, false, true, false) if r.inserted && b.persisted && unedited => Some(Target::TemporaryEmpty),
         _ => None,
     }
+}
+
+/// Whether the version of the row `r` holds came from the variable's own Insert.
+fn written_by_insert(r: &RecordState) -> bool {
+    (r.version_entry.0.as_ref()).is_some_and(|v| v.source.how == VersionHow::OwnInsert)
 }
 
 /// Whether `Get` read the row `r` holds, a row the open transaction wrote: no cell reads a committed one.
@@ -125,7 +137,8 @@ pub(crate) fn assigned(
     };
     let session_row = r.company.is_none() && !r.change_company_called && !r.load.partial;
     let handed_back = std::sync::Arc::ptr_eq(new, old);
-    if !session_row || (handed_back && how != BlobMove::WriteBack) {
+    let own_code = r.assigned_blob.running == 0 && !r.assigned_blob.of_page;
+    if !session_row || !own_code || (handed_back && how != BlobMove::WriteBack) {
         return None;
     }
     let from_field_ref = match how {
@@ -166,11 +179,28 @@ pub(crate) fn assigned(
     cell.filter(|_| kind() == FieldKind::Plain)
 }
 
-/// A record method other than `CalcFields` starts on `rec`: no cell runs one between the assignment and `CalcFields`.
-pub(crate) fn assigned_blob_before(method: RecordOp, rec: &Rec) {
-    if method != RecordOp::CalcFields && rec.borrow().assigned_blob.0.is_some() {
-        rec.borrow_mut().assigned_blob.0 = None;
+/// A record method other than `CalcFields` starts on `rec`: no cell runs one between the assignment and `CalcFields`, and none
+/// assigns in a trigger or an event of such a method.
+pub(super) fn assigned_blob_before(method: RecordOp, rec: &Rec) {
+    if method != RecordOp::CalcFields {
+        let held = &mut rec.borrow_mut().assigned_blob;
+        held.note = None;
+        held.running += 1;
     }
+}
+
+/// The method [`assigned_blob_before`] saw start has ended.
+pub(super) fn assigned_blob_after(method: RecordOp, rec: &Rec) {
+    if method != RecordOp::CalcFields {
+        let held = &mut rec.borrow_mut().assigned_blob;
+        held.running = held.running.saturating_sub(1);
+    }
+}
+
+/// Whether the row the variable holds has the version of the stored one.
+fn same_version(t: &TableDef, held: &[Value], stored: Option<&[Value]>) -> bool {
+    let version = |row| crate::version_entry::row_version(t, row);
+    stored.is_some_and(|row| version(held) == version(row))
 }
 
 /// What a measured `CalcFields` does with the Blob in hand.
@@ -185,10 +215,10 @@ pub(super) fn assigned_blob_loads(rec: &Rec, positions: &[usize]) {
     let other = {
         let r = rec.borrow();
         let of = |n: &AssignedBlob, p: &usize| matches!(&r.fields[*p], Value::Blob(b) if n.is_of(b));
-        (r.assigned_blob.0.as_deref()).is_some_and(|n| !positions.iter().any(|p| of(n, p)))
+        (r.assigned_blob.note.as_deref()).is_some_and(|n| !positions.iter().any(|p| of(n, p)))
     };
     if other {
-        rec.borrow_mut().assigned_blob.0 = None;
+        rec.borrow_mut().assigned_blob.note = None;
     }
 }
 
@@ -197,16 +227,21 @@ impl Session {
     /// earlier one. A builtin that hands the assigned buffer back (`HasValue`, `CreateInStream`, `CreateOutStream`) wrote no
     /// other value: what a stream then writes into it, the note sees in the buffer.
     pub(crate) fn note_assigned_blob(&self, r: &mut RecordState, pos: usize, cell: Option<AssignedCell>) {
+        if let Value::Blob(b) = &r.fields[pos]
+            && self.blob_field_kind(r.table as usize, pos) != FieldKind::Plain
+        {
+            b.borrow_mut().from_other_field_kind = true;
+        }
         if cell.is_none() {
             let kept = |n: &AssignedBlob| matches!(&r.fields[pos], Value::Blob(b) if n.is_of(b));
-            if r.assigned_blob.0.as_deref().is_some_and(|n| !kept(n)) {
-                r.assigned_blob.0 = None;
+            if r.assigned_blob.note.as_deref().is_some_and(|n| !kept(n)) {
+                r.assigned_blob.note = None;
             }
             return;
         }
         if let (Some(cell), Value::Blob(b)) = (cell, &r.fields[pos]) {
             let note = AssignedBlob::new(b, cell, (self.commits, self.rollbacks));
-            r.assigned_blob.0 = Some(Box::new(note));
+            r.assigned_blob.note = Some(Box::new(note));
         }
     }
 
@@ -222,7 +257,7 @@ impl Session {
         let r = rec.borrow();
         let Value::Blob(buf) = &r.fields[pos] else { return None };
         let note =
-            r.assigned_blob.0.as_deref().filter(|n| {
+            r.assigned_blob.note.as_deref().filter(|n| {
                 n.is_of(buf) && n.holds_measured_value(buf) && n.moment == (self.commits, self.rollbacks)
             })?;
         // The row is the one the variable holds: another row under a changed key has another SystemId. A temporary row has
@@ -236,7 +271,8 @@ impl Session {
             })
         };
         match note.cell {
-            AssignedCell::Stream if marked(&buf.borrow()) => None,
+            // No cell has another variable change the row after a stream write.
+            AssignedCell::Stream if marked(&buf.borrow()) || !same_version(t, &r.fields, stored) => None,
             AssignedCell::OverRow { .. } | AssignedCell::Stream => own_row_empty().then_some(InHand::Keeps),
             AssignedCell::NoRow => (stored.is_none() && held.is_none()).then_some(InHand::ReadsRow),
         }

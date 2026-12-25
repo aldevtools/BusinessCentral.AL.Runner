@@ -2065,6 +2065,8 @@ impl Session {
             b.assigned_unsaved = false;
             b.assigned_write = AssignedWrite::No;
             b.fetched = true;
+            b.from_other_field_kind =
+                self.blob_field_kind(t.object as usize, pos) != crate::blob_transfer::FieldKind::Plain;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
             b.saved_output = saved;
@@ -2439,7 +2441,6 @@ impl Session {
         self.note_record_touch(Some(method), rec, args);
         self.note_write_call_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
-        assigned_blob::assigned_blob_before(method, rec);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
         if method == RecordOp::DeleteAll {
@@ -2451,11 +2452,13 @@ impl Session {
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
+        assigned_blob::assigned_blob_before(method, rec);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        assigned_blob::assigned_blob_after(method, rec);
         self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());

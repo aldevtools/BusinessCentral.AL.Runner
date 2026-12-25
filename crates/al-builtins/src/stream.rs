@@ -113,6 +113,10 @@ pub struct BlobBuf {
     /// `blob_transfer::assigned_copy`, al-runner issue 7961, corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)), and nothing saved, fetched or wrote it since:
     /// `CalcFields` keeps it as it keeps an unsaved stream write (al-vm `Session::load_blobs`). A copy does not keep it.
     pub assigned_unsaved: bool,
+    /// The content went through a Blob field with a `Compressed` property or of a table extension (al-vm `blob_transfer::FieldKind`
+    /// other than `Plain`): `CalcFields` of a target it is assigned to is not measured (al-vm `records/assigned_blob.rs`). Every
+    /// copy that keeps the edit count keeps it.
+    pub from_other_field_kind: bool,
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,

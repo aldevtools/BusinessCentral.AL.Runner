@@ -1295,6 +1295,9 @@ impl Session {
         st.borrow_mut().server_lag = None;
         let records = self.page_records(st);
         self.relation_field_no_put_back(&records);
+        for rec in &records {
+            rec.borrow_mut().assigned_blob.of_page = true;
+        }
         // Page code has one view for its Rec and xRec (`xrec-rec-one-view`).
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);

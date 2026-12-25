@@ -71,11 +71,18 @@ pub fn one_write_over_empty(b: &BlobBuf) -> bool {
 /// The [`AssignedBlob`] of a record variable, if any. `Clone` gives none: a copy of a record state (a record passed by value,
 /// `:=`, xRec, a Variant's record) is not the variable the value went into.
 #[derive(Debug, Default)]
-pub struct AssignedBlobNote(pub Option<Box<AssignedBlob>>);
+pub struct AssignedBlobNote {
+    pub note: Option<Box<AssignedBlob>>,
+    /// How many record methods of the variable but `CalcFields` run right now: code that sees it above 0 is a trigger or an
+    /// event of the variable's own Insert, Modify, Delete, Rename or Validate.
+    pub running: u32,
+    /// The variable is the `Rec` or `xRec` of a page.
+    pub of_page: bool,
+}
 
 impl Clone for AssignedBlobNote {
     fn clone(&self) -> Self {
-        AssignedBlobNote(None)
+        AssignedBlobNote::default()
     }
 }
 
@@ -89,6 +96,10 @@ mod tests {
         let blob = BlobRef::default();
         let note = AssignedBlob::new(&blob, AssignedCell::NoRow, (0, 0));
         assert!(note.is_of(&blob) && note.holds_measured_value(&blob) && !note.is_of(&BlobRef::default()));
-        assert!(AssignedBlobNote(Some(Box::new(note))).clone().0.is_none());
+        let held = AssignedBlobNote {
+            note: Some(Box::new(note)),
+            ..Default::default()
+        };
+        assert!(held.clone().note.is_none());
     }
 }

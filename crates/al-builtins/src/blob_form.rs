@@ -77,6 +77,8 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         live_view: _,
         // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
         file_streams: _,
+        // Read only for a buffer in a record variable, which gets it when it is loaded.
+        from_other_field_kind: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -164,6 +166,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         n => Some(encoding_of(n - 1)?),
     };
     Some(BlobBuf {
+        from_other_field_kind: false,
         bytes,
         write_pos,
         loaded: on(LOADED),
@@ -283,6 +286,7 @@ impl BlobBuf {
             live_view,
             // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
             file_streams: _,
+            from_other_field_kind: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -382,6 +386,7 @@ mod tests {
             live_view: Default::default(),
             // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
             file_streams: Default::default(),
+            from_other_field_kind: false,
         }
     }
 
