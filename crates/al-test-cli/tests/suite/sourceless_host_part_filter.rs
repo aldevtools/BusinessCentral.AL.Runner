@@ -142,6 +142,114 @@ codeunit 79858 "NB SL Key After Ranged"
     end;
 }
 
+codeunit 79860 "NB SL View No Look Before Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Build.Invoke();
+        Host.Close();
+    end;
+}
+
+codeunit 79861 "NB SL View Value Before First"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.ComponentNo.Value();
+        Host.Close();
+    end;
+}
+
+codeunit 79862 "NB SL View Refill Blank"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", '');
+        Host.Close();
+    end;
+}
+
+codeunit 79863 "NB SL View Refill Other Field"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Line No.", '1');
+        Host.Close();
+    end;
+}
+
+codeunit 79864 "NB SL View Refill No Update"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Quiet.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79865 "NB SL View Key After Empty"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
 codeunit 79792 "NB SL Previous After"
 {
     Subtype = Test;
@@ -295,6 +403,16 @@ page 79797 "NB SL Extra Part"
         CurrPage.Update(false);
     end;
 
+    procedure Quiet()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+    end;
+
     procedure Empty()
     begin
         Rec.Reset();
@@ -322,6 +440,7 @@ page 79798 "NB SL Extra Host"
             action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
             action(SaveBuild) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.SaveRefill(); end; }
             action(Ranged) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Ranged(); end; }
+            action(Quiet) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Quiet(); end; }
             action(Empty) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Empty(); end; }
             action(BuildAndUpdate) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); CurrPage.Update(false); end; }
         }
@@ -1088,7 +1207,13 @@ codeunit 79822 "NB SL Read In Handler"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 14] = [
+const AFTER_SERVED: [&str; 20] = [
+    "NB SL View No Look Before Action",
+    "NB SL View Value Before First",
+    "NB SL View Refill Blank",
+    "NB SL View Refill Other Field",
+    "NB SL View Refill No Update",
+    "NB SL View Key After Empty",
     "NB SL View No Refilter",
     "NB SL View Two Open Filters",
     "NB SL Read In Handler",
@@ -1166,6 +1291,36 @@ fn a_key_right_after_the_second_action_is_served() {
         matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
         "{outcomes:?}"
     );
+}
+
+#[test]
+fn a_refill_without_a_look_at_the_empty_part_is_refused() {
+    assert_refused("NB SL View No Look Before Action");
+}
+
+#[test]
+fn a_value_read_before_first_on_the_empty_part_is_refused() {
+    assert_refused("NB SL View Value Before First");
+}
+
+#[test]
+fn a_blank_filter_after_the_empty_look_is_refused() {
+    assert_refused("NB SL View Refill Blank");
+}
+
+#[test]
+fn another_fields_filter_after_the_empty_look_is_refused() {
+    assert_refused("NB SL View Refill Other Field");
+}
+
+#[test]
+fn a_refill_without_an_update_after_the_empty_look_is_refused() {
+    assert_refused("NB SL View Refill No Update");
+}
+
+#[test]
+fn a_key_after_the_empty_look_is_refused() {
+    assert_refused("NB SL View Key After Empty");
 }
 
 #[test]

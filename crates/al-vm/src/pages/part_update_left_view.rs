@@ -321,6 +321,9 @@ impl Session {
         let cell = if set_filter && waits {
             self.measured_reread(st)?
         } else {
+            if set_filter && let Some(host) = Self::refilled_after_empty_look(st) {
+                self.sourceless_host_filter(&host, st)?;
+            }
             None
         };
         st.borrow_mut().left_view_test_filter = match cell {
