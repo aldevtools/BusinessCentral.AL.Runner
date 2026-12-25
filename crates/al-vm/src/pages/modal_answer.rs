@@ -63,6 +63,7 @@ impl Session {
     /// Whether the measured rule covers page `st`: a modal page with a source table, of one of the nine page types, run by the
     /// static `Page.RunModal`, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
     /// onto a dialog is not measured (BC raises there).
+    /// The page counts as modal from its run on, also after it closed (`relation_row_written` and `GetRecord` ask then).
     fn modal_rule(&self, st: &St) -> bool {
         let s = st.borrow();
         let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
@@ -72,7 +73,12 @@ impl Session {
             _ => matches!(s.modal_run, ModalRun::Static | ModalRun::Variable),
         };
         let types = dialog || matches!(page_type, "list" | "card" | "document" | "listplus" | "worksheet" | "");
-        s.modal && runs && types && !s.typed_run_handler && !self.is_request_page(st) && self.has_source(st)
+        s.last_run_modal == Some(true)
+            && runs
+            && types
+            && !s.typed_run_handler
+            && !self.is_request_page(st)
+            && self.has_source(st)
     }
 
     /// `modal_rule` for the record the caller gets back: measured over database rows only.
@@ -371,37 +377,39 @@ impl Session {
     }
 
     /// Whether a TableRelation lookup writes the row its page `related` shows into the field: on LookupOK; from a plain field of a
-    /// Card (`from_card`) also when the handler invoked nothing, while that row is still stored, although the page then reports
-    /// LookupCancel.
+    /// Card (`from_card`) only while that row is still stored, and then also when the handler invoked nothing, although the page
+    /// reports LookupCancel.
     pub(super) fn relation_row_written(
         &mut self,
         related: &St,
         from_card: bool,
         outcome: &Value,
     ) -> Result<bool, Signal> {
-        if Self::action_is(outcome, "LookupOK") {
-            // The switched mode would have read OK as plain OK, which writes nothing.
-            if related.borrow().lookup != related.borrow().opened_as_lookup() {
-                assume(Assumption::ModalBuiltinOkCancelShapes);
-            }
-            return Ok(true);
-        }
-        let left_alone = {
+        let ok = Self::action_is(outcome, "LookupOK");
+        let (switched, on_row, left_alone) = {
             let s = related.borrow();
-            s.relation_close == Some(relation_lookup_close::RelationClose::Platform)
-                && !s.open
-                && s.cursor == Cursor::Row
-                && !s.draft
+            let platform = s.relation_close == Some(relation_lookup_close::RelationClose::Platform);
+            let left_alone = platform && !s.open && Self::action_is(outcome, "LookupCancel");
+            (
+                s.lookup != s.opened_as_lookup(),
+                s.cursor == Cursor::Row && !s.draft,
+                left_alone,
+            )
         };
-        if !from_card || !left_alone || !Self::action_is(outcome, "LookupCancel") || !self.modal_record_rule(related) {
-            return Ok(false);
-        }
-        let row = self.page_rec(related);
-        let stored = self.stored_row(&row)?.is_some();
-        if stored {
+        // The answer without the measured cells: a page whose OnOpenPage switched the mode off reads OK as plain OK.
+        let earlier = ok && !switched;
+        let written = if !from_card || !self.modal_record_rule(related) {
+            ok
+        } else if on_row && (ok || left_alone) {
+            let row = self.page_rec(related);
+            self.stored_row(&row)?.is_some()
+        } else {
+            earlier
+        };
+        if written != earlier {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        Ok(stored)
+        Ok(written)
     }
 
     /// The `Action` a page answered is `name`.
