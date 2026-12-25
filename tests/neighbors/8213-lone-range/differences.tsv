@@ -62,3 +62,4 @@ NB Dots Tests::Record_CaptionMLOnlyDeu	ASSUMED set-filter-lone-range (corpus PR 
 NB Dots Tests::PageCaption_CaptThenMl	ASSUMED field-caption-ml (corpus PR 2780)
 NB Dots Tests::PageCaption_CaptThenDeu	ASSUMED field-caption-ml (corpus PR 2780)
 NB Dots Tests::PageCaption_OnlyMl	ASSUMED field-caption-ml (corpus PR 2780)
+NB Dots Tests::PageCaption_OnlyDeu	ASSUMED field-caption-ml (corpus PR 2780)

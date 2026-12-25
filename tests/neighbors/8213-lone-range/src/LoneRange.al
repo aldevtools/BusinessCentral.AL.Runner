@@ -85,6 +85,7 @@ page 50100 "NB Dots List"
                 field(CaptThenMl; Rec.CaptThenMl) { ApplicationArea = All; }
                 field(CaptThenDeu; Rec.CaptThenDeu) { ApplicationArea = All; }
                 field(OnlyMl; Rec.OnlyMl) { ApplicationArea = All; }
+                field(DeuCell; Rec.OnlyDeu) { ApplicationArea = All; }
             }
         }
     }
@@ -218,6 +219,15 @@ codeunit 50100 "NB Dots Tests"
     begin
         Card.OpenView();
         if Card.OnlyMl.Caption() <> 'Shown 32' then Error('got [%1]', Card.OnlyMl.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_OnlyDeu()
+    var
+        Card: TestPage "NB Dots List";
+    begin
+        Card.OpenView();
+        if Card.DeuCell.Caption() <> 'DeuCell' then Error('got [%1]', Card.DeuCell.Caption());
     end;
 
     [Test]

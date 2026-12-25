@@ -1166,6 +1166,7 @@ impl Merges {
             let mut by_id = exts.clone();
             let object = |e: usize| objects[e].as_ref().expect("a symbolic object is linked");
             al_ir::sort_for_captions(&mut by_id, |&e| object(e).app, |&e| object(e).id);
+            let apps: Vec<_> = exts.iter().map(|&e| (e, object(e).app)).collect();
             let obj = obj_at(objects, base);
             let Some(table) = obj.table.as_mut() else {
                 continue;
@@ -1197,15 +1198,17 @@ impl Merges {
                     }
                 }
             }
-            let captions: Vec<al_ir::CaptionChange<'_>> = (by_id.iter())
+            let captions: Vec<_> = (by_id.iter())
                 .filter_map(|e| adds.iter().find(|(x, _)| x == e))
-                .flat_map(|(_, c)| &c.modifies)
-                .flat_map(|m| {
-                    m.properties
-                        .iter()
-                        .map(|(k, v)| (m.field.as_str(), k.as_str(), v.as_str()))
+                .flat_map(|(e, c)| c.modifies.iter().map(move |m| (*e, m)))
+                .flat_map(|(e, m)| m.properties.iter().map(move |(k, v)| (e, m, k, v)))
+                .filter(|(_, _, property, _)| al_ir::is_caption_property(property))
+                .map(|(e, m, property, value)| al_ir::CaptionChange {
+                    app: apps.iter().find(|(x, _)| *x == e).map(|(_, app)| *app),
+                    field: &m.field,
+                    property,
+                    value,
                 })
-                .filter(|(_, k, _)| al_ir::is_caption_property(k))
                 .collect();
             al_ir::apply_caption_changes(
                 &mut table.fields,

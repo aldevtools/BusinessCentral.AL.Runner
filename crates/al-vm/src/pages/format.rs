@@ -1214,15 +1214,17 @@ impl Session {
             return Ok(c);
         }
         if let Some(f) = field {
-            return Ok(self.control_source_caption(f));
+            return Ok(self.control_source_caption(f, &ctl.name));
         }
         Ok(ctl.name.clone())
     }
 
     /// The caption a control without one takes from its source field `f`: the `Caption`, else the ENU entry of the `CaptionML`
-    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionAndCaptionML_PageControl), else the name. In another session
-    /// language a `CaptionML` no extension changed gives the name, as before (not measured).
-    fn control_source_caption(&self, f: ir::Field) -> String {
+    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionAndCaptionML_PageControl), else the name. A `CaptionML` without an
+    /// ENU entry gives the name of the control `control` when only the table sets it, and the name of the field when an extension
+    /// does (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionMLWithoutEnu_FieldTableAndPageControl). In another
+    /// session language a `CaptionML` no extension changed gives the name, as before (not measured).
+    fn control_source_caption(&self, f: ir::Field, control: &str) -> String {
         let prop = |n: &str| {
             (f.properties.iter())
                 .find(|(k, _)| k.eq_ignore_ascii_case(n))
@@ -1233,9 +1235,13 @@ impl Session {
         if f.caption_assumed || caption.is_none() && ml.is_some() {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
         }
+        let without_enu = || match ml {
+            Some(_) if !f.caption_assumed => control.to_string(),
+            _ => f.name.clone(),
+        };
         caption
             .or_else(|| crate::platform::objects::declared_caption(None, Some(ml?), "").ok())
-            .unwrap_or(f.name)
+            .unwrap_or_else(without_enu)
     }
 
     /// Resolve a control's CaptionClass as the page fills and keep the caption for `Caption()`. A class text the control

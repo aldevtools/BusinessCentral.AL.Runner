@@ -4,10 +4,17 @@
 //!
 //! One extension with a `Caption` over a `Caption` is pinned: corpus:"TableExt Field Modify"/
 //! TableExtModify_FieldCaption_AnswersTheExtensionsCaption. Everything else is measured in corpus-pr2780:"TableExt Field Modify" and
-//! marked (`Field::caption_assumed`, assumption `field-caption-ml`). Entry point: `apply_caption_changes`.
+//! marked (`Field::caption_assumed`, assumption `field-caption-ml`), except a caption that extensions of several apps change: not
+//! measured, so each property is replaced on its own, in the order the apps load. Entry point: `apply_caption_changes`.
 
-/// One caption property a `modify` block sets: the field's name, the property and its value.
-pub type CaptionChange<'a> = (&'a str, &'a str, &'a str);
+/// One caption property a `modify` block sets.
+pub struct CaptionChange<'a, A> {
+    /// The app of the extension.
+    pub app: A,
+    pub field: &'a str,
+    pub property: &'a str,
+    pub value: &'a str,
+}
 
 /// Whether property `name` is one [`apply_caption_changes`] sets.
 pub fn is_caption_property(name: &str) -> bool {
@@ -24,19 +31,32 @@ pub fn sort_for_captions<T, A: PartialEq>(extensions: &mut [T], app: impl Fn(&T)
 
 /// Applies `changes`, sorted by [`sort_for_captions`], to `fields`: `name` gives a field's name, `state` its properties and its mark.
 /// The first field of a name takes a change.
-pub fn apply_caption_changes<F>(
+pub fn apply_caption_changes<F, A: PartialEq>(
     fields: &mut [F],
-    changes: &[CaptionChange<'_>],
+    changes: &[CaptionChange<'_, A>],
     name: impl Fn(&F) -> &str,
     state: impl Fn(&mut F) -> (&mut Vec<(String, String)>, &mut bool),
 ) {
-    for (field, property, value) in changes {
-        let Some(f) = fields.iter_mut().find(|f| name(f).eq_ignore_ascii_case(field)) else {
+    for change in changes {
+        let same_field = |c: &&CaptionChange<'_, A>| c.field.eq_ignore_ascii_case(change.field);
+        let Some(f) = fields.iter_mut().find(|f| name(f).eq_ignore_ascii_case(change.field)) else {
             continue;
         };
-        let several = changes.iter().filter(|c| c.0.eq_ignore_ascii_case(field)).count() > 1;
         let (properties, assumed) = state(f);
-        *assumed |= set_caption(properties, property, value) || several;
+        if changes.iter().filter(same_field).any(|c| c.app != change.app) {
+            replace_property(properties, change.property, change.value);
+            continue;
+        }
+        let several = changes.iter().filter(same_field).count() > 1;
+        *assumed |= set_caption(properties, change.property, change.value) || several;
+    }
+}
+
+/// Sets `property` and leaves the other caption property as it is.
+fn replace_property(properties: &mut Vec<(String, String)>, property: &str, value: &str) {
+    match properties.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(property)) {
+        Some(slot) => slot.1 = value.to_string(),
+        None => properties.push((property.to_string(), value.to_string())),
     }
 }
 
@@ -94,15 +114,23 @@ fn parts(text: &str) -> impl Iterator<Item = &str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_caption_changes, sort_for_captions};
+    use super::{CaptionChange, apply_caption_changes, sort_for_captions};
 
     /// A field: its name, its properties and its mark.
     type Field = (&'static str, Vec<(String, String)>, bool);
 
-    fn apply(old: &[(&str, &str)], changes: &[super::CaptionChange<'_>]) -> (String, bool) {
+    fn apply(old: &[(&str, &str)], changes: &[(u8, &str, &str, &str)]) -> (String, bool) {
         let old = old.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let changes: Vec<_> = (changes.iter())
+            .map(|&(app, field, property, value)| CaptionChange {
+                app,
+                field,
+                property,
+                value,
+            })
+            .collect();
         let mut fields: [Field; 1] = [("F", old, false)];
-        apply_caption_changes(&mut fields, changes, |f| f.0, |f| (&mut f.1, &mut f.2));
+        apply_caption_changes(&mut fields, &changes, |f| f.0, |f| (&mut f.1, &mut f.2));
         let shown: Vec<_> = fields[0].1.iter().map(|(k, v)| format!("{k}: {v}")).collect();
         (shown.join("; "), fields[0].2)
     }
@@ -152,7 +180,7 @@ mod tests {
             (&[], "CaptionML", "DEU = 'x'", "CaptionML: DEU = 'x'", true),
         ] {
             assert_eq!(
-                apply(old, &[("f", name, value)]),
+                apply(old, &[(1, "f", name, value)]),
                 (want.to_string(), assumed),
                 "{name} = {value}"
             );
@@ -162,13 +190,26 @@ mod tests {
     #[test]
     fn the_last_of_several_changes_stands_and_the_field_is_marked() {
         let changes = [
-            ("F", "Caption", "'x'"),
-            ("G", "Caption", "'g'"),
-            ("f", "Caption", "'y'"),
+            (1, "F", "Caption", "'x'"),
+            (1, "G", "Caption", "'g'"),
+            (1, "f", "Caption", "'y'"),
         ];
         assert_eq!(
             apply(&[("Caption", "'a'")], &changes),
             ("Caption: 'y'".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn the_changes_of_several_apps_replace_each_property_on_its_own() {
+        let changes = [
+            (1, "F", "Caption", "'x'"),
+            (2, "f", "captionml", "ENU = 'y'"),
+            (2, "G", "Caption", "'g'"),
+        ];
+        assert_eq!(
+            apply(&[("CaptionML", "ENU = 'a', DEU = 'b'")], &changes),
+            ("CaptionML: ENU = 'y'; Caption: 'x'".to_string(), false)
         );
     }
 

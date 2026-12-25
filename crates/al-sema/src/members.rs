@@ -295,10 +295,18 @@ fn merge_captions(ws: &Workspace, i: usize, target: &mut Members) {
     extensions.retain(|&e| ws.usable(e) && ws.objects[e].kind == ObjKind::TableExtension);
     let app = |&e: &usize| ws.files[ws.objects[e].file].app;
     al_ir::sort_for_captions(&mut extensions, app, |&e| ws.objects[e].id);
-    let modifies: Vec<_> = extensions.iter().flat_map(|&e| modify_properties(ws, e)).collect();
-    let changes: Vec<al_ir::CaptionChange<'_>> = (modifies.iter())
-        .flat_map(|(field, props)| props.iter().map(move |(k, v)| (field.as_str(), k.as_str(), v.as_str())))
-        .filter(|(_, k, _)| al_ir::is_caption_property(k))
+    let modifies: Vec<_> = (extensions.iter())
+        .flat_map(|e| modify_properties(ws, *e).into_iter().map(move |m| (app(e), m)))
+        .collect();
+    let changes: Vec<_> = (modifies.iter())
+        .flat_map(|(app, (field, props))| props.iter().map(move |(k, v)| (*app, field, k, v)))
+        .filter(|(_, _, property, _)| al_ir::is_caption_property(property))
+        .map(|(app, field, property, value)| al_ir::CaptionChange {
+            app,
+            field,
+            property,
+            value,
+        })
         .collect();
     al_ir::apply_caption_changes(
         &mut target.fields,
