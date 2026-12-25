@@ -730,6 +730,8 @@ pub(crate) struct PageClients {
     pub(crate) ext_answers: Vec<bool>,
     /// The last `page_trigger_answer` was a veto by a page extension's trigger.
     pub(crate) ext_vetoed: bool,
+    /// The pages that list rows for a new AutoSplitKey line, with their table (`Session::split_row_deleted`).
+    pub(crate) split_pages: Vec<(usize, std::rc::Weak<std::cell::RefCell<crate::pages::PageState>>)>,
     /// The page's own trigger of the last `page_trigger` call ended by running `exit(value)`.
     pub(crate) own_exited: bool,
     /// The last `page_trigger_answer` was the page's own OnInsertRecord vetoing by its named return value

@@ -1290,9 +1290,6 @@ pub struct PageState {
     /// The blank line the cursor stands on is the list's placeholder line (reached when the page opened or by moving onto it),
     /// not a line `New()` started: a `New()` from it burns one AutoSplitKey interval on it.
     pub placeholder_line: bool,
-    /// The row a part read in another order numbered last with AutoSplitKey, and the number of the row the grid shows after it
-    /// (`pages/split_key_view.rs`).
-    pub split_view_last: Option<(Vec<Value>, Option<Value>)>,
     /// The part reads its row once more when its host closes (`read_part_rows_unsettled`), if the test's calls up to the close
     /// are the pinned ones (`unsettled_close_pinned`).
     pub reread_at_close: bool,

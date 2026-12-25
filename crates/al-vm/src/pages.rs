@@ -264,7 +264,6 @@ mod relation_lookup_close_only;
 pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
-mod split_key_view;
 mod split_lines;
 mod split_part_second_control_xrec;
 mod text_control_value;

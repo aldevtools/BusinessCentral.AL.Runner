@@ -23,13 +23,13 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
-                SplitLines::mark_use_after_no_room(st_of(st));
+                SplitLines::page_used(st_of(st), method.method());
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
-                SplitLines::mark_use_after_no_room(&c.page);
+                SplitLines::page_used(&c.page, method.method());
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }
@@ -41,8 +41,16 @@ impl Session {
             let st = st_of(st).clone();
             self.flush_data_caption(&st)?;
         }
+        let last = match recv.as_deref() {
+            Some(Value::TestPage(st)) if method.method() == PageMethod::Last => Some(st_of(st).clone()),
+            _ => None,
+        };
         let r = self.outside_used_tries(|s| s.page_op_outer(method, recv, args));
-        self.save_abort_swallowed(method, r)
+        let r = self.save_abort_swallowed(method, r)?;
+        if let Some(st) = last {
+            self.split_room_at_last(&st)?;
+        }
+        Ok(r)
     }
 
     /// A save the page refused with SaveAbort (ModifyAllowed is false, see `save_row`) ends the step without raising: the error becomes

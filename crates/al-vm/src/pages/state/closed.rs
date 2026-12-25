@@ -332,7 +332,6 @@ closed_check! {
     hidden_parts: hidden_parts.is_empty(),
     split: split.is_unset(),
     placeholder_line: !*placeholder_line,
-    split_view_last: split_view_last.is_none(),
     reread_at_close: !*reread_at_close,
     or_group_dropped: !*or_group_dropped,
     or_group_handed: or_group_handed.is_empty(),

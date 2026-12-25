@@ -34,6 +34,9 @@ impl Session {
             self.tenant_set_cascade_apply(cx, t, c)?;
         }
         crate::version_entry::note_own_delete(rec);
+        if !matches!(deleted, Value::Boolean(false)) {
+            self.split_row_deleted(t, rec);
+        }
         Ok(deleted)
     }
 

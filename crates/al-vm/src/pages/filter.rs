@@ -304,6 +304,7 @@ impl Session {
         // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
         self.save_row(st)?;
+        super::split_lines::SplitLines::rows_read_again(st);
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;
