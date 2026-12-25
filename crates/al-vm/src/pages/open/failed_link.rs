@@ -3,7 +3,7 @@
 //! BC swallows an `Error(...)` of the validation, puts the line back as stamped, runs OnNewRecord and OnAfterGetCurrRecord once and
 //! goes on; from then on the host and all its parts take no new line and say Editable No, and a part that showed no row shows none
 //! (`Assumption::PartLinkErrorSwallowed`). Entry points: `part_open_link_validate_failed` (part_links.rs, the validation of a blank
-//! line), `blank_line_beside_failed_link` (the parts that open after it), `call_on_part_beside_failed_link` and
+//! line), `blank_line_beside_failed_link` (the parts that open after it), `call_beside_failed_link` and
 //! `control_call_beside_failed_link` (test calls), `read_part_after_failed_link` (every later read of a part).
 
 use super::*;
@@ -11,7 +11,7 @@ use crate::pages::state::{FailedLink, FailedLinkScope, LinkReopen};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::AlError;
-use al_builtins::page_op::{PageMethod, PageOp};
+use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// What BC does with the error of a link value (`Session::failed_link_answer`).
 enum Answer {
@@ -366,15 +366,26 @@ impl Session {
         }
     }
 
+    /// The answer of the test call `name` on the host or the part `st` while a link value of the host failed; `None`: the call runs as
+    /// usual. CurrPage calls share the caller and are not asked.
+    pub(in crate::pages) fn call_beside_failed_link(
+        &mut self,
+        st: &St,
+        recv: PageRecv,
+        name: PageMethod,
+    ) -> Result<Option<Value>, Signal> {
+        match recv {
+            PageRecv::TestPart => self.call_on_part_beside_failed_link(st, name),
+            PageRecv::TestPage => refuse_unmeasured_beside_failed_link(st, name, false).map(|()| None),
+            _ => Ok(None),
+        }
+    }
+
     /// The answer of the test call `name` on part `st` while a link value of its host failed; `None`: the call runs as usual.
     /// Last on the failed part answers No and runs nothing
     /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
     /// `last = ok No`, `log-last` empty), the other answers are cells of the assumption.
-    pub(in crate::pages) fn call_on_part_beside_failed_link(
-        &mut self,
-        st: &St,
-        name: PageMethod,
-    ) -> Result<Option<Value>, Signal> {
+    fn call_on_part_beside_failed_link(&mut self, st: &St, name: PageMethod) -> Result<Option<Value>, Signal> {
         let Some(failed) = beside_failed_link(st) else {
             return self.call_on_factbox_line(st, name);
         };

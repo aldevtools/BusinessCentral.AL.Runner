@@ -422,13 +422,8 @@ impl Session {
         if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
             return Ok(v);
         }
-        if method.recv() == PageRecv::TestPart
-            && let Some(answer) = self.call_on_part_beside_failed_link(st, name)?
-        {
+        if let Some(answer) = self.call_beside_failed_link(st, method.recv(), name)? {
             return Ok(answer);
-        }
-        if method.recv() == PageRecv::TestPage {
-            super::open::refuse_unmeasured_beside_failed_link(st, name, false)?;
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
