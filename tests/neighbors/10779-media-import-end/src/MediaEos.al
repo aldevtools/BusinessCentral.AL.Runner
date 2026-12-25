@@ -2212,6 +2212,57 @@ codeunit 97760 "REC MediaEos Tests"
     end;
 
     [Test]
+    procedure Mime_Unread_Media_Empty_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareUnread(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=field-id err=ImageLoadError:Argument/The media object could not be loaded because it is not'
+            + ' a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=10,text=01'
+            + '23456789,mime=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_Unread_MediaSet_Filled_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareUnread(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=old err=ImageLoadError:Argument/The media object could not be loaded because it is not a va'
+            + 'lid image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-con'
+            + 'tent-12,mime=text/plain,desc=old) member2 (size=10,text=0123456789,mime=application/octet-strea'
+            + 'm,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
     procedure Mime_End_Media_Empty_Png()
     // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
     var
@@ -3000,57 +3051,6 @@ codeunit 97760 "REC MediaEos Tests"
             'ret=dropped err=ImageLoadError:Argument/The media object could not be loaded because it is not '
             + 'a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mim'
             + 'e=application/octet-stream,desc=new)',
-            Obs, 'Result, error and field after ImportStream');
-    end;
-
-    [Test]
-    procedure Mime_Unread_Media_Empty_NoMime()
-    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
-    var
-        InS: InStream;
-        OldId: Guid;
-        Result: Guid;
-        Obs: Text;
-    begin
-        Initialize();
-        PrepareUnread(InS);
-        ClearLastError();
-        Result := Row.Pic.ImportStream(InS, 'new', '');
-        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
-        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
-        Obs += ' | field ' + MediaState(OldId);
-
-        Assert.AreEqual(
-            'ret=field-id err=ImageLoadError:Argument/The media object could not be loaded because it is not'
-            + ' a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=10,text=01'
-            + '23456789,mime=application/octet-stream,desc=new)',
-            Obs, 'Result, error and field after ImportStream');
-    end;
-
-    [Test]
-    procedure Mime_Unread_MediaSet_Filled_NoMime()
-    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
-    var
-        InS: InStream;
-        OldId: Guid;
-        Result: Guid;
-        Obs: Text;
-    begin
-        Initialize();
-        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
-        OldId := Row.Pics.MediaId();
-        PrepareUnread(InS);
-        ClearLastError();
-        Result := Row.Pics.ImportStream(InS, 'new', '');
-        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
-        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
-        Obs += ' | field ' + MediaSetState(OldId);
-
-        Assert.AreEqual(
-            'ret=old err=ImageLoadError:Argument/The media object could not be loaded because it is not a va'
-            + 'lid image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-con'
-            + 'tent-12,mime=text/plain,desc=old) member2 (size=10,text=0123456789,mime=application/octet-strea'
-            + 'm,desc=new)',
             Obs, 'Result, error and field after ImportStream');
     end;
 
