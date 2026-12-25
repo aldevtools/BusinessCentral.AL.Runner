@@ -93,13 +93,18 @@ impl Session {
     ) -> Result<(), Signal> {
         let list = self.is_list(st);
         // A list with no new line: opened to view, not editable, or taking no insert
-        // (corpus:"LT FFD Find Locked Pages"/ReadOnlyList_FindFirstField_Miss).
+        // (corpus-pr2779:"LT FFD Find Locked Pages"/ReadOnlyList_FindFirstField_Miss).
         let view = st.borrow().mode == PageMode::View || self.miss_page(st).is_some_and(|p| p.locked);
         if !searched {
             // A list with no new line keeps the row on screen; a card and a list with one show none.
             if how == PageMethod::FindFirstField {
-                assume(Assumption::FindFieldOriginDeleted);
-                if !(list && view) {
+                let keeps = list && view;
+                // Used on a list that keeps the row, this is main's answer: no mark
+                // (corpus-pr2779:"LT FFD Find List View"/FindFirstField_Nothing_Used).
+                if !(keeps && self.pages.result_used) {
+                    assume(Assumption::FindFieldOriginDeleted);
+                }
+                if !keeps {
                     st.borrow_mut().set_no_row(NoRow::Blank);
                 }
             }
@@ -115,7 +120,7 @@ impl Session {
             }
             return Ok(());
         }
-        // Forward searches already stop on the last row (corpus:"LT FFD Find Card View"/FindFirstField_Miss_Stmt; no mark, main
+        // Forward searches already stop on the last row (corpus-pr2779:"LT FFD Find Card View"/FindFirstField_Miss_Stmt; no mark, main
         // answers the same, as for a list opened to edit).
         if how == PageMethod::FindPreviousField {
             assume(Assumption::FindFieldOriginDeleted);

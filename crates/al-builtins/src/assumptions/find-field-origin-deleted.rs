@@ -21,7 +21,6 @@ FindFieldOriginDeleted => {
             r#"corpus-pr2779:"LT FFD Find List View"/FindFirstField_Miss_Stmt"#,
             r#"corpus-pr2779:"LT FFD Find List View"/FindFirstField_Miss_Used"#,
             r#"corpus-pr2779:"LT FFD Find List View"/FindFirstField_Nothing_Stmt"#,
-            r#"corpus-pr2779:"LT FFD Find List View"/FindFirstField_Nothing_Used"#,
             r#"corpus-pr2779:"LT FFD Find List View"/FindNextField_Miss_Stmt"#,
             r#"corpus-pr2779:"LT FFD Find List View"/FindNextField_Miss_Used"#,
             r#"corpus-pr2779:"LT FFD Find List View"/FindPreviousField_Miss_Stmt"#,

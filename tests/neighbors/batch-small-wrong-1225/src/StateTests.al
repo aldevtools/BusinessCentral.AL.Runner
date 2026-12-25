@@ -428,24 +428,6 @@ codeunit 78976 "NBZ Key Miss"
     end;
 
     [Test]
-    procedure New_Empty_Key()
-    var
-        P: TestPage "NBZ Card";
-        Row: Record "NBZ Row";
-        Log: Codeunit "NBZ Log";
-    begin
-        Setup('A,B');
-        P.OpenNew();
-        Log.Reset();
-        asserterror
-        begin
-            P.GoToKey('ZZ');
-            Error('noerr');
-        end;
-        Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=B/b|log=|rows=A,B,');
-    end;
-
-    [Test]
     procedure New_Code_Key()
     var
         P: TestPage "NBZ Card";
@@ -539,25 +521,6 @@ codeunit 78976 "NBZ Key Miss"
             Error('noerr');
         end;
         Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=N/|log=|rows=');
-    end;
-
-    [Test]
-    procedure New_Empty_Rec()
-    var
-        P: TestPage "NBZ Card";
-        Row: Record "NBZ Row";
-        Log: Codeunit "NBZ Log";
-    begin
-        Setup('A,B');
-        P.OpenNew();
-        Log.Reset();
-        asserterror
-        begin
-            Row."Code" := 'ZZ';
-            P.GoToRecord(Row);
-            Error('noerr');
-        end;
-        Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=B/b|log=|rows=A,B,');
     end;
 
     [Test]
@@ -655,6 +618,81 @@ codeunit 78976 "NBZ Key Miss"
             Error('noerr');
         end;
         Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=/|log=|rows=');
+    end;
+}
+
+// Their own codeunit: both are refused, and a refused test flags the tests that run after it.
+codeunit 78979 "NBZ Key Miss New Empty"
+{
+    Subtype = Test;
+
+    local procedure Setup(Codes: Text)
+    var
+        Row: Record "NBZ Row";
+        C: Text;
+    begin
+        Row.DeleteAll();
+        foreach C in Codes.Split(',') do
+            if C <> '' then begin
+                Row."Code" := CopyStr(C, 1, 10);
+                Row.Descr := CopyStr(LowerCase(C), 1, 30);
+                Row.Insert();
+            end;
+        Commit();
+        ClearLastError();
+    end;
+
+    local procedure Seen(Code: Text; Descr: Text; Expected: Text)
+    var
+        Row: Record "NBZ Row";
+        Log: Codeunit "NBZ Log";
+        Keys: Text;
+        Got: Text;
+    begin
+        if Row.FindSet() then
+            repeat
+                Keys += Row."Code" + ',';
+            until Row.Next() = 0;
+        Got := StrSubstNo('OBS|%1|%2|cur=%3/%4|log=%5|rows=%6', GetLastErrorText(), GetLastErrorCode(), Code, Descr, Log.Get(), Keys);
+        if Got <> Expected then
+            Error('%1', Got);
+    end;
+
+    [Test]
+    procedure New_Empty_Key()
+    var
+        P: TestPage "NBZ Card";
+        Row: Record "NBZ Row";
+        Log: Codeunit "NBZ Log";
+    begin
+        Setup('A,B');
+        P.OpenNew();
+        Log.Reset();
+        asserterror
+        begin
+            P.GoToKey('ZZ');
+            Error('noerr');
+        end;
+        Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=B/b|log=|rows=A,B,');
+    end;
+
+    [Test]
+    procedure New_Empty_Rec()
+    var
+        P: TestPage "NBZ Card";
+        Row: Record "NBZ Row";
+        Log: Codeunit "NBZ Log";
+    begin
+        Setup('A,B');
+        P.OpenNew();
+        Log.Reset();
+        asserterror
+        begin
+            Row."Code" := 'ZZ';
+            P.GoToRecord(Row);
+            Error('noerr');
+        end;
+        Seen(P."Code".Value(), P.Descr.Value(), 'OBS|The row does not exist on the TestPage.|TestRowNotFound|cur=B/b|log=|rows=A,B,');
     end;
 }
 
