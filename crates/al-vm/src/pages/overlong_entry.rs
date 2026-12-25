@@ -589,7 +589,7 @@ impl Session {
         }
         assume(Assumption::OverlongEntryHeldForSave);
         // Only from a row of a List that has the line for a new row; without that line the step answers No and nothing moves.
-        let onto_new_line = name == PageMethod::Next && self.has_line_for_new_row(st) && {
+        let onto_new_line = name == PageMethod::Next && self.is_list_page(st) && self.has_line_for_new_row(st) && {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
@@ -642,7 +642,7 @@ impl Session {
 
     /// Whether page `st` has the line for a new row below its last row: the one condition of a step off that row.
     fn has_line_for_new_row(&self, st: &St) -> bool {
-        self.is_list_page(st) && st.borrow().new_line
+        st.borrow().new_line
     }
 
     /// The steps of the call `name` that leave a row of host `st`, from its row `start` to its row `end`. After two of
@@ -688,9 +688,9 @@ impl Session {
         let on_first = along(start) == 0;
         match name {
             PageMethod::GoToKey | PageMethod::GoToRecord if found => walk_to(on_first, along(end)),
-            // A missed key walks to the last row. A Card or Document walks back. On a view of one row a List with the line for a
+            // A missed key walks to the last row. A Card or Document walks back. On a view of one row a page with the line for a
             // new row asks for one row more, and that step off the last row fails the save too
-            // (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); without that line nothing moves ("LT OVN Last Row Tests").
+            // (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); without that line nothing moves.
             PageMethod::GoToKey | PageMethod::GoToRecord => {
                 if rows.is_empty() {
                     return unsupported(
