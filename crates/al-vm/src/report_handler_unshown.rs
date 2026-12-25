@@ -182,8 +182,10 @@ impl Session {
         *v = fresh;
     }
 
-    /// The handler called SetTableView. Where that is the first use of the instance its `Clear` gave, the request page's OnInit
-    /// runs with it, not at the SaveAs. A report variable without a kept view keeps the order it had: it is not measured.
+    /// A method that does not run the report (SetTableView, UseRequestPage, ObjectId) is the first use of `inst` and ran its
+    /// OnInitReport. Where a `Clear` in the handler gave the instance, the request page's OnInit runs right after it, before the
+    /// method does anything: it sees no view, and SetTableView replaces a filter it sets. A report variable without a kept view
+    /// keeps the order it had (issue 11933).
     pub(crate) fn dropped_view_page_init(&mut self, inst: &Inst) -> Result<(), Signal> {
         let cleared = self.report.dropped_views.iter().any(|d| d.after_clear && d.is_of(inst));
         if cleared && !self.request_page_init_done(inst) {

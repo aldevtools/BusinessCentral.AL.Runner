@@ -57,7 +57,11 @@ impl Session {
                 if std::mem::take(&mut rc.borrow_mut().rerun) {
                     rc.borrow_mut().initialized = false;
                 }
-                let quit = !rc.borrow().initialized && self.report_init(&rc)?;
+                let first = !rc.borrow().initialized;
+                let quit = first && self.report_init(&rc)?;
+                if first && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
+                    self.dropped_view_page_init(&rc)?;
+                }
                 match how {
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
                     InitQuit::Refuses if quit => unsupported(QUIT_BEFORE_NON_RUN),

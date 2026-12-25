@@ -158,8 +158,7 @@ impl Session {
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
-                self.report_set_view(&inst, &schema, args.first())?;
-                self.dropped_view_page_init(&inst).map(|()| Value::Null)
+                self.report_set_view(&inst, &schema, args.first()).map(|()| Value::Null)
             }
             // `CurrReport.Language := n` and `CurrReport.Language` read it back at once
             // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). Language 0 is rejected by BC with an error
