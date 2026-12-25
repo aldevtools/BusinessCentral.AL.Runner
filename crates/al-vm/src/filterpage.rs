@@ -87,11 +87,20 @@ pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>) -> Lib {
 }
 
 /// Whether a run of the builder `v` holds answered true.
-pub(crate) fn run_answered(v: &Value) -> bool {
+fn run_answered(v: &Value) -> bool {
     matches!(v, Value::Library(_, l) if matches!(&*l.borrow(), LibraryValue::FilterPageBuilder(s) if s.answered))
 }
 
 impl Session {
+    /// Whether a run of the builder variable at `p` answered true.
+    pub(crate) fn run_answered_at(&self, p: &al_ir::Place, f: &crate::Frame) -> bool {
+        match p {
+            al_ir::Place::Local(i) => run_answered(&f.locals[*i]),
+            al_ir::Place::Global(i) => f.instance.borrow().globals.get(*i).is_some_and(run_answered),
+            _ => false,
+        }
+    }
+
     pub(crate) fn filter_page_builder_op(
         &mut self,
         id: al_ir::BuiltinId,

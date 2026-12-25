@@ -127,6 +127,23 @@ pub(crate) fn own_copy(h: &Lib) -> Value {
     Value::Library(LibraryKind::RecordRef, copy)
 }
 
+impl crate::Session {
+    /// What `:=` of RecordRef `h` stores at `p`, a Variant or a RecordRef: a RecordRef of its own on the same buffer, or
+    /// the handle a running `[FilterPageHandler]` was given (`VariantRefs::assign_to_handed`).
+    pub(crate) fn recordref_assigned(&mut self, h: &Lib, p: &al_ir::Place, f: &mut crate::Frame) -> Value {
+        if matches!(self.place_type(p, f), al_builtins::value::RtType::Variant) {
+            return self.variant_refs.variant_copy(h);
+        }
+        if self.variant_refs.filter_page_handler_runs()
+            && let Ok(Value::Library(_, slot)) = self.read(p, f)
+            && let Some(handed) = self.variant_refs.assign_to_handed(h, &slot)
+        {
+            return handed;
+        }
+        self.variant_refs.copy_typed_alias(h, PairMade::Assignment)
+    }
+}
+
 /// RecordRef `h` goes into a Variant or a parameter: its record is a measured Blob source no longer
 /// (`blob_transfer::recordref_aliased`). A RecordRef assignment keeps it.
 fn handed_on(h: &Lib) {

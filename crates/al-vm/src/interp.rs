@@ -2016,16 +2016,7 @@ impl Session {
             // `:=` between FilterPageBuilders copies the control collection and shares the records, and the variable keeps its
             // own history of runs (`filterpage::stored_copy`).
             Value::Library(kind @ al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => {
-                let replaced = assign.then(|| match p {
-                    ir::Place::Local(i) => filterpage::run_answered(&f.locals[*i]),
-                    ir::Place::Global(i) => f
-                        .instance
-                        .borrow()
-                        .globals
-                        .get(*i)
-                        .is_some_and(filterpage::run_answered),
-                    _ => false,
-                });
+                let replaced = assign.then(|| self.run_answered_at(p, f));
                 Value::Library(kind, filterpage::stored_copy(&cell, replaced))
             }
             // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
@@ -2233,17 +2224,7 @@ impl Session {
                     _ => false,
                 } =>
             {
-                if matches!(self.place_type(p, f), RtType::Variant) {
-                    self.variant_refs.variant_copy(h)
-                } else if self.variant_refs.filter_page_handler_runs()
-                    && let Ok(Value::Library(_, slot)) = self.read(p, f)
-                    && let Some(handed) = self.variant_refs.assign_to_handed(h, &slot)
-                {
-                    handed
-                } else {
-                    self.variant_refs
-                        .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
-                }
+                self.recordref_assigned(h, p, f)
             }
             // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
             // the Blob came from. A field read stored in another Variant is moved before it comes here
