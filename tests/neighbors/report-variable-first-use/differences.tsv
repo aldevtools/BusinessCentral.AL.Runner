@@ -9,7 +9,9 @@ LT RFU T008::RunModalThenReadLanguage_PreReportSetsIt	ASSUMED report-variable-cu
 LT RFU T009::RunThenReadLanguage_PreReportSetsIt	ASSUMED report-variable-culture-first-use
 LT RFU T010::RunModalThenReadRegion_PreReportSetsIt	ASSUMED report-variable-culture-first-use
 LT RFU T011::ReadLanguageThenDefaultLayout	ASSUMED report-variable-culture-first-use
-LT RFU T012::SetLanguage_InitReadsPreview_SaveAs	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an
+LT RFU T012::SetLanguage_InitReadsPreview_SaveAs	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an	29
+LT RFU T012::SetLanguage_InitReadsPreview_SaveAs	ASSUMED report-variable-culture-first-use	27
+LT RFU T012::SetLanguage_InitReadsPreview_SaveAs	ASSUMED report-variable-culture-first-use	28
 LT RFU T013::ReadRegion_InitSetsEnGB	ASSUMED report-variable-culture-first-use
 LT RFU T014::ReadRegion_InitSetsEnGB_VariableSetsDeDE	ASSUMED report-variable-culture-first-use
 LT RFU T015::ReadRegion_InitReadsItBack	ASSUMED report-variable-culture-first-use
