@@ -8,7 +8,6 @@ NB OVL Tests::Served_Modal_OK_NoError	ASSUMED overlong-entry-held-for-save (corp
 NB OVL Tests::Served_PageVarCode_UpperCased	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVL Tests::Served_NumericTableField_Letters	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVL Tests::Served_NoSource_GlobalRecCode_Lower	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
-NB OVL Tests::Refused_PageLeftOpen_WithEntry	REFUSED an error while an open TestPage closes at the end of the test
 NB OVH Tests::Served_Row_NextNext	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Row_Trig	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Row_FindFirst	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
@@ -203,3 +202,21 @@ NB OVO Own Entry Tests::RecL_Rec_1	ASSUMED overlong-entry-held-for-save (corpus 
 NB OVO Own Entry Tests::RecL_Rec_3	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVO Own Entry Tests::RecL_RecTwice	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVO Own Entry Tests::RecC_Rec_3	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVL Tests::Served_PageLeftOpen_WithEntry	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_Card	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_List	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_StandardDialog	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_ConfirmationDialog	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_TwoPages	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_HelperPage	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Pass_GlobalPage	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_Card	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_List	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_StandardDialog	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_AssertErrorMetNone	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_ClosedBefore	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
+NB OVT Test End Tests::Fail_ConfirmationDialog	ASSUMED overlong-entry-held-for-save,close-save-error-page-types (corpus PR 2633; close-save-error-page-types is on main)
+NB OVL Tests::Refused_FailedTest_TwoPages	REFUSED a test that fails while an open TestPage holds an entry longer than its field, for another page than one local of the test method
+NB OVT Test End Tests::Fail_HelperPage	REFUSED a test that fails while an open TestPage holds an entry longer than its field, for another page than one local of the test method
+NB OVT Test End Tests::Fail_GlobalPage	REFUSED a test that fails while an open TestPage holds an entry longer than its field, for another page than one local of the test method
+NB OVT Test End Tests::Fail_Later	REFUSED a test that fails while an open TestPage holds an entry longer than its field, for another page than one local of the test method

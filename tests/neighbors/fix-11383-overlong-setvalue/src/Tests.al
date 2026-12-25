@@ -37,6 +37,16 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
+    procedure Main_FailedTest_ShortEntry()
+    var
+        P: TestPage "NB OVL Card";
+    begin
+        Open(P);
+        P.Plain.SetValue('abc');
+        Error('own error');
+    end;
+
+    [Test]
     procedure Main_NoSource_GlobalRecCode_Upper()
     var
         P: TestPage "NB OVL No Source";
@@ -254,11 +264,24 @@ codeunit 78620 "NB OVL Tests"
     end;
 
     [Test]
-    procedure Refused_PageLeftOpen_WithEntry()
+    procedure Served_PageLeftOpen_WithEntry()
     var
         P: TestPage "NB OVL Card";
     begin
         Open(P);
         P.Plain.SetValue('abcdefghijkl');
+    end;
+
+    [Test]
+    procedure Refused_FailedTest_TwoPages()
+    var
+        P: TestPage "NB OVL Card";
+        Q: TestPage "NB OVL Card";
+    begin
+        Open(P);
+        P.Plain.SetValue('abcdefghijkl');
+        Q.OpenEdit();
+        Q.Plain.SetValue('abcdefghijkl');
+        Error('own error');
     end;
 }
