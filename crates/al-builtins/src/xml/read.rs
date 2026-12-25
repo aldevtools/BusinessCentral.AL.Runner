@@ -127,7 +127,7 @@ fn stream_text(c: &mut dyn Ctx, stream: &Value) -> Result<(String, bool), NResul
             LibraryValue::InStream(s) => {
                 crate::stream_live_view::follow_for_read(s).map_err(Err)?;
                 crate::stream_borrowed::read_to_end(s);
-                (s.rest(), s.enc, s.pos)
+                (s.rest(), s.enc, s.pos.get())
             }
             _ => return Err(unsupported("XmlDocument.ReadFrom of something that is not an InStream")),
         },

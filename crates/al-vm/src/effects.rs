@@ -557,6 +557,10 @@ impl Walk<'_> {
                 self.expr(a, at, inst)?;
                 self.expr(b, at, inst)
             }
+            Expr::IndexOf(a, _, idx) => {
+                self.expr(a, at, inst)?;
+                idx.iter().try_for_each(|x| self.expr(x, at, inst))
+            }
             Expr::In(a, set) => {
                 self.expr(a, at, inst)?;
                 self.set(set, at, inst)
