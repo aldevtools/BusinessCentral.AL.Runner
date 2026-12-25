@@ -40,3 +40,11 @@ QVT State Tests::Field_TopCall_Open	ASSUMED query-over-virtual-table
 QVT State Tests::Format0_Dropped_Error	ASSUMED query-save-ends-open-rows
 QVT State Tests::Writes_Asserted_RollBack	ASSUMED query-save-runs-before-open
 QVT State Tests::Writes_Used_Stay	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Open	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_AfterLastRow	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_BeforeFirstRead	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_Closed	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_DefaultValueRow	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_NotOpen	ASSUMED query-save-runs-before-open
+QVT Column Tests::Column_Save_OpenRow	ASSUMED query-save-runs-before-open
+QVT Column Tests::Field_OrderBy_Open	ASSUMED query-over-virtual-table
