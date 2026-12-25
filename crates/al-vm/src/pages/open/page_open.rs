@@ -345,6 +345,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
+        let start_row = self.start_row_before_open(st)?;
         let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
@@ -357,6 +358,7 @@ impl Session {
             self.note_open_page_filters(st, filters_before);
         }
         self.note_handed_rec_moved(st, before)?;
+        self.note_start_row(st, start_row)?;
         opened
     }
 
@@ -724,7 +726,6 @@ impl Session {
                 return Ok(());
             }
             let waiting = self.parts_waiting_refresh(st);
-            self.get_record_only_table_top_at_open(st)?;
             st.borrow_mut().open_read = true;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;

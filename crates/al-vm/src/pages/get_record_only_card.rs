@@ -1,24 +1,51 @@
-//! The first row of the table that the modal Card and ListPlus with OnAfterGetRecord only read besides the rows of their view
-//! (al-runner issue 6924). `get_record_only_table_top` is the one owner of that read; `gone_row_before_action` and
-//! `refresh_from_gone_row` are the action from a row that is no longer stored, on every page type. The page facts are
-//! `get_record_only_cell`; the cells are corpus pull request 2703, "LT WR3 H1 Card Tests" and "LT WR3 H1 ListPlus Tests" against
-//! "LT WR3 H1 Ws Tests" (T = the first row of the table without a filter, X = the row the page stands on).
+//! The start row of a modal Card or ListPlus with OnAfterGetRecord only (al-runner issue 6924): S, the row Rec stood on before
+//! OnOpenPage. The client reads S besides the rows of the view. `PageState::start_row` holds S and is the one gate: without it the
+//! page is no page of `get_record_only_cell`. `gone_row_before_action` and `refresh_from_gone_row` are the action from a row that is
+//! no longer stored, on every page type. The cells are corpus pull request 2703, "LT WR3 H1 Card Tests", "LT WR3 H1 ListPlus Tests"
+//! and "LT WR3 Open Card Tests" against "LT WR3 H1 Ws Tests" (X = the row the page stands on; in the H1 cells S = A1).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// Whether the client of page `st` reads T besides its rows when `rec` stands on X: a Card or a ListPlus, and a row of the
-    /// table stands before X (H1_none_nochg and H3_delcur_first, X the first row: nothing more is read).
-    pub(super) fn get_record_only_has_table_top(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        let reads = self.get_record_only_reads_top(st) && self.get_record_only_cell(st)?;
-        Ok(reads && self.steps_back(&Self::without_filters(rec))?)
+    /// S before OnOpenPage runs: the stored row Rec stands on, on a modal Card or ListPlus over a temporary record.
+    pub(super) fn start_row_before_open(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        if !st.borrow().modal || !self.has_source(st) || !self.get_record_only_reads_start_row(st) {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        if !rec.borrow().temporary {
+            return Ok(None);
+        }
+        self.stored_row(&rec)
     }
 
-    /// The page types of `get_record_only_cell` that read T: Card and ListPlus. From the blank row of a view without rows they
+    /// Notes S after OnOpenPage: only where OnOpenPage left S stored and Rec on S or on a stored row after it. No cell has a
+    /// blank S, an S that is not stored, or a row chosen before S: such a page keeps the answer of every other page.
+    pub(super) fn note_start_row(&mut self, st: &St, before: Option<Vec<Value>>) -> Result<(), Signal> {
+        let mut start = before;
+        if let Some(s) = &start {
+            let rec = self.page_rec(st);
+            let table = self.table(&rec)?;
+            let after = al_builtins::filter::key_cmp(&self.row_key(&rec)?, &table.primary_key(s)).is_ge();
+            if !after || self.stored_row(&rec)?.is_none() || self.stored_row(&Self::on_row(&rec, s))?.is_none() {
+                start = None;
+            }
+        }
+        st.borrow_mut().start_row = start;
+        Ok(())
+    }
+
+    /// Whether the client of page `st` reads S besides its rows when `rec` stands on X: S is stored and is not X
+    /// (H1_none_nochg and H3_delcur_first, X = S: nothing more is read).
+    pub(super) fn get_record_only_has_start_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        Ok(self.get_record_only_cell(st)? && self.other_start_row(st, rec)?.is_some())
+    }
+
+    /// The page types of `get_record_only_cell` that read S: Card and ListPlus. From the blank row of a view without rows they
     /// stand on the first row of the view, not on the last (H1_norow_clear `val=ok:A1:` against `val=ok:B5:` on the Worksheet).
-    pub(super) fn get_record_only_reads_top(&self, st: &St) -> bool {
+    pub(super) fn get_record_only_reads_start_row(&self, st: &St) -> bool {
         let object = st.borrow().object as usize;
         matches!(
             self.engine().object_facts[object].page_type,
@@ -26,80 +53,83 @@ impl Session {
         )
     }
 
-    /// The views of a Card or a ListPlus that the cells hold; every other view keeps the answer of every other list:
+    /// The views of a Card or a ListPlus that the cells hold, on a page with S; every other view keeps the answer of every other
+    /// list:
     /// - no filter (H1_none_nochg, H3_delcur_middle);
-    /// - filters that leave T out, with X in the view (H1_rows_nochg, `P2`), with no row in the view and no stored X
-    ///   (H1_norow_nochg), or with X = T and rows left in the view (corpus pull request 2703, H1_Card_OrdP2).
-    ///
-    /// Every other one is in no cell or, for an emptied view with X = T, not served yet (H1_Card_NoneBlank).
+    /// - filters that hold X, with X = S or S outside the view (H1_rows_nochg `P2`, O_hand_last_nochg);
+    /// - filters that leave out X = S and hold other rows (H1_Card_OrdP2);
+    /// - a view with no row and no stored X (H1_norow_nochg);
+    /// - X no longer stored: X was S (O_hand_last_delcur), or S is outside the view and X was its first row (O_open_first_delcur).
     pub(super) fn get_record_only_card_view(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        if st.borrow().start_row.is_none() {
+            return Ok(false);
+        }
         if rec.borrow().filters.is_empty() {
             return Ok(true);
         }
-        if let Some(top) = self.table_top(rec)?
-            && self.in_view(rec, &top)?
+        let other = self.other_start_row(st, rec)?;
+        if let Some(s) = &other
+            && self.in_view(rec, s)?
         {
             return Ok(false);
         }
         let empty = self.view_row_count(st)? == 0;
         if self.stored_row(rec)?.is_none() {
-            return Ok(empty);
+            return Ok(empty || other.is_none() || !self.has_row_before(rec)?);
         }
         let row = rec.borrow().fields.to_vec();
-        Ok(self.in_view(rec, &row)? || (!empty && !self.steps_back(&Self::without_filters(rec))?))
+        Ok(self.in_view(rec, &row)? || (!empty && other.is_none()))
     }
 
-    /// The read of T between the read of X and the rows of a refresh, `rec` standing on X:
-    /// - X stored: T, then X again; `None` (H1_rows_nochg `val=[B1 ]B1 A1 B1 B1..B5 B1` against `[B1 ]B1 B1..B5 B1`);
-    /// - X gone: T alone, and the page stands on it: `Some(T)` (H3_delcur_middle `val=ok:A1:A5 [A5 ]A5 A1 A1..B5 A1`,
-    ///   H3_delcur_last), as long as the view holds T.
-    pub(super) fn get_record_only_table_top(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        if !self.get_record_only_has_table_top(st, rec)? {
+    /// The read of S between the read of X and the rows of a refresh, `rec` standing on X:
+    /// - X stored: S, then X again; `None` (H1_rows_nochg `val=[B1 ]B1 A1 B1 B1..B5 B1` against `[B1 ]B1 B1..B5 B1`);
+    /// - X gone: S alone, and the page stands on the row returned: S (H3_delcur_middle `val=ok:A1:A5 [A5 ]A5 A1 A1..B5 A1`,
+    ///   H3_delcur_last), or the row of the view after X where the view leaves S out (O_open_first_delcur
+    ///   `val=ok:B2:[B1 ]B1 A1 B2 B3 B2`).
+    pub(super) fn get_record_only_start_row(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        if !self.get_record_only_cell(st)? {
             return Ok(None);
         }
-        let gone = self.stored_row(rec)?.is_none();
-        let Some(top) = self.table_top(rec)? else {
+        let Some(start) = self.other_start_row(st, rec)? else {
             return Ok(None);
         };
-        if gone && !self.in_view(rec, &top)? {
-            return Ok(None);
-        }
         assume(Assumption::ListValidateFilterGetRecordOnly);
+        let gone = self.stored_row(rec)?.is_none();
         let row = rec.borrow().fields.to_vec();
-        rec.borrow_mut().fields = top.clone().into();
+        rec.borrow_mut().fields = start.clone().into();
         self.populate_current(st)?;
-        if gone {
-            return Ok(Some(top));
-        }
         rec.borrow_mut().fields = row.clone().into();
+        if gone {
+            return if self.in_view(rec, &start)? {
+                Ok(Some(start))
+            } else {
+                self.row_after_view_left(rec)
+            };
+        }
         self.populate_current(st)?;
         rec.borrow_mut().fields = row.into();
         Ok(None)
     }
 
-    /// The same read at the open, before the rows: T alone (H1_rows_nochg `open=B1:A1 B1..B5 B1` against `B1 B2..B5 B1`). Only
-    /// where OnOpenPage left Rec on the first row of its view, as in every H1_rows cell; any other open keeps the answer of
-    /// every other list.
-    pub(super) fn get_record_only_table_top_at_open(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_source(st) {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        if !self.get_record_only_has_table_top(st, &rec)? {
-            return Ok(());
-        }
-        let row = rec.borrow().fields.to_vec();
-        let first_of_view = self.stored_row(&rec)?.is_some()
-            && self.in_view(&rec, &row)?
-            && !self.steps_back(&Rc::new(RefCell::new(rec.borrow().clone())))?;
-        let Some(top) = self.table_top(&rec)?.filter(|_| first_of_view) else {
-            return Ok(());
+    /// The open from S: where OnOpenPage moved Rec off S the client reads S first, then the page opens on S, or on the next row of
+    /// the view where the view leaves S out, whatever row OnOpenPage chose (O_open_last_open `open=B1:A1 B1 B2 B3 B1`,
+    /// O_hand_last_open `open=B3:B3 B2 B1`). `false`: no page with S, or no row of the view at or after S; the caller opens it.
+    pub(super) fn get_record_only_open_from_start_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(start) = st.borrow().start_row.clone() else {
+            return Ok(false);
         };
+        let rec = self.page_rec(st);
+        if !self.get_record_only_cell(st)? || !self.finds(&rec, &start, "=>")? {
+            return Ok(false);
+        }
         assume(Assumption::ListValidateFilterGetRecordOnly);
-        rec.borrow_mut().fields = top.into();
-        self.populate_current(st)?;
-        rec.borrow_mut().fields = row.into();
-        Ok(())
+        let moved = self.other_start_row(st, &rec)?.is_some();
+        rec.borrow_mut().fields = start.into();
+        if moved {
+            self.populate_current(st)?;
+        }
+        self.open_on_rec_moved_by_onopenpage(st)?;
+        Ok(true)
     }
 
     /// Whether the page stands on a row that is no longer stored while its view still holds rows, before an action: the client
@@ -124,42 +154,37 @@ impl Session {
         Ok(true)
     }
 
-    /// A copy of `rec` on the same row, without its filters.
-    fn without_filters(rec: &Rec) -> Rec {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().filters.clear();
-        probe
+    /// S as the table holds it now, where it is stored and `rec` stands on another row.
+    fn other_start_row(&mut self, st: &St, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
+        let Some(start) = st.borrow().start_row.clone() else {
+            return Ok(None);
+        };
+        let probe = Self::on_row(rec, &start);
+        if Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?) {
+            return Ok(None);
+        }
+        self.stored_row(&probe)
     }
 
-    /// T: the first row of the table of `rec`, whatever its filters hold.
-    fn table_top(&mut self, rec: &Rec) -> Result<Option<Vec<Value>>, Signal> {
-        let probe = Self::without_filters(rec);
-        self.ret_used = true;
-        let found = matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        );
-        let fields = probe.borrow().fields.to_vec();
-        Ok(found.then_some(fields))
+    /// A copy of `rec` on the row `fields`.
+    fn on_row(rec: &Rec, fields: &[Value]) -> Rec {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = fields.to_vec().into();
+        probe
     }
 
     /// Whether the view of `rec` holds the row `fields`.
     fn in_view(&mut self, rec: &Rec, fields: &[Value]) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = fields.to_vec().into();
-        self.ret_used = true;
-        Ok(matches!(
-            self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=".into())])?,
-            Value::Boolean(true)
-        ))
+        self.finds(rec, fields, "=")
     }
 
-    /// Whether `probe` (a copy: it moves) has a row before it in its view.
-    fn steps_back(&mut self, probe: &Rec) -> Result<bool, Signal> {
+    /// Whether `Find(which)` from the row `fields` finds a row in the view of `rec`.
+    fn finds(&mut self, rec: &Rec, fields: &[Value], which: &str) -> Result<bool, Signal> {
+        let probe = Self::on_row(rec, fields);
         self.ret_used = true;
         Ok(matches!(
-            self.record_op(RecordOp::Next, probe, &mut [Value::Integer(-1)])?,
-            Value::Integer(n) if n != 0
+            self.record_op(RecordOp::Find, &probe, &mut [Value::Text(which.into())])?,
+            Value::Boolean(true)
         ))
     }
 }
