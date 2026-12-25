@@ -239,6 +239,7 @@ impl Session {
         let engine = self.engine.clone();
         let object = qs.borrow().object as usize;
         let def = engine.program.objects[object].query.as_ref().expect("a query object");
+        engine.tables.mark(object);
         for a in &def.assumes {
             al_builtins::assumptions::assume(*a);
         }
@@ -587,6 +588,7 @@ impl Session {
         };
         let engine = self.engine.clone();
         let def = engine.program.objects[object].query.as_ref().expect("a query object");
+        engine.tables.mark(object);
         for a in &def.assumes {
             al_builtins::assumptions::assume(*a);
         }
@@ -613,6 +615,7 @@ impl Session {
         };
         let engine = self.engine.clone();
         let def = engine.program.objects[object].query.as_ref().expect("a query object");
+        engine.tables.mark(object);
         for a in &def.assumes {
             al_builtins::assumptions::assume(*a);
         }

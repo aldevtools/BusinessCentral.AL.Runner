@@ -1166,3 +1166,173 @@ fn only_a_test_that_uses_a_moved_table_without_its_live_app_carries_its_assumpti
     ]);
     assert_marks(&rt, "moved-table-without-live-app", 13);
 }
+
+/// A query and a TableRelation check read the rows install code left without a record of their table.
+const LEFT_INDIRECT_READERS: &str = r#"
+query 50644 "NB Left Query" { elements { dataitem(P; "NB Mark Plain") { column(Id; Id) { } } } }
+table 50645 "NB Left Holder"
+{
+    fields { field(1; Id; Integer) { } field(2; PlainId; Integer) { TableRelation = "NB Mark Plain"; } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 50649 "NB Left Card"
+{
+    PageType = Card;
+    SourceTable = "NB Left Holder";
+    layout { area(Content) { field(PlainId; Rec.PlainId) { ApplicationArea = All; } } }
+}
+codeunit 50646 "NB Left By Query"
+{
+    Subtype = Test;
+    [Test]
+    procedure ReadsAQuery()
+    var Q: Query "NB Left Query";
+    begin
+        Q.Open();
+        if not Q.Read() then Error('no row');
+    end;
+}
+codeunit 50647 "NB Left By Relation"
+{
+    Subtype = Test;
+    [Test]
+    procedure RelationCheckFindsTheRow()
+    var Holder: Record "NB Left Holder";
+    begin
+        Holder.Validate(PlainId, 1);
+    end;
+}
+codeunit 50648 "NB Left By Page"
+{
+    Subtype = Test;
+    [Test]
+    procedure PageEntryFindsTheRow()
+    var Card: TestPage "NB Left Card";
+    begin
+        Card.OpenNew();
+        Card.PlainId.SetValue(1);
+    end;
+}
+"#;
+
+#[test]
+fn a_query_and_a_relation_check_of_rows_install_code_left_carry_the_assumption() {
+    assert_left_marks(&format!("{LEFT_BY_INSTALL}{LEFT_INDIRECT_READERS}"), 6);
+}
+
+/// The source of the data rows reads what the moved table marks, and makes no record of it.
+#[test]
+fn a_data_row_carries_what_its_source_read_without_a_record_of_the_moved_table() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let data_rows = |var: &str, read: &str, rest: &str| {
+        let main = DATA_DRIVEN
+            .replace("Row: Record \"NB Mark Row\"", var)
+            .replace("Cases.Add(Format(Row.Count()));", read);
+        let apps = vec![
+            app("live", &[], MARK_LIVE),
+            app("stub", &["live"], MARK_STUB),
+            app("main", &["live", "stub", platform], &format!("{main}{rest}")),
+        ];
+        let opts = RunOptions {
+            required_isolation: true,
+            ..Default::default()
+        };
+        run_marks_with(apps, Some(&target), &opts)
+    };
+    let list_row = "O.SetRange(\"Object Type\", O.\"Object Type\"::Table); O.SetRange(\"Object ID\", 50600); O.FindFirst(); Cases.Add(O.\"Object Name\");";
+    let id = "moved-table-stub-of-dependency";
+    assert_marks(&data_rows("O: Record AllObj", list_row, ""), id, 1);
+    let installed = format!("{LEFT_BY_INSTALL}{LEFT_PLAIN}");
+    let plain = data_rows(
+        "P: Record \"NB Mark Plain\"",
+        "Cases.Add(Format(P.Count()));",
+        &installed,
+    );
+    assert_marks(&plain, id, 4);
+}
+
+const FAR_LINKS: &str = r#"
+namespace NB.Main;
+table 50730 "NB Far Line"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 50731 "NB Far List" { PageType = ListPart; SourceTable = "NB Far Line"; layout { area(Content) { repeater(R) { field(Id; Rec.Id) { ApplicationArea = All; } } } } }
+page 50732 "NB Far Lines" { PageType = List; SourceTable = "NB Far Line"; layout { area(Content) { repeater(R) { field(Id; Rec.Id) { ApplicationArea = All; } } } } }
+page 50733 "NB Far Sub Const" { layout { area(Content) { part(Lines; "NB Far List") { ApplicationArea = All; SubPageLink = Id = const(Database::"NB Far Row"); } } } }
+page 50734 "NB Far Sub Filter" { layout { area(Content) { part(Lines; "NB Far List") { ApplicationArea = All; SubPageLink = Id = filter(Database::"NB Far Row"); } } } }
+page 50735 "NB Far Run Const" { actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = page "NB Far Lines"; RunPageLink = Id = const(Database::"NB Far Row"); } } } }
+page 50736 "NB Far Run Filter" { actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = page "NB Far Lines"; RunPageLink = Id = filter(Database::"NB Far Row"); } } } }
+page 50737 "NB Far No Number" { layout { area(Content) { part(Lines; "NB Far List") { ApplicationArea = All; SubPageLink = Id = const(Database::"NB Far Line"); } } } }
+"#;
+
+/// The link of a page holds the number of the Moved table: the page that opens carries it.
+#[test]
+fn a_page_whose_link_holds_the_number_of_a_moved_table_carries_its_assumption() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let pages = [
+        (50741, "SubPageLinkConst", "NB Far Sub Const"),
+        (50742, "SubPageLinkFilter", "NB Far Sub Filter"),
+        (50743, "RunPageLinkConst", "NB Far Run Const"),
+        (50744, "RunPageLinkFilter", "NB Far Run Filter"),
+        (50745, "CleanLinkOfAnotherTable", "NB Far No Number"),
+    ];
+    let tests: String = (pages.iter())
+        .map(|(id, test, page)| {
+            format!(
+                "codeunit {id} \"NB Far T{id}\" {{ Subtype = Test; [Test] procedure {test}() var P: TestPage \"{page}\"; begin P.OpenView(); P.Close(); end; }}\n"
+            )
+        })
+        .collect();
+    let rt = run_marks(vec![
+        app("live", &[], FAR_LIVE),
+        app("lib", &[], FAR_MOVED),
+        app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
+        app("main", &["lib", "mid", platform], &format!("{FAR_LINKS}{tests}")),
+    ]);
+    assert_marks(&rt, "moved-table-without-live-app", pages.len());
+}
+
+const KEPT_IN_SINGLE: &str = r#"
+codeunit 50660 "NB Kept Single" { SingleInstance = true; var Kept: Text; procedure Set(V: Text) begin Kept := V; end; procedure Get(): Text begin exit(Kept); end; }
+codeunit 50661 "NB Kept Writer"
+{
+    Subtype = Test;
+    [Test]
+    procedure KeepsTheName()
+    var O: Record AllObj; Single: Codeunit "NB Kept Single";
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50600);
+        O.FindFirst();
+        Single.Set(O."Object Name");
+    end;
+}
+codeunit 50662 "NB Kept Not Read" { Subtype = Test; [Test] procedure CleanReadsNoSingle() begin end; }
+codeunit 50663 "NB Kept Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanBeforeTheRead() begin end;
+    [Test]
+    procedure ReadsTheName()
+    var Single: Codeunit "NB Kept Single";
+    begin
+        if Single.Get() <> 'NB Mark Row' then Error('name');
+    end;
+}
+"#;
+
+/// A later codeunit carries the marks from its first use of the single instance, not before it and not without one.
+#[test]
+fn a_later_codeunit_that_reads_a_single_instance_carries_the_marks_of_the_one_that_used_it() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let rt = run_marks(vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], KEPT_IN_SINGLE),
+    ]);
+    assert_marks(&rt, "moved-table-stub-of-dependency", 4);
+}

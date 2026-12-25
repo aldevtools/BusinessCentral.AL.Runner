@@ -1,6 +1,6 @@
 //! The marks of install facts that the code the test session runs when it opens the company reads, and the tests that carry
 //! them. That step (Company Triggers subscribers, the login) reads tables whose rows rest on an assumption
-//! (`InstallFacts::assumed`, al-vm `Session::install_assumed`); a mark that every test of the codeunit carried for it marked
+//! (`InstallFacts::assumed`, al-vm `Session::take_company_open_marks`); a mark that every test of the codeunit carried for it marked
 //! the whole run. What a test can see of the step is what the step wrote: the rows of a table it changed, the globals of a
 //! SingleInstance codeunit it changed. So a step that read a marked table gives its marks to the tests that see its writes
 //! ([`Followed::finish`]: `CompanyOpenWrites::company_open_marks`, carried like the held login's marks). One owner for the
@@ -41,7 +41,7 @@ pub(crate) struct StepStart {
 impl Followed {
     /// Before a step. `None` when no read of a row can mark: no step has marks to carry.
     pub fn begin(session: &mut Session) -> Option<StepStart> {
-        session.company_open_assumed.set(HitBits::EMPTY);
+        session.take_company_open_marks();
         session.rows_are_assumed().then(|| StepStart {
             stamp: session.left_stamp(),
             counter: session.store_mut().change_counter(),
@@ -50,7 +50,7 @@ impl Followed {
 
     /// After a step that began with `start`: when it read a marked table, what it wrote carries the marks.
     pub fn end(&mut self, session: &mut Session, start: Option<StepStart>) {
-        let marks = session.company_open_assumed.replace(HitBits::EMPTY);
+        let marks = session.take_company_open_marks();
         let Some(start) = start.filter(|_| marks != HitBits::EMPTY) else {
             return;
         };

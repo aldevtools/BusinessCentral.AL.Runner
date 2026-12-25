@@ -1,5 +1,5 @@
 //! The marks of assumed tables on the rows of the platform's lists: a row that holds the number of a table of
-//! `ir::Program::assumed_tables` rests on the table's assumption, so every read that returns or counts it marks it
+//! `ir::Program::assumed_objects` rests on the table's assumption, so every read that returns or counts it marks it
 //! (`Entry::assuming`). The lists are built from the object heads, which marks nothing. Any Integer column counts, whatever
 //! the list calls it (a field with the same number is marked too), but for a number the row itself gives to an object of
 //! another kind (`names_no_table`). Entry point: `Providers::mat`.
@@ -62,14 +62,13 @@ impl Numbers {
 
 /// `rows` of list `t`, each one that holds the number of an assumed table marked.
 fn tagged(engine: &crate::Engine, t: &TableDef, rows: Vec<Entry>) -> Vec<Entry> {
-    let assumed = engine.tables.assumed();
-    if assumed.is_empty() {
+    let heads = engine.program.objects.heads();
+    let mut numbers: Vec<_> = (engine.tables.assumed_tables())
+        .filter_map(|(i, a)| Some((heads[i as usize].id? as i32, a)))
+        .collect();
+    if numbers.is_empty() {
         return rows;
     }
-    let heads = engine.program.objects.heads();
-    let mut numbers: Vec<_> = (assumed.iter())
-        .filter_map(|&(i, a)| Some((heads[i as usize].id? as i32, a)))
-        .collect();
     numbers.sort_unstable();
     // The two tables of a pair have one number.
     numbers.dedup();

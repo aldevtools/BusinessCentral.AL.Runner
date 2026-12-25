@@ -4,7 +4,7 @@
 //! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
 //! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts both
 //! tables of a pair that is not the one the pinned corpus measures (`moved_table_stubs_beyond_pin`) on
-//! `ir::Program::assumed_tables` (a test that uses one carries the assumption). Entry points: `moved_table_of_dependency`.
+//! `ir::Program::assumed_objects` (a test that uses one carries the assumption). Entry points: `moved_table_of_dependency`.
 
 use super::{AppKind, Diagnostic, ObjKind, Workspace, fold_name};
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
@@ -464,19 +464,33 @@ impl Workspace {
     }
 
     /// The tables whose own text, or the text of an extension of them, in app `from` holds the name of table `table` (its id
-    /// when `by_id`): a relation or a formula of theirs can name it, whatever its shape.
+    /// when `by_id`): a relation or a formula of theirs can name it, whatever its shape. And the pages, reports, queries and
+    /// XmlPorts that hold it in a property with `Database::` (a link, a view, a filter), themselves or in an extension: the
+    /// property keeps the number alone.
     fn holders(&self, from: usize, table: usize, by_id: bool) -> impl Iterator<Item = usize> {
         let holds = move |o: &usize| {
             let o = &self.objects[*o];
             o.app == from
                 && self.written_in(self.text(o.file), table, by_id).next().is_some()
                 && self.object_node(o).is_some_and(|n| {
-                    let text = n.syntax().text().to_string();
-                    self.written_in(&text, table, by_id).next().is_some()
+                    let named = |text: &str| self.written_in(text, table, by_id).next().is_some();
+                    match o.kind {
+                        ObjKind::Table | ObjKind::TableExtension => named(&n.syntax().text().to_string()),
+                        _ => (n.syntax().descendants().filter_map(al_syntax::ast::Property::cast))
+                            .map(|p| p.syntax().text().to_string())
+                            .any(|p| fold_name(&p).contains(&fold_name("Database::")) && named(&p)),
+                    }
                 })
         };
+        let kinds = [
+            ObjKind::Table,
+            ObjKind::Page,
+            ObjKind::Report,
+            ObjKind::Query,
+            ObjKind::XmlPort,
+        ];
         (0..self.objects.len()).filter(move |&i| {
-            self.objects[i].kind == ObjKind::Table && (holds(&i) || self.extensions_of(i).iter().any(holds))
+            kinds.contains(&self.objects[i].kind) && (holds(&i) || self.extensions_of(i).iter().any(holds))
         })
     }
 

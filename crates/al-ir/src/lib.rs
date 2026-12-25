@@ -58,9 +58,9 @@ pub struct Program {
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
     /// The tables (index into `objects`, ascending) whose every use rests on an unprobed assumption: a test that uses one
     /// carries the id (al-vm `tables.rs`), a test that does not carries nothing. A table can stand here with two ids. Filled
-    /// by al-sema `lower/assemble.rs`, `assumed_tables`. Empty for nearly every program.
+    /// by al-sema `lower/assemble.rs`, `assumed_objects`. Empty for nearly every program.
     #[serde(default)]
-    pub assumed_tables: Vec<(u32, al_builtins::assumptions::Assumption)>,
+    pub assumed_objects: Vec<(u32, al_builtins::assumptions::Assumption)>,
     /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
     /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
     /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
@@ -2817,7 +2817,7 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
-            assumed_tables: vec![(2, al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)],
+            assumed_objects: vec![(2, al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)],
             implied_compile_apps: vec![1],
             table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             enum_value_order: vec![(0, vec![0, 2, 1])],

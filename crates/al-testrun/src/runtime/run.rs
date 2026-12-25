@@ -1013,7 +1013,7 @@ fn run_codeunit_inner(
                     }
                     Err(_) => {}
                 }
-                on_run_marks = session.take_kept_hit_bits();
+                on_run_marks = session.take_marks_for_later();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1021,7 +1021,8 @@ fn run_codeunit_inner(
                 // What the refused OnRun wrote and the language and WorkDate it set do not reach the tests, nor its marks.
                 session.store_mut().watch(Default::default());
                 crate::stopped_state::roll_back_refused_test(session, carried);
-                session.take_kept_hit_bits();
+                // A single instance keeps what it wrote.
+                session.take_marks_for_later();
                 on_run_refused = Some(why);
             }
         }
@@ -1061,8 +1062,6 @@ fn run_codeunit_inner(
         // The rows of `out` that are results of data-driven procedures: BC reports none of them when it ends the session.
         let mut data_driven_rows: Vec<usize> = Vec::new();
         let mut cases_ok = true;
-        // The marks of assumed tables the tests before carried (`Session::table_marks_among`).
-        let mut tests_table_marks = al_builtins::assumptions::HitBits::EMPTY;
         // What the OnRun trigger and the counted runner steps before the first test read: it reaches every test.
         scratch.per_test.note_before_tests(session, &scratch.leak_hits);
         while let Some(item) = queue.pop_front() {
@@ -1072,6 +1071,8 @@ fn run_codeunit_inner(
                 if data_driven::expand_source(session, lowered, object, r, &name, &mut queue) {
                     data_driven::end_session(&mut out, &data_driven_rows, &mut queue, r, &obj.routines);
                 }
+                // The data rows carry what their source read.
+                session.take_marks_for_later();
                 continue;
             }
             let (decided, case) = item.step.into_decided_and_case();
@@ -1145,7 +1146,7 @@ fn run_codeunit_inner(
                         session.last_error = Default::default();
                         session.take_kept_hit_bits();
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
-                        al_builtins::assumptions::add_hit_bits(session.kept_record_marks() | tests_table_marks);
+                        al_builtins::assumptions::add_hit_bits(session.later_marks());
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
                         // Its `LibraryRandom.SetSeed(1)` reseeds the sequence, so draws after it are not inherited.
@@ -1498,8 +1499,7 @@ fn run_codeunit_inner(
                     .refusal_sites
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
-            let marks = session.take_test_marks();
-            tests_table_marks = tests_table_marks | session.table_marks_among(&marks);
+            let marks = al_builtins::assumptions::listed(session.take_marks_for_later());
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
@@ -2581,7 +2581,7 @@ fn start_min_row_version(session: &mut Session, isolation: TestIsolation, hub: b
 }
 
 /// The marks every test of the codeunit starts with: the program's own (`ir::Program::assumes`, which no lowering fills
-/// today: what a table rests on is `ir::Program::assumed_tables`, marked per use), when the codeunit's OnRun shape is
+/// today: what a table rests on is `ir::Program::assumed_objects`, marked per use), when the codeunit's OnRun shape is
 /// assumed `TestCodeunitOnRunRows`, and `company_open`, the marks of the login and Company Triggers step that opened the
 /// company for this session before its first test (orchestrator decision 2026-11-15, al-runner issue 8060: every test of
 /// the session runs on what that step left).

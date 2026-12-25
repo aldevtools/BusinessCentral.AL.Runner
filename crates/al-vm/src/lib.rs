@@ -639,7 +639,7 @@ impl Engine {
                 }
             }
         }
-        let tables = tables::Tables::new(tables, &program.assumed_tables);
+        let tables = tables::Tables::new(tables, &program.assumed_objects);
         Arc::new(Engine {
             program,
             blocked,

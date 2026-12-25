@@ -595,11 +595,9 @@ impl Session {
     /// Marks the assumption the install rows of table `object` rely on (`InstallFacts::assumed`), outside install code. In
     /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
     /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
-    /// The marks of an assumed table on the rows (`RowMarks`) count in install code too: what it writes then carries them.
     pub(crate) fn install_assumed(&self, object: u32) {
         let facts = self.engine.install_facts.get().filter(|_| !self.install_scope);
-        let by_install = facts.into_iter().flat_map(|f| f.assumed_for(object));
-        for a in by_install.chain(self.row_marks_of(object)) {
+        for a in facts.into_iter().flat_map(|f| f.assumed_for(object)) {
             match self.opening_company {
                 true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
                 false => al_builtins::assumptions::assume(a),

@@ -821,6 +821,7 @@ impl Session {
             Some(r) => match r.run_refusal() {
                 None => {
                     self.report_property_uses_assumed(inst);
+                    schema.engine.tables.mark(object);
                     for a in &r.assumes {
                         al_builtins::assumptions::assume(*a);
                     }

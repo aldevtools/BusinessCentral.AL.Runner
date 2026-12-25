@@ -67,7 +67,7 @@ pub struct Baseline {
     /// Compared by the loose name (`storage_checkpoint::loose`): a capture hands the names on in that form.
     /// Not part of the bytes (no such baseline goes through them); a frozen copy keeps it.
     pub sequences_from_tests: std::collections::BTreeSet<(String, String)>,
-    /// Table object -> the marks of the assumed tables (`ir::Program::assumed_tables`) used by the code that wrote it
+    /// Table object -> the marks of the assumed tables (`ir::Program::assumed_objects`) used by the code that wrote it
     /// (`crate::tables::RowMarks`): a test that touches the table carries them.
     marked_tables: crate::tables::RowMarks,
     /// Names what the baseline holds: baselines with the same origin hold the same data. Each baseline made gets a
@@ -837,7 +837,7 @@ impl Session {
         self.full_copies = b.full_copies.iter().cloned().collect();
         self.restamped_rows = b.restamped_rows.clone();
         self.tx.followed = crate::records::FollowedRows::restored(&b.followed);
-        self.marks.rows = b.marked_tables.clone();
+        self.store.mark_rows(b.marked_tables.clone());
         // A store read back from bytes holds the copies' tables but not which restored rows they read (see
         // `MemStore::note_copy`): a full copy is a copy of the session company.
         let session = self.cx.company.to_string();

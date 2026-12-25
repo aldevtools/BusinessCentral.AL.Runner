@@ -938,10 +938,10 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
-/// `Program::assumed_tables`: the tables of a moved-stub pair the pinned corpus does not measure, and the Moved tables a
+/// `Program::assumed_objects`: the tables of a moved-stub pair the pinned corpus does not measure, and the Moved tables a
 /// name binds over a table its app does not see. The program compiles only through the assumption
 /// (`alcodes::duplicate_ids`, al-runner issue 7914), but only a test that uses the table can see what it assumes.
-fn assumed_tables(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
+fn assumed_objects(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
     use al_builtins::assumptions::Assumption;
     let ids = |tables: Vec<usize>, a: Assumption| tables.into_iter().map(move |t| (t as u32, a));
     let mut out: Vec<_> = ids(
@@ -1000,7 +1000,7 @@ pub(crate) fn lower_core(
         enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        assumed_tables: assumed_tables(ws),
+        assumed_objects: assumed_objects(ws),
         table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
