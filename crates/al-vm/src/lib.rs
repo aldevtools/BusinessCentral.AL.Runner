@@ -1450,6 +1450,8 @@ pub struct Session {
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
     pub(crate) ui_state: UiState,
+    /// Calls of `SelectLatestVersion` without and with a table (`records/flowfield_place.rs` compares them).
+    pub(crate) latest_version_selects: (u64, u64),
     /// What the TestPage client keeps between calls.
     pub(crate) pages: PageClients,
     /// Event subscriptions and what the Event Subscription table reports.
@@ -1763,6 +1765,7 @@ impl Session {
                 ..TxState::fresh()
             },
             ui_state: UiState::default(),
+            latest_version_selects: (0, 0),
             pages: PageClients::default(),
             events: EventState {
                 event_stats,

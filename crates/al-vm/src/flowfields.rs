@@ -467,6 +467,9 @@ impl Session {
         // corpus:"Probe CalcFields Truncate"/CalcFields_OnATemporaryRecord_ReadsThePersistentSourceTable).
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
+            if let Some(read) = r.flow_key_read.as_mut().filter(|k| k.field == p) {
+                read.shown = Some(v.clone());
+            }
             r.fields[p] = v;
         }
         Ok(())
@@ -1196,9 +1199,9 @@ impl Session {
                     let alone = calc.conds.iter().filter(|o| o.field == c.field).count() == 1;
                     if let Some(e) = &set
                         && alone
-                        && self.dates_match_no_integer(rec, (calc.table, c.field), *q, e, reader)?
+                        && let Some(e) = self.dates_over_integer(rec, (calc.table, c.field), *q, e, reader)
                     {
-                        parts.push((c.field, FilterExpr::Or(Vec::new()), false));
+                        parts.push((c.field, e, false));
                         continue;
                     }
                     match (&pf.ty, set) {

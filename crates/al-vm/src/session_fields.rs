@@ -212,6 +212,9 @@ macro_rules! session_fields {
                 writes,
                 // `pages/empty_part_rec.rs` (`landing_store_state`).
                 rollbacks,
+                // `records/flowfield_place.rs`: around the loop over one record's rows. A record that holds such a read is
+                // not imaged (`login_image/record.rs`).
+                latest_version_selects,
             }
             linked {
                 singletons,

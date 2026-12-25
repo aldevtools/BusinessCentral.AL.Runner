@@ -165,6 +165,29 @@ codeunit 50111 "NFF Same"
         Assert('The Calculation formula for the NLook FlowField in the NFF Head table must start with ''Sum(...''.', GetLastErrorText());
     end;
 
+    [Test]
+    procedure Lookup_KeyLoopMovesCurrentRow()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+        N: Integer;
+        T: Text;
+    begin
+        Seed(H);
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        repeat
+            N += 1;
+            T += H."Code" + ',';
+            if (N < 9) and (H."Code" = 'H2') then begin
+                L.Get(3);
+                L.Amt := 12;
+                L.Modify();
+            end;
+        until (N > 9) or (H.Next() = 0);
+        Assert('H3,H2,H1,H2,', T);
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

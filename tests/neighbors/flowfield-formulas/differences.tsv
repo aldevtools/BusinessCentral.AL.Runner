@@ -18,3 +18,11 @@ NFF Changed::UpperLimit_DecimalFromValue	PINNED corpus:"FFM SumAvg Tests"/FlowFi
 NFF Changed::UpperLimit_LastTwoEnumMembers	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet
 NFF Changed::DateRangeOverIntegerField	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereMixed_UnsetAndSet
 NFF Changed::UpperLimit_LastTwoMembersOfAnExtendedEnum	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet
+NFF Changed::DateRangeOverIntegerField_RowBeyondSeven	ASSUMED date-flow-filter-over-integer (corpus pull request @@N@@ FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateOverIntegerField_OneValue	ASSUMED date-flow-filter-over-integer (corpus pull request @@N@@ FlowFieldSum_DateFilterOverInteger_OneDate_MatchesItsNumber)
+NFF Changed::DateRangeOverIntegerField_StartsEarly	ASSUMED date-flow-filter-over-integer (corpus pull request @@N@@ FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateRangeOverIntegerField_RowAtTheNumberOfADate	ASSUMED date-flow-filter-over-integer (corpus pull request @@N@@ FlowFieldSum_DateFilterOverInteger_Range_MatchesTheNumbersBetween)
+NFF Changed::DateFilterOverIntegerField_OpenStart	ASSUMED date-flow-filter-over-integer (corpus pull request @@N@@ FlowFieldSum_DateFilterOverInteger_OpenRangeAndComparison)
+NFF Changed::SignedLookup_KeyLoopMovesCurrentRow	ASSUMED flowfield-key-place-of-read (corpus pull request @@N@@ FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
+NFF Changed::SignedLookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request @@N@@ FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
+NFF Changed::Lookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request @@N@@ FlowFieldSort_LoopOverLookup_CurrentRowMovesToEnd)

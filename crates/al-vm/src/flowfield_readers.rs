@@ -5,15 +5,15 @@
 //! looked-up value without the sign, and a filter or a key on the same FlowField compares it with the sign
 //! (corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3: a header whose `NLkDecF` shows 10.5 passes `<-10`).
 //! A reader no test measures refuses. Entry points: `Session::reader_of`, `Session::signed_value`, `Session::upper_limit`,
-//! `Session::upper_limit_of_filter`, `Session::dates_match_no_integer`, `Session::asked_by_rows`.
+//! `Session::upper_limit_of_filter`, `Session::dates_over_integer`, `Session::asked_by_rows`.
 
 use crate::Session;
 use crate::flowfields::{Asked, CalcFrame};
 use crate::records::Rec;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{Signal, unsupported};
-use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
@@ -52,13 +52,16 @@ impl Session {
         }
     }
 
+    /// Whether `pos` is a `lookup` of a Decimal, with or without a sign.
+    pub(crate) fn decimal_lookup(&self, table: usize, pos: usize) -> bool {
+        let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
+        f.ty == RtType::Decimal && f.calc.as_ref().is_some_and(|c| c.method == ir::CalcMethod::Lookup)
+    }
+
     /// Whether `pos` is a `-lookup` of a Decimal, whose value a row read compares with the sign.
     pub(crate) fn signed_decimal_lookup(&self, table: usize, pos: usize) -> bool {
         let f = &self.engine.program.objects[table].table.as_ref().expect("table").fields[pos];
-        f.ty == RtType::Decimal
-            && f.calc
-                .as_ref()
-                .is_some_and(|c| c.negate && c.method == ir::CalcMethod::Lookup)
+        self.decimal_lookup(table, pos) && f.calc.as_ref().is_some_and(|c| c.negate)
     }
 
     /// Who asks for the FlowFields of a row read into `rec` under `SetAutoCalcFields`: [`Asked::AutoGet`] for an AL `Record.Get`.
@@ -183,26 +186,26 @@ impl Session {
         )
     }
 
-    /// Whether `field(filter(F))` over a Date FlowFilter that holds a range of two dates (`expr`) finds no row of an Integer
-    /// field, without an error (corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereMixed_UnsetAndSet `ffmismatch.set`, and the same cell
-    /// of every other method). The rows of that test hold 1 to 7, so it does not tell whether BC compares the dates as numbers:
-    /// with a row outside 1 to 7 the answer is `false`, and the caller refuses.
-    pub(crate) fn dates_match_no_integer(
-        &mut self,
+    /// The filter `field(filter(F))` puts on an Integer source field when F is a Date FlowFilter that holds `expr`: BC compares
+    /// the field with the number of each date (assumption `date-flow-filter-over-integer`). `None`: not this shape. The pinned
+    /// cell, one range over rows that hold 1 to 7 (corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereMixed_UnsetAndSet `ffmismatch.set`),
+    /// gives no row by the same rule and is marked with it.
+    pub(crate) fn dates_over_integer(
+        &self,
         rec: &Rec,
-        source: (usize, usize),
+        (source_table, at): (usize, usize),
         own: usize,
         expr: &FilterExpr,
         reader: Reader,
-    ) -> Result<bool, Signal> {
-        if reader != Reader::Shown || self.own_type(rec, own) != RtType::Date || !two_dates(expr) {
-            return Ok(false);
+    ) -> Option<FilterExpr> {
+        let source = self.engine.tables[source_table].as_ref().expect("table");
+        let integer = source.fields[at].ty == RtType::Integer && source.fields[at].stored;
+        if reader != Reader::Shown || !integer || self.own_type(rec, own) != RtType::Date {
+            return None;
         }
-        let outside = FilterExpr::Or(vec![
-            FilterExpr::Lt(Value::Integer(1)),
-            FilterExpr::Gt(Value::Integer(7)),
-        ]);
-        Ok(self.source_has(rec, source, &RtType::Integer, outside)? == Some(false))
+        let numbers = in_date_numbers(expr)?;
+        assume(Assumption::DateFlowFilterOverInteger);
+        Some(numbers)
     }
 
     /// Whether a row of the source table holds a value of `ty` in field `at` that passes `expr`; `None` when the field is not a
@@ -258,6 +261,10 @@ impl Session {
             return Ok(None);
         }
         let beyond = self.source_has(rec, source, &RtType::Enum(id), FilterExpr::Gt(hi.clone()))?;
+        // The pinned Enum has a member before the two.
+        if beyond == Some(false) && members.len() == 2 {
+            assume(Assumption::UpperLimitTwoMemberEnum);
+        }
         Ok((beyond == Some(false)).then(|| hi.clone()))
     }
 
@@ -283,21 +290,36 @@ impl Session {
     }
 }
 
+/// 0001-01-03: BC raises an error for a filter on an earlier date.
+const FIRST_DAY: i32 = 3;
+
+/// `expr` with every date replaced by the number BC compares: two for each day since a day before the calendar, one more for a
+/// closing date, 0 for the blank date.
+fn in_date_numbers(expr: &FilterExpr) -> Option<FilterExpr> {
+    use FilterExpr as F;
+    let n = |v: &Value| match v {
+        Value::Date(0, _) => Some(Value::Integer(0)),
+        Value::Date(day, closing) if *day >= FIRST_DAY => Some(Value::Integer(2 * day + 731 + i32::from(*closing))),
+        _ => None,
+    };
+    let end = |v: &Option<Value>| match v {
+        Some(v) => n(v).map(Some),
+        None => Some(None),
+    };
+    Some(match expr {
+        F::Range(lo, hi) => F::Range(end(lo)?, end(hi)?),
+        F::Eq(v) => F::Eq(n(v)?),
+        F::Ne(v) => F::Ne(n(v)?),
+        F::Lt(v) => F::Lt(n(v)?),
+        F::Gt(v) => F::Gt(n(v)?),
+        F::Or(parts) => F::Or(parts.iter().map(in_date_numbers).collect::<Option<_>>()?),
+        _ => return None,
+    })
+}
+
 /// A range from one date to a later one, neither blank nor a closing date.
 fn two_dates(e: &FilterExpr) -> bool {
     matches!(e, FilterExpr::Range(Some(Value::Date(lo, false)), Some(Value::Date(hi, false))) if 0 < *lo && lo < hi)
-}
-
-/// The rows of a record ordered by a `-lookup` FlowField, for [`Session::scan`]: the place of the row `after` names by its
-/// primary key, whatever the buffer holds for the FlowField (`CalcFields` puts the value without the sign there).
-/// Refused when the row left the rows.
-pub(crate) fn place_by_primary_key(rows: &[(Vec<Value>, Vec<Value>)], after: &[Value]) -> Result<Vec<Value>, Signal> {
-    for (place, _) in rows {
-        if ops::compare_keys(&place[1..], &after[1..])? {
-            return Ok(place.clone());
-        }
-    }
-    unsupported("a walk in the order of a -lookup FlowField from a row that is no longer among the rows (not pinned)")
 }
 
 /// What a row read in the order of a `-lookup` FlowField holds for it: no test reads it before `CalcFields`.

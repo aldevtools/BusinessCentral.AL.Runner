@@ -184,6 +184,7 @@ impl Session {
             buffer_assumption: None,
             failed_insert_id: false,
             auto_calc_dropped: false,
+            flow_key_read: None,
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),

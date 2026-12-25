@@ -110,8 +110,19 @@ fn a_row_read_in_the_order_of_a_signed_lookup_refuses_its_unread_value_and_a_los
     );
     refused(
         "H.SetCurrentKey(NLook); H.FindSet(); H.\"Code\" := 'ZZ'; exit(Format(H.Next()));",
-        "no longer among the rows",
+        "from a place that is not measured",
     );
+    for lost in [
+        "H.Next(); H.Next(-1);",
+        "H.Init(); H.Next();",
+        "H.Ascending(false); H.Next();",
+        "SelectLatestVersion(Database::\"FR Head\"); H.Next();",
+    ] {
+        refused(
+            &format!("H.SetCurrentKey(NLook); H.FindSet(); {lost}"),
+            "from a place that is not measured",
+        );
+    }
 }
 
 #[test]
@@ -133,14 +144,13 @@ fn the_upper_limit_of_filter_refuses_what_is_not_a_range_of_two_dates() {
     );
 }
 
-// corpus:"FFM CountExist Tests"/FlowFieldCount_WhereMixed_UnsetAndSet `ffmismatch.set` 0 over rows that hold 1 to 7.
+// A Date filter form BC was not measured with stays refused; the measured ones are cases of the assumption
+// `date-flow-filter-over-integer`.
 #[test]
-fn a_date_range_over_an_integer_field_finds_no_row_up_to_seven_and_refuses_beyond() {
-    let set = "H.SetRange(DateF, 20260115D, 20260215D); H.CalcFields(Days); exit(Format(H.Days));";
-    assert_eq!(text(run(set)), "0");
+fn a_date_filter_over_an_integer_field_refuses_an_unmeasured_form() {
     refused(
-        &format!("L.Get(1); L.Qty := 8; L.Modify(); {set}"),
-        "a flow filter of another type",
+        "H.SetFilter(DateF, '>=%1', 20260115D); H.CalcFields(Days);",
+        "a Date FlowFilter whose filter form is not pinned",
     );
 }
 

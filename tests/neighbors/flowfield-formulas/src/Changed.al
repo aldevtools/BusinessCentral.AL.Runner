@@ -209,6 +209,140 @@ codeunit 50110 "NFF Changed"
         Assert('3', Format(H.UpToMore));
     end;
 
+    [Test]
+    procedure DateRangeOverIntegerField_RowBeyondSeven()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        L.Get(1);
+        L.Qty := 8;
+        L.Modify();
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure DateOverIntegerField_OneValue()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260210D);
+        H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure DateRangeOverIntegerField_StartsEarly()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 17530101D, 20260430D);
+        H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure DateRangeOverIntegerField_RowAtTheNumberOfADate()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        L.Get(1);
+        L.Qty := 1479983;
+        L.Modify();
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.CalcFields(Mixed);
+        Assert('10.5', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure DateFilterOverIntegerField_OpenStart()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetFilter(DateF, '..%1', 20260210D);
+        H.CalcFields(Mixed);
+        Assert('20.5', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopMovesCurrentRow()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+        N: Integer;
+        T: Text;
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        repeat
+            N += 1;
+            T += H."Code" + ',';
+            if (N < 9) and (H."Code" = 'H1') then begin
+                L.Get(1);
+                L.Amt := 1;
+                L.Modify();
+            end;
+        until (N > 9) or (H.Next() = 0);
+        Assert('H1,H2,H1,H3,', T);
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopMovesCurrentRowWithCalcFields()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+        N: Integer;
+        T: Text;
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        repeat
+            N += 1;
+            T += H."Code" + ',';
+            if (N < 9) and (H."Code" = 'H1') then begin
+                L.Get(1);
+                L.Amt := 1;
+                L.Modify();
+            end;
+            H.CalcFields(NLook);
+        until (N > 9) or (H.Next() = 0);
+        Assert('H1,H2,H1,H3,', T);
+    end;
+
+    [Test]
+    procedure Lookup_KeyLoopMovesCurrentRowWithCalcFields()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+        N: Integer;
+        T: Text;
+    begin
+        Seed(H);
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        repeat
+            N += 1;
+            T += H."Code" + ',';
+            if (N < 9) and (H."Code" = 'H2') then begin
+                L.Get(3);
+                L.Amt := 12;
+                L.Modify();
+            end;
+            H.CalcFields(Look);
+        until (N > 9) or (H.Next() = 0);
+        Assert('H3,H2,H1,H2,', T);
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

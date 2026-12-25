@@ -267,6 +267,7 @@ impl Walker<'_> {
             run_page_link,
             page_view,
             rolled_read,
+            flow_key_read,
             auto_calc_dropped,
             methods,
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
@@ -298,6 +299,9 @@ impl Walker<'_> {
             return Err(refuse("Record with a page's view mark"));
         }
         // The variable's own read of a row holding a rolled Time (al-vm `records/time_rollover.rs`) is not imaged.
+        if flow_key_read.is_some() {
+            return Err(refuse("Record holding its own read in the order of a FlowField"));
+        }
         if rolled_read.0.is_some() {
             return Err(refuse("Record holding its own read of a rolled Time"));
         }
@@ -671,6 +675,7 @@ impl Maker<'_> {
             row_source: *row_source,
             value_marks: Default::default(),
             rolled_read: Default::default(),
+            flow_key_read: None,
             failed_insert_id: false,
             auto_calc_dropped: *auto_calc_dropped,
             methods: *methods,

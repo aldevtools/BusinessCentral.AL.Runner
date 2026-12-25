@@ -12,7 +12,7 @@
 //! points: `runs`, `scan_flowfield_key`.
 
 use super::*;
-use crate::flowfield_readers::{place_by_primary_key, value_in_key_order};
+use crate::flowfield_readers::value_in_key_order;
 
 /// The methods that run on a record marked with `why` ([`super::MEDIA_KEY`] or [`super::FLOWFIELD_KEY`]) besides the ones
 /// that give it a key of its own again: those that do not depend on the key or the order of the rows, and on a FlowField
@@ -228,7 +228,7 @@ impl Session {
         // A `-lookup` orders by the value with the sign, and the buffer never holds that one.
         let signed = self.signed_decimal_lookup(t.object as usize, ff);
         let place = match after {
-            Some(a) if signed => Some(place_by_primary_key(&rows, a)?),
+            Some(a) if self.decimal_lookup(t.object as usize, ff) => Some(self.place_of_read(rec, t, ff, forward, a)?),
             _ => after.clone(),
         };
         let hit = if forward {
@@ -239,6 +239,9 @@ impl Session {
                 .rev()
                 .find(|(p, _)| place.as_deref().is_none_or(|a| order(p, a) == Ordering::Less))
         };
+        if let Some((place, _)) = &hit {
+            self.note_key_read(rec, t, ff, forward, place);
+        }
         Ok(Some(hit.map(|(_, mut row)| {
             if signed {
                 row[ff] = value_in_key_order();

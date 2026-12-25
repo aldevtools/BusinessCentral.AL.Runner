@@ -841,6 +841,8 @@ pub struct RecordState {
     /// `measured_auto_calc`): a row read of it that calculates no field marks `by-value-record-no-auto-calc`
     /// (al-vm `flowfields.rs` `auto_calculate`). Clones of the state keep it.
     pub auto_calc_dropped: bool,
+    /// The row the variable read in the order of a FlowField (see [`crate::flow_key_read::FlowKeyRead`]). Clones of the state keep it.
+    pub flow_key_read: Option<crate::flow_key_read::FlowKeyRead>,
     /// The filters an action's `RunPageLink` put on this Rec of the page it opened: a copy of Rec passed by value does not
     /// carry them (corpus:"ARLG Tests", `filters=` in OnOpenPage and OnAfterGetCurrRecord).
     pub run_page_link: Option<Rc<Vec<crate::filter::FieldFilter>>>,

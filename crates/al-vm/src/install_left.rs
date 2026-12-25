@@ -346,6 +346,7 @@ impl Session {
             assumed_values_stored: _,
             tx: _,
             ui_state: _,
+            latest_version_selects: _,
             pages: _,
             events: _,
             coverage: _,

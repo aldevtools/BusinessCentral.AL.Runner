@@ -128,32 +128,6 @@ codeunit 50112 "NFF Refused"
     end;
 
     [Test]
-    procedure DateRangeOverIntegerField_RowBeyondSeven()
-    var
-        H: Record "NFF Head";
-        L: Record "NFF Line";
-    begin
-        Seed(H);
-        L.Get(1);
-        L.Qty := 8;
-        L.Modify();
-        H.SetRange(DateF, 20260110D, 20260210D);
-        H.CalcFields(Mixed);
-        Assert('0', Format(H.Mixed));
-    end;
-
-    [Test]
-    procedure DateOverIntegerField_OneValue()
-    var
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        H.SetRange(DateF, 20260210D);
-        H.CalcFields(Mixed);
-        Assert('0', Format(H.Mixed));
-    end;
-
-    [Test]
     procedure SignedLookup_SetAutoCalcFieldsFindSet()
     var
         H: Record "NFF Head";
@@ -247,6 +221,31 @@ codeunit 50112 "NFF Refused"
         H.SetAutoCalcFields(Mixed);
         H.Get('H1');
         Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopTurned()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        H.Next();
+        H.Next(-1);
+        Assert('H1', H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopAfterGet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        H.Get('H2');
+        Assert('0', Format(H.Next()));
     end;
 
     local procedure Seed(var H: Record "NFF Head")
