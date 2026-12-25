@@ -7,7 +7,7 @@ use al_builtins::record_op::RecordOp;
 impl Session {
     /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card the field values of its record and
     /// nothing of its view, so the page takes a copy without filters (of any group), key, order and direction (cells
-    /// S*_{fi,fo,k,kfi,kfo,ak,dk,d,g2,gf}_* of corpus PR 2701). For another page type, a record of Page.Run and a view of
+    /// S*_{fi,fo,k,kfi,kfo,ak,dk,d,da,g2,gf}_* of corpus PR 2701). For another page type, a record of Page.Run and a view of
     /// SetTableView the record stays as it is.
     ///
     /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
@@ -160,16 +160,16 @@ impl Session {
         let (before, moved, served) = {
             let s = st.borrow();
             let served = s.modal || !rec.borrow().temporary;
-            let run = s.host.is_none() && !s.opened_by_test && (served || s.variable_runs.run_shows_kept_form);
+            let run = self.card_run_by_al_code(st) && (served || s.variable_runs.run_shows_kept_form);
             let before = s.rec_before_onopenpage.clone().filter(|_| run);
             (before, s.rec_moved_from_before_onopenpage, served)
         };
-        let Some(before) = before.filter(|_| self.is_card(st)) else {
+        let Some(before) = before else {
             return Ok(None);
         };
         // Unmoved, the open reads the same row without this rule, except for a handed record in another key than the primary one.
         let same_as_main = !moved && (!with_record || rec.borrow().key == 0);
-        if same_as_main || rec.borrow().marked_only || self.pages.lenient_bind {
+        if same_as_main {
             return Ok(None);
         }
         let table = self.table(&rec)?;
@@ -198,6 +198,52 @@ impl Session {
         assume(Assumption::CardOpensOnHandedRecord);
         rec.borrow_mut().fields = from.borrow().fields.clone();
         Ok(Some(!shown))
+    }
+
+    /// Whether `st` is a Card that Page.Run, RunModal or a Page variable opens, the pages of
+    /// [`Self::card_opens_from_row_before_open`]: no part, no TestPage's open, no action's run, no record with marked records only.
+    fn card_run_by_al_code(&self, st: &St) -> bool {
+        let s = st.borrow();
+        self.is_card(st)
+            && s.host.is_none()
+            && !s.opened_by_test
+            && !self.pages.lenient_bind
+            && !self.page_rec(st).borrow().marked_only
+    }
+
+    /// Whether Card `st`, whose OnFindRecord has no row for `=`, is asked `=><` next because the view hides the stored row Rec
+    /// stands on: opened by AL code, run modally over any source or with Run over a stored one (cells S_{FM,FR,LFM,BM,BR}_*_{v,vo} and
+    /// ST_{FM,LFM,BM}_*_v of corpus PR 2701, which show the row and not the calls: that `=` is asked first is not measured).
+    pub(super) fn card_asks_past_hidden_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        if !self.card_run_by_al_code(st) || !(st.borrow().modal || !rec.borrow().temporary) {
+            return Ok(false);
+        }
+        let Some(row) = self.stored_row(&rec)? else {
+            return Ok(false);
+        };
+        let table = self.table(&rec)?;
+        let hidden = !self.row_passes(&rec, &table, &row)?;
+        if hidden {
+            assume(Assumption::CardOpensOnHandedRecord);
+        }
+        Ok(hidden)
+    }
+
+    /// Whether Card `st`, opened without a record and with a blank Rec before OnOpenPage, keeps the row OnOpenPage left Rec on
+    /// with OnNextRecord or in lookup mode, as it does without them: where [`Self::card_opens_from_row_before_open`] has no row
+    /// (cells ST_NR_*, ST_LR_{N,L}_0 and S_{PR,PM}_L_1 of corpus PR 2701).
+    pub(super) fn card_keeps_row_of_onopenpage(&mut self, st: &St) -> Result<bool, Signal> {
+        let before = st.borrow().rec_before_onopenpage.clone();
+        let Some(before) = before.filter(|_| self.card_run_by_al_code(st)) else {
+            return Ok(false);
+        };
+        let table = self.table(&before)?;
+        let blank = Self::key_is_blank(&before, &table)?;
+        if blank {
+            assume(Assumption::CardOpensOnHandedRecord);
+        }
+        Ok(blank)
     }
 
     fn take_row(rec: &Rec, row: Vec<Value>) {

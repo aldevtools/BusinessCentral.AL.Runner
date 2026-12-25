@@ -1,6 +1,8 @@
 // A Card whose OnOpenPage filters the handed row away and reads another one (corpus codeunit 67351 runs the first shape). Where
 // `=><` from the handed row lands on the row OnOpenPage left Rec on, main's open shows it and no assumption is named. Where it
-// lands on another row, the Card opens there under `card-opens-on-handed-record`.
+// lands on another row, the Card opens there under `card-opens-on-handed-record`. Without a record and without a row with the
+// blank key, the row OnOpenPage left stays, with OnNextRecord too. A Card whose own OnFindRecord answers no to `=` for a row its
+// view shows is not measured.
 table 65930 "NRF HC Land Row" {
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
@@ -14,6 +16,17 @@ page 65932 "NRF HC Land Last" {
     PageType = Card; SourceTable = "NRF HC Land Row";
     layout { area(Content) { field(IdCtl; Rec.Id) { } } }
     trigger OnOpenPage() begin Rec.SetRange(Id, 2, 3); Rec.FindLast(); end;
+}
+page 65934 "NRF HC Land Next" {
+    PageType = Card; SourceTable = "NRF HC Land Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+    trigger OnOpenPage() begin Rec.FindLast(); end;
+    trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;
+}
+page 65935 "NRF HC Land Declines" {
+    PageType = Card; SourceTable = "NRF HC Land Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+    trigger OnFindRecord(Which: Text): Boolean begin if Which = '=' then exit(false); exit(Rec.Find(Which)); end;
 }
 codeunit 65933 "NRF HC Land Tests" {
     Subtype = Test;
@@ -32,6 +45,14 @@ codeunit 65933 "NRF HC Land Tests" {
     [Test] [HandlerFunctions('Last')] procedure TheSearchLandsOnAnotherRow()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Page.RunModal(Page::"NRF HC Land Last", Row); Is('2;'); end;
+    [Test] [HandlerFunctions('Next')] procedure NoRecordAndNoBlankRowWithOnNextRecord()
+    var Row: Record "NRF HC Land Row";
+    begin Handed(Row); Page.RunModal(Page::"NRF HC Land Next"); Is('3;'); end;
+    [Test] [HandlerFunctions('Declines')] procedure TheTriggerDeclinesAShownRow()
+    var Row: Record "NRF HC Land Row";
+    begin Handed(Row); Page.RunModal(Page::"NRF HC Land Declines", Row); Is('1;'); end;
+    [ModalPageHandler] procedure Next(var P: TestPage "NRF HC Land Next") begin Seen += P.IdCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure Declines(var P: TestPage "NRF HC Land Declines") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure First(var P: TestPage "NRF HC Land First") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Last(var P: TestPage "NRF HC Land Last") begin Seen += P.IdCtl.Value() + ';'; end;
 }

@@ -630,7 +630,7 @@ NRF HC View Tests::ThePageCountsItsRows	ASSUMED card-opens-on-handed-record (cor
 NRF HC View Tests::TheRowIsOutsideItsFilter	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::ADeclaredKeyGoes	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::TheNewRowTakesNoFilterValue	ASSUMED card-opens-on-handed-record (corpus PR 2701)
-NRF HC View Tests::TheFilterGoesAndTheOrderWithoutAKeyStays	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::TheFilterAndTheOrderWithoutAKeyGo	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::SelectionOnANewRow	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::SelectionOnARowThatIsNotThere	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC Land Tests::TheSearchLandsOnAnotherRow	ASSUMED card-opens-on-handed-record (corpus PR 2701)

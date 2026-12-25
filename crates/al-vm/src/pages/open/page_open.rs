@@ -1174,8 +1174,8 @@ impl Session {
                     // finds (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow
                     // ViewCard_PageRunOnFilteredOutRow `find(=)=No:4;find(=><)=Yes:5;`, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow).
                     // A list whose `=>` fails, a card that finds nothing with `=><` either, and a page without a filtered view are
-                    // not pinned.
-                    if !filtered_view || self.is_list(st) {
+                    // not pinned, except a Card AL code opened (`card_asks_past_hidden_row`).
+                    if self.is_list(st) || !(filtered_view || self.card_asks_past_hidden_row(st)?) {
                         return unsupported("OnFindRecord finds no row for the record handed to the page (not pinned)");
                     }
                     // The second call sees the handed record's filters again, whatever the first call did to them
@@ -1661,6 +1661,9 @@ impl Session {
             return Ok(true);
         }
         if !pinned_type || (st.borrow().lookup && !pinned_lookup) || self.declares(st, "onnextrecord") {
+            if self.card_keeps_row_of_onopenpage(st)? {
+                return Ok(true);
+            }
             return unsupported(
                 "a page opened without a record whose OnOpenPage left Rec on a row other than the first of its view (which row it opens on is not pinned)",
             );
