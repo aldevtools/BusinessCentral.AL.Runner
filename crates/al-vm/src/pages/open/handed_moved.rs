@@ -146,8 +146,13 @@ impl Session {
     /// follow the rule (S_{OE,OV}_L_0).
     ///
     /// A Run over a temporary source that shows the form a RunModal left follows the same rule on Business Central (ST0L_v_mr,
-    /// TT1L_rf1_mr) and is not served: it refuses where the rule would change the row, as every such Run did before. An action's
-    /// run, marks and a Rec that something else than the run placed before OnOpenPage are not measured and keep the open they had.
+    /// TT1L_rf1_mr) and is not served: it refuses where OnOpenPage moved Rec or the view hides K's row, as every such Run did
+    /// before.
+    ///
+    /// Not measured, so they keep the open they had: another opener ([`Self::card_run_by_al_code`]), and without a record
+    /// - a K that is not blank: OnInit or a procedure of the page placed Rec, or a RunModal of the same variable came before
+    ///   and Rec still stands on the row it showed last;
+    /// - a page with OnFindRecord whose view hides K's row.
     pub(super) fn card_opens_from_row_before_open(
         &mut self,
         st: &St,
@@ -174,6 +179,7 @@ impl Session {
         }
         let table = self.table(&rec)?;
         if !with_record && !Self::key_is_blank(&before, &table)? {
+            // OnInit, a procedure or an earlier RunModal of the variable placed Rec: not measured.
             return Ok(None);
         }
         let from = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -183,7 +189,8 @@ impl Session {
         };
         let shown = self.row_passes(&rec, &table, &row)?;
         let asks_find = self.declares(st, "onfindrecord");
-        if (!moved && shown) || (asks_find && !shown && !with_record) {
+        let find_past_hidden_without_record = asks_find && !shown && !with_record; // Not measured.
+        if (!moved && shown) || find_past_hidden_without_record {
             return Ok(None);
         }
         if !served {
@@ -201,13 +208,19 @@ impl Session {
     }
 
     /// Whether `st` is a Card that Page.Run, RunModal or a Page variable opens, the pages of
-    /// [`Self::card_opens_from_row_before_open`]: no part, no TestPage's open, no action's run, no record with marked records only.
+    /// [`Self::card_opens_from_row_before_open`]: no part, no TestPage's open, no action's run, no lookup of a field with a
+    /// TableRelation, no DrillDownPageId (except where a Trap() took the page), and MarkedOnly off after OnOpenPage.
     fn card_run_by_al_code(&self, st: &St) -> bool {
         let s = st.borrow();
         self.is_card(st)
             && s.host.is_none()
             && !s.opened_by_test
             && !self.pages.lenient_bind
+            && matches!(
+                s.lookup_kind,
+                LookupKind::None | LookupKind::Variable | LookupKind::StaticRunModal
+            )
+            && (s.modal || s.page_run.is_some() || s.caught_by_trap)
             && !self.page_rec(st).borrow().marked_only
     }
 

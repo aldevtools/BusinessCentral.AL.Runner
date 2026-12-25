@@ -28,6 +28,12 @@ page 65935 "NRF HC Land Declines" {
     layout { area(Content) { field(IdCtl; Rec.Id) { } } }
     trigger OnFindRecord(Which: Text): Boolean begin if Which = '=' then exit(false); exit(Rec.Find(Which)); end;
 }
+page 65936 "NRF HC Land Skips" {
+    PageType = Card; SourceTable = "NRF HC Land Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+    trigger OnOpenPage() begin Rec.FindLast(); end;
+    trigger OnFindRecord(Which: Text): Boolean begin if Which = '=' then exit(false); exit(Rec.Find(Which)); end;
+}
 codeunit 65933 "NRF HC Land Tests" {
     Subtype = Test;
     var Seen: Text;
@@ -51,6 +57,11 @@ codeunit 65933 "NRF HC Land Tests" {
     [Test] [HandlerFunctions('Declines')] procedure TheTriggerDeclinesAShownRow()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Page.RunModal(Page::"NRF HC Land Declines", Row); Is('1;'); end;
+    // Main opens on the row OnOpenPage left (3); BC opens on row 0 where the trigger finds it (S_FM_L_0). Refused.
+    [Test] [HandlerFunctions('Skips')] procedure NoRecordAndTheTriggerDeclinesTheBlankRow()
+    var Row: Record "NRF HC Land Row";
+    begin Handed(Row); Row.Id := 0; Row.Insert(); Page.RunModal(Page::"NRF HC Land Skips"); Is('3;'); end;
+    [ModalPageHandler] procedure Skips(var P: TestPage "NRF HC Land Skips") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Next(var P: TestPage "NRF HC Land Next") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Declines(var P: TestPage "NRF HC Land Declines") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure First(var P: TestPage "NRF HC Land First") begin Seen += P.IdCtl.Value() + ';'; end;

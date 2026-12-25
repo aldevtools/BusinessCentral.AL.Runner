@@ -78,6 +78,7 @@ page 65943 "NRF HR SF"
         Log.Add(StrSubstNo('O%1/%2', Rec.Id, Rec.Count()) + '[' + Rec.GetFilters() + '|' + F2 + '|' + Rec.CurrentKey() + '|' + Format(Rec.Ascending(), 0, 9) + '|' + Format(Rec.MarkedOnly(), 0, 9) + ']');
         case Log.Move() of
             'L': if Rec.FindLast() then;
+            'H': begin Rec.SetRange(Id, 1, 4); if Rec.FindLast() then; end;
             'F': if Rec.FindFirst() then;
         end;
         Log.Add(StrSubstNo('L%1', Rec.Id));
@@ -338,6 +339,47 @@ codeunit 65950 "NRF HR S Tests"
         Plain('PM', 'L', 0);
         Is('O0/5[||Id|true|false];L4;S0;');
     end;
+    // SetRecord between two trapped runs (`TrappedThenSetRecord`; steps: S_T_*_v second run, S_T_*_* first run).
+    [Test]
+    procedure S_T_N_v_SetRecord()
+    begin
+        TrappedThenSetRecord('N', true);
+        Is('O0/3[Id: 2..4||Id|true|false];L0;S2;-;O1/5[||Id|true|false];L1;S1;-;');
+    end;
+    [Test]
+    procedure S_T_L_v_SetRecord()
+    begin
+        TrappedThenSetRecord('L', true);
+        Is('O0/3[Id: 2..4||Id|true|false];L4;S2;-;O1/5[||Id|true|false];L4;S1;-;');
+    end;
+    // The first run was given a record, no view: main shows the same, and the test names no assumption.
+    [Test]
+    procedure S_T_N_r_SetRecord()
+    begin
+        TrappedThenSetRecord('N', false);
+        Is('O3/5[||Id|true|false];L3;S3;-;O1/5[||Id|true|false];L1;S1;-;');
+    end;
+    // Not measured, main's row (the "Not for" list of the entry): the second RunModal of a variable that was given nothing.
+    [Test]
+    [HandlerFunctions('ToFirstH')]
+    procedure Open_S_M_L_0_FromRow1()
+    var
+        P: Page "NRF HR S";
+    begin
+        Seed(1, 'L');
+        P.RunModal();
+        P.RunModal();
+        Is('O0/4[||Id|true|false];L4;S4;O1/4[||Id|true|false];L4;S4;');
+    end;
+    // Not measured, main's row (the "Not for" list of the entry): no record given, and OnOpenPage's own filter hides row 0.
+    [Test]
+    [HandlerFunctions('ModalSFH')]
+    procedure Open_S_PFM_H_0()
+    begin
+        Seed(0, 'H');
+        Page.RunModal(Page::"NRF HR SF");
+        Is('O0/5[||Id|true|false];L4;S4;');
+    end;
     local procedure Is(Expected: Text) begin if Log.Get() <> Expected then Error('seen %1', Log.Get()); end;
     local procedure Seed(FirstId: Integer; Move: Text)
     var
@@ -392,6 +434,36 @@ codeunit 65950 "NRF HR S Tests"
             Log.Add('-');
         end;
     end;
+    local procedure TrappedThenSetRecord(Move: Text; View: Boolean)
+    var
+        P: Page "NRF HR S";
+        TP: TestPage "NRF HR S";
+        Row: Record "NRF HR Row";
+        Other: Record "NRF HR Row";
+    begin
+        Seed(0, Move);
+        if View then begin
+            Row.SetRange(Id, 2, 4);
+            P.SetTableView(Row);
+        end else begin
+            Row.Get(3);
+            P.SetRecord(Row);
+        end;
+        TP.Trap(); P.Run(); Log.Add('S' + TP.IdCtl.Value()); TP.Close();
+        Log.Add('-');
+        Other.Get(1);
+        P.SetRecord(Other);
+        TP.Trap(); P.Run(); Log.Add('S' + TP.IdCtl.Value()); TP.Close();
+        Log.Add('-');
+    end;
+    [ModalPageHandler]
+    procedure ToFirstH(var P: TestPage "NRF HR S")
+    begin
+        Log.Add('S' + P.IdCtl.Value());
+        P.First();
+    end;
+    [ModalPageHandler]
+    procedure ModalSFH(var P: TestPage "NRF HR SF") begin Log.Add('S' + P.IdCtl.Value()); end;
     [ModalPageHandler]
     procedure ModalH(var P: TestPage "NRF HR S")
     begin

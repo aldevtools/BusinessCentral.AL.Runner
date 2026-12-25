@@ -230,8 +230,8 @@ impl Session {
     }
 
     /// A run of the variable whose last page a Trap() took: the page is a new one, with neither the record nor the view the
-    /// variable gave the last one (cells {S,ST}_{T,LT}_*_*, second run, of corpus PR 2701). What else reads the variable
-    /// in between is not measured and keeps main's answer.
+    /// variable gave the last one (cells {S,ST}_{T,LT}_*_*, second run, of corpus PR 2701). A SetRecord in between finds no
+    /// view either. What any other call on the variable finds there is not measured and keeps main's answer.
     pub(crate) fn drop_what_the_trap_took(&self, st: &St) {
         let mut s = st.borrow_mut();
         if std::mem::take(&mut s.variable_runs.taken_by_trap) {

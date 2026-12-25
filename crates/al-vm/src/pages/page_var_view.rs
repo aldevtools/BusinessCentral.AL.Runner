@@ -245,6 +245,10 @@ impl Session {
             return Ok(Value::Null);
         }
         st.borrow_mut().row_handed = true;
+        if st.borrow().set_view {
+            // The view is from before a trapped run: SetRecord finds the variable without it.
+            self.drop_what_the_trap_took(st);
+        }
         st.borrow_mut().variable_runs.taken_by_trap = false;
         let closed = !st.borrow().open && st.borrow().closed_by.is_some();
         st.borrow_mut().set_record_after_close |= closed;
