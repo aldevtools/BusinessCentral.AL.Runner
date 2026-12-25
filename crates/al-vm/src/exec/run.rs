@@ -883,7 +883,7 @@ impl Session {
                 for r in indexes {
                     release(f, *r, nl);
                 }
-                self.json_element_read(Self::returned_element(&v, dims, &ints)?)?
+                self.returned_element(&v, dims, &ints)?
             }
             AuxSite::QueryColumn { column, global } => self.query_column(v, *column, global.map(|g| (f.object, g)))?,
             AuxSite::Fit { max, why } => match &v {
@@ -1579,6 +1579,10 @@ impl Session {
             // `Clear` of a Variant empties it, whatever it holds (types/lt-variant/VaTIs*.al:Is_Empty_Variant `V := 5; Clear(V)`
             // has no type flag left); the native clears a value to the default of its own kind.
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
+                if self.json_clear_keeps(p, f) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::JsonVariableObjectAndNode);
+                    return Ok(Value::Null);
+                }
                 if let Some(v) = values.first_mut() {
                     if self.clear_shared_codeunit(p, v, f)? {
                         return Ok(Value::Null);
@@ -1588,13 +1592,6 @@ impl Session {
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
                     let base_type = self.place_type(base, f);
-                    // `Clear` of an element of an array of a Json type changes nothing (`json_vars.rs`).
-                    if idx.len() == 1 && crate::json_vars::is_json_array(&base_type) {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
-                        );
-                        return Ok(Value::Null);
-                    }
                     if let al_builtins::value::RtType::Array(d, el) = base_type {
                         if idx.len() < d.len() {
                             // The cells of that row become the default of their type and the other rows stay (misc/lt-probes-needed-6/

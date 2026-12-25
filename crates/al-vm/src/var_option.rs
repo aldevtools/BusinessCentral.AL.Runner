@@ -238,7 +238,7 @@ pub(crate) enum ArrayOf {
 /// Clear of a whole array leaves each element what Clear of one element of the declared type gives, where the value the native
 /// left does not show that type:
 /// - Variant: the element is empty, whatever it held. `Clear` of a Variant empties it (types/lt-variant/VaTIs*.al:Is_Empty_Variant);
-///   the whole array is al-runner issue 11508.
+///   the whole array is al-runner issue 11508 (assumption clear-variant-array).
 /// - Option with members: an element that a memberless store or CopyArray left without members has its declared members again,
 ///   and the stores that follow read them (OVMU:984-1003, :1020-1024).
 ///
@@ -250,7 +250,12 @@ pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: Bui
         && let RtType::Array(_, el) = declared()
     {
         match el.as_ref() {
-            RtType::Variant => a.borrow_mut().fill(Value::Null),
+            RtType::Variant => {
+                if a.borrow().iter().any(|e| !matches!(e, Value::Null)) {
+                    assume(Assumption::ClearVariantArray);
+                }
+                a.borrow_mut().fill(Value::Null);
+            }
             RtType::Option(d) if !memberless(d) && matches!(a.borrow().first(), Some(Value::Option(..))) => {
                 for e in a.borrow_mut().iter_mut() {
                     if let Value::Option(o, m) = e

@@ -219,9 +219,6 @@ impl Session {
         } else {
             self.fit_ref_number(p, v, f)?
         };
-        if id == al_builtins::builtin_id::ids::SYSTEM_CLEAR_1 {
-            self.note_json_element_cleared(p, &v);
-        }
         self.write_native_back(p, v, f, id, Store::Builtin(id))
     }
 
@@ -1705,9 +1702,11 @@ impl Session {
                     // A row of a two-dimensional array, as an argument.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
-                            Some((arr, start, len)) => Ok(Value::Array(Rc::new(RefCell::new(
-                                arr.borrow()[start..start + len].to_vec(),
-                            )))),
+                            Some((arr, start, len)) => {
+                                let row = Rc::new(RefCell::new(arr.borrow()[start..start + len].to_vec()));
+                                self.array_rows.note(&row, &arr, start);
+                                Ok(Value::Array(row))
+                            }
                             None => Err(Signal::unsupported(m)),
                         };
                     }
@@ -2526,7 +2525,7 @@ impl Session {
     /// `Call()[i]` (`ir::Expr::IndexOf`): the element at the Integer indexes `ints` of the array a call returned, an array of
     /// `dims`, with the index errors of an element of a variable (corpus pull request 2367, `ReturnedArrayElement.al`: the same
     /// text and code as the same read on a local array).
-    pub(crate) fn returned_element(array: &Value, dims: &[u32], ints: &[i64]) -> Result<Value, Signal> {
+    pub(crate) fn returned_element(&self, array: &Value, dims: &[u32], ints: &[i64]) -> Result<Value, Signal> {
         let Value::Array(a) = array else {
             return Err(Signal::unsupported(format!("indexing {}", array.describe())));
         };
@@ -2536,6 +2535,7 @@ impl Session {
         }
         let cells = a.borrow();
         Self::cell_in_range(flat, cells.len(), dims)?;
+        self.array_rows.unchanged(a, flat, &cells[flat])?;
         crate::returned_array::alive(cells[flat].clone())
     }
 

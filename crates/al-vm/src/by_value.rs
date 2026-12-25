@@ -76,11 +76,11 @@ impl Session {
         v
     }
 
-    pub(crate) fn returned_value(value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
+    pub(crate) fn returned_value(&self, value: Value, locals: &[Value], r: &al_ir::Routine) -> Value {
         let value = Self::returned_record(&r.ret, value);
         // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
         crate::dotnet::unstamp_out_stream(&value);
-        Self::returned_array(value, locals, r)
+        self.returned_array(value, locals, r)
     }
 
     /// A record a procedure returns does not answer UpdLock after a `FindSet(true)`
@@ -256,7 +256,7 @@ impl Session {
             if matches!(&own, Value::Record(dst) if Rc::ptr_eq(dst, src)) {
                 continue;
             }
-            if matches!(element, RtType::Record(..)) {
+            if matches!(element, RtType::Record(..) | RtType::Variant) {
                 assume(Assumption::CopyArrayRecordElement);
             }
             let cell = match (&own, element) {
