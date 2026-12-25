@@ -323,3 +323,28 @@ TBL QXP Mark Tests::HeldRow_ReadAtThirdRunOfLanding_DocumentHost	ASSUMED xrec-ex
 TBL QXP Mark Tests::HeldRow_HandedOnByNext_CardHost	ASSUMED xrec-ext-triggers-part-caller
 TBL QXP Mark Tests::SecondControl_OnNewRecordSetsField	ASSUMED xrec-ext-triggers-part-caller
 TBL QXP Mark Tests::SecondControl_TableOnInsertWritesTwoFields	ASSUMED xrec-ext-triggers-part-caller
+# The 28 cells of corpus PR 2803, codeunit "TBL QXT Tests" (commit 07d9e84ae29df2a62b95ca570fd4d2a0170530af), objects and expected values unchanged. The four
+# OneLink_NoLines_Next_* and TwoLinks_NoLines_Next_* have no entry: main and head give the same clean pass. Nest_OwnCode_NoLines_Next has none either: it fails alike on both.
+TBL QXT Tests::TwoLinks_NoLines_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXT Tests::TwoLinks_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::TwoLinks_LineOnFirst_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXT Tests::TwoLinks_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::TwoLinks_LineOnFirst_Next_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::TwoLinks_LineOnFirst_Next_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::OneLink_NoLines_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXT Tests::OneLink_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::OneLink_LineOnFirst_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXT Tests::OneLink_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::OneLink_LineOnFirst_Next_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::OneLink_LineOnFirst_Next_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXT Tests::Nest_OwnCode_NoLines_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_OwnCode_LineOnFirst_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_OwnCode_LineOnFirst_Next	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Subscriber_NoLines_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Subscriber_NoLines_Next	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Subscriber_LineOnFirst_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Subscriber_LineOnFirst_Next	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Codeunit_NoLines_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Codeunit_NoLines_Next	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Codeunit_LineOnFirst_GoToKey	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main
+TBL QXT Tests::Nest_Codeunit_LineOnFirst_Next	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803; fails: the second OnNewRecord of a landing keeps what OnValidate wrote on the line, as on main

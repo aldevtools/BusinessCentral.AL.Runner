@@ -1841,7 +1841,7 @@ impl Session {
                     crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
                     .or_else(|| self.write_call_validate_xrec(rec))
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));

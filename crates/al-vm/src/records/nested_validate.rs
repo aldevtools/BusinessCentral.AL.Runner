@@ -739,7 +739,8 @@ impl Session {
         (own || stamp).then(|| before.clone())
     }
 
-    /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value) hands
+    /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value,
+    /// `before` its `validate_before_image`) hands
     /// its triggers and validate events when the table's own code nests it in a running Validate of the same record variable:
     /// the outer Validate's own handle, so the whole nest has one xRec and every writer (a trigger, a table extension validate
     /// trigger, a validate event subscriber, a table procedure) is seen by every later reader at every level. Pinned for one
@@ -755,14 +756,15 @@ impl Session {
         site: Option<ValidateSite>,
         with_value: bool,
         rec: &Rec,
+        before: &BeforeImage,
     ) -> Option<Rec> {
         let table = rec.borrow().table as usize;
         if let Some(mark @ crate::crm::XREC_OF_CRM_TRIGGER) = self.ext_trigger_xrec_running(table, rec) {
             let image = (rec.borrow().fields.to_vec(), Some(mark));
             return Some(Self::validate_xrec_handle(rec, &image));
         }
-        if let Some(assumed) = self.link_stamp(handle) {
-            return self.stamp_xrec(handle, assumed, site, rec);
+        if self.link_stamp(handle).is_some() {
+            return self.stamp_xrec(handle, site, rec, before);
         }
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value {

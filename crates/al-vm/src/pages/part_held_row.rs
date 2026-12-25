@@ -17,7 +17,7 @@
 
 use super::walk_parts::WalkParts;
 use super::*;
-use crate::records::ValidateSite;
+use crate::records::{BeforeImage, ValidateSite};
 use al_builtins::assumptions::Assumption;
 use al_builtins::filter::FieldFilter;
 use al_builtins::record_op::RecordOp;
@@ -181,33 +181,36 @@ impl Session {
         stamp.map(|(_, assumed)| *assumed)
     }
 
-    /// The xRec of a Validate of `rec` from `site` while a link stamp validates the record at `handle`, when a field of it is
-    /// assumed: a read of that field flags the test. `assumed`: main gives the stamp's own Validate the line as it is; one the
-    /// table's own code nests in it reads the xRec of the Validate around it, with its marks. Main gives a Validate that other
-    /// code nests in any other stamp the row the stamp pushed, not the record as it is.
-    pub(crate) fn stamp_xrec(&self, handle: usize, assumed: bool, site: Option<ValidateSite>, rec: &Rec) -> Option<Rec> {
+    /// `before` as the xRec of a Validate of `rec` from `site` while a link stamp validates the record at `handle`, when a field
+    /// of it is assumed: a read of that field flags the test. Main gives an assumed stamp's own Validate the line as it is. One
+    /// the table's own code nests reads the xRec of the Validate around it, with its marks. One other code nests in a stamp that
+    /// is not assumed reads the record as it was; main gives it the row the stamp pushed.
+    pub(crate) fn stamp_xrec(
+        &self,
+        handle: usize,
+        site: Option<ValidateSite>,
+        rec: &Rec,
+        before: &BeforeImage,
+    ) -> Option<Rec> {
+        let assumed = self.link_stamp(handle)?;
         let table = self.engine.tables[rec.borrow().table as usize].as_ref()?;
-        let as_it_is = rec.borrow().fields.to_vec();
-        let (before, fields) = match self.outer_validate_before(handle, site, table.object as usize) {
-            Some(before) => {
-                let fields = match self.validate_sites.iter().rev().find(|v| v.handle == handle) {
-                    Some(around) => Self::assumed_fields(&around.xrec),
-                    None if assumed => Self::differing_fields(&before.0, &as_it_is),
-                    None => return None,
-                };
-                (before, fields)
-            }
-            None if !assumed => {
+        let stamp_or_own = self
+            .outer_validate_before(handle, site, table.object as usize)
+            .is_some();
+        let around = self.validate_sites.iter().rev().find(|v| v.handle == handle);
+        let fields = match around {
+            Some(around) if stamp_or_own => Self::assumed_fields(&around.xrec),
+            None if assumed => Self::differing_fields(&before.0, &rec.borrow().fields),
+            Some(_) if !assumed => {
                 let (_, (pushed, _)) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
-                let fields = Self::differing_fields(pushed, &as_it_is);
-                ((as_it_is, None), fields)
+                Self::differing_fields(pushed, &before.0)
             }
-            None => return None,
+            _ => return None,
         };
         if fields.is_empty() {
             return None;
         }
-        let xrec = Self::validate_xrec_handle(rec, &before);
+        let xrec = Self::validate_xrec_handle(rec, before);
         BufferAssumption::mark(&mut xrec.borrow_mut().buffer_assumption, UNDER, fields);
         Some(xrec)
     }
