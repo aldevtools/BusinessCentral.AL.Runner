@@ -105,6 +105,7 @@ codeunit 50100 Keeper
     procedure MakeSequence() begin NumberSequence.Insert('S50', 5, 3); Commit(); end;
     procedure CommitAtSnapshot() begin CurrentTransactionType(TransactionType::Snapshot); Commit(); end;
     procedure Schedule() begin TaskScheduler.CreateTask(50101, 0, true); end;
+    procedure ShareJson() var O: JsonObject; T: JsonToken; begin O.Add('k', 1); T := O.AsToken(); J.Add('o', O); V1 := O; V2 := T; end;
     procedure FillXml() begin XmlDocument.ReadFrom('<a/>', X); end;
     procedure InsertBlobTemp() begin TB.Id := 1; TB.Insert(); end;
     procedure WriteBlobTemp(): Text
@@ -765,6 +766,30 @@ fn a_deferred_shape_refuses_with_its_own_reason() {
         NotImaged::Value { what, .. } => assert!(what.contains("(deferred)"), "{what}"),
         other => panic!("{other:?}"),
     }
+}
+
+/// Two Json variable objects on one node, one of them never used, and an object whose node sits in another variable's tree
+/// are imaged as they are: the twin's variables share what the original's shared.
+#[test]
+fn json_variables_on_one_node_are_imaged() {
+    let mut f = fx();
+    let empty = Value::Library(LibraryKind::JsonObject, Rc::new(RefCell::new(LibraryValue::Empty)));
+    f.set("V1", al_builtins::json::array_element_copy(&empty));
+    f.set("V2", empty);
+    round_trip(&mut f.session);
+    f.run("ShareJson");
+    let mut twin = round_trip(&mut f.session);
+    let node = |v: Value| match v {
+        Value::Library(_, cell) => al_builtins::json::node_handle(&cell),
+        other => panic!("{other:?}"),
+    };
+    let mut at = |g: &str| node(get(&mut twin, f.keeper, g));
+    assert!(Rc::ptr_eq(&at("V1"), &at("V2")));
+    let whole = at("J");
+    let whole = whole.borrow();
+    assert!(
+        matches!(&*whole, LibraryValue::Json(c) if matches!(&c.node, al_builtins::json::JsonNode::Object(k) if Rc::ptr_eq(&k[0].1, &at("V1"))))
+    );
 }
 
 #[test]
