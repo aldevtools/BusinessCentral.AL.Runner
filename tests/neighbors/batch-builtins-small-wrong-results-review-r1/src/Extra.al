@@ -1,5 +1,6 @@
 // The shapes review round 1 named that no corpus PR 2770 cell covers: reads of a saved PDF, InStream.Length and a saved
-// report's stream after Media.ImportStream (the CopyStream cells are those of corpus PR 2648, RPTStreamLengthWrites.al).
+// report's stream after Media.ImportStream (the CopyStream cells are those of corpus PR 2648, RPTStreamLengthWrites.al). All five expectations here passed on a BC 28.5 container
+// (standalone app; observe result standalone-saved-report-import-probe-742f79dc840f.json).
 table 59975 "LT R1 Row"
 {
     DataClassification = SystemMetadata;
@@ -50,17 +51,17 @@ codeunit 59975 "LT R1 Import Uses"
     end;
 
     [Test]
-    procedure SavedPdf_ReadByte_AfterImport()
+    procedure Length_AfterImport()
     var
         Holder: Codeunit "Temp Blob";
         InS: InStream;
-        B: Byte;
-        N: Integer;
+        OutS: OutStream;
     begin
-        Saved(Holder, InS);
+        Holder.CreateOutStream(OutS);
+        OutS.WriteText('abcdefghij');
+        Holder.CreateInStream(InS);
         Import(InS);
-        N := InS.Read(B);
-        Check(StrSubstNo('%1,%2,%3', N, InS.Position(), InS.EOS()), '1,2,No');
+        Check(Format(InS.Length()), '10');
     end;
 
     [Test]
@@ -74,20 +75,6 @@ codeunit 59975 "LT R1 Import Uses"
         Import(InS);
         InS.ReadText(T, 4);
         Check(T, '%PDF');
-    end;
-
-    [Test]
-    procedure Length_AfterImport()
-    var
-        Holder: Codeunit "Temp Blob";
-        InS: InStream;
-        OutS: OutStream;
-    begin
-        Holder.CreateOutStream(OutS);
-        OutS.WriteText('abcdefghij');
-        Holder.CreateInStream(InS);
-        Import(InS);
-        Check(Format(InS.Length()), '10');
     end;
 
     [Test]
@@ -123,5 +110,19 @@ codeunit 59975 "LT R1 Import Uses"
         Row.Doc.ImportStream(InS, '');
         Row.Doc.ImportStream(InS, '');
         Check(Format(Row.Doc.HasValue()), 'Yes');
+    end;
+
+    [Test]
+    procedure SavedPdf_ReadByte_AfterImport()
+    var
+        Holder: Codeunit "Temp Blob";
+        InS: InStream;
+        B: Byte;
+        N: Integer;
+    begin
+        Saved(Holder, InS);
+        Import(InS);
+        N := InS.Read(B);
+        Check(StrSubstNo('%1,%2,%3', N, InS.Position(), InS.EOS()), '1,2,No');
     end;
 }

@@ -89,6 +89,12 @@ codeunit 59970 "LT Headers GetValues Short"
     end;
 
     [Test]
+    procedure EnumNames_MissingValue()
+    begin
+        EnumNames('X-None', false, 'ran No|names=Red;Green;|fresh=Red;Green;');
+    end;
+
+    [Test]
     procedure ShortArray_RequestHeaders_BlankArray_LastError()
     begin
         ShortArray(false, false, false, 'No||text=CopyArray: The length parameter 2 does not match the length of the destination array 1.|code=ArrayLengthMismatch');
@@ -134,11 +140,5 @@ codeunit 59970 "LT Headers GetValues Short"
     procedure EnumNames_Statement()
     begin
         EnumNames('X-One', true, 'raised The requested operation is not supported. NotSupportedOperation|names=Red;Green;|fresh=Red;Green;');
-    end;
-
-    [Test]
-    procedure EnumNames_MissingValue()
-    begin
-        EnumNames('X-None', false, 'ran No|names=Red;Green;|fresh=Red;Green;');
     end;
 }

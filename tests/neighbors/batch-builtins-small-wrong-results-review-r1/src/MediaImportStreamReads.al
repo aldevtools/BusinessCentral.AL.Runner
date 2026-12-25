@@ -275,6 +275,12 @@ codeunit 59968 "LT Media Import Reads"
     end;
 
     [Test]
+    procedure CSV_AT4_NO_IMPORT()
+    begin
+        Cell('CSV', 'CSV', 4, false, 'pos=5|ran,rows=2:b;|pos=5|eos=No');
+    end;
+
+    [Test]
     procedure XMLPORT_INSIDE_AT4_IMPORT()
     begin
         Cell('XMLPORT', 'XML', 4, true, 'pos=5|ran,rows=1:a;|pos=5|eos=No');
@@ -302,11 +308,5 @@ codeunit 59968 "LT Media Import Reads"
     procedure CSV_AT4_IMPORT()
     begin
         Cell('CSV', 'CSV', 4, true, 'pos=5|ran,rows=2:b;|pos=5|eos=No');
-    end;
-
-    [Test]
-    procedure CSV_AT4_NO_IMPORT()
-    begin
-        Cell('CSV', 'CSV', 4, false, 'pos=5|ran,rows=2:b;|pos=5|eos=No');
     end;
 }

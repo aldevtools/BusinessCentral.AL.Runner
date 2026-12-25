@@ -33,3 +33,5 @@ LT Media Import Position::TEXT_IMPORT	ASSUMED media-import-keeps-position (corpu
 LT Media Import Position::TEXT_READ	ASSUMED media-import-keeps-position (corpus PR 2770)
 LT Media Import Position::TEXT_READTEXT	ASSUMED media-import-keeps-position (corpus PR 2770)
 LT Media Import Position::TEXT_SET	ASSUMED media-import-keeps-position (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_InsertAtZeroRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveAtZeroRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
