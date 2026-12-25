@@ -208,6 +208,7 @@ impl Session {
             iface_frames: _,
             run_callers: _,
             walk_test_locals: _,
+            array_origins: _,
             cx: _,
             // Carried: `Baseline::install_rows` (the session has no baseline, so it is empty).
             baseline_rows: _,
@@ -342,7 +343,7 @@ impl Session {
             find_through_recordref: _,
             through_recordref: _,
             relation_field_no_refs: _,
-            relation_field_no_stored: _,
+            assumed_values_stored: _,
             tx: _,
             ui_state: _,
             pages: _,

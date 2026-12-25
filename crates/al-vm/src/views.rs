@@ -347,6 +347,7 @@ impl Session {
                 );
             }
             FilterExpr::NumCode(inner) => self.filter_text_with(inner, iso)?,
+            FilterExpr::TrimmedIn(_) => return unsupported("the text of a condition a query built for its own read"),
             // The parts of an OR list each show as alone: a quoted empty text on a DateTime field as `''..''` (record/views/
             // corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateTime_DefaultDateText dt_empty_or, corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_SystemCreatedAt sca_empty_or), the blank DateTime given as %1 as `''`
             // (corpus:"REC Time Filter Empty Tests"/SetFilter_DateTimeField_QuotedEmptyText#'empty or arg' `empty or arg`); a Date stays `''` (corpus:"LT Y71 SetView DateTime"/SetView_EmptyConstantAnd_DateField).
@@ -1175,7 +1176,7 @@ fn ordinals(e: &FilterExpr) -> FilterExpr {
         FilterExpr::AtSignAlone(n) => FilterExpr::AtSignAlone(*n),
         FilterExpr::AtSignAloneCode(n) => FilterExpr::AtSignAloneCode(*n),
         FilterExpr::EmptyViewValue => FilterExpr::EmptyViewValue,
-        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) => e.clone(),
+        FilterExpr::UnpinnedMatch(..) | FilterExpr::UnpinnedText(_) | FilterExpr::TrimmedIn(_) => e.clone(),
         FilterExpr::NumCode(e) => FilterExpr::NumCode(e.clone()),
     }
 }
