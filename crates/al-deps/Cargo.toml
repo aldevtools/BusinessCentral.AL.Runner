@@ -17,6 +17,7 @@ rayon = "1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
+toml.workspace = true
 tempfile = "3"
 al-testfiles.workspace = true
 al-syntax.workspace = true

@@ -4,6 +4,7 @@
 //! ADR-078 point 3) must be cited by a gate of exactly that minor. A gate cites its evidence by
 //! citation token (`al_version::Evidence`); the guard is read from the file of the named object.
 
+use al_test_cli::main_apps::MainApps;
 use al_test_cli::citation::{self, Corpus};
 use al_version::{Gate, MIN_BC_MAJOR};
 use std::collections::{BTreeMap, BTreeSet};
@@ -104,20 +105,42 @@ fn missing(files: &[(String, String)], cited: &BTreeMap<String, Vec<(u16, u16)>>
     out
 }
 
-#[test]
-fn every_corpus_guard_above_the_floor_is_cited_by_a_gate() {
-    let root = corpus_root().join("tests/al-language");
-    assert!(root.join("app.json").exists(), "corpus submodule not checked out");
+/// The AL files of every main app as (path below `base`, text).
+fn guard_files(base: &Path, main: &MainApps) -> Vec<(String, String)> {
     let mut paths = Vec::new();
-    al_test_cli::citation_scan::walk(&root, &mut paths).unwrap();
-    let files: Vec<(String, String)> = paths
+    for dir in &main.dirs()[..1] {
+        assert!(dir.join("app.json").exists(), "corpus submodule not checked out");
+        al_test_cli::citation_scan::walk(dir, &mut paths).unwrap();
+    }
+    paths
         .iter()
         .filter(|f| f.extension().is_some_and(|x| x == "al"))
         .map(|f| {
-            let rel = f.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
+            let rel = f.strip_prefix(base).unwrap().to_string_lossy().replace('\\', "/");
             (rel, std::fs::read_to_string(f).unwrap())
         })
-        .collect();
+        .collect()
+}
+
+#[test]
+fn a_guard_in_a_further_main_app_needs_its_gate() {
+    let root = tempfile::tempdir().unwrap();
+    for (app, text) in [("one", "codeunit 1 A {}"), ("two", "#if BC99PLUS\n#endif")] {
+        std::fs::create_dir_all(root.path().join(app)).unwrap();
+        std::fs::write(root.path().join(app).join("app.json"), "{}").unwrap();
+        std::fs::write(root.path().join(app).join("A.al"), text).unwrap();
+    }
+    let oracle = "corpus_repo = \"c\"\ncorpus_app = [\"one\", \"two\"]\ncorpus_commit = \"0\"\n\n[[version]]\n\
+                  major = 27\nbc_version = \"27.5\"\njunit = \"j\"\nbaseline = \"b\"\n";
+    let main = MainApps::of(root.path(), &al_test_cli::config::OracleFile::parse(oracle).unwrap());
+    let files = guard_files(root.path(), &main);
+    assert_eq!(missing(&files, &BTreeMap::new()), ["two/A.al (BC99PLUS)"]);
+}
+
+#[test]
+fn every_corpus_guard_above_the_floor_is_cited_by_a_gate() {
+    let repo = corpus_root().join("..");
+    let files = guard_files(&repo, &MainApps::pinned(&repo).unwrap());
     let corpus = pinned_corpus();
     let mut by_text = BTreeMap::<&str, Vec<(u16, u16)>>::new();
     for g in Gate::ALL {

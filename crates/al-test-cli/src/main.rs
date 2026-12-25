@@ -1658,7 +1658,7 @@ fn run_version_inner(
             leg.build = asked.build;
         }
     }
-    let app_versions = version.app_versions_for_leg(target::read_app_versions(MainApps::of(root, cfg).first())?)?;
+    let app_versions = version.app_versions_for_leg(MainApps::of(root, cfg).app_versions()?)?;
     let mut chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).map_err(|e| e.to_string())?;
     println!("target: BC {}, runtime {}", chosen.target.bc, chosen.target.runtime);
     // Which build ran: two runs compared as "the same build" must show the same line.

@@ -10,13 +10,14 @@
 //! 2026-11-10), so every one of them comes from the feed.
 //! Warm: the same call with downloading off, served from that cache.
 
+use al_test_cli::main_apps::MainApps;
 use al_deps::build::{BuildQuery, Origin};
 use al_test_cli::deps::{self, Provision};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-fn corpus_app() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../corpus/tests/al-language")
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
 fn provision(cache: &Path, download: bool) -> Provision {
@@ -32,13 +33,20 @@ fn provision(cache: &Path, download: bool) -> Provision {
 #[test]
 #[ignore = "needs the network: cargo test --release -p al-test-cli --test network_deps -- --ignored"]
 fn the_corpus_test_libraries_download_cache_and_load_offline() {
-    let app = corpus_app();
-    assert!(app.join("app.json").exists(), "corpus submodule not checked out");
-    let corpus_deps = deps::corpus_source_dirs(&app).unwrap();
+    let main = MainApps::pinned(&repo()).unwrap();
+    let mut corpus_deps: Vec<PathBuf> = Vec::new();
+    for app in main.dirs() {
+        assert!(app.join("app.json").exists(), "corpus submodule not checked out");
+        for dir in deps::corpus_source_dirs(app).unwrap() {
+            if !corpus_deps.contains(&dir) {
+                corpus_deps.push(dir);
+            }
+        }
+    }
     let cache = tempfile::tempdir().unwrap();
 
     let t = Instant::now();
-    let cold = deps::load_corpus(&app, &corpus_deps, &[], Some(&provision(cache.path(), true)), &[]).unwrap();
+    let cold = main.load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), true)), &[]).unwrap();
     let cold_time = t.elapsed();
     let used = cold
         .build
@@ -84,7 +92,7 @@ fn the_corpus_test_libraries_download_cache_and_load_offline() {
     }
 
     let t = Instant::now();
-    let warm = deps::load_corpus(&app, &corpus_deps, &[], Some(&provision(cache.path(), false)), &[]).unwrap();
+    let warm = main.load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), false)), &[]).unwrap();
     println!("warm: {:?}", t.elapsed());
     let used = warm.build.as_ref().unwrap();
     assert_eq!(used.origin, Origin::Cache);

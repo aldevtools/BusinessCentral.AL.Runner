@@ -1,11 +1,25 @@
 //! `corpus_app` as a list of main apps (`oracle/oracle.toml`): each runs as its own app, `main_apps.rs`.
 
+use al_test_cli::main_apps::MainApps;
 use std::path::Path;
 use std::process::Command;
+
+#[path = "../../../al-sema/tests/support/main_apps.rs"]
+mod sema_reader;
 
 /// A fixture root with two main apps (`corpus_app` is a list): each depends on the shared app `al-language-support`,
 /// which holds no test, and not on the other. `second` is the AL of the second main app. The oracle lists `cases`.
 fn root_with_two_main_apps(first: &str, second: &str, cases: &[(u32, &str)]) -> tempfile::TempDir {
+    root_with_second_manifest(first, second, cases, |json| json)
+}
+
+/// [`root_with_two_main_apps`], with the second app's app.json passed through `edit`.
+fn root_with_second_manifest(
+    first: &str,
+    second: &str,
+    cases: &[(u32, &str)],
+    edit: impl Fn(String) -> String,
+) -> tempfile::TempDir {
     let support = "0a1b2c3d-0000-4000-8000-00000000005a";
     let app_json = |id: &str, name: &str, deps: &str, from: u32, to: u32| {
         format!(
@@ -43,7 +57,7 @@ fn root_with_two_main_apps(first: &str, second: &str, cases: &[(u32, &str)]) -> 
     let other = "0a1b2c3d-0000-4000-8000-000000000003";
     put(
         "app-two/app.json",
-        &app_json(other, "Harness Second", &on_support, 60950, 60999),
+        &edit(app_json(other, "Harness Second", &on_support, 60950, 60999)),
     );
     put("app-two/area/Second.al", second);
     // The corpus pin is the head of the "corpus" repository. Signing is off: the machine's own git may ask for a key.
@@ -171,4 +185,46 @@ fn a_codeunit_name_in_two_main_apps_is_an_error() {
         !o.status.success() && err.contains("codeunit \"Harness Twice\" is in two main corpus apps"),
         "{err}"
     );
+}
+
+/// One run compiles all main apps for one `runtime`, `platform` and `application`, so they must say the same.
+#[test]
+fn main_apps_that_differ_in_their_app_versions_are_an_error() {
+    let test = |id: u32, object: &str| asks_for_seven(id, object, "Passes", "Harness Shared");
+    for (from, to) in [
+        (r#""runtime":"16.0""#, r#""runtime":"15.0""#),
+        (r#""platform":"27.0.0.0""#, r#""platform":"26.0.0.0""#),
+        (r#""platform""#, r#""application":"27.0.0.0","platform""#),
+    ] {
+        let root = root_with_second_manifest(
+            &test(60900, "Harness First"),
+            &test(60950, "Harness Second"),
+            &[(60900, "Passes"), (60950, "Passes")],
+            |json| {
+                assert!(json.contains(from));
+                json.replace(from, to)
+            },
+        );
+        let o = Command::new(env!("CARGO_BIN_EXE_al-test-cli"))
+            .arg("--root")
+            .arg(root.path())
+            .args(["--no-deps", "--no-ratchet", "--bc-version", "27"])
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(!o.status.success() && err.contains("differ in app.json"), "{to}: {err}");
+    }
+}
+
+/// What a compile of the main apps reads, and the reader of the crates below this one, against the owner of the list.
+#[test]
+fn every_reader_of_the_main_apps_sees_the_same_list() {
+    let test = |id: u32, object: &str| asks_for_seven(id, object, "Passes", "Harness Shared");
+    let fixture = root_with_two_main_apps(&test(60900, "Harness First"), &test(60950, "Harness Second"), &[]);
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for root in [fixture.path(), repo.as_path()] {
+        let main = MainApps::pinned(root).unwrap();
+        assert_eq!(sema_reader::main_app_folders(root), main.dirs());
+        assert!(main.compile_dirs().unwrap().ends_with(main.dirs()));
+    }
 }

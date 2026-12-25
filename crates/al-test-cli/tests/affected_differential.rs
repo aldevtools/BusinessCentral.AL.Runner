@@ -22,11 +22,13 @@
 
 use al_sema::workspace::AppSource;
 use al_test_cli::deps::{self, Dependencies};
+use al_test_cli::main_apps::MainApps;
 use al_test_cli::runtime::{self, CorpusRuntime, Narrow, NarrowInput, RunOptions, SuiteRun};
 use al_test_cli::target;
 use al_testrun::Outcome;
 use al_testrun::affected::{Current, Header, Selection, Stored, TestCodeunits, facts, ran_codeunits};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -45,7 +47,7 @@ fn root() -> PathBuf {
 }
 
 /// The apps of one differential: the workspace apps, then their dependencies, all their manifests, and the caller's
-/// index of the app whose test codeunits run and whose routines are edited.
+/// indexes of the apps whose test codeunits run and whose routines are edited.
 struct Apps {
     apps: Vec<AppSource>,
     /// The first `workspace` of `apps` are of kind `Workspace`, the others of kind `Dependency`.
@@ -53,7 +55,7 @@ struct Apps {
     manifests: Vec<runtime::Manifest>,
     symbols: BTreeSet<String>,
     target: Option<al_version::Target>,
-    tested: usize,
+    tested: Range<usize>,
     dotnet: al_vm::dotnet::DotNetConfig,
 }
 
@@ -77,7 +79,7 @@ fn run(a: &Apps, apps: Vec<AppSource>, narrow: Option<Narrow>) -> CorpusRuntime 
         a.dotnet.clone(),
         &[SuiteRun {
             name: String::new(),
-            apps: Some(vec![a.tested]),
+            apps: Some(a.tested.clone().collect()),
             runner: None,
             driver: None,
         }],
@@ -102,7 +104,7 @@ fn stored_of(rt: &CorpusRuntime, objects: Vec<al_testrun::affected::ObjectFacts>
     Stored::default().merge(Header::default(), objects, &existing, ran, true)
 }
 
-/// An edit of the tested app: the new texts of the files it changes, and the file and line it is about.
+/// An edit of the tested apps, `files` numbered through all of them in turn ([`joined`]): the new texts of the files it changes, and the file and line it is about.
 #[derive(Debug, Clone)]
 struct Edit {
     place: (usize, usize),
@@ -128,11 +130,25 @@ impl Edit {
         }
     }
 
-    fn apply(&self, app: &mut AppSource) {
+    fn apply(&self, tested: &mut [AppSource]) {
         for (file, text) in &self.files {
-            app.files[*file].1 = text.clone();
+            let mut at = *file;
+            for app in tested.iter_mut() {
+                if at < app.files.len() {
+                    app.files[at].1 = text.clone();
+                    break;
+                }
+                at -= app.files.len();
+            }
         }
     }
+}
+
+/// The tested apps as one list of files, which the edits are taken from: as many edits for several apps as for one.
+fn joined(tested: &[AppSource]) -> AppSource {
+    let mut all = tested[0].clone();
+    all.files = tested.iter().flat_map(|a| a.files.clone()).collect();
+    all
 }
 
 /// The files of an app in path order.
@@ -504,7 +520,7 @@ fn differential(a: &Apps, edits: &[Edit], rule: Arc<Rule>) -> Found {
     let workspace = a.workspace;
     for e in edits {
         let mut apps = a.apps.clone();
-        e.apply(&mut apps[a.tested]);
+        e.apply(&mut apps[a.tested.clone()]);
         let decided: Seen<(Selection, Vec<Key>)> = Arc::default();
         let (d, s, r) = (decided.clone(), stored.clone(), rule.clone());
         let narrow = Narrow(Arc::new(move |input: &NarrowInput| {
@@ -649,7 +665,7 @@ fn every_job_gets_a_rename_a_caption_change_and_a_flip() {
     let (all, new) = sample(&app, 2, None);
     let rename = all.iter().find(|e| e.shape == Shape::Rename).unwrap();
     let mut edited = app.clone();
-    rename.apply(&mut edited);
+    rename.apply(std::slice::from_mut(&mut edited));
     assert!(
         edited.files[5].1.starts_with("table 50510 \"Some Row R\""),
         "{rename:#?}"
@@ -692,13 +708,13 @@ fn corpus_dotnet(major: u16) -> al_vm::dotnet::DotNetConfig {
 /// target, its symbols and the Microsoft apps of the corpus app, from the artifact cache. Without the target the
 /// Windows Language table is not the pinned one, and without the Microsoft apps objects are outside the workspace: the
 /// corpus' company-open subscribers then refuse, so no test runs and no edit can change an outcome.
-fn corpus_environment(main: &Path, published: &[PathBuf]) -> (al_version::Target, BTreeSet<String>, Dependencies) {
+fn corpus_environment(main: &MainApps, published: &[PathBuf]) -> (al_version::Target, BTreeSet<String>, Dependencies) {
     let text = std::fs::read_to_string(root().join("oracle/oracle.toml")).unwrap();
     let cfg = al_test_cli::config::OracleFile::parse(&text).unwrap();
     let version = cfg.select(None).unwrap();
     let leg = version.bc();
     let app_versions = version
-        .app_versions_for_leg(target::read_app_versions(main).unwrap())
+        .app_versions_for_leg(main.app_versions().unwrap())
         .unwrap();
     let chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).unwrap();
     let provision = deps::Provision {
@@ -708,7 +724,7 @@ fn corpus_environment(main: &Path, published: &[PathBuf]) -> (al_version::Target
         local_artifacts: None,
         country: String::new(),
     };
-    let deps = deps::load_corpus(main, published, &[], Some(&provision), &[]).unwrap();
+    let deps = main.load_dependencies(published, &[], Some(&provision), &[]).unwrap();
     deps::require_platform(&deps).unwrap();
     // ADR-046 decision 2: the companies of the oracle's database, which install code of the corpus lists.
     al_test_cli::host::set_companies(cfg.companies_of(version).unwrap());
@@ -771,7 +787,7 @@ fn small() -> Apps {
         manifests: vec![runtime::Manifest::default()],
         symbols: BTreeSet::new(),
         target: None,
-        tested: 0,
+        tested: 0..1,
         dotnet: Default::default(),
     }
 }
@@ -802,21 +818,47 @@ fn the_affected_selection_misses_no_test_on_the_corpus_app() {
         .unwrap();
 }
 
+/// The folders the corpus differential loads, and the positions among them of the apps it tests: every main app.
+fn differential_dirs(main: &MainApps) -> (Vec<PathBuf>, Range<usize>) {
+    let dirs = main.compile_dirs().unwrap();
+    let tested = dirs.len() - 1..dirs.len();
+    (dirs, tested)
+}
+
+/// A second main app is tested and edited as the first is.
+#[test]
+fn every_main_app_is_tested_and_edited() {
+    let root = tempfile::tempdir().unwrap();
+    for (at, app) in ["one", "two"].iter().enumerate() {
+        let dir = root.path().join(app);
+        std::fs::create_dir_all(&dir).unwrap();
+        let json = format!(r#"{{"id":"{app}","name":"{app}","publisher":"p","version":"1.0.0.0"}}"#);
+        std::fs::write(dir.join("app.json"), json).unwrap();
+        std::fs::write(dir.join("A.al"), format!("codeunit {} A{at} {{ }}", 50000 + at)).unwrap();
+    }
+    let oracle = "corpus_repo = \"c\"\ncorpus_app = [\"one\", \"two\"]\ncorpus_commit = \"0\"\n\n[[version]]\n\
+                  major = 27\nbc_version = \"27.5\"\njunit = \"j\"\nbaseline = \"b\"\n";
+    let main = MainApps::of(root.path(), &al_test_cli::config::OracleFile::parse(oracle).unwrap());
+    let (dirs, tested) = differential_dirs(&main);
+    assert_eq!(&dirs[tested.clone()], main.dirs());
+    let mut apps: Vec<AppSource> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
+    Edit::one(1, 1, "second".into(), "changed".into()).apply(&mut apps[tested]);
+    assert_eq!(apps.last().unwrap().files[0].1, "changed");
+}
+
 fn corpus_differential() {
     let spec = std::env::var("AL_AFFECTED_DIFF_PART").ok();
     // Before the long part, in the first job only.
     if part_of(spec.as_deref()).0 == 1 {
         install_helper_differential();
     }
-    let tests = root().join("corpus/tests");
+    let main = MainApps::pinned(&root()).unwrap();
     assert!(
-        tests.join("al-language/app.json").exists(),
+        main.dirs().iter().all(|d| d.join("app.json").exists()),
         "corpus submodule not checked out"
     );
-    let mut dirs = al_test_cli::deps::corpus_publish_dirs(&tests.join("al-language")).unwrap();
-    dirs.push(tests.join("al-language"));
-    let tested = dirs.len() - 1;
-    let (target, symbols, deps) = corpus_environment(&dirs[tested], &dirs[..tested]);
+    let (dirs, tested) = differential_dirs(&main);
+    let (target, symbols, deps) = corpus_environment(&main, &dirs[..tested.start]);
     let mut apps: Vec<AppSource> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
     let mut manifests: Vec<runtime::Manifest> = dirs.iter().map(|d| runtime::load_manifest(d).unwrap()).collect();
     // A corpus app with only floors sees what they imply (al-runner issue 10028).
@@ -830,16 +872,16 @@ fn corpus_differential() {
         manifests,
         symbols,
         target: Some(target),
-        tested,
+        tested: tested.clone(),
     };
     let n = std::env::var("AL_AFFECTED_DIFF_EDITS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(8);
-    // The edits come from the tested app itself, the last of `dirs`. Its dependencies come first, and since the
+    // The edits come from the tested apps themselves, the last of `dirs`. Its dependencies come first, and since the
     // multi-app fixtures (corpus 3c0336c) there are several of them, so a fixed index named a fixture app: its file
     // texts were written over the tested app's files, every edit broke the compile, and every selection was a full run.
-    let (edits, new_places) = sample(&a.apps[tested], n, spec.as_deref());
+    let (edits, new_places) = sample(&joined(&a.apps[tested]), n, spec.as_deref());
     let started = std::time::Instant::now();
     let found = differential(&a, &edits, the_rule());
     println!(
@@ -881,7 +923,7 @@ fn corpus_differential() {
 /// select the reader here, and no small app without them can check it.
 fn install_helper_differential() {
     let dir = root().join("crates/al-test-cli/tests/fixtures/affected-install-helper");
-    let (target, symbols, deps) = corpus_environment(&dir, &[]);
+    let (target, symbols, deps) = corpus_environment(&MainApps::only(dir.clone()), &[]);
     let mut apps = vec![runtime::load_app(&dir).unwrap()];
     let mut manifests = vec![runtime::load_manifest(&dir).unwrap()];
     runtime::Manifest::set_implied_dependencies(
@@ -898,7 +940,7 @@ fn install_helper_differential() {
         manifests,
         symbols,
         target: Some(target),
-        tested: 0,
+        tested: 0..1,
     };
     let (file, (_, text)) = (a.apps[0].files.iter().enumerate())
         .find(|(_, (_, text))| text.contains("'init-one';"))
@@ -906,7 +948,7 @@ fn install_helper_differential() {
     let text = text.replacen("'init-one';", "'init-two';", 1);
     let edit = Edit::one(file, 0, "a changed helper of install code".into(), text);
     let mut edited = a.apps.clone();
-    edit.apply(&mut edited[0]);
+    edit.apply(&mut edited[..1]);
     let broken = run(&a, edited, None);
     assert!(
         broken
