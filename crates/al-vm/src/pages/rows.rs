@@ -671,7 +671,8 @@ impl Session {
                 && !fills_a_load(keys.len())
                 && rec.borrow().ascending
                 && self.filtered_find_list_without_row_triggers(st);
-            if no_row_triggers && (walked > 0 || ascending_find_list_ended) {
+            // A part of `held_find_part` with one row probes back too (assumption `page-moves-in-held-rows`).
+            if no_row_triggers && (walked > 0 || ascending_find_list_ended || self.held_find_part(st)) {
                 // A find page with no row trigger puts its first row back and probes once (corpus:"LT ListRows OpenNone":
                 // OpenView_FindNext5Rows_ReadsAtOpen `F0;N2;N3;N4;N5;N5;N1`, _FindNext30Rows `...;N20;N1`).
                 // The client puts its first row back and asks OnNextRecord(-1) once, which answers 0 there.
@@ -1313,8 +1314,9 @@ impl Session {
             );
             return Ok(Value::Boolean(false));
         }
-        // Last and First on a part whose whole view the client holds (`part_last_first`).
-        if st.borrow().after_new.is_none() {
+        // Last and First on a part whose whole view the client holds (`part_last_first`): its pins are the first Last of a
+        // load; a later one runs one blank line more (`held_later_last`).
+        if st.borrow().after_new.is_none() && !self.held_later_last(st, how)? {
             if let Some(r) = self.part_last_first(st, how)? {
                 return Ok(Value::Boolean(r));
             }

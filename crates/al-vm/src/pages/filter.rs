@@ -361,7 +361,7 @@ impl Session {
             // A list whose landing held the error of OnNewRecord stands on the blank record and lands no second time
             // (corpus PR 2401, BRY cells *_ErrorText_FilterFirst).
             let held = st.borrow().no_row() == super::blank_record::NoRow::Held;
-            if new_mode || (self.held_blank_line(st) && self.is_list(st) && !held) {
+            if new_mode || (self.held_blank_line(st)? && self.is_list(st) && !held) {
                 if new_mode {
                     self.start_draft(st, false)?;
                     // The blank line of a list is read twice here too (corpus:"LT FltNew Lands On New Line":
@@ -375,6 +375,13 @@ impl Session {
                     s.focus = None;
                     s.focus_in_row = false;
                 } else {
+                    // The line of a stored Worksheet opened with OpenView is seen only here (`held_blank_line`), so the
+                    // landing above did not run it: the first of the two runs of an empty view (assumption
+                    // `page-moves-in-held-rows`).
+                    let (offers, top) = (st.borrow().new_line, st.borrow().host.is_none());
+                    if top && !offers {
+                        self.land_on_new_line(st)?;
+                    }
                     self.land_on_new_line(st)?;
                 }
             } else if self.part_of_top_list(st) {

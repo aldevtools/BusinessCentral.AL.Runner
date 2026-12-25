@@ -53,6 +53,8 @@ struct HeldState {
     /// Whether the page has a blank line below its rows.
     has_blank: bool,
     part: bool,
+    /// Whether the page declares OnAfterGetRecord or OnAfterGetCurrRecord.
+    row_triggers: bool,
 }
 
 /// What a move does on the rows a page holds: it runs the blank line `run_blank` times, then reads the held row `read`. A move
@@ -101,8 +103,8 @@ fn held_step(how: PageMethod, s: &HeldState) -> Option<HeldStep> {
         (First, _) => enter(0),
         (Last, Row(i)) if !s.has_blank && i == last => stays(true),
         (Last, _) if !s.has_blank => enter(last),
-        // BC leaves out the first read there.
-        (Last, _) if s.part && s.rows == 1 => return None,
+        // BC leaves out the first read there, on a page with row triggers.
+        (Last, _) if s.part && s.rows == 1 && s.row_triggers => return None,
         (Last, _) => {
             let lines = s.at_end.saturating_add(1);
             HeldStep {
@@ -125,7 +127,109 @@ fn held_step(how: PageMethod, s: &HeldState) -> Option<HeldStep> {
     })
 }
 
+/// The page facts the pins of `pinned_step` have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PinnedPage {
+    /// A List with OnAfterGetRecord and OnAfterGetCurrRecord, opened with OpenEdit.
+    ListEdit,
+    /// The same List opened with OpenView.
+    ListView,
+    /// A List with OnFindRecord and OnNextRecord too, opened with OpenView.
+    FindListView,
+    /// A ListPart with the two row triggers on a host opened with OpenView.
+    PartView,
+    /// A stored Worksheet with the two row triggers and no blank line, opened with OpenView.
+    WorksheetView,
+    /// A Worksheet over a temporary source with the two row triggers, opened with OpenView.
+    TempWorksheetView,
+}
+
+/// Where a row stands in the rows held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowAt {
+    Only,
+    First,
+    Middle,
+    Last,
+}
+
+/// Whether the pinned corpus has the move `how` from this state on this page: main serves it, with no assumption. Each row
+/// names the test that makes the move, on a page that made no blank line since its load.
+fn pinned_step(page: PinnedPage, how: PageMethod, s: &HeldState) -> bool {
+    use PageMethod::{First, Last, Next, Previous};
+    use PinnedPage::*;
+    let at = match s.at {
+        HeldAt::Row(_) if s.rows == 1 => RowAt::Only,
+        HeldAt::Row(0) => RowAt::First,
+        HeldAt::Row(i) if i + 1 == s.rows => RowAt::Last,
+        HeldAt::Row(_) => RowAt::Middle,
+        _ => return false,
+    };
+    if s.mid.is_some() || s.at_end != 0 {
+        return false;
+    }
+    matches!(
+        (page, how, at),
+        // pages/row-page-variable/QiRowPageVar.al:279 QI_RV_List_NewRow, pages/currpage/ListValidateFilterRefresh.al:1105
+        // ListBoth_SetRangeKeepsRowUpdateFalse; testpage/ListRowsActionEdit.al:238 EditRow2ThenAction_Ping5Rows_ReadsLogged.
+        (ListEdit, Last | Next, RowAt::First)
+            // pages/list-key-navigation/SgListKeyMovesTests.al:149 SG_Pk_FourRows_Moves, :187 SG_Pk_OneRow_Open; pages/
+            // row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation; pages/W1Update.al:780; pages/list-order/
+            // AiListOrderTests.al:667 Next_TwoRows_PlainCurr; pages/actions/ActionFilterEmptyView.al:226; pages/
+            // PnF05ActionReads.al:296 Action_List_LaterRow; testpage/ListRowsOpenAG.al:401 OpenView_Both5Rows_ReadsAtOpen.
+            | (ListView, First, _)
+            | (ListView, Last, RowAt::First | RowAt::Middle)
+            | (ListView, Next, RowAt::First | RowAt::Middle | RowAt::Last)
+            | (ListView, Previous, RowAt::Last)
+            // testpage/PnF06FindListMoves.al:274 FindList_Ascending_3Rows, :421 PW_FindList_Ascending_19Rows; pages/extensions/
+            // PCCurrRecordReads.al:377 FindList_OnFindRecordAndOnNextRecord; pages/currpage/UpdateOnFindRecord.al:250.
+            | (FindListView, First, RowAt::Middle)
+            | (FindListView, Last, RowAt::First | RowAt::Middle)
+            | (FindListView, Next, RowAt::First)
+            | (FindListView, Previous, RowAt::Last)
+            // pages/row-page-variable/QiRowPageVar.al:297 QI_RV_Part_Navigation.
+            | (PartView, First | Next, RowAt::First)
+            | (PartView, Last, RowAt::Middle)
+            | (PartView, Previous, RowAt::Last)
+            // pages/onopenpage-moves-rec/SyKeyMoves.al:245 Id_FilterMoves.
+            | (WorksheetView, First, RowAt::Middle)
+            | (WorksheetView, Last | Next, RowAt::First)
+            | (WorksheetView, Previous, RowAt::Last)
+            // pages/onopenpage-moves-rec/QrMovedTests.al:2896 QR_TempWs_OpenView_RangeFindFirst.
+            | (TempWorksheetView, First | Next, RowAt::First)
+            | (TempWorksheetView, Previous, RowAt::Middle)
+    )
+}
+
 impl Session {
+    /// The page of `pinned_step` that `st` is, read from the same facts as the trace of the pinned tests: page type, open
+    /// mode, source and the declared triggers.
+    fn pinned_page(&self, st: &St, s: &HeldState) -> Option<PinnedPage> {
+        let [find, next, get, curr] = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .map(|t| self.declares(st, t));
+        if !(get && curr) || find != next {
+            return None;
+        }
+        let page = st.borrow();
+        let kind = self.engine.object_facts[page.object as usize].page_type.clone();
+        let temporary = self.page_rec(st).borrow().temporary;
+        let listpart = kind == Some(ir::PageType::Other("listpart".into()));
+        Some(match (kind, page.mode, temporary, find, s.has_blank, s.part) {
+            (Some(ir::PageType::List), PageMode::Edit, false, false, true, false) => PinnedPage::ListEdit,
+            (Some(ir::PageType::List), PageMode::View, false, false, false, false) => PinnedPage::ListView,
+            (Some(ir::PageType::List), PageMode::View, false, true, false, false) => PinnedPage::FindListView,
+            (_, PageMode::View, false, false, false, true) if listpart => PinnedPage::PartView,
+            (Some(ir::PageType::Worksheet), PageMode::View, false, false, false, false) => PinnedPage::WorksheetView,
+            (Some(ir::PageType::Worksheet), PageMode::View, true, false, true, false) => PinnedPage::TempWorksheetView,
+            _ => return None,
+        })
+    }
+
     /// Whether the test call that runs now, on the page or on another page of its tree, is one the walks have (assumption
     /// `page-moves-in-held-rows`), or the open itself, which forgets the call (`PageState::forget_pinned_scenario`). Every other
     /// call (GoToKey, GoToRecord, a field search, an action, ...) is not measured.
@@ -135,14 +239,29 @@ impl Session {
         let root = root.borrow();
         match root.probe_call {
             None => root.probe_calls == ProbeCalls::Start,
-            Some((_, call)) => matches!(
-                call,
-                TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::New | M::Filter)
-                    | TestCall::Read
-                    | TestCall::Write(_)
-                    | TestCall::Other(M::SetFilter)
-            ),
+            Some((_, call)) => {
+                Self::plain_read(call)
+                    || matches!(
+                        call,
+                        TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::New | M::Filter)
+                            | TestCall::Write(_)
+                            | TestCall::Other(M::SetFilter)
+                    )
+            }
         }
+    }
+
+    /// A call that reads a control or the page and changes no move after it: the walks read `Value()` after every move, and
+    /// with these reads between the moves every step is the same (assumption `page-moves-in-held-rows`: a List and a part of
+    /// a Card, OpenEdit and OpenView, First, Next past the end, Last, Previous).
+    fn plain_read(call: TestCall) -> bool {
+        use PageMethod as M;
+        matches!(
+            call,
+            TestCall::Read
+                | TestCall::Other(M::AssertEquals | M::AsInteger | M::Editable | M::Visible | M::Enabled | M::Caption)
+                | TestCall::Page(M::Editable)
+        )
     }
 
     /// Whether the held-row moves and the landing of a test filter are measured on `st` for the call that runs now: no refused
@@ -234,12 +353,12 @@ impl Session {
         if !walked || typed_line || refused || s.window.holds_a_load() {
             s.window.blank_lines = None;
         }
-        if call == TestCall::Read {
+        if Self::plain_read(call) {
             return;
         }
         let host_moves = matches!(call, TestCall::Page(M::First | M::Next | M::Previous));
         for (_, part) in &s.parts {
-            let linked_only = {
+            let linked_only = self.has_source(part) && {
                 let rec = self.page_rec(part);
                 let rec = rec.borrow();
                 rec.filters.iter().all(|f| f.group == super::parts::LINK_GROUP)
@@ -306,12 +425,19 @@ impl Session {
     /// Whether an open page of `held_view_page` has a blank line below its rows: with OpenEdit, and a Worksheet with OpenView
     /// too. On a stored Worksheet opened with OpenView only the served moves and the filter landing see it: every other path
     /// keeps `PageState::new_line`, which is not set there.
-    pub(super) fn held_blank_line(&self, st: &St) -> bool {
-        let s = st.borrow();
-        s.new_line
-            || s.window.blank_lines.is_some()
+    /// A Worksheet declared without the line has none (pages/onopenpage-moves-rec/SyKeyMoves.al:273 Id_FilterMoves, a
+    /// Worksheet with `Editable = false`: `last` = `4:R4;R4;C4;`).
+    pub(super) fn held_blank_line(&mut self, st: &St) -> Result<bool, Signal> {
+        let worksheet_view = {
+            let s = st.borrow();
+            if s.new_line {
+                return Ok(true);
+            }
+            s.window.blank_lines.is_some()
                 && s.mode == PageMode::View
                 && self.engine.object_facts[s.object as usize].page_type == Some(ir::PageType::Worksheet)
+        };
+        Ok(worksheet_view && self.declares_new_line(st)?)
     }
 
     /// A move of the test client; the blank lines it made are kept, whoever served it.
@@ -394,14 +520,26 @@ impl Session {
             Cursor::NewLine if lines.at_end > 0 => Some(HeldAt::Blank(BlankAt::End)),
             _ => None,
         };
+        drop(s);
+        let has_blank = self.held_blank_line(st)?;
         Ok(at.map(|at| HeldState {
             rows: view.len(),
             at,
             mid,
             at_end: lines.at_end,
-            has_blank: self.held_blank_line(st),
+            has_blank,
             part,
+            row_triggers: self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord"),
         }))
+    }
+
+    /// Whether `how` is a Last on a part that a Last of this load left a blank line on: it runs every line made since the
+    /// load, where the first Last of a load (`part_last_first`) runs one.
+    pub(super) fn held_later_last(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
+        if how != PageMethod::Last || st.borrow().host.is_none() {
+            return Ok(false);
+        }
+        Ok((self.held_state(st)?).is_some_and(|s| s.has_blank && s.at_end > 0 && matches!(s.at, HeldAt::Row(_))))
     }
 
     /// `how` where it leaves no row, so it saves nothing. `None`: the move goes on.
@@ -421,6 +559,13 @@ impl Session {
         let Some(step) = held_step(how, &state) else {
             return Ok(None);
         };
+        // What the pinned corpus has is main's, with no assumption.
+        if self
+            .pinned_page(st, &state)
+            .is_some_and(|page| pinned_step(page, how, &state))
+        {
+            return Ok(None);
+        }
         let leaves_row =
             matches!(state.at, HeldAt::Row(_)) && step.lands != state.at || step.run_blank > 0 && state.rows > 0;
         if leaves_row != saved && matches!(state.at, HeldAt::Row(_)) {
@@ -456,7 +601,7 @@ impl Session {
     }
 
     /// A part of `held_find_page` while the test moves its host with one of the moves the `_H` walks have.
-    fn held_find_part(&self, st: &St) -> bool {
+    pub(super) fn held_find_part(&self, st: &St) -> bool {
         use PageMethod as M;
         let (root, on_part) = Self::tree_root(st);
         let host_moves = matches!(
@@ -809,9 +954,13 @@ mod tests {
         ];
         for (has_blank, mid, at_end, at, want) in table {
             let rows = if at == NoRow { 0 } else { 3 };
-            let state = HeldState { rows, at, mid, at_end, has_blank, part: false };
+            let state = HeldState { rows, at, mid, at_end, has_blank, part: false, row_triggers: true };
             let moves = [PageMethod::First, PageMethod::Last, PageMethod::Next, PageMethod::Previous];
             assert_eq!(moves.map(|how| text(held_step(how, &state))), want, "{state:?}");
         }
+        // Last on a part of one row: measured without row triggers only (walks CPF_Edit_L1, CPFN_Edit_L1).
+        let part = |row_triggers| HeldState { rows: 1, at: Row(0), mid: None, at_end: 0, has_blank: true, part: true, row_triggers };
+        assert_eq!(text(held_step(PageMethod::Last, &part(false))), "Yes read 0 C1 end1");
+        assert_eq!(text(held_step(PageMethod::Last, &part(true))), "None");
     }
 }
