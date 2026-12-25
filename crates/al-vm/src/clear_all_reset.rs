@@ -95,7 +95,7 @@ impl Session {
                     }
                 }
             }
-            inst.globals[i] = v;
+            inst.globals[i] = crate::filterpage::left_by_clear(&inst.globals[i], v);
         }
         Ok(())
     }

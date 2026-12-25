@@ -69,4 +69,29 @@ pub struct FilterPageState {
     /// A `RunModal` of this variable answered true. A later answer of false, `Clear` and `:=` into the variable keep it, and a
     /// copy does not take it (`native/values.rs`, `al-vm/src/filterpage.rs` `stored_copy`).
     pub answered: bool,
+    /// `FPB := FPB` emptied the controls ([`Self::assigned_to_itself`]): each read of the controls carries the mark of the
+    /// assumption `filter-page-handler-record-ref`.
+    pub emptied: bool,
+}
+
+impl FilterPageState {
+    /// What `Clear` leaves: no controls, the assigned page caption
+    /// (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption), and that a run of the variable
+    /// answered true (R_Clear_* of the assumption `filter-page-handler-record-ref`).
+    pub fn cleared(&self) -> Self {
+        FilterPageState {
+            caption: self.caption.clone(),
+            answered: self.answered,
+            ..Default::default()
+        }
+    }
+
+    /// What `FPB := FPB` leaves, also by var: the same as `Clear` (W_Self_* of the assumption
+    /// `filter-page-handler-record-ref`). A copy made before keeps its controls.
+    pub fn assigned_to_itself(&self) -> Self {
+        FilterPageState {
+            emptied: self.emptied || !self.controls.is_empty(),
+            ..self.cleared()
+        }
+    }
 }

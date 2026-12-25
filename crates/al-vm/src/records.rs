@@ -1591,7 +1591,8 @@ impl Session {
                     continue;
                 }
                 let v = self.slot_default(slot);
-                inst.borrow_mut().globals[i] = v;
+                let mut inst = inst.borrow_mut();
+                inst.globals[i] = crate::filterpage::left_by_clear(&inst.globals[i], v);
             }
         }
         Ok(())

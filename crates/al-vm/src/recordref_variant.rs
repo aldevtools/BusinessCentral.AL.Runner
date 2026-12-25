@@ -53,6 +53,9 @@ pub(crate) struct VariantRefs {
     filter_page_record: Option<std::rc::Weak<RefCell<RecordState>>>,
     /// The RecordRef that handler was given: `:=` into it writes this handle (`assign_to_handed`).
     filter_page_handed: Option<WeakLib>,
+    /// The caller's RecordRefs of `AddRecordRef` that a `[FilterPageHandler]` left on another record, or not open (`None`),
+    /// each with that record (`note_filter_page_left`).
+    filter_page_left: Vec<(WeakLib, Option<Weak<RecordState>>)>,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
@@ -131,6 +134,7 @@ impl crate::Session {
     /// What `:=` of RecordRef `h` stores at `p`, a Variant or a RecordRef: a RecordRef of its own on the same buffer, or
     /// the handle a running `[FilterPageHandler]` was given (`VariantRefs::assign_to_handed`).
     pub(crate) fn recordref_assigned(&mut self, h: &Lib, p: &al_ir::Place, f: &mut crate::Frame) -> Value {
+        self.variant_refs.filter_page_left_read(h);
         if matches!(self.place_type(p, f), al_builtins::value::RtType::Variant) {
             return self.variant_refs.variant_copy(h);
         }
@@ -196,6 +200,7 @@ impl VariantRefs {
             handed_back,
             filter_page_record,
             filter_page_handed,
+            filter_page_left,
         } = self;
         !get_table
             && !page_run_record
@@ -205,6 +210,7 @@ impl VariantRefs {
             && handed_back.is_empty()
             && filter_page_record.is_none()
             && filter_page_handed.is_none()
+            && filter_page_left.is_empty()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -221,6 +227,7 @@ impl VariantRefs {
             handed_back,
             filter_page_record,
             filter_page_handed,
+            filter_page_left,
         } = self;
         !get_table
             && !page_run_record
@@ -232,6 +239,7 @@ impl VariantRefs {
             && variant_held.iter().all(|h| h.strong_count() == 0)
             && bound_to_var.iter().all(|h| h.strong_count() == 0)
             && handed_back.iter().all(|e| e.handle.strong_count() == 0)
+            && filter_page_left.iter().all(|(h, _)| h.strong_count() == 0)
     }
 
     /// The value a parameter of type `ty` gets for RecordRef `handle` (`takes_param`). By value: a RecordRef of its own on
@@ -240,6 +248,7 @@ impl VariantRefs {
     /// it is no typed alias.
     pub(crate) fn param_value(&mut self, handle: Lib, ty: &RtType, by_var: bool, is_subscriber: bool) -> Value {
         handed_on(&handle);
+        self.filter_page_left_read(&handle);
         match ty {
             RtType::Variant if by_var => {
                 self.note_variant_held(&handle);
@@ -428,6 +437,40 @@ impl VariantRefs {
     pub(crate) fn note_filter_page_record(&mut self, record: Option<&crate::records::Rec>, handed: Option<&Lib>) {
         self.filter_page_record = record.map(Rc::downgrade);
         self.filter_page_handed = handed.map(Rc::downgrade);
+    }
+
+    /// A `[FilterPageHandler]` left the caller's RecordRef `caller` on another record or not open: only the assumption
+    /// `filter-page-handler-record-ref` gives that, so each later read of it carries the mark, also in a later test
+    /// (`filter_page_left_read`).
+    pub(crate) fn note_filter_page_left(&mut self, caller: &Lib) {
+        self.end_filter_page_left(caller);
+        let on = match &*caller.borrow() {
+            LibraryValue::RecordRef(r) => Some(Rc::downgrade(r)),
+            _ => None,
+        };
+        self.filter_page_left.push((Rc::downgrade(caller), on));
+    }
+
+    /// `Open`, `Close` and `GetTable` give RecordRef `h` a state of its own: what a handler left in it is gone.
+    pub(crate) fn end_filter_page_left(&mut self, h: &Lib) {
+        self.filter_page_left
+            .retain(|(l, _)| l.strong_count() > 0 && !std::ptr::eq(l.as_ptr(), Rc::as_ptr(h)));
+    }
+
+    /// RecordRef `h` is read, assigned or handed on: the mark when it still is what a `[FilterPageHandler]` left.
+    pub(crate) fn filter_page_left_read(&self, h: &Lib) {
+        let Some((_, on)) = (self.filter_page_left.iter()).find(|(l, _)| std::ptr::eq(l.as_ptr(), Rc::as_ptr(h)))
+        else {
+            return;
+        };
+        let still = match (&*h.borrow(), on) {
+            (LibraryValue::RecordRef(r), Some(on)) => std::ptr::eq(on.as_ptr(), Rc::as_ptr(r)),
+            (LibraryValue::RecordRef(_), None) => false,
+            (_, on) => on.is_none(),
+        };
+        if still {
+            assumptions::assume(Assumption::FilterPageHandlerRecordRef);
+        }
     }
 
     /// Whether a `[FilterPageHandler]` runs.

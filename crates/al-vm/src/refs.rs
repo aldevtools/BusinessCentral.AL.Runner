@@ -681,6 +681,7 @@ impl Session {
     fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
         Self::by_value_ref_runs("RecordRef", method, &rec)?;
+        crate::filterpage::ref_reads_view("RecordRef", method, &rec);
         Ok(rec)
     }
 
@@ -1211,6 +1212,10 @@ impl Session {
 
     fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
+        match method {
+            "Open" | "Close" | "GetTable" => self.variant_refs.end_filter_page_left(lib),
+            _ => self.variant_refs.filter_page_left_read(lib),
+        }
         if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
             self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
         }
@@ -1986,6 +1991,7 @@ impl Session {
             matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
             &rec,
         )?;
+        crate::filterpage::ref_reads_view("FieldRef", method, &rec);
         self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {

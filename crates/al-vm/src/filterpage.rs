@@ -71,11 +71,14 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// the variable: `:=` gives the value `replaced` of the variable, not the source's (R_AssignFresh_*, R_AssignIntoAnswered_*,
 /// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
 /// own builder back.
-pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>, by_assignment: bool) -> Lib {
+pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment: bool) -> Lib {
+    let itself = (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell));
+    let answered = replaced.map(|r| r.answered);
     let copy = match &*cell.borrow() {
+        LibraryValue::FilterPageBuilder(s) if itself => LibraryValue::FilterPageBuilder(s.assigned_to_itself()),
         LibraryValue::FilterPageBuilder(s) => {
             let mut copy = FilterPageState {
-                answered: replaced.unwrap_or(s.answered),
+                answered: answered.unwrap_or(s.answered),
                 ..s.clone()
             };
             // `:=` alone: not a `var` parameter's write-back, and not a by-value argument (V_ByValueRunTwice_*).
@@ -84,7 +87,7 @@ pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>, by_assignment: boo
             }
             LibraryValue::FilterPageBuilder(copy)
         }
-        _ if replaced == Some(true) => LibraryValue::FilterPageBuilder(FilterPageState {
+        _ if answered == Some(true) => LibraryValue::FilterPageBuilder(FilterPageState {
             answered: true,
             ..Default::default()
         }),
@@ -93,19 +96,53 @@ pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>, by_assignment: boo
     Rc::new(RefCell::new(copy))
 }
 
-/// Whether a run of the builder `v` holds answered true.
-fn run_answered(v: &Value) -> bool {
-    matches!(v, Value::Library(_, l) if matches!(&*l.borrow(), LibraryValue::FilterPageBuilder(s) if s.answered))
+/// The builder variable a `:=` writes to.
+pub(crate) struct Replaced {
+    cell: Option<Lib>,
+    /// A run of it answered true.
+    answered: bool,
+}
+
+impl Replaced {
+    fn new(held: Option<&Value>) -> Self {
+        let cell = match held {
+            Some(Value::Library(LibraryKind::FilterPageBuilder, l)) => Some(l.clone()),
+            _ => None,
+        };
+        let answered =
+            (cell.as_ref()).is_some_and(|l| matches!(&*l.borrow(), LibraryValue::FilterPageBuilder(s) if s.answered));
+        Replaced { cell, answered }
+    }
+}
+
+/// What `ClearAll()` and `Clear` of a record variable leave in a global that held `old`: `fresh`, and in a builder that a run
+/// of it answered true, as `Clear` of the builder does (U_ClearAll_*, U_HolderCodeunit_ClearAll, U_HolderTable_ClearVar of the
+/// assumption `filter-page-handler-record-ref`).
+pub(crate) fn left_by_clear(old: &Value, fresh: Value) -> Value {
+    if Replaced::new(Some(old)).answered
+        && let Value::Library(LibraryKind::FilterPageBuilder, l) = &fresh
+    {
+        *l.borrow_mut() = LibraryValue::FilterPageBuilder(FilterPageState {
+            answered: true,
+            ..Default::default()
+        });
+    }
+    fresh
 }
 
 impl Session {
-    /// Whether a run of the builder variable at `p` answered true.
-    pub(crate) fn run_answered_at(&mut self, p: &al_ir::Place, f: &mut crate::Frame) -> bool {
+    /// The builder variable at `p`, which `:=` writes to.
+    pub(crate) fn replaced_builder(&mut self, p: &al_ir::Place, f: &mut crate::Frame) -> Replaced {
         match p {
             // `:=` replaces what an earlier test codeunit left in a SingleInstance global, it reads nothing of it (as
             // `write_as_general` does for a record).
-            al_ir::Place::Global(i) => f.instance.borrow().globals.get(*i).is_some_and(run_answered),
-            _ => self.read(p, f).is_ok_and(|v| run_answered(&v)),
+            al_ir::Place::Global(i) => f
+                .instance
+                .borrow()
+                .globals
+                .get(*i)
+                .map_or(Replaced::new(None), |v| Replaced::new(Some(v))),
+            _ => Replaced::new(self.read(p, f).ok().as_ref()),
         }
     }
 
@@ -119,6 +156,12 @@ impl Session {
         let Some(Value::Library(_, cell)) = recv else {
             return unsupported(format!("{id} without a FilterPageBuilder"));
         };
+        // `FPB := FPB` emptied the controls: every call reads them, except the page caption, which stays (W_Self_*).
+        if id != ids::FILTERPAGEBUILDER_PAGECAPTION_1
+            && matches!(&*cell.borrow(), LibraryValue::FilterPageBuilder(s) if s.emptied)
+        {
+            assume(Assumption::FilterPageHandlerRecordRef);
+        }
         // The calls that fail answer `fallback` when their result is used and raise otherwise
         // (corpus:"Test Filter Page Builder": the trappable-return convention, header item 4).
         let fail = |message: String, fallback: Value| {
@@ -201,6 +244,7 @@ impl Session {
                             // builder's view, where AddRecord copies a Record (corpus:"W3 FilterPage Probe":
                             // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                             LibraryValue::RecordRef(r) => {
+                                self.variant_refs.filter_page_left_read(l);
                                 self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
@@ -412,21 +456,29 @@ impl Session {
         let record = held_record(control);
         let not_open = || Value::Library(LibraryKind::RecordRef, Rc::new(RefCell::new(LibraryValue::Empty)));
         let handed = match &record {
-            // A copy whose own run closed its RecordRef (V_CopyRunsClose_*, V_CopyRunsClear_*).
-            Some(_) if control.handle_closed => not_open(),
             Some(r) => {
                 if answered {
                     self.restart_filter_control(control, r)?;
                 }
-                // The caller's RecordRef is the handler's while it still is on the control's record.
-                // A copy gets a RecordRef of its own: closing it leaves the caller's open (V_CopyRunsClose_RecRef).
-                match control.caller.as_ref().filter(|c| !control.copied && is_on(c, r)) {
-                    Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
-                    None => crate::refs::record_ref_shared(r),
+                // A copy whose own run closed its RecordRef (V_CopyRunsClose_*, V_CopyRunsClear_*): the run still starts the
+                // shared record again (W_Third_Answered_Table, W_Back_Answered_Table).
+                if control.handle_closed {
+                    not_open()
+                } else {
+                    // The caller's RecordRef is the handler's while it still is on the control's record.
+                    // A copy gets a RecordRef of its own: closing it leaves the caller's open (V_CopyRunsClose_RecRef).
+                    match control.caller.as_ref().filter(|c| !control.copied && is_on(c, r)) {
+                        Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
+                        None => crate::refs::record_ref_shared(r),
+                    }
                 }
             }
             None if answered => return Ok(false),
-            None => not_open(),
+            // The caller's RecordRef that a handler left not open is still the control's (W_CallerOpens_RecRef).
+            None => match control.caller.as_ref().filter(|_| !control.copied) {
+                Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
+                None => not_open(),
+            },
         };
         let Value::Library(_, given) = &handed else {
             return unsupported("a RecordRef for a [FilterPageHandler]");
@@ -481,9 +533,9 @@ impl Session {
             _ => None,
         };
         if let Some(c) = control.caller.as_ref() {
-            if control.held.is_none() && after.is_some() {
+            if control.copied && control.held.is_none() && after.is_some() {
                 return unsupported(
-                    "a [FilterPageHandler] that opens the closed RecordRef of AddRecordRef (not measured)",
+                    "a [FilterPageHandler] that opens the closed RecordRef of a copied builder with AddRecordRef (not measured)",
                 );
             }
             if Rc::ptr_eq(c, given) && !Rc::ptr_eq(c, left) {
@@ -493,6 +545,11 @@ impl Session {
                     _ => LibraryValue::Empty,
                 };
                 *c.borrow_mut() = value;
+            }
+            // What the handler left there: another record than the control's, or not open.
+            let was = control.held.as_ref().map(|h| h.borrow().record.clone());
+            if !control.copied && !matches!((&was, &after), (Some(a), Some(b)) if Rc::ptr_eq(a, b)) {
+                self.variant_refs.note_filter_page_left(c);
             }
         }
         let mut handle_closed = control.handle_closed;
@@ -557,18 +614,46 @@ impl Session {
             held.borrow_mut().assumed = true;
         }
         assume(Assumption::FilterPageHandlerRecordRef);
-        self.set_view(record, &on, &added)
+        self.set_view(record, &on, &added)?;
+        // The caller's RecordRef is on this record: a later test that reads its view carries the mark (`ref_reads_view`).
+        (record.borrow_mut().view_assumptions).insert(Assumption::FilterPageHandlerRecordRef);
+        Ok(())
     }
 }
 
-/// The record of a control, `None` after a handler left its RecordRef not open. Every reader comes through here, so a state
+/// `method` of a RecordRef or FieldRef (`kind`) runs on `rec`: a read of the view that
+/// [`Session::restart_filter_control`] wrote carries the mark. `Reset` and `SetView` give the record a view of its own; a
+/// FieldRef's `SetRange` and `SetFilter` only write.
+pub(crate) fn ref_reads_view(kind: &str, method: &str, rec: &Rec) {
+    const ID: Assumption = Assumption::FilterPageHandlerRecordRef;
+    if !rec.borrow().view_assumptions.contains(&ID) {
+        return;
+    }
+    match (kind, method) {
+        ("RecordRef", "Reset" | "SetView") => {
+            rec.borrow_mut().view_assumptions.remove(&ID);
+        }
+        ("FieldRef", "SetRange" | "SetFilter") => {}
+        _ if crate::records::by_value_view::ref_reads_no_view(kind, method) => {}
+        _ => assume(ID),
+    }
+}
+
+/// The record of a control, `None` after a handler left its RecordRef not open. With `AddRecordRef` such a control follows the
+/// caller's RecordRef once that is open again (W_CallerOpens_RecRef, W_CallerReopened_RecRef). Every reader comes through here, so a state
 /// only the assumption gives marks each test that reads it, also a later one of the same builder (G_MoveChild_2).
 fn held_record(control: &FilterControl) -> Option<Rec> {
     let held = control.held.as_ref().map(|h| h.borrow());
     if held.as_ref().is_none_or(|h| h.assumed) {
         assume(Assumption::FilterPageHandlerRecordRef);
     }
-    held.map(|h| h.record.clone())
+    if let Some(held) = held {
+        return Some(held.record.clone());
+    }
+    match &*control.caller.as_ref().filter(|_| !control.copied)?.borrow() {
+        LibraryValue::RecordRef(r) => Some(r.clone()),
+        _ => None,
+    }
 }
 
 /// [`held_record`] for a call that needs it open: the error of a control that is not (corpus PR 2773, codeunit
