@@ -10,8 +10,6 @@ use super::*;
 pub(super) enum TextConv {
     /// The text the control takes.
     Text(String),
-    /// The text is longer than the field: the control shows it, and the Close raises the error (`PageState::deferred_overlong`).
-    Deferred,
     /// Not handled here: the generic conversion follows.
     Other,
 }
@@ -26,16 +24,6 @@ fn bounded_text_len(ty: &RtType) -> Option<usize> {
 }
 
 impl Session {
-    /// Notes a SetValue whose text is longer than the field (see `PageState::deferred_overlong`).
-    fn defer_overlong(&mut self, st: &St, idx: usize, max: usize, full: &str) -> TextConv {
-        let len = Value::text_len(full);
-        let message = format!(
-            "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {full}"
-        );
-        st.borrow_mut().deferred_overlong = Some((idx, full.to_string(), message));
-        TextConv::Deferred
-    }
-
     /// The text a Text or Code control takes from `arg`:
     /// - a Decimal is its Format text (1.11, `1,234`, `100,000`; corpus:"LT Y14 SM Tests"/TestPage_SetValue_DecimalOnTextControl; Y80_ST_Card_TxtCtl_Decimals and
     ///   _CdCtl_Decimals);
@@ -44,8 +32,10 @@ impl Session {
     ///   (assumption setvalue-whole-number-into-text-control; WhseItemTrackingPageHandler of SCM RTAM Item Tracking-II sets a Decimal);
     /// - a Boolean (`Yes`, `YES` on a Code control), a Duration, an Option and an Enum value are their Format text:
     ///   `1 minute 30 seconds`, `B`, the caption `First Kind` (Y80_ST_Card_TxtCtl_Others, _TxtCtl_Enums, and the _CdCtl_ twins);
-    /// - any value whose text is longer than the field is not refused at the SetValue: the control shows it and the save at Close
-    ///   raises the error with the code TestWrapped (Y80_ST_*_ShortCtl_*, and a Guid on a Text[30] control in Y80_ST_*_TxtCtl_Others).
+    /// - a value whose text is longer than the field is taken as that text, and `overlong_set_value` decides: unvalidated on a
+    ///   record field, the control shows it and the save at Close raises the error with the code TestWrapped (Y80_ST_*_ShortCtl_*,
+    ///   and a Guid on a Text[30] control in Y80_ST_*_TxtCtl_Others); validated, it raises at the SetValue (assumption
+    ///   overlong-entry-held-for-save).
     pub(super) fn text_control_value(
         &mut self,
         st: &St,
@@ -81,26 +71,19 @@ impl Session {
                 Ok(Value::Text(full)) => {
                     // Dates, times, GUIDs and the like convert the generic way unless they are longer than the field.
                     return Ok(match bounded_text_len(ty) {
-                        Some(max) if rec_bound && Value::text_len(&full) > max => {
-                            self.defer_overlong(st, idx, max, &full)
-                        }
+                        Some(max) if rec_bound && Value::text_len(&full) > max => TextConv::Text(full.to_string()),
                         _ => TextConv::Other,
                     });
                 }
                 _ => return Ok(TextConv::Other),
             },
         };
-        if rec_bound && let Some(max) = bounded_text_len(ty).filter(|max| Value::text_len(&text) > *max) {
-            return Ok(self.defer_overlong(st, idx, max, &text));
+        // Longer than the field: the entry is held for the page's save (`overlong_entry.rs`).
+        if rec_bound && bounded_text_len(ty).is_some_and(|max| Value::text_len(&text) > max) {
+            return Ok(TextConv::Text(text));
         }
         // The Format text goes through the control's own conversion (upper case on a Code control, the length of a variable).
         let converted = ops::convert(Value::Text(text.into()), ty)?;
         Ok(TextConv::Text(self.control_text(st, idx, &converted)?.to_string()))
-    }
-
-    /// The text a control shows after a SetValue whose text is longer than the field (`PageState::deferred_overlong`).
-    pub(super) fn deferred_value_read(st: &St, idx: usize) -> Option<Value> {
-        let held = st.borrow().deferred_overlong.clone()?;
-        (held.0 == idx).then(|| Value::Text(held.1.into()))
     }
 }

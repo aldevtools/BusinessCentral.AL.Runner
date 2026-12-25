@@ -17,13 +17,14 @@ impl Session {
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        if outcome.is_err()
-            // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
-            || self.frames.len() != self.test_frame_base()
+        // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
+        if self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
+            self.held_entry_left_by_helper(&frame.locals[routine.params..]);
             return outcome;
         }
+        self.held_entry_replaces_error(&frame.locals, outcome)?;
         // A host of an unlinked part served at its open on no row reads that part's row as the test ends
         // (`open/unlinked_part.rs`); it does not close.
         for v in frame.locals.iter().take(routine.locals.len()) {
@@ -48,6 +49,7 @@ impl Session {
         }
         pages.reverse();
         for st in pages {
+            let holds_entry = self.closes_without_triggers(&st);
             let closed = self.page_close(&st);
             // Not `TestPage.Close()`: what the page's code reaches through a part afterwards is not measured
             // (`pages/held_page_part.rs`).
@@ -62,6 +64,8 @@ impl Session {
                 // :996 Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
+                // Nor does the entry longer than its field that the page still holds (corpus-pr2633:"LT OVN Test End Tests"/CEnd).
+                Err(Signal::Error(_)) if holds_entry => {}
                 Err(Signal::Error(_)) => {
                     return Err(Signal::Unsupported(
                         "an error while an open TestPage closes at the end of the test (not pinned)".into(),
@@ -70,7 +74,7 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        outcome
+        Ok(())
     }
 
     /// Whether an open TestPage closes at the end of the test. A page that declares a close trigger and was opened with

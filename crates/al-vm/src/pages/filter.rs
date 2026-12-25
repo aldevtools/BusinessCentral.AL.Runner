@@ -303,7 +303,7 @@ impl Session {
         // A list that reads each row once more in a key other than its primary key refills as it opens, the first row three times
         // before OnAfterGetCurrRecord (`populate_window`; corpus:"LT SU Refill Key Tests"/Name_Filter_Refill
         // `filter` `4:R4;R2;R3;R4;R4;R4;C4;`, corpus:"LT SY Key Moves Tests"/Name_FilterMoves `filter` `4:R4;R2;R1;R4;R4;R4;C4;`).
-        self.save_row(st)?;
+        self.save_left_row(st)?;
         {
             let mut s = st.borrow_mut();
             s.cursor = Cursor::None;

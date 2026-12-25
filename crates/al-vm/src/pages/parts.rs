@@ -20,15 +20,18 @@ pub(super) const LINK_GROUP: i32 = 4;
 
 /// Which parts [`Session::sync_parts_with`] re-points, and how they read.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sync {
+pub(super) enum Sync {
     /// The host opens: hidden parts read too.
     Open,
     /// Every visible part, first to last.
     Plain,
-    /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
-    /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
-    /// inside the move.
+    /// As `Plain`, for the parts of a host that moves: after a move of its own, a filter set on it. Only this call leaves
+    /// parts without a source table out, never a `Plain` one of another page that runs inside the move.
     HostRows,
+    /// As `HostRows`, at a row the host's walk passes: `move_with_held_parts` decides about a part that holds an entry.
+    PassedRow,
+    /// As `Plain`, at a row the host's walk passes.
+    PlainPassedRow,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
     /// (corpus:"TP PF Part Filter Expression"/Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before`
@@ -42,6 +45,14 @@ enum Sync {
     /// corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1: OpenEdit, GoToKey('H1'), `part_log = find(=><)=Yes:10000;`
     /// once).
     Stayed,
+}
+
+impl Sync {
+    /// A read at a row the host came to, and not with First, Last, Next or Previous.
+    fn at_host_row(self) -> bool {
+        use self::Sync::*;
+        matches!(self, Plain | PlainPassedRow | HostRows | PassedRow | GoToKeyMoved)
+    }
 }
 
 impl Session {
@@ -499,7 +510,7 @@ impl Session {
         self.sync_parts_with(st, Sync::Stayed)
     }
 
-    fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+    pub(super) fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
         Self::clear_write_marks(st);
@@ -519,6 +530,7 @@ impl Session {
                 .filter(|(i, c)| !self.part_eliminated(st, *i) && (opening || c.borrow().open)),
         );
         parts.sort_by_key(|(i, _)| *i);
+        let mut parts = self.parts_without_held_entry(st, how, parts)?;
         if opening {
             self.refuse_factbox_vs_extension_chain(st)?;
             self.read_blank_before_parts_turning_visible(st)?;
@@ -537,7 +549,8 @@ impl Session {
         // A filter that leaves the host without a row is no such move: the part runs its OnAfterGetCurrRecord there
         // (corpus PR 2698 "LT SLH Matrix Tests", the FilterNone cells).
         let host_moves = st.borrow().cursor == Cursor::Row
-            && (matches!(how, Sync::HostRows | Sync::GoToKeyMoved) || (how == Sync::Stayed && !document_host));
+            && (matches!(how, Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
+                || (how == Sync::Stayed && !document_host));
         if host_moves {
             // Only a dropped part whose row read would run code makes the outcome differ from reading it.
             if parts
@@ -635,14 +648,10 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
-                        && child.borrow().chain_refill == ChainRefill::Skipped
-                    {
+                    if how.at_host_row() && child.borrow().chain_refill == ChainRefill::Skipped {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
-                        && self.chain_part_back_walk(st, *i, child)
-                    {
+                    if how.at_host_row() && self.chain_part_back_walk(st, *i, child) {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
@@ -2319,23 +2328,14 @@ impl Session {
             }
             return Ok(());
         }
-        let edited = {
-            let h = host.borrow();
-            h.open && h.host.is_none() && h.dirty && !h.draft && h.cursor == Cursor::Row
-        };
-        // No cell calls a second part after a served call (PR 2646). The mark stays when the host saves in between, so a later
-        // edit is refused the same way.
-        if edited && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
+        // No cell calls a second part after a served call (PR 2646), also when the host saves in between and is edited again.
+        if Self::edits_its_row(&host) && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
             return unsupported(
                 "a first call on a second part without a source table while its host holds a typed, unsaved edit (whether \
                  the host saves is not measured)",
             );
         }
-        if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
-            return Ok(());
-        }
-        let hrec = self.page_rec(&host);
-        if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
+        if m == PageMethod::SetValue || self.keeps_entry_at_part_call(&host) || !self.edits_stored_row(&host)? {
             return Ok(());
         }
         // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.

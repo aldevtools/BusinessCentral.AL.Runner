@@ -729,10 +729,14 @@ fn a_name_typed_after_the_key_keeps_the_focus_on_the_old_row() {
     );
 }
 
-/// No cell types a value the field does not take.
+/// BC 28.5, standalone probe of al-runner 11383 (`TooLongAfterNew`): the too long value is held, so SetValue raises nothing
+/// and the `asserterror` fails.
 #[test]
-fn a_refused_value_after_new_inserts_nothing() {
-    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "TooLongAfterNew")), "0");
+fn a_too_long_value_after_new_raises_nothing_at_set_value() {
+    assert_eq!(
+        al_testkit::error_message(al_testkit::run_in(SRC, "C", "TooLongAfterNew")),
+        "An error was expected inside an ASSERTERROR statement."
+    );
 }
 
 /// No cell has a stored row with the blank key.

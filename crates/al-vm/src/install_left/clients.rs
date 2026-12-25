@@ -56,6 +56,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         traps,
         lookup_calls,
         scope_unpinned,
+        held_at_test_end,
         unlinked_part_unserved,
         bg_worker,
         bg_kept_last_error,
@@ -111,6 +112,8 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && !held_at_test_end.left_by_helper
+        && weaks.none(&held_at_test_end.pages, reads::lives)
         && unlinked_part_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()

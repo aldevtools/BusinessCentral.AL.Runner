@@ -648,11 +648,10 @@ fn issue_8188_key_table_relation_keeps_main() {
     assert!(reads(&only, "NewThenRelationError", main), "{only:#?}");
 }
 
-/// On the probe's pages, a SetValue that raises an error after the open of an empty view ends the steps: the later SetValues
-/// and Close read what main (al-runner 5d12a5580) reads (`setno=`, `setname=F.AGR(B);F.AGCR(B);`); only the open is the
-/// pinned step's (`open=F.AGCR();`, corpus:"LT FB Tests"/ListHostFactBox_EmptyView_PartRunsOnAfterGetCurrRecordOnTheBlankLine; main `open=`).
+/// BC 28.5, standalone probe of al-runner 11383 (`EmptyViewKeyError`): a too long key typed after the open of an empty view
+/// is held, so SetValue raises nothing and the `asserterror` fails.
 #[test]
-fn issue_8188_set_value_error_ends_the_steps() {
+fn issue_8188_too_long_key_on_an_empty_view_raises_nothing_at_set_value() {
     let o = observe_errors(|s| s.to_string());
     let (_, outcome, marks) = o
         .into_iter()
@@ -660,7 +659,7 @@ fn issue_8188_set_value_error_ends_the_steps() {
         .expect("EmptyViewKeyError");
     assert_eq!(
         outcome,
-        Outcome::Fail("OBSERVE open=F.AGCR(); | err= | setno= | setname=F.AGR(B);F.AGCR(B); | close= | ".into())
+        Outcome::Fail("An error was expected inside an ASSERTERROR statement.".into())
     );
-    assert!(marks.is_empty());
+    assert_eq!(marks, vec![Assumption::OverlongEntryHeldForSave]);
 }

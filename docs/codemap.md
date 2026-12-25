@@ -216,6 +216,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
 - `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
+- `pages/overlong_entry.rs`: Overlong TestPage SetValue (issue 11383). Entry: `entry_is_validated`.
+- `pages/held_entry_test_end.rs`: Test end while a page holds an overlong entry. Entry: `held_entry_replaces_error`.
+- `pages/dialog_step.rs`: Steps on a ConfirmationDialog save nothing. Entry: `save_left_row`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
 - `object_ids.rs`: Declared object ids. Entry: `declared_id`.

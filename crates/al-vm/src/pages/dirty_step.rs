@@ -276,7 +276,7 @@ impl Session {
     /// error reaches the test, GetLastErrorText holds it and the page counts one validation error on no control
     /// (Y45SaveBeforeAction.al:1808 Card_ModifyError_Action_PageState `last error` `Modify refused for boom.`, `page errors` 1,
     /// :1190 Card_ModifyError_Action `errors name` 0, `db after step` old/1, `page name` boom). Another error passes through.
-    fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
+    pub(super) fn hold_failed_save(&mut self, st: &St, depth: usize, r: Result<(), Signal>) -> Result<(), Signal> {
         match r {
             Err(Signal::Error(e)) if e.code == "Dialog" && st.borrow().save_failure_depth == Some(depth) => {
                 let mut s = st.borrow_mut();
@@ -288,6 +288,26 @@ impl Session {
             }
             other => other,
         }
+    }
+
+    /// Whether the open top page `st` holds an unsaved edit of the row it stands on, which is not a new one.
+    pub(super) fn edits_its_row(st: &St) -> bool {
+        let s = st.borrow();
+        s.open && s.host.is_none() && s.dirty && !s.draft && s.cursor == Cursor::Row
+    }
+
+    /// As [`Self::edits_its_row`], where the row is in a table that is not temporary.
+    pub(super) fn edits_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.edits_saved_row(st)? && !self.page_rec(st).borrow().temporary)
+    }
+
+    /// As [`Self::edits_its_row`], where the row is in the page's table, temporary or not.
+    pub(super) fn edits_saved_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !Self::edits_its_row(st) || !self.has_source(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        Ok(self.stored_row(&rec)?.is_some())
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
@@ -345,6 +365,11 @@ impl Session {
                     "TestPage.{name} on a page whose save before a step failed (not pinned)"
                 )),
             };
+        }
+        if call.is_some()
+            && let Some(answer) = self.held_entry_page_step(st, name, args)
+        {
+            return answer;
         }
         if let Some(answer) = self.failed_step_page_method(st, call.is_some(), name) {
             return answer;
@@ -443,7 +468,8 @@ impl Session {
             return Ok(Value::Null);
         }
         st.borrow_mut().moved_rec_write = validated;
-        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        let result =
+            self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args, call.is_some()));
         st.borrow_mut().moved_rec_write = None;
         self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
@@ -455,7 +481,13 @@ impl Session {
     }
 
     /// `test_control_op_held` after the call is noted.
-    fn test_control_op_noted(&mut self, method: PageOp, c: &ControlRef, args: &mut [Value]) -> Result<Value, Signal> {
+    fn test_control_op_noted(
+        &mut self,
+        method: PageOp,
+        c: &ControlRef,
+        args: &mut [Value],
+        noted: bool,
+    ) -> Result<Value, Signal> {
         let m = method.method();
         let st = &c.page;
         Self::refuse_call_after_typed_key_drop(st)?;
@@ -483,6 +515,16 @@ impl Session {
                 PageMethod::ValidationErrorCount => self.test_control_op(method, c, args),
                 _ => unsupported(format!("{m} on a page whose save before a step failed (not pinned)")),
             };
+        }
+        if noted && let Some(answer) = self.held_entry_control_step(c, m, args.len()) {
+            return answer;
+        }
+        if noted && m == PageMethod::SetValue && st.borrow().host.is_none() {
+            let idx = match c.target {
+                ControlTarget::Control(i) => Some(i),
+                _ => None,
+            };
+            return self.host_edit_with_held_parts(st, idx, |s| s.test_control_op(method, c, args));
         }
         if m != PageMethod::Invoke || !matches!(c.target, ControlTarget::Control(_)) || st.borrow().host.is_some() {
             return self.test_control_op(method, c, args);

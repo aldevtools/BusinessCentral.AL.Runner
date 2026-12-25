@@ -1,6 +1,7 @@
 //! Writing a control and the `TestField` methods. Entry points: `control_set_value`,
 //! `test_control_op`.
 use super::ext_validate_part_reads::PartProbe;
+use super::overlong_entry::Refusals;
 use super::part_reads_again::ValidateStart;
 use super::pinned_shape::TestCall;
 use super::*;
@@ -145,40 +146,11 @@ impl Session {
         Ok(ty)
     }
 
-    /// The validation message of an entry longer than the control's Text or Code field allows, if it is one: a Text variable
-    /// given too many characters (corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError), a table field's overlong text
-    /// (corpus:"LT P81 Page Validate"/TestPage_SetValue_NameTooLong). A Code field of a global record on a page with no source table
-    /// says the same (testpage/no-source-controls/NoSourceGlobalRecordSetValue.al SetValue_TextThatDoesNotFit_Errors :258 `railcar 21
-    /// chars`, an upper-case entry). Whether it shows a lower-case entry upper-cased
-    /// is not pinned.
-    fn overlong_entry(&self, st: &St, idx: usize, ty: &RtType, parsed: &Value) -> Result<Option<String>, Signal> {
-        let (max, t) = match (ty, parsed) {
-            (RtType::Text(Some(max)), Value::Text(t)) => (*max as usize, t),
-            (RtType::Code(Some(max)), Value::Text(t) | Value::Code(t))
-                if page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st) =>
-            {
-                if Value::text_len(t) > *max as usize && t.chars().any(char::is_lowercase) {
-                    return unsupported(
-                        "SetValue of an overlong lower-case text on a Code control (the message is not pinned)",
-                    );
-                }
-                (*max as usize, t)
-            }
-            _ => return Ok(None),
-        };
-        let len = Value::text_len(t);
-        Ok((len > max).then(|| {
-            format!(
-                "The length of the string is {len}, but it must be less than or equal to {max} characters. Value: {t}"
-            )
-        }))
-    }
-
     /// A Time control bound to a field of a global record, on a page with no source table, takes `10:30:00` without AM or PM and
     /// shows `10:30:00 AM` (corpus:"TP NoSource GlobalRec SetValue" SetValue_EveryKind_TextArgs_ValueReadBack
     /// corpus:"TP NoSource GlobalRec SetValue"/SetValue_EveryKind_TextArgs_ValueReadBack `tm`). Measured for an hour below 12 only; other entries read as before.
     fn time_entry(&self, st: &St, idx: usize, ty: &RtType, text: &str) -> String {
-        let global_rec = page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st);
+        let global_rec = self.global_record_control(st, idx);
         let parts: Vec<&str> = text.split(':').collect();
         let small_hour = parts
             .first()
@@ -281,14 +253,7 @@ impl Session {
     fn control_set_value_now(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         // Taken first: a trigger that runs below may call SetValue itself.
         let from_variant = std::mem::take(&mut self.set_value_from_variant);
-        if st
-            .borrow()
-            .deferred_overlong
-            .as_ref()
-            .is_some_and(|(i, _, _)| *i == idx)
-        {
-            st.borrow_mut().deferred_overlong = None;
-        }
+        st.borrow_mut().held_entries.remove(idx);
         // A subscriber to OnBeforeValidateEvent / OnAfterValidateEvent of this control would run in BC; the client does
         // not raise them yet, so a write to such a control is refused (a page that is merely opened is not).
         {
@@ -566,13 +531,12 @@ impl Session {
             old_ordinal = Some(held.to_string());
         }
         // A value that is not a Text, handed to a Text or Code control (`text_control_value.rs`).
-        let conv = if old_ordinal.is_some() {
-            TextConv::Other
-        } else {
-            self.text_control_value(st, idx, &ty, &arg, rec_bound)?
+        let from_text = matches!(arg, Value::Text(_) | Value::Code(_));
+        let conv = match &old_ordinal {
+            Some(_) => TextConv::Other,
+            None => self.text_control_value(st, idx, &ty, &arg, rec_bound)?,
         };
         let text = match &arg {
-            _ if matches!(conv, TextConv::Deferred) => return Ok(Value::Null),
             _ if matches!(conv, TextConv::Text(_)) => match conv {
                 TextConv::Text(t) => t.into(),
                 _ => unreachable!(),
@@ -643,6 +607,7 @@ impl Session {
         // a card does (corpus:"TestPage ErrTeardown Tests", corpus:"TPB Bool Tests"/TestPageField_SetValue_TrueFalseSpelling_IsRefused).
         let suffix = self.validation_suffix(st, idx, rec_bound);
         let frame = self.validation_frame(st, idx, &caption);
+        let measured = self.measured_position(st, &ty, &text)?;
         let refuse_code = |msg: String, code: &str| -> Signal {
             super::validation_text::validation_signal(&engine, st, idx, msg, suffix, code, frame)
         };
@@ -657,6 +622,10 @@ impl Session {
         // The bounds and the length of a Text variable raise a TestValidation error
         // (the file header of corpus:"Probe Page Variable MinMax", corpus:"Probe Page Variable MinMax"/DecimalVariable_OutsideTheBounds_RaisesATestValidationError).
         let refuse_bound = |msg: String| -> Signal { refuse_code(msg, "TestValidation") };
+        let held_suffix = if self.held_error_without_hint(st) { "" } else { suffix };
+        let refuse_held = |msg: String| -> Signal {
+            super::validation_text::validation_signal(&engine, st, idx, msg, held_suffix, "TestValidation", frame)
+        };
         // A blank value in a control bound to a NotBlank field is refused with a TestValidation error naming the caption
         // (corpus:"LT P119 Fields Tests"/P119_NotBlankPageField; Tests-SCM-Planning
         // ManufacturerCodeCannotBeBlank asserts the code). The text is pinned on a card with a row; on a list or a page
@@ -702,21 +671,15 @@ impl Session {
             }
             return Err(refuse_bound(format!("{caption} must be filled in. Enter a value.")));
         }
-        // A Numeric page field takes digits only (corpus:"LT P119 PgProps Tests"/P119_PageNumericSetValue:
-        // letters are refused with a TestValidation error). Other non-digits are not pinned.
-        if matches!(ty, RtType::Text(_) | RtType::Code(_))
-            && matches!(page_of(&engine, st).controls[idx].prop("numeric"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("true"))
-            && !text.chars().all(|c| c.is_ascii_digit())
-        {
-            if !text.chars().any(|c| c.is_ascii_alphabetic()) {
-                return unsupported(
-                    "SetValue on a Numeric field with a character that is neither a digit nor a letter (not pinned)",
-                );
-            }
-            return Err(refuse_bound(format!(
-                "Your entry of '{text}' is not an acceptable value for '{caption}'. Only numeric characters are allowed in field."
-            )));
-        }
+        let refusals = Refusals {
+            measured,
+            bound: &refuse_bound,
+            held: &refuse_held,
+        };
+        let text = match self.numeric_entry(st, idx, &ty, &text, &caption, &refusals)? {
+            Some(cut) => cut.into(),
+            None => text,
+        };
         // CharAllowed on a page field or on the table field it shows: a Text or Code entry may hold only the characters from the first to
         // the second of the property's two characters, case sensitive (corpus:"LT AA Field Tests"/AA_CharAllowed_PageField
         // line 67 `az` and `09`, AA_CharAllowed_TableField line 100). The error names the first character outside it. The table field's
@@ -871,11 +834,14 @@ impl Session {
         };
         // The entry is read before the row is looked for: a refused entry is a validation error, an acceptable one on
         // a page without a row is TestRowNotFound (pages/controls/W2ValueControls.al:Enum_RecordFieldControl_CaptionAndNames).
-        if self.shows_no_row(st, idx) || self.failed_step_refuses_set_value(st, idx) {
+        if self.shows_no_row(st, idx)
+            || self.failed_step_refuses_set_value(st, idx)
+            || self.opened_line_has_no_row(st, idx)?
+        {
             return Err(row_not_found());
         }
-        if let Some(msg) = self.overlong_entry(st, idx, &ty, &parsed)? {
-            return Err(refuse_bound(msg));
+        if let Some(answer) = self.overlong_set_value(st, idx, &ty, &parsed, from_text, &refusals) {
+            return answer;
         }
         let parsed = ops::convert(parsed, &ty)?;
         // A value outside the control's ValuesAllowed is a TestValidation error; the entry it names is the text typed, and for an
@@ -1011,7 +977,7 @@ impl Session {
         // A control bound to a page variable does not edit the row: nothing for SaveRecord to write (Planning Worksheet's batch
         // name control calls SaveRecord from OnValidate on a DelayedInsert page; Tests-SCM-Planning
         // OrderTrackingForCalcRegenPlanSalesUsingForecastLFLItem).
-        st.borrow_mut().dirty |= rec_bound;
+        st.borrow_mut().dirty |= rec_bound && !self.flow_filter_on_list_new_line(st, idx);
         let from_page_trigger = std::cell::Cell::new(false);
         // Set when the validation raised outside the control's own trigger: the table, a page event, a page extension trigger.
         let from_validation = std::cell::Cell::new(false);
@@ -1458,9 +1424,7 @@ impl Session {
                 // Yes on a ConfirmationDialog whose control still holds a refused entry closes it as Cancel; the values it took stay
                 // (corpus:"LT Y37 VA Tests"/DialogHandler, corpus:"LT Y37 VA Tests"/LT_C315_Dialog_GlobalRecordEnumField; without a refused entry Yes reports Yes,
                 // corpus:"LT PnG Action Ordinals"/ModalResultsOfAConfirmationDialog). With an OnQueryClosePage what it sees is not pinned.
-                let dialog =
-                    self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "confirmationdialog";
-                if name == "Yes" && dialog && !st.borrow().errors.is_empty() {
+                if name == "Yes" && self.is_confirmation_dialog(st) && !st.borrow().errors.is_empty() {
                     if self.declares(st, "onqueryclosepage") {
                         return unsupported(
                             "Yes on a ConfirmationDialog with OnQueryClosePage that holds a refused entry (not pinned)",

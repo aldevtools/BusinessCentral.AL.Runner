@@ -46,11 +46,24 @@ impl Session {
         self.close_after_swallowed_part_save(st)?;
         // The save of a value longer than its field fails at the Close with the code TestWrapped; the page stays open and a
         // second Close succeeds (corpus:"LT Y80 ST Tests" Y80_ST_Card_ShortCtl_Integers `close`, as corpus:"LT Y67 CS Tests"/R1_TableModifyError_SecondClose).
-        let deferred = st.borrow_mut().deferred_overlong.take();
-        if let Some((_, _, message)) = deferred {
-            return Err(error_code(message, "TestWrapped"));
-        }
+        self.close_held_entries(st)?;
         st.borrow_mut().close.test_close_started();
+        if st.borrow().open && self.closes_without_triggers(st) {
+            // The host's own edit is stored (corpus-pr2633:"LT OVN StepPart Tests"/SH_h_HSet, SH_s_HSet).
+            match self.save_row(st) {
+                Err(Signal::Error(_)) => {
+                    return unsupported(
+                        "Close of a page whose own save fails while a part of it held an entry longer than its field (not pinned)",
+                    );
+                }
+                saved => saved?,
+            }
+            self.mark_closed_as(st, ClosedBy::TestClose);
+            if st.borrow().modal {
+                st.borrow_mut().close.test_close_closed_in_handler();
+            }
+            return Ok(Value::Null);
+        }
         self.pages.close_save_error = None;
         self.pages.test_close = true;
         let page_run = self.page_run_close(st, action, false, true)?;
@@ -304,7 +317,7 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
-        let saved = self.save_parts(st);
+        let saved = self.save_parts_at_close(st, via_action);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
         }
@@ -344,6 +357,9 @@ impl Session {
                 return Ok(Value::Null);
             }
             other => other?,
+        }
+        if self.closes_without_triggers(st) {
+            return self.finish_close(st, action, via_action, test_close);
         }
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;

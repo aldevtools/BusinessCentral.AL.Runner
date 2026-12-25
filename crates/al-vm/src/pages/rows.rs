@@ -1249,6 +1249,9 @@ impl Session {
         if self.provider_keeps_no_row(st, how)? {
             return Ok(Value::Boolean(false));
         }
+        if let Some(moved) = self.dialog_new_line_move(st, how)? {
+            return Ok(Value::Boolean(moved));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -1335,11 +1338,14 @@ impl Session {
             }
             (left, _) => left?,
         };
-        if saves_row {
-            self.caption_expressions_after_save(st, how == PageMethod::Next)?;
-        }
-        if let Left::Stay = left {
+        let Left::Go(dropped) = left else {
+            if saves_row {
+                self.caption_expressions_after_save(st, how == PageMethod::Next)?;
+            }
             return Ok(Value::Boolean(false));
+        };
+        if saves_row && dropped.is_none() {
+            self.caption_expressions_after_save(st, how == PageMethod::Next)?;
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1386,7 +1392,11 @@ impl Session {
             self.mark_closed(st);
             return Err(raised?);
         }
-        self.torn_down_on_error(st, r).map(Value::Boolean)
+        let moved = self.torn_down_on_error(st, r)?;
+        if let (Some(edit), false) = (dropped, moved) {
+            self.keep_dropped_edit(st, edit);
+        }
+        Ok(Value::Boolean(moved))
     }
 
     /// An AL error of OnNextRecord on `Next()` of a card opened for editing: "Page <caption> has to close.", the caption with
@@ -2057,7 +2067,7 @@ impl Session {
             return self.go_to_key_miss(st, result_used);
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
-        self.save_row(st)?;
+        self.save_left_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
         let rec = self.page_rec(st);
@@ -2360,13 +2370,20 @@ impl Session {
         }
         let mut key = origin;
         self.page_go_to_key(st, &mut key)?;
-        // A Find...Field whose result is not used raises when no row carries the value
-        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
-        // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
-        if !result_used && searched {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        if searched {
+            return Self::find_field_miss(result_used);
         }
         Ok(Value::Boolean(false))
+    }
+
+    /// The answer of a Find...Field that looked at a row and found none. It raises when its result is not used
+    /// (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
+    /// FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
+    pub(super) fn find_field_miss(result_used: bool) -> Result<Value, Signal> {
+        if result_used {
+            return Ok(Value::Boolean(false));
+        }
+        Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"))
     }
 
     pub(super) fn variant_matches(here: &Value, wanted: &Value) -> bool {
@@ -2877,7 +2894,9 @@ impl Session {
             let pinned = matches!(
                 (page_type.as_str(), st.borrow().modal_run),
                 ("standarddialog", ModalRun::Static) | ("card", ModalRun::Variable)
-            ) || self.empty_open_test_close_measured(&st)?;
+            ) || self.empty_open_test_close_measured(&st)?
+                // corpus-pr2633:"LT OVN Modal Tests"/M_Card_s_Close, M_List_s_Close
+                || self.closes_without_triggers(&st);
             if !pinned {
                 return unsupported(
                     "a TestPage.Close() in a ModalPageHandler of a page type or run other than a static RunModal of a StandardDialog or a Page variable's RunModal of a Card (not pinned)",
@@ -2891,7 +2910,8 @@ impl Session {
                 "TestCodeUnit",
             ));
         }
-        if st.borrow().open {
+        let left_open = st.borrow().open;
+        if left_open {
             let a = self.unattended_action(&st);
             // A save at close that raises: pages/modal_close_save_error.rs.
             self.close_modal_left_open(&st, a)?;
@@ -2922,6 +2942,9 @@ impl Session {
         if modal && !st.borrow().open && st.borrow().result.is_none() {
             let a = self.close_action(&st, "Cancel");
             st.borrow_mut().result = Some(a);
+        }
+        if modal {
+            self.modal_result_with_entry(&st, left_open);
         }
         let result = st.borrow().result.clone();
         st.borrow_mut().modal = false;

@@ -682,6 +682,8 @@ pub(crate) struct PageClients {
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The pages the end of the test asks for an entry longer than its field (`pages/held_entry_test_end.rs`).
+    pub(crate) held_at_test_end: crate::pages::HeldAtTestEnd,
     /// The single instances of the measured unlinked parts' log codeunits that an open of such a part on a host with no row
     /// wrote into without being served: their entries may lack what BC read there for as long as they live
     /// (`pages/open/unlinked_part.rs`). They move with the instances to a later session (`take_single_instances`).

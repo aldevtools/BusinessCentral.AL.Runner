@@ -78,13 +78,7 @@ impl Session {
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
     fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        // A request page without a SourceTable denies New() as InsertAllowed = false does
-        // (corpus:"LT P105 RpNav Tests"/P105_New).
-        let insert_denied = flag_denied(&engine, object, "InsertAllowed")?
-            || (self.is_request_page(st) && !self.has_source(st))
-            || self.no_source_new_denied(st);
+        let insert_denied = self.insert_denied(st)?;
         // A request page is pinned only where InsertAllowed is false: the error names the report and `Id = 0`
         // (corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse). Which row a new line gets and whether the request page writes the
         // row it leaves are not pinned (the AutoSplitKey cases of the same file go by rules the corpus does not settle).
@@ -116,7 +110,7 @@ impl Session {
         }
         match left? {
             Left::Stay => Ok(Value::Null),
-            Left::Go => {
+            Left::Go(_) => {
                 let writes = self.write_mark();
                 let (r, origin) = self.traced(st, |s| s.start_draft(st, true));
                 match (r, origin.as_deref()) {
@@ -134,6 +128,15 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Whether page `st` denies `New()` by itself: InsertAllowed = false, or a request page without a SourceTable
+    /// (corpus:"LT P105 RpNav Tests"/P105_New).
+    pub(super) fn insert_denied(&self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        Ok(flag_denied(&self.engine(), object, "InsertAllowed")?
+            || (self.is_request_page(st) && !self.has_source(st))
+            || self.no_source_new_denied(st))
     }
 
     /// The error of a `New()` the page denies: the text names the page (`new_denied_page_name`) and its id, the code is
@@ -388,7 +391,7 @@ impl Session {
     /// and First() move on and the insert fails again at Close()
     /// (corpus:"IPF Tests").
     pub(super) fn leave_row(&mut self, st: &St, how: PageMethod) -> Result<Left, Signal> {
-        let r = self.save_row(st);
+        let r = self.save_left_row(st);
         match r {
             Err(Signal::Error(e)) if st.borrow().draft && st.borrow().dirty => match how {
                 PageMethod::New | PageMethod::Next | PageMethod::Last => {
@@ -407,12 +410,12 @@ impl Session {
                     s.pending = Some(fields.into_vec());
                     s.draft = false;
                     s.dirty = false;
-                    Ok(Left::Go)
+                    Ok(Left::Go(None))
                 }
                 _ => Err(Signal::Error(e)),
             },
             Err(e) => Err(e),
-            Ok(()) => Ok(Left::Go),
+            Ok(dropped) => Ok(Left::Go(dropped)),
         }
     }
 
@@ -723,6 +726,10 @@ impl Session {
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
+            return Ok(None);
+        }
+        // A page that holds an entry longer than its field, or whose save failed on one, stores nothing (corpus-pr2633:"LT OVH Row Tests").
+        if !st.borrow().held_entries.is_untouched() {
             return Ok(None);
         }
         if draft {
@@ -1071,6 +1078,10 @@ impl Session {
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
     pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+        // The save of the new row failed on an entry longer than its field (corpus-pr2633:"LT OVH Shape Tests"/E_Key_New_Other).
+        if st.borrow().held_entries.failed().is_some() {
+            return Ok(());
+        }
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
@@ -1325,8 +1336,13 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_at_second_control(st, setting_value)?;
-            self.inserted_outside_view(st, idx)?;
+            if self.dialog_on_opened_line(st) {
+                // Under a handler no other call on this path names the assumption.
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OverlongEntryHeldForSave);
+            } else {
+                self.insert_at_second_control(st, setting_value)?;
+                self.inserted_outside_view(st, idx)?;
+            }
         }
         Ok(())
     }

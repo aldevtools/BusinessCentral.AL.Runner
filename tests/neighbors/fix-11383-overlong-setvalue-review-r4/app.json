@@ -1,0 +1,17 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-11383fe5e004",
+  "name": "Neighbors: overlong SetValue on a card with no row",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "15.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 78620,
+      "to": 78639
+    }
+  ],
+  "dependencies": []
+}

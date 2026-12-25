@@ -12,8 +12,9 @@
 //! served; on an assumed page any other call and a new open forget the failure and take `page_close`'s earlier path
 //! (`forget_assumed_failed_save`). The pinned Card refuses them.
 //!
-//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`). A new
-//! row started after OpenView is inserted at the Close, not at the next control (`insert_waits_for_close`).
+//! A ConfirmationDialog and an API page with `DelayedInsert = true` save nothing at Close (`saves_nothing_at_close`; the steps
+//! that leave a ConfirmationDialog's row: `pages/dialog_step.rs`). A new row started after OpenView is inserted at the Close, not
+//! at the next control (`insert_waits_for_close`).
 
 use super::pinned_shape::TestCall;
 use super::*;
@@ -263,9 +264,8 @@ impl Session {
         action: &str,
         e: &al_builtins::native::AlError,
     ) -> bool {
-        let object = st.borrow().object as usize;
         let measured = action == "No"
-            && self.engine.object_facts[object].page_type_lower() == "confirmationdialog"
+            && self.is_confirmation_dialog(st)
             && e.code == "Dialog"
             && !e.message.is_empty()
             && self.top_level(st)
@@ -363,6 +363,12 @@ impl Session {
             )
         };
         let top = pending && self.top_level(st);
+        // A dialog the test's code opens while a page handler runs stores nothing either
+        // (corpus-pr2633:"LT OVN Handler Dlg Tests"/Handler_Valid, Handler_ValidNoKey), so this does not ask for `top`.
+        if pending && matches!(route, Route::TestClose) && self.dialog_on_opened_line(st) {
+            assume(Assumption::OverlongEntryHeldForSave);
+            return Some("Cancel");
+        }
         let action = match (self.engine.object_facts[object].page_type_lower(), route) {
             ("confirmationdialog", Route::TestClose) if top && (by_edit || by_view) => "Cancel",
             ("api", Route::TestClose | Route::Builtin)
