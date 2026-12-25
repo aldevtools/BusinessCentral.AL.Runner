@@ -698,9 +698,17 @@ impl Session {
             return Some(Err((refusals.bound)(message)));
         }
         // The hold of an argument that is no Text or Code, outside the key, is pinned and carries no assumption
-        // (corpus:"LT Y80 ST Tests"/Y80_ST_Card_CdCtl_Others).
+        // (corpus:"LT Y80 ST Tests"/Y80_ST_Card_CdCtl_Others), but not on a list or list part over a view without rows
+        // (corpus-pr2633:"LT OVN View Tests"/T4_LNewF_C_Int, T4_PFilt_C_Long).
         let key = self.key_field_control(st, idx);
-        if from_text || key || flow_filter {
+        let off_row = st.borrow().cursor != Cursor::Row;
+        let empty_list = off_row
+            && self.is_list(st)
+            && match self.view_row_count(st) {
+                Ok(rows) => rows == 0,
+                Err(e) => return Some(Err(e)),
+            };
+        if from_text || key || flow_filter || empty_list {
             assume(Assumption::OverlongEntryHeldForSave);
         }
         // The key of a stored row stays, without an error (corpus-pr2633:"LT OVH Shape Tests"/E_Key_Close, E_TextKey).
