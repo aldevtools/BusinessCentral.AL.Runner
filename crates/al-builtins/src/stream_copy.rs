@@ -58,13 +58,13 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
     if ctx.company_build()
         && let Some(mark) = carried_mark_of_in(&a[1])
     {
-        let out = copy_target(&mut a[0])?;
+        let (out, _) = copy_target(&mut a[0])?;
         mark_carried(&out, mark);
         return Ok(Value::Boolean(true));
     }
     // A placeholder report output is copied byte for byte and the copy carries its mark (ADR-040 amendment 2026-11-11).
     if let Some(mark) = crate::placeholder_output::of_in(&a[1]) {
-        let out = copy_target(&mut a[0])?;
+        let (out, _) = copy_target(&mut a[0])?;
         // A source that shows nothing (drained, never loaded, cleared) gives nothing, and the target is no output and takes
         // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
         // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
@@ -87,11 +87,16 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         }
         return Ok(Value::Boolean(true));
     }
-    let out = copy_target(&mut a[0])?;
+    let (out, enc) = copy_target(&mut a[0])?;
     let mut call_stack = false;
     let mut end = crate::stream_copy_cut::End::Kept;
     let (start, bytes) = with_in(Some(&mut a[1]), |s| {
+        crate::stream_after_stop::before_whole_copy(&out, enc, s);
         end = crate::stream_copy_cut::end(&out, s);
+        if end == crate::stream_copy_cut::End::AfterGZip {
+            // The cut goes by the stream's position, main's unless the copy is measured after a stop.
+            crate::stream_after_stop::before_other_writer(&out);
+        }
         let start = crate::stream_self_copy::shared_start(&out, s);
         call_stack = s.copies_call_stack_text(s.pos, s.len().saturating_sub(s.pos));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
@@ -138,10 +143,10 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
 }
 
 /// The buffer a `CopyStream` writes into: what it holds from now on came through a copy (`BlobBuf::saved_mark`).
-fn copy_target(out: &mut Value) -> Result<BlobRef, Signal> {
-    let (out, _) = out_buf(Some(out))?;
+fn copy_target(out: &mut Value) -> Result<(BlobRef, Encoding), Signal> {
+    let (out, enc) = out_buf(Some(out))?;
     out.borrow_mut().saved_output = None;
-    Ok(out)
+    Ok((out, enc))
 }
 
 /// `CopyStream(OutStream, InStream, BytesToRead)` (corpus:"LT StT CopyStream"): a count the source still holds copies that many
@@ -161,12 +166,13 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         return unsupported("CopyStream with a byte count of content carried unread (not pinned)");
     }
     let used = ctx.ret_used();
-    let out = copy_target(&mut a[0])?;
+    let (out, _) = copy_target(&mut a[0])?;
     let mut detached = false;
     let mut call_stack = false;
     let bytes = with_in(Some(&mut a[1]), |s| {
         // One Blob's streams share one position (`stream_self_copy`): the copy reads from it and writes after what it read.
         let shared = if n > 0 {
+            crate::stream_after_stop::before_counted_copy(&out, s);
             crate::stream_self_copy::shared_start(&out, s)
         } else {
             None

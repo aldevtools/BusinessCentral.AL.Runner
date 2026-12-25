@@ -1938,7 +1938,7 @@ impl Session {
                 return refuse("GetBySystemId on a table without SystemId");
             };
             let filters = [al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field: i,
                 expr: al_builtins::filter::FilterExpr::Eq(al_builtins::value::Value::Guid(*g)),
