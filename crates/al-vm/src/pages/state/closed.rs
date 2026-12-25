@@ -170,6 +170,7 @@ closed_check! {
     save_record_called: !*save_record_called,
     validating_control: !*validating_control,
     rec_before_control: rec_before_control.is_none(),
+    typed_over_edit: !*typed_over_edit,
     xrec_after_validate: xrec_after_validate.is_none(),
     validate_step: validate_step.is_none(),
     rec_before_var_validate: rec_before_var_validate.is_none(),

@@ -1962,7 +1962,8 @@ impl Session {
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
     /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
     /// :1162). On a Card host a linked list part (`linked_list_part_on_card`) does so under assumption
-    /// xrec-ext-triggers-part-caller. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// xrec-ext-triggers-part-caller, after `Update(true)` and `Update(false)`, when its row held no unsaved edit before the
+    /// control was typed. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1973,7 +1974,8 @@ impl Session {
         if at == Some(0) {
             return Ok(false);
         }
-        let on_card = self.linked_list_part_on_card(st);
+        // After an earlier unsaved edit of the row BC's OnValidate reads an xRec that no rule of the runtime gives (issue 10948).
+        let on_card = self.linked_list_part_on_card(st) && !st.borrow().typed_over_edit;
         if on_card {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
         }
@@ -1983,7 +1985,7 @@ impl Session {
             || self.declares(st, "onnextrecord")
         {
             return unsupported(
-                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document or Card host without OnFindRecord (which row it shows then is not pinned)",
+                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document host, or on a Card host without an earlier unsaved edit, without OnFindRecord (which row it shows then is not pinned)",
             );
         }
         let Some(at) = at else {

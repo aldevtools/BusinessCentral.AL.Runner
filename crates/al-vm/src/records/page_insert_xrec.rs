@@ -87,6 +87,8 @@ impl Session {
     }
 
     /// The insert of `rec` that a list part of the measured shape makes (`pages/part_insert_xrec.rs`), with the page's `xrec`.
+    /// Inside a TryFunction, one that returns true or one that fails after the insert, the triggers get the same xRec (corpus
+    /// PR 2803 `Try_True`, `Try_Fails`), so `try_depth` is no fact here.
     pub(crate) fn part_insert_caller(rec: &Rec, xrec: Vec<Value>) -> CardInsert {
         CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,

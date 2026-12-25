@@ -1005,6 +1005,8 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        let over_edit = was_dirty && !st.borrow().draft;
+        st.borrow_mut().typed_over_edit = over_edit;
         // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
         let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus

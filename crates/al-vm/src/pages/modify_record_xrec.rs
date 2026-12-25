@@ -44,8 +44,10 @@ impl Session {
     /// `Modify(true)` of the page's `rec`, the row the page saves: its triggers get the page's xRec.
     pub(super) fn modify_saved_row(&mut self, st: &St, rec: &Rec) -> Result<Value, Signal> {
         let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
-        let own_page =
-            matches!(page_type, Some(al_ir::PageType::Card | al_ir::PageType::List)) && st.borrow().host.is_none();
+        // The cells use a stored table: a temporary page keeps the refusal of `XREC_OF_RUNNING_CALL`.
+        let own_page = matches!(page_type, Some(al_ir::PageType::Card | al_ir::PageType::List))
+            && st.borrow().host.is_none()
+            && !rec.borrow().temporary;
         self.pages.page_xrec = Some(SavedRowXRec {
             fields: self.page_xrec_fields(st),
             read_on_rec: own_page || self.linked_list_part(st),
