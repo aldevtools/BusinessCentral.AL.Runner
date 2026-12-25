@@ -56,7 +56,7 @@ const PART_BODIES: &[(&str, &str)] = &[
 /// The log codeunit's Add, the one procedure the bodies call ("LT NX Log", "LT NHR Log"); corpus PR 2062's cells and
 /// their successors call the shared trace's Add instead (`callees_are_or_trace`; tests/al-language/pages/parts/
 /// NewHostUnlinkedPartRead.al:38 at corpus ae228e042).
-const LOG_ADD: [&str; 1] = ["\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
+pub(super) const LOG_ADD: [&str; 1] = ["\"«L»\".Add: begin Entries := (Entries + (Entry + ';')); end"];
 
 /// Whether every trigger of host page `host` and of part page `part` (object indexes) runs one of the measured bodies of its
 /// trigger, calling the log codeunit's Add alone.
@@ -164,7 +164,7 @@ pub(super) fn unlinked_part_table_is(engine: &crate::Engine, table: usize) -> bo
 }
 
 /// Whether every field of table `table` (but the platform's own) declares no property but DataClassification.
-fn fields_plain(program: &al_ir::Program, table: usize) -> bool {
+pub(super) fn fields_plain(program: &al_ir::Program, table: usize) -> bool {
     program.objects[table].table.as_ref().is_some_and(|t| {
         t.fields.iter().filter(|f| f.id < 2_000_000_000).all(|f| {
             f.properties

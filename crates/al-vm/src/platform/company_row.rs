@@ -30,7 +30,7 @@ impl Session {
         };
         let name_at = pos(&t, 1);
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: name_at,
             expr: al_builtins::filter::FilterExpr::Eq(Value::Text(name.to_string().into())),

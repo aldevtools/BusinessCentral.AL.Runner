@@ -1,7 +1,8 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
 //! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
 
-use crate::{Session, records};
+use crate::{Session, ops, records};
+use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
 
@@ -86,8 +87,22 @@ impl Session {
                 st.read_isolation.forget_find_for_update();
                 Value::Record(Rc::new(RefCell::new(st)))
             }
-            other => other,
+            other => {
+                al_builtins::xml::note_handed(&other);
+                other
+            }
         }
+    }
+
+    /// The value a parameter of type `param` gets where `call_inner` has no other rule: a handle is the caller's own object.
+    /// An OutStream handed by value is a copy (`dotnet::unstamp_out_stream`), and an XML name table or namespace manager
+    /// notes the step (`xml::note_handed`).
+    pub(crate) fn argument(v: Value, param: &RtType, by_var: bool) -> Result<Value, Signal> {
+        if !by_var && matches!(v, Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _)) {
+            crate::dotnet::unstamp_out_stream(&v);
+        }
+        al_builtins::xml::note_handed(&v);
+        ops::convert_plain(v, param)
     }
 
     /// The copy of `rc` a Variant takes: assigned to a Variant, or handed to a Variant parameter of a procedure or an
@@ -116,6 +131,9 @@ impl Session {
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
     pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Value {
+        // An element of an array of a Json type is a new object on the same node; an array of Variant keeps the object
+        // (al-builtins `json/var.rs`).
+        let json = crate::json_vars::is_json_array(ty);
         let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
         let items: Vec<Value> = a
             .borrow()
@@ -132,9 +150,12 @@ impl Session {
                     }
                     copy
                 }
+                other if json => al_builtins::json::array_element_copy(other),
                 other => other.clone(),
             })
             .collect();
-        Value::Array(Rc::new(RefCell::new(items)))
+        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        al_builtins::xml::note_handed(&copy);
+        copy
     }
 }

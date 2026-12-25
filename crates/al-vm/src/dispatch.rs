@@ -329,6 +329,7 @@ impl Session {
                 self.single_wrote(inst, *g);
                 inst.borrow_mut().globals[*g] = args[j].clone();
                 self.single_written(inst, *g);
+                self.receiver.synced(inst, *g, &args[j]);
             }
         }
     }
@@ -453,7 +454,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
+            let before = isolate.then(|| self.isolated_subscriber_save());
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -507,7 +508,17 @@ impl Session {
             self.isolated_subscriber_enter(before);
             // A call that fails before its frame is made leaves none: what an earlier error left is not this subscriber's.
             self.error_finals = None;
+            let json_bound = self.receiver.bound.len();
+            if engine.routine_facts(s.object, s.routine).var_json {
+                // `args` holds the variable while the subscriber runs.
+                for ((v, m), by_var) in call_args.iter().zip(&map).zip(&r.by_var) {
+                    if m.is_some() && *by_var {
+                        self.receiver.bind(v, None);
+                    }
+                }
+            }
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.receiver.bound.truncate(json_bound);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);

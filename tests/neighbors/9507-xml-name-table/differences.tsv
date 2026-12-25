@@ -1,0 +1,157 @@
+# key	entry
+XNT Served::VariableTable_AddThenGet	PINNED corpus:"LT XmT XPath Namespaces"/NameTable_Basics#'get_present'
+XNT Served::VariableTable_GetFromNeverUsed	PINNED corpus:"LT XmT XPath Namespaces"/NameTable_Basics#'get_missing'
+XNT Served::DocumentTable_GetForeignName	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable#'none_doc_table'
+XNT Served::ManagerTable_SharedWithVariable	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable#'assign_var_table'
+XNT Served::ManagerTable_ReadBack	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_SharesTheTable#'assign_mgr_table'
+XNT Served::DocumentTable_IntoManagerWithNamespace_Lookup	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace#'call_lookup'
+XNT Served::Format_ReadDocument	PINNED corpus:"LT XmT Entities Misc"/Format_Of_XmlTypes#'format_doc'
+XNT Served::Format_RootElement	PINNED corpus:"LT XmT Entities Misc"/Format_Of_XmlTypes#'format_elem'
+XNT Served::Format_CreatedAttribute	PINNED corpus:"LT XmT Entities Misc"/Format_Of_XmlTypes#'format_attr'
+XNT Served::Format_CreatedText	PINNED corpus:"LT XmT Entities Misc"/Format_Of_XmlTypes#'format_text'
+XNT Served::Format_UnassignedDocument	PINNED corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized#'af310|code'
+XNT Served::Format_UnassignedElement	PINNED corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized#'af312|code'
+XNT Served::Format_UnassignedNode	PINNED corpus:"LT XmT Entities Misc"/Format_Of_Uninitialized#'af314|code'
+XNT Served::Prefix_AttachedUndeclared	PINNED corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes#'two_ns_names'
+XNT Served::Prefix_AttachedDeclared	PINNED corpus:"LT XmT Attributes"/Attribute_Create_Namespace_Prefixes#'declared_name'
+XNT Served::VariableTable_IntoManagerWithNamespace_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerWithScope_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerWithTable_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::ManagersTable_IntoManagerWithNamespace_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::VariableTable_Cleared	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::VariableTable_GetOtherNameAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::VariableTable_GetEmptyName	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::VariableTable_GetMissingIntoFilledText	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::VariableTable_GetResultUnused	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::VariableTable_GivenToManager	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_Add	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_GetNameOfDocument	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_GetReservedPrefix	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::ManagerTable_GetMissing	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::ManagerTable_AfterPushScope	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::ManagerTable_AfterRemoveNamespace	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::ManagerWithoutTable_ReadBack	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Prefix_DeclaredAfterTheAttribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Prefix_DeclaredTwice	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Prefix_OtherNamespaceDeclared	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_HasNamespace	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_LookupPrefix	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerWithTwo_HasNamespace	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerWithTwo_LookupPrefix	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DefaultNamespace	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_PopScope	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DeclaredAgain	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::OwnTable_IntoManager_HasNamespace	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::XmlNamespace_Detached	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_Attached	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_AttachedOtherDeclared	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_Written	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_SetAttribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_DeclaredAsXml	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlNamespace_DeclaredAsOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueWritten	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_Attached	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::VariableTable_GetAnotherMissingName	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_GetAnotherMissingName	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_SelectSingleNode	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DeclaredAgain_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManager_DeclaredAgain_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::VariableTable_GetEmptyNameAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerWithDefaultNamespace_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::DocumentTable_IntoManagerTwice_Lookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueInDocument	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueNested	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueWithOptions	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueWithChild	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueThroughNode	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueSetLater	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueSetAttribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueCollectionSet	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Letter	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Empty	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Upper	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_TwoWords	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Document	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_ResultUsed_Attribute	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Leading	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Trailing	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Both	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_Trimmed_Read	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InnerXmlKeepsSpaces	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlSpace_InvalidValueAttachedName	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateDefault	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeDefault	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateEmptyValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeEmptyValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlnsNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlnsNamespaceValue	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_CreateXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::XmlnsNamespace_SetAttributeXmlOther	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::SetAttribute_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_XmlNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::CollectionSet_XmlnsNamespace_Names	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::AttributeWritten_XmlNamespace	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Copy_NeverUsedTable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_UsedTable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_TableThenClear	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_UsedTableAssignedAway	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ManagersTable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ManagersTableReadTwice	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ManagersTableAsArgument	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_DocumentTableAsArgument	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ResultOfAProcedure	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ArrayElementNobodyAssigned	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ArrayElement	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Copy_ManagerTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Copy_ManagerCopyTakesTable	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Copy_ManagerTakesTable_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_1_Make	ASSUMED xml-created-attribute-prefix,xml-manager-takes-table,xml-name-table-names (corpus PR 2676)
+XNT Served::Held_2_ClearedVariable	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Held_3_DocumentTableAfterAdd	ASSUMED xml-name-table-names (corpus PR 2676)
+XNT Served::Held_4_ManagerLookup	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_5_ManagerSelect	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_6_AttributeName	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Held_7_ElementWritten	ASSUMED xml-created-attribute-prefix (corpus PR 2676)
+XNT Served::Held_8_ScopeAfterPinnedLoss	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Held_9_LookupAfterScope	ASSUMED xml-manager-takes-table (corpus PR 2676)
+XNT Served::Collected_ListAdd	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAdd_AfterTheLoss	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAdd_ItemTakes	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAdd_DeclaredAfter	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAdd_SelectNodes	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListGetVar	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListForeach	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListInsert	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListSet	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListSetOld	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAddRangeList	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_ListAddRangeValues	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionaryAdd	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionaryAdd_DeclaredAfter	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionaryGetVar	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionaryForeach	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionarySet	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_DictionarySetOld	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_TableFromList_IntoManager	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::Collected_TableFromDictionary_IntoManager	ASSUMED xml-manager-takes-table (corpus PR 2676 and 2739)
+XNT Served::DocumentTable_IntoManager_SelectNodes	PINNED corpus:"LT XmT XPath Namespaces"/Y29_NameTable_AssignForm_AfterAddNamespace#'call_select'
+XNT Refused::XmlSpace_InvalidValueToStream	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueToStream_ResultUsed	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueAttributeToStream	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueInnerXml	REFUSED an xml:space attribute with a value other than default and preserve in a stream or in InnerXml
+XNT Refused::XmlSpace_InvalidValueDetachedName	REFUSED the name of a detached xml:space attribute
+XNT Refused::XmlSpace_InvalidValueDetachedPrefix	REFUSED the name of a detached xml:space attribute
+XNT Refused::XmlnsNamespace_ValueEmptiedLater	REFUSED a declaration given the value of a namespace its prefix cannot stand for
+XNT Refused::XmlnsNamespace_CollectionSetDefault	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
+XNT Refused::XmlnsNamespace_CollectionSetEmpty	REFUSED XmlAttributeCollection.Set of a declaration XML does not allow
+XNT Refused::SetAttribute_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectionSet_XmlNamespace_ReplacesCreated	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::SetAttribute_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectionSet_XmlNamespace_ReplacesBesideAnother	REFUSED XmlElement.SetAttribute with a namespace for an attribute that exists
+XNT Refused::CollectedTable_Array_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_Cleared	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_ClearedInProcedure	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
+XNT Refused::CollectedTable_ArrayElement_ClearedAndReadInProcedure	REFUSED XmlNameTable.Get and Add on a table that was in a List, a Dictionary or an array handed over as a whole
