@@ -342,7 +342,6 @@ impl Session {
                 run.saved_as = true;
             }
         }
-        let virtual_open = (method == "Open").then(|| self.virtual_table_query_open(def, object));
         match method {
             "Open" => {
                 // Opening an open query is not an error (corpus:"Probe Query Contracts":
