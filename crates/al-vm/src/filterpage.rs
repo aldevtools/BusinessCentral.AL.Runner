@@ -599,13 +599,13 @@ impl Session {
         let held = match (after, &control.held) {
             (Some(_), _) if control.handle_closed => {
                 return unsupported(
-                    "a [FilterPageHandler] that opens the closed RecordRef of a copied builder (not measured)",
+                    "a [FilterPageHandler] that opens the closed RecordRef of a copied builder (not served)",
                 );
             }
             (Some(after), Some(held)) if control.copied && control.caller.is_some() => {
                 if !Rc::ptr_eq(&held.borrow().record, &after) {
                     return unsupported(
-                        "a [FilterPageHandler] that moves the RecordRef of a copied builder with AddRecordRef (not measured)",
+                        "a [FilterPageHandler] that moves the RecordRef of a copied builder with AddRecordRef (not served)",
                     );
                 }
                 Some(held.clone())
