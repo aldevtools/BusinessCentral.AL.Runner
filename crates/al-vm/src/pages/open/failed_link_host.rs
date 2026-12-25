@@ -6,9 +6,11 @@
 //!   (corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails);
 //! - a ListPlus whose part sets both (corpus:"PGA LV Link Validate Hosts"/ListPlusBoth_EmptyLines_LinkValidateFails).
 //!
-//! `measured_failed_link_host` reads every fact of those cells by equality; any other shape stays refused. Until the page
-//! closes only the calls the cells make run: GoToKey of the row the host stands on, Last() and SetValue on the part, each in
-//! a TryFunction whose result the test uses, and a plain Close.
+//! `measured_failed_link_host` reads those cells by equality: how the page opens, the properties, controls and code of both
+//! pages, the link and its fields, the one row of the host's table and the error. The other fields of the two tables are not
+//! read. Any other shape stays refused. Until the page closes only the calls the cells make run, in their order and once each
+//! (a test may leave one out): GoToKey of the row the host stands on, Last() on the part and SetValue of a text on a plain Text
+//! field of it, each in a TryFunction whose result the test uses and with nothing written since the open, and a plain Close.
 
 use super::*;
 use al_builtins::builtin_id::BuiltinId;
@@ -88,6 +90,8 @@ impl Session {
             // The cells log neither BelowxRec nor xRec.
             && new_record.is_some_and(|&(_, r)| !reads_first_parameter(&objects[p].routines[r]))
             && (0..2).all(|r| !crate::pages::validate_xrec::reads_xrec(&engine.program, p, p, r))
+            && plain_controls(page_of(&engine, host), Some(control))
+            && plain_controls(part_page, None)
             && !ctl.factbox
             && ctl.props.iter().all(|(k, _)| PART_CONTROL_PROPS.contains(&k.as_str()))
             && ctl
@@ -148,6 +152,7 @@ impl Session {
             && stored(&rec)
             && keys
             && !blank
+            && self.view_row_count(host)? == 1
             && raised_there
             && !crate::pages::validate_xrec::reads_xrec(&engine.program, object, object, routine)
             && !self.listened(&line, "onbeforevalidateevent", Some(&field.name))?
@@ -195,6 +200,11 @@ impl Session {
         // corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `type|text = The row does not exist on the
         // TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_.
         if name == PageMethod::SetValue {
+            let host = c.page.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+            let off_document = host.is_some_and(|host| self.failed_link_off_document(&host, &c.page));
+            if off_document && !self.failed_link_write_measured(c, args)? {
+                return refused_after_failed_link(name);
+            }
             return Err(row_not_found());
         }
         unsupported(format!(
@@ -211,36 +221,101 @@ impl Session {
         control: bool,
         args: &[Value],
     ) -> Result<(), Signal> {
-        let page = st.borrow();
-        if !page.open {
+        if !st.borrow().open {
             return Ok(());
         }
-        let measured = match page.host.as_ref().and_then(|(h, _)| h.upgrade()) {
-            Some(host) if self.failed_link_off_document(&host, st) => {
-                // The other calls are refused as on a Document host (`part_call_after_link_validate_failed`,
-                // `control_call_after_failed_link`); the cells store no line before these two.
-                !matches!(name, PageMethod::Last | PageMethod::SetValue)
-                    || (self.nothing_written_since_link_stamp(st) && self.page_call_of_own_used_try_alone())
-            }
-            None if (page.parts.iter()).any(|(_, part)| self.failed_link_off_document(st, part)) => match name {
-                PageMethod::Close => !control && !self.used_try_running() && self.tx.assert_frames.is_empty(),
-                PageMethod::GoToKey if !control => {
-                    let key = self.row_key(&self.page_rec(st))?;
-                    self.page_call_of_own_used_try_alone()
-                        && key.len() == args.len()
-                        && (key.iter().zip(args)).all(|(k, a)| ops::compare(k, a).is_ok_and(|c| c.is_eq()))
-                }
-                _ => false,
-            },
-            _ => return Ok(()),
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
+        let on_host = host.is_none();
+        let part = match host {
+            Some(host) => self.failed_link_off_document(&host, st).then(|| st.clone()),
+            None => (st.borrow().parts.iter())
+                .find(|(_, part)| self.failed_link_off_document(st, part))
+                .map(|(_, part)| part.clone()),
         };
+        let Some(part) = part else {
+            return Ok(());
+        };
+        let call = match (on_host, control, name) {
+            (true, false, PageMethod::GoToKey) => FailedLinkCall::GoToKey,
+            (false, false, PageMethod::Last) => FailedLinkCall::Last,
+            (false, true, PageMethod::SetValue) => FailedLinkCall::SetValue,
+            (true, false, PageMethod::Close) => FailedLinkCall::Close,
+            // Refused as on a Document host (`part_call_after_link_validate_failed`, `control_call_after_failed_link`).
+            (false, ..) => return Ok(()),
+            _ => return refused_after_failed_link(name),
+        };
+        let in_order = part.borrow().failed_link_call.is_none_or(|before| before < call);
+        let measured = in_order
+            && match call {
+                FailedLinkCall::Close => !self.used_try_running() && self.tx.assert_frames.is_empty(),
+                _ => self.nothing_written_since_link_stamp(&part) && self.page_call_of_own_used_try_alone(),
+            }
+            && (call != FailedLinkCall::GoToKey || {
+                let key = self.row_key(&self.page_rec(st))?;
+                key.len() == args.len()
+                    && (key.iter().zip(args)).all(|(k, a)| ops::compare(k, a).is_ok_and(|c| c.is_eq()))
+            });
+        part.borrow_mut().failed_link_call = Some(call);
         if measured {
             return Ok(());
         }
-        unsupported(format!(
-            "{name} after the link value of a part failed its validation as a Card or ListPlus host opened (not pinned)"
-        ))
+        refused_after_failed_link(name)
     }
+
+    /// Whether `target` is a control over a Text field of the part's table outside its key, as the cells write it, and `args`
+    /// one text that fits it. The controls have no property of their own (`plain_controls`).
+    fn failed_link_write_measured(&self, c: &ControlRef, args: &[Value]) -> Result<bool, Signal> {
+        let (ControlTarget::Control(idx), None, [Value::Text(text)]) = (&c.target, c.by_id, args) else {
+            return Ok(false);
+        };
+        let engine = self.engine();
+        let ir::Binding::Field(pos) = page_of(&engine, &c.page).controls[*idx].binding else {
+            return Ok(false);
+        };
+        let table = self.table(&self.page_rec(&c.page))?;
+        let schema = engine.program.objects[table.object as usize]
+            .table
+            .as_ref()
+            .expect("table");
+        let field = &schema.fields[pos];
+        let length = text.encode_utf16().count();
+        Ok(!table.keys[0].contains(&pos)
+            && matches!(field.ty, RtType::Text(Some(max)) if (1..=max as usize).contains(&length))
+            && (field.properties.iter()).all(|(k, _)| k.eq_ignore_ascii_case("DataClassification"))
+            && field.stored
+            && field.on_validate.is_none()
+            && field.ext_before_validate.is_empty()
+            && field.ext_after_validate.is_empty())
+    }
+}
+
+/// The calls a test may make after a failed link, in the order of the cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::pages) enum FailedLinkCall {
+    GoToKey,
+    Last,
+    SetValue,
+    Close,
+}
+
+fn refused_after_failed_link<T>(name: PageMethod) -> Result<T, Signal> {
+    unsupported(format!(
+        "{name} after the link value of a part failed its validation as a Card or ListPlus host opened (not pinned)"
+    ))
+}
+
+/// Whether every control of `page` but `part` is a group, a repeater or a control over a field, with no property but
+/// ApplicationArea.
+fn plain_controls(page: &ir::Page, part: Option<usize>) -> bool {
+    page.controls.iter().enumerate().all(|(i, c)| {
+        Some(i) == part
+            || (c.props.iter().all(|(k, _)| k == "applicationarea")
+                && matches!(
+                    (&c.kind, &c.binding),
+                    (ir::ControlKind::Group | ir::ControlKind::Repeater, _)
+                        | (ir::ControlKind::Field, ir::Binding::Field(_))
+                ))
+    })
 }
 
 /// Whether routine `r` reads its first parameter.

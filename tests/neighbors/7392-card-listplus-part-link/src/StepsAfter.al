@@ -71,104 +71,121 @@ codeunit 78862 "NFL Steps After"
     [TryFunction]
     local procedure TryStep7(var P: TestPage "NFL Card Both")
     begin
-        P.GoToKey('H2');
+        P.GoToKey('H1');
     end;
 
     [TryFunction]
     local procedure TryStep8(var P: TestPage "NFL Card Both")
     begin
-        P.GoToKey('H9');
+        if P.Lines.Last() then;
     end;
 
     [TryFunction]
     local procedure TryStep9(var P: TestPage "NFL Card Both")
     begin
-        if P."Key".Value() = '' then;
+        P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
     local procedure TryStep10(var P: TestPage "NFL Card Both")
     begin
-        P.Note.SetValue('n');
+        P.Lines.Descr.SetValue('1234567890123456789012345678901');
     end;
 
     [TryFunction]
     local procedure TryStep11(var P: TestPage "NFL Card Both")
     begin
-        P."Key".SetValue('H3');
+        P.Lines.Descr.SetValue('');
     end;
 
     [TryFunction]
     local procedure TryStep12(var P: TestPage "NFL Card Both")
     begin
-        P.OK().Invoke();
+        P.Lines."Line No.".SetValue(5);
     end;
 
     [TryFunction]
     local procedure TryStep13(var P: TestPage "NFL Card Both")
     begin
-        if P.Caption() = '' then;
+        P.Lines."Line No.".SetValue('abc');
     end;
 
     [TryFunction]
     local procedure TryStep14(var P: TestPage "NFL Card Both")
     begin
-        if P.Editable() then;
+        P.GoToKey('H9');
     end;
 
     [TryFunction]
     local procedure TryStep15(var P: TestPage "NFL Card Both")
     begin
-        P.Filter.SetFilter("Code", 'H1');
+        if P."Key".Value() = '' then;
     end;
 
     [TryFunction]
     local procedure TryStep16(var P: TestPage "NFL Card Both")
     begin
-        if P.Lines.First() then;
+        P.Note.SetValue('n');
     end;
 
     [TryFunction]
     local procedure TryStep17(var P: TestPage "NFL Card Both")
     begin
-        if P.Lines.Next() then;
+        P."Key".SetValue('H3');
     end;
 
     [TryFunction]
     local procedure TryStep18(var P: TestPage "NFL Card Both")
     begin
-        P.Lines.New();
+        P.OK().Invoke();
     end;
 
     [TryFunction]
     local procedure TryStep19(var P: TestPage "NFL Card Both")
     begin
-        if P.Lines.Descr.Value() = '' then;
+        if P.Caption() = '' then;
     end;
 
     [TryFunction]
     local procedure TryStep20(var P: TestPage "NFL Card Both")
     begin
-        if P.Lines.Last() then;
+        if P.Editable() then;
     end;
 
     [TryFunction]
     local procedure TryStep21(var P: TestPage "NFL Card Both")
     begin
-        P.Lines.Descr.SetValue('x');
+        P.Filter.SetFilter("Code", 'H1');
     end;
 
-    [Test]
-    procedure Card_HostNext()
-    var
-        P: TestPage "NFL Card Both";
-        Other: Record "NFL Head";
+    [TryFunction]
+    local procedure TryStep22(var P: TestPage "NFL Card Both")
     begin
-        Seed('error');
-        Other."Code" := 'H2';
-        Other.Insert();
-        Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep1(P) then;
+        if P.Lines.First() then;
+    end;
+
+    [TryFunction]
+    local procedure TryStep23(var P: TestPage "NFL Card Both")
+    begin
+        if P.Lines.Next() then;
+    end;
+
+    [TryFunction]
+    local procedure TryStep24(var P: TestPage "NFL Card Both")
+    begin
+        P.Lines.New();
+    end;
+
+    [TryFunction]
+    local procedure TryStep25(var P: TestPage "NFL Card Both")
+    begin
+        if P.Lines.Descr.Value() = '' then;
+    end;
+
+    [TryFunction]
+    local procedure TryStep26(var P: TestPage "NFL Card Both")
+    begin
+        P.Lines.Descr.SetValue('x');
     end;
 
     [Test]
@@ -222,16 +239,79 @@ codeunit 78862 "NFL Steps After"
     end;
 
     [Test]
-    procedure Card_HostGoToOtherRow()
+    procedure Card_HostGoToKeyAfterInsert()
     var
         P: TestPage "NFL Card Both";
-        Other: Record "NFL Head";
+        Line: Record "NFL Line";
     begin
         Seed('error');
-        Other."Code" := 'H2';
-        Other.Insert();
         Assert(Format(TryOpen2(P)), 'Yes');
+        Line."Head Code" := 'H1';
+        Line."Line No." := 10000;
+        Line.Insert();
         if TryStep7(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartLastTwice()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep8(P) then;
+        if TryStep8(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartLastAfterWrite()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep9(P) then;
+        if TryStep8(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartWriteTooLong()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep10(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartWriteEmptyText()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep11(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartWriteKeyField()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep12(P) then;
+    end;
+
+    [Test]
+    procedure Card_PartWriteKeyFieldText()
+    var
+        P: TestPage "NFL Card Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen2(P)), 'Yes');
+        if TryStep13(P) then;
     end;
 
     [Test]
@@ -241,7 +321,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep8(P) then;
+        if TryStep14(P) then;
     end;
 
     [Test]
@@ -263,7 +343,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep9(P) then;
+        if TryStep15(P) then;
     end;
 
     [Test]
@@ -273,7 +353,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep10(P) then;
+        if TryStep16(P) then;
     end;
 
     [Test]
@@ -283,7 +363,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep11(P) then;
+        if TryStep17(P) then;
     end;
 
     [Test]
@@ -293,7 +373,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep12(P) then;
+        if TryStep18(P) then;
     end;
 
     [Test]
@@ -303,7 +383,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep13(P) then;
+        if TryStep19(P) then;
     end;
 
     [Test]
@@ -313,7 +393,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep14(P) then;
+        if TryStep20(P) then;
     end;
 
     [Test]
@@ -323,7 +403,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep15(P) then;
+        if TryStep21(P) then;
     end;
 
     [Test]
@@ -333,7 +413,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep16(P) then;
+        if TryStep22(P) then;
     end;
 
     [Test]
@@ -343,7 +423,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep17(P) then;
+        if TryStep23(P) then;
     end;
 
     [Test]
@@ -353,7 +433,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep18(P) then;
+        if TryStep24(P) then;
     end;
 
     [Test]
@@ -363,7 +443,7 @@ codeunit 78862 "NFL Steps After"
     begin
         Seed('error');
         Assert(Format(TryOpen2(P)), 'Yes');
-        if TryStep19(P) then;
+        if TryStep25(P) then;
     end;
 
     [Test]
@@ -377,7 +457,7 @@ codeunit 78862 "NFL Steps After"
         Line."Head Code" := 'H1';
         Line."Line No." := 10000;
         Line.Insert();
-        if TryStep20(P) then;
+        if TryStep8(P) then;
     end;
 
     [Test]
@@ -391,7 +471,7 @@ codeunit 78862 "NFL Steps After"
         Line."Head Code" := 'H1';
         Line."Line No." := 10000;
         Line.Insert();
-        if TryStep21(P) then;
+        if TryStep26(P) then;
     end;
 
     [Test]

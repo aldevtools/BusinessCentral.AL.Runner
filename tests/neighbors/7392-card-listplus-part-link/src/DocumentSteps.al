@@ -39,19 +39,6 @@ codeunit 78863 "NFL Document Steps"
     end;
 
     [Test]
-    procedure Document_HostNext()
-    var
-        P: TestPage "NFL Document Both";
-        Other: Record "NFL Head";
-    begin
-        Seed('error');
-        Other."Code" := 'H2';
-        Other.Insert();
-        Assert(Format(TryOpen1(P)), 'Yes');
-        P.Next();
-    end;
-
-    [Test]
     procedure Document_HostNextOnOneRow()
     var
         P: TestPage "NFL Document Both";
@@ -102,16 +89,28 @@ codeunit 78863 "NFL Document Steps"
     end;
 
     [Test]
-    procedure Document_HostGoToOtherRow()
+    procedure Document_HostGoToKeyAfterInsert()
     var
         P: TestPage "NFL Document Both";
-        Other: Record "NFL Head";
+        Line: Record "NFL Line";
     begin
         Seed('error');
-        Other."Code" := 'H2';
-        Other.Insert();
         Assert(Format(TryOpen1(P)), 'Yes');
-        P.GoToKey('H2');
+        Line."Head Code" := 'H1';
+        Line."Line No." := 10000;
+        Line.Insert();
+        P.GoToKey('H1');
+    end;
+
+    [Test]
+    procedure Document_PartLastTwice()
+    var
+        P: TestPage "NFL Document Both";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen1(P)), 'Yes');
+        if P.Lines.Last() then;
+        if P.Lines.Last() then;
     end;
 
     [Test]

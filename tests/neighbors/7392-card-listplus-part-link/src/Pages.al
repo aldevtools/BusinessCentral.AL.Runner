@@ -370,7 +370,41 @@ page 78731 "NFL Part Read Only"
     end;
 }
 
-page 78732 "NFL Part Raises"
+page 78732 "NFL Part Field Locked"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { }
+                field(Descr; Rec.Descr) { Editable = false; }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78733 "NFL Part Raises"
 {
     PageType = ListPart;
     SourceTable = "NFL Line";
@@ -404,7 +438,7 @@ page 78732 "NFL Part Raises"
     end;
 }
 
-page 78733 "NFL Part Writes"
+page 78734 "NFL Part Writes"
 {
     PageType = ListPart;
     SourceTable = "NFL Line";
@@ -440,7 +474,7 @@ page 78733 "NFL Part Writes"
     end;
 }
 
-page 78734 "NFL Part Number"
+page 78735 "NFL Part Number"
 {
     PageType = ListPart;
     SourceTable = "NFL Number Line";
@@ -474,7 +508,7 @@ page 78734 "NFL Part Number"
     end;
 }
 
-page 78735 "NFL Part Related"
+page 78736 "NFL Part Related"
 {
     PageType = ListPart;
     SourceTable = "NFL Related Line";
@@ -508,7 +542,7 @@ page 78735 "NFL Part Related"
     end;
 }
 
-page 78736 "NFL Part Heard"
+page 78737 "NFL Part Heard"
 {
     PageType = ListPart;
     SourceTable = "NFL Heard Line";
@@ -542,7 +576,7 @@ page 78736 "NFL Part Heard"
     end;
 }
 
-page 78737 "NFL Part XRec Field"
+page 78738 "NFL Part XRec Field"
 {
     PageType = ListPart;
     SourceTable = "NFL XRec Line";
@@ -576,7 +610,7 @@ page 78737 "NFL Part XRec Field"
     end;
 }
 
-page 78738 "NFL Part Temporary"
+page 78739 "NFL Part Temporary"
 {
     PageType = ListPart;
     SourceTable = "NFL Line";
@@ -611,11 +645,11 @@ page 78738 "NFL Part Temporary"
     end;
 }
 
-pageextension 78739 "NFL Part Extension" extends "NFL Part Extended"
+pageextension 78740 "NFL Part Extension" extends "NFL Part Extended"
 {
 }
 
-page 78740 "NFL Card Split"
+page 78741 "NFL Card Split"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -638,7 +672,7 @@ page 78740 "NFL Card Split"
     }
 }
 
-page 78741 "NFL Card Delayed"
+page 78742 "NFL Card Delayed"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -661,7 +695,7 @@ page 78741 "NFL Card Delayed"
     }
 }
 
-page 78742 "NFL Card Both"
+page 78743 "NFL Card Both"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -684,7 +718,7 @@ page 78742 "NFL Card Both"
     }
 }
 
-page 78743 "NFL ListPlus Both"
+page 78744 "NFL ListPlus Both"
 {
     PageType = ListPlus;
     SourceTable = "NFL Head";
@@ -707,7 +741,7 @@ page 78743 "NFL ListPlus Both"
     }
 }
 
-page 78744 "NFL Document Both"
+page 78745 "NFL Document Both"
 {
     PageType = Document;
     SourceTable = "NFL Head";
@@ -730,7 +764,7 @@ page 78744 "NFL Document Both"
     }
 }
 
-page 78745 "NFL Document Split"
+page 78746 "NFL Document Split"
 {
     PageType = Document;
     SourceTable = "NFL Head";
@@ -753,7 +787,7 @@ page 78745 "NFL Document Split"
     }
 }
 
-page 78746 "NFL Card Neither"
+page 78747 "NFL Card Neither"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -776,7 +810,7 @@ page 78746 "NFL Card Neither"
     }
 }
 
-page 78747 "NFL ListPlus Split"
+page 78748 "NFL ListPlus Split"
 {
     PageType = ListPlus;
     SourceTable = "NFL Head";
@@ -799,7 +833,7 @@ page 78747 "NFL ListPlus Split"
     }
 }
 
-page 78748 "NFL ListPlus Delayed"
+page 78749 "NFL ListPlus Delayed"
 {
     PageType = ListPlus;
     SourceTable = "NFL Head";
@@ -822,7 +856,7 @@ page 78748 "NFL ListPlus Delayed"
     }
 }
 
-page 78749 "NFL ListPlus Neither"
+page 78750 "NFL ListPlus Neither"
 {
     PageType = ListPlus;
     SourceTable = "NFL Head";
@@ -845,7 +879,7 @@ page 78749 "NFL ListPlus Neither"
     }
 }
 
-page 78750 "NFL Worksheet Both"
+page 78751 "NFL Worksheet Both"
 {
     PageType = Worksheet;
     SourceTable = "NFL Head";
@@ -868,7 +902,7 @@ page 78750 "NFL Worksheet Both"
     }
 }
 
-page 78751 "NFL Card No Propagation"
+page 78752 "NFL Card No Propagation"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -891,7 +925,7 @@ page 78751 "NFL Card No Propagation"
     }
 }
 
-page 78752 "NFL Card Part Visible"
+page 78753 "NFL Card Part Visible"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -915,7 +949,7 @@ page 78752 "NFL Card Part Visible"
     }
 }
 
-page 78753 "NFL Card Part View"
+page 78754 "NFL Card Part View"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -939,7 +973,7 @@ page 78753 "NFL Card Part View"
     }
 }
 
-page 78754 "NFL Card Two Links"
+page 78755 "NFL Card Two Links"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -962,7 +996,7 @@ page 78754 "NFL Card Two Links"
     }
 }
 
-page 78755 "NFL Card Provider Part"
+page 78756 "NFL Card Provider Part"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -990,7 +1024,7 @@ page 78755 "NFL Card Provider Part"
     }
 }
 
-page 78756 "NFL Card Two Parts"
+page 78757 "NFL Card Two Parts"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1018,7 +1052,7 @@ page 78756 "NFL Card Two Parts"
     }
 }
 
-page 78757 "NFL Card With Code"
+page 78758 "NFL Card With Code"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1045,7 +1079,7 @@ page 78757 "NFL Card With Code"
     end;
 }
 
-page 78758 "NFL Card With View"
+page 78759 "NFL Card With View"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1069,7 +1103,7 @@ page 78758 "NFL Card With View"
     }
 }
 
-page 78759 "NFL Card Number"
+page 78760 "NFL Card Number"
 {
     PageType = Card;
     SourceTable = "NFL Number Head";
@@ -1091,7 +1125,30 @@ page 78759 "NFL Card Number"
     }
 }
 
-page 78760 "NFL Card Part xRec"
+page 78761 "NFL Card Part Field Locked"
+{
+    PageType = Card;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Key"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part Field Locked")
+            {
+                SubPageLink = "Head Code" = field("Code");
+                UpdatePropagation = Both;
+            }
+        }
+    }
+}
+
+page 78762 "NFL Card Part xRec"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1114,7 +1171,7 @@ page 78760 "NFL Card Part xRec"
     }
 }
 
-page 78761 "NFL Card Part Below"
+page 78763 "NFL Card Part Below"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1137,7 +1194,7 @@ page 78761 "NFL Card Part Below"
     }
 }
 
-page 78762 "NFL Card Part Code"
+page 78764 "NFL Card Part Code"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1160,7 +1217,7 @@ page 78762 "NFL Card Part Code"
     }
 }
 
-page 78763 "NFL Card Part Open"
+page 78765 "NFL Card Part Open"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1183,7 +1240,7 @@ page 78763 "NFL Card Part Open"
     }
 }
 
-page 78764 "NFL Card Part Silent"
+page 78766 "NFL Card Part Silent"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1206,7 +1263,7 @@ page 78764 "NFL Card Part Silent"
     }
 }
 
-page 78765 "NFL Card Part Extended"
+page 78767 "NFL Card Part Extended"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1229,7 +1286,7 @@ page 78765 "NFL Card Part Extended"
     }
 }
 
-page 78766 "NFL Card Part Read Only"
+page 78768 "NFL Card Part Read Only"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1252,7 +1309,7 @@ page 78766 "NFL Card Part Read Only"
     }
 }
 
-page 78767 "NFL Card Part Raises"
+page 78769 "NFL Card Part Raises"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1275,7 +1332,7 @@ page 78767 "NFL Card Part Raises"
     }
 }
 
-page 78768 "NFL Card Part Writes"
+page 78770 "NFL Card Part Writes"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1298,7 +1355,7 @@ page 78768 "NFL Card Part Writes"
     }
 }
 
-page 78769 "NFL Card Part Related"
+page 78771 "NFL Card Part Related"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1321,7 +1378,7 @@ page 78769 "NFL Card Part Related"
     }
 }
 
-page 78770 "NFL Card Part Heard"
+page 78772 "NFL Card Part Heard"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1344,7 +1401,7 @@ page 78770 "NFL Card Part Heard"
     }
 }
 
-page 78771 "NFL Card Part XRec Field"
+page 78773 "NFL Card Part XRec Field"
 {
     PageType = Card;
     SourceTable = "NFL Head";
@@ -1367,7 +1424,7 @@ page 78771 "NFL Card Part XRec Field"
     }
 }
 
-page 78772 "NFL Card Part Temporary"
+page 78774 "NFL Card Part Temporary"
 {
     PageType = Card;
     SourceTable = "NFL Head";

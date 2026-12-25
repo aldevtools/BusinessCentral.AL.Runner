@@ -250,6 +250,7 @@ closed_check! {
     gone_temp_list: !*gone_temp_list,
     link_validate_failed: !*link_validate_failed,
     link_stamped_at: link_stamped_at.is_none(),
+    failed_link_call: failed_link_call.is_none(),
     settled_first_row: !*settled_first_row,
     caption_assigned_closed: !*caption_assigned_closed,
     draft_stored: !*draft_stored,

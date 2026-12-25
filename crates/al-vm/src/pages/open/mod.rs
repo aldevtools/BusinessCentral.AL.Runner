@@ -11,6 +11,7 @@ pub(crate) use caller_slots::written_by_routine;
 mod close;
 mod empty_view_open;
 mod failed_link_host;
+pub(in crate::pages) use failed_link_host::FailedLinkCall;
 mod first_find_body;
 mod first_row_which;
 pub(crate) use first_row_which::FirstRowLanding;

@@ -96,4 +96,14 @@ fn a_call_the_cells_do_not_make_is_refused() {
         "P.\"Key\".SetValue('H2');",
         "SetValue after the link value of a part failed its validation",
     );
+    refused(
+        "",
+        "P.Lines.Descr.SetValue('');",
+        "SetValue after the link value of a part failed its validation",
+    );
+    refused(
+        "",
+        "if P.Lines.Last() then; if P.Lines.Last() then;",
+        "Last after the link value of a part failed its validation",
+    );
 }

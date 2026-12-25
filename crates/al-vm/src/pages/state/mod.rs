@@ -1062,6 +1062,8 @@ pub struct PageState {
     /// The end of the write log as the values of the page's filters were last stamped on its new line
     /// (`stamp_from_filters_seen_as_in`), before they validate: `open/failed_link_host.rs` counts the writes since.
     pub link_stamped_at: Option<crate::state::WriteLogMark>,
+    /// The last call the test made after the part's link failed on a Card or ListPlus host (`open/failed_link_host.rs`).
+    pub(in crate::pages) failed_link_call: Option<super::open::FailedLinkCall>,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,

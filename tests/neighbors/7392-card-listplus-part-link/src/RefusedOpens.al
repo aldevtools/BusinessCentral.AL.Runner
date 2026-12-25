@@ -312,281 +312,281 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [TryFunction]
-    local procedure TryOpen43(var P: TestPage "NFL Card Part xRec")
+    local procedure TryOpen43(var P: TestPage "NFL Card Part Field Locked")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep44(var P: TestPage "NFL Card Part xRec")
+    local procedure TryStep44(var P: TestPage "NFL Card Part Field Locked")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep45(var P: TestPage "NFL Card Part xRec")
+    local procedure TryStep45(var P: TestPage "NFL Card Part Field Locked")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen46(var P: TestPage "NFL Card Part Below")
+    local procedure TryOpen46(var P: TestPage "NFL Card Part xRec")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep47(var P: TestPage "NFL Card Part Below")
+    local procedure TryStep47(var P: TestPage "NFL Card Part xRec")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep48(var P: TestPage "NFL Card Part Below")
+    local procedure TryStep48(var P: TestPage "NFL Card Part xRec")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen49(var P: TestPage "NFL Card Part Code")
+    local procedure TryOpen49(var P: TestPage "NFL Card Part Below")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep50(var P: TestPage "NFL Card Part Code")
+    local procedure TryStep50(var P: TestPage "NFL Card Part Below")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep51(var P: TestPage "NFL Card Part Code")
+    local procedure TryStep51(var P: TestPage "NFL Card Part Below")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen52(var P: TestPage "NFL Card Part Open")
+    local procedure TryOpen52(var P: TestPage "NFL Card Part Code")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep53(var P: TestPage "NFL Card Part Open")
+    local procedure TryStep53(var P: TestPage "NFL Card Part Code")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep54(var P: TestPage "NFL Card Part Open")
+    local procedure TryStep54(var P: TestPage "NFL Card Part Code")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen55(var P: TestPage "NFL Card Part Silent")
+    local procedure TryOpen55(var P: TestPage "NFL Card Part Open")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep56(var P: TestPage "NFL Card Part Silent")
+    local procedure TryStep56(var P: TestPage "NFL Card Part Open")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep57(var P: TestPage "NFL Card Part Silent")
+    local procedure TryStep57(var P: TestPage "NFL Card Part Open")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen58(var P: TestPage "NFL Card Part Extended")
+    local procedure TryOpen58(var P: TestPage "NFL Card Part Silent")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep59(var P: TestPage "NFL Card Part Extended")
+    local procedure TryStep59(var P: TestPage "NFL Card Part Silent")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep60(var P: TestPage "NFL Card Part Extended")
+    local procedure TryStep60(var P: TestPage "NFL Card Part Silent")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen61(var P: TestPage "NFL Card Part Raises")
+    local procedure TryOpen61(var P: TestPage "NFL Card Part Extended")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep62(var P: TestPage "NFL Card Part Raises")
+    local procedure TryStep62(var P: TestPage "NFL Card Part Extended")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep63(var P: TestPage "NFL Card Part Raises")
+    local procedure TryStep63(var P: TestPage "NFL Card Part Extended")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen64(var P: TestPage "NFL Card Part Writes")
+    local procedure TryOpen64(var P: TestPage "NFL Card Part Raises")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep65(var P: TestPage "NFL Card Part Writes")
+    local procedure TryStep65(var P: TestPage "NFL Card Part Raises")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep66(var P: TestPage "NFL Card Part Writes")
+    local procedure TryStep66(var P: TestPage "NFL Card Part Raises")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen67(var P: TestPage "NFL Card Part Related")
+    local procedure TryOpen67(var P: TestPage "NFL Card Part Writes")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep68(var P: TestPage "NFL Card Part Related")
+    local procedure TryStep68(var P: TestPage "NFL Card Part Writes")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep69(var P: TestPage "NFL Card Part Related")
+    local procedure TryStep69(var P: TestPage "NFL Card Part Writes")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen70(var P: TestPage "NFL Card Part Heard")
+    local procedure TryOpen70(var P: TestPage "NFL Card Part Related")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep71(var P: TestPage "NFL Card Part Heard")
+    local procedure TryStep71(var P: TestPage "NFL Card Part Related")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep72(var P: TestPage "NFL Card Part Heard")
+    local procedure TryStep72(var P: TestPage "NFL Card Part Related")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen73(var P: TestPage "NFL Card Part XRec Field")
+    local procedure TryOpen73(var P: TestPage "NFL Card Part Heard")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep74(var P: TestPage "NFL Card Part XRec Field")
+    local procedure TryStep74(var P: TestPage "NFL Card Part Heard")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep75(var P: TestPage "NFL Card Part XRec Field")
+    local procedure TryStep75(var P: TestPage "NFL Card Part Heard")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen76(var P: TestPage "NFL Card Part Temporary")
+    local procedure TryOpen76(var P: TestPage "NFL Card Part XRec Field")
     begin
         P.OpenEdit();
         P.GoToKey('H1');
     end;
 
     [TryFunction]
-    local procedure TryStep77(var P: TestPage "NFL Card Part Temporary")
+    local procedure TryStep77(var P: TestPage "NFL Card Part XRec Field")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep78(var P: TestPage "NFL Card Part Temporary")
+    local procedure TryStep78(var P: TestPage "NFL Card Part XRec Field")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
 
     [TryFunction]
-    local procedure TryOpen79(var P: TestPage "NFL Card Number")
+    local procedure TryOpen79(var P: TestPage "NFL Card Part Temporary")
+    begin
+        P.OpenEdit();
+        P.GoToKey('H1');
+    end;
+
+    [TryFunction]
+    local procedure TryStep80(var P: TestPage "NFL Card Part Temporary")
+    begin
+        if not P.Lines.Last() then
+            Error(NoRow);
+    end;
+
+    [TryFunction]
+    local procedure TryStep81(var P: TestPage "NFL Card Part Temporary")
+    begin
+        P.Lines.Descr.SetValue('typed');
+    end;
+
+    [TryFunction]
+    local procedure TryOpen82(var P: TestPage "NFL Card Number")
     begin
         P.OpenEdit();
         P.GoToKey(7);
     end;
 
     [TryFunction]
-    local procedure TryStep80(var P: TestPage "NFL Card Number")
+    local procedure TryStep83(var P: TestPage "NFL Card Number")
     begin
         if not P.Lines.Last() then
             Error(NoRow);
     end;
 
     [TryFunction]
-    local procedure TryStep81(var P: TestPage "NFL Card Number")
-    begin
-        P.Lines.Descr.SetValue('typed');
-    end;
-
-    [TryFunction]
-    local procedure TryOpen82(var P: TestPage "NFL Card Both")
-    begin
-        P.OpenEdit();
-        P.GoToKey('H1');
-    end;
-
-    [TryFunction]
-    local procedure TryStep83(var P: TestPage "NFL Card Both")
-    begin
-        if not P.Lines.Last() then
-            Error(NoRow);
-    end;
-
-    [TryFunction]
-    local procedure TryStep84(var P: TestPage "NFL Card Both")
+    local procedure TryStep84(var P: TestPage "NFL Card Number")
     begin
         P.Lines.Descr.SetValue('typed');
     end;
@@ -594,18 +594,38 @@ codeunit 78861 "NFL Refused Opens"
     [TryFunction]
     local procedure TryOpen85(var P: TestPage "NFL Card Both")
     begin
+        P.OpenEdit();
+        P.GoToKey('H1');
+    end;
+
+    [TryFunction]
+    local procedure TryStep86(var P: TestPage "NFL Card Both")
+    begin
+        if not P.Lines.Last() then
+            Error(NoRow);
+    end;
+
+    [TryFunction]
+    local procedure TryStep87(var P: TestPage "NFL Card Both")
+    begin
+        P.Lines.Descr.SetValue('typed');
+    end;
+
+    [TryFunction]
+    local procedure TryOpen88(var P: TestPage "NFL Card Both")
+    begin
         P.OpenNew();
     end;
 
     [TryFunction]
-    local procedure TryOpen86(var P: TestPage "NFL Card Both")
+    local procedure TryOpen89(var P: TestPage "NFL Card Both")
     begin
         P.OpenEdit();
         P.GoToKey('');
     end;
 
     [TryFunction]
-    local procedure TryOpen87(var P: TestPage "NFL Card Both")
+    local procedure TryOpen90(var P: TestPage "NFL Card Both")
     begin
         OpenCard(P);
     end;
@@ -821,9 +841,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartxRec()
+    procedure CardPartFieldLocked()
     var
-        P: TestPage "NFL Card Part xRec";
+        P: TestPage "NFL Card Part Field Locked";
     begin
         Seed('error');
         Assert(Format(TryOpen43(P)), 'Yes');
@@ -836,9 +856,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartBelow()
+    procedure CardPartxRec()
     var
-        P: TestPage "NFL Card Part Below";
+        P: TestPage "NFL Card Part xRec";
     begin
         Seed('error');
         Assert(Format(TryOpen46(P)), 'Yes');
@@ -851,9 +871,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartCode()
+    procedure CardPartBelow()
     var
-        P: TestPage "NFL Card Part Code";
+        P: TestPage "NFL Card Part Below";
     begin
         Seed('error');
         Assert(Format(TryOpen49(P)), 'Yes');
@@ -866,9 +886,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartOpen()
+    procedure CardPartCode()
     var
-        P: TestPage "NFL Card Part Open";
+        P: TestPage "NFL Card Part Code";
     begin
         Seed('error');
         Assert(Format(TryOpen52(P)), 'Yes');
@@ -881,9 +901,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartSilent()
+    procedure CardPartOpen()
     var
-        P: TestPage "NFL Card Part Silent";
+        P: TestPage "NFL Card Part Open";
     begin
         Seed('error');
         Assert(Format(TryOpen55(P)), 'Yes');
@@ -896,9 +916,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartExtended()
+    procedure CardPartSilent()
     var
-        P: TestPage "NFL Card Part Extended";
+        P: TestPage "NFL Card Part Silent";
     begin
         Seed('error');
         Assert(Format(TryOpen58(P)), 'Yes');
@@ -911,9 +931,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartRaises()
+    procedure CardPartExtended()
     var
-        P: TestPage "NFL Card Part Raises";
+        P: TestPage "NFL Card Part Extended";
     begin
         Seed('error');
         Assert(Format(TryOpen61(P)), 'Yes');
@@ -926,9 +946,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartWrites()
+    procedure CardPartRaises()
     var
-        P: TestPage "NFL Card Part Writes";
+        P: TestPage "NFL Card Part Raises";
     begin
         Seed('error');
         Assert(Format(TryOpen64(P)), 'Yes');
@@ -941,9 +961,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartRelated()
+    procedure CardPartWrites()
     var
-        P: TestPage "NFL Card Part Related";
+        P: TestPage "NFL Card Part Writes";
     begin
         Seed('error');
         Assert(Format(TryOpen67(P)), 'Yes');
@@ -956,9 +976,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartHeard()
+    procedure CardPartRelated()
     var
-        P: TestPage "NFL Card Part Heard";
+        P: TestPage "NFL Card Part Related";
     begin
         Seed('error');
         Assert(Format(TryOpen70(P)), 'Yes');
@@ -971,9 +991,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartXRecField()
+    procedure CardPartHeard()
     var
-        P: TestPage "NFL Card Part XRec Field";
+        P: TestPage "NFL Card Part Heard";
     begin
         Seed('error');
         Assert(Format(TryOpen73(P)), 'Yes');
@@ -986,9 +1006,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardPartTemporary()
+    procedure CardPartXRecField()
     var
-        P: TestPage "NFL Card Part Temporary";
+        P: TestPage "NFL Card Part XRec Field";
     begin
         Seed('error');
         Assert(Format(TryOpen76(P)), 'Yes');
@@ -1001,9 +1021,9 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
-    procedure CardNumber()
+    procedure CardPartTemporary()
     var
-        P: TestPage "NFL Card Number";
+        P: TestPage "NFL Card Part Temporary";
     begin
         Seed('error');
         Assert(Format(TryOpen79(P)), 'Yes');
@@ -1016,15 +1036,30 @@ codeunit 78861 "NFL Refused Opens"
     end;
 
     [Test]
+    procedure CardNumber()
+    var
+        P: TestPage "NFL Card Number";
+    begin
+        Seed('error');
+        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Log.Take(), 'V(H1) NEW AGCR');
+        Assert(Format(TryStep83(P)), 'No');
+        Assert(Format(TryStep84(P)), 'No');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
     procedure ErrorOfTestField()
     var
         P: TestPage "NFL Card Both";
     begin
         Seed('testfield');
-        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Format(TryOpen85(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1036,10 +1071,10 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('nested');
-        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Format(TryOpen85(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1051,10 +1086,10 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('write');
-        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Format(TryOpen85(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1066,10 +1101,28 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('commit');
-        Assert(Format(TryOpen82(P)), 'Yes');
+        Assert(Format(TryOpen85(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure TwoHostRows()
+    var
+        P: TestPage "NFL Card Both";
+        Other: Record "NFL Head";
+    begin
+        Seed('error');
+        Other."Code" := 'H2';
+        Other.Insert();
+        Assert(Format(TryOpen85(P)), 'Yes');
+        Assert(Log.Take(), 'V(H1) NEW AGCR');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1083,8 +1136,8 @@ codeunit 78861 "NFL Refused Opens"
         Seed('error');
         P.OpenEdit();
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1096,10 +1149,10 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('error');
-        TryOpen82(P);
+        TryOpen85(P);
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1113,8 +1166,8 @@ codeunit 78861 "NFL Refused Opens"
         Seed('error');
         asserterror begin P.OpenEdit(); Error('end'); end;
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1126,10 +1179,10 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('error');
-        Assert(Format(TryOpen85(P)), 'Yes');
+        Assert(Format(TryOpen88(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1145,10 +1198,10 @@ codeunit 78861 "NFL Refused Opens"
         Blank.DeleteAll();
         Blank."Code" := '';
         Blank.Insert();
-        Assert(Format(TryOpen86(P)), 'Yes');
+        Assert(Format(TryOpen89(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1177,10 +1230,10 @@ codeunit 78861 "NFL Refused Opens"
         P: TestPage "NFL Card Both";
     begin
         Seed('error');
-        Assert(Format(TryOpen87(P)), 'Yes');
+        Assert(Format(TryOpen90(P)), 'Yes');
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
@@ -1201,8 +1254,8 @@ codeunit 78861 "NFL Refused Opens"
         P.Trap();
         Page.Run(Page::"NFL Card Both");
         Assert(Log.Take(), 'V(H1) NEW AGCR');
-        Assert(Format(TryStep83(P)), 'No');
-        Assert(Format(TryStep84(P)), 'No');
+        Assert(Format(TryStep86(P)), 'No');
+        Assert(Format(TryStep87(P)), 'No');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
         P.Close();
         Assert(Log.Take(), '');
