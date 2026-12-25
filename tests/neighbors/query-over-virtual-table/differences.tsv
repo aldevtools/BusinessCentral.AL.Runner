@@ -26,4 +26,3 @@ QVT Tests::OpenSave_Plain_ReadAnswersNo	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Plain_ColumnHasNoRow	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Trigger_ReadRaisesChanged	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Plain_OpenAgainReads	ASSUMED query-save-ends-open-rows
-QVT Tests::OpenSave_Trigger_ReadRaisesChanged	ASSUMED query-save-ends-open-rows
