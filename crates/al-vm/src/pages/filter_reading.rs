@@ -55,17 +55,12 @@ pub enum FilterReading {
     /// Not a measured route or step: every read keeps main's text.
     #[default]
     Main,
-    /// The page's filters came from the record it got, OnOpenPage or an action. `test_set`: a TestPage SetFilter may follow
-    /// (a start the step cells measured). `handed`: the filters of groups 2 to 4 the handed record carried. `held`: the
-    /// filters Rec held at the open's end or after the last action body (module header).
-    PageSources {
-        test_set: bool,
-        handed: Vec<FieldFilter>,
-        held: Vec<FieldFilter>,
-        generation: u32,
-    },
+    /// The page's filters came from the record it got, OnOpenPage or an action. `held`: the filters of Rec that read by the
+    /// rule (`served_filters`) at the open's end or after the last action body.
+    PageSources { held: Vec<FieldFilter>, generation: u32 },
     /// The test set filters since; `rec_text`: the single values it set on a field without a filter, which read as
-    /// `Record.GetFilter` until the next re-read. `held`: the filters of `PageSources` with the test's steps applied.
+    /// `Record.GetFilter` until the next re-read. `held`: the filters of `PageSources` with the test's
+    /// steps and the later actions applied.
     TestSet {
         rec_text: Vec<(usize, FilterExpr)>,
         held: Vec<FieldFilter>,
@@ -95,35 +90,20 @@ impl FilterReading {
     pub(super) fn foreign_code(&mut self) {
         *self = FilterReading::Main;
     }
-
-    /// An action ran on the page (HFS:1423, :1562, :1644): after a TestPage SetFilter that is not measured, and no SetFilter
-    /// after it is.
-    pub(super) fn action_ran(&mut self) {
-        *self = match std::mem::take(self) {
-            FilterReading::PageSources {
-                handed,
-                held,
-                generation,
-                ..
-            } => FilterReading::PageSources {
-                test_set: false,
-                handed,
-                held,
-                generation,
-            },
-            _ => FilterReading::Main,
-        };
-    }
 }
 
-/// The filters of `rec` a writer with a reading cell put there (`records/filter_writer.rs`).
-fn measured_filters(rec: &Rec) -> Vec<FieldFilter> {
-    let r = rec.borrow();
-    r.filters
-        .iter()
-        .filter(|f| !r.filters.has_unread_writer(f))
+/// The filters of Rec that read by the rule: all of filter group 0, and those of groups 2 to 4 that `handed` holds, the
+/// filters of the record AL code handed to the page (corpus-pr2568:"LT SQZ Trap Tests" SQZ_*_group2_* to SQZ_*_group4_*).
+fn served_filters(now: &[FieldFilter], handed: &[FieldFilter]) -> Vec<FieldFilter> {
+    now.iter()
+        .filter(|f| f.group == 0 || (2..=4).contains(&f.group) && handed.iter().any(|h| h.identical(f)))
         .cloned()
         .collect()
+}
+
+/// The same filters, whatever their order.
+fn identical_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
+    a.len() == b.len() && a.iter().all(|f| b.iter().any(|g| f.identical(g)))
 }
 
 /// The number of a Boolean, Option or Enum value.
@@ -193,26 +173,38 @@ impl Session {
     pub(super) fn filter_reading_opened(&mut self, st: &St, record: Option<&Rec>) {
         let reading = match self.filter_reading_at_open(st, record) {
             _ if st.borrow().init_wrote_filters => FilterReading::Main,
-            FilterReading::PageSources { .. } if self.handed_stored_rows_missing(st, record) => FilterReading::Main,
             reading => reading,
         };
         st.borrow_mut().filter_reading = reading;
     }
 
     /// The body of an action ended with no subscriber or extension trigger around it (any action that ran without an error):
-    /// the filters Rec holds now are the ones the action left (HFS:1423, :1562, :1644), and a reading serves them.
-    pub(super) fn filter_reading_action_ended(&self, st: &St) {
-        let Some(generation) = self.rec_generation(st) else {
+    /// the filters Rec holds now are the ones the action left (HFS:1423, :1562, :1644), and a reading serves them. `before`:
+    /// Rec's filters at the action's start (`filter_reading_action_started`). After TestPage SetFilter steps the page reads
+    /// its filters again when the action changed them, and does not when it wrote the identical ones
+    /// (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_step_action and the same cell of the other two routes).
+    pub(super) fn filter_reading_action_ended(&self, st: &St, before: &[FieldFilter]) {
+        let Some(generation_now) = self.rec_generation(st) else {
             return;
         };
-        let now = measured_filters(&self.page_rec(st));
-        if let FilterReading::PageSources {
-            held, generation: g, ..
-        } = &mut st.borrow_mut().filter_reading
-        {
-            *held = now;
-            *g = generation;
-        }
+        let now = self.page_rec(st).borrow().filters.to_vec();
+        let mut s = st.borrow_mut();
+        let (held, generation) = match &mut s.filter_reading {
+            FilterReading::Main => return,
+            FilterReading::PageSources { held, generation } => (held, generation),
+            FilterReading::TestSet {
+                rec_text,
+                held,
+                generation,
+            } => {
+                if !identical_filters(before, &now) {
+                    rec_text.clear();
+                }
+                (held, generation)
+            }
+        };
+        *held = served_filters(&now, held);
+        *generation = generation_now;
     }
 
     /// The write counter of Rec (`Record::filter_generation`), `None` for a page without a source or not open.
@@ -223,7 +215,8 @@ impl Session {
 
     /// An action is about to run: when any writer but a measured one wrote Rec's filters since the last measured point (a table
     /// trigger, a subscriber, a page trigger, CopyFilter into Rec, a RecordRef), the page keeps main's text from here on.
-    pub(super) fn filter_reading_action_started(&self, st: &St) {
+    /// Rec's filters now, for `filter_reading_action_ended`; none on a page that keeps main's text.
+    pub(super) fn filter_reading_action_started(&self, st: &St) -> Vec<FieldFilter> {
         let current = self.rec_generation(st);
         let mut s = st.borrow_mut();
         let stale = match &s.filter_reading {
@@ -235,133 +228,63 @@ impl Session {
         if stale {
             s.filter_reading = FilterReading::Main;
         }
+        let main = matches!(s.filter_reading, FilterReading::Main);
+        drop(s);
+        if main {
+            return Vec::new();
+        }
+        self.page_rec(st).borrow().filters.to_vec()
     }
 
-    /// A temporary page handed a database record by `Page.Run(Id, Rec)` under Trap or `Page.RunModal(Id, Rec)`, while its
-    /// own temporary table is empty and the view of the record has stored rows: BC shows those stored rows
-    /// (HPF:2373 PT_Reads `ft` `rows=2,4,`), the runner the page's empty table, so the page reads as main reads it. A
-    /// SetTableView hands only the view, and the page keeps its own table.
-    fn handed_stored_rows_missing(&mut self, st: &St, record: Option<&Rec>) -> bool {
-        let Some(record) = record else {
+    /// How the page opened, for the rule: by AL code's `Page.Run(Id, Rec)`, `Page.Run(Id)` or a Page variable's one
+    /// SetTableView and Run, caught by Trap or answered by a PageHandler; by the same three forms of RunModal, called as a
+    /// statement, under a ModalPageHandler; by the test's OpenEdit, OpenView or OpenNew. Who takes the page decides nothing
+    /// (corpus-pr2568:"LT SQZ Trap Tests", "LT SQZ Page Handler Tests", "LT SQZ Modal Tests": the same value on the three
+    /// routes in every cell).
+    fn rule_route(s: &PageState) -> bool {
+        use super::page_run_close::PageRunCall::{self, *};
+        if s.lookup || s.lookup_kind != LookupKind::None || s.lookup_page_from_table {
             return false;
+        }
+        if s.modal {
+            return s.static_run_modal_with_record()
+                || s.static_modal_without_record()
+                || (!s.caught_by_trap
+                    && s.modal_run == ModalRun::Variable
+                    && PageRunCall::set_table_view_then(&s.code_calls, PageMethod::RunModal));
+        }
+        let run = match s.caught_by_trap {
+            true => s.trapped_run,
+            false => s.page_run.as_ref().map(|r| r.call()),
         };
-        let handed = {
-            let s = st.borrow();
-            s.trapped_static_run_with_record() || s.static_run_modal_with_record()
-        };
-        let temporary_page = self.page_rec(st).borrow().temporary;
-        let database_record = !record.borrow().temporary;
-        handed
-            && temporary_page
-            && database_record
-            && self.page_table_has_rows(st) == Some(false)
-            && self.view_has_rows(record)
+        s.opened_by_test
+            || matches!(
+                run,
+                Some(StaticWithRecord | StaticWithoutRecord | VariableAfterSetTableView)
+            )
     }
 
     fn filter_reading_at_open(&self, st: &St, record: Option<&Rec>) -> FilterReading {
-        use super::page_run_close::PageRunCall::{StaticWithRecord, StaticWithoutRecord, VariableAfterSetTableView};
         // A List or a Card with a source table at the top level (HFS:75-:395, HPF:113-:933); a part is not measured.
         let object = st.borrow().object as usize;
         let page_type = &self.engine.object_facts[object].page_type;
-        let list = *page_type == Some(al_ir::PageType::List);
-        let typed = list || *page_type == Some(al_ir::PageType::Card);
-        if !typed || !self.has_source(st) || st.borrow().host.is_some() {
+        let typed = matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Card));
+        if !typed || !self.has_source(st) || st.borrow().host.is_some() || !Self::rule_route(&st.borrow()) {
             return FilterReading::Main;
         }
-        let (route, handed_run, handled, fresh) = {
+        // The record of a static run: a Page variable's SetTableView has no cell with a filter group 2 to 4.
+        let handed_run = {
             let s = st.borrow();
-            let not_lookup = !s.lookup && s.lookup_kind == LookupKind::None && !s.lookup_page_from_table;
-            // Trap with Page.Run(Id, Rec), Page.Run(Id), a Page variable's SetTableView and Run (HFS:920-:973, :1330-:1368;
-            // HPF:1179, :2527 from a Card action through a table procedure).
-            let trapped = s.caught_by_trap
-                && !s.modal
-                && matches!(
-                    s.trapped_run,
-                    Some(StaticWithRecord | StaticWithoutRecord | VariableAfterSetTableView)
-                );
-            // The test's OpenView, OpenEdit and OpenNew (HFS:1345-:1368, :1423; HPF:2604, :2653).
-            let test_open = s.opened_by_test && !s.modal;
-            // Page.RunModal(Id, Rec) as a statement, under a ModalPageHandler (TempListOffPageBooleanFilter.al:744, HPF:2584), and
-            // a Page variable's SetTableView, once, and RunModal (HPF:2568; `set_table_view_then`).
-            let modal = s.static_run_modal_with_record()
-                || (s.modal
-                    && !s.caught_by_trap
-                    && s.modal_run == ModalRun::Variable
-                    && super::page_run_close::PageRunCall::set_table_view_then(&s.code_calls, PageMethod::RunModal));
-            let handed_run = s.trapped_static_run_with_record();
-            // Page.Run(Id, Rec) under a PageHandler: a route only for the handed filters below
-            // (corpus-pr2568:"LT SQY Page Handler Tests").
-            let handled = s.handled_static_run_with_record();
-            // The starts of the step cells without a handed record: Page.Run(Id) under Trap with what the page's own view,
-            // OnOpenPage and its subscriber set (the `fresh` cells of every *_Reads test of HPF), OpenView (HFS:1757, :1876-:1986)
-            // and OpenNew (HPF:2604, :2653).
-            let fresh = (s.caught_by_trap && !s.modal && s.trapped_run == Some(StaticWithoutRecord))
-                || (test_open && matches!(s.mode, PageMode::View | PageMode::New));
-            (
-                not_lookup && (trapped || test_open || modal || handled),
-                handed_run,
-                handled,
-                fresh,
-            )
+            s.trapped_static_run_with_record() || s.handled_static_run_with_record() || s.static_run_modal_with_record()
         };
-        if !route {
-            return FilterReading::Main;
-        }
-        let rec = self.page_rec(st);
-        let now = rec.borrow().filters.to_vec();
-        let held = measured_filters(&rec);
-        let Ok(table) = self.table(&rec) else {
-            return FilterReading::Main;
-        };
-        // A TestPage SetFilter after a handed record is measured on a List over a stored table (`handed_filters_measured`).
-        let handed_start = (handed_run || handled || st.borrow().static_run_modal_with_record())
-            && list
-            && !rec.borrow().temporary
-            && record.is_some_and(|r| crate::records::same_filters(&r.borrow().filters, &now))
-            && self.handed_filters_measured(&table, &now);
-        if handled && !handed_start {
-            return FilterReading::Main;
-        }
-        let handed: Vec<FieldFilter> = match record.filter(|_| handed_run || handed_start) {
-            Some(r) => r
-                .borrow()
-                .filters
-                .iter()
-                .filter(|f| (2..=4).contains(&f.group))
-                .cloned()
-                .collect(),
-            None => Vec::new(),
+        let handed = match record {
+            Some(r) if handed_run => r.borrow().filters.to_vec(),
+            _ => Vec::new(),
         };
         FilterReading::PageSources {
-            test_set: (fresh || handed_start) && held.len() == now.len(),
-            handed,
-            held,
+            held: served_filters(&self.page_rec(st).borrow().filters, &handed),
             generation: self.rec_generation(st).unwrap_or(0),
         }
-    }
-
-    /// The filters of a handed record after which the TestPage SetFilter steps are measured (for the writers
-    /// `testfilter-view-filter-number` lists): all in
-    /// filter group 0, Boolean fields with a range or one value, Integer fields with a range, one value or `a|b` of values;
-    /// or all in one group of 2 to 4, an Integer range among them (corpus-pr2568:"LT SQX Handed Writer Tests",
-    /// "LT SQY Trap Tests", "LT SQY Page Handler Tests", "LT SQY Modal Tests").
-    fn handed_filters_measured(&self, table: &TableDef, filters: &[FieldFilter]) -> bool {
-        let Some(group) = filters.first().map(|f| f.group) else {
-            return false;
-        };
-        let measured = |f: &FieldFilter| match (self.reading_kind(table, f.field), &f.expr) {
-            (Kind::Boolean, FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))
-            | (Kind::Integer, FilterExpr::Range(Some(_), Some(_))) => true,
-            (Kind::Integer, FilterExpr::Eq(_)) => group == 0,
-            (Kind::Integer, FilterExpr::Or(of)) => group == 0 && of.iter().all(|e| matches!(e, FilterExpr::Eq(_))),
-            _ => false,
-        };
-        let integer = || {
-            filters
-                .iter()
-                .any(|f| matches!(self.reading_kind(table, f.field), Kind::Integer))
-        };
-        filters.iter().all(|f| f.group == group && measured(f)) && (group == 0 || (2..=4).contains(&group) && integer())
     }
 
     /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
@@ -380,18 +303,25 @@ impl Session {
             {
                 None
             }
-            FilterReading::PageSources { handed, held, .. } => {
-                let source = held.iter().any(|h| h.identical(first))
-                    && (first.group == 0
-                        || handed.iter().any(|h| {
-                            h.field == first.field && h.group == first.group && h.expr.identical(&first.expr)
-                        }));
+            FilterReading::PageSources { held, .. } => {
+                if !held.iter().any(|h| h.identical(first)) {
+                    return None;
+                }
                 // Boolean and Option: every one-token form, a temporary source too (HFS:988-:1311, :2031, the Handed_* tests;
-                // HPF:1179, :2373 `<>1` and `0..1`, :2736 `%1`, the name, the index, the caption). An Enum reads as main
-                // reads it there (filter_enum.rs gives the same numbers).
-                let text = (source && matches!(kind, Kind::Boolean | Kind::Option))
-                    .then(|| number_text(&first.expr))
-                    .flatten()?;
+                // HPF:1179, :2373 `<>1` and `0..1`, :2736 `%1`, the name, the index, the caption). An Enum's range and `<>`
+                // read as the number on every page (`filter.rs`); its single value does here (SQZ_*_handed_enm_*).
+                let text = match kind {
+                    Kind::Boolean => number_text(&first.expr),
+                    // `a|b` on an Option with an OptionCaption reads as the captions (SQZ_*_handed_kind_* `OR:Alpha|Beta`).
+                    Kind::Option => number_text(&first.expr).or_else(|| match &first.expr {
+                        FilterExpr::Or(of) if of.iter().all(|e| matches!(e, FilterExpr::Eq(_))) => {
+                            self.caption_text(table, first)
+                        }
+                        _ => None,
+                    }),
+                    Kind::Enum if matches!(first.expr, FilterExpr::Eq(_)) => number_text(&first.expr),
+                    _ => None,
+                }?;
                 assume(Assumption::TestFilterViewFilterNumber);
                 Some(text)
             }
@@ -408,14 +338,16 @@ impl Session {
                         .any(|(f, e)| *f == first.field && e.identical(&first.expr));
                 let number = (!as_record).then(|| number_text(&first.expr)).flatten();
                 // What reads as Record.GetFilter shows an OptionCaption's captions (HPF:2784 `Beta`, :2787 `Alpha|Beta`).
-                number.or_else(|| {
-                    self.measured_option_captions(table, first.field).and_then(|_| {
-                        self.filter_text(&self.with_option_captions(table, first.field, &first.expr))
-                            .ok()
-                    })
-                })
+                number.or_else(|| self.caption_text(table, first))
             }
         }
+    }
+
+    /// The text of `f` with the captions of its Option field; `None` for a field without a measured OptionCaption.
+    fn caption_text(&self, table: &TableDef, f: &FieldFilter) -> Option<String> {
+        self.measured_option_captions(table, f.field)?;
+        self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
+            .ok()
     }
 
     /// Whether the TestPage SetFilter of `text` on Boolean field `pos` applies, in a state that serves the steps: `Some(true)`
@@ -507,7 +439,7 @@ impl Session {
     fn serves_steps(&self, st: &St) -> bool {
         matches!(
             st.borrow().filter_reading,
-            FilterReading::PageSources { test_set: true, .. } | FilterReading::TestSet { .. }
+            FilterReading::PageSources { .. } | FilterReading::TestSet { .. }
         )
     }
 
@@ -525,14 +457,7 @@ impl Session {
         let current = Some(generation_now);
         let mut s = st.borrow_mut();
         let (rec_text, mut held, generation) = match std::mem::take(&mut s.filter_reading) {
-            FilterReading::PageSources {
-                test_set: true,
-                handed,
-                mut held,
-                generation,
-            } if english && current == Some(generation) => {
-                // Of the filters outside group 0, the handed ones keep reading as their number.
-                held.retain(|h| h.group == 0 || handed.iter().any(|x| x.field == h.field && x.identical(h)));
+            FilterReading::PageSources { held, generation } if english && current == Some(generation) => {
                 (Vec::new(), held, generation)
             }
             FilterReading::TestSet {

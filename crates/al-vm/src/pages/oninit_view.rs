@@ -12,7 +12,7 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// What of Rec's view the open brings, as it was before OnInit.
 struct OpenView {
-    /// Every filter Rec had, with the writer notes on them (`FilterSet::note_unread_writer`).
+    /// Every filter Rec had.
     filters: al_builtins::filter_set::FilterSet,
     decimal_cut: Vec<al_builtins::filter::FieldFilter>,
     key: usize,
@@ -128,7 +128,6 @@ impl Session {
         if let Some((brings, view, generation)) = before {
             let rec = self.page_rec(st);
             handed_record = matches!(brings, Brings::HandedRecord);
-            let table = handed_record.then(|| self.table(&rec)).transpose()?;
             let mut r = rec.borrow_mut();
             // A filter write that leaves the handed filters as they were (the same SetRange, a FilterGroup round trip) is
             // taken off too: the filter entry OnInit wrote does not stay.
@@ -137,14 +136,6 @@ impl Session {
             let view_back = filter_write || !view.is_on(&r);
             if view_back {
                 view.put_back(&mut r);
-            }
-            // The handed filters of a Boolean or Integer field read as a measured writer's: the writers
-            // the assumption testfilter-view-filter-number lists (corpus-pr2568:"LT SQX Handed Writer Tests",
-            // "LT SQY Trap Tests", corpus pull request 2568).
-            // Here, before OnOpenPage: what page code writes from now on is noted again.
-            if let Some(table) = table {
-                r.filters
-                    .forget_unread_writers(|field| matches!(table.fields[field].ty, RtType::Boolean | RtType::Integer));
             }
             if group_back {
                 r.filter_group = 0;
