@@ -10,11 +10,11 @@ const SOURCE: &str = "
 table 51960 TwRow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 51961 TwAux { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 codeunit 51962 TwPub { [IntegrationEvent(false, false)] procedure OnPing() begin end; }
-codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary;
+codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary; Lbl: Label 'x', Locked = true;
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::TwPub, 'OnPing', '', false, false)]
     local procedure OnPing() begin end; }
-codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary;
+codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary; Lbl: Label 'x', Locked = true;
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); TempRow.No := 2; TempRow.Insert();
         TempAux.No := 1; TempAux.Insert(); end; }
 codeunit 51965 TwTableNoOwner { TableNo = TwRow; var Log: Codeunit TwOnly;
@@ -39,13 +39,13 @@ fn refusal(cell: &str) -> String {
     run_cell(SOURCE, cell, vec![]).0
 }
 
-// The store with the temporary buffer alone under the owner with a TableNo (the shape of al-runner issue 6924), not bound
-// and bound by BindSubscription (the example of issue 9901): one text, from one owner.
+// A store with a Label with a property under the owner with a TableNo (the buffer alone runs since corpus
+// ClearAllTempStoreOwnerTests.al TableNoTemp_Procedure :60 and TableNoTemp_Bound_Procedure :465), not bound and bound by BindSubscription (the example of issue 9901): one text, from one owner.
 #[test]
 fn the_refusal_names_the_tableno_owner_its_global_store_table_and_why() {
     let named = "owner \"TwTableNoOwner\" (a TableNo codeunit), global \"Log\" holds \"TwOnly\", temporary table \"TwRow\" \
-                 holds 1 row; the owner with a TableNo is measured with a store of one temporary record then one Text, \
-                 EventSubscriberInstance = Manual and no interface";
+                 holds 1 row; global \"Lbl\" of \"TwOnly\" is a Label with a property, a kind the corpus does not pin \
+                 (depth 0)";
     assert_eq!(refusal("TableNoUnbound"), format!("{COMMON}{named}"));
     assert_eq!(refusal("TableNoBound"), format!("{COMMON}{named}"));
 }

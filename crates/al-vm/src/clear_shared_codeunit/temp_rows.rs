@@ -1,11 +1,11 @@
 //! The store cell of `ClearAll()` over a codeunit instance that nothing else holds and whose temporary table holds rows
-//! ([`super::Holding::Written`] of a [`super::Store::Kinds`] store, assumption clear-all-unshared-temp-store, open corpus
-//! PR 1800, tests/al-language/codeunits/clear-instance/ClearAllTempRowsRun.al): the probe's model of Microsoft's "Change
-//! Global Dimensions", a TableNo codeunit whose ResetState calls `ClearAll()` over its log manager, a manual subscriber
-//! whose state is a temporary buffer then a Text. Microsoft's own log manager holds the buffer alone: no cell measures it,
-//! so it is refused. BC resets the instance in place: its temporary rows stay, everything else goes back to its declared
-//! value, and a BindSubscription binding stays. Which owners and stores the cell takes is
-//! [`super::measured`]'s and [`Session::temp_text_store`]'s; which bound instances [`Session::bound_temp_stores`]'s.
+//! ([`super::Holding::Written`] of a [`super::Store::Kinds`] store). One rule, pinned by ClearAllTempStoreOwnerTests.al
+//! (codeunit 88037, TableNo and plain owner) and ClearAllTempStoreInTest.al (88038, the test codeunit): BC resets the
+//! instance in place, its temporary rows stay, everything else goes back to its declared value, and a BindSubscription
+//! binding stays. The owners are [`super::measured`]'s. The conditions no cell measures keep the refusal: the kinds of the
+//! globals, a nested SingleInstance or TableNo codeunit and the depth are [`Session::kinds_unpinned`]'s, what another
+//! variable shares and a nested binding [`Session::rows_store_excluded`]'s. Which passes carry an assumption id says
+//! [`Session::rows_store_assumption`]; which bound instances the cell takes [`Session::bound_temp_stores`].
 //! The refusal of every other instance with temporary rows names its shape ([`Session::temp_rows_refusal`], al-runner
 //! issue 9901), bound or not. Entry points: `Session::bound_temp_stores` and `Session::bound_temp_rows_refusal` (from
 //! `interp.rs` `clear_all` and `clear_all_bound_globals`) and `Session::temp_rows_refusal` (from
@@ -14,12 +14,65 @@
 use super::*;
 
 impl Session {
-    /// Whether store codeunit `object` is the store the owner with a TableNo is measured with, "CTR Log Mgt"
-    /// (ClearAllTempRowsRun.al:83-89): `EventSubscriberInstance = Manual`, no interface after `implements`, and its globals
-    /// exactly a temporary record then a Text. A store with the Text first, with no Manual or that implements an interface
-    /// is not measured (neighbors TableNoOwner_StoreTextFirst, _StoreNotManual, _StoreImplementsInterface), nor is the
-    /// temporary record alone (the globals of Microsoft's "Change Global Dim. Log Mgt."): refused, docs/probes-needed.md.
-    pub(super) fn temp_text_store(&self, object: usize) -> bool {
+    /// The first condition of store instance `rc` that no cell measures and that only the instance shows (its declared
+    /// globals are [`Session::kinds_unpinned`]'s): `None` when `ClearAll()` resets it in place. The stores of
+    /// ClearAllTempStoreObjects.al (:244-403) share nothing they hold. A condition a probe measures leaves this list.
+    pub(super) fn rows_store_excluded(&self, rc: &Rc<RefCell<Instance>>) -> Option<&'static str> {
+        if !self.held_alone(rc) {
+            return Some(
+                "another variable shares a codeunit, List, Dictionary or object the store holds, or a RecordRef of the \
+                 store read or wrote a row",
+            );
+        }
+        (rc.borrow().globals.iter())
+            .any(|g| self.nested_bound(g))
+            .then_some("the store holds a codeunit bound by BindSubscription")
+    }
+
+    /// Whether only instance `rc` holds each codeunit instance, List, Dictionary and object its globals reach. An instance
+    /// two globals of the store hold counts as shared, so a cycle ends.
+    fn held_alone(&self, rc: &Rc<RefCell<Instance>>) -> bool {
+        let nested = |n: &Rc<RefCell<Instance>>| Rc::strong_count(n) == 1 && self.held_alone(n);
+        rc.borrow().globals.iter().all(|g| match g {
+            Value::Codeunit(n) => nested(n),
+            Value::Array(items) => (items.borrow().iter()).all(|e| !matches!(e, Value::Codeunit(n) if !nested(n))),
+            _ => self.reference_alone(rc, g),
+        })
+    }
+
+    /// Whether `v` is or holds a codeunit instance BindSubscription binds, at any depth ([`Session::held_alone`] holds).
+    fn nested_bound(&self, v: &Value) -> bool {
+        self.holds_bound_codeunit(v)
+            || match v {
+                Value::Codeunit(n) => n.borrow().globals.iter().any(|g| self.nested_bound(g)),
+                Value::Array(items) => items.borrow().iter().any(|e| self.nested_bound(e)),
+                _ => false,
+            }
+    }
+
+    /// The assumption id a reset of store `object` in `owner` carries. None for the globals the pinned stores hold: a
+    /// temporary record, Integer, Code and List of [Text] (ClearAllTempStoreObjects.al :244-403). Any other kind is the
+    /// reset of that kind, measured on a store another variable shares.
+    pub(super) fn rows_store_assumption(&self, owner: usize, object: usize) -> Option<Assumption> {
+        if self.owner_kind(owner) == Some(Owner::TableNo) && self.temp_text_store(object) {
+            return Some(Assumption::ClearAllUnsharedTempStore);
+        }
+        let pinned = |g: &al_ir::Slot| {
+            !g.label
+                && match &g.ty {
+                    RtType::Record(_, true) | RtType::Integer | RtType::Code(_) => true,
+                    RtType::List(e) => **e == RtType::Text(None),
+                    _ => false,
+                }
+        };
+        (!self.engine.program.objects[object].globals.iter().all(pinned))
+            .then_some(Assumption::ClearAllStoreGlobalKinds)
+    }
+
+    /// Whether store codeunit `object` is "CTR Log Mgt" (ClearAllTempRowsRun.al:67-89), whose reset under an owner with a
+    /// TableNo is assumption clear-all-unshared-temp-store: `EventSubscriberInstance = Manual`, no interface after
+    /// `implements`, and its globals exactly a temporary record then a Text.
+    fn temp_text_store(&self, object: usize) -> bool {
         let globals = &self.engine.program.objects[object].globals;
         let temp = |g: &al_ir::Slot| !g.label && matches!(g.ty, RtType::Record(_, true));
         let text = |g: &al_ir::Slot| !g.label && g.ty == RtType::Text(None);
