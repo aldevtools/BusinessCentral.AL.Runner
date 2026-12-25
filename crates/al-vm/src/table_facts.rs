@@ -31,7 +31,7 @@ pub(crate) struct TableFacts {
     /// The position of the column whose value may carry the mark of an assumption (`platform::assumed_value`): a platform
     /// table's, known by its object id. `None` in every other table, also in the Key table (`key_table`).
     pub(crate) assumed_column: Option<usize>,
-    /// The platform's Key table, whose rows tell which of their values carry a mark (`platform/fields.rs` `key_row_mark`).
+    /// The platform's Key table, several of whose values can rest on an assumption (`platform/fields.rs` `key_row_mark`).
     pub(crate) key_table: bool,
     /// The positions of a platform table's columns that await their corpus pin, each with the assumption a read of its value
     /// marks (`platform::value_read`). Empty in every other table.

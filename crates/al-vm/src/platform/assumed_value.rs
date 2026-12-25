@@ -6,8 +6,7 @@
 //! it under any key. The cases: al-test-cli suite `field_relation_field_no_without_field`, neighbor app `bump-cds-subtype`.
 //!
 //! The values of a row of the Key table that rest on `key-table-declared-key-properties` go the same way, and there several
-//! columns of one row can hold one. What tells them is the row alone (`fields::key_row_mark`), so a stored row of a temporary
-//! Key table needs no mark beside it.
+//! columns of one row can hold one. Which ones is decided where the row is built (`fields::key_row_mark`).
 //!
 //! - A buffer carries it in its values (`Fields::value_mark`). Set where the buffer takes a row of the database table, whose
 //!   key tells it ([`Session::assumed_value_load`]); copied by every copy of the buffer (a clone, an assignment through
@@ -180,6 +179,11 @@ impl StoredMarks {
         self.rows(table).iter().find(|(k, _)| same_key(k, key)).map(|(_, m)| *m)
     }
 
+    /// Whether some row of table `table` has a mark at `at`.
+    fn covers(&self, table: u64, at: usize) -> bool {
+        self.rows(table).iter().any(|(_, m)| m.covers(at))
+    }
+
     /// Table `to` was made a copy of the rows of table `from` (a temporary record handed to a background session,
     /// bgsession.rs): its rows take their marks along.
     pub(crate) fn copy_table(&mut self, from: u64, to: u64) {
@@ -240,19 +244,20 @@ pub(crate) enum StoredStep {
     Rename(Vec<Value>, Option<ValueMark>),
     /// DeleteAll: the rows that are gone lose theirs.
     DeleteAll,
-    /// ModifyAll of the assumed column: the rows under these keys, the ones the filters kept, lose theirs.
-    Rewritten(Vec<Vec<Value>>),
+    /// ModifyAll of the column at this position: there the rows under these keys, the ones the filters kept, lose theirs.
+    Rewritten(usize, Vec<Vec<Value>>),
 }
 
 impl Session {
-    /// The table id and the position of the assumed column of `rec`, when it is a temporary record of a table that has one.
-    pub(super) fn temporary_assumed_table(&self, rec: &Rec) -> Option<(u64, usize)> {
+    /// The table id of `rec`, when it is a temporary record of a table with values that may rest on an assumption.
+    pub(super) fn temporary_assumed_table(&self, rec: &Rec) -> Option<u64> {
         let r = rec.borrow();
         if !r.temporary {
             return None;
         }
-        let at = self.engine.table_facts[r.table as usize].assumed_column?;
-        Some((r.temp_id.as_ref()?.id(), at))
+        let facts = &self.engine.table_facts[r.table as usize];
+        let marked = facts.key_table || facts.assumed_column.is_some();
+        r.temp_id.as_ref().filter(|_| marked).map(|t| t.id())
     }
 
     /// [`assumed_value_read`] of the field at `pos` of the buffer of `rec`, or of every field (`None`).
@@ -265,8 +270,8 @@ impl Session {
         }
     }
 
-    /// Before Record `method` on `rec`: a read of such a temporary table that filters or orders on the assumed column reads it in
-    /// every row its other filters keep, and marks what a row was stored with ([`StoredMarks`]): the value itself may be what
+    /// Before Record `method` on `rec`: a read of such a temporary table that filters or orders on a column reads it in every
+    /// row its other filters keep, and marks what a row was stored with there ([`StoredMarks`]): the value itself may be what
     /// leaves the row out, as a scan of the platform table decides it (`Mat::seen_filtered`).
     fn assumed_value_temporary_scan(&mut self, method: RecordOp, rec: &Rec) -> Result<(), Signal> {
         let scans = matches!(
@@ -283,33 +288,31 @@ impl Session {
                 | RecordOp::DeleteAll
                 | RecordOp::ModifyAll
         );
-        let Some((id, p)) = self.temporary_assumed_table(rec).filter(|_| scans) else {
+        let Some(id) = self.temporary_assumed_table(rec).filter(|_| scans) else {
             return Ok(());
         };
         if self.assumed_values_stored.rows(id).is_empty() {
             return Ok(());
         }
         let t = self.table(rec)?;
-        let reads = {
-            let r = rec.borrow();
-            r.filters.iter().any(|f| f.field == p) || t.keys.get(r.key).is_some_and(|k| k.contains(&p))
+        let reads = |r: &RecordState, m: &ValueMark| {
+            r.filters.iter().any(|f| m.covers(f.field))
+                || t.keys.get(r.key).is_some_and(|k| k.iter().any(|&p| m.covers(p)))
         };
-        if !reads {
+        if !(self.assumed_values_stored.rows(id).iter()).any(|(_, m)| reads(&rec.borrow(), m)) {
             return Ok(());
         }
         let cx = self.cx_for(rec, &t)?;
         let rows = self.store_for(rec)?.stored_rows(&cx, &t);
         let r = rec.borrow();
         for row in &rows {
-            let kept = r
-                .filters
-                .iter()
-                .filter(|f| f.field != p && f.group != al_builtins::filter::OR_GROUP)
-                .all(|f| f.expr.matches_checked(&row[f.field]));
-            if kept
-                && let Some(m) = self.assumed_values_stored.get(id, &t.primary_key(row))
-                && m.covers(p)
-            {
+            let stored = self.assumed_values_stored.get(id, &t.primary_key(row));
+            let Some(m) = stored.filter(|m| reads(&r, m)) else {
+                continue;
+            };
+            let mut others =
+                (r.filters.iter()).filter(|f| !m.covers(f.field) && f.group != al_builtins::filter::OR_GROUP);
+            if others.all(|f| f.expr.matches_checked(&row[f.field])) {
                 assume(m.assumption);
             }
         }
@@ -375,15 +378,18 @@ impl Session {
 
     fn assumed_value_row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
         let facts = &self.engine.table_facts[r.table as usize];
-        if facts.key_table {
-            return crate::platform::fields::key_row_mark(&self.engine, t, row);
+        if !facts.key_table && facts.assumed_column.is_none() {
+            return None;
         }
-        let at = facts.assumed_column?;
         if r.temporary {
             return self
                 .assumed_values_stored
                 .get(r.temp_id.as_ref()?.id(), &t.primary_key(row));
         }
+        if facts.key_table {
+            return crate::platform::fields::key_row_mark(&self.engine, t, row);
+        }
+        let at = facts.assumed_column?;
         // In the Field table only a relation that names a table and no field: the rest of the rows skip the lookup.
         if !may_be_assumed(row.get(at)) || matches!(row[at], Value::Integer(_)) && !no_field_zero(t, row) {
             return None;
@@ -395,7 +401,7 @@ impl Session {
     /// The marks of the stored rows of `rec`'s table, when it is temporary and has an assumed column (CalcSums, flowfields.rs).
     pub(crate) fn assumed_value_stored_rows(&self, rec: &Rec) -> StoredRows {
         match self.temporary_assumed_table(rec) {
-            Some((id, _)) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),
+            Some(id) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),
             None => StoredRows(Vec::new()),
         }
     }
@@ -409,7 +415,7 @@ impl Session {
         args: &[Value],
     ) -> Result<Option<StoredStep>, Signal> {
         self.assumed_value_temporary_scan(method, rec)?;
-        let Some((id, at)) = self.temporary_assumed_table(rec) else {
+        let Some(id) = self.temporary_assumed_table(rec) else {
             return Ok(None);
         };
         if method == RecordOp::Insert || method == RecordOp::Modify {
@@ -427,9 +433,12 @@ impl Session {
         Ok(match method {
             RecordOp::Delete => Some(StoredStep::Delete(key)),
             RecordOp::DeleteAll => Some(StoredStep::DeleteAll),
-            RecordOp::ModifyAll if matches!(args.first(), Some(Value::Integer(p)) if *p as usize == at) => {
-                Some(StoredStep::Rewritten(self.assumed_value_kept_keys(rec, &t)?))
-            }
+            RecordOp::ModifyAll => match args.first() {
+                Some(Value::Integer(p)) if self.assumed_values_stored.covers(id, *p as usize) => Some(
+                    StoredStep::Rewritten(*p as usize, self.assumed_value_kept_keys(rec, &t)?),
+                ),
+                _ => None,
+            },
             _ => None,
         })
     }
@@ -459,7 +468,7 @@ impl Session {
             }
             return;
         }
-        let (Some((id, _)), Ok(t)) = (self.temporary_assumed_table(rec), self.table(rec)) else {
+        let (Some(id), Ok(t)) = (self.temporary_assumed_table(rec), self.table(rec)) else {
             return;
         };
         match step {
@@ -495,9 +504,10 @@ impl Session {
                     rows.retain(|(k, _)| left.iter().any(|l| same_key(l, k)));
                 }
             }
-            StoredStep::Rewritten(keys) => {
+            StoredStep::Rewritten(at, keys) => {
                 for key in keys {
-                    self.assumed_values_stored.put(id, key, None);
+                    let mark = self.assumed_values_stored.get(id, &key).and_then(|m| m.without(at));
+                    self.assumed_values_stored.put(id, key, mark);
                 }
             }
         }

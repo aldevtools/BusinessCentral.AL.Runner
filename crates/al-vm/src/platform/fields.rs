@@ -759,8 +759,11 @@ fn key_row(
     r[pos(t, 1)] = Value::Integer(tid as i32);
     r[pos(t, 2)] = Value::Integer(no);
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-    let listed = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
+    // The columns whose values were others before assumption key-table-declared-key-properties, or are lists it decides.
+    let mut resting = Vec::new();
+    let (listed, rests) = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
     r[pos(t, 4)] = Value::Text(listed.into());
+    resting.extend(rests.then(|| pos(t, 4)));
     // SumIndexFields: the names of the property
     // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
     if let (Some(col), Some(sum)) = (
@@ -768,12 +771,16 @@ fn key_row(
         kprop("SumIndexFields"),
     ) {
         let names = al_ir::listed_names(sum);
-        let sums = field_list(&schema.fields, names.iter().map(String::as_str));
+        let (sums, rests) = field_list(&schema.fields, names.iter().map(String::as_str));
         r[col] = Value::Text(sums.into());
+        resting.extend(rests.then_some(col));
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
     r[pos(t, 7)] = Value::Boolean(enabled);
-    r[pos(t, 10)] = Value::Boolean(default_clustered || kprop("Clustered").is_some_and(truthy));
+    let clustered = default_clustered || kprop("Clustered").is_some_and(truthy);
+    r[pos(t, 10)] = Value::Boolean(clustered);
+    // A primary key that is not the clustered one because another key is.
+    resting.extend((primary && !clustered).then(|| pos(t, 10)));
     // SQLIndex and MaintainSQLIndex (corpus PR 2781, assumption key-table-declared-key-properties): a key that says
     // `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
     let maintain_sql = kprop("MaintainSQLIndex").is_none_or(truthy);
@@ -781,7 +788,7 @@ fn key_row(
         let sql_index = kprop("SQLIndex")
             .filter(|_| maintain_sql)
             .map(al_ir::listed_names)
-            .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)))
+            .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)).0)
             .unwrap_or_default();
         r[pos(t, 6)] = Value::Text(sql_index.into());
         r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
@@ -813,7 +820,6 @@ fn key_row(
     };
     r[pos(t, 11)] = blank.option(t, 11, state);
     r[pos(t, 13)] = Value::Boolean(unique);
-    let resting = resting_columns(t, &r, || primary);
     let row = match disabled_sift {
         true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         false => Entry::ok(r),
@@ -821,9 +827,9 @@ fn key_row(
     with_assumed_columns(row, t, measured_type, resting)
 }
 
-/// SQLIndex, MaintainSQLIndex and the columns `resting` ([`resting_columns`]) of a row rest on the assumption: a filter or an
-/// order on them marks it, and a read of one of their values marks it where it is read (`platform::value_read`, the
-/// lowering, [`key_row_mark`]). A count, or a read of another column, does not.
+/// SQLIndex, MaintainSQLIndex and the columns `resting` of a row rest on the assumption: a filter or an order on them marks
+/// it, and so does a read of one of their values, by the mark a buffer takes with the row ([`key_row_mark`]). A count, or a read
+/// of another column, does not.
 fn with_assumed_columns(row: Entry, t: &TableDef, measured_type: bool, resting: Vec<usize>) -> Entry {
     let mut cols = resting;
     if measured_type {
@@ -835,54 +841,42 @@ fn with_assumed_columns(row: Entry, t: &TableDef, measured_type: bool, resting: 
     }
 }
 
-/// The columns of `row`, a row of the Key table, whose values were others before the entry: a list of fields (Key,
-/// SumIndexFields) that quotes a name, and the `Clustered` of a primary key that is not the clustered one because another key
-/// is. `primary` tells whether the row is the primary key's.
-fn resting_columns(t: &TableDef, row: &[Value], primary: impl FnOnce() -> bool) -> Vec<usize> {
-    let quotes = |v: &Value| matches!(v, Value::Text(s) if s.starts_with('"') || s.contains(",\""));
-    let lists = t.fields.iter().enumerate().filter(|(_, f)| [4, 5].contains(&f.id));
-    let mut cols: Vec<usize> = lists.map(|(p, _)| p).filter(|&p| quotes(&row[p])).collect();
-    if matches!(row[pos(t, 10)], Value::Boolean(false)) && primary() {
-        cols.push(pos(t, 10));
-    }
-    cols
-}
-
-/// The mark of the values of `row`, a row of the Key table as the database holds it or a copy of one: the key it describes
-/// (TableNo, No.) and its values tell it.
-pub(crate) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
-    let primary = || {
-        let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
-            return false;
-        };
-        let object = u32::try_from(*table)
-            .ok()
-            .and_then(|id| Catalog::new(engine).table_index(id));
-        let described = object.and_then(|i| engine.tables[i].as_ref());
-        described.is_some_and(|d| TableKeys::of(engine, d).number(0) == *no)
+/// The mark of the values of `row`, a row of the Key table as the database holds it: the columns [`key_row`] built it with. Told
+/// by its key (TableNo, No.), since a row of the database table is the key it describes; a buffer or a temporary row carries its
+/// own mark (`assumed_value`).
+pub(super) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
+    let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+        return None;
     };
-    ValueMark::on(
-        resting_columns(t, row, primary),
-        Assumption::KeyTableDeclaredKeyProperties,
-    )
+    let c = Catalog::new(engine);
+    let i = c.table_index(u32::try_from(*table).ok()?)?;
+    let mut built = Vec::new();
+    table_key_rows(engine, &c, t, &Blank::new(t), i, Some(*no), &mut built);
+    let assumed = built.pop()?.also_in.into_iter();
+    let (assumption, cols) = { assumed }.find(|(a, _)| *a == Assumption::KeyTableDeclaredKeyProperties)?;
+    ValueMark::on(cols, assumption)
 }
 
 /// The names of a column that lists fields (`Key`, `SumIndexFields`, `SQLIndex`), comma-joined, each as the table declares it
-/// whatever way the property spells it, and quoted when it holds a comma (assumption key-table-declared-key-properties).
-fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> String {
-    names
+/// whatever way the property spells it, and quoted when it holds a comma, and whether that text rests on assumption
+/// key-table-declared-key-properties: a name is spelled in another way there, or holds a comma or a quote.
+fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> (String, bool) {
+    let mut rests = false;
+    let listed = names
         .map(|n| {
             let name = declared
                 .iter()
                 .find(|f| f.name.eq_ignore_ascii_case(n))
                 .map_or(n, |f| f.name.as_str());
+            rests |= name != n || name.contains([',', '"']);
             match name.contains(',') {
                 true => format!("\"{name}\""),
                 false => name.to_string(),
             }
         })
         .collect::<Vec<_>>()
-        .join(",")
+        .join(",");
+    (listed, rests)
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -890,85 +884,99 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
     let c = Catalog::new(&engine);
     let blank = Blank::new(t);
     let mut out = Vec::new();
-    for (i, o) in c.objects.iter().enumerate() {
-        let (Some(tid), al_ir::ObjKind::Table) = (o.id, o.kind) else {
-            continue;
-        };
-        let Some((_, schema)) = table_of(&c, i) else {
-            out.push(shell_entries(o, t, &|id| {
-                vec![(1, Value::Integer(id as i32)), (2, Value::Integer(1))]
-            }));
-            continue;
-        };
-        // SQLIndex, MaintainSQLIndex and the primary key's Clustered value are measured on CRM and CDS tables too (corpus PR
-        // 2781, assumption key-table-declared-key-properties).
-        let table_type = prop(o, "TableType");
-        let measured_type = al_ir::key_rows_measured(table_type)
-            || table_type.is_some_and(|v| ["CRM", "CDS"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)));
-        let keys = TableKeys::of(&engine, engine.tables[i].as_ref().expect("a table with a schema"));
-        let declares_clustered = |props: &[(String, String)]| {
-            props
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case("Clustered") && truthy(v.trim()))
-        };
-        let any_clustered = schema.key_props.iter().any(|p| declares_clustered(p))
-            || schema.removed_keys.iter().any(|r| declares_clustered(&r.props));
-        // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
-        let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
-            true => row.assuming(Assumption::TableExtensionKeyOrder),
-            false => row,
-        };
-        for (no, key) in keys.rows() {
-            let row = match key {
-                KeyRow::Removed(rk) => key_row(
-                    &blank,
+    for i in 0..c.objects.len() {
+        table_key_rows(&engine, &c, t, &blank, i, None, &mut out);
+    }
+    out
+}
+
+/// The Key rows of program object `i` (none for another kind of object). With `only`, those of the key with that No. alone.
+fn table_key_rows(
+    engine: &crate::Engine,
+    c: &Catalog,
+    t: &TableDef,
+    blank: &Blank,
+    i: usize,
+    only: Option<i32>,
+    out: &mut Vec<Entry>,
+) {
+    let o = &c.objects[i];
+    let (Some(tid), al_ir::ObjKind::Table) = (o.id, o.kind) else {
+        return;
+    };
+    let Some((_, schema)) = table_of(c, i) else {
+        out.push(shell_entries(o, t, &|id| {
+            vec![(1, Value::Integer(id as i32)), (2, Value::Integer(1))]
+        }));
+        return;
+    };
+    // SQLIndex, MaintainSQLIndex and the primary key's Clustered value are measured on CRM and CDS tables too (corpus PR
+    // 2781, assumption key-table-declared-key-properties).
+    let table_type = prop(o, "TableType");
+    let measured_type = al_ir::key_rows_measured(table_type)
+        || table_type.is_some_and(|v| ["CRM", "CDS"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)));
+    let keys = TableKeys::of(engine, engine.tables[i].as_ref().expect("a table with a schema"));
+    let declares_clustered = |props: &[(String, String)]| {
+        props
+            .iter()
+            .any(|(k, v)| k.eq_ignore_ascii_case("Clustered") && truthy(v.trim()))
+    };
+    let any_clustered = schema.key_props.iter().any(|p| declares_clustered(p))
+        || schema.removed_keys.iter().any(|r| declares_clustered(&r.props));
+    // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
+    let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
+        true => row.assuming(Assumption::TableExtensionKeyOrder),
+        false => row,
+    };
+    for (no, key) in keys.rows().filter(|(no, _)| only.is_none_or(|o| o == *no)) {
+        let row = match key {
+            KeyRow::Removed(rk) => key_row(
+                blank,
+                t,
+                (tid, &o.name),
+                schema,
+                no,
+                &rk.fields,
+                &rk.props,
+                false,
+                false,
+                rk.unique,
+                measured_type,
+            )
+            .assuming(Assumption::KeyTableRemovedKeyRow),
+            KeyRow::Declared(n) => {
+                let row = key_row(
+                    blank,
                     t,
                     (tid, &o.name),
                     schema,
                     no,
-                    &rk.fields,
-                    &rk.props,
-                    false,
-                    false,
-                    rk.unique,
+                    &schema.keys[n],
+                    schema.key_props.get(n).map_or(&[][..], Vec::as_slice),
+                    n == 0 && (!any_clustered || !measured_type),
+                    n == 0,
+                    schema.unique_keys.get(n).copied().unwrap_or(false),
                     measured_type,
-                )
-                .assuming(Assumption::KeyTableRemovedKeyRow),
-                KeyRow::Declared(n) => {
-                    let row = key_row(
-                        &blank,
-                        t,
-                        (tid, &o.name),
-                        schema,
-                        no,
-                        &schema.keys[n],
-                        schema.key_props.get(n).map_or(&[][..], Vec::as_slice),
-                        n == 0 && (!any_clustered || !measured_type),
-                        n == 0,
-                        schema.unique_keys.get(n).copied().unwrap_or(false),
-                        measured_type,
-                    );
-                    // Its No. counts the Removed keys before it.
-                    match no as usize > n + 1 {
-                        true => row.assuming(Assumption::KeyTableRemovedKeyRow),
-                        false => row,
-                    }
+                );
+                // Its No. counts the Removed keys before it.
+                match no as usize > n + 1 {
+                    true => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                    false => row,
                 }
-                KeyRow::SystemId => {
-                    let row = system_key_row(&blank, t, tid, no, measured_type);
-                    // Where the table has no such key, a read that would have found its row is flagged.
-                    out.push(match (keys.has_system_key(), keys.has_removed()) {
-                        (false, _) => row.left_out(Assumption::KeyTableDeclaredKeyProperties),
-                        (true, true) => row.assuming(Assumption::KeyTableRemovedKeyRow),
-                        (true, false) => row,
-                    });
-                    continue;
-                }
-            };
-            out.push(ordered(row));
-        }
+            }
+            KeyRow::SystemId => {
+                let row = system_key_row(blank, t, tid, no, measured_type);
+                // Where the table has no such key, a read that would have found its row is flagged.
+                out.push(match (keys.has_system_key(), keys.has_removed()) {
+                    (false, _) => row.left_out(Assumption::KeyTableDeclaredKeyProperties),
+                    (true, true) => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                    (true, false) => row,
+                });
+                continue;
+            }
+        };
+        out.push(ordered(row));
     }
-    out
 }
 
 /// The row of the key on the SystemId: BC adds a unique key after the declared ones (TestKeyVirtualTable.al:50-56).

@@ -15,7 +15,7 @@ use al_builtins::value::{RecordState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The platform's Key table, whose rows tell which of their values carry a mark (`fields::key_row_mark`).
+/// The platform's Key table, several of whose values can rest on an assumption (`fields::key_row_mark`).
 pub(crate) const KEY_TABLE: u32 = 2_000_000_063;
 
 impl Session {
