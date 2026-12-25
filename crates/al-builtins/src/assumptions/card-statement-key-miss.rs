@@ -11,7 +11,7 @@ CardStatementKeyMiss => {
             r#"corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_View"#,
             r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_Edit_Lowercase"#,
             r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_Lowercase"#,
-            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_WrongType"#,
+            r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToKey_IntegerValue_NoSuchRow"#,
             r#"corpus-pr2779:"LT FFD Miss After Delete"/Card_GoToRecord_Stmt"#,
             r#"corpus-pr2779:"LT FFD State Misses"/XCard_Key"#,
             r#"corpus-pr2779:"LT FFD State Misses"/XCard_Rec"#,
