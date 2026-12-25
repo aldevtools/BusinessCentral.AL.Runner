@@ -44,7 +44,7 @@ NB Flow Tests::RunModal_Skip_AfterAGR	ASSUMED report-dependency-sibling-items (c
 NB Flow Tests::RunModal_Skip_BeforeAGR	ASSUMED report-dependency-sibling-items (corpus PR 2717)
 NB Lower Id::SaveById_ColumnsAndTriggersOnTwoBaseItems	ASSUMED report-ext-independent-app-order (corpus PR 2717)
 # SaveValues of a run-changing reportextension (corpus 2736, 2717): main refuses the start of each.
-SVX Dep Tests::Refuses_Ok_IntegerSet_OnADependencyReport	ASSUMED report-ext-save-values (corpus PR 2736)
+SVX Dep Tests::Ok_IntegerSet_OnADependencyReport_IsKept	ASSUMED report-ext-save-values (corpus PR 2736)
 SVX Tests::HandlerError_NothingSet_ReachesTheTest	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
 SVX Tests::LeftOpen_NothingSet_RunsNothing	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
 SVX Tests::Ok_DecimalSet_NextRunReadsIt	ASSUMED report-ext-save-values (corpus PR 2736)

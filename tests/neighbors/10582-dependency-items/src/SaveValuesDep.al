@@ -30,7 +30,7 @@ codeunit 50871 "SVX Dep Tests"
 
     [Test]
     [HandlerFunctions('DepHandler')]
-    procedure Refuses_Ok_IntegerSet_OnADependencyReport()
+    procedure Ok_IntegerSet_OnADependencyReport_IsKept()
     begin
         Commit();
         Report.RunModal(Report::"SVX Dep Saved");
