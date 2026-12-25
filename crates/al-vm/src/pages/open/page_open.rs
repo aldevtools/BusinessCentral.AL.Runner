@@ -660,8 +660,9 @@ impl Session {
                 };
                 self.refuse_seeded_view_after_init(&inst, object, &xml)?;
                 self.apply_request_parameters(&inst, &exts, object, &xml, crate::pages::ParamsCall::RunRequestPage)?;
+            } else {
+                self.restore_page_values(st)?;
             }
-            self.restore_page_values(st)?;
             self.check_page_events(st, handler.is_some())?;
             // A temporary source: Rec as it stands before OnOpenPage, to tell a row set before the open from one OnOpenPage set.
             let (before_open, part_mark) = (self.temp_rec_mark(st, has_source)?, self.part_rec_mark(st, has_source)?);
