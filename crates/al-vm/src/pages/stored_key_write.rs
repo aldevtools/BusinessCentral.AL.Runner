@@ -65,8 +65,8 @@ impl Session {
     }
 
     /// Whether only a later call on the page could show what the ignored write left: a page the test opened itself, over a
-    /// temporary source with no parts, with no page code but OnOpenPage and no modify or rename code on the table, and a
-    /// value the key holds. The database is untouched, so
+    /// temporary source with no parts, with no page code but OnOpenPage, no modify or rename code on the table, a temporary
+    /// table no other variable shares and a value the key holds. The database is untouched, so
     /// a test that writes and only closes ends alike either way (corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource
     /// pins that the write raises nothing).
     fn key_write_unseen_until_a_later_call(
@@ -96,6 +96,17 @@ impl Session {
                 return Ok(false);
             }
         }
+        // A temporary table that a variable outside the page shares (`Copy(x, true)`, either way) is read without a page
+        // call.
+        if self
+            .page_rec(st)
+            .borrow()
+            .temp_id
+            .as_ref()
+            .is_some_and(|t| t.sharers() > 1)
+        {
+            return Ok(false);
+        }
         if !self.page_rec(st).borrow().temporary || self.declares_record_trigger(st, &["onmodify", "onrename"]) {
             return Ok(false);
         }
@@ -106,6 +117,7 @@ impl Session {
         }
         let object = st.borrow().object as usize;
         for event in [
+            "onopenpageevent",
             "onqueryclosepageevent",
             "onclosepageevent",
             "onmodifyrecordevent",

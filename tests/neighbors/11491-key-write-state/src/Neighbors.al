@@ -752,6 +752,80 @@ page 50745 "NB Temp Ext Card"
     end;
 }
 
+codeunit 50746 "NB Temp Holder"
+{
+    SingleInstance = true;
+
+    var
+        Store: Record "NB Code" temporary;
+
+    procedure Give(var PageRec: Record "NB Code" temporary)
+    begin
+        Store.DeleteAll();
+        PageRec.Copy(Store, true);
+    end;
+
+    procedure Take(var PageRec: Record "NB Code" temporary)
+    begin
+        Store.Copy(PageRec, true);
+    end;
+
+    procedure Has(Id: Code[10]): Boolean
+    begin
+        exit(Store.Get(Id));
+    end;
+}
+
+page 50747 "NB Temp Given Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Holder: Codeunit "NB Temp Holder";
+    begin
+        Holder.Give(Rec);
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
+page 50748 "NB Temp Taken Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Holder: Codeunit "NB Temp Holder";
+    begin
+        Holder.Take(Rec);
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -1433,6 +1507,32 @@ codeunit 50739 "NB Blank Key Tests"
         P.OpenEdit();
         P.IdCtl.SetValue('ABCDEFGHIJK');
         P.Close();
+    end;
+
+    [Test]
+    procedure TempGivenTableWriteThenClose()
+    var
+        Holder: Codeunit "NB Temp Holder";
+        P: TestPage "NB Temp Given Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+        if not Holder.Has('H') then
+            Error('renamed');
+    end;
+
+    [Test]
+    procedure TempTakenTableWriteThenClose()
+    var
+        Holder: Codeunit "NB Temp Holder";
+        P: TestPage "NB Temp Taken Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+        if not Holder.Has('H') then
+            Error('renamed');
     end;
 }
 

@@ -23,3 +23,5 @@ NB Blank Key Tests::TempWriteThenClose	PINNED corpus:"LT PnG Temp Source"/NewRow
 NB Blank Key Tests::TempWriteThenCloseTrigger	ASSUMED testpage-stored-key-setvalue (issue 11491: OnClosePage can see the write, so it keeps the mark)
 NB Blank Key Tests::TempExtTriggerWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: a table extension rename trigger could see the write, so it keeps the mark)
 NB Blank Key Tests::TempLongWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: the ordinary write raises on a text longer than the key, so it keeps the mark)
+NB Blank Key Tests::TempGivenTableWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: a shared temporary table shows the write without a page call, so it keeps the mark)
+NB Blank Key Tests::TempTakenTableWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: a shared temporary table shows the write without a page call, so it keeps the mark)
