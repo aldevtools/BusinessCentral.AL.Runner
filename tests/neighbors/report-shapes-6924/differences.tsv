@@ -198,6 +198,7 @@ RX Two Tests::WordRdlc_Pdf_ColumnError	ASSUMED report-column-source-error (corpu
 RX Two Tests::WordRdlc_Word_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
 RX Two Tests::WordRdlc_Html_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
 RX Two Tests::BothNoDefault_Xml_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
+RX Two Tests::WordOnly_Xml_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
 RX Two Tests::WordOnly_Pdf_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
 RX Two Tests::WordOnly_Word_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
 RX Two Tests::WordOnly_Html_ColumnError	ASSUMED report-column-source-error (corpus PR 2752)
