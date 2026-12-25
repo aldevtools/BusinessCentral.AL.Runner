@@ -1,6 +1,7 @@
 //! `CurrReport.FormatRegion` and `CurrReport.FormatRegion := t` (moved out of `report_builtin`, which the function length ratchet caps).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
@@ -33,8 +34,37 @@ impl Session {
             language: None,
             region: None,
             spent: false,
+            init_language: None,
         });
         Ok(self.report.variable_culture.len() - 1)
+    }
+
+    /// Ends an OnInitReport of `inst`: the language it set stays with the instance, and the code around it gets its own
+    /// language `outer` back.
+    pub(super) fn keep_init_language(&mut self, inst: &Inst, outer: Option<i32>) -> Result<(), Signal> {
+        let set = std::mem::replace(&mut self.report.curr_report_language, outer);
+        if set.is_some() {
+            let i = self.variable_culture(inst)?;
+            self.report.variable_culture[i].init_language = set;
+        }
+        Ok(())
+    }
+
+    /// Starts the language of a run of `inst`: the one its OnInitReport set, else none (assumption
+    /// `report-language-member-column`, corpus-pr2793:"LT RLE Tests"/EnumColumn_OnInitReport_2067_CaptionsNLB). Returns the
+    /// language of the run around it, which the caller puts back.
+    pub(super) fn start_report_language(&mut self, inst: &Inst) -> Result<Option<i32>, Signal> {
+        let kept = self
+            .variable_culture_of(inst)
+            .and_then(|(i, _, _)| self.report.variable_culture[i].init_language);
+        let outer = std::mem::replace(&mut self.report.curr_report_language, kept);
+        if let Some(n) = kept {
+            if n != self.global_language() {
+                assume(Assumption::ReportLanguageMemberColumn);
+            }
+            self.saveas_language_set(n, inst)?;
+        }
+        Ok(outer)
     }
 
     /// The language and region set on report variable `inst` outside a run, if any.

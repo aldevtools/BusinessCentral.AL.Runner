@@ -149,7 +149,10 @@ impl Session {
                     return dataset::decimal_formatter(Some("0:4"));
                 }
             }
-            al_ir::MeasuredField::ParentField | al_ir::MeasuredField::None | al_ir::MeasuredField::OptionCaption => {}
+            al_ir::MeasuredField::ParentField
+            | al_ir::MeasuredField::None
+            | al_ir::MeasuredField::OptionCaption
+            | al_ir::MeasuredField::DottedOwnField => {}
         }
         of_column(c, from_field("DecimalPlaces").as_deref())
     }

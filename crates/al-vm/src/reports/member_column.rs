@@ -7,9 +7,11 @@ use al_builtins::assumptions::{Assumption, assume};
 enum Members<'a> {
     /// The OptionCaptionML the column states.
     Column(&'a str),
-    /// The captions of a field of the column's own data item: bare, or `Item.Field` for an Enum field.
+    /// The captions of a field of the column's own data item: bare, or `Item.Field`; also in a column a reportextension adds.
     OwnField(&'a Arc<al_data::TableDef>, usize),
-    /// The names of the members: a variable, or a field of another data item.
+    /// `"A. B".Field` of the own data item in a report whose dotted columns no probe measures: main's answer, `Format`.
+    DottedOwnField,
+    /// The names of the members: a variable, a function, a literal, a field of a global record or of another data item.
     Names,
 }
 
@@ -23,23 +25,16 @@ impl Session {
         &mut self,
         c: &ir::ReportColumn,
         t: &Option<Arc<al_data::TableDef>>,
-        own: bool,
         value: &Value,
     ) -> Result<MemberText, Signal> {
-        let members = match value {
-            Value::Option(..) if c.option_caption_ml.is_some() => {
-                Members::Column(c.option_caption_ml.as_deref().expect("checked"))
-            }
-            Value::Option(..) => match blob_column::option_field(t, c) {
-                Some((t, pos)) => Members::OwnField(t, pos),
-                None => Members::Names,
-            },
-            _ => match (t.as_ref(), c.field.or(c.item_field)) {
-                (Some(t), Some(pos)) => Members::OwnField(t, pos),
-                _ => Members::Names,
-            },
+        let own_field = t.as_ref().zip(c.field.or(c.item_field));
+        let members = match (value, c.option_caption_ml.as_deref(), own_field) {
+            (Value::Option(..), Some(ml), _) => Members::Column(ml),
+            (_, _, Some((t, pos))) => Members::OwnField(t, pos),
+            _ if c.measured_field == ir::MeasuredField::DottedOwnField => Members::DottedOwnField,
+            _ => Members::Names,
         };
-        self.member_column_language(c, own, value, &members)?;
+        self.member_column_language(c, value, &members)?;
         match (value, members) {
             // ENU where the OptionCaptionML has not the language
             // (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `EnuOnly` shows `Only B` in 1031).
@@ -60,17 +55,22 @@ impl Session {
                     let member = m.into_iter().find(|(ord, _, _)| ord == n)?;
                     Some((enum_field, member))
                 });
+                // `Item.Field`: only the shape of `option_field` was served before; the others wrote the member name.
+                let served = blob_column::option_field(&Some(t.clone()), c).is_some();
                 match found {
                     // A SaveAsXml data file: `xs:string`, the member, pinned for an Option field without captions
                     // (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<KindC>Gamma</KindC>`).
                     Some((enum_field, (_, name, caption))) => {
-                        let schema_type = (!enum_field && name == caption).then_some("xs:string");
+                        if !served && name != caption {
+                            assume(Assumption::ReportLanguageMemberColumn);
+                        }
+                        let schema_type = (served && !enum_field && name == caption).then_some("xs:string");
                         Ok((dataset::escape(&caption)?, schema_type))
                     }
                     None => Ok((n.to_string(), None)),
                 }
             }
-            (Value::Enum(id, n), Members::Names) if own => {
+            (Value::Enum(id, n), Members::Names) => {
                 let name = self.enum_member_name(*id, *n);
                 if name != al_builtins::format::FormatCtx::enum_name(&*self, *id, *n) {
                     assume(Assumption::ReportLanguageMemberColumn);
@@ -84,15 +84,9 @@ impl Session {
         }
     }
 
-    /// Refuses a column in a language only the report has (its variable or a trigger set it) in a shape no probe measures;
-    /// a measured one marks its assumption.
-    fn member_column_language(
-        &self,
-        c: &ir::ReportColumn,
-        own: bool,
-        value: &Value,
-        members: &Members,
-    ) -> Result<(), Signal> {
+    /// Marks the assumption for a column in a language only the report has (its variable or a trigger set it), and refuses the
+    /// shapes no probe measures: a dotted item name, and a FormatRegion next to the language.
+    fn member_column_language(&self, c: &ir::ReportColumn, value: &Value, members: &Members) -> Result<(), Signal> {
         let of_report = self.report.curr_report_language.or(self.report.run_language);
         let Some(l) = self.report.dataset.as_ref().and_then(|d| d.language.clone()) else {
             return Ok(());
@@ -100,14 +94,7 @@ impl Session {
         if of_report.is_none_or(|r| r == self.global_language()) {
             return Ok(());
         }
-        let measured = own
-            && self.report.format_region.is_none()
-            && match (value, members) {
-                (Value::Option(..), Members::Column(_) | Members::OwnField(..)) => true,
-                (Value::Enum(..), Members::OwnField(..) | Members::Names) => true,
-                _ => false,
-            };
-        if !measured {
+        if self.report.format_region.is_some() || matches!(members, Members::DottedOwnField) {
             return unsupported(format!(
                 "report column {} holds {} in a dataset in {l} (not pinned)",
                 c.name,

@@ -945,6 +945,8 @@ pub(crate) struct VariableCulture {
     pub(crate) language: Option<i32>,
     pub(crate) region: Option<String>,
     pub(crate) spent: bool,
+    /// The language `OnInitReport` of the instance set: its run starts in it (`reports/format_region.rs` `start_report_language`).
+    pub(crate) init_language: Option<i32>,
 }
 
 /// The report being run: language, trigger flow, dataset.

@@ -949,11 +949,13 @@ impl Session {
         let region = o.report.as_ref().and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
+        let outer_language = self.report.curr_report_language.take();
         let r = self.call(object, on_init, inst.clone(), Vec::new());
         self.report.report_preview_pinned.pop();
         self.report.region_in_init = outer_region;
         self.report.report_init_depth = saved;
         let quit = std::mem::take(&mut self.report.report_quit);
+        self.keep_init_language(inst, outer_language)?;
         r?;
         Ok(quit)
     }
@@ -1340,7 +1342,7 @@ impl Session {
         // runs with no language set after Language_SetAndRead set one).
         let outer_region = self.report.format_region.take();
         let outer_property = std::mem::take(&mut self.report.region_property);
-        let outer_language = self.report.curr_report_language.take();
+        let outer_language = self.start_report_language(inst)?;
         // A report without output (a processing-only one) with `FormatRegion = 'de-DE'` formats in that region in its triggers when
         // Run, RunModal or Execute starts it, as a SaveAs does (corpus:"BD Region Tests"/BdProperty_De_RunRunModalExecute, corpus:"BD Region Tests"/BdProperty_De_SaveAsPdfWord
         // BdProperty_De_RunRunModalExecute); no other region is pinned for a run.
@@ -2517,7 +2519,7 @@ impl Session {
         // Each SaveAs starts with no language set, whatever an earlier run set (reports/W3ReportObjectIdPreviewLanguage.al:572-583
         // LanguageAndFormatRegion_BothSet_Columns `language before set equals GlobalLanguage=Yes` after the run of :546-557;
         // reports/runtime/BdRegionTests.al:1045-1056 BdSetterLanguage_1033_EnUS `before=... language=1033`).
-        let outer_language = self.report.curr_report_language.take();
+        let outer_language = self.start_report_language(&inst)?;
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
@@ -3535,7 +3537,7 @@ impl Session {
                 al_builtins::decimal_scale::shown(*d).to_string()
             }
             Value::Option(..) | Value::Enum(..) => {
-                let (text, ty) = self.member_column_text(c, &t, own, &value)?;
+                let (text, ty) = self.member_column_text(c, &t, &value)?;
                 schema_type = ty;
                 text
             }

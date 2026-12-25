@@ -1296,6 +1296,9 @@ impl<'a> Owner<'a> {
                     (Some(t), Some((pos, how))) if self.report_itself => {
                         column_source::measured_field(&self.members[t].fields[pos], t, &c, how)
                     }
+                    _ if item_field.is_none() && column_source::names_dotted_item(&source, sec.args().first()) => {
+                        ir::MeasuredField::DottedOwnField
+                    }
                     _ => ir::MeasuredField::None,
                 };
                 let item_field = item_field.map(|(pos, _)| pos);
