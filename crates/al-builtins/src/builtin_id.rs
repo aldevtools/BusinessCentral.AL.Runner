@@ -104,7 +104,7 @@ impl BuiltinId {
     /// The overload AL code called, for an id lowering picks by how the values of `FieldRef.SetRange`, `FieldRef.SetFilter`,
     /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`), and `System.Format#1` for
     /// `System.FormatRecordId#1` and `System.FormatXmlNode#1`, the ids lowering picks for an argument typed RecordId or as an XML node, and `System.Evaluate#1` for
-    /// `System.EvaluateNumber#1` and `System.EvaluateOtherNumber#1`, the ids it picks for a number target, and `System.EvaluateDateFormulaVariable#1`, the one for a DateFormula variable, and `FieldRef.Value#1` for
+    /// `System.EvaluateNumber#1` and `System.EvaluateOtherNumber#1`, the ids it picks for a number target, and `System.EvaluateBooleanVariable#1`, the id it picks for a Boolean variable, and `System.EvaluateDateFormulaVariable#1`, the one for a DateFormula variable, and `FieldRef.Value#1` for
     /// `FieldRef.ValueInteger#1`, the id it picks for a value of static type Integer, and `FieldRef.Validate#1` and
     /// `FieldRef.Value#1` for the ids it picks for a Boolean, Text, Variant or `FieldRef.Value()` value (al-sema `lower/call.rs`); every
     /// other id is itself. A reader that matches a call by its id or name matches this one.
@@ -130,6 +130,7 @@ impl BuiltinId {
             ids::SYSTEM_FORMATRECORDID_1 | ids::SYSTEM_FORMATXMLNODE_1 => ids::SYSTEM_FORMAT_1,
             ids::SYSTEM_EVALUATENUMBER_1
             | ids::SYSTEM_EVALUATEOTHERNUMBER_1
+            | ids::SYSTEM_EVALUATEBOOLEANVARIABLE_1
             | ids::SYSTEM_EVALUATEDATEFORMULAVARIABLE_1 => ids::SYSTEM_EVALUATE_1,
             ids::FIELDREF_VALUEINTEGER_1
             | ids::FIELDREF_VALUEBOOLEAN_1

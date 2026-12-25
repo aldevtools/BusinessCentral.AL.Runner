@@ -116,9 +116,7 @@ impl Letters {
 /// corpus-pr2835:"LT GL Date Formula"/DateFormula_Format_LanguageSetInReturnedCall_French1036), unlike the error of CalcDate.
 fn measured_language(ctx: &dyn Ctx) -> Option<i32> {
     let global = ctx.session_locale()?.0;
-    let measured =
-        ctx.language() == global && ctx.region_unpinned().is_none() && crate::format::region_in_force(ctx).is_none();
-    measured.then_some(global)
+    crate::format::global_language_in_force(ctx, global).then_some(global)
 }
 
 /// `Format(DF)` of the stored formula `formula` under the five languages, for the formulas whose text is a cell of

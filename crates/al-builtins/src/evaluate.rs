@@ -19,6 +19,7 @@ mod table_filter_names;
 mod table_filter_value;
 mod translated_caption;
 use crate::describe::Describe;
+use crate::filter_boolean_words::{EvaluateCall, measured_statement_error};
 use crate::format::day_from_civil;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::Value;
@@ -581,9 +582,9 @@ fn boolean(text: &str, number: i64) -> Result<Parsed, Signal> {
 /// A Boolean text under a language other than English (see [`crate::filter_boolean_words::evaluate_boolean_word`]).
 /// German texts that are no word of the table are pinned too (corpus:"LT Y83 Misc Tests"/Boolean_VT_German,
 /// Boolean_XML_German: `TRUE` reads as in English). Other texts are not pinned and are refused.
-fn language_boolean(language: i32, text: &str, ret_used: bool) -> Option<Result<Parsed, Signal>> {
+fn language_boolean(language: i32, text: &str, call: EvaluateCall) -> Option<Result<Parsed, Signal>> {
     use crate::filter_boolean_words::{EvaluateWord, evaluate_boolean_word};
-    Some(match evaluate_boolean_word(language, text, ret_used)? {
+    Some(match evaluate_boolean_word(language, text, call)? {
         EvaluateWord::Value(b) => Ok(Parsed::Value(Value::Boolean(b))),
         EvaluateWord::Rejected => Ok(Parsed::Rejected),
         EvaluateWord::NotPinned => unsupported(format!(
@@ -592,15 +593,26 @@ fn language_boolean(language: i32, text: &str, ret_used: bool) -> Option<Result<
     })
 }
 
-/// [`boolean`] with the words of the session language when it has pinned ones (number 0 only); `ret_used`: the call's result is
-/// used.
-fn boolean_in_language(language: Option<i32>, text: &str, number: i64, ret_used: bool) -> Result<Parsed, Signal> {
+/// [`boolean`] with the words of the session language when it has pinned ones (number 0 only).
+fn boolean_in_language(c: &dyn Ctx, text: &str, number: i64, call: EvaluateCall) -> Result<Parsed, Signal> {
+    let language = c.session_locale().map(|l| l.0);
     match language
         .filter(|_| number == 0)
-        .and_then(|l| language_boolean(l, text, ret_used))
+        .and_then(|l| language_boolean(l, text, call))
     {
         Some(r) => r,
         None => boolean(text, number),
+    }
+}
+
+/// How this `Evaluate` into a Boolean is called.
+fn boolean_call(c: &dyn Ctx, place: Place, a: &[Value]) -> EvaluateCall {
+    let global = c.session_locale().map(|l| l.0);
+    let language_in_force = global.is_some_and(|l| crate::format::global_language_in_force(c, l));
+    EvaluateCall {
+        ret_used: c.ret_used(),
+        language_in_force,
+        measured: language_in_force && place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
     }
 }
 
@@ -608,13 +620,27 @@ fn raise_boolean_error(language: i32, text: &str) -> Result<Value, Signal> {
     crate::native::raise(boolean_error(language, text), "Evaluate")
 }
 
-/// The error text of a rejected Boolean under Danish, French or Dutch (the quotes of the French text are \u{ab} and \u{bb}
+/// The rejected Boolean of the statement form under 1044 and 1053: only the measured call and words raise
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
+fn norwegian_swedish_error(language: i32, text: &str, call: EvaluateCall) -> Result<Value, Signal> {
+    if measured_statement_error(language, text, call) {
+        return raise_boolean_error(language, text);
+    }
+    unsupported(format!(
+        "the error of Evaluate into a Boolean under GlobalLanguage {language} (not measured)"
+    ))
+}
+
+/// The error text of a rejected Boolean under Danish, French, Norwegian, Swedish or Dutch (the quotes of the French text are \u{ab} and \u{bb}
 /// with a no-break space inside; corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030).
 fn boolean_error(language: i32, text: &str) -> String {
     match language {
         1036 => {
             format!("La valeur \u{ab}\u{a0}{text}\u{a0}\u{bb} ne peut pas \u{ea}tre \u{e9}valu\u{e9}e en type Boolean.")
         }
+        // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
+        1044 => format!("Verdien {text} kan ikke evalueres til typen Boolean."),
+        1053 => format!("Det g\u{e5}r inte att utv\u{e4}rdera v\u{e4}rdet {text} till typen Boolean."),
         1030 => format!("V\u{e6}rdien \"{text}\" kan ikke evalueres til typen Boolean."),
         _ => format!("De waarde \"{text}\" kan niet worden ge\u{eb}valueerd tot type Boolean."),
     }
@@ -1495,7 +1521,8 @@ pub fn evaluate(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Resu
 /// `short_us_date`, else [`evaluate`]), into an Enum variable of the routine's `var` section
 /// (`System.EvaluateEnumVariable#1`: `enum_text` reads the shapes measured on such a variable), or into a Guid or a RecordId
 /// variable of the routine's `var` section or `var` parameter (`System.EvaluateLocalVariable#1`: `guid_hex_groups` and the
-/// table number of `into_record_id`), or into a DateFormula one (`System.EvaluateDateFormulaVariable#1`: the texts of
+/// table number of `into_record_id`), or into a Boolean one (`System.EvaluateBooleanVariable#1`: the texts of
+/// `filter_boolean_words::EvaluateCall`), or into a DateFormula one (`System.EvaluateDateFormulaVariable#1`: the texts of
 /// `date_formula_language::EvaluateCall`).
 pub fn evaluate_variable(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     evaluate_with_max(c, a, false, None, false, Place::Variable)
@@ -1560,7 +1587,8 @@ pub fn evaluate_other_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 pub(super) enum Place {
     /// `System.EvaluateDateVariable#1` (a Date or DateTime local or parameter), `System.EvaluateEnumVariable#1` (an Enum
     /// variable of the routine's `var` section), `System.EvaluateLocalVariable#1` (a Guid or RecordId variable of the
-    /// routine's `var` section or `var` parameter) or `System.EvaluateDateFormulaVariable#1` (a DateFormula one).
+    /// routine's `var` section or `var` parameter), `System.EvaluateBooleanVariable#1` (a Boolean one) or
+    /// `System.EvaluateDateFormulaVariable#1` (a DateFormula one).
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
@@ -2289,7 +2317,7 @@ fn evaluate_with_max(
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
-        Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
+        Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
@@ -2427,11 +2455,9 @@ fn evaluate_with_max(
                 // corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030 (the quotes of the
                 // French text are « and » with a no-break space inside).
                 (Some(n @ (1030 | 1036 | 1043 | 2067)), "Boolean") => raise_boolean_error(n, &text),
-                // Under 1044 and 1053 only the form with the result used is pinned (localization/global-language/
-                // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053); the error text of the statement form is not.
-                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => unsupported(format!(
-                    "the error of Evaluate into a Boolean under GlobalLanguage {n} (not measured)"
-                )),
+                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => {
+                    norwegian_swedish_error(n, &text, boolean_call(c, place, a))
+                }
                 // The flag hides the text (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
                 // `eval_int|true`, `eval_int_var|true`); for the other types it is not pinned.
                 (_, "Integer") => crate::native::raise_redacted(

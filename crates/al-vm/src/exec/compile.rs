@@ -774,16 +774,7 @@ impl<'a> Compiler<'a> {
             E::BaseInstance => {
                 self.emit(Op::BaseInstance { d });
             }
-            E::Ternary(c, a, b) => {
-                let jf = self.cond_jump(c, 0)?;
-                self.expr_into(a, d)?;
-                let jend = self.emit(Op::Jump { t: 0 });
-                let else_at = self.here();
-                self.patch(jf, else_at);
-                self.expr_into(b, d)?;
-                let end = self.here();
-                self.patch(jend, end);
-            }
+            E::Ternary(c, a, b) => self.ternary_into(c, a, b, d)?,
             E::InterfaceTest { value, objects, cast } => {
                 let a = self.expr_any(value)?;
                 self.aux(
@@ -816,6 +807,7 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(base)?;
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
+            E::IndexOf(base, dims, idx) => self.index_of_into(base, dims, idx, d)?,
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
             E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
@@ -908,6 +900,41 @@ impl<'a> Compiler<'a> {
         let a = self.expr_any(inner)?;
         let why = why.to_string();
         self.aux(AuxSite::Fit { max, why }, d, a);
+        Ok(())
+    }
+
+    /// `c ? a : b`: each branch writes its value into `d`.
+    fn ternary_into(&mut self, c: &'a ir::Expr, a: &'a ir::Expr, b: &'a ir::Expr, d: u16) -> R<()> {
+        let jf = self.cond_jump(c, 0)?;
+        self.expr_into(a, d)?;
+        let jend = self.emit(Op::Jump { t: 0 });
+        let else_at = self.here();
+        self.patch(jf, else_at);
+        self.expr_into(b, d)?;
+        let end = self.here();
+        self.patch(jend, end);
+        Ok(())
+    }
+
+    /// `Call()[i]` (`ir::Expr::IndexOf`): the array the call returned, then each index in order, are held in temporaries and the
+    /// element is read off the array (`Session::returned_element`).
+    fn index_of_into(&mut self, base: &'a ir::Expr, dims: &[u32], idx: &'a [ir::Expr], d: u16) -> R<()> {
+        let a = self.expr_copy(base)?;
+        self.keep(a);
+        let mut regs = Vec::with_capacity(idx.len());
+        for e in idx {
+            let r = self.expr_copy(e)?;
+            self.keep(r);
+            regs.push(r);
+        }
+        self.aux(
+            AuxSite::IndexOf {
+                dims: dims.to_vec(),
+                indexes: regs,
+            },
+            d,
+            a,
+        );
         Ok(())
     }
 

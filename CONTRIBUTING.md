@@ -94,9 +94,8 @@ When your change makes listed cases pass, delete their lines in the same pull re
 It only deletes lines. Never add a line to hide a regression: a line for a case the oracle already
 had needs the owner's OK, and CI shows it in the job summary for review.
 
-If you change the assumption registry, regenerate the table in `docs/probes-needed.md` in the same
-pull request (`./target/release/al-test-cli --root . --assumptions-doc`); a test fails while it is
-stale. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
+Do not regenerate the tables in `docs/probes-needed.md`: the merge train does it, CI fails a pull request that
+changes them, and the row text a reviewer reads is the entry file itself. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
 `crates/al-builtins/src/builtin_ids.rs`. The coverage maps (`docs/corpus-coverage.*`,
 `docs/corpus-behavior-coverage.*`) are not committed: `--coverage-map` and `--behavior-coverage-map`
 write them locally, and CI on `main` uploads them as an artifact.
@@ -139,7 +138,7 @@ check them. The review then takes fewer rounds.
    - the code path calls `assumptions::assume(...)`, so a test that passes through it is a flagged pass;
    - the entry has `awaiting` set to the open pull request with the corpus probe;
    - the entry covers only shapes the probe measures, and every other shape refuses;
-   - `docs/probes-needed.md` is regenerated (`--assumptions-doc`) and its new row is in the same pull request.
+   - the entry file is the row a reviewer reads; the merge train regenerates the table in `docs/probes-needed.md`.
 
    The details are in [docs/agents/assumptions.md](docs/agents/assumptions.md). Error texts come only from the
    corpus. Never write one yourself.
