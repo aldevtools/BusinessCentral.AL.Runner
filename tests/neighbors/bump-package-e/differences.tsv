@@ -1,3 +1,0 @@
-# key	entry
-NB PH Tests::PH_IdleSubscriber	ASSUMED xrec-copy-at-call PINNED cell PurchaseHeader_DeleteAll of XRecOwnValidateTests.al:395
-NB PH Tests::PH_ReadingSubscriber	ASSUMED xrec-copy-at-call a read is no act on Rec: PurchaseHeader_Delete_True_SubReadsField of XRecMsTablesTests.al:2862 (Delete(true)) and SalesHeader_DeleteAll_SubscriberReads of XRecOwnValidateTests.al:2594 (DeleteAll)

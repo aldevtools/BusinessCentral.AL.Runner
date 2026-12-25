@@ -1608,6 +1608,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
