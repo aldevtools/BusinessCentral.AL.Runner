@@ -255,19 +255,20 @@ codeunit 51701 "NB PFE Tests"
     end;
 
     [Test]
-    [HandlerFunctions('H_Kept_Modal_PartAction')]
-    procedure Kept_Modal_PartAction()
+    [HandlerFunctions('H_Served_Modal_PartAction')]
+    procedure Served_Modal_PartAction()
     var
         Head: Record "NB PFE Head";
     begin
         Seed(false, false, true);
         Head.Get('H');
         Page.RunModal(Page::"NB PFE Card", Head);
-        Check('N');
+        // BC 28.5, local container: a part action stays enabled behind a false Enabled expression of the part control.
+        Check('Y');
     end;
 
     [ModalPageHandler]
-    procedure H_Kept_Modal_PartAction(var Card: TestPage "NB PFE Card")
+    procedure H_Served_Modal_PartAction(var Card: TestPage "NB PFE Card")
     begin
         Seen := YN(Card.EnFlag.Act.Enabled());
     end;
