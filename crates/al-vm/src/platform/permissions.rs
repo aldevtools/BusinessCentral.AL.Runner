@@ -19,8 +19,8 @@ use super::mat::{Entry, Mat};
 use super::objects::{Catalog, prop, string_lit, truthy};
 use super::whole_type_grants::{self, WholeTypeRows};
 use super::{Providers, blank, pos};
+use crate::platform::column;
 use crate::platform::set;
-use crate::platform::{cell, column};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::Value;
 use al_data::memory::MemStore;
@@ -140,15 +140,15 @@ pub(super) fn aggregate_rows(
                 break;
             };
             after = Some(al_data::position(&tenant, 0, &row));
-            let at = |id: u32| cell(&tenant, &row, id).cloned().unwrap_or(Value::Null);
-            if !matches!(at(4), Value::Boolean(true)) {
+            let at = |id: u32| pos(&tenant, id).map(|at| row[at].clone());
+            if !matches!(at(4)?, Value::Boolean(true)) {
                 continue;
             }
             let mut r = blank(t);
             set!(r, t, 1, super::option(t, 1, 1));
-            set!(r, t, 2, at(1));
-            set!(r, t, 3, at(2));
-            set!(r, t, 4, at(3));
+            set!(r, t, 2, at(1)?);
+            set!(r, t, 3, at(2)?);
+            set!(r, t, 4, at(3)?);
             out.push(Entry::ok(r));
         }
     }
