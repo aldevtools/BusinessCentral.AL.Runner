@@ -2593,7 +2593,7 @@ impl Value {
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
                 let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
-                crate::xml::share_array_elements(&mut cells);
+                crate::shared_elements::share(&mut cells);
                 Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {

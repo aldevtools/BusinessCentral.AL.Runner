@@ -106,6 +106,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.
 - `sessionfns.rs`: Builtins that act on session state.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
+- `shared_elements.rs`: Arrays whose elements are one object (TextBuilder, Notification, XmlDocument, ErrorInfo, XmlNamespaceManager)… Entry: `share`, `clear`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Streams over Blob fields. Entry: `BlobBuf`.
@@ -196,6 +197,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
+- `shared_elements.rs`: Reads, stores and clears an element of an array whose elements are one object; Notification `:=`… Entry: `Session::store_into_shared_element`.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
 - `setup_ask_left.rs`: Whether an ask of the database event setup left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.

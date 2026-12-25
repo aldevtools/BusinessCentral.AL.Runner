@@ -119,6 +119,7 @@ pub mod refusal;
 pub mod rendered_text;
 pub mod sessionfns;
 pub mod sessiontypes;
+pub mod shared_elements;
 pub mod sqlcount;
 pub mod sysenum;
 pub mod system_option_eval;
