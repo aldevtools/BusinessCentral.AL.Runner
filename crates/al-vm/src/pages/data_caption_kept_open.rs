@@ -263,7 +263,7 @@ impl Session {
 
     /// AL code calls `RunModal()` on page variable `st`: whether its result is used is noted.
     pub(super) fn note_kept_run_modal(&self, st: &St) {
-        st.borrow_mut().data_caption_kept_modal.statement = !self.ret_used;
+        st.borrow_mut().data_caption_kept_modal.statement = !self.page_result_used;
     }
 
     /// The `KeptView` `r` is, if any: a temporary record with fresh fields, on its primary key in ascending order, without

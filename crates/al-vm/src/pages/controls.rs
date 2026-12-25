@@ -1497,7 +1497,7 @@ impl Session {
         // evaluated, on a control that is on the page or not (corpus
         // corpus:"PDV Discarded Value Tests": RemovedControl_DiscardedValueCall_RaisesNothing,
         // FoundControl_DiscardedValueCall_RaisesNothing).
-        if m == PageMethod::Value && args.is_empty() && !self.ret_used {
+        if m == PageMethod::Value && args.is_empty() && !self.page_result_used {
             return Ok(Value::Null);
         }
         // A control whose Visible is the literal false, or that sits in a group whose Visible is,

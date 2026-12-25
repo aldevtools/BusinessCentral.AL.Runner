@@ -11,6 +11,19 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
+        // Restored on return: a trigger of this call can make a page call of its own.
+        let outer = std::mem::replace(&mut self.page_result_used, self.ret_used);
+        let r = self.page_op_answering(method, recv, args);
+        self.page_result_used = outer;
+        r
+    }
+
+    fn page_op_answering(
+        &mut self,
+        method: PageOp,
+        recv: Option<&mut Value>,
+        args: &mut [Value],
+    ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
@@ -112,7 +125,7 @@ impl Session {
                 self.bg_static(method, args)
             }
             None if method == PageOp::PageRunStatic || method == PageOp::PageRunModalStatic => {
-                let used = self.ret_used;
+                let used = self.page_result_used;
                 // The run names its page by id and hands a record (`PageRunCall::of_static`).
                 let (by_id, record_arg) = (
                     matches!(args.first(), Some(Value::Integer(_))),
