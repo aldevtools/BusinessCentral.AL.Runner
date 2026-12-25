@@ -1,0 +1,41 @@
+# key	entry
+ONR Calls::Call_PageFirst	REFUSED First after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageLast	REFUSED Last after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageNext	REFUSED Next after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageNew	REFUSED New after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageGoToKey	REFUSED GoToKey after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageCaption	REFUSED Caption after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageEditable	REFUSED Editable after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageFilter	REFUSED Filter after OpenNew of a ListPlus or List page
+ONR Calls::Call_PageValidationErrorCount	REFUSED ValidationErrorCount after OpenNew of a ListPlus or List page
+ONR Calls::Call_HostSetValue	REFUSED SetValue after OpenNew of a ListPlus or List page
+ONR Calls::Call_HostAssertEquals	REFUSED AssertEquals after OpenNew of a ListPlus or List page
+ONR Calls::Call_HostVisible	REFUSED Visible after OpenNew of a ListPlus or List page
+ONR Calls::Call_HostEditable	REFUSED Editable after OpenNew of a ListPlus or List page
+ONR Calls::Call_HostActivate	REFUSED Activate after OpenNew of a ListPlus or List page
+ONR Calls::Call_OkInvoke	REFUSED OK after OpenNew of a ListPlus or List page
+ONR Calls::Call_ActionInvoke	REFUSED Invoke after OpenNew of a ListPlus or List page
+ONR Calls::Call_ActionEnabled	REFUSED Enabled after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartNext	REFUSED Next after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartLast	REFUSED Last after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartNew	REFUSED New after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartFilter	REFUSED Filter after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartFieldVisible	REFUSED Visible after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartFieldSetValue	REFUSED SetValue after OpenNew of a ListPlus or List page
+ONR Calls::Call_PartFieldAssertEquals	REFUSED AssertEquals after OpenNew of a ListPlus or List page
+ONR Gate::Gate_OnInsertFails	REFUSED an insert that fails, is vetoed or sets the key of the new host
+ONR Gate::Gate_OnInsertSetsKey	REFUSED an insert that fails, is vetoed or sets the key of the new host
+ONR Served::Served_CloseOnly_Content	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_HostAction_NotInvoked	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_HostSystemPartBeside	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_HostValidateField_NotTyped	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_HostVariableField	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_LPContent	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_LPFactBox	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_LPFactBoxRO	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_LPFactBoxTrace	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_LinkFieldInPartKey	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_ListFactBoxRO	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_PartControlCaption	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_TriggerSubset_HostOpenPageOnly	ASSUMED open-new-part-rows (corpus PR 2840)
+ONR Served::Served_Visible_OfThePart	ASSUMED open-new-part-rows (corpus PR 2840)
