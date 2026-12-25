@@ -15,3 +15,6 @@ LT PFU Reread Tests::OpenView_AssertThenSameAssert	ASSUMED part-left-view-test-f
 LT PFU Reread Tests::OpenView_AssertThenValue	ASSUMED part-left-view-test-filter (corpus PR 2795)
 LT PFU Reread Tests::OpenView_Chain	ASSUMED part-left-view-test-filter (corpus PR 2795)
 LT PFU Reread Tests::OpenView_FailedAssertThenValue	ASSUMED part-left-view-test-filter (corpus PR 2795)
+LT PFU Reread Tests::OpenEdit_ValueFirstThenAsserts	ASSUMED part-left-view-test-filter (corpus PR 2795)
+LT PFU Reread Tests::OpenEdit_FailedComponentAssertFirst	ASSUMED part-left-view-test-filter (corpus PR 2795)
+LT PFU Reread Tests::OpenEdit_AssertThenAsIntegerOfComponent	ASSUMED part-left-view-test-filter (corpus PR 2795)

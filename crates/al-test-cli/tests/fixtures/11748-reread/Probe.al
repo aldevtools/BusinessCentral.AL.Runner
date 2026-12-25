@@ -305,4 +305,61 @@ codeunit 79095 "LT PFU Reread Tests"
         Card.Lines."Component No.".AssertEquals('SADDLE');
         Assert.AreEqual('SADDLE', Card.Lines."Component No.".Value(), 'Value');
     end;
+
+    [Test]
+    procedure OpenEdit_ValueFirstThenAsserts()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
+        Card.GoToRecord(Host);
+        Assert.AreEqual('SADDLE', Card.Lines."Component No.".Value(), 'Value');
+        Card.Lines.Round.AssertEquals(3);
+        Card.Lines."Component No.".AssertEquals('SADDLE');
+        Card.Lines.Round.AssertEquals(3);
+    end;
+
+    [Test]
+    procedure OpenEdit_FailedComponentAssertFirst()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
+        Card.GoToRecord(Host);
+        asserterror Card.Lines."Component No.".AssertEquals('NONE');
+        Card.Lines."Component No.".AssertEquals('SADDLE');
+        Card.Lines.Round.AssertEquals(3);
+    end;
+
+    [Test]
+    procedure OpenEdit_AssertThenAsIntegerOfComponent()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
+        Card.GoToRecord(Host);
+        Card.Lines.Round.AssertEquals(3);
+        asserterror Card.Lines."Component No.".AsInteger();
+        Assert.AreEqual('Invalid Conversion. Source: String, Destination: NavInteger.', GetLastErrorText(), 'text');
+        Assert.AreEqual('SADDLE', Card.Lines."Component No.".Value(), 'Value');
+        Card.Lines.Round.AssertEquals(3);
+    end;
 }

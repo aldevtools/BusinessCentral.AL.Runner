@@ -15,7 +15,7 @@ const NEIGHBORS: &str = include_str!("../fixtures/11748-reread/Neighbors.al");
 #[test]
 fn issue_11748_further_reads_after_a_first_typed_read_show_the_refilled_row() {
     let list = outcomes(&format!("{OBJECTS}\n{PROBE}"), "LT PFU Reread Tests");
-    assert_eq!(list.len(), 16);
+    assert_eq!(list.len(), 19);
     for (name, outcome, marks) in &list {
         assert!(
             *outcome == Outcome::Pass && marks.as_slice() == [Assumption::PartLeftViewTestFilter],
