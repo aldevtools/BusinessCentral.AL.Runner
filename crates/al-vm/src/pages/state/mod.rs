@@ -657,6 +657,8 @@ pub struct PageState {
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
+    /// The field the test's last `TestFilter.SetFilter` named, also when it took the filter off.
+    pub test_filter_named: Option<usize>,
     /// How the TestPage reads the filters of Boolean, Option and Enum fields (`filter_reading.rs`). Reset at the open and
     /// the close.
     pub filter_reading: crate::pages::filter_reading::FilterReading,
@@ -978,6 +980,14 @@ pub struct PageState {
     pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
     /// Since the step of `left_view_asked_by` the test only read values of this part: it stands on the row it held then.
     pub left_view_row_held: bool,
+    /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
+    pub saving_update_asked: bool,
+    /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
+    /// later calls on both are limited to the probes'.
+    pub sourceless_filter_served: bool,
+    /// How far the test's calls since the open follow those probes, and the running call (on a part?), on the top page.
+    pub probe_calls: crate::pages::sourceless_host_filter::ProbeCalls,
+    pub probe_call: Option<(bool, crate::pages::pinned_shape::TestCall)>,
     /// The test's `SetValue` calls on this part since it opened (`part_update_left_view.rs` `note_test_write_on_part`).
     pub test_writes: Vec<crate::pages::part_update_left_view::TestWrite>,
     /// A measured step of `factbox_line` reads the part now: a part that finds no row runs OnAfterGetCurrRecord on the blank
@@ -1706,6 +1716,7 @@ impl PageState {
 
     /// The test's `TestFilter.SetFilter` set `expr` on field `field` with `text` (`None`: it took the field's filter off).
     pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<(String, al_builtins::filter::FilterExpr)>) {
+        self.test_filter_named = Some(field);
         self.test_filters.retain(|t| t.field != field);
         if let Some((text, expr)) = typed {
             self.test_filters.push(TestTypedFilter { field, text, expr });
@@ -1758,6 +1769,11 @@ impl PageState {
         self.hand_on_invokes = 0;
         self.stay_answered = false;
         self.next_answered_no = false;
+        self.test_filter_named = None;
+        self.sourceless_filter_served = false;
+        self.probe_calls = Default::default();
+        self.probe_call = None;
+        self.saving_update_asked = false;
         self.cells_calls_served = 0;
         self.tree_calls = Vec::new();
         self.tree_calls_unknown = false;

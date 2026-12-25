@@ -270,6 +270,12 @@ impl Session {
                 Ok(Value::Null)
             }
             PageMethod::Ascending => match args.first() {
+                // The cells only set it to false after a served filter (NoSrcHostPartFilter.al:272).
+                arg if Self::tree_root(st).0.borrow().sourceless_filter_served
+                    && !matches!(arg, Some(Value::Boolean(false))) =>
+                {
+                    super::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| Value::Null)
+                }
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
                     self.filter_changed(st, false)?;
