@@ -1,12 +1,127 @@
 //! FindFirstField, FindNextField and FindPreviousField on a TestPage: the search over the rows, the move back after a miss, and
-//! what BC shows when the row the page stood on was deleted while the page was open.
+//! where a page stands after a miss of these calls, of GoToKey and of GoToRecord when the row it stood on is gone.
 
 use super::*;
+use crate::hostvalues::SYSTEM_ID;
 use crate::pages::blank_record::NoRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// What a call of the test that moves the page started from, read before the page saves or moves.
+pub(super) struct MissFrom {
+    fields: Vec<Value>,
+    /// Opened to view or to edit, on a row with nothing typed, not a temporary source.
+    pub settled: bool,
+    /// A new record with nothing typed.
+    pub untouched_new: bool,
+}
+
+/// Where a page stands after a miss once the table no longer has the row it stood on under its key, deleted or renamed
+/// (assumption row-gone-miss).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum GoneRowEnd {
+    /// A card: the last row of its view, a blank record when the view is empty.
+    LastRow,
+    /// A list with a new line: that line. FindPreviousField keeps the row.
+    NewLine,
+    /// A list with no new line (opened to view, not editable, or taking no insert): the row it stood on.
+    SameRow,
+}
+
 impl Session {
+    pub(super) fn miss_from(&self, st: &St) -> MissFrom {
+        let rec = self.page_rec(st);
+        let s = st.borrow();
+        let mode = matches!(s.mode, PageMode::View | PageMode::Edit);
+        let rec = rec.borrow();
+        MissFrom {
+            fields: rec.fields.to_vec(),
+            settled: mode && s.cursor == Cursor::Row && !s.draft && !s.dirty && !rec.temporary,
+            untouched_new: s.draft && !s.dirty,
+        }
+    }
+
+    /// The one gate of assumption row-gone-miss: a settled page ([`MissFrom`]) of the shape [`Session::miss_page`] names, whose
+    /// row the table no longer has. `None`: the row is there, or the page is not measured (a list with row triggers shows
+    /// other rows, al-runner issue 11846; a part that declares a trigger).
+    pub(super) fn gone_row_end(&mut self, st: &St, from: &MissFrom) -> Result<Option<GoneRowEnd>, Signal> {
+        let Some(page) = self.miss_page(st).filter(|p| from.settled && !(p.list && p.row_triggers())) else {
+            return Ok(None);
+        };
+        let engine = self.engine();
+        let silent = |(_, part): &(usize, St)| {
+            let part = page_of(&engine, part);
+            part.triggers.is_empty() && part.ext_triggers.is_empty()
+        };
+        if !st.borrow().parts.iter().all(silent) {
+            return Ok(None);
+        }
+        let row = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        row.borrow_mut().fields = from.fields.clone().into();
+        if self.stored_row(&row)?.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(match (page.list, page.locked || st.borrow().mode == PageMode::View) {
+            (false, _) => GoneRowEnd::LastRow,
+            (true, true) => GoneRowEnd::SameRow,
+            (true, false) => GoneRowEnd::NewLine,
+        }))
+    }
+
+    /// Reads the rows of a card from the first one until the row with key `to`, or to the end of its view, as the client does after a
+    /// miss (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`). False: the view is empty.
+    pub(super) fn walk_card_rows(&mut self, st: &St, to: Option<&[Value]>) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let any = self.nav_find(st, "-")?;
+        let mut at = any;
+        while at {
+            st.borrow_mut().cursor = Cursor::Row;
+            let r = self.arrive(st);
+            self.torn_down_on_error(st, r)?;
+            if let Some(to) = to {
+                if Self::same_key(&self.row_key(&rec)?, to) {
+                    break;
+                }
+            }
+            at = self.nav_next(st, 1)?;
+        }
+        Ok(any)
+    }
+
+    /// Moves a page whose row is gone to where BC shows it after a miss.
+    pub(super) fn end_on_gone_row(&mut self, st: &St, from: &MissFrom, end: GoneRowEnd) -> Result<(), Signal> {
+        assume(Assumption::RowGoneMiss);
+        let shows = match end {
+            GoneRowEnd::LastRow => self.walk_card_rows(st, None)?,
+            GoneRowEnd::NewLine => self.with_page_result_used(true, |s| {
+                let any = matches!(s.page_move(st, PageMethod::Last)?, Value::Boolean(true));
+                if any {
+                    s.page_move(st, PageMethod::Next)?;
+                }
+                Ok::<_, Signal>(any)
+            })?,
+            GoneRowEnd::SameRow => {
+                self.page_rec(st).borrow_mut().fields = from.fields.clone().into();
+                st.borrow_mut().cursor = Cursor::Row;
+                self.populate_current(st)?;
+                true
+            }
+        };
+        if !shows {
+            let rec = self.page_rec(st);
+            let table = rec.borrow().table as usize;
+            let blank = self.initial_fields(table);
+            self.set_xrec_fields(st, blank.to_vec());
+            rec.borrow_mut().fields = blank;
+            st.borrow_mut().set_no_row(NoRow::Blank);
+            // The search and the move back each arrive on the blank record (corpus-pr2779:"LT FFD Row Gone CG").
+            for _ in 0..2 {
+                self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            }
+        }
+        Ok(())
+    }
+
     /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
     /// first row, the row after the current one, or the row before it, and stops on the first row
     /// whose control shows `value`. The Variant is type-sensitive: a Text never matches an Integer
@@ -25,7 +140,13 @@ impl Session {
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.pages.result_used;
         let origin = self.row_key(&self.page_rec(st))?;
-        let deleted = self.find_origin_deleted(st)?;
+        let from = self.miss_from(st);
+        let gone = self.gone_row_end(st, &from)?;
+        let on_list = gone.is_some_and(|end| end != GoneRowEnd::LastRow);
+        // A list still holds the gone row: a search that no other row answers finds it.
+        let own = on_list
+            && how == PageMethod::FindFirstField
+            && Self::variant_matches(&self.control_value(st, idx)?, &wanted);
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
             PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
@@ -35,95 +156,78 @@ impl Session {
         // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
+        let mut looked = false;
         while matches!(at, Value::Boolean(true)) {
             let here = self.control_value(st, idx)?;
             if Self::variant_matches(&here, &wanted) {
                 return Ok(Value::Boolean(true));
             }
+            // A list that holds the gone row does not hold it a second time under its new key.
+            looked |= gone != Some(GoneRowEnd::SameRow) || !self.is_row_of(st, &from)?;
             at = self.page_move(st, step)?;
         }
-        let mut key = origin;
-        // The runner's own move, not a statement of the test: a miss answers false.
-        self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
-        let mut raises = searched;
-        if let Some(held) = deleted {
-            raises |= how == PageMethod::FindFirstField;
-            self.find_miss_after_delete(st, how, held, searched)?;
+        if gone != Some(GoneRowEnd::LastRow) {
+            let mut key = origin;
+            // The runner's own move, not a statement of the test: a miss answers false.
+            self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
+        }
+        if own {
+            self.end_on_gone_row(st, &from, GoneRowEnd::SameRow)?;
+            return Ok(Value::Boolean(true));
+        }
+        if let Some(end) = gone {
+            self.find_miss_row_gone(st, how, &from, end, searched)?;
         }
         // A Find...Field whose result is not used raises when no row carries the value
         // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
         // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
+        let raises = looked || gone.is_some() && how == PageMethod::FindFirstField;
         if !result_used && raises {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+            return Err(row_not_found());
         }
         Ok(Value::Boolean(false))
     }
 
-    /// The row on screen, when the measured shape holds and the table no longer has it under its key, deleted or renamed: a
-    /// [`MissPage`](super::gotokey_find::MissPage) without parts and without extension triggers (BC shows other rows with
-    /// them, al-runner issue 11846), opened to view or to edit, not a temporary source, standing on an unchanged row
-    /// (assumption find-field-origin-deleted).
-    fn find_origin_deleted(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
-        let standing = {
-            let s = st.borrow();
-            let mode = matches!(s.mode, PageMode::View | PageMode::Edit);
-            mode && s.cursor == Cursor::Row && !s.draft && !s.dirty
-        };
-        let measured = self.miss_page(st).is_some_and(|p| !p.parts && !p.ext_row_triggers);
+    /// Whether the row the page stands on is the row of `from`, by SystemId: a renamed row keeps it.
+    fn is_row_of(&mut self, st: &St, from: &MissFrom) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        if !(standing && measured && !rec.borrow().temporary) {
-            return Ok(None);
-        }
-        if self.stored_row(&rec)?.is_some() {
-            return Ok(None);
-        }
-        let held = rec.borrow().fields.to_vec();
-        Ok(Some(held))
+        let at = self.table(&rec)?.fields.iter().position(|f| f.id == SYSTEM_ID);
+        let same = at.is_some_and(|n| Self::same_key(&rec.borrow().fields[n..=n], &from.fields[n..=n]));
+        Ok(same)
     }
 
-    /// What BC shows after a miss when the row the page stood on is deleted (assumption find-field-origin-deleted).
-    fn find_miss_after_delete(
+    /// Moves the page after a Find...Field miss whose row is gone; `searched`: the search moved to a row. An answer main gives too
+    /// carries no mark: a list opened to edit already ends a forward search on its new line, and a card without row triggers ends it
+    /// on the last row.
+    fn find_miss_row_gone(
         &mut self,
         st: &St,
         how: PageMethod,
-        held: Vec<Value>,
+        from: &MissFrom,
+        end: GoneRowEnd,
         searched: bool,
     ) -> Result<(), Signal> {
-        let list = self.is_list(st);
-        // A list with no new line: opened to view, not editable, or taking no insert
-        // (corpus-pr2779:"LT FFD Find Locked Pages"/ReadOnlyList_FindFirstField_Miss).
-        let view = st.borrow().mode == PageMode::View || self.miss_page(st).is_some_and(|p| p.locked);
-        if !searched {
-            // A list with no new line keeps the row on screen; a card and a list with one show none.
-            if how == PageMethod::FindFirstField {
-                let keeps = list && view;
-                // Used on a list that keeps the row, this is main's answer: no mark
-                // (corpus-pr2779:"LT FFD Find List View"/FindFirstField_Nothing_Used).
-                if !(keeps && self.pages.result_used) {
-                    assume(Assumption::FindFieldOriginDeleted);
-                }
-                if !keeps {
-                    st.borrow_mut().set_no_row(NoRow::Blank);
-                }
+        let first = how == PageMethod::FindFirstField;
+        let back = how == PageMethod::FindPreviousField;
+        let triggers = self.miss_page(st).is_some_and(|p| p.row_triggers());
+        let end = match end {
+            GoneRowEnd::LastRow if searched && (back || triggers) || first && !searched => end,
+            // No row to look at: the card keeps its row and runs no trigger, where main walks the rows.
+            GoneRowEnd::LastRow if !searched && triggers => {
+                assume(Assumption::RowGoneMiss);
+                return Ok(());
             }
-            return Ok(());
-        }
-        if list {
-            // A forward search of a list opened to edit ends on the new line, which shows no row.
-            if view || how == PageMethod::FindPreviousField {
-                assume(Assumption::FindFieldOriginDeleted);
-                self.page_rec(st).borrow_mut().fields = held.into();
-                st.borrow_mut().cursor = Cursor::Row;
-                return self.populate_current(st);
-            }
-            return Ok(());
-        }
-        // Forward searches already stop on the last row (corpus-pr2779:"LT FFD Find Card View"/FindFirstField_Miss_Stmt; no mark, main
-        // answers the same, as for a list opened to edit).
-        if how == PageMethod::FindPreviousField {
-            assume(Assumption::FindFieldOriginDeleted);
-            self.with_page_result_used(true, |s| s.page_move(st, PageMethod::Last))?;
-        }
-        Ok(())
+            GoneRowEnd::NewLine if back && searched => GoneRowEnd::SameRow,
+            GoneRowEnd::NewLine if first && !searched => end,
+            GoneRowEnd::SameRow if searched || first && !self.pages.result_used => end,
+            _ => return Ok(()),
+        };
+        self.end_on_gone_row(st, from, end)
+    }
+
+    /// Whether `key` is the primary key of the row `from` holds.
+    pub(super) fn is_key_of(&mut self, st: &St, from: &MissFrom, key: &[Value]) -> Result<bool, Signal> {
+        let table = self.table(&self.page_rec(st))?;
+        Ok(Self::same_key(&table.primary_key(&from.fields), key))
     }
 }

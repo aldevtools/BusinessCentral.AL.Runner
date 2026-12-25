@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::gotokey_find::MissWalk;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -2035,6 +2036,7 @@ impl Session {
             return unsupported("GoToKey on a page without a source table");
         }
         let result_used = self.pages.result_used;
+        let from = self.miss_from(st);
         // A TestPart raises when the key has the wrong number of fields, and when the key is
         // missing and the result is not used (corpus:"Test TestPart":
         // TestPart_GoToKey_ErrorsWhenTheKeyFieldCountIsWrong, _ErrorsForAMissingKeyWhenTheReturnIsDiscarded).
@@ -2052,7 +2054,7 @@ impl Session {
             }
         }
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
-            return self.go_to_key_miss(st, result_used);
+            return self.go_to_key_miss(st, &from, None, result_used);
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
         self.save_row(st)?;
@@ -2067,7 +2069,7 @@ impl Session {
                 && matches!(key.get(n), Some(Value::Text(t)) if *t != t.to_uppercase())
         });
         if lowercase_code {
-            return self.go_to_key_miss(st, result_used);
+            return self.go_to_key_miss(st, &from, None, result_used);
         }
         let want: Result<Vec<Value>, Signal> = table.keys[0]
             .iter()
@@ -2081,7 +2083,7 @@ impl Session {
         // `wrong-type`: GoToKey(1) over a Code key raises the row error).
         let want = match want {
             Ok(w) => w,
-            Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
+            Err(Signal::Error(_)) => return self.go_to_key_miss(st, &from, None, result_used),
             Err(e) => return Err(e),
         };
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
@@ -2290,34 +2292,17 @@ impl Session {
             }
         }
         if !found {
-            self.refuse_statement_miss_off_list(st, result_used)?;
             // A miss reads on to the end of the view and then the last two rows once more
             // (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, key 100).
             if block.is_some() && !st.borrow().window.eof {
                 let r = self.reread_last_rows(st);
                 self.torn_down_on_error(st, r)?;
             }
-            // A card goes back to the row it started from by reading the rows from the first one again (corpus:"W1 Nav Tests":
-            // GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
-            if !self.is_list(st) && st.borrow().host.is_none() && before_cursor == Cursor::Row && !before_draft {
-                let origin = table.primary_key(&before_fields);
-                let mut at = self.nav_find(st, "-")?;
-                while at {
-                    st.borrow_mut().cursor = Cursor::Row;
-                    let r = self.arrive(st);
-                    self.torn_down_on_error(st, r)?;
-                    if Self::same_key(&self.row_key(&rec)?, &origin) {
-                        break;
-                    }
-                    at = self.nav_next(st, 1)?;
-                }
-            }
-            rec.borrow_mut().fields = before_fields.into();
-            let mut s = st.borrow_mut();
-            s.cursor = before_cursor;
-            s.draft = before_draft;
-            drop(s);
-            return self.go_to_key_miss(st, result_used);
+            let walk = MissWalk {
+                want: &want,
+                before: (before_fields, before_cursor, before_draft),
+            };
+            return self.go_to_key_miss(st, &from, Some(walk), result_used);
         }
         Ok(Value::Boolean(found))
     }
