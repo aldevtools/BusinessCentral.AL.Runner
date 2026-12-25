@@ -634,7 +634,6 @@ NRF HC View Tests::TheFilterAndTheOrderWithoutAKeyGo	ASSUMED card-opens-on-hande
 NRF HC View Tests::SelectionOnANewRow	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::SelectionOnARowThatIsNotThere	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC Land Tests::TheSearchLandsOnAnotherRow	ASSUMED card-opens-on-handed-record (corpus PR 2701)
-NRF HC Land Tests::NoRecordAndTheTriggerDeclinesTheBlankRow	REFUSED OnFindRecord finds no row for the record handed to the page (not pinned)
 NRF HC Land Tests::NoRecordAndNoBlankRowWithOnNextRecord	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::ADescendingFieldGoes	ASSUMED card-opens-on-handed-record (corpus PR 2701)
 NRF HC View Tests::ADescendingKeyGoes	ASSUMED card-opens-on-handed-record (corpus PR 2701)

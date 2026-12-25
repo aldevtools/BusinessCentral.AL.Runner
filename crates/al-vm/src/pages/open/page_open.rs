@@ -1166,14 +1166,15 @@ impl Session {
             // A card is asked `=` once, after OnOpenPage, with Rec as OnOpenPage left it, over a temporary or a database
             // table (pages/triggers/BeCardOnFindRecord.al:292 CardTempFind_PageRun_TempRec `F:=:1/passed/in memory`,
             // :309 CardTempFind_PageRun_StoredRec, and the CardDbFind_* tests).
-            if self.declares(st, "onfindrecord") && self.stored_row(&rec)?.is_some() {
+            // Without a record, a Card's trigger has answered yes to `=` already (`card_opens_from_row_before_open`).
+            if self.declares(st, "onfindrecord") && (!with_record || self.stored_row(&rec)?.is_some()) {
                 let which = if self.is_list(st) { "=>" } else { "=" };
                 // A filtered view is asked the same (corpus:"LT QC Find View Tests"/ViewList_PageRunOnFilteredOutRow,
                 // corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow).
                 let filtered_view = self.find_page_filtered_view(st);
                 let handed = rec.borrow().clone();
                 let handed_row = self.row_key(&rec)?;
-                if !self.nav_find(st, which)? {
+                if with_record && !self.nav_find(st, which)? {
                     // A card whose filtered view leaves out the handed row is asked `=` and then `=><`, and opens on what that
                     // finds (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewCard_PageRunOnFilteredOutRow
                     // ViewCard_PageRunOnFilteredOutRow `find(=)=No:4;find(=><)=Yes:5;`, corpus:"LT QC Find View Tests"/FallbackCard_KeyFilterOnFilteredOutRow).

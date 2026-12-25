@@ -2,8 +2,9 @@
 // `=><` from the handed row lands on the row OnOpenPage left Rec on, main's open shows it and no assumption is named. Where it
 // lands on another row, the Card opens there under `card-opens-on-handed-record`. Without a record and without a row with the
 // blank key, the row OnOpenPage left stays, with OnNextRecord too. A Card whose own OnFindRecord answers no to `=` for a row its
-// view shows is not measured.
+// view shows is not measured, and neither is a Card that a field's TableRelation opens: without a record both show main's row.
 table 65930 "NRF HC Land Row" {
+    LookupPageId = "NRF HC Land Lookup";
     fields { field(1; Id; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -34,6 +35,30 @@ page 65936 "NRF HC Land Skips" {
     trigger OnOpenPage() begin Rec.FindLast(); end;
     trigger OnFindRecord(Which: Text): Boolean begin if Which = '=' then exit(false); exit(Rec.Find(Which)); end;
 }
+page 65937 "NRF HC Land Narrows" {
+    PageType = Card; SourceTable = "NRF HC Land Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+    trigger OnOpenPage() begin Rec.FindLast(); end;
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        if Which <> '=' then exit(Rec.Find(Which));
+        Rec.SetRange(Id, 0, 1); Rec.Id := 1; Rec.Ascending(false);
+        exit(false);
+    end;
+}
+page 65938 "NRF HC Land Lookup" {
+    PageType = Card; SourceTable = "NRF HC Land Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+    trigger OnOpenPage() begin Rec.FindLast(); end;
+}
+table 65939 "NRF HC Land Host" {
+    fields { field(1; Id; Integer) { } field(2; Ref; Integer) { TableRelation = "NRF HC Land Row"; } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+page 65929 "NRF HC Land Host" {
+    PageType = Card; SourceTable = "NRF HC Land Host";
+    layout { area(Content) { field(RefCtl; Rec.Ref) { } } }
+}
 codeunit 65933 "NRF HC Land Tests" {
     Subtype = Test;
     var Seen: Text;
@@ -54,13 +79,26 @@ codeunit 65933 "NRF HC Land Tests" {
     [Test] [HandlerFunctions('Next')] procedure NoRecordAndNoBlankRowWithOnNextRecord()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Page.RunModal(Page::"NRF HC Land Next"); Is('3;'); end;
-    [Test] [HandlerFunctions('Declines')] procedure TheTriggerDeclinesAShownRow()
-    var Row: Record "NRF HC Land Row";
-    begin Handed(Row); Page.RunModal(Page::"NRF HC Land Declines", Row); Is('1;'); end;
-    // Main opens on the row OnOpenPage left (3); BC opens on row 0 where the trigger finds it (S_FM_L_0). Refused.
+    // BC opens on row 0 where the trigger finds it (S_FM_L_0). Where it answers no, main's row 3 stays.
     [Test] [HandlerFunctions('Skips')] procedure NoRecordAndTheTriggerDeclinesTheBlankRow()
     var Row: Record "NRF HC Land Row";
     begin Handed(Row); Row.Id := 0; Row.Insert(); Page.RunModal(Page::"NRF HC Land Skips"); Is('3;'); end;
+    // The same, and what the trigger did to Rec before its no is undone.
+    [Test] [HandlerFunctions('Narrows')] procedure NoRecordAndTheTriggerNarrowsAndDeclines()
+    var Row: Record "NRF HC Land Row";
+    begin Handed(Row); Row.Id := 0; Row.Insert(); Page.RunModal(Page::"NRF HC Land Narrows"); Is('3;'); end;
+    [Test] [HandlerFunctions('LooksUp')] procedure TheLookupOfABlankFieldWithATableRelation()
+    var Row: Record "NRF HC Land Row"; Host: Record "NRF HC Land Host"; P: TestPage "NRF HC Land Host";
+    begin
+        Handed(Row); Row.Id := 0; Row.Insert(); Host.DeleteAll(); Host.Id := 1; Host.Insert();
+        P.OpenEdit(); P.RefCtl.Lookup(); Is('3;');
+    end;
+    // Refused, so it stands last: what runs after a refused step names that.
+    [Test] [HandlerFunctions('Declines')] procedure TheTriggerDeclinesAShownRow()
+    var Row: Record "NRF HC Land Row";
+    begin Handed(Row); Page.RunModal(Page::"NRF HC Land Declines", Row); Is('1;'); end;
+    [ModalPageHandler] procedure Narrows(var P: TestPage "NRF HC Land Narrows") begin Seen += P.IdCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure LooksUp(var P: TestPage "NRF HC Land Lookup") begin Seen += P.IdCtl.Value() + ';'; P.OK().Invoke(); end;
     [ModalPageHandler] procedure Skips(var P: TestPage "NRF HC Land Skips") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Next(var P: TestPage "NRF HC Land Next") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Declines(var P: TestPage "NRF HC Land Declines") begin Seen += P.IdCtl.Value() + ';'; end;

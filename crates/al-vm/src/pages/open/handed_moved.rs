@@ -152,7 +152,9 @@ impl Session {
     /// Not measured, so they keep the open they had: another opener ([`Self::card_run_by_al_code`]), and without a record
     /// - a K that is not blank: OnInit or a procedure of the page placed Rec, or a RunModal of the same variable came before
     ///   and Rec still stands on the row it showed last;
-    /// - a page with OnFindRecord whose view hides K's row.
+    /// - a page with OnFindRecord whose view hides K's row, or shows it and the trigger answers no to `=` for it. The trigger has
+    ///   been asked `=` by then: that call is one more than before this rule. A yes is not asked again (`with_record` false and
+    ///   `Some(false)`).
     pub(super) fn card_opens_from_row_before_open(
         &mut self,
         st: &St,
@@ -202,8 +204,13 @@ impl Session {
         if !asks_find && self.opens_on_same_row(&from, &rec)? {
             return Ok(None);
         }
-        assume(Assumption::CardOpensOnHandedRecord);
+        let left_by_onopenpage = rec.borrow().clone();
         rec.borrow_mut().fields = from.borrow().fields.clone();
+        if asks_find && !with_record && !self.nav_find(st, "=")? {
+            *rec.borrow_mut() = left_by_onopenpage;
+            return Ok(None);
+        }
+        assume(Assumption::CardOpensOnHandedRecord);
         Ok(Some(!shown))
     }
 
