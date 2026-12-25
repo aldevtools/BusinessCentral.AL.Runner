@@ -4,6 +4,7 @@
 //! (`quiet_parts_at_new_host_close`).
 use super::pinned_shape::TestCall;
 use super::*;
+use crate::hostvalues::same_value;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value_codec;
@@ -470,10 +471,7 @@ impl Session {
     }
 
     pub(crate) fn same_values(a: &[Value], b: &[Value]) -> bool {
-        a.len() == b.len()
-            && a.iter()
-                .zip(b)
-                .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_value(x, y))
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
@@ -486,7 +484,7 @@ impl Session {
         rec.len() == xrec.len()
             && rec.iter().zip(xrec).all(|(x, y)| match (x, y) {
                 (Value::Blob(a), Value::Blob(_)) => !a.borrow().written,
-                _ => ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false),
+                _ => same_value(x, y),
             })
     }
 

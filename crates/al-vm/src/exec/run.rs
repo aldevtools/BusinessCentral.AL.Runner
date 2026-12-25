@@ -510,16 +510,16 @@ impl Session {
                         pc = t as usize;
                     }
                 }
-                // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
+                // The ends of a range of `in [a .. z]` and of a `case`: see `ops::range_end`.
                 Op::JumpLt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Less {
+                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Lt, x, y), a, b) {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Greater {
+                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Gt, x, y), a, b) {
                         pc = t as usize;
                     }
                 }
