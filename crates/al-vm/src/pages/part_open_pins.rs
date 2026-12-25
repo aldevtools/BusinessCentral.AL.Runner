@@ -38,9 +38,10 @@ pub(super) enum OpenRead {
     /// on the three opens whose calls after it were measured. Those, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); a close after any other call is refused.
     ForwardSecond,
-    /// As `Second`, on a cell that measured the open and Close alone (probe PR 2747): after any other call the close
-    /// reads nothing, as main's did.
-    CloseOnly,
+    /// As `ForwardSecond`, on the cells whose calls after it are the part's moves and the host's OK (probe PRs 2747 and
+    /// 2838 `OpenEdit_Card_FindFirst_{PartNext,PartPrevious}_Close`, `OpenEdit_Card_FindFirst_HostOK`): after any other
+    /// call the close reads nothing, as with one read.
+    ForwardPartMoves,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).
     HostOwn,
@@ -58,7 +59,8 @@ enum Route {
 struct Open {
     route: Route,
     asks: &'static [bool],
-    rows: i32,
+    /// The host's stored rows; `None`: any count.
+    rows: Option<i32>,
 }
 
 /// One measured host with its part.
@@ -75,12 +77,12 @@ struct Cell {
 const OPEN_EDIT: Open = Open {
     route: Route::OpenEdit,
     asks: &[false],
-    rows: 1,
+    rows: Some(1),
 };
 const OPEN_VIEW: Open = Open {
     route: Route::OpenView,
     asks: &[false],
-    rows: 1,
+    rows: Some(1),
 };
 
 /// The cells. Corpus PR 2007 `OpenEdit_Open_PartReadsTwice` (:789). Probe PR 2050: `OpenEdit_Open_PartReadsTwice` and
@@ -111,12 +113,12 @@ const CELLS: &[Cell] = &[
             Open {
                 route: Route::OpenEdit,
                 asks: &[false],
-                rows: 2,
+                rows: Some(2),
             },
             Open {
                 route: Route::OpenEdit,
                 asks: &[false],
-                rows: 3,
+                rows: Some(3),
             },
         ],
         read: OpenRead::SecondHostMoves,
@@ -131,12 +133,12 @@ const CELLS: &[Cell] = &[
             Open {
                 route: Route::OpenEdit,
                 asks: &[true],
-                rows: 1,
+                rows: Some(1),
             },
             Open {
                 route: Route::OpenEdit,
                 asks: &[false, false],
-                rows: 1,
+                rows: Some(1),
             },
         ],
         read: OpenRead::Second,
@@ -207,24 +209,23 @@ const CELLS: &[Cell] = &[
         opens: &[OPEN_VIEW],
         read: OpenRead::ForwardSecond,
     },
-    // The rest of probe PR 2747, open and Close alone: what decides is where the part's OnOpenPage left Rec, not its body
-    // (`OpenView_Card_{LastPart,GetFirstRowPart,InsertOnlyPart,NoRowsPart}_Close`), the route (`OpenEdit_Card_FindFirst_Close`,
-    // `{OpenView,OpenEdit}_Plus_*_Close`) or the host's rows (`OpenView_Card_FindFirst_{Two,Three}HostRows_Close`).
+    // Any host row count, either host and route, whatever the OnOpenPage did to leave Rec on its row (probe PR 2747, and
+    // 2838 `OpenEdit_{Card,Plus}_FindFirst_{Two,Ten}HostRows`, `OpenView_Card_{Assigned,Changed,Marked,Update}Rec_Close`).
     Cell {
         host: CARD_HOST,
         part: FIND_PART,
         own_open_page: true,
         callees: EMPTY_CALLEES,
-        opens: &[OPEN_EDIT, OPEN_VIEW, rows(Route::OpenView, 2), rows(Route::OpenView, 3)],
-        read: OpenRead::CloseOnly,
+        opens: &[any_rows(Route::OpenEdit), any_rows(Route::OpenView)],
+        read: OpenRead::ForwardPartMoves,
     },
     Cell {
         host: LIST_PLUS_HOST,
         part: FIND_PART,
         own_open_page: true,
         callees: EMPTY_CALLEES,
-        opens: &[OPEN_EDIT, OPEN_VIEW],
-        read: OpenRead::CloseOnly,
+        opens: &[any_rows(Route::OpenEdit), any_rows(Route::OpenView)],
+        read: OpenRead::ForwardPartMoves,
     },
     // A part with no rows (`OpenView_Card_NoRowsPart_Close`): the `=><` open read, then the second read.
     Cell {
@@ -233,38 +234,62 @@ const CELLS: &[Cell] = &[
         own_open_page: false,
         callees: EMPTY_CALLEES,
         opens: &[OPEN_VIEW],
-        read: OpenRead::CloseOnly,
+        read: OpenRead::ForwardPartMoves,
     },
-    // The part's procedure that keeps the rows (`OpenView_Card_FindFirstKeepRows_*_Close`).
+    // The part's procedure that asks what the test set, on either host and route (probe PRs 2747
+    // `OpenView_Card_FindFirstKeepRows_*_Close` and 2838 `{OpenEdit_Card,OpenView_Plus,OpenEdit_Plus}_AskPart_Close`; its
+    // `Update(true)` and two Updates with the rows deleted are corpus:"PAG OR Open Read Tests"/OpenEdit_UpdateTrue_PartReadsTwice
+    // and OpenEdit_TwoUpdates_PartReadsTwice).
     Cell {
         host: CARD_HOST,
         part: FIND_PART,
         own_open_page: true,
         callees: FIND_CALLEES,
-        opens: &[
-            OPEN_VIEW,
-            Open {
-                route: Route::OpenView,
-                asks: &[true],
-                rows: 1,
-            },
-            Open {
-                route: Route::OpenView,
-                asks: &[false, false],
-                rows: 1,
-            },
-        ],
-        read: OpenRead::CloseOnly,
+        opens: ASKS_THE_TEST_SET,
+        read: OpenRead::ForwardPartMoves,
+    },
+    Cell {
+        host: LIST_PLUS_HOST,
+        part: FIND_PART,
+        own_open_page: true,
+        callees: FIND_CALLEES,
+        opens: ASKS_THE_TEST_SET,
+        read: OpenRead::ForwardPartMoves,
     },
 ];
 
-const fn rows(route: Route, rows: i32) -> Open {
+const fn any_rows(route: Route) -> Open {
     Open {
         route,
         asks: &[false],
-        rows,
+        rows: None,
     }
 }
+
+const ASKS_THE_TEST_SET: &[Open] = &[
+    any_rows(Route::OpenEdit),
+    any_rows(Route::OpenView),
+    Open {
+        route: Route::OpenEdit,
+        asks: &[true],
+        rows: None,
+    },
+    Open {
+        route: Route::OpenView,
+        asks: &[true],
+        rows: None,
+    },
+    Open {
+        route: Route::OpenEdit,
+        asks: &[false, false],
+        rows: None,
+    },
+    Open {
+        route: Route::OpenView,
+        asks: &[false, false],
+        rows: None,
+    },
+];
 
 impl Session {
     /// The cell top-level host `host` and its part `part` are, opened on the route and asked `asks` at the open read, with
@@ -319,6 +344,7 @@ impl Session {
             || !self.declares(child, "onopenpage")
             || !self.declares(child, "onfindrecord")
             || !self.page_rec(child).borrow().temporary
+            || !self.rec_view_is(child, 0)
         {
             return Ok(());
         }
@@ -371,7 +397,7 @@ impl Session {
         }
         let host_rec = self.page_rec(host);
         let rows = self.stored_rows_passing(&host_rec, Vec::new())?;
-        Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows == rows)))
+        Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows.is_none_or(|r| r == rows))))
     }
 
     /// Whether the host's and the part's pages, their tables and the procedures they call read as `cell`'s.

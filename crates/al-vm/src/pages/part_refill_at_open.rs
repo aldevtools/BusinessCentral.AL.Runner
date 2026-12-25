@@ -166,7 +166,10 @@ impl Session {
         let Some((part_idx, part)) = Self::only_part_asked(&st.borrow(), &asks) else {
             return Ok(());
         };
-        if !waiting.is_empty() || !part.borrow().refresh.asked() {
+        // A part's own Update in its OnOpenPage leaves it waiting; BC reads it twice all the same (probe PR 2838
+        // `OpenView_Card_UpdateRec_Close`).
+        let own_ask_only = part.borrow().onopenpage_left_a_row && waiting.iter().all(|(i, _)| *i == part_idx);
+        if !(waiting.is_empty() || own_ask_only) || !part.borrow().refresh.asked() {
             return Ok(());
         }
         let Some(read) = self.open_cell(st, &part, &saves, host_own)? else {
@@ -182,7 +185,7 @@ impl Session {
             // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
             OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
-            OpenRead::CloseOnly => self.refill_part(&part, RefillFrom::OpenCloseOnly),
+            OpenRead::ForwardPartMoves => self.refill_part(&part, RefillFrom::OpenPartMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
             OpenRead::Plain => {
@@ -635,7 +638,11 @@ impl Session {
                     && moves.host_value_changes == 0
                     && measured.without_no_writes_or_ok()
             }
-            RefillFrom::OpenCloseOnly => moves == Moves::default(),
+            // The part's moves and the host's OK (probe PR 2838); no host move, write or other call.
+            RefillFrom::OpenPartMoves => {
+                let measured = Moves { host_ok: false, ..moves };
+                moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
+            }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
         }
