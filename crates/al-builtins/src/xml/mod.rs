@@ -12,7 +12,7 @@
 //! Submodules: `unassigned_element` (members of an unassigned XmlElement measured by
 //! corpus:"LT UH Unassigned XmlElement"), `dom` (node store), `parse`, `write`, `write_to`, `xpath`,
 //! `end_tag` (the end-tag mark of an element), `select`, `queries`, `read`, `read_tree`, `tree`, `edit`, `attrs`, `names`, `node_types`, `lists`,
-//! `manager`, `attr_context` (SelectNodes and SelectSingleNode from an attribute), `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
+//! `manager`, `name_table` (what an XmlNameTable holds), `format_node` (Format of an XML value), `search_eq` (whether two XML values are equal for a List search), `attr_context` (SelectNodes and SelectSingleNode from an attribute), `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
 //! invalid names xml/XmlNameValidity.al, XmlElement.al and XmlAttributes.al pin raise BC's error; al-
 //! runner issue 7964 item 1). Entry points: `native_for` (mod.rs), `XmlCell`, `XData` (dom.rs),
 //! `escape_text`, `escape_attr` (write.rs).
@@ -28,14 +28,18 @@ use std::rc::{Rc, Weak};
 mod attr_context;
 mod attr_replace;
 mod attrs;
+mod char_refs;
 mod create_names;
 mod cycles;
 mod dom;
 mod edit;
 mod emptied;
 mod end_tag;
+mod first_stops;
+mod format_node;
 mod lists;
 mod manager;
+mod name_table;
 mod names;
 mod node_types;
 mod parse;
@@ -44,7 +48,9 @@ mod queries;
 mod read;
 mod read_stream_states;
 mod read_tree;
+mod search_eq;
 mod select;
+mod space;
 mod tree;
 mod unassigned_element;
 mod write;
@@ -54,6 +60,7 @@ mod xpath;
 
 use attr_context::*;
 use attrs::*;
+use char_refs::*;
 pub use cycles::sweep as sweep_cycles;
 use dom::*;
 use edit::*;
@@ -61,6 +68,7 @@ pub use emptied::{Emptied, emptied_of, mark_cleared, set_emptied_of};
 use end_tag::*;
 use lists::*;
 use manager::*;
+use name_table::*;
 use names::*;
 use node_types::*;
 use parse::*;
@@ -74,11 +82,15 @@ use write::*;
 pub(crate) use dom::uninitialized;
 pub use dom::{XData, XMLNS_URI, XmlCell};
 pub use end_tag::EndTag;
+pub use format_node::{format_node, format_typed};
 pub use lists::node_list_items;
 pub use manager::{NsDecl, NsScopes};
+pub use name_table::{NameTable, note_handed, note_stored, share_array_elements};
+pub(crate) use name_table::{cleared as cleared_name_table, note_collected};
 pub(crate) use parse::UNDECLARED_PREFIX;
 pub(crate) use queries::variant_node_is_element;
 pub(crate) use read_tree::{read_broken_tree, read_tree, read_tree_in, unused_prefix_document_measured};
+pub(crate) use search_eq::{SearchEq, empty_list_search, is_searched_type, list_search_equal};
 pub use unassigned_element::is_node_of_unassigned_element;
 pub(crate) use write::{escape_attr, escape_text};
 use write_to::*;
@@ -262,6 +274,8 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         (_, "SelectNodes", ["Text", "XmlNodeList"]) if is_node => select_nodes,
         (_, "SelectNodes", ["Text", "XmlNamespaceManager", "XmlNodeList"]) if is_node => select_nodes_ns,
         (_, "SelectSingleNode", ["Text", "XmlNamespaceManager", "XmlNode"]) if is_node => select_single_node_ns,
+        ("XmlNameTable", "Add", ["Text"]) => table_add,
+        ("XmlNameTable", "Get", ["Text", "Text"]) => table_get,
         ("XmlNamespaceManager", "NameTable", [] | ["XmlNameTable"]) => manager_name_table,
         ("XmlNamespaceManager", "AddNamespace", ["Text", "Text"]) => manager_add_namespace,
         ("XmlNamespaceManager", "LookupNamespace", ["Text", "Text"]) => manager_lookup_namespace,
@@ -271,6 +285,9 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("XmlNamespaceManager", "PopScope", []) => manager_pop_scope,
         ("XmlNamespaceManager", "RemoveNamespace", ["Text", "Text"]) => manager_remove_namespace,
         (_, "WriteTo", ["Text"]) if is_node && first_by_var => write_to_text,
+        ("XmlNode", "WriteTo", ["XmlWriteOptions", "Text"]) if sig.params.get(1).is_some_and(|p| p.by_var) => {
+            node_write_to_text_options
+        }
         (_, "WriteTo", ["XmlWriteOptions", "Text"]) if is_node && sig.params.get(1).is_some_and(|p| p.by_var) => {
             write_to_text_options
         }
@@ -314,17 +331,4 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         _ => return None,
     };
     Some(f)
-}
-
-/// `Format` of an `XmlDocumentType` or `XmlDeclaration`: its markup. An unassigned variable raises `NotInitialized` naming
-/// `XmlNode` (corpus:"LT P83 DocType Errors"/FormatOfUninitialisedAndInitialised).
-pub fn format_node(name: &str, h: &Handle) -> Result<String, Signal> {
-    if matches!(&*h.borrow(), LibraryValue::Empty) {
-        return Err(uninitialized("XmlNode"));
-    }
-    if with(h, |d| matches!(d, XData::DocType { ready: false, .. })) {
-        return unsupported("Format of a document type made without a subset (not pinned)");
-    }
-    let _ = name;
-    serialize(h)
 }
