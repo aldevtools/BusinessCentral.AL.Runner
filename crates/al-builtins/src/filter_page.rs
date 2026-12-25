@@ -72,6 +72,9 @@ pub struct FilterPageState {
     /// `FPB := FPB` emptied the controls ([`Self::assigned_to_itself`]): each read of the controls carries the mark of the
     /// assumption `filter-page-handler-record-ref`.
     pub emptied: bool,
+    /// `ClearAll` or `Clear` of the holder kept the caption ([`Self::cleared_with_its_holder`]): reading it carries the mark of
+    /// that assumption, until AL code assigns a caption.
+    pub caption_kept: bool,
 }
 
 impl FilterPageState {
@@ -81,8 +84,18 @@ impl FilterPageState {
     pub fn cleared(&self) -> Self {
         FilterPageState {
             caption: self.caption.clone(),
+            caption_kept: self.caption_kept,
             answered: self.answered,
             ..Default::default()
+        }
+    }
+
+    /// What `ClearAll` in the object that holds the variable, and `Clear` of the record variable whose table holds it, leave: the
+    /// same as `Clear` (E_* of the assumption `filter-page-handler-record-ref`).
+    pub fn cleared_with_its_holder(&self) -> Self {
+        FilterPageState {
+            caption_kept: self.caption.is_some(),
+            ..self.cleared()
         }
     }
 

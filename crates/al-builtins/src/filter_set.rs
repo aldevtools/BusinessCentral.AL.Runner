@@ -25,6 +25,9 @@ pub struct FilterSet {
     /// The (field, group) of the filters a writer without a reading cell put there ([`FilterSet::note_unread_writer`]). A
     /// copy of the set carries it.
     unread_writer: Vec<(usize, i32)>,
+    /// The (field, group) of the filters that a restarted `FilterPageBuilder` control changed ([`FilterSet::note_restart`]).
+    /// A copy of the set carries it.
+    restarted: Vec<(usize, i32)>,
 }
 
 impl FilterSet {
@@ -58,6 +61,46 @@ impl FilterSet {
         self.items.clear();
         self.keys = None;
         self.unread_writer.clear();
+        self.restarted.clear();
+    }
+
+    /// The restart of a `FilterPageBuilder` control wrote this set over `before`: notes the filters it changed. Once AL code
+    /// has written each of them, the set is what it would be without the restart ([`FilterSet::rewritten`]). No note when
+    /// that never comes: the filters it left as they were stand in another order now, or `ends` is false. Runtime
+    /// bookkeeping AL cannot see.
+    pub fn note_restart(&mut self, before: &FilterSet, ends: bool) {
+        fn key(f: &FieldFilter) -> (usize, i32) {
+            (f.field, f.group)
+        }
+        fn missing_in<'a>(set: &'a [FieldFilter], of: &'a [FieldFilter]) -> impl Iterator<Item = (usize, i32)> + 'a {
+            let same = |a: &FieldFilter, b: &FieldFilter| {
+                key(a) == key(b) && a.lang == b.lang && a.equal_ends == b.equal_ends && a.expr.identical(&b.expr)
+            };
+            of.iter().filter(move |f| !set.iter().any(|g| same(f, g))).map(key)
+        }
+        let mut changed: Vec<_> = missing_in(&before.items, &self.items)
+            .chain(missing_in(&self.items, &before.items))
+            .collect();
+        let kept = |set: &[FieldFilter]| -> Vec<_> { set.iter().map(key).filter(|k| !changed.contains(k)).collect() };
+        self.restarted = if ends && kept(&self.items) == kept(&before.items) {
+            changed.extend(&before.restarted);
+            changed
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// Whether a restart changed filters of this set that AL code has not written since.
+    pub fn restart_noted(&self) -> bool {
+        !self.restarted.is_empty()
+    }
+
+    /// AL code wrote the filter of `field` in `group`. True when that was the last one under a note of
+    /// [`FilterSet::note_restart`].
+    pub fn rewritten(&mut self, field: usize, group: i32) -> bool {
+        let noted = self.restart_noted();
+        self.restarted.retain(|k| *k != (field, group));
+        noted && !self.restart_noted()
     }
 
     /// Notes that a writer whose filters no cell reads back through a TestPage wrote the filters `which` names (al-vm
@@ -100,6 +143,7 @@ impl Clone for FilterSet {
             items: self.items.clone(),
             keys: None,
             unread_writer: self.unread_writer.clone(),
+            restarted: self.restarted.clone(),
         }
     }
 }
@@ -110,6 +154,7 @@ impl From<Vec<FieldFilter>> for FilterSet {
             items,
             keys: None,
             unread_writer: Vec::new(),
+            restarted: Vec::new(),
         }
     }
 }

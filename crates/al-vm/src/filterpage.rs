@@ -15,7 +15,7 @@ use al_builtins::filter_page::HeldRecord;
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{FilterControl, FilterPageState, LibraryValue, RtType, Value};
+use al_builtins::value::{FilterControl, FilterPageState, LibraryValue, RecordState, RtType, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -115,22 +115,49 @@ impl Replaced {
     }
 }
 
-/// What `ClearAll()` and `Clear` of a record variable leave in a global that held `old`: `fresh`, and in a builder that a run
-/// of it answered true, as `Clear` of the builder does (U_ClearAll_*, U_HolderCodeunit_ClearAll, U_HolderTable_ClearVar of the
-/// assumption `filter-page-handler-record-ref`).
-pub(crate) fn left_by_clear(old: &Value, fresh: Value) -> Value {
-    if Replaced::new(Some(old)).answered
-        && let Value::Library(LibraryKind::FilterPageBuilder, l) = &fresh
-    {
-        *l.borrow_mut() = LibraryValue::FilterPageBuilder(FilterPageState {
-            answered: true,
-            ..Default::default()
-        });
+/// The state of the builder `v` holds, when `ClearAll()` and `Clear` leave something of it.
+fn outlives_clear(v: &Value) -> Option<FilterPageState> {
+    let Value::Library(LibraryKind::FilterPageBuilder, l) = v else {
+        return None;
+    };
+    match &*l.borrow() {
+        LibraryValue::FilterPageBuilder(s) if s.answered || s.caption.is_some() => Some(s.cleared_with_its_holder()),
+        _ => None,
     }
-    fresh
+}
+
+/// Puts into `fresh`, the new value of a global that held `old`, what `ClearAll()` in its object and `Clear` of a record variable
+/// leave of a builder: the page caption, and that a run of it answered true, as `Clear` of the builder does (U_ClearAll_*,
+/// U_HolderCodeunit_ClearAll, U_HolderTable_ClearVar, E_*_ClearAll, E_Table_ClearVar of the assumption
+/// `filter-page-handler-record-ref`).
+pub(crate) fn left_by_clear(old: &Value, fresh: &Value) {
+    if let Some(left) = outlives_clear(old)
+        && let Value::Library(LibraryKind::FilterPageBuilder, l) = fresh
+    {
+        *l.borrow_mut() = LibraryValue::FilterPageBuilder(left);
+    }
 }
 
 impl Session {
+    /// `ClearAll()` replaces the global record variable `old` by `fresh`: the builders among the globals of its table keep what
+    /// [`left_by_clear`] says (E_GlobalTable_ClearAll of the assumption `filter-page-handler-record-ref`).
+    pub(crate) fn keep_table_builders(&mut self, old: &Value, fresh: &Value) {
+        let (Value::Record(old), Value::Record(fresh)) = (old, fresh) else {
+            return;
+        };
+        for (object, was) in old.borrow().globals.instances() {
+            let was = was.borrow();
+            if was.globals.iter().all(|v| outlives_clear(v).is_none()) {
+                continue;
+            }
+            let now = self.table_instance(object as usize);
+            for (old, fresh) in was.globals.iter().zip(&now.borrow().globals) {
+                left_by_clear(old, fresh);
+            }
+            fresh.borrow().globals.set_instance(object, now);
+        }
+    }
+
     /// The builder variable at `p`, which `:=` writes to.
     pub(crate) fn replaced_builder(&mut self, p: &al_ir::Place, f: &mut crate::Frame) -> Replaced {
         match p {
@@ -156,10 +183,16 @@ impl Session {
         let Some(Value::Library(_, cell)) = recv else {
             return unsupported(format!("{id} without a FilterPageBuilder"));
         };
-        // `FPB := FPB` emptied the controls: every call reads them, except the page caption, which stays (W_Self_*).
-        if id != ids::FILTERPAGEBUILDER_PAGECAPTION_1
-            && matches!(&*cell.borrow(), LibraryValue::FilterPageBuilder(s) if s.emptied)
-        {
+        // `FPB := FPB` emptied the controls: every call reads them, except the page caption, which stays (W_Self_*). A caption that
+        // `ClearAll` or `Clear` of the holder kept is marked where it is read (E_*).
+        let reads_what_stayed = match &*cell.borrow() {
+            LibraryValue::FilterPageBuilder(s) if id == ids::FILTERPAGEBUILDER_PAGECAPTION_1 => {
+                s.caption_kept && args.is_empty()
+            }
+            LibraryValue::FilterPageBuilder(s) => s.emptied,
+            _ => false,
+        };
+        if reads_what_stayed {
             assume(Assumption::FilterPageHandlerRecordRef);
         }
         // The calls that fail answer `fallback` when their result is used and raise otherwise
@@ -191,7 +224,9 @@ impl Session {
                 Some(v) => {
                     // The empty caption reads as the default again (corpus:"LT PlT FilterPageBuilder"/PageCaption_SetAndRead `empty`).
                     let caption = text(std::slice::from_ref(v), 0)?;
-                    state_of(&cell)?.caption = (!caption.is_empty()).then_some(caption);
+                    let mut state = state_of(&cell)?;
+                    state.caption = (!caption.is_empty()).then_some(caption);
+                    state.caption_kept = false;
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Text(
@@ -613,10 +648,21 @@ impl Session {
         if let Some(held) = &control.held {
             held.borrow_mut().assumed = true;
         }
-        assume(Assumption::FilterPageHandlerRecordRef);
+        const ID: Assumption = Assumption::FilterPageHandlerRecordRef;
+        assume(ID);
+        let order = |r: &RecordState| (r.key, r.ascending);
+        let (sorted, filters, ends) = {
+            let r = record.borrow();
+            let ends = !r.view_assumptions.contains(&ID) || r.filters.restart_noted();
+            (order(&r), r.filters.clone(), ends)
+        };
         self.set_view(record, &on, &added)?;
-        // The caller's RecordRef is on this record: a later test that reads its view carries the mark (`ref_reads_view`).
-        (record.borrow_mut().view_assumptions).insert(Assumption::FilterPageHandlerRecordRef);
+        // The caller's RecordRef is on this record: a later test that reads its view carries the mark (`ref_reads_view`), until
+        // AL code has written each filter this changed (`ref_wrote_filter`).
+        let mut r = record.borrow_mut();
+        let ends = ends && order(&r) == sorted;
+        r.filters.note_restart(&filters, ends);
+        r.view_assumptions.insert(ID);
         Ok(())
     }
 }
@@ -636,6 +682,16 @@ pub(crate) fn ref_reads_view(kind: &str, method: &str, rec: &Rec) {
         ("FieldRef", "SetRange" | "SetFilter") => {}
         _ if crate::records::by_value_view::ref_reads_no_view(kind, method) => {}
         _ => assume(ID),
+    }
+}
+
+/// `SetRange` or `SetFilter` of a FieldRef wrote the filter of field `pos` of `rec`: the mark of [`ref_reads_view`] ends when the
+/// view holds no other filter that [`Session::restart_filter_control`] changed.
+pub(crate) fn ref_wrote_filter(rec: &Rec, pos: usize) {
+    let mut r = rec.borrow_mut();
+    let group = r.filter_group;
+    if r.filters.rewritten(pos, group) {
+        r.view_assumptions.remove(&Assumption::FilterPageHandlerRecordRef);
     }
 }
 

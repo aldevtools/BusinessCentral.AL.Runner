@@ -2220,6 +2220,7 @@ impl Session {
                 let mut a = vec![Value::Integer(pos as i32)];
                 a.extend(args.iter().cloned());
                 let r = self.fieldref_filter_op(method, &rec, &mut a)?;
+                crate::filterpage::ref_wrote_filter(&rec, pos);
                 self.relation_field_no_filter_set(&rec, Some(pos));
                 Ok(r)
             }
