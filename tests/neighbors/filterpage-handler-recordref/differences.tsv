@@ -1,6 +1,7 @@
 # key	entry
 FPN Later Tests::AssignedToItselfByValueHasNoControls	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::AssignedToItselfByVarHasNoControls	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::AssignThenAddThroughTwoVarParamsKeepsOneBuilder	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::AssignedToItselfHasNoControls	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::AssignedToItselfNeedsNoHandler	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::BooleanRangeInTheNumericViewOfARecord	ASSUMED numeric-view-boolean-filter

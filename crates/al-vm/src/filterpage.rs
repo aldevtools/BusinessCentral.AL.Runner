@@ -69,14 +69,17 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// The builder a write stores in a variable. The control collection is copied, the record behind each control is shared
 /// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*). That a run answered true belongs to
 /// the variable: `:=` gives the value `replaced` of the variable, not the source's (R_AssignFresh_*, R_AssignIntoAnswered_*,
-/// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
-/// own builder back.
+/// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). A write-back into a variable that already
+/// holds this builder leaves it there, so two `var` parameters that got one variable stay one builder
+/// (S_Param_BothThenAdd). A builtin's write-back (`None`) hands a variable its own builder back.
 pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment: bool) -> Lib {
-    if by_assignment && (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell)) {
+    if (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell)) {
         // In place: two `var` parameters that got the same variable are one builder (W_Self_ByVar_*).
-        let mut held = cell.borrow_mut();
-        if let LibraryValue::FilterPageBuilder(s) = &*held {
-            *held = LibraryValue::FilterPageBuilder(s.assigned_to_itself());
+        if by_assignment {
+            let mut held = cell.borrow_mut();
+            if let LibraryValue::FilterPageBuilder(s) = &*held {
+                *held = LibraryValue::FilterPageBuilder(s.assigned_to_itself());
+            }
         }
         return cell.clone();
     }

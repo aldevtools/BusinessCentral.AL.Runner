@@ -100,6 +100,19 @@ codeunit 78636 "FPN Later Tests"
         Target := Source;
     end;
 
+    local procedure AssignThenAdd(var Target: FilterPageBuilder; var Source: FilterPageBuilder)
+    begin
+        Target := Source;
+        Look(Source);
+        Target.AddTable('Rows', Database::"FPN Row");
+        Expect('1', Format(Source.Count()));
+    end;
+
+    local procedure Look(var FPB: FilterPageBuilder)
+    begin
+        Expect('0', Format(FPB.Count()));
+    end;
+
     local procedure AssignByValue(var Target: FilterPageBuilder; Source: FilterPageBuilder)
     begin
         Target := Source;
@@ -239,6 +252,20 @@ codeunit 78636 "FPN Later Tests"
         FPB.AddRecord('Rows', Row);
         AssignByVar(FPB, FPB);
         Expect('0', Format(FPB.Count()));
+    end;
+
+    [Test]
+    procedure AssignThenAddThroughTwoVarParamsKeepsOneBuilder()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+        Fresh: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        AssignThenAdd(FPB, FPB);
+        Fresh.AddTable('Rows', Database::"FPN Row");
+        Expect('1', Format(FPB.Count()));
+        Expect(Fresh.GetView('Rows', false), FPB.GetView('Rows', false));
     end;
 
     [Test]
