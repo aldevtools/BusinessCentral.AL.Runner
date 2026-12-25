@@ -1,0 +1,7 @@
+# key	entry
+NB RJ Served Tests::RepeatedFirstKey_KeepsLastValue	ASSUMED get-resource-as-json-object-value
+NB RJ Served Tests::RepeatedOnlyKey_KeepsLastValue	ASSUMED get-resource-as-json-object-value
+NB RJ Served Tests::ArrayRoot_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NB RJ Served Tests::WholeNumberRoot_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NB RJ Served Tests::ByteOrderMark_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NB RJ Served Tests::ByteOrderMark_Utf8_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
