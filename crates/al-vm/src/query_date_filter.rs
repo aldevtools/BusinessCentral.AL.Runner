@@ -72,7 +72,6 @@ impl crate::Session {
             work_date: self.work_date_day().unwrap_or_else(|| self.today_day_number()),
             language: self.global_language(),
             fiscal_year: None,
-            region: (self.report.format_region.as_deref()).and_then(al_builtins::format::Region::parse_setter),
         }
     }
 

@@ -906,7 +906,7 @@ pub(crate) struct EventState {
     pub(crate) failed_asks: std::collections::HashMap<usize, (crate::MarkedUses, crate::setup_ask_cells::AskFrame)>,
 }
 
-/// A filter of a SetTableView as (field, filter group, filter text); `Session::view_filter_key` writes it.
+/// A filter of a SetTableView as (field, filter group, filter text).
 pub(crate) type ViewFilterKey = (usize, i32, String);
 
 /// Code coverage recording.

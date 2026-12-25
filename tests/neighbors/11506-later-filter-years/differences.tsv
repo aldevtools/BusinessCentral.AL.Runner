@@ -15,26 +15,3 @@ NB LFY Tests::ClosingDate_RangeFromDay	PINNED corpus:"LT AS TestField Texts"/Dat
 NB LFY Tests::German_2039	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
 NB LFY Tests::TestPageFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
 NB LFY Tests::QueryFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
-NB LFY Report Tests::NoRegion_2039	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
-NB LFY Report Tests::Region_De_2031	ASSUMED filter-date-text-format-region (corpus PR 2756, open)
-NB LFY Report Tests::Region_De_2039	ASSUMED filter-date-text-format-region (corpus PR 2756, open)
-NB LFY Report Tests::Region_Se_2049	ASSUMED filter-date-text-format-region (corpus PR 2756, open)
-NB LFY Report Tests::Region_De_Run_2045	ASSUMED filter-date-text-format-region (corpus PR 2756, open)
-NB LFY View Tests::SetTableView_De_2026	ASSUMED report-region-keeps-table-view (corpus PR 2756, open)
-NB LFY View Tests::SetTableView_De_2031	ASSUMED filter-date-text-format-region,report-region-keeps-table-view (corpus PR 2756, open)
-NB LFY View Tests::SetTableView_De_2039	ASSUMED filter-date-text-format-region,report-region-keeps-table-view (corpus PR 2756, open)
-NB LFY View Tests::SetTableView_De_Decimal	ASSUMED report-region-keeps-table-view (corpus PR 2756, open)
-NB LFY View Tests::SetTableView_De_DateTime	ASSUMED report-region-keeps-table-view (corpus PR 2756, open)
-NB LFY View Tests::Parameters_ReadAgain_2026	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
-NB LFY View Tests::Parameters_ReadAgain_2039	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
-NB LFY View Tests::Parameters_De_ReadAgain_2031	ASSUMED filter-date-text-format-region,request-parameters-date-iso (corpus PR 2756, open)
-NB LFY View Tests::RequestPage_Fr_2031	ASSUMED filter-date-text-format-region,request-parameters-date-iso (corpus PR 2756, open)
-NB LFY Reading Tests::De_RegionText	ASSUMED filter-date-text-read-in-region (corpus PR 2756, open)
-NB LFY Reading Tests::De_RegionText_DayAbove12	ASSUMED filter-date-text-read-in-region (corpus PR 2756, open)
-NB LFY Reading Tests::Fr_RegionText	ASSUMED filter-date-text-read-in-region (corpus PR 2756, open)
-NB LFY Reading Tests::Ja_RegionText_FirstPartAMonth	ASSUMED filter-date-text-read-in-region (corpus PR 2756, open)
-NB LFY Page Tests::ClosingDate_Page_Fr_2026	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
-NB LFY Page Tests::UnpinnedRegion_Page_2026	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
-NB LFY Page Tests::UnpinnedRegion_Page_2031	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
-NB LFY Page Tests::GivenBack_Page_Fr_Range	ASSUMED filter-date-text-format-region,filter-date-text-read-in-region,request-parameters-date-iso (corpus PR 2756, open)
-NB LFY Page Tests::ClosingDate_Page_Fr_2039	ASSUMED request-parameters-date-iso (corpus PR 2756, open)

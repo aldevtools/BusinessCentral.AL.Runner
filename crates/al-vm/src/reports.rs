@@ -1273,7 +1273,7 @@ impl Session {
         let origin: Vec<crate::state::ViewFilterKey> = v
             .filters
             .iter()
-            .map(|f| self.view_filter_key(f))
+            .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
             .collect::<Result<_, Signal>>()?;
         self.report.set_view_filters_of(&target, origin);
         t.filters = v.filters.clone();
@@ -1496,7 +1496,7 @@ impl Session {
             let mut kept = Vec::new();
             let filters = rec.borrow().filters.clone();
             for f in filters {
-                let keep = f.group != 0 || self.is_view_filter(&from_view, &f)?;
+                let keep = f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
                 dropped |= !keep;
                 if keep {
                     kept.push(f);
@@ -2835,10 +2835,11 @@ impl Session {
                      (its filterviews is not pinned)",
                 ));
             }
-            let filters = rec.borrow().filters.clone();
-            let now: Vec<crate::state::ViewFilterKey> = filters
+            let now: Vec<crate::state::ViewFilterKey> = rec
+                .borrow()
+                .filters
                 .iter()
-                .map(|f| self.view_filter_key(f))
+                .map(|f| Ok((f.field, f.group, self.filter_text(&f.expr)?)))
                 .collect::<Result<_, Signal>>()?;
             if now == origin {
                 given.push((at, rec));

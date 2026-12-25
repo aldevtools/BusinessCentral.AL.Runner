@@ -116,23 +116,6 @@ impl Region {
         })
     }
 
-    /// The day `text` names when it is a date of 1950 to 2049 as [`Self::date`] writes it in this region (`05.03.31` in de-DE),
-    /// `None` for any other text and for the regions with the en-US texts.
-    pub fn day_of_text(self, text: &str) -> Option<i32> {
-        let parts: Vec<u32> = text
-            .split(['.', '/', '-'])
-            .map(|p| (p.len() == 2).then(|| p.parse().ok()).flatten())
-            .collect::<Option<_>>()?;
-        let &[a, b, c] = parts.as_slice() else {
-            return None;
-        };
-        [(c, b, a), (a, b, c)].into_iter().find_map(|(yy, m, d)| {
-            let y = yy as i32 + if yy < 50 { 2000 } else { 1900 };
-            let valid = (1..=12).contains(&m) && (1..=crate::iso::days_in_month(y, m)).contains(&d);
-            (valid && self.date(y, m, d, false).as_deref() == Some(text)).then(|| super::day_from_civil(y, m, d))
-        })
-    }
-
     /// `Format(Date, 0, 4)`: the month name in the report's language (en-US unless a trigger set one), the order of the region
     /// (corpus:"LT Y Report Props Tests"/FormatRegion_DeDE_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_EnGB_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_FrFR_XmlAndFormat, corpus:"LT Y Report Props Tests"/FormatRegion_JaJP_XmlAndFormat: `31. January 2025`, `31 January 2025`, `2025年1月31日`; corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat with the 5th:
     /// `5. March 2024`, en-GB `05 March 2024`, `5 March 2024`, `5 de March de 2024`, `den 5 March 2024`).

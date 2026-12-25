@@ -801,9 +801,8 @@ impl Session {
                          report runs unfiltered; this runtime keeps one filter for both)",
                     );
                 }
-                let object = st.borrow().object as usize;
                 let expr = self
-                    .parse_request_page_filter(object, &text, &ty)
+                    .parse_filter_text(&text, &ty)
                     .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
                 let mut r = rec.borrow_mut();
                 match r.filters.iter().position(|f| f.field == pos && f.group == 0) {
@@ -830,21 +829,20 @@ impl Session {
                         .map(|(_, _, t)| t.clone())
                 });
                 if let Some(text) = view_text {
-                    let current = rec
-                        .borrow()
-                        .filters
-                        .iter()
-                        .find(|f| f.field == pos && f.group == 0)
-                        .cloned();
-                    if let Some(f) = current
-                        && self.view_filter_key(&f)?.2 == text
-                    {
-                        // The page shows the date in the report's region (corpus PR 2756, open: "RPT FilterText Region Tests"/
-                        // Report_FormatRegionPropertyDeDE_SetTableView2031_RequestPage).
-                        let object = st.borrow().object as usize;
-                        return Ok(Value::Text(
-                            self.request_page_filter_text(object, &table.fields[pos].ty, &f)?.into(),
-                        ));
+                    let current = {
+                        let f = rec
+                            .borrow()
+                            .filters
+                            .iter()
+                            .find(|f| f.field == pos && f.group == 0)
+                            .cloned();
+                        match f {
+                            Some(f) => Some(self.filter_text(&f.expr)?),
+                            None => None,
+                        }
+                    };
+                    if current.as_deref() == Some(text.as_str()) {
+                        return Ok(Value::Text(text.into()));
                     }
                     // The handler changed the field. Only a range view on a RequestFilterFields field is pinned.
                     let name = table.fields[pos].name.clone();
@@ -871,11 +869,7 @@ impl Session {
                 }
                 let first = rec.borrow().filters.iter().find(|f| f.field == pos).cloned();
                 match first {
-                    Some(f) => {
-                        let object = st.borrow().object as usize;
-                        let text = self.request_page_filter_text(object, &table.fields[pos].ty, &f)?;
-                        Ok(Value::Text(text.into()))
-                    }
+                    Some(f) => Ok(Value::Text(self.filter_text(&f.expr)?.into())),
                     None => Ok(Value::Text(String::new().into())),
                 }
             }
@@ -1382,13 +1376,7 @@ impl Session {
             let mut parts = Vec::new();
             for f in &filters {
                 let expr = boolean_as_number(&f.expr)?;
-                // A date is `2031-03-05`, in a report with a region too (corpus PR 2756, open: "RPT FilterText Region Tests"/
-                // Report_NoFormatRegion_RunRequestPage_Parameters, assumption `request-parameters-date-iso`).
-                let iso = matches!(t.fields[f.field].ty, al_builtins::value::RtType::Date);
-                if iso {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RequestParametersDateIso);
-                }
-                parts.push(format!("{}=1({})", field(f.field), self.filter_text_with(&expr, iso)?));
+                parts.push(format!("{}=1({})", field(f.field), self.filter_text(&expr)?));
             }
             out.push_str(&format!(" WHERE({})", parts.join(",")));
         }

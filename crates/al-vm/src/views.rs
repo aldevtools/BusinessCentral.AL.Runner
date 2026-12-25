@@ -16,7 +16,6 @@
 use crate::Session;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
-use al_builtins::format::FormatCtx as _;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -138,6 +137,22 @@ impl Session {
                 return Ok(format!("{y:04}-{m:02}-{dd:02}T{h:02}:{mi:02}:{sec:02}{frac}Z"));
             }
         }
+        // A date filter writes a two-digit year for 2031 to 2049 (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
+        // `filter 02/01/31`, corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39 `01/02/39`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50 `01/02/45`, `01/02/49`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range `01/02/39..12/30/49`).
+        if let Value::Date(d, false) = v {
+            let (y, m, day) = al_builtins::format::civil_from_day(*d);
+            // The pins of 2039 to 2049 run outside a report. In one the text follows its format region.
+            if (2039..=2049).contains(&y) && self.report_code_runs() {
+                return unsupported(
+                    "the text of a date filter value in the years 2039 to 2049 in a report (not pinned)",
+                );
+            }
+            if (2031..=2049).contains(&y) {
+                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
+            }
+        }
         if let Value::Text(s) | Value::Code(s) = v {
             // A blank text shows as two single quotes (corpus:"PW FilterGroup Or Probe": `A: ''`).
             if s.is_empty() {
@@ -223,25 +238,7 @@ impl Session {
                 self.global_language()
             ));
         }
-        // A date is written as Format writes it, with two digits for the years 1950 to 2049 (corpus:"LT DTF Tests"/
-        // GetRange_DateTextForms_English `filter 02/01/31`, corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
-        // `01/02/39`, DateFilter_TwoDigitYear_40To50 `01/02/45`, `01/02/49`, `01/02/50` for 1950,
-        // DateFilter_TwoDigitYear_Range `01/02/39..12/30/49`).
-        let later_day = match v {
-            Value::Date(d, false) => Some(al_builtins::format::civil_from_day(*d)),
-            _ => None,
-        }
-        .filter(|(y, ..)| (2031..=2049).contains(y));
-        let text = match (later_day, self.message_value(v)) {
-            // Format refuses in a report whose region is not pinned; the en-US text of 2031 to 2038 stays there.
-            (Some((y, m, day)), Err(_)) if y <= 2038 => return Ok(format!("{m:02}/{day:02}/{:02}", y % 100)),
-            // In a report with a format region the text follows the region.
-            (Some(_), Ok(text)) if self.region().is_some() => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterDateTextFormatRegion);
-                text
-            }
-            (_, text) => text?,
-        };
+        let text = self.message_value(v)?;
         // A value that is only blank space is shown in single quotes (corpus
         // corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts, the blank
         // option member: `Status: <>' '`).
@@ -251,6 +248,16 @@ impl Session {
             return Ok(format!("'{text}'"));
         }
         Ok(text)
+    }
+
+    /// A report was started (its OnInitReport and its request page count), or a procedure of a report is on the call stack.
+    fn report_code_runs(&self) -> bool {
+        use al_ir::ObjKind::{Report, ReportExtension};
+        let of_report = |&f: &usize| {
+            let o = &self.engine.program.objects[f];
+            o.is_kind(Report) || o.is_kind(ReportExtension)
+        };
+        !self.report.report_preview_pinned.is_empty() || self.frames.iter().any(of_report)
     }
 
     pub(crate) fn filter_text(&self, e: &FilterExpr) -> Result<String, Signal> {
@@ -811,9 +818,7 @@ impl Session {
                         };
                         // A Date text reads as SetFilter reads it in the session's language: `010120..` is 01/01/20..
                         // (corpus:"LT W Pt Observe"/Filter_View).
-                        let mut date_ctx = self.date_filter_context_for(value);
-                        // The view of an object property is source text, not a text of the running report's region.
-                        date_ctx.region = date_ctx.region.filter(|_| runtime);
+                        let date_ctx = self.date_filter_context_for(value);
                         let expr = match empty {
                             Some(e) => e,
                             None => {
