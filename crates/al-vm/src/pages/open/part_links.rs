@@ -46,11 +46,16 @@ impl Session {
     /// ...`, one `detail-row()`).
     pub(in crate::pages) fn land_on_part_open_line_runs(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let runs = self.blank_line_runs(st, runs);
-        let runs = self.blank_line_beside_failed_link(st, runs)?;
+        let beside = self.blank_line_beside_failed_link(st, runs)?;
         if self.part_takes_no_line(st) {
-            return self.blank_runs_of_part(st, runs);
+            self.blank_runs_of_part(st, beside)?;
+        } else {
+            self.part_blank_line(st, beside)?;
         }
-        self.part_blank_line(st, runs)
+        if beside != runs {
+            self.assume_fewer_blank_lines(st);
+        }
+        Ok(())
     }
 
     /// The runs of [`Self::land_on_part_open_line_runs`], leaving the part on its blank line.
@@ -371,8 +376,10 @@ impl Session {
         }
         // The part of a page that opens validates in the order of the key, also where the field numbers or the SubPageLink name
         // another one (the CodeFirstInKey_ cells of `Assumption::PartLinkErrorSwallowed`).
-        if order == StampOrder::PrimaryKey || (self.part_open_running && st.borrow().host.is_some()) {
-            let key = &table.keys[0];
+        let key = &table.keys[0];
+        let open_of_key_links =
+            self.part_open_running && st.borrow().host.is_some() && stamped.iter().all(|(pos, _)| key.contains(pos));
+        if order == StampOrder::PrimaryKey || open_of_key_links {
             let before: Vec<usize> = stamped.iter().map(|(pos, _)| *pos).collect();
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
             if order == StampOrder::FieldNo && seen && !stamped.iter().map(|(pos, _)| *pos).eq(before) {
@@ -614,7 +621,8 @@ impl Session {
 /// The order the stamped filter values are validated in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::pages) enum StampOrder {
-    /// Field number order: a part's link values (`stamp_from_filters`).
+    /// Field number order: a part's link values (`stamp_from_filters`). As its host opens, link values that are all key fields
+    /// validate in primary key order.
     FieldNo,
     /// Primary key order: the open of a top-level page over an empty view (`empty_view_open.rs`; corpus PR 1873,
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;

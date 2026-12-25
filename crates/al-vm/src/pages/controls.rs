@@ -1332,8 +1332,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.require_open(&c.page)?;
-        if let Some(answer) = super::open::control_call_beside_failed_link(&c.page, method.method(), !args.is_empty())?
-        {
+        if let Some(answer) = self.control_call_beside_failed_link(&c.page, method.method(), !args.is_empty())? {
             return Ok(answer);
         }
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;

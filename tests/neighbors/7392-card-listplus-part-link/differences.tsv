@@ -10,7 +10,6 @@ NFL Served::HostForLookup	ASSUMED part-link-error-swallowed (corpus PR 2798 Shap
 NFL Served::FieldErrorRaised	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_Error_Fielderror)
 NFL Served::RelationMissing	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_RelationMissing)
 NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkField_RefusedAgainTwice)
-NFL Refused::TestFieldError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...) or FieldError
-NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...) or FieldError
+NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...), or than FieldError on the only part
 NFL Refused::OpenNew	REFUSED a part's link value failed its validation as the host opened, on a host that shows no stored row
 NFL Refused::TriggerChecks	REFUSED a trigger of a part failed with an error other than Error(...)

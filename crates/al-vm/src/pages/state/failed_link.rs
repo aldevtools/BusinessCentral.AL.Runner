@@ -9,12 +9,25 @@ use al_builtins::value::Value;
 pub struct FailedLink {
     /// The key of the host's row they failed on.
     pub host_key: Vec<Value>,
-    /// It is a Card or a Document. On the other page types only the open, Last and SetValue on the failed part are measured.
-    pub card_or_document: bool,
+    pub scope: FailedLinkScope,
     /// The controls of the parts whose own link value failed.
     pub parts: Vec<usize>,
+    /// The merged tests pin this open (a Document): a call no cell has runs as usual. On another host it is refused.
+    pub open_pinned: bool,
     /// The host field the test types into and the row before it, while it does.
     pub typing: Option<(usize, Vec<Value>)>,
+}
+
+/// How far the cells of `Assumption::PartLinkErrorSwallowed` reach on a host with a failed link value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedLinkScope {
+    /// A Card or a Document whose other parts have a measured form (`Session::other_parts_measured`): every cell.
+    Measured,
+    /// Another page type: the open, Last and SetValue on the failed part.
+    OpenOnly,
+    /// A Document the merged tests pin, beside a part no cell has: Last and SetValue on the failed part, and nothing changes for
+    /// the host and its other parts.
+    AsBefore,
 }
 
 /// Whether a part with a failed link value opened its blank line again for another one the test typed on the host.

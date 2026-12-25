@@ -7,16 +7,6 @@ codeunit 78731 "NFL Refused"
         Log: Codeunit "NFL Log";
 
     [Test]
-    procedure TestFieldError()
-    var
-        P: TestPage "NFL Document";
-    begin
-        Seed('testfield');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
     procedure GetError()
     var
         P: TestPage "NFL Document";

@@ -673,3 +673,57 @@ page 78719 "NFL Code Change"
         }
     }
 }
+
+page 78707 "NFL Provider Card"
+{
+    PageType = Card;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+            part(Filters; "NFL Quiet Part")
+            {
+                Provider = Lines;
+                SubPageLink = "Head Code" = field("Head Code");
+            }
+        }
+    }
+}
+
+page 78708 "NFL Provider Document"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+            part(Filters; "NFL Quiet Part")
+            {
+                Provider = Lines;
+                SubPageLink = "Head Code" = field("Head Code");
+            }
+        }
+    }
+}

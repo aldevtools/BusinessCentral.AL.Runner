@@ -344,6 +344,15 @@ pub fn prompt_allow_connection_error(target: Option<&Target>) -> Resolved<bool> 
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether GoToKey or GoToRecord of a host onto the row it stands on reads a part again whose link value failed its validation as the
+/// host opened, once a line for that value was inserted (al-vm `pages/open/failed_link.rs`, assumption `part-link-error-swallowed`, corpus
+/// PR 2798, open, Shape_Card_LineInserted_GoToSame and Shape_Document_LineInserted_GoToSame, under `#if BC29PLUS`): it does on 29.0, build
+/// 54011.55816, the one the corpus CI runs, and not on 27.5 and 28.5. The later 29.0 build 54011.60511 does not either (local run); the
+/// corpus pins the CI's build, so the whole major follows it.
+pub fn failed_link_part_reread_at_stay(target: Option<&Target>) -> bool {
+    target.is_none_or(|t| t.bc.major >= 29)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

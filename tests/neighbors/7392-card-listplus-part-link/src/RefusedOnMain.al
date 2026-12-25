@@ -16,6 +16,16 @@ codeunit 78732 "NFL Refused On Main"
         P.Close();
     end;
 
+    [Test]
+    procedure CardBesideProvider()
+    var
+        P: TestPage "NFL Provider Card";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";

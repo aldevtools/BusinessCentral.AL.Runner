@@ -39,7 +39,7 @@ pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
-pub use failed_link::{FactboxOpenLine, FailedLink, LinkReopen};
+pub use failed_link::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use mode_actions::{EarlierOpen, ModeActions};

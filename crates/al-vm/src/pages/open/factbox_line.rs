@@ -1,20 +1,20 @@
-//! The blank line of a ListPart in the FactBoxes area whose link field has an OnValidate (al-runner issue 7392).
+//! The blank line of a ListPart in the FactBoxes area whose only link field has an OnValidate (al-runner issue 7392).
 //!
 //! BC does not validate the link value there: a Card or Document that opens on a stored row runs OnNewRecord and OnAfterGetCurrRecord
-//! once, the part has no row, and a refresh runs the two once more (the `*_Factbox_*` cells of
-//! `Assumption::PartLinkErrorSwallowed`). Only New validates. Entry points: `factbox_line_unvalidated` and `factbox_line_runs`
-//! (`part_links.rs`, the blank line), `factbox_line_read_again` (`parts.rs`, a refresh), `call_on_factbox_line` and
-//! `control_call_on_factbox_line` (test calls). Every other part of the FactBoxes area runs as in the content area.
+//! once, the part has no row, and a refresh, a filter on the part or a host row with another link value runs the two once more, a host
+//! row with the same link value runs nothing (the `*_Factbox_*` cells of `Assumption::PartLinkErrorSwallowed`). Only New validates. Entry points: `factbox_line_unvalidated` and
+//! `factbox_line_runs` (`part_links.rs`, the blank line), `call_on_factbox_line` and `control_call_on_factbox_line` (test calls).
+//! Every other part of the FactBoxes area runs as in the content area.
 
 use super::failed_link::{part_host, shows_row};
 use super::*;
-use crate::pages::state::FactboxOpenLine;
+use crate::pages::state::{FactboxOpenLine, FailedLinkScope};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
     /// Whether part `st` takes its link value unvalidated: beside a failed link value (`failed_link.rs`), or on a Card or Document on a
-    /// stored row, when the part is a ListPart, a link field has an OnValidate and none a TableRelation.
+    /// stored row, when the part is a ListPart, its only link field has an OnValidate and no TableRelation.
     pub(super) fn factbox_line_unvalidated(&self, st: &St) -> bool {
         let Some((host, control)) = part_host(st) else {
             return false;
@@ -25,28 +25,26 @@ impl Session {
             return false;
         }
         let h = host.borrow();
-        if h.failed_link.is_some() {
-            return true;
+        if let Some(failed) = h.failed_link.as_ref() {
+            return failed.scope != FailedLinkScope::AsBefore;
         }
-        let Some(link) = part.part_link.as_ref().filter(|l| l.provider.is_none()) else {
-            return false;
-        };
         let table = self.page_rec(st).borrow().table as usize;
-        let Some(table) = engine.program.objects[table].table.as_ref() else {
-            return false;
+        let validated_alone = match (
+            part.part_link.as_ref().map(|l| l.entries.as_slice()),
+            engine.program.objects[table].table.as_ref(),
+        ) {
+            (Some([ir::LinkEntry::Field(own, _)]), Some(table)) => {
+                table.fields[*own].on_validate.is_some() && !table.fields[*own].relation
+            }
+            _ => false,
         };
-        let linked: Option<Vec<_>> = (link.entries.iter())
-            .map(|e| match e {
-                ir::LinkEntry::Field(own, _) => Some(&table.fields[*own]),
-                _ => None,
-            })
-            .collect();
-        engine.object_facts[st.borrow().object as usize].page_type_lower() == "listpart"
+        validated_alone
             && !h.lookup
             && h.cursor == Cursor::Row
             && !h.draft
             && self.is_card_or_document(&host)
-            && linked.is_some_and(|l| l.iter().any(|f| f.on_validate.is_some()) && l.iter().all(|f| !f.relation))
+            && self.part_measured_beside(&host, control)
+            && self.other_parts_measured(&host, control)
     }
 
     /// The runs of the blank line of part `st`, `runs` for a part of the content area.
@@ -59,27 +57,13 @@ impl Session {
         1
     }
 
-    /// A part with such a line is read again: only a refresh with the same link values is measured, for another one the part reads as
-    /// a part of the content area.
-    pub(in crate::pages) fn factbox_line_read_again(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-    ) -> Result<(), Signal> {
-        if child.borrow().factbox_open_line == FactboxOpenLine::No {
-            return Ok(());
-        }
-        let engine = self.engine();
-        let same = match page_of(&engine, host).controls[control].part_link.as_ref() {
-            Some(link) => {
-                let (fresh, fields) = self.link_filters(host, control, child, link)?;
-                Self::holds_link_filters(&self.page_rec(child), &fresh, &fields)
-            }
-            None => false,
-        };
-        if !same {
-            child.borrow_mut().factbox_open_line = FactboxOpenLine::No;
+    /// CurrPage.Update or CurrPage.SaveRecord of part `st` itself while it stands on such a line: BC then validates the link value once,
+    /// which no cell has.
+    pub(in crate::pages) fn refuse_update_of_factbox_line(st: &St) -> Result<(), Signal> {
+        if on_factbox_line(st) {
+            return unsupported(
+                "an update of a part in the FactBoxes area by its own code while its link value was not validated as the host opened (not pinned)",
+            );
         }
         Ok(())
     }
@@ -109,6 +93,10 @@ impl Session {
                 assume(Assumption::PartLinkErrorSwallowed);
                 Ok(Some(Value::Boolean(false)))
             }
+            PageMethod::Editable => {
+                assume(Assumption::PartLinkErrorSwallowed);
+                Ok(Some(Value::Boolean(false)))
+            }
             PageMethod::New => {
                 st.borrow_mut().factbox_open_line = FactboxOpenLine::New;
                 match self.test_page_op(PageOp::TestPartNew, st, &mut []) {
@@ -124,7 +112,8 @@ impl Session {
     }
 }
 
-fn on_factbox_line(st: &St) -> bool {
+/// Whether part `st` stands on such a line. As its host moves to a row with the same link value, BC runs nothing there.
+pub(in crate::pages) fn on_factbox_line(st: &St) -> bool {
     st.borrow().factbox_open_line == FactboxOpenLine::Unvalidated && !shows_row(st)
 }
 
@@ -139,6 +128,16 @@ pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: 
         PageMethod::SetValue => {
             assume(Assumption::PartLinkErrorSwallowed);
             return Err(row_not_found());
+        }
+        PageMethod::AsBoolean
+        | PageMethod::AsDate
+        | PageMethod::AsDateTime
+        | PageMethod::AsDecimal
+        | PageMethod::AsInteger
+        | PageMethod::AsTime => {
+            return unsupported(format!(
+                "TestField.{name} on a part without a row in the FactBoxes area whose link value was not validated as the host opened (not pinned)"
+            ));
         }
         _ => return Ok(None),
     };

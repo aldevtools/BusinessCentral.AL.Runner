@@ -11,8 +11,11 @@ pub(crate) use caller_slots::written_by_routine;
 mod close;
 mod empty_view_open;
 mod factbox_line;
+pub(in crate::pages) use factbox_line::on_factbox_line;
 mod failed_link;
-pub(in crate::pages) use failed_link::control_call_beside_failed_link;
+pub(in crate::pages) use failed_link::{
+    refuse_rows_after_filter_beside_failed_link, refuse_unmeasured_beside_failed_link,
+};
 mod first_find_body;
 mod first_row_which;
 pub(crate) use first_row_which::FirstRowLanding;

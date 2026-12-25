@@ -43,6 +43,26 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
+    procedure DocumentTestFieldAsBefore()
+    var
+        P: TestPage "NFL Document";
+    begin
+        Seed('testfield');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure DocumentBesideProviderAsBefore()
+    var
+        P: TestPage "NFL Provider Document";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
     procedure PartBesideUntouched()
     var
         P: TestPage "NFL Two Parts Plain";

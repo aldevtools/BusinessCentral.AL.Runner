@@ -15,10 +15,14 @@ impl Session {
 
     /// The `TestFilter.*` methods on the page `st`.
     pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
+        super::open::refuse_unmeasured_beside_failed_link(st, method, true)?;
         let number_read = (method == PageMethod::SetFilter)
             .then(|| self.card_number_read_shape(st, args))
             .flatten();
         let result = self.test_filter_op_inner(method, st, args);
+        if result.is_ok() {
+            super::open::refuse_rows_after_filter_beside_failed_link(st)?;
+        }
         if let (Some(pos), Ok(_)) = (number_read, &result) {
             self.card_number_read_arm(st, pos);
         }
