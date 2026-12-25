@@ -297,7 +297,12 @@ impl Session {
             // and OpenNew (HPF:2604, :2653).
             let fresh = (s.caught_by_trap && !s.modal && s.trapped_run == Some(StaticWithoutRecord))
                 || (test_open && matches!(s.mode, PageMode::View | PageMode::New));
-            (not_lookup && (trapped || test_open || modal || handled), handed_run, handled, fresh)
+            (
+                not_lookup && (trapped || test_open || modal || handled),
+                handed_run,
+                handled,
+                fresh,
+            )
         };
         if !route {
             return FilterReading::Main;
@@ -356,8 +361,7 @@ impl Session {
                 .iter()
                 .any(|f| matches!(self.reading_kind(table, f.field), Kind::Integer))
         };
-        filters.iter().all(|f| f.group == group && measured(f))
-            && (group == 0 || (2..=4).contains(&group) && integer())
+        filters.iter().all(|f| f.group == group && measured(f)) && (group == 0 || (2..=4).contains(&group) && integer())
     }
 
     /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
