@@ -54,6 +54,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        lookup_calls,
         scope_unpinned,
         unlinked_part_unserved,
         bg_worker,
@@ -102,6 +103,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         onvalidate_pages,
     } = p;
     action_tally.is_none()
+        && lookup_calls.borrow().is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
