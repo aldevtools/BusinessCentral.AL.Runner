@@ -9,8 +9,10 @@
 //! One entry per assumption: its stable id, the behavior assumed, the Microsoft test(s) that need it and the
 //! probe wanted. Each entry is a file of its own, `src/assumptions/<id>.rs` (`Variant => { id: ..., ... }`);
 //! `build.rs` collects them in the order of their names into the `registry!` call below, so two pull requests
-//! that each add an entry touch different files and merge without a conflict. `docs/probes-needed.md` holds a table generated from this registry (a test checks it; run
-//! the test with `UPDATE_ASSUMPTIONS_DOC=1` to rewrite it). When a probe pins an assumption, delete its entry:
+//! that each add an entry touch different files and merge without a conflict. `docs/probes-needed.md` holds a table
+//! generated from this registry. The merge train regenerates it (`UPDATE_ASSUMPTIONS_DOC=1` on the test rewrites it,
+//! [`PROBES_TABLE_MUST_BE_CURRENT`] says where a stale table fails): the row text a reviewer reads is the entry file
+//! itself. When a probe pins an assumption, delete its entry:
 //! the compiler then names every place that still marks it.
 //!
 //! An entry for a user issue fixed before its corpus probe sets `awaiting`: the al-runner issue(s) and the corpus
@@ -204,6 +206,11 @@ pub fn take_hit_bits() -> HitBits {
     HITS.with(|h| h.replace(HitBits::EMPTY))
 }
 
+/// The marks of this thread since the last [`clear_hits`] or `take_hits`, kept.
+pub fn hit_bits() -> HitBits {
+    HITS.with(Cell::get)
+}
+
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
     HITS.with(|h| h.set(h.get() | bits));
@@ -211,7 +218,11 @@ pub fn add_hit_bits(bits: HitBits) {
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
 pub fn take_hits() -> Vec<Assumption> {
-    let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
+    listed(take_hit_bits())
+}
+
+/// The assumptions of `bits`, in registry order.
+pub fn listed(bits: HitBits) -> Vec<Assumption> {
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 
@@ -251,22 +262,80 @@ pub const PROBES_TABLE_BEGIN: &str = "<!-- assumptions:begin (generated from cra
 /// The line after it.
 pub const PROBES_TABLE_END: &str = "<!-- assumptions:end -->";
 
-/// `docs/probes-needed.md` (`text`) with the table between its two markers replaced by
-/// [`markdown_table`]; the rest of the file is kept. `al-test-cli --assumptions-doc` writes it. The pull request that
-/// changes the registry regenerates it (ADR-065 section 5); a test fails while it is stale.
-pub fn probes_needed_doc(text: &str) -> Result<String, String> {
-    let (Some(a), Some(b)) = (text.find("<!-- assumptions:begin"), text.find(PROBES_TABLE_END)) else {
-        return Err("docs/probes-needed.md has no assumptions block: add the two marker lines".into());
+/// Where the generated table `name` of `docs/probes-needed.md` (`text`) lies: from its begin marker to the end of its
+/// end marker. The text outside every such span is written by hand.
+pub fn table_span(text: &str, name: &str) -> Result<std::ops::Range<usize>, String> {
+    let end = format!("<!-- {name}:end -->");
+    let (Some(a), Some(b)) = (text.find(&format!("<!-- {name}:begin")), text.find(&end)) else {
+        return Err(format!(
+            "docs/probes-needed.md has no {name} block: add the two marker lines"
+        ));
     };
     if b < a {
-        return Err("docs/probes-needed.md: the end marker comes before the begin marker".into());
+        return Err(format!(
+            "docs/probes-needed.md: the {name} end marker comes before the begin marker"
+        ));
     }
+    Ok(a..b + end.len())
+}
+
+/// `docs/probes-needed.md` (`text`) with the table between its two markers replaced by
+/// [`markdown_table`]; the rest of the file is kept. `al-test-cli --assumptions-doc` writes it; [`check_probes_table`]
+/// judges a stale one (ADR-065 section 5).
+pub fn probes_needed_doc(text: &str) -> Result<String, String> {
+    let span = table_span(text, "assumptions")?;
     Ok(format!(
         "{}{PROBES_TABLE_BEGIN}\n{}{PROBES_TABLE_END}{}",
-        &text[..a],
+        &text[..span.start],
         markdown_table(),
-        &text[b + PROBES_TABLE_END.len()..]
+        &text[span.end..]
     ))
+}
+
+/// The environment variable that a run sets to `1` where the generated tables of `docs/probes-needed.md` must be
+/// current: `main`, a merge train and a corpus bump (`.github/workflows/ci.yml`). Unset anywhere else.
+pub const PROBES_TABLE_MUST_BE_CURRENT: &str = "PROBES_TABLE_MUST_BE_CURRENT";
+
+/// Judges a generated table of `docs/probes-needed.md`: `text` is the committed file, `regenerated` the file with the
+/// table written again by `command`. A stale table is an error where it `must_be_current`. Elsewhere it passes with a
+/// note, so that a pull request does not have to change the file, which every other one changes too.
+pub fn check_probes_table(
+    text: &str,
+    regenerated: &str,
+    must_be_current: bool,
+    command: &str,
+) -> Result<Option<String>, String> {
+    if text == regenerated {
+        Ok(None)
+    } else if must_be_current {
+        Err(format!(
+            "a generated table of docs/probes-needed.md is out of date: run `{command}` and commit the file"
+        ))
+    } else {
+        Ok(Some(format!(
+            "note: a generated table of docs/probes-needed.md is stale; the merge train regenerates it (`{command}`)"
+        )))
+    }
+}
+
+/// The environment variable that names a git revision: the generated tables of `docs/probes-needed.md` must be those
+/// of the merge base of `HEAD` with it. `.github/workflows/ci.yml` sets it for a pull request into `main` that is
+/// neither a merge train nor a corpus bump.
+pub const PROBES_TABLE_UNCHANGED_SINCE: &str = "PROBES_TABLE_UNCHANGED_SINCE";
+
+/// Fails when `head` changes a generated table of `base`, both texts of `docs/probes-needed.md`.
+pub fn check_probes_table_unchanged(base: &str, head: &str) -> Result<(), String> {
+    for name in ["assumptions", "refusal-keys"] {
+        if base[table_span(base, name)?] != head[table_span(head, name)?] {
+            return Err(format!(
+                "docs/probes-needed.md: this branch changes the generated {name} table, which only a merge train and a \
+                 corpus bump write. Take the file from origin/main: \
+                 `git restore --source=origin/main...HEAD --staged --worktree docs/probes-needed.md`, make your edits \
+                 outside the tables again, and commit."
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The registry for `--list-assumptions`; `counts` gives, per id, (flagged passes, other tests that hit it)
@@ -296,6 +365,7 @@ pub fn listing(counts: &dyn Fn(&str) -> Option<(usize, usize)>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write as _;
 
     #[test]
     fn probes_needed_doc_replaces_only_the_table_between_the_markers() {
@@ -311,6 +381,22 @@ mod tests {
         // Current text comes back unchanged.
         assert_eq!(probes_needed_doc(&new).unwrap(), new);
         assert!(probes_needed_doc("no markers here").is_err());
+    }
+
+    #[test]
+    fn a_stale_probes_table_fails_only_where_it_must_be_current() {
+        for strict in [false, true] {
+            assert_eq!(check_probes_table("a", "a", strict, "regen"), Ok(None));
+        }
+        let error = check_probes_table("old", "new", true, "regen").unwrap_err();
+        assert!(error.contains("out of date") && error.contains("`regen`"), "{error}");
+        let note = check_probes_table("old", "new", false, "regen")
+            .unwrap()
+            .expect("a note");
+        assert!(
+            note.contains("merge train regenerates it") && !note.contains('\n'),
+            "{note}"
+        );
     }
 
     #[test]
@@ -530,12 +616,12 @@ mod tests {
     /// The lines of `docs/probes-needed.md` outside the generated table that name the entry `id` (in backticks).
     fn doc_lines_naming<'a>(doc: &'a str, id: &str) -> Vec<&'a str> {
         let needle = format!("`{id}`");
-        let (a, b) = (doc.find("<!-- assumptions:begin"), doc.find(PROBES_TABLE_END));
+        let table = table_span(doc, "assumptions").ok();
         doc.lines()
             .filter(|l| l.contains(&needle))
             .filter(|l| {
                 let at = l.as_ptr() as usize - doc.as_ptr() as usize;
-                !matches!((a, b), (Some(a), Some(b)) if at >= a && at <= b)
+                !table.as_ref().is_some_and(|t| t.contains(&at))
             })
             .collect()
     }
@@ -575,22 +661,73 @@ mod tests {
         );
     }
 
-    /// The table is generated from the registry. The pull request that changes the registry regenerates it (ADR-065
-    /// section 5: no bot writes to main), so a stale table fails, as `builtin_ids_current` does for `builtin_ids.rs`.
+    #[test]
+    fn a_pull_request_may_not_change_a_generated_table() {
+        let doc = |a: &str, r: &str, hand: &str| {
+            format!(
+                "{hand}\n<!-- assumptions:begin (x) -->\n{a}\n<!-- assumptions:end -->\nbetween\n\
+                 <!-- refusal-keys:begin (x) -->\n{r}\n<!-- refusal-keys:end -->\n"
+            )
+        };
+        let base = doc("row", "key", "hand");
+        assert_eq!(check_probes_table_unchanged(&base, &base), Ok(()));
+        assert_eq!(
+            check_probes_table_unchanged(&base, &doc("row", "key", "other text")),
+            Ok(())
+        );
+        for (table, head) in [
+            ("assumptions", doc("other", "key", "hand")),
+            ("refusal-keys", doc("row", "other", "hand")),
+        ] {
+            let e = check_probes_table_unchanged(&base, &head).unwrap_err();
+            assert!(e.contains("docs/probes-needed.md") && e.contains(table), "{e}");
+            assert!(
+                e.contains("`git restore --source=origin/main...HEAD --staged --worktree docs/probes-needed.md`"),
+                "{e}"
+            );
+        }
+        assert!(check_probes_table_unchanged(&base, "no markers").is_err());
+    }
+
+    /// The table is generated from the registry. The merge train regenerates it (ADR-065 section 5: no bot writes to
+    /// main), so a stale table fails only where [`PROBES_TABLE_MUST_BE_CURRENT`] is `1`, and a pull request that changes a
+    /// generated table fails where [`PROBES_TABLE_UNCHANGED_SINCE`] is set.
     /// `UPDATE_ASSUMPTIONS_DOC=1` (or `al-test-cli --root . --assumptions-doc`) rewrites it.
     #[test]
     fn the_table_in_probes_needed_is_generated_from_the_registry() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/probes-needed.md");
         let text = std::fs::read_to_string(&path).expect("docs/probes-needed.md");
-        let want = probes_needed_doc(&text).unwrap_or_else(|e| panic!("{e}"));
-        if want != text {
-            if std::env::var_os("UPDATE_ASSUMPTIONS_DOC").is_some() {
-                std::fs::write(&path, want).expect("write docs/probes-needed.md");
-            } else {
-                panic!(
-                    "the assumptions table of docs/probes-needed.md is out of date: regenerate it in this pull request with `al-test-cli --root . --assumptions-doc` (or UPDATE_ASSUMPTIONS_DOC=1 cargo test -p al-builtins assumptions)"
+        let since = std::env::var(PROBES_TABLE_UNCHANGED_SINCE).unwrap_or_default();
+        if !since.is_empty() {
+            let git = |args: &[&str]| {
+                let root = env!("CARGO_MANIFEST_DIR");
+                let o = std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(root)
+                    .args(args)
+                    .output()
+                    .expect("git");
+                assert!(
+                    o.status.success(),
+                    "git {args:?}: {}",
+                    String::from_utf8_lossy(&o.stderr)
                 );
-            }
+                String::from_utf8(o.stdout).expect("utf-8")
+            };
+            let base = git(&["merge-base", "HEAD", &since]);
+            let base = git(&["show", &format!("{}:docs/probes-needed.md", base.trim())]);
+            check_probes_table_unchanged(&base, &text).unwrap_or_else(|e| panic!("{e}"));
+        }
+        let want = probes_needed_doc(&text).unwrap_or_else(|e| panic!("{e}"));
+        if want != text && std::env::var_os("UPDATE_ASSUMPTIONS_DOC").is_some() {
+            std::fs::write(&path, want).expect("write docs/probes-needed.md");
+            return;
+        }
+        let strict = std::env::var_os(PROBES_TABLE_MUST_BE_CURRENT).is_some_and(|v| v == "1");
+        let command = "al-test-cli --root . --assumptions-doc";
+        if let Some(note) = check_probes_table(&text, &want, strict, command).unwrap_or_else(|e| panic!("{e}")) {
+            // Written to the stream itself: the test harness captures `eprintln!` of a passing test.
+            let _ = writeln!(std::io::stderr(), "{note}");
         }
     }
 }

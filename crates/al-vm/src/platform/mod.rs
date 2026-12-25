@@ -53,6 +53,7 @@ pub(crate) mod profiles;
 pub(crate) mod ranges;
 mod reports;
 pub(crate) mod seed;
+mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
 mod whole_type_grants;
@@ -459,7 +460,7 @@ impl Providers {
                 return Ok(m.clone());
             }
         }
-        let m = Rc::new(mat::Mat::new(t, permissions::aggregate_rows(self, store, cx, t)?));
+        let m = Rc::new(self.mat(t, permissions::aggregate_rows(self, store, cx, t)?));
         *self.aggregate.borrow_mut() = Some((stamp, m.clone()));
         Ok(m)
     }
@@ -600,7 +601,7 @@ impl Providers {
         }
         let mut entries = self.tenant_media_rows(t);
         entries.extend(stored.into_iter().map(mat::Entry::ok));
-        Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
+        Ok(Listed::Own(Rc::new(self.mat(t, entries))))
     }
 
     /// The Tenant Media rows a scan or count reads: the media store's. A scan or count while a row an AL Insert stored is
@@ -630,7 +631,7 @@ impl Providers {
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MediaTextGuidAndTenantMedia);
-        Ok(mat::Mat::new(t, Vec::new()))
+        Ok(self.mat(t, Vec::new()))
     }
 
     /// The Feature Key rows: the served ones, with the rows a Modify stored (`Enabled`) over them.
@@ -644,7 +645,7 @@ impl Providers {
         }
         let mut entries = self.list_rows(t, Virtual::ActiveSession);
         entries.extend(stored.into_iter().map(mat::Entry::ok));
-        Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
+        Ok(Listed::Own(Rc::new(self.mat(t, entries))))
     }
 
     /// Report Layout List: the layouts the program declares, and a user-defined row per stored Tenant Report Layout row
@@ -668,7 +669,7 @@ impl Providers {
             entries.extend(reports::user_layout_rows(self, t, tenant, rows));
         }
         mark_unpinned(t, &mut entries);
-        Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
+        Ok(Listed::Own(Rc::new(self.mat(t, entries))))
     }
 
     /// The schema of the stored platform table `id` (Tenant Report Layout, Tenant Report Layout Override), if the program
@@ -708,7 +709,7 @@ impl Providers {
                 e.row = over.clone();
             }
         }
-        Ok(Listed::Own(Rc::new(mat::Mat::new(t, entries))))
+        Ok(Listed::Own(Rc::new(self.mat(t, entries))))
     }
 
     /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, a read
@@ -753,10 +754,7 @@ impl Providers {
         self.session_table_read(kind)?;
         // In another language than 1033 the layouts' descriptions are that language's: listed per read, not kept.
         if kind == Virtual::ReportLayoutList && self.language() != 1033 {
-            return Ok(Listed::Own(Rc::new(mat::Mat::new(
-                t,
-                reports::layout_list_rows(self, t),
-            ))));
+            return Ok(Listed::Own(Rc::new(self.mat(t, reports::layout_list_rows(self, t)))));
         }
         // The rows are pinned in session language 1033 (corpus:"LT AD Plat Rows Language" runs in it), and are the same rows,
         // Names included, in 1031, 1036 and 1030 (corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1031, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1036, corpus:"LT LSO Language Selection Lang"/LanguageSelection_AfterGlobalLanguage1030). Another
@@ -774,7 +772,7 @@ impl Providers {
         if kind == Virtual::NavAppInstalledApp
             && (self.events.install_view.borrow().active() || self.engine().dependencies_published_global)
         {
-            return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.list_rows(t, kind)))));
+            return Ok(Listed::Own(Rc::new(self.mat(t, self.list_rows(t, kind)))));
         }
         if let Some(m) = self.listed.borrow().get(&kind) {
             m.replay_build_marks();
@@ -808,10 +806,10 @@ impl Providers {
                 ));
             }
             // The media the session imported, read fresh each time (they change between reads).
-            Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(mat::Mat::new(t, self.tenant_media_rows(t))))),
+            Virtual::TenantMedia => return Ok(Listed::Own(Rc::new(self.mat(t, self.tenant_media_rows(t))))),
             _ => {}
         }
-        let build = || mat::Mat::listed(t, || self.list_rows(t, kind));
+        let build = || mat::Mat::listed(|| self.mat(t, self.list_rows(t, kind)));
         // A listing that holds a handle is the session's own; it is built once (Published Application's descriptions are
         // Blobs).
         let m = if Self::shares(kind) {
@@ -844,7 +842,7 @@ impl Providers {
             return m.get(t, pk);
         }
         match fields::field_key_rows(self, t, pk) {
-            Some(rows) => mat::Mat::new(t, rows).get(t, pk),
+            Some(rows) => self.mat(t, rows).get(t, pk),
             None => self.listed(t, Virtual::Field)?.get(t, pk),
         }
     }
@@ -1256,7 +1254,7 @@ impl Providers {
     /// pinned: any other read is refused.
     fn media_of_id(&self, t: &TableDef, id: Option<&Value>) -> Result<mat::Mat, StoreError> {
         match id {
-            Some(Value::Guid(g)) if *g == [0; 16] => Ok(mat::Mat::new(t, Vec::new())),
+            Some(Value::Guid(g)) if *g == [0; 16] => Ok(self.mat(t, Vec::new())),
             Some(Value::Guid(g)) => {
                 let Some(row) = apps::logo_media_row(self, t, *g) else {
                     return Err(refused(format!(
@@ -1264,7 +1262,7 @@ impl Providers {
                         t.name
                     )));
                 };
-                Ok(mat::Mat::new(t, vec![row]))
+                Ok(self.mat(t, vec![row]))
             }
             _ => Err(refused(format!(
                 "{}: only a read of one ID is pinned (the null ID finds nothing, an app's logo its row); the rows of other media are not",
@@ -1317,7 +1315,7 @@ pub fn field_get_by_key_pairs(engine: &Arc<Engine>, extra: &[(i32, i32)]) -> Opt
     keys.into_iter()
         .map(|pk| {
             let by_listing = field_get(listing.get(&t, &pk));
-            let by_key = field_get(mat::Mat::new(&t, fields::field_key_rows(&p, &t, &pk)?).get(&t, &pk));
+            let by_key = field_get(p.mat(&t, fields::field_key_rows(&p, &t, &pk)?).get(&t, &pk));
             Some((pk, by_listing, by_key))
         })
         .collect()
