@@ -466,7 +466,7 @@ table 50105 "KVT Sum"
     }
 }
 
-table 50104 "KVT Sql"
+table 50110 "KVT Sql"
 {
     TableType = ExternalSQL;
 
@@ -487,7 +487,7 @@ table 50104 "KVT Sql"
     }
 }
 
-table 50105 "KVT Exch"
+table 50111 "KVT Exch"
 {
     TableType = Exchange;
 
@@ -508,7 +508,7 @@ table 50105 "KVT Exch"
     }
 }
 
-table 50106 "KVT Graph"
+table 50112 "KVT Graph"
 {
     TableType = MicrosoftGraph;
 
