@@ -8,7 +8,7 @@ codeunit 79603 "WDE Edges"
         Cell: Codeunit "WDE Cell";
 
     // The document `write_to_position` serves (XmlDeclaration.Create with iso-8859-1), with a character ISO-8859-1 has no byte for:
-    // the declaration as in `B windows-1252`, the reference of `P iso-8859-1 non-ascii`.
+    // the declaration as in `X windows-1252 lower`, the reference of `P iso-8859-1 non-ascii`.
     [Test]
     procedure BuiltLatin1_Reference()
     var

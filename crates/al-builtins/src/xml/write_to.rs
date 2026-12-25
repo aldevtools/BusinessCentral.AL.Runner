@@ -537,7 +537,7 @@ pub(super) enum OutDecl {
 ///
 /// Next to them, assumed (`xml-write-declared-encoding`), without XmlWriteOptions, version 1.0, standalone empty: read from
 /// text, the root alone or after one line feed, any name [`DeclaredEncoding::named`] knows (2447 `P`, `L` and `RT` cells); built
-/// in code, the root alone, such a name (2447 `B` cells).
+/// in code, the root alone, such a name (2447 `X` cells).
 ///
 /// Anything else is not pinned.
 pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Option<OutDecl> {
