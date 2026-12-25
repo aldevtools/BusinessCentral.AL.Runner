@@ -55,6 +55,7 @@ pub(crate) mod seed;
 mod table_marks;
 mod tenant_compose;
 mod tenant_media_row;
+mod whole_type_grants;
 mod windows_language_rows;
 pub(crate) use company_row::CompanyRow;
 pub(crate) use permissions::{
