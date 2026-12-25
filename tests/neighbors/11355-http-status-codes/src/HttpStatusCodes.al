@@ -969,3 +969,68 @@ page 50120 "HSC Danish Task Card"
         CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"HSC Danish Worker");
     end;
 }
+
+// An error that has nothing to do with HTTP: its code is pinned, its German text is not, and the trigger reads the code.
+codeunit 50121 "HSC German Evaluate Worker"
+{
+    trigger OnRun()
+    var
+        Number: Integer;
+    begin
+        GlobalLanguage(1031);
+        Evaluate(Number, 'x');
+    end;
+}
+
+page 50121 "HSC Error Code Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(SeenField; Seen)
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        TaskId: Integer;
+    begin
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"HSC German Evaluate Worker");
+    end;
+
+    trigger OnPageBackgroundTaskError(TaskId: Integer; ErrorCode: Text; ErrorText: Text; ErrorCallStack: Text; var IsHandled: Boolean)
+    begin
+        Seen := ErrorCode;
+        IsHandled := true;
+    end;
+
+    var
+        Seen: Text;
+}
+
+codeunit 50122 "HSC Task Error Code"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CodeOfAGermanEvaluateError()
+    var
+        ErrorCodeCard: TestPage "HSC Error Code Card";
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        ErrorCodeCard.OpenEdit();
+        Got := ErrorCodeCard.SeenField.Value();
+        GlobalLanguage(Before);
+        if StrPos(Got, 'Evaluate') = 0 then
+            Error('other code: %1', Got);
+    end;
+}

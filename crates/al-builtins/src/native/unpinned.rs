@@ -111,6 +111,7 @@ pub fn unpinned_failure_text(e: &AlError) -> String {
 /// Refuses a read of the text of an error whose text is not pinned: `what` is the read; the reason names the probe when the
 /// error carries one. Every place that hands an error's text to AL code or to the test result calls it, so a text it lets
 /// through is marked here (`AlError::text_hits`): a page copies the text into an error of its own, which has no marks.
+/// `OnPageBackgroundTaskError` alone only marks the text: it gets the code beside it, and may read no more than that.
 pub fn refuse_unpinned_text(e: &AlError, what: &str) -> Result<(), Signal> {
     e.mark_text();
     if text_unpinned(e) {
