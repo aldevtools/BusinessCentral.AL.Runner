@@ -1,5 +1,5 @@
 // XmlAttributeCollection.Get(Name) next to the shapes the corpus pins. Every expected value is one that the corpus or its pull
-// request 9999 measures on BC, but the Refused_ tests: BC stops there, and they expect what the runner answered before.
+// request 2766 measures on BC, but the Refused_ tests: BC stops there, and they expect what the runner answered before.
 table 50100 "NB AG Row"
 {
     fields
