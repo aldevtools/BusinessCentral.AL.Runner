@@ -230,7 +230,8 @@ impl Session {
 }
 
 /// Whether a cell measures a reset of global `g` of a store whose temporary rows stay (assumption
-/// clear-all-keeps-temp-rows). What the value holds is [`Session::reset_unmeasured`]'s.
+/// clear-all-keeps-temp-rows). What the value holds is [`Session::reset_unmeasured`]'s. Not here: a Dialog (one that is open is
+/// not measured) and a page or report variable (what it holds after the reset is not measured).
 fn rows_store_kind(g: &al_ir::Slot) -> bool {
     use al_builtins::library_kind::LibraryKind as L;
     let element = |t: &RtType| {
@@ -243,10 +244,10 @@ fn rows_store_kind(g: &al_ir::Slot) -> bool {
     g.label
         || store_global_kind(&g.ty, &|_| true)
         || match &g.ty {
-            RtType::DateFormula | RtType::Page(_) | RtType::Query(_) => true,
+            RtType::DateFormula | RtType::Query(_) => true,
             RtType::Library(k) => matches!(
                 k,
-                L::Dialog | L::ErrorInfo | L::JsonToken | L::Notification | L::OutStream | L::RecordId
+                L::ErrorInfo | L::JsonToken | L::Notification | L::OutStream | L::RecordId
             ),
             RtType::Array(_, e) => {
                 element(e) || matches!(**e, RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_))
