@@ -41,6 +41,9 @@ pub struct MarkedAction {
     pub reads_unbuilt: bool,
     /// While an action runs: its last save.
     pub last_save: LastSave,
+    /// While an action runs: Rec had MarkedOnly on at that save, or code assigned to Rec after it. The rows the client then
+    /// holds are this module's also when MarkedOnly is off at the end.
+    pub save_seen: bool,
     /// The client kept the rows it held after a SaveRecord (`Session::keep_rows_after_save_record`), so they are not the rows of
     /// Rec's view.
     pub kept: bool,
