@@ -316,8 +316,8 @@ impl Session {
                 self.reopening_trigger_ended(rows_left, &trigger)?;
                 if let Err(Signal::Error(_)) = trigger {
                     // An Open that raised leaves the query not open and without the change mark: Read returns false, also
-                    // for an open query that was not read and not changed (BC 28.5 probe, corpus PR 2777:
-                    // corpus:"Query Read After Failed Open"/NoChange_Unread_FailOpen). A failed save does not end it.
+                    // for an open query that was not read and not changed (BC 28.5 probe,
+                    // corpus-pr2777:"Query Read After Failed Open"/NoChange_Unread_FailOpen). A failed save does not end it.
                     let mut q = qs.borrow_mut();
                     if q.run.take().is_some() {
                         assume(Assumption::QueryChangeOutlivesClose);
