@@ -40,17 +40,30 @@ page 50181 "EL Find None"
         }
     }
 
-    trigger OnOpenPage()
-    var
-        I: Integer;
-    begin
-        for I := 1 to 6 do begin
-            Rec.Init();
-            Rec.Id := I;
-            Rec.DocType := "EA Doc".FromInteger((I - 1) mod 4);
-            Rec.Insert();
-        end;
-    end;
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := "EA Doc".FromInteger((I - 1) mod 4);
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
 
     trigger OnFindRecord(Which: Text): Boolean
     var
@@ -89,17 +102,30 @@ page 50182 "EL Find Curr"
         }
     }
 
-    trigger OnOpenPage()
-    var
-        I: Integer;
-    begin
-        for I := 1 to 6 do begin
-            Rec.Init();
-            Rec.Id := I;
-            Rec.DocType := "EA Doc".FromInteger((I - 1) mod 4);
-            Rec.Insert();
-        end;
-    end;
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := "EA Doc".FromInteger((I - 1) mod 4);
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
 
     trigger OnFindRecord(Which: Text): Boolean
     var
@@ -232,6 +258,7 @@ codeunit 50181 "EA Landing Tests"
         Log: Codeunit "EL Log";
     begin
         P.OpenEdit();
+        P.Fill.Invoke();
         P.GoToKey(3);
         Log.Take();
         P.Filter.SetFilter(Id, '2..5');
@@ -246,6 +273,7 @@ codeunit 50181 "EA Landing Tests"
         Log: Codeunit "EL Log";
     begin
         P.OpenView();
+        P.Fill.Invoke();
         P.GoToKey(3);
         Log.Take();
         P.Filter.SetFilter(Id, '2..5');
@@ -260,6 +288,7 @@ codeunit 50181 "EA Landing Tests"
         Log: Codeunit "EL Log";
     begin
         P.OpenEdit();
+        P.Fill.Invoke();
         P.GoToKey(3);
         Log.Take();
         P.Filter.SetFilter(Id, '5');
@@ -274,6 +303,7 @@ codeunit 50181 "EA Landing Tests"
         Log: Codeunit "EL Log";
     begin
         P.OpenEdit();
+        P.Fill.Invoke();
         P.GoToKey(3);
         Log.Take();
         P.Filter.SetFilter(Id, '2..5');

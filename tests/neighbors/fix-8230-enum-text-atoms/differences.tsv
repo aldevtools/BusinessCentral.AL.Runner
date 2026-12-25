@@ -114,3 +114,8 @@ EA State Tests::S03_OpenEditTempWorksheet_ReplacedReadsNumber	ASSUMED testfilter
 EA State Tests::S07_EarlierFieldAfterReplaceReadsNumber	ASSUMED testfilter-test-set-filter-reread (corpus PR 2058, "TP Handed Source Tests" TestPageSetFilter_Steps_Replace; the Enum start: corpus PR 2713, "ETB Tests" G5_LD)
 EB Tests::Hist_Caption	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "ETB Tests" G3_EB_walk_2)
 EB Tests::Hist_NeBlank	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "ETB Tests" G3_EB_nowalk_2)
+EA Landing Tests::L01_DW_Edit_NeThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_Edit)
+EA Landing Tests::L02_DW_View_NeThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_View)
+EA Landing Tests::L03_DW_Edit_ValueThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_Edit)
+EA Landing Tests::L04_DW_View_ValueThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_View)
+EA Landing Tests::L05_DW_View_ValueThenOtherEq	ASSUMED testfilter-enum-text-atoms (local BC 28.5 run standalone-p11540-r6, WsEnumAfterOwnFilter; the steps: corpus PR 2713, "EFK Tests" Replace_DW_*_View)
