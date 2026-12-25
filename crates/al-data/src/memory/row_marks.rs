@@ -16,14 +16,23 @@ pub type RowMarks = BTreeMap<u32, HitBits>;
 /// A state that is no table and lasts into a later codeunit. Its key in [`RowMarks`] names no object.
 #[derive(Clone, Copy, Debug)]
 pub enum KeptState {
-    IsolatedStorage = (u32::MAX - 1) as isize,
-    NumberSequences = u32::MAX as isize,
+    IsolatedStorage,
+    NumberSequences,
+}
+
+impl KeptState {
+    const fn key(self) -> u32 {
+        match self {
+            KeptState::IsolatedStorage => u32::MAX - 1,
+            KeptState::NumberSequences => u32::MAX,
+        }
+    }
 }
 
 /// Adds the marks `from` holds of each [`KeptState`] to `into`: a baseline that takes its rows from elsewhere keeps the
 /// states it holds itself.
 pub fn add_kept_marks(into: &mut RowMarks, from: &RowMarks) {
-    for (&key, &marks) in from.range(KeptState::IsolatedStorage as u32..) {
+    for (&key, &marks) in from.range(KeptState::IsolatedStorage.key()..) {
         let of = into.entry(key).or_insert(HitBits::EMPTY);
         *of = *of | marks;
     }
@@ -80,7 +89,7 @@ impl MemStore {
 
     /// Code reads `state`: raises its marks.
     pub fn read_kept(&self, state: KeptState) {
-        self.raise_row_marks(state as u32);
+        self.raise_row_marks(state.key());
     }
 
     /// Code that carries `marks` changes `state`: a later read of it raises them, and those the code that opens the
@@ -89,7 +98,7 @@ impl MemStore {
         let marks = marks | HELD.get().unwrap_or(HitBits::EMPTY);
         if marks != HitBits::EMPTY {
             let mut rows = self.row_marks();
-            add_kept_marks(&mut rows, &[(state as u32, marks)].into());
+            add_kept_marks(&mut rows, &[(state.key(), marks)].into());
             self.mark_rows(rows);
         }
     }
