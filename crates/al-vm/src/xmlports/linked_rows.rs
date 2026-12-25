@@ -48,8 +48,23 @@ impl Session {
             (RecordOp::IsEmpty, _) => Taken::Number(1),
             (RecordOp::Next, []) => self.xp_next_rows(rec, 1),
             (RecordOp::Next, [Value::Integer(steps)]) => self.xp_next_rows(rec, *steps),
-            (RecordOp::Find | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet | RecordOp::CalcSums, _) => {
-                Taken::ALL
+            // One row; a Next() after it is a read of its own.
+            (RecordOp::FindFirst | RecordOp::FindSet, _) => Taken::first(1),
+            (RecordOp::FindLast, _) => Taken::Rows {
+                after: None,
+                forward: false,
+                upto: 1,
+            },
+            (RecordOp::Find, _) => Taken::ALL,
+            (RecordOp::CalcSums, _) => {
+                self.xp_read_both(rec, |me, now, other| {
+                    let fields = crate::partial::positions(args)?;
+                    me.calc_sums(now, &fields)?;
+                    me.calc_sums(other, &fields)?;
+                    let (now, other) = (now.borrow(), other.borrow());
+                    Ok(now.fields.iter().zip(&other.fields).all(|(a, b)| a.identical(b)))
+                });
+                return Some(std::mem::take(&mut rec.borrow_mut().filters.xport));
             }
             _ => {
                 Self::note_view_read(method, rec, args);
