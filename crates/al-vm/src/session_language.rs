@@ -13,27 +13,130 @@
 use crate::Session;
 
 /// The session's `GlobalLanguage`; read with [`Session::global_language`], changed only by [`Session::set_language`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SessionLanguage(i32);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SessionLanguage {
+    language: i32,
+    /// The calls (`CallFrame::serial`) that ran `GlobalLanguage(n)`, with their last `n`, innermost last
+    /// ([`Session::platform_text_language`]).
+    set_by: Vec<(u64, i32)>,
+    /// The language a page background task's child session started with; `None` in the test session, which started with the
+    /// host's.
+    started_with: Option<i32>,
+}
+
+/// The test session's part of [`SessionLanguage`] while a page background task's worker runs.
+pub(crate) struct ParkedLanguage {
+    language: i32,
+    set_by: Vec<(u64, i32)>,
+    started_with: Option<i32>,
+}
 
 impl SessionLanguage {
     /// A placeholder until the new session's [`Session::set_language`] runs.
     pub(crate) fn unset() -> SessionLanguage {
-        SessionLanguage(0)
+        SessionLanguage {
+            language: 0,
+            set_by: Vec::new(),
+            started_with: None,
+        }
+    }
+
+    /// The worker of a page background task starts in the language `GlobalLanguage()` answers in the test session, whichever
+    /// call set it (corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_InsideABackgroundTask).
+    fn enter_worker(&mut self) -> ParkedLanguage {
+        ParkedLanguage {
+            language: self.language,
+            set_by: std::mem::take(&mut self.set_by),
+            started_with: self.started_with.replace(self.language),
+        }
+    }
+
+    fn leave_worker(&mut self, parked: ParkedLanguage) {
+        self.set_by = parked.set_by;
+        self.started_with = parked.started_with;
     }
 }
 
 impl Session {
+    /// A page background task's worker starts (`SessionLanguage::enter_worker`).
+    pub(crate) fn language_enter_worker(&mut self) -> ParkedLanguage {
+        self.global_language.enter_worker()
+    }
+
+    /// The worker has ended: the test session goes on in its own language, whatever the worker set (same test, `1031, after
+    /// that task`).
+    pub(crate) fn language_leave_worker(&mut self, parked: ParkedLanguage) {
+        if self.global_language() != parked.language {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::HttpMockedStatusRefused);
+            self.events.caption_context_revision += 1;
+            self.set_language(parked.language);
+        }
+        self.global_language.leave_worker(parked);
+    }
+
     /// The session's `GlobalLanguage`.
     pub(crate) fn global_language(&self) -> i32 {
-        self.global_language.0
+        self.global_language.language
     }
 
     /// Sets the session language to `language` and every copy of it.
     pub fn set_language(&mut self, language: i32) {
-        self.global_language = SessionLanguage(language);
+        self.global_language.language = language;
         self.events.event_stats.language.set(language);
         al_builtins::ops::set_turkic_code(al_builtins::native::is_turkic_language(language));
         al_builtins::filter::set_filter_language(language);
+    }
+
+    /// `GlobalLanguage(language)` in the running call.
+    pub(crate) fn set_language_in_call(&mut self, language: i32) {
+        self.set_language(language);
+        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
+        self.global_language.set_by.retain(|(serial, _)| running(*serial));
+        let Some(call) = self.call_stack.last().map(|f| f.serial) else {
+            return;
+        };
+        self.global_language.set_by.retain(|(serial, _)| *serial != call);
+        self.global_language.set_by.push((call, language));
+    }
+
+    /// The language the running call has set, `None` when it has set none: what an `asserterror` block in it goes back to.
+    pub(crate) fn language_set_by_call(&self) -> Option<i32> {
+        let call = self.call_stack.last()?.serial;
+        let set = self.global_language.set_by.iter().rev().find(|(s, _)| *s == call);
+        set.map(|(_, language)| *language)
+    }
+
+    /// The error of an `asserterror` block takes back what the block set in the running call; `GlobalLanguage()` keeps its
+    /// value (corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetInACalledProcedure `set in an
+    /// asserterror block`).
+    pub(crate) fn restore_language_set_by_call(&mut self, before: Option<i32>) {
+        let Some(call) = self.call_stack.last().map(|f| f.serial) else {
+            return;
+        };
+        self.global_language.set_by.retain(|(serial, _)| *serial != call);
+        if let Some(language) = before {
+            self.global_language.set_by.push((call, language));
+        }
+    }
+
+    /// The language of the text of a refused mocked HTTP status (another text needs its own probe): what `GlobalLanguage(n)` set in the running call or in one it runs under. A
+    /// call that has returned or failed does not count, although `GlobalLanguage` keeps its value, and neither does an earlier
+    /// test (assumption `http-mocked-status-refused`,
+    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetInACalledProcedure,
+    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByASubscriberOrTrigger,
+    /// corpus-pr2818:"LT AY Http Handler"/Handler_SetRefusedStatus_LanguageOfCallerAndHandler,
+    /// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_LanguageSetByTheTestBefore).
+    /// `None` in a session StartSession started: what it starts with is not measured.
+    pub(crate) fn platform_text_language(&self) -> Option<i32> {
+        if self.background_session {
+            return None;
+        }
+        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
+        let set = self.global_language.set_by.iter().rev().find(|(s, _)| running(*s));
+        let started_with = || {
+            let host = || self.host.identity.global_language();
+            self.global_language.started_with.unwrap_or_else(host)
+        };
+        Some(set.map_or_else(started_with, |(_, language)| *language))
     }
 }

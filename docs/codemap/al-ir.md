@@ -5,6 +5,7 @@ Line format and rules: the head of `docs/codemap.md`.
 
 - `body.rs`: `Body`, the statements of a routine.
 - `head.rs`: `ObjectHead`, what a pass over all objects reads… Entry: `ObjectHead::of`.
+- `keys.rs`: what key declarations say as text (names a property lists, TableTypes whose Key rows are measured). Entry: `listed_names`.
 - `lib.rs`: Typed IR and app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
 - `sym.rs`: Symbolic form of an object: the keys. Entry: `ObjKey`.
 - `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 mod body;
 mod facts;
 mod head;
+mod keys;
 mod objects;
 mod objkind;
 mod positions;
@@ -21,6 +22,7 @@ pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
+pub use keys::{key_rows_measured, listed_names};
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
@@ -777,8 +779,8 @@ pub struct Report {
     /// (al-sema `lower/ext_order.rs`): the one order of extensions whose labels the corpus pins (al-vm `reports.rs`).
     #[serde(default)]
     pub independent_extension_apps: bool,
-    /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). Only a static
-    /// `Report.SaveAs` to an XML stream runs such a report (al-vm `reports/dependency_items.rs`).
+    /// A reportextension of the run names a data item that another of its extensions adds (ADR-075). al-vm
+    /// `reports/dependency_items.rs` decides which starts run such a report.
     #[serde(default)]
     pub dependency_items: bool,
     /// Global slot of the hidden flag `Report.UseRequestPage(x)` sets: 0 = not set, 1 = true, 2 = false.
@@ -1106,6 +1108,17 @@ pub enum AddedPlace {
     First,
     Before(ItemAnchor),
     After(ItemAnchor),
+}
+
+impl AddedPlace {
+    /// Whether the item stands directly before or after a data item of the report itself: the place of the items the assumption
+    /// `report-dependency-sibling-items` covers (ADR-075). al-sema serves them, al-vm decides their entry points.
+    pub fn is_beside_base_item(self) -> bool {
+        matches!(
+            self,
+            AddedPlace::Before(ItemAnchor::Base(_)) | AddedPlace::After(ItemAnchor::Base(_))
+        )
+    }
 }
 
 /// A `dataitem` of a report.
@@ -1870,27 +1883,6 @@ impl Control {
     }
 }
 
-/// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
-/// keys: none written, Normal and Temporary.
-pub fn key_rows_measured(table_type: Option<&str>) -> bool {
-    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
-}
-/// The names of a property that lists fields (a key's field list, `SumIndexFields`, `SQLIndex`): cut at the commas outside
-/// double quotes, each name without its blanks and quotes, a doubled quote inside them read as one.
-pub fn listed_names(text: &str) -> Vec<String> {
-    let (mut names, mut name, mut quoted) = (Vec::new(), String::new(), false);
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' if quoted && chars.peek() == Some(&'"') => name.extend(chars.next()),
-            '"' => quoted = !quoted,
-            ',' if !quoted => names.push(std::mem::take(&mut name).trim().to_string()),
-            c => name.push(c),
-        }
-    }
-    names.push(name.trim().to_string());
-    names
-}
 /// The message and code of an index outside an array, as BC words them.
 pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
 
