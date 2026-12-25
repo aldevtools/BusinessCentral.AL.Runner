@@ -24,10 +24,7 @@ impl Session {
             self.held_entry_left_by_helper(&frame.locals[routine.params..]);
             return outcome;
         }
-        let outcome = self.held_entry_replaces_error(&frame.locals, outcome);
-        if outcome.is_err() {
-            return outcome;
-        }
+        self.held_entry_replaces_error(&frame.locals, outcome)?;
         // A host of an unlinked part served at its open on no row reads that part's row as the test ends
         // (`open/unlinked_part.rs`); it does not close.
         for v in frame.locals.iter().take(routine.locals.len()) {
@@ -77,7 +74,7 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        outcome
+        Ok(())
     }
 
     /// Whether an open TestPage closes at the end of the test. A page that declares a close trigger and was opened with
