@@ -379,7 +379,8 @@ fn a_host_without_a_source_table_that_says_editable_false_reads_its_parts_no() {
 }
 
 // With a source table (CardSrc_NoRow_OpenView `Lines NYNYNN`) or on a List host: as before. With a source table and
-// Editable = false the page variable reads No (corpus PR 2759 `BareSrc_OpenView_GoToKey`, `read_only_host_part`). Under a host group that says Editable = false, unmeasured const-linked and Editable-expression
+// Editable = false the page variable reads No (corpus PR 2759 `BareSrc_OpenView_GoToKey`,
+// `read_only_host_part`). Under a host group that says Editable = false, unmeasured const-linked and Editable-expression
 // part controls on a sourceless OpenView host keep the view answer No (review round 2 HIGH 1).
 #[test]
 fn other_hosts_opened_for_view_answer_as_before() {
@@ -394,4 +395,14 @@ fn other_hosts_opened_for_view_answer_as_before() {
 #[test]
 fn empty_card_part_with_subpageview_under_false_group_answers_no() {
     answers("EmptyCardPartGroupSubPageView", "N", true);
+}
+
+// The two read-only hosts above are answered by `read_only_host_part` (assumption read-only-host-controls).
+#[test]
+fn read_only_hosts_opened_for_view_take_the_read_only_host_rule() {
+    for proc in ["SourcelessLockedView", "SourceLockedView"] {
+        take_hits();
+        let _ = run_in(SRC, "T", proc);
+        assert!(take_hits().contains(&Assumption::ReadOnlyHostControls), "{proc}");
+    }
 }

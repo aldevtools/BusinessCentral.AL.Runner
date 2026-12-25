@@ -188,7 +188,8 @@ impl Session {
         // `tree_call_set` never fills up: a count of calls is no shape.
         let calls = &h.tree_call_set;
         let moved = calls.page_any(moves_host);
-        let opened = h.test_open_edit() || h.test_open_view();
+        // Still as opened: after the View action `test_open_view` is true too, and no cell moves such a host.
+        let opened = h.still_as_opened() && (h.test_open_edit() || h.test_open_view());
         let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (opened && !moved);
         stands
             && (!moved || opened)
