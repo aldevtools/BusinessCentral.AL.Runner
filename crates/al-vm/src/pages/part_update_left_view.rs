@@ -276,7 +276,7 @@ impl Session {
         field_read: bool,
     ) -> Result<(), Signal> {
         if (field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals))
-            && self.read_right_after_host_step(st, m, target)?
+            && self.read_since_host_step(st, m, target)?
         {
             assume(Assumption::PartLeftViewTestFilter);
             return Ok(());
@@ -503,7 +503,7 @@ impl Session {
 
     /// Whether the test made the calls of the cells that read the row at each step and no other (reads aside): the host's
     /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again. Without it, any number
-    /// of `AssertEquals` after the step counts as a read, the running one included (corpus:"LT PFU Reread Tests").
+    /// of `AssertEquals` after the step counts as a read, the running one included (corpus PR 2795, pages/parts/PartRefillReread.al).
     fn made_the_step_cells_calls(st: &St, refiltered: bool) -> bool {
         let goto = TestCall::Page(PageMethod::GoToRecord);
         let step = match st.borrow().left_view_asked_by {
@@ -553,12 +553,7 @@ impl Session {
     /// A Value, AsInteger() or AssertEquals() read of part `st` after the host step, with only such reads since it, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
-    fn read_right_after_host_step(
-        &mut self,
-        st: &St,
-        m: PageMethod,
-        target: Option<&ControlTarget>,
-    ) -> Result<bool, Signal> {
+    fn read_since_host_step(&mut self, st: &St, m: PageMethod, target: Option<&ControlTarget>) -> Result<bool, Signal> {
         let Some(&ControlTarget::Control(idx)) = target else {
             return Ok(false);
         };

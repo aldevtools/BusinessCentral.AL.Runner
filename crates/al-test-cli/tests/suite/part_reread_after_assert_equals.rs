@@ -1,5 +1,5 @@
 //! al-runner issue 11748: after the host step, a further read of the part after a first `AssertEquals` or `AsInteger()` is served
-//! (`part_update_left_view.rs` `read_right_after_host_step`). The corpus probe (tests/al-language/pages/parts/
+//! (`part_update_left_view.rs` `read_since_host_step`). The corpus probe (tests/al-language/pages/parts/
 //! PartRefillReread.al, corpus pull request 2795) measures it on BC 27.5, 28.5 and 29.0; the tests here are its GoToRecord
 //! cells, which main refused, with direct reads, and the shapes next to them that stay refused. When the probe is pinned,
 //! delete this file and its fixtures and read the cells from the corpus.
