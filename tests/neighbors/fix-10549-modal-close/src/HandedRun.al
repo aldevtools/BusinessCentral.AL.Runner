@@ -628,6 +628,13 @@ codeunit 65954 "NRF HR ST Tests"
     var
         Log: Codeunit "NRF HR Log";
     [Test]
+    [HandlerFunctions('RunH')]
+    procedure ST_PR_L_0()
+    begin
+        Plain('PR', 'L', 0);
+        Is('O0/0[||Id|true|false];L4;S4;');
+    end;
+    [Test]
     procedure ST_T_L_fi()
     begin
         Variable('L', 'fi', false, 't');
@@ -659,13 +666,6 @@ codeunit 65954 "NRF HR ST Tests"
     begin
         Plain('PM', 'L', 0);
         Is('O0/0[||Id|true|false];L4;S0;');
-    end;
-    [Test]
-    [HandlerFunctions('RunH')]
-    procedure ST_PR_L_0()
-    begin
-        Plain('PR', 'L', 0);
-        Is('O0/0[||Id|true|false];L4;S4;');
     end;
     local procedure Is(Expected: Text) begin if Log.Get() <> Expected then Error('seen %1', Log.Get()); end;
     local procedure Seed(FirstId: Integer; Move: Text)
