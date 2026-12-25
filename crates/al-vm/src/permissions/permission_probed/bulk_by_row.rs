@@ -157,16 +157,17 @@ impl Session {
         }
         let t = self.table(rec)?;
         let (_, [_, on, _], op) = bulk_row_code(method);
-        let by_row = self.bulk_subscribed(&t, method)
-            || (run_trigger && self.table_trigger(&t, on).is_some())
-            || self.global_enabled(&t, op)?;
         if rows == 0 {
-            if run_trigger || by_row {
+            // With RunTrigger the database trigger setup is not asked here.
+            if run_trigger || self.bulk_subscribed(&t, method) || self.global_enabled(&t, op)? {
                 assume(Assumption::InherentPermissionsLowerCaseLetters);
             }
             return Ok(false);
         }
-        if by_row {
+        if self.bulk_subscribed(&t, method)
+            || (run_trigger && self.table_trigger(&t, on).is_some())
+            || self.global_enabled(&t, op)?
+        {
             self.row_state_write_denial(access, caller, false)?;
             let read = self.permission_gate_record(RecordOp::Count, rec, &[], caller);
             let used_try = self.gate_used_try_write(&method.name().to_ascii_uppercase()).is_err();

@@ -424,7 +424,8 @@ fn license() -> Arc<al_host::license::License> {
                     (50105, 50105, 62),
                     (50106, 50106, 480),
                     (50107, 50107, 62),
-                    (50108, 99999, 31),
+                    (50108, 50108, 62),
+                    (50109, 99999, 31),
                 ],
             ),
             ("Codeunit", &[(1, 999999, 31)]),
@@ -520,6 +521,80 @@ fn a_denied_bulk_write_under_a_license_that_limits_the_read_keeps_each_row_state
             "on an empty table with triggers, through a RecordRef or with the object's Permissions",
         );
     }
+}
+
+/// An app of its own: a subscriber of the database trigger setup would have every write of [`MAIN`] ask it.
+const SETUP: &str = r#"
+table 50108 "LC Read Ind Setup"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+permissionset 50108 "LC S"
+{
+    Assignable = true;
+    Permissions = tabledata "LC Read Ind Setup" = r;
+}
+
+codeunit 50130 "LC Setup Asks"
+{
+    SingleInstance = true;
+
+    var
+        Asked: Integer;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"LC Read Ind Setup" then
+            Asked += 1;
+    end;
+
+    procedure Count(): Integer
+    begin
+        exit(Asked);
+    end;
+}
+
+codeunit 50131 "LC Setup Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BulkEmptyRunTriggerAsksNoSetup()
+    var
+        Mock: Codeunit "Permissions Mock";
+        Asks: Codeunit "LC Setup Asks";
+        R: Record "LC Read Ind Setup";
+    begin
+        Mock.Start();
+        Mock.Set('LC S');
+        R.ModifyAll(Amount, 2, true);
+        if Asks.Count() <> 0 then
+            Error('setup asked %1 times', Asks.Count());
+        // The write of a DeleteAll over an empty table asks the setup itself, so only that nothing is raised is checked.
+        R.DeleteAll(true);
+        Mock.Stop();
+    end;
+}
+"#;
+
+/// Over an empty table with RunTrigger, a bulk write the permission sets deny asks no database trigger setup, as before the
+/// read check.
+#[test]
+fn a_denied_bulk_write_over_an_empty_table_asks_no_trigger_setup_under_a_license_that_limits_the_read() {
+    let run = run_main(
+        SETUP,
+        &RunOptions {
+            license: Some(license()),
+            ..Default::default()
+        },
+    );
+    for r in run.results() {
+        assert_eq!(r.outcome, Outcome::Pass, "{}", r.test);
+    }
+    assert_eq!(run.results().len(), 1);
 }
 
 #[test]
