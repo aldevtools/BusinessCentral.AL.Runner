@@ -63,6 +63,33 @@ codeunit 50105 "KP Object Readers"
     end;
 
     [Test]
+    procedure Query_FilterOnSqlIndexColumn()
+    var
+        Keys: Query "KP Key Filter";
+    begin
+        Keys.SetRange(TableNo, Database::"KP Spell");
+        Keys.SetRange(SqlIdx, 'City,Name');
+        Keys.Open();
+        if not Keys.Read() then
+            Error('no row');
+        Assert.AreEqual(2, Keys.No, 'row of the filter');
+        Keys.Close();
+    end;
+
+    [Test]
+    procedure Page_FilterOnSqlIndex()
+    var
+        Keys: TestPage "KP Keys";
+    begin
+        Keys.OpenView();
+        Keys.Filter.SetFilter(TableNo, Format(Database::"KP Spell"));
+        Keys.Filter.SetFilter(SqlIdx, '''City,Name''');
+        Keys.First();
+        Assert.AreEqual('2', Keys."No.".Value(), 'row of the filter');
+        Keys.Close();
+    end;
+
+    [Test]
     procedure XmlPort_SqlIndexElement()
     var
         KeyRow: Record "Key";
@@ -153,6 +180,21 @@ query 50100 "KP Keys"
             column(TableNo; TableNo) { }
             column(No; "No.") { }
             column(SqlIdx; SQLIndex) { }
+        }
+    }
+}
+
+query 50101 "KP Key Filter"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(KeyRow; "Key")
+        {
+            column(TableNo; TableNo) { }
+            column(No; "No.") { }
+            filter(SqlIdx; SQLIndex) { }
         }
     }
 }

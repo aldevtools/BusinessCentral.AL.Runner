@@ -895,6 +895,7 @@ impl Session {
         let v = rec.borrow().fields[pos].clone();
         {
             let r = rec.borrow();
+            crate::platform::value_read::column_read(&self.engine, r.table as usize, pos);
             crate::platform::relation_field_no_readers::relation_field_no_value_read(&r.fields, pos);
         }
         // A column the platform row leaves unknown is not exported.

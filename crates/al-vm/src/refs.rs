@@ -14,6 +14,7 @@ use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
 use crate::recordid_key_values::KeyReader;
 use crate::state::UnpinnedLock;
+use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
 use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
@@ -101,20 +102,6 @@ fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
         Some(Value::BigInteger(n)) => Ok(*n),
         other => unsupported(format!("integer argument {i}: {}", other.describe())),
     }
-}
-
-/// The fields of key `k` of a RecordRef: a declared key, or the implicit key on `SystemId` that
-/// follows them (corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount
-/// pins two keys for a table that declares only its primary key; tableextension/
-/// corpus:"TableExt Keys And InitValue" names it the implicit SystemId key).
-fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
-    if let Some(f) = t.keys.get(k) {
-        return Some(f.clone());
-    }
-    if k == t.keys.len() {
-        return t.fields.iter().position(|f| f.id == SYSTEM_FIELD_BASE).map(|p| vec![p]);
-    }
-    None
 }
 
 /// GetTable's argument is a Record, not a Variant: the shared-buffer cells hand GetTable such a Record
@@ -252,34 +239,8 @@ impl Session {
             .expect("a record's table has a schema")
     }
 
-    /// Whether `t` has the key on the SystemId (`ObjectFacts::has_system_id_key`), the one owner for every reader of keys.
-    pub(crate) fn has_system_id_key(&self, t: &TableDef) -> bool {
-        self.engine.object_facts[t.object as usize].has_system_id_key()
-    }
-
-    /// An answer that would differ if `t` had the SystemId key: mark that it has none on an assumption's word.
-    pub(crate) fn answer_without_system_key(&self, t: &TableDef) {
-        if !self.has_system_id_key(t) {
-            assume(Assumption::KeyTableDeclaredKeyProperties);
-        }
-    }
-
-    /// Whether a sorting on `wanted` alone is a sorting on the SystemId of a table that has no key on it (marked).
-    pub(crate) fn sorts_on_missing_system_key(&self, rec: &Rec, wanted: &[usize]) -> bool {
-        let table = rec.borrow().table as usize;
-        let t = self.engine.tables[table]
-            .clone()
-            .expect("a record's table has a schema");
-        let missing = key_fields(&t, t.keys.len()).is_some_and(|f| f == wanted) && !self.has_system_id_key(&t);
-        if missing {
-            self.answer_without_system_key(&t);
-        }
-        missing
-    }
-
-    /// `KeyCount`: the declared keys and, where the table has one, the SystemId key.
-    fn key_count(&self, t: &TableDef) -> usize {
-        t.keys.len() + usize::from(self.has_system_id_key(t) && key_fields(t, t.keys.len()).is_some())
+    pub(crate) fn table_keys<'a>(&'a self, t: &'a TableDef) -> TableKeys<'a> {
+        TableKeys::of(&self.engine, t)
     }
 }
 
@@ -1628,8 +1589,7 @@ impl Session {
             }
             "KeyCount" => {
                 let bt = self.base_table(&t);
-                self.answer_without_system_key(&bt);
-                Ok(Value::Integer(self.key_count(&bt) as i32))
+                Ok(Value::Integer(self.table_keys(&bt).count() as i32))
             }
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
@@ -1827,13 +1787,15 @@ impl Session {
                 rec.borrow().temporary,
                 &KeyUse::Active,
             ))),
-            "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
+            "FieldCount" => Ok(Value::Integer(
+                self.table_keys(&t).fields(k).map_or(0, |f| f.len()) as i32
+            )),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
                 match usize::try_from(i - 1)
                     .ok()
-                    .and_then(|i| key_fields(&t, k).and_then(|f| f.get(i).copied()))
+                    .and_then(|i| self.table_keys(&t).fields(k).and_then(|f| f.get(i).copied()))
                 {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::KeyFieldRef(rec, pos))),
                     // corpus:"Test Type System Contracts"/Boolean_AND_FalseLeftOperand_RightOperandThatRaises_StillRaises pins the fragment "Index out of bounds"

@@ -11,6 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
+use crate::table_keys::{KeyRow, TableKeys};
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -886,7 +887,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         let table_type = prop(o, "TableType");
         let measured_type = al_ir::key_rows_measured(table_type)
             || table_type.is_some_and(|v| ["CRM", "CDS"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)));
-        let system_key = engine.object_facts[i].has_system_id_key();
+        let keys = TableKeys::of(&engine, engine.tables[i].as_ref().expect("a table with a schema"));
         let declares_clustered = |props: &[(String, String)]| {
             props
                 .iter()
@@ -899,13 +900,9 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             true => row.assuming(Assumption::TableExtensionKeyOrder),
             false => row,
         };
-        // Every declared key in declaration order, the Removed ones at their place.
-        let mut removed = schema.removed_keys.iter().peekable();
-        let mut no = 0;
-        for n in 0..=schema.keys.len() {
-            while let Some(rk) = removed.next_if(|r| r.before as usize == n) {
-                no += 1;
-                let row = key_row(
+        for (no, key) in keys.rows() {
+            let row = match key {
+                KeyRow::Removed(rk) => key_row(
                     &blank,
                     t,
                     (tid, &o.name),
@@ -917,59 +914,60 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     false,
                     rk.unique,
                     measured_type,
-                );
-                out.push(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow)));
-            }
-            let Some(key) = schema.keys.get(n) else {
-                break;
+                )
+                .assuming(Assumption::KeyTableRemovedKeyRow),
+                KeyRow::Declared(n) => {
+                    let row = key_row(
+                        &blank,
+                        t,
+                        (tid, &o.name),
+                        schema,
+                        no,
+                        &schema.keys[n],
+                        schema.key_props.get(n).map_or(&[][..], Vec::as_slice),
+                        n == 0 && (!any_clustered || !measured_type),
+                        n == 0,
+                        schema.unique_keys.get(n).copied().unwrap_or(false),
+                        measured_type,
+                    );
+                    // Its No. counts the Removed keys before it.
+                    match no as usize > n + 1 {
+                        true => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                        false => row,
+                    }
+                }
+                KeyRow::SystemId => {
+                    let row = system_key_row(&blank, t, tid, no, measured_type);
+                    // Where the table has no such key, a read that would have found its row is flagged.
+                    out.push(match (keys.has_system_key(), keys.has_removed()) {
+                        (false, _) => row.left_out(Assumption::KeyTableDeclaredKeyProperties),
+                        (true, true) => row.assuming(Assumption::KeyTableRemovedKeyRow),
+                        (true, false) => row,
+                    });
+                    continue;
+                }
             };
-            no += 1;
-            let props = schema.key_props.get(n).map_or(&[][..], Vec::as_slice);
-            let unique = schema.unique_keys.get(n).copied().unwrap_or(false);
-            let row = key_row(
-                &blank,
-                t,
-                (tid, &o.name),
-                schema,
-                no,
-                key,
-                props,
-                n == 0 && (!any_clustered || !measured_type),
-                n == 0,
-                unique,
-                measured_type,
-            );
-            // Its No. counts the Removed keys before it.
-            out.push(ordered(match no as usize > n + 1 {
-                true => row.assuming(Assumption::KeyTableRemovedKeyRow),
-                false => row,
-            }));
+            out.push(ordered(row));
         }
-        // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
-        let mut r = blank.row();
-        r[pos(t, 1)] = Value::Integer(tid as i32);
-        r[pos(t, 2)] = Value::Integer(no + 1);
-        r[pos(t, 4)] = Value::Text("$systemId".into());
-        r[pos(t, 7)] = Value::Boolean(true);
-        r[pos(t, 13)] = Value::Boolean(true);
-        if measured_type {
-            r[pos(t, 6)] = Value::Text("$systemId".into());
-            r[pos(t, 8)] = Value::Boolean(true);
-        } else {
-            for col in [6, 8] {
-                r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
-            }
-        }
-        let row = with_sql_columns(Entry::ok(r), t, measured_type);
-        // Where the table has no such key, a read that would have found its row is flagged.
-        if !system_key {
-            out.push(row.left_out(Assumption::KeyTableDeclaredKeyProperties));
-            continue;
-        }
-        out.push(match schema.removed_keys.is_empty() {
-            true => row,
-            false => row.assuming(Assumption::KeyTableRemovedKeyRow),
-        });
     }
     out
+}
+
+/// The row of the key on the SystemId: BC adds a unique key after the declared ones (TestKeyVirtualTable.al:50-56).
+fn system_key_row(blank: &Blank, t: &TableDef, table: u32, no: i32, measured_type: bool) -> Entry {
+    let mut r = blank.row();
+    r[pos(t, 1)] = Value::Integer(table as i32);
+    r[pos(t, 2)] = Value::Integer(no);
+    r[pos(t, 4)] = Value::Text("$systemId".into());
+    r[pos(t, 7)] = Value::Boolean(true);
+    r[pos(t, 13)] = Value::Boolean(true);
+    if measured_type {
+        r[pos(t, 6)] = Value::Text("$systemId".into());
+        r[pos(t, 8)] = Value::Boolean(true);
+    } else {
+        for col in [6, 8] {
+            r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
+        }
+    }
+    with_sql_columns(Entry::ok(r), t, measured_type)
 }

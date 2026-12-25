@@ -67,7 +67,7 @@ fn check(codeunit: &str, tests: usize, marked: bool) {
 /// `CurrentKeyIndex` and `KeyIndex` of a `TableType = Temporary` table do not count a SystemId key.
 #[test]
 fn key_index_reads_of_a_table_without_a_system_id_key() {
-    check("KVT SystemId", 3, true);
+    check("KVT SystemId", 2, true);
 }
 
 /// SQLIndex and MaintainSQLIndex read by their number (FieldRef, a filter, TransferFields) are flagged.
@@ -85,5 +85,5 @@ fn key_rows_of_the_cells() {
 /// A read whose answer does not depend on the missing key stays a clean pass.
 #[test]
 fn a_declared_key_of_a_temporary_type_is_not_flagged() {
-    check("KVT Unmarked", 2, false);
+    check("KVT Unmarked", 3, false);
 }

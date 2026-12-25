@@ -4,7 +4,8 @@
 //! names marks where it is lowered (al-sema `readable_field_pos`).
 //!
 //! The readers: FieldRef.Value (`refs.rs`), TestField, FieldError and Format (`recmeta.rs`), a page control bound to a field
-//! (`pages/format.rs`), TransferFields into another table (`recmeta.rs`) and a FlowField's CalcFormula (`flowfields.rs`).
+//! (`pages/format.rs`), an XMLport field element (`xmlports/export_xml.rs`), a query column (`queries.rs`), TransferFields into
+//! another table (`recmeta.rs`) and a FlowField's CalcFormula (`flowfields.rs`).
 
 use super::relation_field_no_readers::{Reader, relation_field_no_database_row_read};
 use crate::{Engine, Session, Signal};

@@ -75,17 +75,6 @@ codeunit 50100 "KVT SystemId"
         Assert: Codeunit Assert;
 
     [Test]
-    procedure CurrentKeyIndexAfterSetViewOnSystemId()
-    var
-        Ref: RecordRef;
-    begin
-        Ref.Open(Database::"KVT T");
-        Ref.SetView('SORTING(SystemId)');
-        Assert.AreEqual(1, Ref.CurrentKeyIndex(), 'CurrentKeyIndex');
-        Assert.AreEqual('VERSION(1) SORTING(Field1)', Ref.GetView(false), 'view');
-    end;
-
-    [Test]
     procedure CurrentKeyIndexAfterSetCurrentKeyOnSystemId()
     var
         Rec: Record "KVT T";
@@ -233,4 +222,13 @@ codeunit 50103 "KVT Unmarked"
         Assert.AreEqual(2, KeyRow.Count(), 'rows');
     end;
 
+    [Test]
+    procedure TwoAboveTheDeclaredKeys()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"KVT T");
+        asserterror Ref.CurrentKeyIndex(4);
+        Assert.AreEqual('The KVT T table does not have an active key at index 4.', GetLastErrorText(), 'CurrentKeyIndex');
+    end;
 }

@@ -1,6 +1,6 @@
 //! `RecordRef.KeyIndex(i)`: the KeyRef of a key, or the error of an index outside the keys.
 
-use super::{Rec, handle, index_out_of_bounds, int_arg, key_fields};
+use super::{Rec, handle, index_out_of_bounds, int_arg};
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -12,10 +12,8 @@ impl Session {
         let i = int_arg(args, 0)?;
         self.mark_key_order(t.object, true);
         let bt = self.base_table(t);
-        if i > bt.keys.len() as i64 {
-            self.answer_without_system_key(&bt);
-        }
-        match usize::try_from(i - 1).ok().filter(|k| *k < self.key_count(&bt)) {
+        let keys = self.table_keys(&bt);
+        match usize::try_from(i - 1).ok().filter(|k| keys.fields(*k).is_some()) {
             Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
             // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
             // assumption `last-error-flag-runtime-errors`. A table with a `Removed` key (its own or an
@@ -48,36 +46,22 @@ impl Session {
         let base = bt.keys.len();
         if let Some(v) = args.first() {
             let i = int_arg(std::slice::from_ref(v), 0)?;
-            let count = self.key_count(&bt) as i64;
-            if i > base as i64 {
-                self.answer_without_system_key(&bt);
-            }
-            if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                return Err(self.current_key_index_error(&bt, &t.name, i, count));
-            }
+            let place = usize::try_from(i - 1).ok();
+            let key = place.and_then(|k| Some((k, self.table_keys(&bt).fields(k)?)));
+            let Some((k, fields)) = key.filter(|(k, _)| !self.current_key_disabled(&bt, &rec, *k)) else {
+                return Err(self.current_key_index_error(&bt, &t.name, i));
+            };
             let mut r = rec.borrow_mut();
-            if (i as usize) <= base {
-                r.key = i as usize - 1;
-                r.adhoc = None;
-            } else {
-                let fields = key_fields(&bt, base).expect("a counted key");
-                r.key = base;
-                r.adhoc = Some((base, fields));
-            }
+            r.key = k;
+            r.adhoc = (k == base).then_some((base, fields));
             return Ok(Value::Integer(i as i32));
         }
         let r = rec.borrow();
         Ok(Value::Integer(match &r.adhoc {
             _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-            Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
-                match self.has_system_id_key(&bt) {
-                    true => self.current_system_key_number(&bt),
-                    // The sorting on the SystemId of a table without that key is no key of it.
-                    false => {
-                        self.answer_without_system_key(&bt);
-                        -1
-                    }
-                }
+            // The sorting on the SystemId of a table without that key is no key of it.
+            Some((_, f)) if r.key == base && self.table_keys(&bt).is_system_key(f) => {
+                self.current_system_key_number(&bt)
             }
             _ => -1,
         }))

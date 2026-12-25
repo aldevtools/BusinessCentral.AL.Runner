@@ -96,15 +96,6 @@ impl Session {
         }
     }
 
-    /// The number of the key at position `k` in the Key virtual table (`No.`), which counts the Removed keys declared before
-    /// it; `bt.keys.len()` is the hidden SystemId key, after all of them. `CurrentKeyIndex` shows this number in two places:
-    /// what it reads for the SystemId key, and the error of a disabled key. A declared key is selected by, and reads here
-    /// as, its position among the keys `KeyIndex` counts.
-    fn key_table_number(&self, bt: &TableDef, k: usize) -> i64 {
-        let before = self.removed_keys(bt).iter().filter(|r| r.before as usize <= k).count();
-        (k + 1 + before) as i64
-    }
-
     /// Marks `table-extension-key-order` for a use of the table `object` that rests on it, beside the rows of the Key table
     /// (`platform/fields.rs`): where the order of the extensions' keys is assumed (`ir::Table::key_order_assumed`), a use that
     /// picks or numbers a key (`picks_key`), and every use when the compiler added the primary key: that key decides `Get`, the
@@ -129,30 +120,26 @@ impl Session {
         keys.iter().position(|k| k.starts_with(wanted))
     }
 
-    fn removed_keys(&self, bt: &TableDef) -> &[al_ir::RemovedKey] {
-        let object = &self.engine.program.objects[bt.object as usize];
-        object.table.as_ref().map_or(&[], |t| &t.removed_keys)
-    }
-
     /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
     /// (assumption removed-key-current-key-index). A table without that key reads -1 and does not come here
-    /// (`Session::has_system_id_key`).
+    /// (`TableKeys::is_system_key`).
     pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
-        let number = self.key_table_number(bt, bt.keys.len());
-        if number != bt.keys.len() as i64 + 1 {
+        let number = self.table_keys(bt).number(bt.keys.len());
+        if number != bt.keys.len() as i32 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
         }
-        number as i32
+        number
     }
 
-    /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside 1..=`count`, or a disabled key.
+    /// The error of `RecordRef.CurrentKeyIndex(i)` for an `i` that selects no key: outside the keys, or a disabled key.
     /// On a table with a Removed key BC raises the array bounds error for an `i` outside, and the overflow error for the
     /// smallest Integer (assumption removed-key-current-key-index). Else KeyNotFound
     /// (corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound), which names a disabled key by
     /// its Key table `No.` (assumption disabled-key-current-key-index).
-    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64, count: i64) -> Signal {
-        let inside = i >= 1 && i <= count;
-        let (message, code) = if !inside && !self.removed_keys(bt).is_empty() {
+    pub(crate) fn current_key_index_error(&self, bt: &TableDef, table: &str, i: i64) -> Signal {
+        let keys = self.table_keys(bt);
+        let inside = usize::try_from(i - 1).ok().filter(|k| keys.fields(*k).is_some());
+        let (message, code) = if inside.is_none() && keys.has_removed() {
             assume(Assumption::RemovedKeyCurrentKeyIndex);
             // The smallest Integer overflows where BC subtracts 1 from it.
             let (text, code) = if i == i64::from(i32::MIN) {
@@ -162,8 +149,8 @@ impl Session {
             };
             (text.to_string(), code)
         } else {
-            let no = if inside {
-                let number = self.key_table_number(bt, i as usize - 1);
+            let no = if let Some(k) = inside {
+                let number = i64::from(keys.number(k));
                 // The Removed keys counted before it stand there by the extensions' order.
                 let schema = self.engine.program.objects[bt.object as usize].table.as_ref();
                 if number != i && schema.is_some_and(|t| t.removed_row_order_assumed) {
