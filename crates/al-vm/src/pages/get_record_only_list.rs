@@ -103,12 +103,18 @@ impl Session {
     /// load ended on it (corpus pull request 2703, "LT WR3 H5 View Tests" and "LT WR3 H5 Edit Tests": H5_45_middle
     /// `go:A19..A40 close:A23`, H5_45_far `close:A44`, against H5_45_last `go:A19..A40 A39..A45 close:`); every other list reads
     /// nothing, as before.
+    ///
+    /// The read after a loading GoToKey is a chain of pinned steps, so it sets no assumption (CLAUDE.md rule 3):
+    /// - Close reads a row the last OnAfterGetRecord did not run for: corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose
+    ///   (QgGoToKeyNextCall.al:278);
+    /// - which row a loading GoToKey reads last: codeunit 68335;
+    /// - the real chain: the 28 H5 cells of corpus pull request 2703.
     pub(super) fn read_at_close_after_goto(&mut self, st: &St, quiet: bool) -> Result<(), Signal> {
         if quiet {
             return self.read_after_goto_move(st, true);
         }
-        if self.goto_close_list(st)? && self.read_unread_row(st)? {
-            assume(Assumption::ListValidateFilterGetRecordOnly);
+        if self.goto_close_list(st)? {
+            self.read_unread_row(st)?;
         }
         Ok(())
     }
