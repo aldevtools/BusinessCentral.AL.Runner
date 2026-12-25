@@ -1,0 +1,17 @@
+# key	entry
+# The text of a Date in 2039 to 2049 was refused. A test on another way to set or read the filter cites the pin of the year's text; the way itself runs on main for other years.
+NB LFY Tests::Text_2039	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
+NB LFY Tests::Text_2040To2048	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::Text_2049	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::SetFilterText_TwoDigitYear	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::SetFilterText_FourDigitYear	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::SetFilterText_NoYear_WorkDate2041	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::Range_Across2049	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
+NB LFY Tests::Operators	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50
+NB LFY Tests::GetFilters_Date	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
+NB LFY Tests::FieldRef_GetFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
+NB LFY Tests::FlowFilter_GetFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
+NB LFY Tests::ClosingDate_RangeFromDay	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39
+NB LFY Tests::German_2039	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
+NB LFY Tests::TestPageFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
+NB LFY Tests::QueryFilter	PINNED corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range
