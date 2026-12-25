@@ -475,7 +475,10 @@ impl Session {
                     "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
                 ));
             }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyActionRows);
+            // Close reads no marked row: what the refresh before it assumed is marked there (`refresh_marked_only_action`).
+            if method != PageOp::TestPageClose {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyActionRows);
+            }
         }
         if st.borrow().marked_only_unpinned {
             if method == PageOp::TestPageClose {

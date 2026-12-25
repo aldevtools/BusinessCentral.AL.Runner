@@ -476,10 +476,14 @@ impl Session {
         };
         // Code changed the stored row after the save, through another record variable: the row read is the stored one (corpus
         // pull request 2675, codeunit 76421: `V_SR_Mod_Nx`, `V_SR_All_Nx` `r=4.mod N1 n=6.t6`).
-        if self.stored_row_as_saved(st)?.is_none() {
+        let as_saved = self.stored_row_as_saved(st)?.is_some();
+        if !as_saved {
             rec.borrow_mut().fields = stored.clone().into();
         }
-        assume(Assumption::MarkedOnlyActionRows);
+        // The one read of the row the save stored is that of any list; the calls after it are marked where they start.
+        if had_view || !as_saved || !Self::same_values(&rec.borrow().fields, &stored) {
+            assume(Assumption::MarkedOnlyActionRows);
+        }
         {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
@@ -537,7 +541,9 @@ impl Session {
             }
             _ => {}
         }
-        assume(Assumption::MarkedOnlyActionRows);
+        if !self.reads_as_any_list(st, &rec, with_current)? {
+            assume(Assumption::MarkedOnlyActionRows);
+        }
         {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
@@ -600,6 +606,18 @@ impl Session {
             self.load_marked_rows(st, Side::Below, LoadRows::ALoad, self.shown_row(st))?;
         }
         Ok(true)
+    }
+
+    /// Whether the refresh of any list after an action reads the same rows in the same order, so that a test that only closes the
+    /// list sees nothing of this module: the first refresh with marked rows on the list of `save_measured_on`, Rec on the row the
+    /// refresh starts from; with OnAfterGetRecord alone that row is not the first one held, which is read twice here and there in
+    /// another order. The calls on the marked rows are marked where they start (`marked_only_unshown_call`).
+    fn reads_as_any_list(&mut self, st: &St, rec: &Rec, with_current: bool) -> Result<bool, Signal> {
+        if st.borrow().marked_action.had_view || !self.save_measured_on(st) {
+            return Ok(false);
+        }
+        let key = self.row_key(rec)?;
+        Ok(with_current || !self.stands_on_first_of_view(st, rec, &key)?)
     }
 
     /// The action left the view without rows: the page shows no row and reads none; OnAfterGetCurrRecord runs once on the blank
