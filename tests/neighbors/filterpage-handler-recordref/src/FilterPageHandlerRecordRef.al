@@ -97,6 +97,15 @@ codeunit 78631 "FPN Tests"
     end;
 
     [Test]
+    procedure BooleanFilterInTheNamedViewOfARecord()
+    var
+        Flag: Record "FPN Flag";
+    begin
+        Flag.SetRange(Flag, true);
+        Expect('VERSION(1) SORTING(Id) WHERE(Flag=FILTER(true))', Flag.GetView(true));
+    end;
+
+    [Test]
     [HandlerFunctions('StepHandler')]
     procedure CallerRefOpenedAgainBeforeRunStaysItsOwn()
     var
@@ -362,20 +371,6 @@ codeunit 78631 "FPN Tests"
 
     [Test]
     [HandlerFunctions('StepHandler')]
-    procedure MoveToATableWithoutOneOfTwoFilteredFields()
-    var
-        FPB: FilterPageBuilder;
-        Named: Record "FPN Named";
-    begin
-        Named.SetFilter(Id, '1..3');
-        Named.SetFilter(Name, 'n');
-        FPB.AddRecord('Rows', Named);
-        Run(FPB, 'GetTable', true);
-        Run(FPB, '', true);
-    end;
-
-    [Test]
-    [HandlerFunctions('StepHandler')]
     procedure CopyWhoseRunClosesKeepsBothViews()
     var
         FPB: FilterPageBuilder;
@@ -404,19 +399,6 @@ codeunit 78631 "FPN Tests"
 
     [Test]
     [HandlerFunctions('StepHandler')]
-    procedure CopyHandlerThatOpensTheClosedRecordRef()
-    var
-        FPB: FilterPageBuilder;
-        Copy: FilterPageBuilder;
-    begin
-        Build(FPB);
-        Copy := FPB;
-        Run(Copy, 'Close', true);
-        Run(Copy, 'Open', true);
-    end;
-
-    [Test]
-    [HandlerFunctions('StepHandler')]
     procedure CopyWhoseRunClosesLeavesTheCallersRecordRefOpen()
     var
         FPB: FilterPageBuilder;
@@ -429,20 +411,6 @@ codeunit 78631 "FPN Tests"
         Copy := FPB;
         Run(Copy, 'Close', true);
         Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(1..3))', CallerRef.GetView(false));
-    end;
-
-    [Test]
-    [HandlerFunctions('StepHandler')]
-    procedure CopyWithARecordRefWhoseRunMoves()
-    var
-        FPB: FilterPageBuilder;
-        Copy: FilterPageBuilder;
-        CallerRef: RecordRef;
-    begin
-        CallerRef.Open(Database::"FPN Row");
-        FPB.AddRecordRef('Rows', CallerRef);
-        Copy := FPB;
-        Run(Copy, 'GetTable', true);
     end;
 
     [Test]
@@ -467,12 +435,44 @@ codeunit 78631 "FPN Tests"
     end;
 
     [Test]
-    procedure BooleanFilterInTheNamedViewOfARecord()
+    [HandlerFunctions('StepHandler')]
+    procedure CopyWithARecordRefWhoseRunMoves()
     var
-        Flag: Record "FPN Flag";
+        FPB: FilterPageBuilder;
+        Copy: FilterPageBuilder;
+        CallerRef: RecordRef;
     begin
-        Flag.SetRange(Flag, true);
-        Expect('VERSION(1) SORTING(Id) WHERE(Flag=FILTER(true))', Flag.GetView(true));
+        CallerRef.Open(Database::"FPN Row");
+        FPB.AddRecordRef('Rows', CallerRef);
+        Copy := FPB;
+        Run(Copy, 'GetTable', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveToATableWithoutOneOfTwoFilteredFields()
+    var
+        FPB: FilterPageBuilder;
+        Named: Record "FPN Named";
+    begin
+        Named.SetFilter(Id, '1..3');
+        Named.SetFilter(Name, 'n');
+        FPB.AddRecord('Rows', Named);
+        Run(FPB, 'GetTable', true);
+        Run(FPB, '', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CopyHandlerThatOpensTheClosedRecordRef()
+    var
+        FPB: FilterPageBuilder;
+        Copy: FilterPageBuilder;
+    begin
+        Build(FPB);
+        Copy := FPB;
+        Run(Copy, 'Close', true);
+        Run(Copy, 'Open', true);
     end;
 
     local procedure RunByValueClose(FPB: FilterPageBuilder)
