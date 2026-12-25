@@ -13,6 +13,12 @@
 //! keywords in upper case, a field by its own name where the shape does not say otherwise. The fields are plain ones the table
 //! itself declares (`own_field`): no cell has a field of a table extension, a FlowField, a FlowFilter or a system field.
 //!
+//! A Record of a table in the database also has the other spellings and kinds of field of assumption
+//! `set-view-malformed-spelling` ([`Shapes::wide`]), in the same shapes with at most two conditions.
+//!
+//! BC writes the error in the session's language, and the pinned cells have only the English text: in another language a view
+//! that raises it is refused.
+//!
 //! Every other view goes to the reader, `views::set_view`, except one whose only condition has a name the reader would drop
 //! and BC does not (`refuse_a_name_the_reader_would_drop`): refused. Every other caller of the reader
 //! (FilterPageBuilder.SetView, reports, XMLports, page properties) does not come through here.
@@ -20,6 +26,7 @@
 use crate::Session;
 use crate::view_unknown::{droppable_unknown, field_number};
 use crate::views::{invalid_view, split_top, view_parts, view_parts_as_written};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType};
@@ -99,9 +106,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let temporary = rec.borrow().temporary;
         let measured = self
-            .measured_view(t, view)
-            .filter(|(_, receivers)| receivers.include(of, temporary))
-            .map(|(measured, _)| measured)
+            .measured_view(t, view, of, temporary)
             // No cell raises the error inside a TestPage operation or a report merger subscriber that a used TryFunction
             // called: the reader's answer stays.
             .filter(|m| *m != Measured::Invalid || !self.used_try_set_aside());
@@ -110,6 +115,11 @@ impl Session {
                 self.refuse_a_name_the_reader_would_drop(t, view)?;
                 self.set_view(rec, t, view)
             }
+            // BC writes the sentence in the session's language; the pinned cells have the English one.
+            Some(Measured::Invalid) if self.global_language() != LANGUAGE_OF_THE_CELLS => unsupported(format!(
+                "SetView with a malformed view: the error text in language {}",
+                self.global_language()
+            )),
             Some(Measured::Invalid) => Err(invalid_view(view)),
             Some(Measured::ReadAs(read)) => self.set_view(rec, t, &read),
             Some(Measured::EmptyCodeFilter(field)) => {
@@ -152,13 +162,59 @@ impl Session {
     }
 
     /// The measured shape `view` has on table `t`, or `None` (the reader's answer).
-    fn measured_view(&self, t: &TableDef, view: &str) -> Option<Shape> {
+    fn measured_view(&self, t: &TableDef, view: &str, of: ViewOf, temporary: bool) -> Option<Measured> {
+        let cells = Shapes {
+            session: self,
+            t,
+            wide: false,
+        };
+        if let Some((measured, receivers)) = cells.view(view)
+            && receivers.include(of, temporary)
+        {
+            return Some(measured);
+        }
+        if of != ViewOf::Record || temporary {
+            return None;
+        }
+        let wide = Shapes {
+            session: self,
+            t,
+            wide: true,
+        };
+        let (measured, _) = wide.view(&without_blanks_beside_signs(view))?;
+        assume(Assumption::SetViewMalformedSpelling);
+        Some(measured)
+    }
+
+    /// `name` is empty or, in any case, the start of a field's name or caption, or of `timestamp`, the column every table has
+    /// and the runner does not model. BC reads `Customer` as `Customer No.`
+    /// (corpus:"LT SetView Malformed"/SetView_UnknownFieldPrefixOfReal); no pinned cell shows which other starts it reads.
+    fn begins_a_field(&self, t: &TableDef, name: &str) -> bool {
+        let name = name.to_lowercase();
+        let begins = |text: &str| text.to_lowercase().starts_with(&name);
+        begins("timestamp")
+            || (0..t.fields.len()).any(|p| begins(&t.fields[p].name) || begins(&self.field_caption(t, p)))
+    }
+}
+
+/// The classifier of views on table `t`.
+struct Shapes<'a> {
+    session: &'a Session,
+    t: &'a TableDef,
+    /// `false`: names, fields and values only as the cells of the pinned corpus write them. `true`: also the spellings and
+    /// kinds of field of assumption `set-view-malformed-spelling`, in a view of at most two conditions.
+    wide: bool,
+}
+
+impl Shapes<'_> {
+    /// The measured shape of `view`.
+    fn view(&self, view: &str) -> Option<Shape> {
         // corpus:"LT SetView Malformed"/SetView_EmptyWhereWithSpace, corpus:"LT SVR RecordRef"/SetView_EmptyWhereSpace.
         if view == "WHERE( )" {
             return Some((Measured::Invalid, Receivers::Every));
         }
         let Some(parts) = view_parts_as_written(view) else {
-            return self.name_with_parenthesis(t, view);
+            return self.name_with_parenthesis(view);
         };
         let as_written: Vec<String> = parts.iter().map(|(word, inner)| format!("{word}({inner})")).collect();
         if as_written.join(" ") != view {
@@ -167,30 +223,33 @@ impl Session {
         let every = |m| Some((m, Receivers::Every));
         match parts.as_slice() {
             [("WHERE" | "where", "")] => every(Measured::Invalid),
-            [("SORTING", key), ("WHERE", "")] if self.own_field(t, key).is_some() => every(Measured::Invalid),
-            [("VERSION", "1"), ("SORTING", key), ("WHERE", "")] if self.own_field(t, key).is_some() => {
+            [("SORTING", key), ("WHERE", "")] if self.own_fields(key) => every(Measured::Invalid),
+            [("VERSION", "1"), ("SORTING", key), ("WHERE", "")] if self.own_fields(key) => {
                 Some((Measured::Invalid, Receivers::DatabaseRecord))
             }
             [("WHERE", inner)] => match split_top(inner, ',').as_slice() {
-                [item] => self.one_condition(t, item),
-                [first, second] => self.two_conditions(t, first, second),
-                items => self.listed_conditions(t, "", items),
+                [item] => self.one_condition(item),
+                [first, second] => self.two_conditions(first, second),
+                items if !self.wide => self.listed_conditions("", items),
+                _ => None,
             },
             // corpus:"LT SVR Multi Record"/SetView_UnknownMiddleSortingUnknown (a name of no field) and
             // SetView_UnknownMiddleSorting (VERSION and a field).
-            [("SORTING", key), ("WHERE", inner)] if self.own_field(t, key).is_some() || self.plain_unknown(t, key) => {
-                self.dropped_after(t, &format!("SORTING({key})"), inner)
-            }
-            [("VERSION", "1"), ("SORTING", key), ("WHERE", inner)] if self.own_field(t, key).is_some() => {
-                self.dropped_after(t, &format!("VERSION(1) SORTING({key})"), inner)
-            }
-            [("WHERES", inner)] if self.reads(t, inner, plain_value) => every(Measured::Invalid),
-            [("SORTIN", key), ("WHERE", inner)]
-                if self.own_field(t, key).is_some() && self.reads(t, inner, plain_value) =>
+            [("SORTING", key), ("WHERE", inner)]
+                if !self.wide && (self.own_field(key).is_some() || self.plain_unknown(key)) =>
             {
+                self.dropped_after(&format!("SORTING({key})"), inner)
+            }
+            [("VERSION", "1"), ("SORTING", key), ("WHERE", inner)] if !self.wide && self.own_field(key).is_some() => {
+                self.dropped_after(&format!("VERSION(1) SORTING({key})"), inner)
+            }
+            [("WHERES", inner)] if self.reads(inner, plain_value) || (self.wide && self.own_filter(inner)) => {
+                every(Measured::Invalid)
+            }
+            [("SORTIN", key), ("WHERE", inner)] if self.own_field(key).is_some() && self.reads(inner, plain_value) => {
                 Some((Measured::Invalid, Receivers::DatabaseRecord))
             }
-            [(")WHERE", inner)] if self.reads(t, inner, plain_value) => {
+            [(")WHERE", inner)] if self.reads(inner, plain_value) => {
                 Some((Measured::Invalid, Receivers::AllButDatabaseRecord))
             }
             [("=FILTER", value)] if plain_value(value) => Some((Measured::Invalid, Receivers::AllButDatabaseRecord)),
@@ -200,7 +259,7 @@ impl Session {
                 if plain_value(value)
                     && (word.strip_prefix("WHERE "))
                         .and_then(|w| w.strip_suffix("=FILTER"))
-                        .is_some_and(|name| self.own_field(t, name).is_some()) =>
+                        .is_some_and(|name| self.own_field(name).is_some()) =>
             {
                 Some((Measured::Invalid, Receivers::DatabaseRecord))
             }
@@ -209,26 +268,26 @@ impl Session {
     }
 
     /// The shape of a view that is one WHERE with the one condition `item`.
-    fn one_condition(&self, t: &TableDef, item: &str) -> Option<Shape> {
+    fn one_condition(&self, item: &str) -> Option<Shape> {
         let database_record = |m| Some((m, Receivers::DatabaseRecord));
         let every = |m| Some((m, Receivers::Every));
         let Some((name, cond)) = item.split_once('=') else {
             // `WHERE(Customer No.)`.
-            return self.own_field(t, item).and_then(|_| database_record(Measured::Invalid));
+            return self.own_field(item).and_then(|_| database_record(Measured::Invalid));
         };
-        let own = self.own_field(t, name);
+        let own = self.own_field(name);
         if let Some(pos) = own {
             match cond {
                 "" => return database_record(Measured::Invalid),
                 "FILTERS()" => return every(Measured::Invalid),
-                "FILTER()" if matches!(t.fields[pos].ty, RtType::Code(_)) => {
+                "FILTER()" if matches!(self.t.fields[pos].ty, RtType::Code(_)) => {
                     return database_record(Measured::EmptyCodeFilter(pos));
                 }
                 _ if value_of(cond, "FILTERS").is_some_and(plain_value) => return database_record(Measured::Invalid),
                 _ if value_of(cond, "NFILTER").is_some_and(plain_value) => {
                     return Some((Measured::Invalid, Receivers::AllButDatabaseRecord));
                 }
-                _ if quoted_or_range(cond) => return every(Measured::Invalid),
+                _ if self.type_without_keyword(pos) && quoted_or_range(cond) => return every(Measured::Invalid),
                 _ => {}
             }
         }
@@ -241,13 +300,13 @@ impl Session {
         }
         // `0` and `1` are the numeric keywords (`Field2=1(C1)`).
         let value = unkeyed_value(name, cond);
-        if self.name_without_keyword(t, name) && plain_value(value) && !matches!(value, "0" | "1") {
+        if self.name_without_keyword(name) && plain_value(value) && (self.wide || !matches!(value, "0" | "1")) {
             return every(Measured::Invalid);
         }
         // `WHERE(Customer=FILTER(C1))`: BC reads the start of a field name, up to a blank, as that field.
-        if value_of(cond, "FILTER").is_some_and(plain_value) && self.view_field(t, name).is_err() {
-            let pos = prefix_field(t, name).filter(|&p| self.own_field(t, &t.fields[p].name).is_some())?;
-            return database_record(Measured::ReadAs(format!("WHERE({}={cond})", t.fields[pos].name)));
+        if value_of(cond, "FILTER").is_some_and(plain_value) && self.session.view_field(self.t, name).is_err() {
+            let pos = prefix_field(self.t, name).filter(|&p| self.own_field(&self.t.fields[p].name).is_some())?;
+            return database_record(Measured::ReadAs(format!("WHERE({}={cond})", self.t.fields[pos].name)));
         }
         None
     }
@@ -256,10 +315,11 @@ impl Session {
     /// with `FILTER(value)` or `FILTER()` (corpus:"LT SVR Value Forms Record"/SetView_UnknownThenValid, SetView_ValidThenUnknown,
     /// SetView_UnknownEmptyThenValid: the empty value stands first), or a plain name of no field with `FILTER(value)`
     /// (corpus:"LT SetView Malformed"/SetView_UnknownFieldAfterValid).
-    fn two_conditions(&self, t: &TableDef, first: &str, second: &str) -> Option<Shape> {
+    fn two_conditions(&self, first: &str, second: &str) -> Option<Shape> {
         // `WHERE(a b,c)`: no comma between the first two of three conditions (corpus:"LT SVR Multi Record"/SetView_MissingComma).
-        let reads = |item: &str| self.reads(t, item, listed_value);
-        if let Some((a, b)) = first.split_once(") ")
+        let reads = |item: &str| self.reads(item, listed_value);
+        if !self.wide
+            && let Some((a, b)) = first.split_once(") ")
             && reads(&format!("{a})"))
             && reads(b)
             && reads(second)
@@ -267,42 +327,69 @@ impl Session {
             return Some((Measured::Invalid, Receivers::Database));
         }
         let kept = |item: &str| Measured::ReadAs(format!("WHERE({item})"));
-        if self.reads(t, second, plain_value) {
+        if self.wide && self.reads(second, plain_value) && self.begins_the_same_field(first, second) {
+            return Some((kept(second), Receivers::DatabaseRecord));
+        }
+        if self.reads(second, plain_value) {
             let empty = first
                 .strip_suffix("=FILTER()")
-                .is_some_and(|name| self.absent_number(t, name));
+                .is_some_and(|name| self.absent_number(name));
             let receivers = if empty {
                 Receivers::Every
             } else {
-                self.dropped_of_two(t, first)?
+                self.dropped_of_two(first)?
             };
             return Some((kept(second), receivers));
         }
-        self.reads(t, first, plain_value)
-            .then(|| self.dropped_of_two(t, second))?
+        self.reads(first, plain_value)
+            .then(|| self.dropped_of_two(second))?
             .map(|receivers| (kept(first), receivers))
     }
 
+    /// `first` is a FILTER condition on the start, in any case, of the name or caption of the field `second` names, and no
+    /// field before it begins so: BC reads both on that field, so the second one stays.
+    fn begins_the_same_field(&self, first: &str, second: &str) -> bool {
+        let (Some((start, cond)), Some((name, _))) = (first.split_once('='), second.split_once('=')) else {
+            return false;
+        };
+        let start = start.to_lowercase();
+        let begins = |text: &str| text.to_lowercase().starts_with(&start);
+        let found = (0..self.t.fields.len())
+            .find(|&p| begins(&self.t.fields[p].name) || begins(&self.session.field_caption(self.t, p)));
+        !start.is_empty()
+            && !begins("timestamp")
+            && self.session.view_field(self.t, &start).is_err()
+            && value_of(cond, "FILTER").is_some_and(plain_value)
+            && found.is_some_and(|p| self.t.fields[p].name == name)
+    }
+
+    /// `item` is `<field's own name>=FILTER(value)`, whether or not the field's type reads the value.
+    fn own_filter(&self, item: &str) -> bool {
+        item.split_once('=').is_some_and(|(name, cond)| {
+            self.own_field(name).is_some() && value_of(cond, "FILTER").is_some_and(plain_value)
+        })
+    }
+
     /// The receivers on which `item`, a condition on a name of no field with `FILTER(value)`, was dropped next to one other.
-    fn dropped_of_two(&self, t: &TableDef, item: &str) -> Option<Receivers> {
+    fn dropped_of_two(&self, item: &str) -> Option<Receivers> {
         let (name, cond) = item.split_once('=')?;
         if !value_of(cond, "FILTER").is_some_and(plain_value) {
             return None;
         }
-        match self.absent_number(t, name) {
+        match self.absent_number(name) {
             true => Some(Receivers::Every),
-            false => self.plain_unknown(t, name).then_some(Receivers::DatabaseRecord),
+            false => self.plain_unknown(name).then_some(Receivers::DatabaseRecord),
         }
     }
 
     /// The shape of the conditions `inner` after the view parts `before`, where only a dropped FILTER condition in the middle
     /// of three is measured.
-    fn dropped_after(&self, t: &TableDef, before: &str, inner: &str) -> Option<Shape> {
+    fn dropped_after(&self, before: &str, inner: &str) -> Option<Shape> {
         let items = split_top(inner, ',');
-        let middle = |item: &str| self.listed(t, item) == Some(Listed::Dropped { is_const: false });
+        let middle = |item: &str| self.listed(item) == Some(Listed::Dropped { is_const: false });
         match items.as_slice() {
-            [a, b, c] if self.reads(t, a, listed_value) && middle(b) && self.reads(t, c, listed_value) => {
-                self.listed_conditions(t, before, &items)
+            [a, b, c] if self.reads(a, listed_value) && middle(b) && self.reads(c, listed_value) => {
+                self.listed_conditions(before, &items)
             }
             _ => None,
         }
@@ -310,7 +397,7 @@ impl Session {
 
     /// The shape of a WHERE of three or four conditions `items` after the view parts `before` (corpus:"LT SVR Multi Record",
     /// corpus:"LT SVR Multi RecordRef").
-    fn listed_conditions(&self, t: &TableDef, before: &str, items: &[&str]) -> Option<Shape> {
+    fn listed_conditions(&self, before: &str, items: &[&str]) -> Option<Shape> {
         use Listed::{Dropped, NoKeyword, NoName, Reads};
         let database = |m| Some((m, Receivers::Database));
         let read_as = |kept: &[&str]| {
@@ -320,7 +407,7 @@ impl Session {
             };
             database(Measured::ReadAs(format!("{before} {conditions}").trim().to_string()))
         };
-        let reads = |item: &str| self.reads(t, item, listed_value);
+        let reads = |item: &str| self.reads(item, listed_value);
         match items {
             // `WHERE(a,b,,c)`: BC reads the name `,c` up to `=`, which names no field.
             [a, b, "", c] if [a, b, c].into_iter().all(|i| reads(i)) => return read_as(&[a, b]),
@@ -328,7 +415,7 @@ impl Session {
             [a, b, c, ""] if [a, b, c].into_iter().all(|i| reads(i)) => return database(Measured::Invalid),
             _ => {}
         }
-        let listed: Vec<Listed> = items.iter().map(|i| self.listed(t, i)).collect::<Option<_>>()?;
+        let listed: Vec<Listed> = items.iter().map(|i| self.listed(i)).collect::<Option<_>>()?;
         match listed.as_slice() {
             // SetView_NoKeywordFirst, SetView_NoKeywordMiddle, SetView_CaptionMiddleNoKeyword, SetView_NoKeywordLast,
             // SetView_EmptyNameMiddle.
@@ -354,8 +441,8 @@ impl Session {
     }
 
     /// What one condition of a WHERE of three or four is, or `None` for one no cell has.
-    fn listed(&self, t: &TableDef, item: &str) -> Option<Listed> {
-        if self.reads(t, item, listed_value) {
+    fn listed(&self, item: &str) -> Option<Listed> {
+        if self.reads(item, listed_value) {
             return Some(Listed::Reads);
         }
         let (name, cond) = item.split_once('=')?;
@@ -364,111 +451,118 @@ impl Session {
         if name.is_empty() {
             return filter.then_some(Listed::NoName);
         }
-        if (filter || is_const) && self.plain_unknown(t, name) {
+        if (filter || is_const) && self.plain_unknown(name) {
             return Some(Listed::Dropped { is_const });
         }
-        (self.own_field(t, name))
-            .or_else(|| self.own_caption(t, name))
-            .is_some_and(|pos| Self::type_without_keyword(t, pos) && plain_value(cond))
+        (self.own_field(name))
+            .or_else(|| self.own_caption(name))
+            .is_some_and(|pos| self.type_without_keyword(pos) && plain_value(cond))
             .then_some(Listed::NoKeyword)
     }
 
     /// `item` is `<field's own name>=FILTER(value)` with a value `form` takes and the field's type reads.
-    fn reads(&self, t: &TableDef, item: &str, form: fn(&str) -> bool) -> bool {
+    fn reads(&self, item: &str, form: fn(&str) -> bool) -> bool {
         item.split_once('=').is_some_and(|(name, cond)| {
-            self.own_field(t, name).is_some_and(|pos| {
+            self.own_field(name).is_some_and(|pos| {
                 value_of(cond, "FILTER")
-                    .is_some_and(|v| form(v) && self.parse_filter_text(v, &t.fields[pos].ty).is_ok())
+                    .is_some_and(|v| form(v) && self.session.parse_filter_text(v, &self.t.fields[pos].ty).is_ok())
             })
         })
     }
 
     /// A name a condition without a keyword was measured with: a field's own name, its caption, its `Field<n>`, a plain name of
     /// no field, and a name of no field with an open parenthesis (`NFILTER(o.`).
-    fn name_without_keyword(&self, t: &TableDef, name: &str) -> bool {
-        let numbered = |id| (0..t.fields.len()).find(|&p| t.fields[p].id == id && self.plain_field(t, p));
-        (self.own_field(t, name))
-            .or_else(|| self.own_caption(t, name))
+    fn name_without_keyword(&self, name: &str) -> bool {
+        let numbered = |id| (0..self.t.fields.len()).find(|&p| self.t.fields[p].id == id && self.plain_field(p));
+        (self.own_field(name))
+            .or_else(|| self.own_caption(name))
             .or_else(|| number_as_written(name).and_then(numbered))
-            .is_some_and(|pos| Self::type_without_keyword(t, pos))
-            || self.plain_unknown(t, name)
-            || (open_parenthesis(name) && self.unknown(t, name))
+            .is_some_and(|pos| self.type_without_keyword(pos))
+            || self.plain_unknown(name)
+            || (self.wide && field_number(name).is_none() && self.session.view_field(self.t, name).is_err())
+            || (open_parenthesis(name) && self.unknown(name))
     }
 
     /// The field named exactly `name`, as the cells write it (`Customer No.`, `Code`): letters, digits, blanks and dots, no
     /// `Field<n>`, no other case, no caption. A stored field the table itself declares.
-    fn own_field(&self, t: &TableDef, name: &str) -> Option<usize> {
-        let pos = t.fields.iter().position(|f| f.name == name)?;
-        (spelled_as_the_cells(name) && self.plain_field(t, pos)).then_some(pos)
+    fn own_field(&self, name: &str) -> Option<usize> {
+        let pos = self.t.fields.iter().position(|f| f.name == name)?;
+        (self.wide || (spelled_as_the_cells(name) && self.plain_field(pos))).then_some(pos)
+    }
+
+    /// The names of the SORTING `inner`: one field's own name, or several with [`Shapes::wide`].
+    fn own_fields(&self, inner: &str) -> bool {
+        match self.wide {
+            true => inner.split(',').all(|n| self.own_field(n).is_some()),
+            false => self.own_field(inner).is_some(),
+        }
     }
 
     /// Field `pos` is a stored field the table itself declares, no field of a table extension and no system field.
-    fn plain_field(&self, t: &TableDef, pos: usize) -> bool {
-        let field = &t.fields[pos];
-        let declared_in = (self.engine.program.objects[t.object as usize].table.as_ref())
-            .and_then(|s| s.fields.get(pos))
-            .and_then(|f| f.declared_in);
-        field.stored && field.id < FIRST_SYSTEM_FIELD && declared_in == Some(t.object)
+    fn plain_field(&self, pos: usize) -> bool {
+        let field = &self.t.fields[pos];
+        let declared_in = (self.session.engine.program.objects[self.t.object as usize]
+            .table
+            .as_ref())
+        .and_then(|s| s.fields.get(pos))
+        .and_then(|f| f.declared_in);
+        field.stored && field.id < FIRST_SYSTEM_FIELD && declared_in == Some(self.t.object)
     }
 
     /// The field whose caption is exactly `name`, as GetView writes it. The caption the runner knows is the declared one, so
     /// only in the language of the cells.
-    fn own_caption(&self, t: &TableDef, name: &str) -> Option<usize> {
-        (self.global_language() == LANGUAGE_OF_THE_CELLS && spelled_as_the_cells(name))
-            .then(|| (0..t.fields.len()).find(|&p| self.plain_field(t, p) && self.field_caption(t, p) == name))?
+    fn own_caption(&self, name: &str) -> Option<usize> {
+        (self.in_a_measured_language() && spelled_as_the_cells(name)).then(|| {
+            (0..self.t.fields.len()).find(|&p| self.plain_field(p) && self.session.field_caption(self.t, p) == name)
+        })?
+    }
+
+    /// The session language is one the cells ran in (a translated caption is not known here); any with [`Shapes::wide`].
+    fn in_a_measured_language(&self) -> bool {
+        self.wide || self.session.global_language() == LANGUAGE_OF_THE_CELLS
     }
 
     /// `pos` is a field of a type the cells write a value without a keyword for.
-    fn type_without_keyword(t: &TableDef, pos: usize) -> bool {
-        matches!(t.fields[pos].ty, RtType::Code(_) | RtType::Integer)
+    fn type_without_keyword(&self, pos: usize) -> bool {
+        self.wide || matches!(self.t.fields[pos].ty, RtType::Code(_) | RtType::Integer)
     }
 
     /// `Field<n>` of no field (`Field99`).
-    fn absent_number(&self, t: &TableDef, name: &str) -> bool {
+    fn absent_number(&self, name: &str) -> bool {
         number_as_written(name).is_some_and(|id| id != 0)
-            && self.global_language() == LANGUAGE_OF_THE_CELLS
-            && self.view_field(t, name).is_err()
+            && self.in_a_measured_language()
+            && self.session.view_field(self.t, name).is_err()
     }
 
     /// A name of no field as the cells write it (`NoSuchField`, `No.Such`): no parenthesis and no `Field<n>`.
-    fn plain_unknown(&self, t: &TableDef, name: &str) -> bool {
-        spelled_as_the_cells(name) && self.unknown(t, name)
+    fn plain_unknown(&self, name: &str) -> bool {
+        (spelled_as_the_cells(name) || (self.wide && name.starts_with(char::is_alphabetic))) && self.unknown(name)
     }
 
     /// A name of no field that is no `Field<n>`, no user-name system field and not the start of a field's name. A translated
     /// caption is not known here: only in the language of the cells.
-    fn unknown(&self, t: &TableDef, name: &str) -> bool {
+    fn unknown(&self, name: &str) -> bool {
         field_number(name).is_none()
             && droppable_unknown(name, "FILTER(X)")
-            && self.global_language() == LANGUAGE_OF_THE_CELLS
-            && !self.begins_a_field(t, name)
-    }
-
-    /// `name` is empty or, in any case, the start of a field's name or caption, or of `timestamp`, the column every table has
-    /// and the runner does not model. BC reads `Customer` as `Customer No.` (corpus:"LT SetView
-    /// Malformed"/SetView_UnknownFieldPrefixOfReal); no cell shows which other starts it reads.
-    fn begins_a_field(&self, t: &TableDef, name: &str) -> bool {
-        let name = name.to_lowercase();
-        let begins = |text: &str| text.to_lowercase().starts_with(&name);
-        begins("timestamp")
-            || (0..t.fields.len()).any(|p| begins(&t.fields[p].name) || begins(&self.field_caption(t, p)))
+            && self.in_a_measured_language()
+            && !self.session.begins_a_field(self.t, name)
     }
 
     /// One FILTER condition on a name of no field that holds a parenthesis without its pair, which the reader does not read:
-    /// BC reads the name up to `=` and drops the condition. `WHERE((Customer No.=FILTER(C1))` (corpus:"LT SVR
-    /// RecordRef"/SetView_StrayOpenBefore), `WHERE(NoSuch(o=FILTER(X))` and `WHERE(NoSuch)o=FILTER(X))` (corpus:"LT SetView
-    /// Malformed"/SetView_UnknownFieldOpenParen, SetView_UnknownFieldCloseParen).
-    fn name_with_parenthesis(&self, t: &TableDef, view: &str) -> Option<Shape> {
+    /// BC reads the name up to `=` and drops the condition: `WHERE((Customer No.=FILTER(C1))`
+    /// (corpus:"LT SVR RecordRef"/SetView_StrayOpenBefore), `WHERE(NoSuch(o=FILTER(X))` and `WHERE(NoSuch)o=FILTER(X))`
+    /// (corpus:"LT SetView Malformed"/SetView_UnknownFieldOpenParen, SetView_UnknownFieldCloseParen).
+    fn name_with_parenthesis(&self, view: &str) -> Option<Shape> {
         let (name, cond) = view.strip_prefix("WHERE(")?.strip_suffix(')')?.split_once('=')?;
         if !name.contains(['(', ')'])
-            || !spelled_as_the_cells(&name.replace(['(', ')'], ""))
+            || !(self.wide || spelled_as_the_cells(&name.replace(['(', ')'], "")))
             || !value_of(cond, "FILTER").is_some_and(plain_value)
-            || !self.unknown(t, name)
+            || !self.unknown(name)
         {
             return None;
         }
         let receivers = match name.strip_prefix('(') {
-            Some(field) if self.own_field(t, field).is_some() => Receivers::Every,
+            Some(field) if self.own_field(field).is_some() => Receivers::Every,
             _ => Receivers::DatabaseRecord,
         };
         Some((Measured::ReadAs(String::new()), receivers))
@@ -489,6 +583,39 @@ fn spelled_as_the_cells(name: &str) -> bool {
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'.'))
+}
+
+/// `view` with one blank between two parts and none at its ends or beside a comma, `=` or a parenthesis of a keyword. A
+/// parenthesis of a name (`Unit Cost (LCY)`) keeps its blanks.
+fn without_blanks_beside_signs(view: &str) -> String {
+    const KEYWORDS: [&str; 8] = [
+        "VERSION", "SORTING", "WHERE", "where", "WHERES", "FILTER", "CONST", "FILTERS",
+    ];
+    let mut out = String::with_capacity(view.len());
+    let mut of_keyword = Vec::new();
+    let mut after_sign = false;
+    for c in view.trim().chars() {
+        let sign = match c {
+            '(' => {
+                let word = out.trim_end().rsplit([' ', '=', ')']).next().unwrap_or("");
+                of_keyword.push(KEYWORDS.contains(&word));
+                of_keyword.last() == Some(&true)
+            }
+            ')' => of_keyword.pop().unwrap_or(false),
+            ',' | '=' => true,
+            _ => false,
+        };
+        if sign {
+            out.truncate(out.trim_end().len());
+        } else if after_sign && c == ' ' {
+            continue;
+        } else if after_sign && c != ')' && out.ends_with(')') {
+            out.push(' ');
+        }
+        out.push(c);
+        after_sign = sign;
+    }
+    out
 }
 
 /// The one field whose name starts with `name` and a blank (`Customer` for `Customer No.`), when no other field's name does.

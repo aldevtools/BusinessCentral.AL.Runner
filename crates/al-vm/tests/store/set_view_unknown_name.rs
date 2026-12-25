@@ -61,7 +61,7 @@ fn a_name_that_is_empty_or_begins_a_field_name_is_refused_not_dropped() {
         ("where(NA=const(X))", "NA"),
         ("SORTING(Id) WHERE(I=FILTER(1))", "I"),
         ("WHERE(time=FILTER(1))", "time"),
-        ("WHERE( =FILTER(X))", ""),
+        ("WHERE(=FILTER(X..Y))", ""),
         ("WHERE(=FILTER(X|Y))", ""),
     ] {
         assert_eq!(

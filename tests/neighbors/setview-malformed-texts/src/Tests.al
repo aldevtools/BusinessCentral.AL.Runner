@@ -698,7 +698,58 @@ codeunit 50150 "SVM Pair_PrefixName"
     end;
 }
 
-codeunit 50151 "SVM Same_TwoWithOneBad"
+codeunit 50151 "SVM NFilter_Record"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Helper";
+        R: Text;
+        Rec: Record "SVM Row";
+    begin
+        H.Seed(Rec); Commit(); asserterror begin Rec.SetView('WHERE(Customer No.=NFILTER(C1))'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.Obs(Rec);
+        H.Is(R, 'DB:OkInvalid expression of type: table view.\WHERE(Customer No.=NFILTER(C1))~VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2))|Customer No.: C2|1B');
+    end;
+}
+
+codeunit 50152 "SVM Pair_HyphenName"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Helper";
+        R: Text;
+        Rec: Record "SVM Row";
+    begin
+        H.Seed(Rec); Commit(); asserterror begin Rec.SetView('WHERE(NoSuch-X=FILTER(1),Customer No.=FILTER(C1))'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.Obs(Rec);
+        H.Is(R, 'DialogOK~~VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C1))|Customer No.: C1|3A');
+    end;
+}
+
+codeunit 50153 "SVM NoKeyword_One_Ref"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Helper";
+        R: Text;
+        Rec: Record "SVM Row"; Ref: RecordRef;
+    begin
+        H.Seed(Rec); Ref.Open(Database::"SVM Row"); Ref.Field(2).SetRange('C2'); Commit(); asserterror begin Ref.SetView('WHERE(Customer No.=1)'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.ObsRef(Ref);
+        H.Is(R, 'view condition `Customer No.=1`');
+    end;
+}
+
+codeunit 50154 "SVM Same_TwoWithOneBad"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -715,7 +766,7 @@ codeunit 50151 "SVM Same_TwoWithOneBad"
     end;
 }
 
-codeunit 50152 "SVM Same_Dot"
+codeunit 50155 "SVM Same_Dot"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -732,7 +783,7 @@ codeunit 50152 "SVM Same_Dot"
     end;
 }
 
-codeunit 50153 "SVM Same_PairPlainName_Ref"
+codeunit 50156 "SVM Same_PairPlainName_Ref"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -749,7 +800,7 @@ codeunit 50153 "SVM Same_PairPlainName_Ref"
     end;
 }
 
-codeunit 50154 "SVM Same_FPB_Empty"
+codeunit 50157 "SVM Same_FPB_Empty"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -766,7 +817,7 @@ codeunit 50154 "SVM Same_FPB_Empty"
     end;
 }
 
-codeunit 50155 "SVM Same_FPB_Pair"
+codeunit 50158 "SVM Same_FPB_Pair"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -783,7 +834,7 @@ codeunit 50155 "SVM Same_FPB_Pair"
     end;
 }
 
-codeunit 50156 "SVM Same_FPB_EmptyName"
+codeunit 50159 "SVM Same_FPB_EmptyName"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -800,7 +851,7 @@ codeunit 50156 "SVM Same_FPB_EmptyName"
     end;
 }
 
-codeunit 50157 "SVM Same_SetAsideTry"
+codeunit 50160 "SVM Same_SetAsideTry"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -817,7 +868,7 @@ codeunit 50157 "SVM Same_SetAsideTry"
     end;
 }
 
-codeunit 50158 "SVM Same_Garbage"
+codeunit 50161 "SVM Same_Garbage"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -834,7 +885,7 @@ codeunit 50158 "SVM Same_Garbage"
     end;
 }
 
-codeunit 50159 "SVM Same_Unclosed"
+codeunit 50162 "SVM Same_Unclosed"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -851,7 +902,7 @@ codeunit 50159 "SVM Same_Unclosed"
     end;
 }
 
-codeunit 50160 "SVM Same_InvalidValueBesideBad"
+codeunit 50163 "SVM Same_InvalidValueBesideBad"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -865,5 +916,27 @@ codeunit 50160 "SVM Same_InvalidValueBesideBad"
     begin
         H.Seed(Rec); Commit(); asserterror begin Rec.SetView('WHERE(Code=FILTER(A|B|C),Customer No.=C1,Amount=FILTER(abc))'); Error('OK~'); end; R := GetLastErrorCode() + GetLastErrorText() + '~' + H.Obs(Rec);
         H.Is(R, 'DB:OkInvalid expression of type: table view.\WHERE(Code=FILTER(A|B|C),Customer No.=C1,Amount=FILTER(abc))~VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2))|Customer No.: C2|1B');
+    end;
+}
+
+codeunit 50164 "SVM German_Raise"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Helper";
+        Rec: Record "SVM Row";
+        Before: Integer;
+    begin
+        H.Seed(Rec);
+        Commit();
+        Before := GlobalLanguage();
+        GlobalLanguage(1031);
+        asserterror Rec.SetView('WHERE()');
+        GlobalLanguage(Before);
+        H.Is(GetLastErrorCode() + GetLastErrorText(), 'DB:OkUngültiger Ausdruck folgenden Typs: table view.\WHERE()');
     end;
 }
