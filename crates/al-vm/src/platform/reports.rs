@@ -28,6 +28,31 @@ fn lprop<'a>(l: &'a al_ir::LayoutDecl, name: &str) -> Option<&'a str> {
 
 const FORMATS: &[&str] = &["RDLC", "Word", "Excel", "Custom"];
 
+/// Whether the layout properties of the reportextensions of report `id` are rows of Report Layout List: the facts the run of
+/// such a report reads too (`al_ir::report_layouts::extension_layouts_measured`). Reads only the report and its extensions.
+fn extension_rows_measured(c: &Catalog, id: u32) -> bool {
+    let Some(base) = c
+        .objects
+        .iter()
+        .position(|b| b.kind == al_ir::ObjKind::Report && b.id == Some(id))
+    else {
+        return false;
+    };
+    let property = |o: usize, name: &str| prop(&c.full[o], name).map(|v| v.to_string());
+    let extensions: Vec<_> = c
+        .objects
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == al_ir::ObjKind::ReportExtension && e.extends_id == Some(id))
+        .map(|(i, e)| al_ir::report_layouts::LayoutExtension {
+            same_app: e.app == c.objects[base].app,
+            rendering: !c.full[i].layouts.is_empty(),
+            files: al_ir::report_layouts::layout_property_files(|n| property(i, n)),
+        })
+        .collect();
+    al_ir::report_layouts::extension_layouts_measured(|n| property(base, n), &extensions)
+}
+
 /// Report Layout List: "Report ID" (1), Name (2), "Layout Format" (7), IsObsolete (16),
 /// ExcelLayoutMultipleDataSheets (17), and the columns `layout_row` cites; the key also holds "Runtime Package ID" (5):
 /// a non-null guid other than the app id (metadata/platform-tables/UgReportLayoutList.al:101, :135).
@@ -60,25 +85,56 @@ pub(super) fn layout_list_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         };
         // A layout of the legacy RDLCLayout, WordLayout or ExcelLayout property is a row named with the LayoutFile as written
         // (corpus:"LT Y17 Layout Export Tests"/Export_LegacyProperties, corpus master: `rows 1`, layout name
-        // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns are not pinned.
-        if o.kind == al_ir::ObjKind::Report {
-            for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
-                let Some(file) = prop(o, property).and_then(string_lit) else {
-                    continue;
-                };
-                let mut r = blank(t);
-                r[pos(t, 1)] = Value::Integer(id as i32);
-                r[pos(t, 2)] = Value::Text(file.chars().take(250).collect());
-                r[pos(t, 5)] = Value::Guid(pkg);
-                r[pos(t, 7)] = option(t, 7, format);
-                let whose = format!("the layout of the {property} property of report '{}'", o.name);
-                for f in &t.fields {
-                    if ![1, 2, 5, 6, 7].contains(&f.id) {
-                        r[pos(t, f.id)] = unknown(t, f.id, &whose);
-                    }
+        // `./report/lt-y17-layout-export/Y17LayR2.rdl`, HasValue of Layout No). Its other columns: see below; the rest are not pinned.
+        // A property of a reportextension gives a row of the report it extends, next to the rows of the base report and of
+        // other extensions (no replace, no merge), one row per property, in the order of the Name, with the extended
+        // report's id and none under the extension's own id (cell "LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcAndExtensionRdlc_TwoRows,
+        // cell "LT RLP Layout List Tests"/ReportLayoutList_ThreeExtensionsRdlcWordExcel_ThreeRows, cell "LT RLP Layout List Tests"/ReportLayoutList_OneExtensionRdlcWordExcel_ThreeRows,
+        // cell "LT RLP Layout List Tests"/ReportLayoutList_TwoExtensions_RowsSortedByNameNotByExtensionOrder; the single row on a base report without layout:
+        // corpus:"LT Y Report Ext Tests"/ReportExtension_RDLCLayout_IsSelectedAndUsed, corpus:"LT Y Report Ext Tests"/ReportExtension_WordLayout_IsSelectedAndUsed,
+        // corpus:"LT Y Report Ext Tests"/ReportExtension_ExcelLayout_IsSelectedAndUsed). Every such row, of a base report too, has the Name as
+        // Caption, `multi=0` (the enum's Default) and the app that declares it as Application ID
+        // (cell "LT RLP Layout List Tests"/ReportLayoutList_BaseRdlcProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseWordProperty_OneRow, cell "LT RLP Layout List Tests"/ReportLayoutList_BaseExcelProperty_OneRow).
+        // Served only where `extension_rows_measured`. Elsewhere an extension gives no row and a base report keeps main's row
+        // (its other columns not known). The columns of a base report's row are served only next to an extension's row: alone
+        // they keep main's row, so a test that passes on main without reading them is not flagged. The served rows and columns
+        // rest on assumption report-layout-list-property-rows.
+        let extension = o.kind == al_ir::ObjKind::ReportExtension;
+        let served = extension_rows_measured(&c, id);
+        for (property, format) in [("RDLCLayout", 0), ("WordLayout", 1), ("ExcelLayout", 2)] {
+            let Some(file) = prop(o, property).and_then(string_lit).filter(|_| served || !extension) else {
+                continue;
+            };
+            let name: al_builtins::text::Txt = file.chars().take(250).collect::<String>().into();
+            let mut r = blank(t);
+            r[pos(t, 1)] = Value::Integer(id as i32);
+            r[pos(t, 2)] = Value::Text(name.clone());
+            r[pos(t, 5)] = Value::Guid(pkg);
+            r[pos(t, 7)] = option(t, 7, format);
+            let mut known = vec![1, 2, 5, 6, 7];
+            if served {
+                r[pos(t, 3)] = Value::Text(name);
+                r[pos(t, 11)] = Value::Guid(c.owner(o));
+                if let RtType::Enum(e) = &t.fields[pos(t, 17)].ty {
+                    r[pos(t, 17)] = Value::Enum(*e, 0);
                 }
-                out.push(Entry::ok(r));
+                known.extend([3, 11, 17]);
             }
+            let whose = format!("the layout of the {property} property of '{}'", o.name);
+            for f in &t.fields {
+                if !known.contains(&f.id) {
+                    r[pos(t, f.id)] = unknown(t, f.id, &whose);
+                }
+            }
+            let entry = Entry::ok(r);
+            out.push(if served {
+                entry.assuming_in(
+                    al_builtins::assumptions::Assumption::ReportLayoutListPropertyRows,
+                    vec![pos(t, 3), pos(t, 11), pos(t, 17)],
+                )
+            } else {
+                entry
+            });
         }
         for l in &o.layouts {
             let mut r = blank(t);

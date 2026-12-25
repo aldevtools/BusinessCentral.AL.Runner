@@ -463,6 +463,7 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
@@ -579,6 +580,11 @@ impl Session {
         }
         if no && let Some(last) = r.tree_calls.last_mut() {
             last.no = true;
+        }
+        drop(r);
+        match result {
+            Ok(_) => self.shown_vars_refreshed(st, method),
+            Err(_) => self.shown_vars_unmeasured(st),
         }
     }
 
@@ -1167,6 +1173,84 @@ pub(super) fn text_log_routine(program: &ir::Program, callee: usize, routine: us
         })
 }
 
+/// `e` is log text: text constants, `Format(x)` of a value `formatted` accepts and the values `leaf` accepts, joined with `+`.
+pub(super) fn log_text(e: &ir::Expr, formatted: &dyn Fn(&ir::Expr) -> bool, leaf: &dyn Fn(&ir::Expr) -> bool) -> bool {
+    match e.unconverted() {
+        ir::Expr::Const(ir::Const::Text(_)) => true,
+        ir::Expr::Binary(ir::BinOp::Add, a, b) => log_text(a, formatted, leaf) && log_text(b, formatted, leaf),
+        ir::Expr::Builtin {
+            id,
+            receiver: None,
+            args,
+            ..
+        } if id.written_base() == al_builtins::builtin_id::ids::SYSTEM_FORMAT_1 => {
+            matches!(args.as_slice(), [ir::Arg::Value(v)] if formatted(v.unconverted()))
+        }
+        e => leaf(e),
+    }
+}
+
+/// Statement `s` of routine `routine` is a log call (`Log.Add('T-I ' + Format("Line No."))`): a procedure that only appends
+/// text (`text_log_routine`) of a codeunit in a local variable, not as a try call, with one argument that is `log_text`.
+pub(super) fn log_call(
+    program: &ir::Program,
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+) -> bool {
+    log_call_to(routine, s, formatted, leaf, &|callee, r| {
+        text_log_routine(program, callee, r)
+    })
+}
+
+/// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the next corpus pin's trigger
+/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (tests/al-language/objects/page/properties/autosplitkey/
+/// PGSRLog.Codeunit.al:42 at corpus ae228e042).
+pub(super) fn log_or_trace_call(
+    engine: &crate::Engine,
+    page_tables: &[usize],
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+) -> bool {
+    log_call_to(routine, s, formatted, leaf, &|callee, r| {
+        text_log_routine(&engine.program, callee, r) || trace_log_routine(engine, callee, r, page_tables)
+    })
+}
+
+fn log_call_to(
+    routine: &ir::Routine,
+    s: &ir::Stmt,
+    formatted: &dyn Fn(&ir::Expr) -> bool,
+    leaf: &dyn Fn(&ir::Expr) -> bool,
+    callee_ok: &dyn Fn(usize, usize) -> bool,
+) -> bool {
+    let ir::Stmt::Expr(ir::Expr::Call {
+        object,
+        routine: callee,
+        instance: Some(instance),
+        args,
+        try_call: false,
+    }) = s
+    else {
+        return false;
+    };
+    matches!(&**instance, ir::Expr::Load(ir::Place::Local(l))
+        if routine.locals.get(*l).is_some_and(|s| s.ty == RtType::Codeunit(*object as u32)))
+        && callee_ok(*object, *callee)
+        && matches!(args.as_slice(), [ir::Arg::Value(v)] if log_text(v, formatted, leaf))
+}
+
+/// `e` reads a field of the record in global `slot`.
+pub(super) fn field_of(e: &ir::Expr, slot: usize) -> Option<usize> {
+    match e {
+        ir::Expr::Load(ir::Place::Field(base, f)) if matches!(**base, ir::Place::Global(g) if g == slot) => Some(*f),
+        _ => None,
+    }
+}
+
 /// The declaration of the shared trace's entry table, as `table_lines` writes it (SHTrace.Codeunit.al, table "SH Trace Entry",
 /// at corpus b9d177abd): an AutoIncrement Integer field, the Text[250] field the trace's Add assigns, and the clustered key on
 /// the first.
@@ -1179,8 +1263,9 @@ const TRACE_ENTRY_TABLE: &[&str] = &[
 
 /// Routine `routine` of `callee` is the Add of the shared trace codeunit, as the corpus declares it (SHTrace.Codeunit.al:
 /// codeunit "SH Trace" and its Add, :48-56, at corpus b9d177abd), compared by structure and not by id or name: a SingleInstance
-/// codeunit with a compiled Add of one Text value parameter, one local record variable, no return value, no attribute,
-/// exactly two statements: `<List of [Text] global>.Add(<parameter>)`, then
+/// codeunit with a compiled Add of one Text value parameter with no bound, one local record variable, no return value, no attribute,
+/// exactly two statements: `<List of [Text] global, elements with no bound>.Add(<parameter>)` (a bounded one raises on a
+/// longer line, which the trace never does; the trace's declarations at :13 and :48 at corpus ae228e042), then
 /// `if <Boolean global> then begin <local>.<field> := CopyStr(<parameter>, 1, <length of the field>); <local>.Insert(); end;`.
 /// The local's table is declared as the trace's entry table (`TRACE_ENTRY_TABLE`: key, AutoIncrement, the assigned field and
 /// its length), is none of `page_tables` (the tables the rule's pages read: source, part, header, lookup) and neither it nor the
@@ -1206,7 +1291,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
         && r.params == 1
         && r.by_var == [false]
         && r.locals.len() == 2
-        && matches!(r.locals[0].ty, RtType::Text(_));
+        && matches!(r.locals[0].ty, RtType::Text(None));
     let Some(RtType::Record(table, false)) = r.locals.get(1).map(|l| &l.ty) else {
         return false;
     };
@@ -1247,7 +1332,7 @@ pub(crate) fn trace_log_routine(engine: &crate::Engine, callee: usize, routine: 
     };
     plain
         && *add == ids::LIST_ADD_1
-        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(_)))))
+        && matches!(&**list, ir::Arg::Ref(ir::Place::Global(g)) if global(*g, |t| matches!(t, RtType::List(i) if matches!(**i, RtType::Text(None)))))
         && matches!(add_args.as_slice(), [ir::Arg::Value(e)] if param(e))
         && global(*on, |t| matches!(t, RtType::Boolean))
         && otherwise.is_empty()
