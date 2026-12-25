@@ -1,7 +1,6 @@
-//! OK or Cancel on a request page with a source table, after the handler changed a field of the row: the row is written
-//! (corpus:"LT Y80 RX Tests" Y80_RX_SetTxt_OK, _SetTxt_Cancel). What the table's
-//! own OnModify does at that write is observed by no corpus case and needed by no Microsoft test, so a table with write code
-//! is refused (needs probe), a table without it passes.
+//! OK on a request page with a source table, after the handler changed a field of the row: the row is written, with and
+//! without write code of the table (corpus:"LT Y80 RX Tests"/Y80_RX_SetTxt_OK; corpus PR 2814
+//! `RequestPage_DbTableCode_Run_SetOne_OK_RowWritten`).
 
 use al_test_cli::report::Outcome;
 
@@ -48,10 +47,6 @@ fn a_table_without_write_code_stores_the_changed_row_at_ok() {
 }
 
 #[test]
-fn a_table_with_write_code_is_refused() {
-    let o = outcome(true);
-    assert!(
-        matches!(&o, Outcome::NotRun(why) if why.contains("runs code when it is written")),
-        "{o:?}"
-    );
+fn a_table_with_write_code_stores_the_changed_row_at_ok() {
+    assert_eq!(outcome(true), Outcome::Pass);
 }
