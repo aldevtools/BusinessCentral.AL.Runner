@@ -509,7 +509,7 @@ impl Session {
                         self.fail_at_step(st)?;
                     }
                     // A call that finds nothing raises when its result is not used, whether the save failed or not;
-                    // FindNextField and FindPreviousField raise nothing (standalone-r15-host-entry-first-part-calls-11383).
+                    // FindNextField and FindPreviousField raise nothing (corpus-pr2633:"LT OVN Miss Tests").
                     match (name, &answer) {
                         (
                             PageMethod::FindFirstField | PageMethod::GoToKey | PageMethod::GoToRecord,
@@ -619,7 +619,7 @@ impl Session {
         let left_row = match how {
             Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain => !st.borrow().draft,
             // Only New() keeps the part's save: a filter that leaves no row also stands on a new line, and fails it
-            // (standalone-r6-host-moves-11383, `FiltNone`).
+            // (corpus-pr2633:"LT OVN Move Tests"/Card_FiltNone, List_FiltNone).
             Sync::HostRows => {
                 let s = st.borrow();
                 !(s.draft && s.draft_from_new)
