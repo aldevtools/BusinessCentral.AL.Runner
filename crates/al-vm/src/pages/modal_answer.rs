@@ -307,7 +307,8 @@ impl Session {
     /// (corpus:"LT Y41 RunModal Stmt Rec", corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord). With its return value
     /// used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
     /// siblings), blank for a line New() started or no row. Cancel of a lookup whose row left the view hands back a blank
-    /// record, `Rec` and `GetRecord` alike.
+    /// record, `Rec` and `GetRecord` alike; on a page without a line to type in it holds the value of each field the view
+    /// filters to a single one, and a page that reads `Rec` by its key hands back the stored row instead.
     /// A row changed or deleted while the page shows it comes back as the page read it
     /// (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted).
     pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
@@ -335,39 +336,54 @@ impl Session {
             }
             return Ok(());
         }
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        // A List shows no line to type in while it is a lookup, whatever its repeater.
+        let typable = if page_type == "list" {
+            Some(false)
+        } else {
+            self.typable_repeater(st)?
+        };
         let has_rows = self.page_view_has_rows(st);
-        let dropped = on_row && !has_rows && via_action && action == "LookupCancel";
-        let blank = self.initial_fields(rec.borrow().table as usize);
+        let dropped = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
+        let mut blank = self.initial_fields(rec.borrow().table as usize);
+        if dropped && typable == Some(false) {
+            for pos in 0..blank.len() {
+                if let Some((value, _)) = Self::single_filter_value(&rec, pos) {
+                    blank[pos] = value;
+                }
+            }
+        }
         let (fields, assumed) = if !used {
             if !dropped {
                 return Ok(());
             }
             (blank, true)
         } else {
-            let engine = self.engine();
-            let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
             let nothing_shown = !on_row && !on_new;
             // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
             if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {
                 return Ok(());
             }
             // A page that shows one record and no line to type in reads it by its key.
-            let by_key =
-                matches!(page_type, "" | "card" | "document" | "listplus") && self.typable_repeater(st)? == Some(false);
+            let by_key = matches!(page_type, "" | "card" | "document" | "listplus") && typable == Some(false);
             let stored = if by_key && (dropped || nothing_shown) {
                 self.stored_row(&rec)?
             } else {
                 None
             };
-            match (on_row, dropped) {
-                (true, true) if stored.is_some() => (row, false),
-                (true, true) => (blank, true),
-                (true, false) => (row, !pinned),
+            match (on_row, dropped, stored) {
+                (true, true, Some(stored)) => {
+                    let differs = !Self::same_values(&row, &stored);
+                    (stored.into(), differs)
+                }
+                (true, true, None) => (blank, true),
+                (true, false, _) => (row, !pinned),
                 _ if on_new => (row, !pinned),
                 // The new line under the rows the handler walked past, or a row that came in later: not measured.
                 _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
                 _ if self.empty_open_hand_back(st).is_some() => return Ok(()),
-                _ => (stored.map_or(blank, Into::into), true),
+                (_, _, stored) => (stored.map_or(blank, Into::into), true),
             }
         };
         let mut s = st.borrow_mut();
