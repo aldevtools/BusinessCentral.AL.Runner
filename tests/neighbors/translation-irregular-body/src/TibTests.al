@@ -420,6 +420,15 @@ codeunit 52183 "TIB Enu File"
         Same('Enu US', Format(E::Enu));
     end;
 
+    [Test]
+    procedure Enum_NoUnit_1031()
+    var
+        E: Enum "TIB Enu Body";
+    begin
+        GlobalLanguage(1031);
+        Same('Plain source', Format(E::Plain));
+    end;
+
     local procedure Same(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

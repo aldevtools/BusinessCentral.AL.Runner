@@ -58,9 +58,10 @@ fn family(c: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UnreadBody {
     MayHaveIt,
-    /// The two readers that only ask whether an extension's file has a unit ([`Session::extension_decides_caption`],
-    /// [`Session::only_foreign_translating_extensions_enum`]): such a file counts as one without units, as before this rule.
-    /// They read no text of the file, so an irregular body leaves no mark.
+    /// Such a file counts as one without units, and an irregular body leaves no mark: for the two readers that only ask
+    /// whether an extension's file has a unit ([`Session::extension_decides_caption`],
+    /// [`Session::only_foreign_translating_extensions_enum`]), and for an enum value under 1031, whose en-US unit
+    /// `Session::enu_unit` reads and marks itself ([`Session::enum_caption_refusal`]).
     HasNone,
 }
 
@@ -269,6 +270,11 @@ impl Session {
     /// a file can name it by: the object's own, in the object's app and in the app of each extension; and each extension's,
     /// for a member it adds or (`Change`) modifies. Which of them BC reads is the step 2 lookup's question.
     pub(crate) fn text_may_have_unit(&self, object: usize, part: &str, language: i32) -> bool {
+        self.text_has_unit(object, part, language, UnreadBody::MayHaveIt)
+    }
+
+    /// [`Self::text_may_have_unit`] with the answer for a file whose body does not read.
+    fn text_has_unit(&self, object: usize, part: &str, language: i32, unread: UnreadBody) -> bool {
         let p = &self.engine.program;
         let Some(o) = p.objects.get(object) else {
             return true;
@@ -283,7 +289,7 @@ impl Session {
         let has = |app: u32, xliff: &str| {
             p.apps
                 .get(app as usize)
-                .is_some_and(|a| may_have_unit(a, language, xliff, UnreadBody::MayHaveIt))
+                .is_some_and(|a| may_have_unit(a, language, xliff, unread))
         };
         let own = format!("{} - {part}", al_ir::xliff_part(kind, &o.name));
         if has(o.app, &own) {
@@ -439,8 +445,9 @@ impl Session {
                 || name.is_none_or(|n| {
                     let part = member_part("EnumValue", n, "Caption");
                     // Under 1031 the en-US unit stands where the file of 1031 has none (`caption_in_force`).
+                    // Without one the source text stands, so an irregular en-US file leaves no mark.
                     self.text_may_have_unit(id as usize, &part, language)
-                        || (language == 1031 && self.text_may_have_unit(id as usize, &part, 1033))
+                        || (language == 1031 && self.text_has_unit(id as usize, &part, 1033, UnreadBody::HasNone))
                 })
         };
         self.translated_read_refusal(id as usize, String::new)?;
