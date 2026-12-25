@@ -38,11 +38,13 @@ codeunit 50100 "ELR Log"
 
     var
         FullRead: Boolean;
+        SecondQuiet: Boolean;
         Turn: Integer;
 
-    procedure Start(NewFullRead: Boolean)
+    procedure Start(NewFullRead: Boolean; NewSecondQuiet: Boolean)
     begin
         FullRead := NewFullRead;
+        SecondQuiet := NewSecondQuiet;
         Turn := 0;
     end;
 
@@ -58,6 +60,8 @@ codeunit 50100 "ELR Log"
                     Given.Get(1);
                     exit;
                 end;
+            SecondQuiet and (Turn = 2):
+                exit;
         end;
         Got.Reset();
         if not Got.AreFieldsLoaded(Got.Qty) then
@@ -82,6 +86,14 @@ codeunit 50101 "ELR Sub"
     begin
         Log.Handle(Given, Got);
     end;
+
+    [EventSubscriber(ObjectType::Page, Page::"ELR Page", 'OnRaise', '', false, false)]
+    local procedure TakeThree(var Given: Record "ELR Row"; Got: Record "ELR Row")
+    var
+        Log: Codeunit "ELR Log";
+    begin
+        Log.Handle(Given, Got);
+    end;
 }
 
 codeunit 50102 "ELR Tests"
@@ -97,7 +109,7 @@ codeunit 50102 "ELR Tests"
         Log: Codeunit "ELR Log";
     begin
         Fill();
-        Log.Start(false);
+        Log.Start(false, false);
         Row.SetLoadFields(Txt);
         Pag.Raise(Row);
     end;
@@ -111,7 +123,22 @@ codeunit 50102 "ELR Tests"
         Log: Codeunit "ELR Log";
     begin
         Fill();
-        Log.Start(true);
+        Log.Start(true, false);
+        Row.SetLoadFields(Txt);
+        Row.Get(1);
+        Pag.Raise(Row);
+    end;
+
+    /// Only the third copy asks. It has the second copy's loaded fields, which are not the first one's.
+    [Test]
+    procedure ThirdCopyThenReset()
+    var
+        Row: Record "ELR Row";
+        Pag: Page "ELR Page";
+        Log: Codeunit "ELR Log";
+    begin
+        Fill();
+        Log.Start(true, true);
         Row.SetLoadFields(Txt);
         Row.Get(1);
         Pag.Raise(Row);
@@ -128,13 +155,17 @@ codeunit 50102 "ELR Tests"
 }
 "##;
 
-/// Both answers differ from a runner without the rule, so both runs pass through the assumption.
+/// Each answer differs from a runner without the rule, so each run passes through the assumption.
 #[test]
 fn reset_keeps_the_id_of_a_dropped_load_request() {
     let got = run(SRC, "ELR Tests");
     let names: Vec<_> = got.iter().map(|(n, o, f)| (n.as_str(), o.as_str(), *f)).collect();
     assert_eq!(
         names,
-        [("OwnGetThenReset", "Pass", true), ("LaterCopyThenReset", "Pass", true)]
+        [
+            ("OwnGetThenReset", "Pass", true),
+            ("LaterCopyThenReset", "Pass", true),
+            ("ThirdCopyThenReset", "Pass", true)
+        ]
     );
 }

@@ -58,12 +58,11 @@ pub(crate) struct EventCall<'a> {
 pub(crate) struct EventCopies {
     /// The arguments that are variables, by position (`CallSite::record_variables`).
     variables: Vec<usize>,
-    /// The parameter and the caller's record.
-    sources: Vec<(usize, crate::records::Rec)>,
+    /// The parameter, the caller's record and the loaded fields of the first subscriber's copy as handed to it (`None`
+    /// before that copy).
+    sources: Vec<(usize, crate::records::Rec, Option<al_builtins::value::LoadState>)>,
     /// The publisher is one `blob_transfer::measured_publisher` names.
     blob_publisher: bool,
-    /// The first subscriber has its copies.
-    raised: bool,
 }
 
 impl EventCopies {
@@ -81,24 +80,29 @@ impl EventCopies {
 
     /// Puts a copy for the next subscriber into `args`: the row the caller's record holds now, with the view of the first copy
     /// (`keep_first_view`). A copy whose field values are not the ones the subscriber before
-    /// got rests on `by-value-record-copy`; one with other loaded fields only does so where they are read
-    /// (`LoadState::by_value_load`).
+    /// got rests on `by-value-record-copy`; one with other loaded fields than the first copy only does so where they are
+    /// read (`LoadState::by_value_load`).
     fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
-        for (i, source) in &self.sources {
+        for (i, source, first_load) in &mut self.sources {
             let copy = session.record_by_value_unmeasured(source);
             crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
-            if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy) {
-                let (before, mut now) = (before.borrow(), now.borrow_mut());
-                crate::records::keep_first_view(&before, &mut now);
-                if !Session::same_stored_images(&before.fields, &now.fields) {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
-                } else if !crate::partial::same_loaded_fields(&before.load, &now.load) {
-                    now.load.by_value_load = al_builtins::value::ByValueLoad::OtherAsHanded;
+            if let Value::Record(now) = &copy {
+                let mut now = now.borrow_mut();
+                match (&*first_load, &args[*i]) {
+                    (Some(first), Value::Record(before)) => {
+                        let before = before.borrow();
+                        crate::records::keep_first_view(&before, &mut now);
+                        if !Session::same_stored_images(&before.fields, &now.fields) {
+                            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+                        } else if !crate::partial::same_loaded_fields(first, &now.load) {
+                            now.load.by_value_load = al_builtins::value::ByValueLoad::OtherAsHanded;
+                        }
+                    }
+                    _ => *first_load = Some(now.load.clone()),
                 }
             }
             args[*i] = copy;
         }
-        self.raised = true;
     }
 }
 
@@ -185,7 +189,7 @@ impl Session {
                     let variant = matches!(r.locals.get(i).map(|l| &l.ty), Some(RtType::Variant));
                     if !variant && by_value_copies.variables.contains(&i) {
                         // Copied before each subscriber, not here.
-                        by_value_copies.sources.push((i, rc.clone()));
+                        by_value_copies.sources.push((i, rc.clone(), None));
                         values.push(Value::Record(rc));
                         continue;
                     }

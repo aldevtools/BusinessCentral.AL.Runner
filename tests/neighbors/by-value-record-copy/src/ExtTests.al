@@ -1362,6 +1362,20 @@ codeunit 50156 "BVX Event Tests"
     end;
 
     [Test]
+    procedure Event_Page_LoadFieldsThirdOnly()
+    var
+        Row: Record "BVX Row";
+        Pag: Page "BVX Page";
+    begin
+        Start(22, false);
+        Row.SetLoadFields(Txt);
+        Row.Get(1);
+        Pag.Raise(Row, false);
+        Log.Caller(Row);
+        Check('A( ld=T id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) C( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) caller( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false)');
+    end;
+
+    [Test]
     procedure Event_Page_LoadFieldsSameRow()
     var
         Row: Record "BVX Row";

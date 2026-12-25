@@ -251,6 +251,7 @@ BVX Event Tests::Event_Page_AutoCalc	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Page_CalcFields	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Page_Field	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Page_LoadFields	ASSUMED by-value-record-copy
+BVX Event Tests::Event_Page_LoadFieldsThirdOnly	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Page_Position	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Query_AutoCalc	ASSUMED by-value-record-copy
 BVX Event Tests::Event_Query_CalcFields	ASSUMED by-value-record-copy

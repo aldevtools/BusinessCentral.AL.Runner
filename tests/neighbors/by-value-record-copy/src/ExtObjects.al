@@ -452,6 +452,9 @@ codeunit 50151 "BVX Log"
     /// The state of the copy, then what its own reads give. AreFieldsLoaded goes first: reading a field can load it.
     procedure Look(Who: Text; var R: Record "BVX Row")
     begin
+        // Act 22: the second subscriber reads nothing, so only the third copy asks.
+        if (Act = 22) and (Who = 'B') then
+            exit;
         if Act = 21 then begin
             R.Get(1);
             R.Reset();
@@ -564,6 +567,11 @@ codeunit 50151 "BVX Log"
                 end;
             11:
                 Given.CalcFields(Total);
+            22:
+                if Turn = 1 then begin
+                    Given.SetLoadFields();
+                    Given.Get(1);
+                end;
             12:
                 begin
                     Given.SetLoadFields(Txt);
