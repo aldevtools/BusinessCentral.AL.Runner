@@ -851,9 +851,8 @@ impl Session {
         // (corpus:"LT SU Refill Key Tests"/Name_Action_Mark, corpus:"LT SU Refill Key Tests"/Id_Action_Mark `goto 3`). With
         // CurrPage.Update(false) the refresh holds the marked rows it read (`read_list_again_from_row_as`); in any other shape the
         // client rows kept here still hold every row, so every call but Close after it is refused.
-        let refreshed = Self::marked_only_action_ends(st);
-        if r.is_ok()
-            && !refreshed
+        if !Self::marked_only_action_ends(st)
+            && r.is_ok()
             && !held
             && !marked_only_before
             && st.borrow().open
@@ -1299,10 +1298,7 @@ impl Session {
                 // A change the action saved itself (`Rec.Modify()` in the action) is not saved again: the
                 // page runs no OnModify for it (corpus:"W2 Glob Tests"/Modify_ActionCallsModifyItself).
                 let stored_now = self.stored_row_after_action(st, &rec)?;
-                let saved_by_action = stored_now
-                    .as_ref()
-                    .is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored))
-                    || self.save_record_was_last(st)?;
+                let saved_by_action = self.saved_by_action(st, &rec, stored_now.as_deref())?;
                 // A deleted row and Blobs no stream wrote: `rec_changed_by_action` (pages/action_blob_change.rs).
                 let deleted_by_action = stored_before && !moved_other && stored_now.is_none();
                 if self.rec_changed_by_action(st, &before, deleted_by_action, was_dirty)?

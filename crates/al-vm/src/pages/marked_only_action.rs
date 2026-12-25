@@ -300,7 +300,7 @@ impl Session {
 
     /// The action's SaveRecord stored the row shown, and what code assigned to Rec after it is never stored, with marked rows
     /// or without (Run_SaveRecord_StayOnSaveAssign, Run_SaveRecord_NoViewSaveAssign `act:2/555/0` `stored2:999`).
-    pub(super) fn save_record_was_last(&mut self, st: &St) -> Result<bool, Signal> {
+    fn save_record_was_last(&mut self, st: &St) -> Result<bool, Signal> {
         let stored = st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
         if !(stored && self.save_measured_on(st) && self.rec_on_row_shown(st)?)
             || self.declares_or_ext_declares(st, "onaftergetcurrrecord") && !st.borrow().marked_action.had_view
@@ -310,6 +310,13 @@ impl Session {
         assume(Assumption::MarkedOnlyActionRows);
         st.borrow_mut().marked_action.save_seen = true;
         Ok(true)
+    }
+
+    /// Whether the action saved Rec itself, so it is not saved again: it holds the stored values, or a SaveRecord stored the
+    /// row shown (`save_record_was_last`).
+    pub(super) fn saved_by_action(&mut self, st: &St, rec: &Rec, stored: Option<&[Value]>) -> Result<bool, Signal> {
+        let holds_stored = stored.is_some_and(|stored| Self::same_values(&rec.borrow().fields, stored));
+        Ok(holds_stored || self.save_record_was_last(st)?)
     }
 
     /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so
