@@ -68,3 +68,26 @@ codeunit 79832 "NB SL View Unfiltered"
         Host.Close();
     end;
 }
+
+codeunit 79833 "NB SL View Stored Unfiltered"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Run()
+    var
+        Assert: Codeunit Assert;
+        Host: TestPage "NB SL Stored Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        // A stored part carries the line too (corpus PR 2776).
+        Assert.IsTrue(Host.Lines.First(), 'First');
+        Assert.IsTrue(Host.Lines.Next(), 'second row');
+        Assert.IsTrue(Host.Lines.Next(), 'blank row');
+        Assert.AreEqual('', Host.Lines.ComponentNo.Value(), 'blank value');
+        Assert.IsTrue(Host.Lines.Previous(), 'back');
+        Host.Close();
+    end;
+}

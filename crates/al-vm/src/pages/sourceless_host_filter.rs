@@ -99,7 +99,8 @@ impl Session {
 
     /// Next found no row past the one part `st` stands on. A part of an OpenView host without a source table carries the
     /// blank line past its rows, filtered or not (corpus PR 2776, NoSrcHostPartViewBlankLine.al "PAG VBL Tests"/
-    /// NoFilter_Walk_BlankLineAfterBothRows, ValueFilter_NextWithoutFirst_BlankLineThenNo, StoredPart_ValueFilter_BlankLineAfterRow;
+    /// NoFilter_Walk_BlankLineAfterBothRows, ValueFilter_NextWithoutFirst_BlankLineThenNo, StoredPart_ValueFilter_BlankLineAfterRow, StoredPart_NoFilter_PreviousFromBlankLine_ShowsLastRow,
+    /// RangedRefill_NoTestFilter_BlankLineAfterFilteredRow;
     /// corpus PRs 2587, 2656 and 2726, the View
     /// cells). Previous, First, Last and GoToKey from the line are BC's too (the FromBlankLine cells).
     /// Answers whether it is that shape; no trigger on the part's table and a repeater, which no cell varies.
@@ -144,7 +145,7 @@ impl Session {
     }
 
     /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. BC inserts the
-    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter).
+    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter; al-runner issue 11830).
     pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
         matches!(call, Some(TestCall::Write(_)))
             && st.borrow().cursor == Cursor::NewLine

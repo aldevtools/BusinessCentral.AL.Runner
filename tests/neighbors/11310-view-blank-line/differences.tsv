@@ -2,3 +2,4 @@
 NB SL View Blank Line::Run	ASSUMED sourceless-host-part-filter (corpus PR 2656)
 NB SL View Twice::Run	ASSUMED sourceless-host-part-filter (corpus PR 2587)
 NB SL View Unfiltered::Run	ASSUMED sourceless-host-part-filter (corpus PR 2776)
+NB SL View Stored Unfiltered::Run	ASSUMED sourceless-host-part-filter (corpus PR 2776)
