@@ -637,18 +637,6 @@ codeunit 95321 "RHV Handler Act Tests"
         Assert.AreEqual('init;H1;H2;out;ran;', Log.Take(), 'what ran');
     end;
 
-    [Test]
-    [HandlerFunctions('ActDatasetOnce')]
-    procedure NestedDatasetRunOuterWithoutPage()
-    var
-        Row: Record "RHV Row";
-    begin
-        Start(Row);
-        Row.SetRange(Id, 2);
-        Report.RunModal(Report::"RHV Page", false, false, Row);
-        Assert.AreEqual('init;rp.init;H1;H2;out;ran;', Log.Take(), 'what ran');
-    end;
-
     [ReportHandler]
     procedure ActNothing(var Rep: Report "RHV ProcPage")
     begin
@@ -750,11 +738,67 @@ codeunit 95321 "RHV Handler Act Tests"
         Rep.RunModal();
         Log.Add('ran');
     end;
+}
+
+// Main and head pass these: no test of this codeunit is refused on main.
+codeunit 95330 "RHV Kept Act Tests"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit "RHV Assert";
+        Log: Codeunit "RHV Log";
+
+    // Rows 1, 2, 3 with Qty 30, 10, 20; Other holds one row.
+    local procedure Start(var Row: Record "RHV Row")
+    var
+        Other: Record "RHV Other";
+        I: Integer;
+        Discard: Text;
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            case I of
+                1: Row.Qty := 30;
+                2: Row.Qty := 10;
+                3: Row.Qty := 20;
+            end;
+            Row.Insert();
+        end;
+        Other.DeleteAll();
+        Other.Id := 7;
+        Other.Insert();
+        // Report.Run and RunModal stop the transaction when the rows are still uncommitted.
+        Commit();
+        Row.Reset();
+        Discard := Log.Take();
+    end;
+
+    [Test]
+    [HandlerFunctions('ActDatasetOnce')]
+    procedure NestedDatasetRunOuterWithoutPage()
+    var
+        Row: Record "RHV Row";
+    begin
+        Start(Row);
+        Row.SetRange(Id, 2);
+        Report.RunModal(Report::"RHV Page", false, false, Row);
+        Assert.AreEqual('init;rp.init;H1;H2;out;ran;', Log.Take(), 'what ran');
+    end;
 
     [ReportHandler]
-    procedure ActDatasetAlways(var Rep: Report "RHV Page")
+    procedure ActDatasetOnce(var Rep: Report "RHV Page")
+    var
+        N: Integer;
     begin
-        Log.Add('H');
+        N := Log.NextCall();
+        Log.Add('H' + Format(N));
+        if N > 1 then begin
+            Log.Add('out');
+            exit;
+        end;
         Rep.UseRequestPage(false);
         Rep.RunModal();
         Log.Add('ran');
@@ -859,68 +903,6 @@ codeunit 95322 "RHV RequestPage Tests"
     end;
 
     [Test]
-    [HandlerFunctions('HandleProcNoPage')]
-    procedure Static_ProcNoPage()
-    var
-        Row: Record "RHV Row";
-        Params: Text;
-    begin
-        Start(Row);
-        Params := Report.RunRequestPage(Report::"RHV ProcNoPage");
-        Assert.AreEqual('init;H;/', Log.Take() + '/' + Params, 'log/text');
-    end;
-
-    [Test]
-    [HandlerFunctions('HandleProcNoPage')]
-    procedure Variable_ProcNoPage()
-    var
-        Row: Record "RHV Row";
-        Rep: Report "RHV ProcNoPage";
-        Params: Text;
-    begin
-        Start(Row);
-        Params := Rep.RunRequestPage();
-        Assert.AreEqual('init;H;/', Log.Take() + '/' + Params, 'log/text');
-    end;
-
-    [ReportHandler]
-    procedure HandleProcNoPage(var Rep: Report "RHV ProcNoPage")
-    begin
-        Log.Add('H');
-    end;
-
-    [Test]
-    [HandlerFunctions('HandleProcPage')]
-    procedure Static_ProcPage()
-    var
-        Row: Record "RHV Row";
-        Params: Text;
-    begin
-        Start(Row);
-        Params := Report.RunRequestPage(Report::"RHV ProcPage");
-        Assert.AreEqual('init;rp.init;H;/', Log.Take() + '/' + Params, 'log/text');
-    end;
-
-    [Test]
-    [HandlerFunctions('HandleProcPage')]
-    procedure Variable_ProcPage()
-    var
-        Row: Record "RHV Row";
-        Rep: Report "RHV ProcPage";
-        Params: Text;
-    begin
-        Start(Row);
-        Params := Rep.RunRequestPage();
-        Assert.AreEqual('init;rp.init;H;/', Log.Take() + '/' + Params, 'log/text');
-    end;
-
-    [ReportHandler]
-    procedure HandleProcPage(var Rep: Report "RHV ProcPage")
-    begin
-        Log.Add('H');
-    end;
-
-    [Test]
     [HandlerFunctions('HandleWord')]
     procedure Static_Word()
     var
@@ -1012,5 +994,103 @@ codeunit 95322 "RHV RequestPage Tests"
     begin
         Log.Add('H');
     end;
+}
 
+// Main and head pass these: no test of this codeunit is refused on main.
+codeunit 95331 "RHV Kept RequestPage Tests"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit "RHV Assert";
+        Log: Codeunit "RHV Log";
+
+    // Rows 1, 2, 3 with Qty 30, 10, 20; Other holds one row.
+    local procedure Start(var Row: Record "RHV Row")
+    var
+        Other: Record "RHV Other";
+        I: Integer;
+        Discard: Text;
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            case I of
+                1: Row.Qty := 30;
+                2: Row.Qty := 10;
+                3: Row.Qty := 20;
+            end;
+            Row.Insert();
+        end;
+        Other.DeleteAll();
+        Other.Id := 7;
+        Other.Insert();
+        // Report.Run and RunModal stop the transaction when the rows are still uncommitted.
+        Commit();
+        Row.Reset();
+        Discard := Log.Take();
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleProcNoPage')]
+    procedure Static_ProcNoPage()
+    var
+        Row: Record "RHV Row";
+        Params: Text;
+    begin
+        Start(Row);
+        Params := Report.RunRequestPage(Report::"RHV ProcNoPage");
+        Assert.AreEqual('init;H;/', Log.Take() + '/' + Params, 'log/text');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleProcNoPage')]
+    procedure Variable_ProcNoPage()
+    var
+        Row: Record "RHV Row";
+        Rep: Report "RHV ProcNoPage";
+        Params: Text;
+    begin
+        Start(Row);
+        Params := Rep.RunRequestPage();
+        Assert.AreEqual('init;H;/', Log.Take() + '/' + Params, 'log/text');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleProcPage')]
+    procedure Static_ProcPage()
+    var
+        Row: Record "RHV Row";
+        Params: Text;
+    begin
+        Start(Row);
+        Params := Report.RunRequestPage(Report::"RHV ProcPage");
+        Assert.AreEqual('init;rp.init;H;/', Log.Take() + '/' + Params, 'log/text');
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleProcPage')]
+    procedure Variable_ProcPage()
+    var
+        Row: Record "RHV Row";
+        Rep: Report "RHV ProcPage";
+        Params: Text;
+    begin
+        Start(Row);
+        Params := Rep.RunRequestPage();
+        Assert.AreEqual('init;rp.init;H;/', Log.Take() + '/' + Params, 'log/text');
+    end;
+
+    [ReportHandler]
+    procedure HandleProcNoPage(var Rep: Report "RHV ProcNoPage")
+    begin
+        Log.Add('H');
+    end;
+
+    [ReportHandler]
+    procedure HandleProcPage(var Rep: Report "RHV ProcPage")
+    begin
+        Log.Add('H');
+    end;
 }
