@@ -852,10 +852,101 @@ codeunit 79803 "NB SL Assert Equals"
         Host.Close();
     end;
 }
+
+page 79820 "NB SL Notify Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Notify) { ApplicationArea = All; trigger OnAction() begin Message('Notified'); end; }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79821 "NB SL Notify Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Notify Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+codeunit 79822 "NB SL Read In Handler"
+{
+    Subtype = Test;
+
+    var
+        Host: TestPage "NB SL Notify Host";
+        Seen: Text;
+
+    [Test]
+    [HandlerFunctions('ReadPart')]
+    procedure Run()
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Notify.Invoke();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+
+    [MessageHandler]
+    procedure ReadPart(Text: Text[1024])
+    begin
+        Seen := Host.Lines.ComponentNo.Value();
+    end;
+}
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 11] = [
+const AFTER_SERVED: [&str; 12] = [
+    "NB SL Read In Handler",
     "NB SL Unshown Key",
     "NB SL Ascending Read",
     "NB SL Read Unmoved",
@@ -1013,6 +1104,12 @@ fn a_clear_that_names_another_column_is_refused() {
 #[test]
 fn a_filter_over_the_earlier_one_still_on_rec_is_refused() {
     assert_refused("NB SL No Reset");
+}
+
+/// The handler of the part's action reads the part while the action's call still runs: no probe has such a call.
+#[test]
+fn a_filter_after_a_call_that_ran_inside_another_one_is_refused() {
+    assert_refused("NB SL Read In Handler");
 }
 
 #[test]

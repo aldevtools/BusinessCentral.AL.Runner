@@ -555,6 +555,10 @@ impl Session {
         {
             r.probe_calls = ProbeCalls::Broken;
         }
+        // A call that starts while another one still runs (a handler reads the part): no probe has one.
+        if r.probe_call.is_some() {
+            r.probe_calls = ProbeCalls::Broken;
+        }
         r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
