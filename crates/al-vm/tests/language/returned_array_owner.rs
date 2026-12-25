@@ -100,9 +100,8 @@ fn an_array_the_returning_procedure_owns_is_dead() {
     );
 }
 
-/// `Clear(Saved[2])` of a JsonObject element of a one-dimensional array changes nothing (assumption
-/// `json-variable-object-and-node`). In an array of two dimensions the runner empties the element, which BC is not measured
-/// to do: the read off the returned array refuses for that element only, until the element takes another object.
+/// `Clear` of a JsonObject element changes nothing, in one dimension and in two (assumption `json-variable-object-and-node`;
+/// cell `JObj_Clear2` of the neighbor app 9890-element-of-returned-array-review-r10 reads the element off a returned array).
 #[test]
 fn a_cleared_json_object_element_read_off_the_array() {
     let src = r#"
@@ -119,8 +118,7 @@ codeunit 50101 Prov {
 "#;
     let text = |r: &str| al_testkit::text(al_testkit::run_in(src, "Prov", r));
     assert_eq!(text("Kept"), r#"{"k":"b"}"#);
-    let cleared = format!("{:?}", al_testkit::run_in(src, "Prov", "Cleared"));
-    assert!(cleared.contains("(not measured)"), "{cleared}");
+    assert_eq!(text("Cleared"), r#"{"k":"b"}"#);
     assert_eq!(text("Other"), r#"{"k":"a"}"#);
     assert_eq!(text("Replaced"), r#"{"k":"n"}"#);
 }
