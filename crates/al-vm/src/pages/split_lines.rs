@@ -12,8 +12,8 @@
 //! (`split_free_number`).
 //!
 //! A line the page saved stays where it was typed until the page reads its rows again: a move (not one along the blank lines,
-//! `split_line_beside`), `SetFilter`, a host that moved, an action (`SplitLines::read_again`). `GoToKey` and `GoToRecord` keep the list. A row one `Delete` removed leaves the list, a
-//! row of a `DeleteAll` stays in it (`split_row_deleted`).
+//! `split_line_beside`), `SetFilter`, a host that moved, an action (`SplitLines::read_again`). `GoToKey` and `GoToRecord` keep
+//! the list. A row one `Delete` removed leaves the list, a row of a `DeleteAll` stays in it (`split_row_deleted`).
 //!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`, `split_room_at_new`,
 //! `split_room_at_last`, `split_page_used`, `split_move_beside`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
