@@ -180,7 +180,8 @@ impl Session {
     /// (`close_save_row`, before OnQueryClosePage) writes the row: a temporary and a database one, after Cancel as after OK, with
     /// OnModifyRecord and the modify code of the table. Three facts are the request page's own (assumption
     /// `request-page-edited-row-written`, corpus PR 2814 RequestPageChangedRowSave.al):
-    /// - a field set back to its first value is an edit too (`CloseOutcome::request_edit`, read by `save_row_outcome`);
+    /// - a field set back to its first value is an edit too (`CloseOutcome::request_edit`, read by `save_row_outcome`), where
+    ///   the save runs code;
     /// - with ModifyAllowed = false nothing is written and nothing is raised;
     /// - an edit that was not written stays in Rec after OK and is dropped by Cancel (`request_edit_saved`).
     ///
@@ -201,12 +202,14 @@ impl Session {
         let denied = flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?;
         let closes = matches!(action, "OK" | "Cancel") && !st.borrow().draft;
         let temporary = rec.borrow().temporary;
-        let pinned_write = closes
+        // Whether the save runs no code of the table and raises no global trigger (a temporary row raises none).
+        let silent = closes
             && !denied
-            && !temporary
-            && !self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)?
-            && !self.request_page_modify_raised(&table)?
-            && !self.has_write_hooks(&table)?;
+            && !self.has_write_hooks(&table)?
+            && (temporary
+                || (!self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)?
+                    && !self.request_page_modify_raised(&table)?));
+        let pinned_write = silent && !temporary;
         let measured = closes && st.borrow().errors.is_empty() && self.row_field_set(st);
         if !measured {
             // Another action, a new row, a refused entry, or an edit no SetValue of a field of the row made: only the pinned
@@ -221,8 +224,9 @@ impl Session {
             }
             return Ok(None);
         }
-        // A field set back on a plain database row runs no code and leaves the values as they are: nothing to save.
-        if !differs && pinned_write && !self.runs_modify_record(st) {
+        // A field set back on a row whose save runs no code leaves the values as they are: nothing to save, and no
+        // assumption (main's answer, which the cells TempPlain_Run_SetBack_OK and DbPlain_Run_SetBack_OK agree with).
+        if !differs && silent && !self.runs_modify_record(st) {
             st.borrow_mut().dirty = false;
             return Ok(None);
         }
