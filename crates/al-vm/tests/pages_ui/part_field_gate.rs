@@ -879,7 +879,5 @@ fn a_false_group_beside_a_true_one_decides_the_fields() {
 #[test]
 fn a_host_step_that_raised_an_error_leaves_the_own_lock() {
     answers("OwnLockAfterStep", true, true);
-    let (r, f) = run("OwnLockAfterFailedStep");
-    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
-    assert!(!f, "the part rule answered");
+    answers("OwnLockAfterFailedStep", false, true);
 }
