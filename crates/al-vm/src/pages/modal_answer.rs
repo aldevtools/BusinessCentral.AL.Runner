@@ -231,7 +231,8 @@ impl Session {
 
     /// Whether the page has a repeater of its own (not one in a part) the user can type a new row in: neither the repeater nor
     /// the page is `Editable = false` and the page allows an insert (corpus PRs 2804 and 2700 for the page). `ShowCaption` and
-    /// `Visible` of the repeater change nothing; `None`: another property of it, not measured.
+    /// `Visible` of the repeater change nothing. `None`, not measured: another property of it, and such a repeater on a page
+    /// with `DeleteAllowed = false` or whose open triggers set `CurrPage.Editable`.
     fn typable_repeater(&self, st: &St) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
         let (object, preset) = (st.borrow().object as usize, st.borrow().editable_preset);
@@ -243,11 +244,13 @@ impl Session {
         if !page_editable || preset == Some(false) || flag_denied(&engine, object, "InsertAllowed")? {
             return Ok(measured);
         }
+        let page_measured =
+            !flag_denied(&engine, object, "DeleteAllowed")? && st.borrow().open_editable == OpenEditable::Unset;
         let controls = &page_of(&engine, st).controls;
         for c in controls.iter().filter(|c| c.kind == ir::ControlKind::Repeater) {
             let deciding = |n: &str| !n.eq_ignore_ascii_case("ShowCaption") && !n.eq_ignore_ascii_case("Visible");
             match c.props.iter().find(|(n, _)| deciding(n)) {
-                None => return Ok(Some(true)),
+                None => return Ok(page_measured.then_some(true)),
                 Some((n, ir::PropVal::Lit(v)))
                     if n.eq_ignore_ascii_case("Editable") && v.eq_ignore_ascii_case("false") => {}
                 Some(_) => measured = None,

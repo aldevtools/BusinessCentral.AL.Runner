@@ -1,24 +1,14 @@
 # classname::name<TAB>why
-R4 C Tests::Find_S_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
-R4 C Tests::Find_VE_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Find_VE_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 C Tests::Find_VL_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Find_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 C Tests::Find_Z0_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Find_Z0_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 C Tests::GDel_S_1	ASSUMED modal-builtin-ok-cancel-shapes
 R4 C Tests::GDel_VL_1	ASSUMED modal-builtin-ok-cancel-shapes
-R4 C Tests::GNewFlt_S_2	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
-R4 C Tests::GNewFlt_VL_2	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::GNewMove_S_2	PINNED corpus:"PGA BA Builtin Action Enabled"/Card_StaticRunModalWithRec_NoLookupMode
 R4 C Tests::GNewMove_VL_2	PINNED corpus:"PGA BA Builtin Action Enabled"/Card_PageVariableRunModal_LookupModeTrue
-R4 C Tests::Plain_S_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Plain_S_2	PINNED corpus:"PGA BA Builtin Action Enabled"/Card_StaticRunModalWithRec_NoLookupMode
-R4 C Tests::Plain_VE_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Plain_VE_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 C Tests::Plain_VL_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Plain_VL_2	PINNED corpus:"PGA BA Builtin Action Enabled"/Card_PageVariableRunModal_LookupModeTrue
-R4 C Tests::Plain_Z0_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R4 C Tests::Plain_Z0_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 C Tests::Plain_Z1_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 C Tests::Sup_S_0	ASSUMED modal-builtin-ok-cancel-shapes
@@ -41,26 +31,16 @@ R4 D Tests::Plain_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 D Tests::Plain_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
 R4 D Tests::Plain_Z0_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 D Tests::Plain_Z1_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 L Tests::Find_S_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
-R4 L Tests::Find_VE_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Find_VE_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 L Tests::Find_VL_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Find_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 L Tests::Find_Z0_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Find_Z0_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 L Tests::GDel_S_1	ASSUMED modal-builtin-ok-cancel-shapes
 R4 L Tests::GDel_VL_1	ASSUMED modal-builtin-ok-cancel-shapes
-R4 L Tests::GNewFlt_S_2	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
-R4 L Tests::GNewFlt_VL_2	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::GNewMove_S_2	PINNED corpus:"PGA BA Builtin Action Enabled"/List_StaticRunModalWithRec_NoLookupMode
 R4 L Tests::GNewMove_VL_2	PINNED corpus:"PGA BA Builtin Action Enabled"/List_PageVariableRunModal_LookupModeTrue
-R4 L Tests::Plain_S_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Plain_S_2	PINNED corpus:"PGA BA Builtin Action Enabled"/List_StaticRunModalWithRec_NoLookupMode
-R4 L Tests::Plain_VE_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Plain_VE_2	ASSUMED modal-builtin-ok-cancel-shapes
-R4 L Tests::Plain_VL_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Plain_VL_2	PINNED corpus:"PGA BA Builtin Action Enabled"/List_PageVariableRunModal_LookupModeTrue
-R4 L Tests::Plain_Z0_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R4 L Tests::Plain_Z0_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 L Tests::Plain_Z1_2	ASSUMED modal-builtin-ok-cancel-shapes
 R4 L Tests::Sup_S_0	ASSUMED modal-builtin-ok-cancel-shapes
@@ -135,12 +115,8 @@ R4 W Tests::Sup_S_0	ASSUMED modal-builtin-ok-cancel-shapes
 R4 W Tests::Sup_VE_0	ASSUMED modal-builtin-ok-cancel-shapes
 R4 W Tests::Sup_VL_0	ASSUMED modal-builtin-ok-cancel-shapes
 R4 W Tests::Sup_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
-R5 C Tests::MdGFil_S_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
-R5 C Tests::MdGFil_VL_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R5 C Tests::MdGMod_S_1	ASSUMED modal-builtin-ok-cancel-shapes
 R5 C Tests::MdGMod_VL_1	ASSUMED modal-builtin-ok-cancel-shapes
-R5 L Tests::MdGFil_S_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
-R5 L Tests::MdGFil_VL_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R5 L Tests::MdGMod_S_1	ASSUMED modal-builtin-ok-cancel-shapes
 R5 L Tests::MdGMod_VL_1	ASSUMED modal-builtin-ok-cancel-shapes
 R5 N Tests::FindNoRep_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
@@ -238,3 +214,6 @@ R8 Doc Rep Tests::Rep_S_0	ASSUMED modal-builtin-ok-cancel-shapes
 R8 Doc Rep Tests::Rep_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
 R8 Doc Rep Tests::Rep_VL_0	ASSUMED modal-builtin-ok-cancel-shapes
 R8 Doc Rep Tests::Rep_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
+R6 Action Tests::LookupModeSetByAPageAction	ASSUMED modal-builtin-ok-cancel-shapes a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
+R8 Switch Tests::Doc_EditableOff	ASSUMED modal-builtin-ok-cancel-shapes Document with a repeater: LookupOkShapesDocument.al; the page switch: LookupOkShapes*More.al (corpus PR 2804)
+R8 Switch Tests::Doc_ModifyOff	ASSUMED modal-builtin-ok-cancel-shapes Document with a repeater: LookupOkShapesDocument.al; the page switch: LookupOkShapes*More.al (corpus PR 2804)
