@@ -28,8 +28,6 @@ impl Session {
         no_edit: bool,
     ) -> Result<Value, Signal> {
         let filters_before = self.filter_reading_action_started(st);
-        // The action runs main's code and may set any filter: the landing's Flag filter is no longer known (`card_landed_flag_field`).
-        st.borrow_mut().card_landed_flag_field = None;
         // An action with an extension trigger or a subscriber around it runs code no cell ran: the page keeps main's text.
         let object = st.borrow().object as usize;
         if !before_ext.is_empty() || !after.is_empty() || self.engine().events.any_subscriber_of(object) {
@@ -59,6 +57,7 @@ impl Session {
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
         self.card_lands_after_action(st, card_start)?;
+        self.filter_reading_card_without_a_row(st, &filters_before);
         Ok(v)
     }
 }

@@ -15,17 +15,6 @@ impl Session {
 
     /// The `TestFilter.*` methods on the page `st`.
     pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
-        let number_read = (method == PageMethod::SetFilter)
-            .then(|| self.card_number_read_shape(st, args))
-            .flatten();
-        let result = self.test_filter_op_inner(method, st, args);
-        if let (Some(pos), Ok(_)) = (number_read, &result) {
-            self.card_number_read_arm(st, pos);
-        }
-        result
-    }
-
-    fn test_filter_op_inner(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         if !self.has_source(st) {
             return unsupported("TestFilter on a page without a source table");
         }
@@ -61,9 +50,6 @@ impl Session {
                     return unsupported(
                         "TestFilter.GetFilter on a page whose OnOpenPage left FilterGroup(-1) filters (not pinned)",
                     );
-                }
-                if let Some(t) = self.card_landed_flag_number_read(st, pos, first.as_ref()) {
-                    return Ok(Value::Text(t.into()));
                 }
                 // A filter on a Boolean, Option or Enum field of the measured routes reads as its number (`filter_reading.rs`).
                 if let Some(t) = first.as_ref().and_then(|f| self.filter_reading_text(st, &table, f)) {
@@ -172,7 +158,7 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
-                self.note_card_set_filter(st, pos);
+                st.borrow_mut().card_starts_no_landing = true;
                 let ty = table.fields[pos].ty.clone();
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).
